@@ -1037,6 +1037,9 @@ func _check_shows() -> void:
 		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
 		await await_frames(GearShow.AFTER + 3)
 		match what:
+			"pin", "pinned":
+				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
+				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
 			"low":
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":

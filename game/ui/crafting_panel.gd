@@ -22,6 +22,8 @@ extends Node2D
 ## craft (Crafting.craft) and calls refresh().
 
 signal craft_requested(index: int)
+## A right click on a row: keep what it still needs on the screen (Hud.pin_row).
+signal pin_requested(index: int)
 
 ## IMPL layout (px).
 const PAD: int = 3
@@ -62,6 +64,8 @@ var progress: WorldProgress = null
 ## 2-3: the surface's data, for the upgrade that needs the altar standing.
 var surface: WorldData = null
 var station: Crafting.StationAt
+## The recipe kept on the screen (Hud.pinned): its row's name is gold.
+var pinned: Crafting.Recipe = null
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -225,7 +229,8 @@ func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
 	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
+		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
+			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
 
 
@@ -263,6 +268,14 @@ func row_at(point: Vector2) -> int:
 		if in_view(i) and Rect2(row_rect(i)).has_point(point):
 			return i
 	return -1
+
+
+## What the header says of keeping the selected recipe on the screen ("" where it cannot be: Hud.can_pin).
+func pin_hint() -> String:
+	var r: Crafting.Recipe = selected_recipe()
+	if Pad.on or not Hud.can_pin(r, class_id):  # no button of a pad is free for it here
+		return ""
+	return NamesKo.hint("unpin" if r == pinned else "pin")
 
 
 ## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet). Returns the row or -1.
@@ -313,6 +326,10 @@ func _input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position()) >= 0:
 			get_viewport().set_input_as_handled()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and row_at(get_local_mouse_position()) >= 0:
+			selected = row_at(get_local_mouse_position())
+			pin_requested.emit(selected)
+			get_viewport().set_input_as_handled()
 		elif mb.pressed and Rect2(panel_rect()).has_point(get_local_mouse_position()) \
 				and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			wheel(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1, get_local_mouse_position())  # 2-3
@@ -334,6 +351,10 @@ func _draw() -> void:
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
+	var pin: String = pin_hint()
+	var pin_x: int = p.end.x - PAD - NAME_PAD_RIGHT - UiText.width(pin)
+	if pin_x > header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP:
+		UiText.draw(self, Vector2i(pin_x, header_icon_at().y + 2), pin, UiText.DIM)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -364,7 +385,7 @@ func _draw() -> void:
 		if refused:
 			draw_rect(Rect2(row_rect(i)), DIM)
 		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),
-			Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
+			UiText.GOLD if r == pinned else Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
 	# M7a: more rows above / below the view (playtest 12-11: counted on a line under the rows, at its left / right).

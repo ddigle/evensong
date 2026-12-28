@@ -339,6 +339,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
+	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
@@ -1074,6 +1075,24 @@ const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's 
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
+
+
+## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
+static func pin_short(r: Crafting.Recipe, inv: Inventory) -> String:
+	var parts: PackedStringArray = []
+	for i: Crafting.Ingredient in r.inputs:
+		var have: int = Crafting.have_input(inv, i)
+		if have < i.count:
+			parts.append("%s %d/%d" % [ingredient(i), have, i.count])
+	return " · ".join(parts)
+
+
+static func pin_ready(r: Crafting.Recipe) -> String:
+	return "재료가 다 모였습니다: %s (%s)" % [recipe_label(r), station(r.station)]
+
+
+static func pin_where(r: Crafting.Recipe) -> String:
+	return ("손으로" if r.station == Crafting.HAND else station(r.station) + "에서") + (" 올릴 수 있음" if r.is_upgrade() else " 만들 수 있음")
 
 
 ## A piece of gear (`id`, with its element or not) is down to its last quarter, or broke just now (Hud._watch_wear).
