@@ -327,7 +327,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
+	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
@@ -336,8 +336,19 @@ const HINTS: Dictionary[String, String] = {
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 
 
+## A dead boss called back at the relic bench, and one that fell after a call.
+static func boss_called(id: StringName) -> String:
+	return BOSS_NAMES[id] + "가 제 방에 다시 섰습니다"
+
+
+static func boss_fell_again(saint: bool) -> String:
+	return BOSS_NAMES[Config.CALL_SAINT if saint else Config.CALL_LEADER] + "가 다시 쓰러졌습니다"
+
+
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		return BOSS_NAMES[r.call] + " 다시 부르기"
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
@@ -349,6 +360,8 @@ static func recipe(r: Crafting.Recipe) -> String:
 ## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
 static func recipe_label(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		return BOSS_NAMES[r.call].get_slice(" ", 1) + " 부르기"
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
@@ -412,6 +425,10 @@ static func _final_of(text: String) -> int:
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
+		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]
+		return "제 방에 다시 섭니다. 잡으면 %s %d개와 원소 결정 1개를 얻습니다. 져도 잡을 때까지 기다립니다." % [item(ore), n]
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
 	if r.enchants():
@@ -697,6 +714,7 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
+const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
@@ -874,6 +892,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
 	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_HAS_ELEMENT: "이미 이 원소를 입혔습니다",
 	Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
+	Crafting.WHY_NO_CALL: "여기서는 아직 부를 수 없습니다", Crafting.WHY_CALLED: "이미 제 방에서 기다립니다",
+	Crafting.WHY_ROOM_TAKEN: "그 방에 누가 있습니다 · 나온 다음 부르세요", Crafting.WHY_ROOM_BUILT: "그 방에 지은 것이 있습니다 · 먼저 치우세요",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",

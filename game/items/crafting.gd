@@ -92,6 +92,11 @@ const WHY_NO_REPAIR: String = "repair is the engineer's work"
 const WHY_TIER_MAX: String = "the altar is at its highest tier"
 const WHY_NO_ALTAR: String = "no altar to raise here"
 ## 2-3: the altar is below the tier this relic raises from, or already past it; nobody has set the altar down.
+## A boss that cannot be called back now: never killed here or in a session, already standing, someone in its room, something built on its places.
+const WHY_NO_CALL: String = "no boss to call back here"
+const WHY_CALLED: String = "the boss stands in its room already"
+const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
+const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
 const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
@@ -146,6 +151,9 @@ class Recipe:
 
 	func is_repair() -> bool:
 		return not repair.is_empty()
+
+	## The boss it calls back (&"" = none; Config.CALL_LEADER, CALL_SAINT). It outputs no item.
+	var call: StringName = &""
 
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
@@ -249,6 +257,10 @@ static func _build_chain() -> void:
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
 	_add_enchants()
 	_add_rows(Config.DUST_RECIPES)
+	var before: int = _recipes.size()
+	_add_rows(Config.CALL_RECIPES)
+	for i: int in range(before, _recipes.size()):
+		_recipes[i].call = _recipes[i].output
 
 
 ## R89: one enchant per piece of gear and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
@@ -385,9 +397,13 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
 ## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
-static func shown_recipes(kind: StringName, inv: Inventory) -> Array[Recipe]:
+static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
+		if not r.call.is_empty():
+			if progress != null and progress.fight_for(r.call) != null:
+				out.append(r)  # whoever killed it, whatever this player has held
+			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
 			continue
 		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null:
@@ -584,6 +600,10 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 		return WHY_BAD_RECIPE
 	if r.is_repair() and not Gear.repair_on:
 		return WHY_NO_REPAIR  # M7-fix: Config.GEAR_REPAIR_AT_ANVIL off
+	if not r.call.is_empty():
+		var fight: BossFight = progress.fight_for(r.call) if progress != null else null
+		var no: String = fight.call_refusal() if fight != null else WHY_NO_CALL
+		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):
@@ -638,6 +658,13 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	var o: Outcome = Outcome.new()
 	o.why = refusal(r, class_id, inv, progress, surface)
 	if not o.ok():
+		return o
+	if not r.call.is_empty():
+		_take_inputs(r, inv)
+		progress.fight_for(r.call).call_back()
+		progress.note_call()
+		o.item = r.call
+		o.count = 1
 		return o
 	if r.is_upgrade():
 		_take_inputs(r, inv)

@@ -50,6 +50,7 @@ func run() -> Array[String]:
 	_check_file()
 	_check_session()
 	await _check_main()
+	await _check_called_back()
 	await _check_kill_saved()
 	await _check_old_world()
 	_check_view()
@@ -1071,6 +1072,88 @@ func _check_main() -> void:
 	check(not again.arenas[Config.MAP_DUNGEON2].boss.sim.alive() and again.world_progress().boss2_defeated and not again.spread.active(again.spread.sources[-1])
 		and again.arenas[Config.MAP_DUNGEON].boss.sim.alive(), "opened again: it lies dead, the spread stopped, the leader alive")
 	_quit(again)
+
+
+## docs/design/foes.md 3: a dead boss called back at the relic bench for its money: whole again in its room, the world and the call kept over a
+## save, a loss leaves it called, its kill gives the ore and a crystal and no relic, and what its first death stopped stays stopped.
+func _check_called_back() -> void:
+	for id: StringName in [Config.CALL_LEADER, Config.CALL_SAINT]:
+		var saint: bool = id == Config.CALL_SAINT
+		var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON
+		var relic: StringName = Config.SAINT_RELIC if saint else Config.BOSS_RELIC
+		var ore: StringName = Config.BOSS_CALL_REWARD[id][0][0]
+		var args: Array = ["--world=Call%s" % id, "--test-no-spawns"]
+		var main: Main = await _open(args)
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		var progress: WorldProgress = main.world_progress()
+		main.ensure_combat(map)
+		var f: BossFight = main.arenas[map].boss
+		var inv: Inventory = main.player.inventory
+		check(not Crafting.shown_recipes(Crafting.RELIC, inv, progress).has(r) and Crafting.refusal(r, "paladin", inv, progress) == Crafting.WHY_NO_CALL,
+			"%s: never killed: no row" % id)
+		f.wake([main.player] as Array[Player])
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		for slot: int in inv.size():
+			if inv.stack_at(slot) != null and inv.stack_at(slot).id == relic:
+				inv.remove(slot, 9)
+		check(f.defeated() and Crafting.shown_recipes(Crafting.RELIC, inv, progress).has(r), "killed: the row shows")
+		check(BossFight.pillar_ground(f.data, f.pillars[0].tile) and f.feet() == [f.sim.home], "its places stay free of building")
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_MISSING, "no money")
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		var was: int = f.data.get_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile)
+		f.data.set_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile, WorldData.PLACEABLE_CHEST)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_ROOM_BUILT, "an old save's chest on a pillar's place")
+		f.data.set_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile, was)
+		check(Crafting.craft(r, "paladin", inv, progress).ok() and inv.count_of(ItemDB.MONEY) == 0, "called: the money is gone")
+		check(f.sim.state == BossSim.State.SLEEP and f.sim.pos == f.sim.home and f.sim.hp == f.sim.hp_max
+			and f.pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole()), "it sleeps at home, whole, its pillars too")
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_CALLED, "not twice")
+		f.wake([main.player] as Array[Player])
+		f.hit(50, main.player.get_instance_id())
+		f.reset("test")
+		check(f.called and f.sim.hp == f.sim.hp_max, "lost: it waits, whole")
+		main.save_now("test")
+		_quit(main)
+		main = await _open(args)
+		main.ensure_combat(map)
+		f = main.arenas[map].boss
+		progress = main.world_progress()
+		inv = main.player.inventory
+		check(f.called and f.sim.state == BossSim.State.SLEEP and (progress.boss2_defeated if saint else progress.boss_defeated), "opened again: it still waits")
+		# A session's fight on the same file keeps the call and leaves it lying.
+		var rec: WorldSave.BossRecord = WorldSave.boss_record(f)
+		f.calls_on = false
+		f.sim.state = BossSim.State.DEAD
+		f.called = false
+		WorldSave.apply_boss(f, rec)
+		check(f.called and f.defeated() and WorldSave.boss_record(f).state == WorldSave.BOSS_ASLEEP, "a session: lying, the call kept")
+		f.calls_on = true
+		f.call_back()
+		var ore_before: int = inv.count_of(ore)
+		var calls: int = progress.calls
+		main.travel(map)
+		main.player.teleport(f.sim.home + Vector2(0, 40))
+		f.sim.state = BossSim.State.DEAD
+		f.called = false
+		main._physics_process(1.0 / 60.0)
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_ROOM_TAKEN, "not with someone in its room")
+		f.call_back()
+		f.wake([main.player] as Array[Player])
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		main.player.teleport(DungeonGen.arrival_point(f.data))
+		var crystals: int = 0
+		for c: StringName in Element.CRYSTALS:
+			crystals += inv.count_of(c)
+		check(f.defeated() and not f.called and inv.count_of(ore) == ore_before + 4 and crystals == 1 and inv.count_of(relic) == 0
+			and progress.calls == calls + 1, "killed again: 4 ore, a crystal, no relic, the world to save (%d, %d)" % [inv.count_of(ore) - ore_before, crystals])
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), "", "and it may be called again")
+		main.save_now("test")
+		_quit(main)
+		main = await _open(args)
+		check(main.arenas[map].boss.defeated() and not main.arenas[map].boss.called, "opened again: dead")
+		_quit(main)
 
 
 ## An arrow kills it while the bag is full: the world written on that tick (Config.SAVE_ON_PROGRESS) has the relic on the ground with the flag
