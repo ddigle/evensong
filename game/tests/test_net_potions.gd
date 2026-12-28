@@ -190,8 +190,10 @@ func _check_codec() -> void:
 	frames[2].op = NetProtocol.Op.CRAFT
 	frames[2].recipe = Crafting.recipe_count() - 1
 	var bytes: PackedByteArray = NetProtocol.encode_inputs(frames)
-	check_eq(bytes.size(), NetProtocol.INPUT_HEADER + 3 + 1 + (2 + 12) + (2 + 2),
-		"a THROW is 12 B (M9 review: + the picked ally), a CRAFT 2 B (with the map)")
+	check_eq(bytes.size(), NetProtocol.INPUT_HEADER + 3 + 1 + (2 + 12) + (2 + 3),
+		"a THROW is 12 B (M9 review: + the picked ally), a CRAFT 3 B (the map, v29: the recipe a u16)")
+	check(bytes[bytes.size() - 3] == Config.MAP_SURFACE and bytes.decode_u16(bytes.size() - 2) == Crafting.recipe_count() - 1,
+		"v29: a CRAFT's bytes: its map, then its recipe in two")
 	var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
 	check(p.ok and p.frames.size() == 3 and p.frames[0].op == NetProtocol.Op.THROW and p.frames[0].slot == 2
 		and p.frames[0].cell == Vector2i(40, -1) and p.frames[0].aim == 201 and p.frames[0].map == Config.MAP_DUNGEON
@@ -210,10 +212,16 @@ func _check_codec() -> void:
 	b[at + 2] = Config.MAP_COUNT
 	cases["throw on an unknown map"] = b
 	b = bytes.duplicate()
-	b[bytes.size() - 1] = Crafting.recipe_count()
+	b.encode_u16(bytes.size() - 2, Crafting.recipe_count())
 	cases["craft: no such recipe"] = b
 	b = bytes.duplicate()
-	b[bytes.size() - 2] = Config.MAP_COUNT
+	b.encode_u16(bytes.size() - 2, 0x0100 | (Crafting.recipe_count() - 1))
+	cases["craft: a recipe whose first byte alone is one (v29: both bytes are read)"] = b
+	b = bytes.duplicate()
+	b.encode_u16(bytes.size() - 2, 65535)
+	cases["craft: recipe 65535"] = b
+	b = bytes.duplicate()
+	b[bytes.size() - 3] = Config.MAP_COUNT
 	cases["craft on an unknown map"] = b
 	b = bytes.duplicate()
 	b.remove_at(at + 2 + 10)  # a THROW one byte short (the next op's bytes shift)

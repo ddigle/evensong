@@ -236,14 +236,26 @@ func _check_fields_codec() -> void:
 	var got2: NetProtocol.StateBatch = NetProtocol.decode_states(b2)
 	check(got2.ok and got2.states[0].carrying and got2.states[0].held == s2.held and got2.states[0].same_as(s2),
 		"a carrier (with the last item held, hurt) round trips")
+	check(b2[NetProtocol.STATE_HEADER + 15] == ItemDB.count() and b2[NetProtocol.STATE_HEADER + 16] == (NetProtocol.CARRYING_FLAG | s2.map),
+		"v29: its held-item byte is the item's index + 1 alone, the carrier's flag bit 7 of its map byte")
 	var bad_tick: PackedByteArray = b.duplicate()
 	bad_tick[NetProtocol.STATE_HEADER + 14] = 0
 	check(not NetProtocol.decode_states(bad_tick).ok, "a channel at tick 0 is refused")
 	bad_tick[NetProtocol.STATE_HEADER + 14] = Config.PURIFY_CHANNEL_TICKS
 	check(not NetProtocol.decode_states(bad_tick).ok, "a channel at its full time is refused (it has ended then)")
 	var bad_held: PackedByteArray = b2.duplicate()
-	bad_held[NetProtocol.STATE_HEADER + 15] = NetProtocol.CARRYING_FLAG | (ItemDB.count() + 1)
+	bad_held[NetProtocol.STATE_HEADER + 15] = ItemDB.count() + 1
 	check(not NetProtocol.decode_states(bad_held).ok, "the carrier flag with an unknown item is refused")
+	bad_held[NetProtocol.STATE_HEADER + 15] = NetProtocol.HELD_NEVER
+	check(not NetProtocol.decode_states(bad_held).ok, "v29: nor with 255 in hand (never an item)")
+	for bit: int in [4, 5, 6]:
+		var spare: PackedByteArray = b2.duplicate()
+		spare[NetProtocol.STATE_HEADER + 16] |= 1 << bit
+		check(not NetProtocol.decode_states(spare).ok, "v29: a carrier's map byte with spare bit %d set is refused" % bit)
+	var put_down: PackedByteArray = b2.duplicate()
+	put_down[NetProtocol.STATE_HEADER + 16] &= ~NetProtocol.CARRYING_FLAG
+	var down: NetProtocol.StateBatch = NetProtocol.decode_states(put_down)
+	check(down.ok and not down.states[0].carrying and down.states[0].held == s2.held, "v29: without bit 7 nobody carries it, the item as it was")
 	var info: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
 	info.class_index = NetProtocol.class_index("paladin")
 	info.state = s
@@ -251,7 +263,7 @@ func _check_fields_codec() -> void:
 	var ig: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
 	check(ig != null and ig.state.same_as(s) and ib.size() == NetProtocol.INFO_SIZE, "a channelling player's info (19 B)")
 	check(Config.PURIFY_CHANNEL_TICKS <= 256, "the channel's ticks fit the action-frames byte (%d)" % Config.PURIFY_CHANNEL_TICKS)
-	check(ItemDB.count() < NetProtocol.CARRYING_FLAG, "item indices stay below the carrier flag (%d)" % ItemDB.count())
+	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "v29: an item's index + 1 fits the held-item byte below 255 (%d of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
 
 
 # --- the host against a malicious client ------------------------------------------------------------------

@@ -281,9 +281,35 @@ func _check_states_codec() -> void:
 	var bad_held: PackedByteArray = bytes.duplicate()
 	bad_held[NetProtocol.STATE_HEADER + 15] = ItemDB.count() + 1
 	check(not NetProtocol.decode_states(bad_held).ok, "an unknown held item is rejected")
+	# v29: the held-item byte is the item's index + 1 and nothing else; 255 is never an item, whatever the table holds.
+	check_eq(bytes[NetProtocol.STATE_HEADER + 15], 1, "v29: slot 0 holds item 0: its held-item byte is 1")
+	check_eq(bytes[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE * 7 + 15], 15, "v29: slot 7 holds item 14: 15")
+	check(NetProtocol.ITEMS_MAX == 254 and NetProtocol.HELD_NEVER == 255 and ItemDB.count() <= NetProtocol.ITEMS_MAX,
+		"v29: at most 254 items (%d now), 255 is none" % ItemDB.count())
+	bad_held[NetProtocol.STATE_HEADER + 15] = NetProtocol.HELD_NEVER
+	check(not NetProtocol.decode_states(bad_held).ok, "v29: a held-item byte of 255 is rejected")
 	var bad_map: PackedByteArray = bytes.duplicate()
 	bad_map[NetProtocol.STATE_HEADER + 16] = Config.MAP_COUNT
 	check(not NetProtocol.decode_states(bad_map).ok, "M3b: a map id that does not exist is rejected")
+	# v29: the map byte: bits 0-3 the map, bits 4-6 spare (set: refused), bit 7 the altar carrier's flag.
+	var map_at: int = NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 16  # slot 1, on the dungeon
+	check(Config.MAP_COUNT <= NetProtocol.STATE_MAP_MASK + 1 and NetProtocol.STATE_MAP_MASK == 0x0F and NetProtocol.STATE_MAP_SPARE == 0x70
+		and NetProtocol.CARRYING_FLAG == 0x80, "v29: the maps fit the map byte's four bits beside the spare bits and the carrier's")
+	check_eq(bytes[map_at], Config.MAP_DUNGEON, "v29: nobody carries the altar: the map byte is the map")
+	for bit: int in [4, 5, 6]:
+		var spare: PackedByteArray = bytes.duplicate()
+		spare[map_at] |= 1 << bit
+		check(not NetProtocol.decode_states(spare).ok, "v29: bit %d of the map byte is spare: a state with it set is rejected" % bit)
+	var lifted: PackedByteArray = bytes.duplicate()
+	lifted[map_at] |= NetProtocol.CARRYING_FLAG
+	var lb: NetProtocol.StateBatch = NetProtocol.decode_states(lifted)
+	check(lb.ok and lb.states[1].carrying and lb.states[1].map == Config.MAP_DUNGEON and lb.states[1].held == states[1].held
+		and not lb.states[0].carrying, "v29: bit 7 of the map byte says who carries the altar, the map and the held item as they were")
+	lifted[map_at] = NetProtocol.CARRYING_FLAG | Config.MAP_COUNT
+	check(not NetProtocol.decode_states(lifted).ok, "v29: a carrier on a map that does not exist is rejected")
+	states[1].carrying = true
+	check_eq(NetProtocol.encode_states(123456, states)[map_at], NetProtocol.CARRYING_FLAG | Config.MAP_DUNGEON, "v29: a carrier's map byte as written")
+	states[1].carrying = false
 	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_DUNGEON2 and b.states[3].map == Config.MAP_SURFACE,
 		"M3b: the map round trips (2-4b: the second dungeon too)")
 	check(NetProtocol.decode_states(NetProtocol.encode_states(9, [] as Array[NetProtocol.PlayerState])).ok,

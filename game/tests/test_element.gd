@@ -40,8 +40,9 @@ static func recipe(gear: StringName, element: StringName) -> Crafting.Recipe:
 
 
 func _check_tables() -> void:
-	check(ItemDB.count() + 1 < NetProtocol.CARRYING_FLAG, "an item in hand is 7 bits beside the altar's (%d items)" % ItemDB.count())
-	check(Crafting.recipe_count() <= 256, "a CRAFT request's recipe is one byte (%d)" % Crafting.recipe_count())
+	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "v29: an item in hand is its index + 1 in one byte, 255 never (%d items of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
+	check(Crafting.recipe_count() <= 65536 and NetProtocol.OP_SIZES[NetProtocol.Op.CRAFT] == 3,
+		"v29: a CRAFT request's recipe is two bytes (%d recipes)" % Crafting.recipe_count())
 	var gear: Array[StringName] = Element.gear()
 	check_eq(gear.size(), 13, "ten better weapons, three armours: %s" % [gear])
 	check_eq(Crafting.index_of(&"magic_circle"), 52, "the older recipes keep their places")

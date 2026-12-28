@@ -28,7 +28,7 @@ extends RefCounted
 ##                 THROW   u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing), u8 aim, s16 x,
 ##                         s16 y (M6b: the point the bottle is thrown at, world px; the host clamps it to
 ##                         Config.THROW_RANGE_PX from where it has the thrower)   the skill key 1
-##                 CRAFT   u8 map, u8 recipe (index in Crafting.recipes())     M6b: the crafting panel
+##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte)
 ##                 CHANNEL u8 map                                              M5c: F with nothing to pick up next to
 ##                         corruption (the paladin's purification channel; the host checks it, PlayerSim runs it)
 ##                 ALTAR_LIFT  u8 map, s16 x, s16 y (an altar tile)            M5c: F held Config.ALTAR_PICKUP_HOLD_TICKS
@@ -97,6 +97,9 @@ extends RefCounted
 ##               with a body action); the action-frames byte then holds the channel's ticks (1..PURIFY_CHANNEL_TICKS - 1)
 ##               and the tile it purifies around is the feet tile (a channel never moves). The held-item byte's bit 7
 ##               (CARRYING_FLAG) = this player carries the altar. Still 17, 33 or 40 B.
+##               v29: the held-item byte is the item's index + 1 in the whole byte (0 = empty hand, 1..ITEMS_MAX; HELD_NEVER 255 is
+##               refused) and the carrier's flag is bit 7 of the map byte: bits 0-3 the map (STATE_MAP_MASK), bits 4-6 zero or the
+##               state is refused (STATE_MAP_SPARE: bits 4-5 are kept for the held item's first element), bit 7 CARRYING_FLAG.
 ## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets) + state (19, 35 or 42 B), in
 ##               welcome and joined
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
@@ -327,7 +330,12 @@ extends RefCounted
 ## peer would walk another way than its host. No message changed.
 ## 28 (R106, the near village): a new world may hold a third village (Village.Kind.NEAR), whose half-filled cells a version 27 peer knows nothing of.
 ## No message changed.
-const VERSION: int = 28
+## 29 (the wider formats, docs/design/format.md; one number for all of them, made piece by piece): room for the tables to come, before they
+## grow. An item's number: a state's held-item byte is the item's index + 1 in the whole byte (it shared the byte with the altar carrier's flag,
+## which left 127 items; now ITEMS_MAX 254, and 255 is refused), the carrier's flag is bit 7 of the state's map byte (bits 0-3 the map, bits
+## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). No new RPC: a version 28 peer on either
+## side hears `refused: version`.
+const VERSION: int = 29
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -353,8 +361,8 @@ const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", 
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
-## M13 review: LEAVE 0.
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 2, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0]
+## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -368,10 +376,19 @@ const CHEST_TAKE: int = 1
 ## R83: the same moves, half the stack (InputFrame.chest_half).
 const CHEST_STORE_HALF: int = 2
 const CHEST_TAKE_HALF: int = 3
-## M5c: a state's action bits while the purification channel runs (no RigData action is 15), and the held-item byte's
-## flag of the altar carrier (item indices stay far below 128).
+## M5c: a state's action bits while the purification channel runs (no RigData action is 15), and the flag of the altar carrier. v29: the
+## flag is bit 7 of the state's map byte (it was the held-item byte's, which left 7 bits for an item). The map is that byte's bits 0-3
+## (Config.MAP_COUNT is far below 16) and its bits 4-6 are spare: a state with one set is refused (bits 4-5 are kept for the held item's
+## first element, docs/design/format.md "고른 것" 2).
 const CHANNEL_ACTION: int = 15
 const CARRYING_FLAG: int = 0x80
+const STATE_MAP_MASK: int = 0x0F
+const STATE_MAP_SPARE: int = 0x70
+## v29 (● spine "형식": 아이템 254종): the most items ItemDB may hold. An item's index + 1 is one byte wherever a message or a file writes it
+## (0 = nothing: a state's held item, a stack, a chest slot), and 255 is never an item: a state's held-item byte with it is refused
+## (HELD_NEVER), as it is "none" where an index stands alone (SELL_SEEN_NONE, WorldItems.GIVE_KIT).
+const ITEMS_MAX: int = 254
+const HELD_NEVER: int = 255
 
 const INPUT_HEADER: int = 5
 const STATE_HEADER: int = 5
@@ -1290,7 +1307,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 9, sp.y)
 			out.encode_u8(at + 11, clampi(f.pick, 0, 255))  # M9 review: the ally the sender picked
 		Op.CRAFT:
-			out.encode_u8(at, clampi(f.recipe, 0, 255))
+			out.encode_u16(at, clampi(f.recipe, 0, 65535))  # v29: a u16
 		Op.ANSWER:
 			out.encode_u8(at, f.prayer_no & 0xFF)  # M10b
 			out.encode_u8(at + 1, clampi(f.turn, 0, 255))
@@ -1383,7 +1400,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.pick = bytes.decode_u8(at + 11)
 			return f.skill_slot < SkillState.SLOT_COUNT and f.slot < Config.HOTBAR_SLOTS and slot_or_none(f.pick)
 		Op.CRAFT:
-			f.recipe = bytes.decode_u8(at)
+			f.recipe = bytes.decode_u16(at)
 			return f.recipe < Crafting.recipe_count()
 		Op.PRAY:
 			return true  # M10b: the map only (the host runs the tap rule on its own state)
@@ -1522,8 +1539,8 @@ static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 	out.encode_u8(at + 9, (s.facing & 3) | (4 if s.walking else 0) | (action << 3) | (VITALS_FLAG if with_vitals else 0))
 	out.encode_u32(at + 10, s.ack)
 	out.encode_u8(at + 14, tick)
-	out.encode_u8(at + 15, (ItemDB.index_of(s.held) + 1 if not s.held.is_empty() else 0) | (CARRYING_FLAG if s.carrying else 0))
-	out.encode_u8(at + 16, s.map)
+	out.encode_u8(at + 15, ItemDB.index_of(s.held) + 1 if not s.held.is_empty() else 0)
+	out.encode_u8(at + 16, clampi(s.map, 0, STATE_MAP_MASK) | (CARRYING_FLAG if s.carrying else 0))  # v29: the carrier's flag rides here
 	if with_vitals:
 		put_vitals(out, at + STATE_SIZE, s.vitals)
 
@@ -1540,17 +1557,19 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 	s.ack = bytes.decode_u32(at + 10)
 	var tick: int = bytes.decode_u8(at + 14)
 	var held: int = bytes.decode_u8(at + 15)
-	s.map = bytes.decode_u8(at + 16)
+	var map_byte: int = bytes.decode_u8(at + 16)
+	s.map = map_byte & STATE_MAP_MASK
 	if s.slot >= Config.MAX_PLAYERS or not (is_finite(s.pos.x) and is_finite(s.pos.y)) or not valid_map(s.map):
 		return null
+	if (map_byte & STATE_MAP_SPARE) != 0:
+		return null  # v29: a spare bit is never set (nothing is dropped unread)
 	if (flags & VITALS_FLAG) != 0:
 		if state_size_at(bytes, at) < 0:
 			return null
 		s.vitals = get_vitals(bytes, at + STATE_SIZE)
 		if s.vitals == null or s.vitals.at_rest():
 			return null  # an at-rest block is never sent: one is malformed
-	s.carrying = (held & CARRYING_FLAG) != 0
-	held &= ~CARRYING_FLAG
+	s.carrying = (map_byte & CARRYING_FLAG) != 0
 	if action == CHANNEL_ACTION:
 		# M5c: the purification channel (ticks 1 .. PURIFY_CHANNEL_TICKS - 1: it ends on the tick it reaches the time).
 		if tick < 1 or tick >= Config.PURIFY_CHANNEL_TICKS:
@@ -1563,8 +1582,8 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 			return null
 	elif not RigData.is_action(action) or tick >= PlayerSim.action_ticks(action):
 		return null
-	if held > ItemDB.count():
-		return null
+	if held == HELD_NEVER or held > ItemDB.count():
+		return null  # v29: 255 is no item whatever the table holds
 	s.action = action if action != 0 else -1
 	s.action_tick = tick
 	s.held = ItemDB.id_at(held - 1) if held > 0 else &""

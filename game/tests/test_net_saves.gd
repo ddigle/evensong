@@ -223,6 +223,18 @@ func _check_old_hello() -> void:
 	var payload: PackedByteArray = msgs[0][2] if msgs.size() == 1 else PackedByteArray()
 	check(msgs.size() == 1 and payload.size() == 1 and NetProtocol.decode_refusal(payload) == "version" and member_of_peer(r, 140) == null,
 		"a version %d hello: refused as version in one byte (what it reads)" % (NetProtocol.VERSION - 1))
+	# v29: the build before this one and the one after, each as it joins: its own version's sheet first, then its hello. The answer is the one
+	# byte, nobody is in the room, and the sheet is never read (read, it would be refused as "character" with a reason behind it).
+	var peer: int = 141
+	for version: int in [NetProtocol.VERSION - 1, NetProtocol.VERSION + 1]:
+		r.host.on_sheet(peer, NetProtocol.encode_sheet(TestNet.rich_sheet(ARCHER), version))
+		r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(ARCHER), version))
+		var heard: Array[Array] = r.s.take_for(peer)
+		var answer: PackedByteArray = heard[0][2] if heard.size() == 1 else PackedByteArray()
+		check(heard.size() == 1 and answer.size() == 1 and NetProtocol.decode_refusal(answer) == "version" and member_of_peer(r, peer) == null
+			and not r.host.pending_sheets.has(peer) and r.s.members.size() == 1,
+			"a version %d sheet, then its hello: refused as version in one byte, nobody joined, the sheet not read" % version)
+		peer += 1
 	check(NetProtocol.encode_hello(0).size() == NetProtocol.HELLO_SIZE and NetProtocol.HELLO_SIZE == 3,
 		"the hello stays 3 bytes (an older or newer host reads its version)")
 	_free_rig(r)

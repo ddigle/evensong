@@ -76,8 +76,8 @@ static func lone_tree(d: WorldData) -> Vector2i:
 
 
 func _check_tables() -> void:
-	check_eq(ItemDB.ids().slice(ItemDB.count() - 3), Dust.ALL, "the last items")
-	check(ItemDB.count() + 1 < NetProtocol.CARRYING_FLAG, "and room left in the 7 bits (%d)" % ItemDB.count())
+	check_eq(ItemDB.ids().slice(113, 116), Dust.ALL, "the dusts keep their numbers, 113 to 115 (the files and the wire hold them)")
+	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "and the table fits its byte (%d of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
 	for id: StringName in Dust.ALL:
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		check(r != null and r.station == Crafting.CIRCLE and r.allows("cleric") and r.out_count == 2, "%s: anyone's at the circle" % id)
