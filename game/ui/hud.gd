@@ -263,6 +263,11 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
+## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and how many of what it
+## makes the bag held at the last look (_watch_pin). For this sitting only: it is not saved.
+var pinned: Crafting.Recipe = null
+var _pin_told: bool = false
+var _pin_had: int = 0
 ## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
 var _wear_bag: Inventory = null
 var _wear_seen: Dictionary[StringName, PackedInt32Array] = {}
@@ -304,6 +309,7 @@ func _init() -> void:
 	move_child(friend_marks, 0)  # under every word
 	crafting = CraftingPanel.new()
 	add_child(crafting)
+	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
 	add_child(chest)
 	shop = ShopPanel.new()
@@ -418,7 +424,11 @@ func show_next_step(words: String, key: String = "") -> void:
 ## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
-	if next_step.is_empty() or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
+	return not next_step.is_empty() and _top_middle_free()
+
+
+func _top_middle_free() -> bool:
+	if open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
 		return false
 	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
 		return false
@@ -444,12 +454,17 @@ func below_notes(x: int, w: int, y: int, h: int) -> int:
 	return y
 
 
+func _next_step_width() -> int:
+	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
+	return UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1])
+
+
 func _draw_next_step() -> void:
 	if not next_step_shown():
 		return
 	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
 	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
-	var w: int = UiText.width(key) + gap + UiText.width(next_step[1])
+	var w: int = _next_step_width()
 	var at: Vector2i = next_step_at(w)
 	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
 	UiText.draw(canvas, at, key, UiText.GOLD)
@@ -625,6 +640,80 @@ static func _low(s: ItemStack) -> bool:
 	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
 
 
+## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair or an enchant.
+static func can_pin(r: Crafting.Recipe, class_id: String) -> bool:
+	return r != null and not r.is_repair() and not r.enchants() and r.allows(class_id)
+
+
+## Row `i` of the open crafting panel is kept on the screen, or no more if it was; one at a time.
+func pin_row(i: int) -> void:
+	if not crafting.is_open() or i < 0 or i >= crafting.recipes.size():
+		return
+	var r: Crafting.Recipe = crafting.recipes[i]
+	if not can_pin(r, crafting.class_id):
+		Sfx.refuse()
+		return
+	_pin(null if r == pinned else r)
+	Sfx.ui(&"select")
+
+
+func _pin(r: Crafting.Recipe) -> void:
+	pinned = r
+	crafting.pinned = r
+	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
+	_pin_had = inventory.count_of(r.output) if r != null and inventory != null else 0
+	crafting.queue_redraw()
+	_redraw_soon()
+
+
+func _pin_full() -> bool:
+	return pinned != null and inventory != null and pinned.inputs.all(
+		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i) >= i.count)
+
+
+## The kept recipe goes once it is made (its item came while the panel was open; the altar is up); its last material is told once.
+func _watch_pin() -> void:
+	if pinned == null:
+		return
+	var has: int = inventory.count_of(pinned.output) if not pinned.is_upgrade() else 0
+	if (crafting.is_open() and has > _pin_had) or (pinned.is_upgrade() and altar_tier > pinned.from_tier()):
+		_pin(null)
+		return
+	_pin_had = has
+	if not _pin_told and _pin_full():
+		_pin_told = true
+		note(NamesKo.pin_ready(pinned), Config.NOTE_GOAL_MS)
+
+
+## The kept recipe's line: its name (gold) and the rest. Empty: none, or nothing of the top middle shows now (next_step_shown's rule).
+func pin_line() -> PackedStringArray:
+	if pinned == null or inventory == null or not _top_middle_free():
+		return PackedStringArray()
+	return PackedStringArray([NamesKo.recipe_label(pinned),
+		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.station(pinned.station)])
+
+
+## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
+func pin_at(w: int) -> Vector2i:
+	var y: int = NEXT_STEP_TOP
+	if next_step_shown():
+		y = next_step_at(_next_step_width()).y + UiText.LINE + 2
+	var x: int = (view_size().x - w) / 2
+	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, y, UiText.LINE + 1))
+
+
+func _draw_pin() -> void:
+	var line: PackedStringArray = pin_line()
+	if line.is_empty():
+		return
+	var name_w: int = UiText.width(line[0]) + Config.PROMPT_KEY_GAP
+	var w: int = name_w + UiText.width(line[1])
+	var at: Vector2i = pin_at(w)
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, line[0], UiText.GOLD)
+	UiText.draw(canvas, at + Vector2i(name_w, 0), line[1])
+
+
 ## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
 func _blinks(s: ItemStack) -> bool:
 	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 0
@@ -668,6 +757,7 @@ func _text_key() -> String:
 	if inventory != null:
 		_watch_armor()
 		_watch_wear()
+		_watch_pin()
 		var s: ItemStack = inventory.stack_at(inventory.selected)
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
@@ -686,7 +776,7 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
+	return " ".join(pin_line()) + "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -1367,6 +1457,7 @@ func _draw_hud() -> void:
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
 	_draw_next_step()  # playtest: guide
+	_draw_pin()
 	_draw_text()  # 2-1a
 	_draw_hold_bar()  # playtest (start-3)
 	if inventory == null:
