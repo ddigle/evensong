@@ -122,6 +122,11 @@ const GATHER_ON_ASH: Dictionary[StringName, int] = {&"mushroom_ash": 6, &"stone_
 ## PROVISIONAL (not in docs; the stage-4 mockups put the gatherables outside the light, the fields
 ## inside): gatherables lie at least this many tiles beyond the safe radius (cell centres).
 const GATHER_CLEARANCE_TILES: int = 1
+## PROVISIONAL (docs/design/life.md "채집과 농사"): a field picked bare is full again after about this many mornings (WildGrowth: 1 of WILD_DAYS each);
+## what grows keeps this far off whoever is there (tiles: past the picture's edge); its own random stream.
+const WILD_DAYS: int = 4
+const WILD_AWAY_TILES: int = 20
+const WILD_SALT: int = 0x3117D
 ## PROVISIONAL (not in docs): gatherables lie at least this many tiles inside the map edge
 ## (SurfaceGen.gatherable_spot_ok).
 const GATHER_EDGE_TILES: int = 2
