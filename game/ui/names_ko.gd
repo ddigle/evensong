@@ -526,6 +526,8 @@ const DAWN: String = "날이 밝았습니다"
 enum Grown { NONE, SOME, AFTER_RAIN, STONES }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
 	" · 들에 돌이 다시 드러났습니다"]
+## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
+const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
@@ -572,6 +574,10 @@ static func beast_came(kind: StringName) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+static func ring_grew(way: Vector2) -> String:
+	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:

@@ -339,6 +339,8 @@ var _hearth: HearthLight = HearthLight.new()
 var _hearth_at: Vector2 = Vector2.INF
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
+var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -636,6 +638,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	_note_ring()
 	_look_for_shelter()
 	step_beasts()
 	if _in_session():
@@ -1724,7 +1727,15 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.SOME
 	elif not grown.is_empty():
 		_grown = NamesKo.Grown.STONES
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained])
+	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
+	_ring_at = Vector2.INF
+	_ring_due = false
+	for e: EditLog.WorldEdit in ring:
+		land.apply_edit(e)
+	if not ring.is_empty():
+		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty()])
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1940,6 +1951,16 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
 		_grown = NamesKo.Grown.NONE
+		_ring_due = true
+		_note_ring()
+
+
+## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+func _note_ring() -> void:
+	if not _ring_due or not _ring_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+		return
+	hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	_ring_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
