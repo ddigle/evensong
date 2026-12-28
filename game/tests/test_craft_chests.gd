@@ -85,6 +85,17 @@ func _check_near() -> void:
 	for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
 		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), 0)
 	check(Crafting.chests_near(d, anvil(d)).has(south), "the wall gone: it counts again")
+	# A door standing alone, the line past it over the tile below (its face): open or shut the same.
+	var by: Rect2i = d.footprint_at(ANVIL_AT)
+	for kind: int in [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+		for x: int in range(by.position.x, by.end.x):
+			d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y - 3), Walls.pack(kind, 0))
+		var up: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(0, -2))
+		check(not Crafting.chests_near(d, anvil(d)).has(up) and Crafting.chests_near(d, anvil(d)).has(south), "on the face of %s" % Walls.KIND_NAMES[kind])
+	for x: int in range(by.position.x, by.end.x):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y - 3), 0)
+	d.put_placeable(Rect2i(ANVIL_AT + Vector2i(0, -2), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
+	d.chests.erase(ANVIL_AT + Vector2i(0, -2))
 	var house: Rect2i = Rect2i(ANVIL_AT + Vector2i(0, 2), Vector2i(3, 1))
 	d.put_placeable(house, WorldData.PLACEABLE_VILLAGE)
 	check(not Crafting.chests_near(d, anvil(d)).has(south) and Crafting.chests_near(d, anvil(d)).has(north), "behind a house")
@@ -112,6 +123,18 @@ func _check_plan() -> void:
 	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
 	inv.add(i.item, i.count)
 	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")
+	check(Crafting.plan(inv, i, [near, next]).all(func(t: Crafting.Take) -> bool: return t.count > 0), "nor a take of none")
+	# Any of an input's items out of a chest, not its first alone.
+	var kinds: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		for g: Crafting.Ingredient in r.inputs:
+			for id: StringName in g.others:
+				if g.stays:
+					continue
+				kinds += 1
+				var other: WorldData.Chest = box([ItemStack.new(id, g.count, maxi(g.grade, 0))])
+				check(Crafting.chests_have(g, [other]) == g.count and Crafting.from_chests(Inventory.new(), g, [other]) == g.count, "%s: %s out of a chest" % [r.id, id])
+	check(kinds > 0, "setup: some input takes several items")
 	# Gear in a chest is never a material, whatever a recipe asks for.
 	var blade: Crafting.Ingredient = Crafting.Ingredient.new(&"sword_t1", 1)
 	var rack: WorldData.Chest = box([ItemStack.new(&"sword_t1", 1, 0, 9), ItemStack.new(&"sword_t1", 1, 0)])
@@ -218,6 +241,10 @@ func _check_cards() -> void:
 					Storage.put_in(store.slots, ItemStack.new(i.item, 100, maxi(i.grade, 0)), i.count - left if left > 0 else 100)
 			for who: String in ["paladin", "miner", "herbalist", "archer"]:
 				var c: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [store])
+				for i: Crafting.Ingredient in r.inputs:
+					var n: int = Crafting.from_chests(inv, i, Crafting.stores(r, [store]))
+					if n > 0:
+						check(_tells_stored(c, i, n), "%s for a %s: %d of %s out of the chest, beside it or right under it" % [r.id, who, n, i.item])
 				var rows: Array[Array] = InfoCard.rows_of(c)
 				var h: int = InfoCard.height_of(c, rows.size())
 				check(h <= InfoCard.BESIDE_MAX_H, "%s for a %s: %d px" % [r.id, who, h])
@@ -329,6 +356,25 @@ func _check_main() -> void:
 	check(panel.chests.is_empty(), "closed: no chest held on to")
 	main.queue_free()
 	await await_frames(1)
+
+
+## Whether card `c` says that `n` of input `i` come out of a chest: after its name in one line, else in the next one alone.
+static func _tells_stored(c: InfoCard.Content, i: Crafting.Ingredient, n: int) -> bool:
+	var from: String = NamesKo.from_chests(n)
+	var names: PackedStringArray = [NamesKo.ingredient(i)]
+	for id: StringName in i.items():
+		names.append(NamesKo.ingredient(Crafting.Ingredient.new(id, i.count, i.grade)))
+	for k: int in c.blocks.size():
+		for seg: Array in c.blocks[k]:
+			var text: String = seg[0]
+			for by: String in names:
+				if text.begins_with(by + " ") and text.ends_with(" · " + from):
+					return true
+		var last: String = c.blocks[k][-1][0]
+		for by: String in names:
+			if last.begins_with(by + " ") and k + 1 < c.blocks.size() and c.blocks[k + 1].size() == 1 and c.blocks[k + 1][0][0] == from:
+				return true
+	return false
 
 
 ## A few ticks and looks of the HUD.
