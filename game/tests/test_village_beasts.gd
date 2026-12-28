@@ -273,8 +273,12 @@ func _check_greets_not() -> void:
 		going = not fox.run.is_empty()
 	check(runs == 0 and not going, "he stays outside: it gives up, and comes no second time by itself (%d)" % runs)
 	all = _all(d, add_node(Node2D.new()) as Node2D, Config.DAY_TICKS / 2)
-	_came(d, all, VillageBeasts.AWAY_TICKS, near, Config.DAY_TICKS / 2 + 25, VillageBeasts.ROUND_TICKS)
-	check_eq(all._away, VillageBeasts.AWAY_TICKS, "by day it never sets out")
+	var out: int = 0
+	_came(d, all, VillageBeasts.AWAY_TICKS, near, Config.DAY_TICKS / 2 + 25, 1)
+	for i: int in VillageBeasts.ROUND_TICKS:
+		_came(d, all, 0, near, Config.DAY_TICKS / 2 + 26 + i, 1)
+		out += 0 if all.beasts[0].run.is_empty() else 1
+	check_eq(out, 0, "by day it never sets out")
 	all = _all(d, add_node(Node2D.new()) as Node2D, _night())
 	_came(d, all, VillageBeasts.AWAY_TICKS, near, _night() + 25, 60)
 	check(not all.beasts[0].run.is_empty(), "on its way")
