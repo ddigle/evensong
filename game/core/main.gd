@@ -1344,7 +1344,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -1885,6 +1885,7 @@ func step_folk() -> void:
 	if _feast_wait < 0:
 		_feast_wait = 29
 		_look_for_feast(stand)
+		folk.rain_at(_rains_today())
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
@@ -1968,6 +1969,17 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## When it rains on the surface today: the whole day while --weather=rain holds it.
+func _rains_today() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var o: CliOptions = CliOptions.current()
+	if o.weather == Weather.Kind.RAIN:
+		out.append(Vector2i(Config.VILLAGER_STAGGER_TICKS, DayClock.cycle()))  # since they are out: else nobody would be seen
+	elif o.weather < 0 and sky_day() >= 0:
+		out = Weather.rains(world.data.world_seed, sky_day())
+	return out
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
