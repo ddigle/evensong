@@ -163,6 +163,21 @@ func _check_night_rules() -> void:
 	check(not host.night_now() and host.cap() == Config.HERETIC_CAP_SURFACE, "kinds off (a session's host): no night")
 	var dungeon: Arena = game_arena(DungeonGen.generate(Config.DEFAULT_SEED), pinned("night"))
 	check(not dungeon.night_now() and dungeon.cap() == Config.HERETIC_CAP_DUNGEON, "the dungeon has no night")
+	# ● spine.md 7: +25% a player, up to five; at night on top of the night's own.
+	var deep: Arena = game_arena(DungeonGen.generate2(Config.DEFAULT_SEED), pinned("day"))
+	for row: Array in [[1, 4, 480, 8, 240, 6, 480, 8, 300], [2, 5, 384, 10, 192, 7, 384, 10, 240], [4, 7, 274, 14, 137, 10, 274, 14, 171],
+			[5, 8, 240, 16, 120, 12, 240, 16, 150], [9, 8, 240, 16, 120, 12, 240, 16, 150]]:
+		var got: Array[int] = []
+		for one: Arena in [a, a, dungeon, deep]:
+			clock.pin("day" if got.is_empty() else "night")
+			one.people = row[0]
+			got.append_array([one.cap(), one.spawn_interval()])
+		check_eq(got, row.slice(1), "%d players: cap and interval by day, at night, in the dungeons" % row[0])
+	a.people = 1
+	var two: Array[Player] = [player(d, "paladin", a.safe.center), player(d, "cleric", a.safe.center)]
+	a.step(two)
+	check_eq(a.people, 2, "a step counts the players on its map")
+	a.people = 1
 
 	# Away from the ash zones: none left, yet the night comes (on a ring around the player, outside the light).
 	var p: Player = player(d, "paladin", a.safe.center)

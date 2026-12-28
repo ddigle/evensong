@@ -53,7 +53,8 @@ const GOLDEN_DUNGEON1_FIGHT: String = "500fd683b414325cd01941c864f89d7f/6/6"
 ## c423015519c7b5228b83db051a4751e1 (the same without that one change, checked).
 ## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
 ## it has come (HereticSim.home_yet); was 69d881a2376d5a5e557eb51eb8eb85d9 (the same without those two changes, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "2b0afb9cc439c7e600117c822270e54b/8/9"
+## Then ● spine.md 2: a hound bites for 10, not 8; was 2b0afb9cc439c7e600117c822270e54b (the same with that one number back, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "cf65711167b7355e3bea9def399d819b/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

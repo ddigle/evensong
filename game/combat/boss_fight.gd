@@ -679,6 +679,7 @@ func wake(players: Array[Player]) -> void:
 	if sim == null or sim.state != BossSim.State.SLEEP:
 		return
 	sim.woke_with = maxi(players.size(), 1)
+	sim.fight_ticks = 0
 	sim.hp_max = sim.own_hp_for(sim.woke_with)
 	sim.hp = sim.hp_max if test_hp <= 0 else mini(test_hp, sim.hp_max)
 	sim.phase = 1
@@ -690,9 +691,24 @@ func wake(players: Array[Player]) -> void:
 	note("woke players=%d hp=%d" % [sim.woke_with, sim.hp_max])
 
 
+## More players on its map than it woke with (or grew for): its HP and max grow by the same share, so waking it alone and calling the others in
+## gains nothing. Nobody's leaving makes it smaller. (A test's own HP stays: test_hp.)
+func _grow(players: int) -> void:
+	if players <= sim.woke_with or test_hp > 0:
+		return
+	var was: int = sim.hp_max
+	sim.woke_with = players
+	sim.hp_max = sim.own_hp_for(players)
+	sim.hp = mini(ceili(float(sim.hp) * sim.hp_max / was), sim.hp_max)
+	count("grew")
+	note("grew players=%d hp=%d/%d" % [players, sim.hp, sim.hp_max])
+
+
 func _step_awake(players: Array[Player]) -> void:
 	var b: BossSim = sim
+	_grow(players.size())
 	b.state_ticks += 1
+	b.fight_ticks += 1
 	if b.flash_ticks > 0:
 		b.flash_ticks -= 1
 	if b.ward_ticks > 0:
@@ -1520,7 +1536,8 @@ func _die(by: int) -> void:
 	elif progress != null:
 		progress.defeat_boss()
 	var here: Array[Player] = _players_here()  # M12c-fix: the map's players at the kill, not the last step's (a leaver is freed)
-	note("killed by=%s players=%d adds_left=%d" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed])
+	note("killed by=%s players=%d adds_left=%d seconds=%d" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
+		sim.fight_ticks / Config.NET_TICK_RATE])
 	_give_relics(here)
 
 
