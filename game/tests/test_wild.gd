@@ -47,39 +47,39 @@ func _check_herd(d: WorldData, h: Array) -> void:
 	var nobody: Dictionary[int, Vector2] = {}
 	var clear: Weather = Weather.new()
 	var mine: Callable = func(b: Wild3D.Beast) -> bool: return b.herd == c / Wild3D.SQUARE
-	w.follow(home, VIEW, nobody, 1.0, clear, 0.016)
+	w.follow(home, VIEW, nobody, 1.0, clear, 0.016, MapCam.now.corners(VIEW))
 	check_eq(w.beasts.any(mine), kind != Wild3D.Kind.BIRD, "out by night, but for the birds")
 	w.free()
 	w = Wild3D.new()
 	w._rng.seed = 1
 	w.setup(d, ground)
 	for i: int in 200:
-		w.follow(home, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(home, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	var many: int = w.beasts.filter(mine).size()
 	check_eq(many, h[1], "all of the herd stay about")
 	for b: Wild3D.Beast in w.beasts.filter(mine):
 		check(b.at.distance_to(home) < 90.0 and b.doing != Wild3D.Doing.FLEE and b.there == 1.0, "near home, at rest (%s)" % b.at)
 	var one: Wild3D.Beast = w.beasts.filter(mine)[0]
 	var hunter: Dictionary[int, Vector2] = {1: one.at + Vector2(20.0, 0.0)}
-	w.follow(home, VIEW, hunter, 0.0, clear, 0.05)
-	w.follow(home, VIEW, hunter, 0.0, clear, 0.05)
+	w.follow(home, VIEW, hunter, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
+	w.follow(home, VIEW, hunter, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	for b: Wild3D.Beast in w.beasts.filter(mine):
 		check_eq(b.doing, Wild3D.Doing.FLEE, "all of them run")
 	for i: int in 100:
-		w.follow(home, VIEW, hunter, 0.0, clear, 0.05)
+		w.follow(home, VIEW, hunter, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 		for b: Wild3D.Beast in w.beasts:
 			if b.kind != Wild3D.Kind.BIRD and not check(d.blocked_grid()[int(b.at.y / 16.0) * d.size.x + int(b.at.x / 16.0)] == 0, "round what stands in the way"):
 				break
 	check(not w.beasts.any(mine), "then they are gone")
-	w.follow(home, VIEW, nobody, 0.0, clear, 0.05)
+	w.follow(home, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	check(not w.beasts.any(mine), "and stay away for a while")
 	if kind == Wild3D.Kind.BIRD:  # out as the night comes
 		w._now = 0.0
 		w._away.clear()
-		w.follow(home, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(home, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 		check(w.beasts.any(mine), "back again")
 		for i: int in 100:
-			w.follow(home, VIEW, nobody, 1.0, clear, 0.05)
+			w.follow(home, VIEW, nobody, 1.0, clear, 0.05, MapCam.now.corners(VIEW))
 		check(not w.beasts.any(mine), "asleep by night")
 	w.free()
 
@@ -98,7 +98,7 @@ func _check_walk(d: WorldData) -> void:
 		var seen: float = view.length() * 0.5 * Wild3D.SHOWS
 		for i: int in 900:
 			var at: Vector2 = Vector2(500.0 + i * 1.2, 760.0)
-			w.follow(at, view, nobody, 0.0, clear, 1.0 / 60.0)
+			w.follow(at, view, nobody, 0.0, clear, 1.0 / 60.0, MapCam.now.corners(view))
 			for b: Wild3D.Beast in w.beasts:
 				if not known.has(b.get_instance_id()):
 					known[b.get_instance_id()] = true
@@ -108,7 +108,7 @@ func _check_walk(d: WorldData) -> void:
 		check(made < 150, "each is made once (%d)" % made)
 		var before: int = made
 		for i: int in 120:
-			w.follow(Vector2(1580.0, 760.0), view, nobody, 0.0, clear, 1.0 / 60.0)
+			w.follow(Vector2(1580.0, 760.0), view, nobody, 0.0, clear, 1.0 / 60.0, MapCam.now.corners(view))
 			for b: Wild3D.Beast in w.beasts:
 				if not known.has(b.get_instance_id()):
 					known[b.get_instance_id()] = true
@@ -132,7 +132,7 @@ func _check_fields() -> void:
 	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
 	var run_for: Callable = func(sec: float, who: Dictionary[int, Vector2], hour: float, sky: Weather) -> void:
 		for i: int in ceili(sec / 0.05):
-			w.follow(middle, VIEW, who, hour, sky, 0.05)
+			w.follow(middle, VIEW, who, hour, sky, 0.05, MapCam.now.corners(VIEW))
 	for c: Vector2i in plots:
 		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, Farming.RIPE_STAGE - 1).value())
 	run_for.call(5.0, nobody, 0.0, clear)
@@ -195,19 +195,19 @@ func _check_field_ends() -> void:
 			var stands: Dictionary[int, Vector2] = {1: Vector2(end * Config.TILE) + Vector2(8.0, 40.0)}
 			var came: int = 0
 			for i: int in 6000:
-				w.follow(stands[1], VIEW, stands, 0.0, clear, 0.05)
+				w.follow(stands[1], VIEW, stands, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 				came += 1 if w.beasts.any(ours) else 0
 			check_eq(came, 0, "somebody stands at %s: no sparrow comes, nor a sound" % end)
 		var middle: Vector2 = Vector2(plots[plots.size() / 2] * Config.TILE)
 		var most: int = 0
 		var nobody: Dictionary[int, Vector2] = {}
 		for i: int in 400:
-			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 			most = maxi(most, w.beasts.filter(ours).size())
 		check(most >= Wild3D.FLOCK[Wild3D.Kind.BIRD].x and most <= Wild3D.FLOCK[Wild3D.Kind.BIRD].y, "nobody there: one flock (%d)" % most)
 		d.set_value(WorldData.Layer.VEGETATION, plots[0], 0)
 		for i: int in 60:
-			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 		check_eq(w.beasts.filter(ours).size(), most, "its first plot picked: still the one flock")
 		var left: Vector2i = plots[plots.size() - 1]
 		for c: Vector2i in plots:
@@ -218,10 +218,10 @@ func _check_field_ends() -> void:
 		for b: Wild3D.Beast in flock:
 			was[b] = b.at
 		w._looked = -Wild3D.LOOK
-		w.follow(middle, VIEW, nobody, 0.0, clear, 0.01)
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.01, MapCam.now.corners(VIEW))
 		check(flock.all(func(b: Wild3D.Beast) -> bool: return b.at.distance_to(was[b]) < 12.0), "no jump as they rise")
 		for i: int in 60:
-			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 		check(w.beasts.filter(ours).size() == most and flock.all(func(b: Wild3D.Beast) -> bool:
 			return b.doing != Wild3D.Doing.FLEE and b.up == 0.0 and Vector2i((b.at / Config.TILE).floor()) == left), "all but one picked: they sit on that")
 		w.free()
@@ -244,7 +244,7 @@ func _check_many_fields() -> void:
 	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
 	var middle: Vector2 = Vector2(50, 40) * Config.TILE  # by the last of them
 	for i: int in 200:
-		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	var rows: Dictionary[int, bool] = {}
 	for b: Wild3D.Beast in w.beasts.filter(ours):
 		rows[int(b.at.y / Config.TILE)] = true
@@ -254,7 +254,7 @@ func _check_many_fields() -> void:
 	var fled: int = w.fled
 	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 39), ripe)
 	for i: int in 100:
-		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	check(w.fled == fled and w.beasts.filter(ours).size() == many, "grown together: they stay (%d fled)" % (w.fled - fled))  # no walker: no herd flees either
 	w.free()
 	middle = Vector2(50, 30) * Config.TILE
@@ -267,16 +267,16 @@ func _check_many_fields() -> void:
 	w._rng.seed = 7
 	w.setup(d, Ground3D.new())
 	for i: int in 100:
-		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	check(w.beasts.any(ours), "a flock")
 	var on: Vector2 = Wild3D._perch(Vector2i(51, 30))
 	for i: int in 10:
-		w.follow(middle, VIEW, {1: on} as Dictionary[int, Vector2], 0.0, clear, 0.05)
+		w.follow(middle, VIEW, {1: on} as Dictionary[int, Vector2], 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 30), 0)
 	d.set_value(WorldData.Layer.VEGETATION, Vector2i(49, 30), 0)
 	var came: int = 0
 	for i: int in int((Wild3D.FIELD_AWAY - 8.0) / 0.05):
-		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 		came += 1 if i > 100 and w.beasts.any(ours) else 0
 	check_eq(came, 0, "driven off: not back at once on what is left of it")
 	w.free()
@@ -290,7 +290,7 @@ func _check_many_fields() -> void:
 		var up: int = 0
 		var stands: Dictionary[int, Vector2] = {1: Wild3D._perch(Vector2i(55, 30)) + Vector2(off, 0.0)}
 		for i: int in 200:
-			w.follow(middle, VIEW, stands, 0.0, clear, 0.05)
+			w.follow(middle, VIEW, stands, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 			up += 1 if w.beasts.any(func(b: Wild3D.Beast) -> bool: return b.on_field and b.doing == Wild3D.Doing.FLEE) else 0
 		check_eq(w.beasts.any(ours), off > Wild3D.CLEAR_OF, "somebody %d px from its end" % off)
 		check_eq(up, 0, "and none of the field's flies up for him")
@@ -322,7 +322,7 @@ func _check_give_way() -> void:
 		for i: int in n:
 			var at: Vector2 = from.lerp(to, float(i + 1) / n)
 			walk[0] = at
-			w.follow(at, VIEW, nobody, 0.0, clear, 0.05)
+			w.follow(at, VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 			for b: Wild3D.Beast in w.beasts.filter(ours):
 				var id: int = b.get_instance_id()
 				if not known.has(id):
@@ -384,11 +384,11 @@ func _check_give_way() -> void:
 	w.setup(d, Ground3D.new())
 	walk[0] = Vector2(80, 40) * Config.TILE
 	n_of["made"] = 0
-	w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05)
+	w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	before = w.beasts.filter(ours).size()
 	w._now = 5.0
 	for i: int in 200:
-		w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05)
+		w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
 	check(w._held.size() == 2 and w.beasts.filter(ours).size() == before and w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.home.y > 30 * 16.0), "the farther field takes no flock from the nearer")
 	w.free()
 
@@ -440,6 +440,7 @@ func _check_beside_picture() -> void:
 				b2[0].at = at
 			var known: Array[Wild3D.Beast] = w.beasts.duplicate()
 			var popped: int = 0
+			var dark: int = 0
 			var came: float = -1.0
 			for i: int in 160:
 				w.follow(at, view, nobody, 0.0, clear, 0.05, cam.corners(px))
@@ -448,6 +449,7 @@ func _check_beside_picture() -> void:
 						known.append(b)
 						popped += 1 if b.on_field and _in_picture(b, at, px) else 0
 				var here: Array[Wild3D.Beast] = on.call(mine)
+				dark += here.filter(func(b: Wild3D.Beast) -> bool: return (b.up > 0.0) == (b.mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)).size()
 				if came < 0.0 and here.any(func(b: Wild3D.Beast) -> bool: return b.up == 0.0):
 					came = i * 0.05
 				if i == 30:
@@ -455,6 +457,7 @@ func _check_beside_picture() -> void:
 					b2 = on.call(east)
 					check(not here.is_empty() and a.is_empty() == one_in and b2.is_empty() != one_in, "%s: one leaves for his (%d, %d, %d)" % [what, here.size(), a.size(), b2.size()])
 			check(came > 0.0 and came < 7.0, "%s: down on it after %.1f s" % [what, came])
+			check_eq(dark, 0, "%s: a shadow on the ground, none in the air" % what)
 			check(popped == 0 and w.fled == 0, "%s: none was made in the picture, none flew up (%d, %d)" % [what, popped, w.fled])
 			w.free()
 	MapCam.now = was

@@ -68,6 +68,7 @@ class Beast:
 
 var beasts: Array[Beast] = []
 var fled: int = 0  # tests
+var sight: PackedVector2Array = []  # the ground nobody may see them come or go on, as last looked (_sight)
 var _ground: Ground3D
 var _data: WorldData
 var _mat: ShaderMaterial
@@ -137,8 +138,8 @@ static func ripe_fields(data: WorldData) -> Array[Array]:
 
 
 ## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky;
-## `shown`: the ground it shows round `middle` (MapCam.corners; none: that of `view`).
-func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float, shown: PackedVector2Array = []) -> void:
+## `shown`: the ground it shows round `middle` (MapCam.corners of the picture's own px, which `view` is not on every map).
+func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float, shown: PackedVector2Array) -> void:
 	_now += delta
 	var seen: float = view.length() * 0.5 * SHOWS
 	var r: Vector2 = Vector2.ONE * (seen + BEYOND)
@@ -151,7 +152,7 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
 				_come(q, middle, seen, asleep)
 	var who: Array[Vector2] = walkers.values()
-	_to_fields(middle, seen, MapCam.now.corners(view) if shown.is_empty() else shown, who, asleep)
+	_to_fields(middle, seen, shown, who, asleep)
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
@@ -200,7 +201,7 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 	if _now - _looked < LOOK:
 		return
 	_looked = _now
-	var sight: PackedVector2Array = _sight(middle, shown)
+	sight = _sight(middle, shown)
 	var fields: Array[Array] = ripe_fields(_data)
 	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
 	for key: Vector2i in _held.keys():
@@ -281,12 +282,13 @@ static func _far(plots: Array[Vector2i], middle: Vector2, sight: PackedVector2Ar
 	return least
 
 
-## The place on the ground that `b` hides in the picture: high up, one farther north.
+## The place on the ground that `b` hides in the picture: high up, one farther north. As if it flew in the middle of the picture: lower down in it, where
+## one from the south comes in, the camera looks down more steeply and the way is shorter, so this errs on the safe side (_ways_off too).
 static func _behind(b: Beast) -> Vector2:
 	return b.at - Vector2(0.0, b.up * MapCam.now.along / MapCam.now.rise)
 
 
-## The ground nobody may see them come or go on: what `shown` says round `middle`, and UNSEEN more.
+## The ground nobody may see them come or go on: what `shown` says round `middle`, and UNSEEN more (it bulges everywhere, so grown it is one piece).
 static func _sight(middle: Vector2, shown: PackedVector2Array) -> PackedVector2Array:
 	return Transform2D(0.0, middle) * Geometry2D.offset_polygon(shown, UNSEEN, Geometry2D.JOIN_MITER)[0]
 
@@ -478,3 +480,5 @@ func _show(b: Beast) -> void:
 	b.mesh.scale = Vector3(CELL.x * Ground3D.PX * (-1.0 if b.left else 1.0), tall, 1.0)
 	b.mesh.set_instance_shader_parameter(&"cell", Vector4(frame * CELL.x, b.kind * CELL.y, CELL.x, CELL.y))
 	b.mesh.set_instance_shader_parameter(&"there", b.there)
+	# in the air it has no shadow: under a low sun that falls far off, into the picture before the bird is in it
+	b.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if b.kind == Kind.BIRD and b.up > 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
