@@ -1344,7 +1344,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -1882,6 +1882,7 @@ func step_folk() -> void:
 	if _feast_wait < 0:
 		_feast_wait = 29
 		_look_for_feast(stand)
+		folk.rain_at(_rains_today())
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
@@ -1965,6 +1966,17 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## When it rains on the surface today: the whole day while --weather=rain holds it.
+func _rains_today() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var o: CliOptions = CliOptions.current()
+	if o.weather == Weather.Kind.RAIN:
+		out.append(Vector2i(Config.VILLAGER_STAGGER_TICKS, DayClock.cycle()))  # since they are out: else nobody would be seen
+	elif o.weather < 0 and sky_day() >= 0:
+		out = Weather.rains(world.data.world_seed, sky_day())
+	return out
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
@@ -4525,12 +4537,18 @@ func _connect_skills(p: Player) -> void:
 	_fill_choice(p)
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
+	p.mark_provider = _has_mark.bind(p)
 	for pair: Array in [[p.skill_refused, _on_skill_refused], [p.skill_started, _on_skill_started],
 			[p.prayer_refused, _on_prayer_refused]]:  # M10a: a use, a throw or Space while praying (logged)
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
 			sig.connect(handler)
+
+
+func _has_mark(p: Player) -> bool:
+	var arena: Arena = arenas.get(current_map)
+	return arena != null and arena.casts.marked(p)
 
 
 ## M9a: the ally the ring goes under (Player.skill_aim_target), or null. M9c: null too when that player is gone (left the session:
@@ -4562,6 +4580,8 @@ func skill_impact(p: Player, id: StringName) -> void:
 	var r: Skills.Landed = Skills.land(p, id, arena, players_on(current_map))
 	if not r.ok():
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
+		if r.why == Skills.WHY_NO_MARK:
+			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		current_world().apply_edit(e)

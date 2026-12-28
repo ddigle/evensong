@@ -45,7 +45,8 @@ static func _free(p: Player) -> bool:
 
 
 static func _holds(p: Player, s: int) -> bool:
-	return p.skills_on and has_place(Skills.slot_skill(p, s)) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY]
+	var id: StringName = Skills.slot_skill(p, s)
+	return p.skills_on and has_place(id) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY] and (id != Skills.STAR_RAIN or p.has_mark())
 
 
 ## Whether skill `id` comes down on a place of its own: a circle on a point or round him, a line, his marked foes. (A swing or an arrow goes the

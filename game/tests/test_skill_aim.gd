@@ -60,6 +60,13 @@ func _check_hold() -> void:
 	check_eq(_tick(p, S, true), S, "a tired slot: at the press, so that it says why")
 	check_eq(p.aim.slot, -1, "nothing aimed")
 	p.skills.cooldowns.fill(0)
+	p.skills.choice = Skills.STAR_RAIN
+	p.mark_provider = func() -> bool: return false
+	check(_tick(p, S, true) == S and p.aim.slot == -1, "stars with nobody marked: at the press, so that it says why")
+	p.mark_provider = func() -> bool: return true
+	check(_tick(p, S, true) == -1 and p.aim.skill(p) == Skills.STAR_RAIN, "with somebody: aimed")
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = -1
 	_tick(p, S, true)
 	check_eq([_tick(p, Skills.Slot.WEAPON, true), _tick(p, -1, false)], [Skills.Slot.WEAPON, -1], "another key calls it off and goes itself")
 

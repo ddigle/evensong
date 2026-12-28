@@ -423,12 +423,14 @@ func vein_breaks(c: ChoiceCasts.Cast, s: Show, a_: Arena) -> void:
 		_drawn_home(foe, c.owner_id, at)
 
 
-## Where the heretics stand that cast `c` met (the dying too).
+## Where the heretics and the leader stand that cast `c` met (the dying too).
 static func met_at(c: ChoiceCasts.Cast, a: Arena) -> PackedVector2Array:
 	var out: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
 		if c.met.has(h.get_instance_id()):
 			out.append(h.pos)
+	if a.boss != null and a.boss.sim != null and c.met.has(a.boss.sim.get_instance_id()):
+		out.append(a.boss.sim.pos)
 	return out
 
 
