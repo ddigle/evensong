@@ -2022,7 +2022,7 @@ func _note_waiting_plots() -> void:
 ## What `id` does in return for its request (VillageFavour): the farmer's watering is done here; the words, "" for none.
 func _favour(id: StringName) -> String:
 	var watered: int = 0
-	if id == &"farmer":
+	if id == &"farmer" and ensure_farm(Config.MAP_SURFACE):
 		for c: Vector2i in VillageFavour.dry_plots(world.data):
 			var r: Farm.Result = farms[Config.MAP_SURFACE].water(Villagers.feet(c + Vector2i.DOWN), c)  # beside it, as one waters
 			for e: EditLog.WorldEdit in r.edits:
@@ -2036,9 +2036,16 @@ func _favour(id: StringName) -> String:
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
+	if visit.tells_again(id, world_progress()):
+		folk.say(id, _favour(id))  # as it is now: the ore may be dug by now
+		if hud != null:
+			hud.clear_refusal()
+		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
 	var favour: String = _favour(id) if r.gave != null else ""
 	folk.say(id, r.text if favour.is_empty() else favour)
+	if not favour.is_empty() and VillageFavour.is_told(id):
+		visit.told_favour(id, world_progress())
 	if hud != null:
 		hud.clear_refusal()
 	if r.gave == null:

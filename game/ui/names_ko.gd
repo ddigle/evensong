@@ -1521,12 +1521,13 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.
 const FAVOUR_WATERED: String = "고맙습니다. 답례로 텃밭의 마른 밭 {n}칸에 물을 줘 두었어요."
-const FAVOUR_WET: String = "고맙습니다. 물이라도 주려고 했는데 텃밭에 마른 데가 없네요."
+const FAVOUR_NO_DRY: String = "고맙습니다. 물이라도 주려고 했는데 텃밭에 물 줄 데가 없네요."
+const FAVOUR_UNSOWN: String = "고맙습니다. 텃밭에 뭘 심어 두시면 다음에는 물을 줘 둘게요."
 const FAVOUR_WEATHER: Array[String] = [
 	"고맙습니다. 바람을 보니 내일 아침은 맑겠습니다.",
 	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
 	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
-	"고맙습니다. 내일 아침은 바람이 불겠습니다. 풍차가 신나게 돌겠네요.",
+	"고맙습니다. 내일 아침은 바람이 세게 불겠습니다.",
 ]
 const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
 const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."

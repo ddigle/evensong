@@ -2,7 +2,8 @@ class_name VillageFavour
 extends RefCounted
 ## What a villager does in return on handing its request over, beside the silver (docs/design/life.md "발굴", ○): the farmer waters some dry plots of the
 ## village's garden, the miller tells tomorrow morning's weather, the innkeeper on which side the nearest heretic shrine stands, the smith on which side
-## of the dungeon's stairs ore is left. Once a request (Main.talk_to). They tell a side, never a place.
+## of the dungeon's stairs ore is left. Once a request (Main.talk_to); what was told, not done, is told once more at the next talk that day (VillagerTalk.Visit.tells_again).
+## They tell a side, never a place.
 ## Only the farmer's changes anything: wet plots, as a watering can makes them. Played alone only, as the requests are; in a session the host is to do it.
 
 ## PROVISIONAL: so many plots at the most: the rest stays the player's work.
@@ -14,7 +15,9 @@ const WATERS: int = 4
 static func words(id: StringName, data: WorldData, below: WorldData, day: int, feet: Vector2, class_id: String, watered: int) -> String:
 	match id:
 		&"farmer":
-			return NamesKo.FAVOUR_WATERED.format({"n": watered}) if watered > 0 else NamesKo.FAVOUR_WET
+			if watered > 0:
+				return NamesKo.FAVOUR_WATERED.format({"n": watered})
+			return NamesKo.FAVOUR_NO_DRY if _garden(data).any(func(c: Vector2i) -> bool: return _sown(Farming.field_at(data, c))) else NamesKo.FAVOUR_UNSOWN
 		&"miller":
 			return NamesKo.FAVOUR_WEATHER[Weather.kind_of(data.world_seed, day + 1, 0)]
 		&"innkeeper":
@@ -28,15 +31,29 @@ static func words(id: StringName, data: WorldData, below: WorldData, day: int, f
 ## The dry plots of the village's garden the farmer waters: planted, still growing, WATERS at the most.
 static func dry_plots(data: WorldData) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var kind: int = Village.kind_of(data)
-	if kind == Village.Kind.NONE:
-		return out
-	for off: Vector2i in Village.layout(kind).soil:
-		var c: Vector2i = off + Village.origin_for(data.size, kind)
+	for c: Vector2i in _garden(data):
 		var f: Farming.Field = Farming.field_at(data, c)
-		if out.size() < WATERS and f != null and f.kind != Farming.KIND_NONE and not f.wet and not f.withered and not f.ripe():
+		if out.size() < WATERS and _sown(f) and not f.wet and not f.withered and not f.ripe():
 			out.append(c)
 	return out
+
+
+## Whether `id`'s favour is something it tells, which a bubble may have said to nobody (the farmer's lies there to be seen).
+static func is_told(id: StringName) -> bool:
+	return id != &"farmer"
+
+
+static func _garden(data: WorldData) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var kind: int = Village.kind_of(data)
+	if kind != Village.Kind.NONE:
+		for off: Vector2i in Village.layout(kind).soil:
+			out.append(off + Village.origin_for(data.size, kind))
+	return out
+
+
+static func _sown(f: Farming.Field) -> bool:
+	return f != null and f.kind != Farming.KIND_NONE
 
 
 ## Iron for a miner, who alone can cut it; copper for the others, and for him when no iron is left.
