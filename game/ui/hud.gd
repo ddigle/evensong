@@ -1045,7 +1045,9 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("wear"), UiText.DIM)
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
-		return InfoCard.of_armor(inventory.armor)
+		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
@@ -1086,15 +1088,19 @@ static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
 
 
-## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
-## grid's. A refusal while a panel is open is the card's last line (playtest 12-11: also under a skill's card, which would cover its line).
 ## The worn gear's panel: with the bag alone open, over the skill row and its line; under a skill's card it goes.
 func _refresh_worn() -> void:
 	if not open or inventory == null or _who() == null or not player.vitals.alive() or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
 			or skill_slot_at(hover_point) >= 0:
 		worn.hide_panel()
 		return
-	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()))
+	var at: Vector2i = worn_at(inventory.hotbar_size, view_size())
+	worn.show_for(player, at, at.y - notes_end())
+
+
+## Where the notes at the right end at the lowest, all Config.NOTES_SHOWN of them under a boss's bar (notes_at).
+static func notes_end() -> int:
+	return BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + Config.NOTES_SHOWN * (UiText.LINE + 1)
 
 
 ## The bottom right of the worn gear's panel.
@@ -1102,6 +1108,8 @@ static func worn_at(hotbar: int, view: Vector2i) -> Vector2i:
 	return Vector2i(view.x - InfoCard.MARGIN, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP)
 
 
+## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
+## grid's. A refusal while a panel is open is the card's last line (playtest 12-11: also under a skill's card, which would cover its line).
 func _refresh_card() -> void:
 	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
 	if picked != _selected_seen:

@@ -249,6 +249,12 @@ func _draw() -> void:
 	_sell_marks()
 
 
+## Whether entry `i` is in stock and better than the player's own (BETTER marks it).
+func better(i: int) -> bool:
+	var o: Shop.Offer = Shop.offers()[i]
+	return shop.left_of(o.item) > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id)
+
+
 ## Entry `i` (offer `o`), for a player holding `money`.
 func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var r: Rect2i = entry_rect(i)
@@ -264,7 +270,7 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var left: int = shop.left_of(o.item)
 	if left <= 0:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
-	if left > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id):
+	if better(i):
 		_map(BETTER, o_slot + Vector2i(2, 2), BETTER_COLORS)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
