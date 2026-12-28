@@ -338,9 +338,10 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 
 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
-## it may not be made now or which keys make it. Gear: what it would change (compare; `who`: as of_skill's).
+## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
+## (compare; `who`: as of_skill's).
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false) -> Content:
 	chests = Crafting.stores(r, chests)
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
@@ -399,6 +400,11 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			c.blocks.insert(at, [[text, extra[1]]])
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
+	if many and why.is_empty() and Crafting.makes_many(r):
+		c.line(NamesKo.hint("craft_many"), UiText.DIM)
+		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
+			c.blocks.pop_back()
+			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many"))
 	return c
 
 
