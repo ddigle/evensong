@@ -626,6 +626,13 @@ static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## Whether tile `c` is the rubble of a boss that was called back and still lies there (a session keeps the call: call_back): its pillar stands up again
+## with no more asking when the world is next played alone, so not even a torch goes down on it.
+static func awaited_ground(data: WorldData, c: Vector2i) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.called and f.defeated() and pillar_ground(data, c)
+
+
 ## `feet`, or when a standing pillar is on them (it was rubble a moment ago, or when the world was saved) the nearest free tile around: from
 ## inside it there is no way out and nothing hits.
 static func off_pillars(d: WorldData, feet: Vector2) -> Vector2:
@@ -1275,6 +1282,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
+	arena().casts.note(by, sim)
 	if by != 0:
 		sim.alert_by = by
 		sim.alert_ticks = Config.BOSS_ALERT_TICKS
@@ -1757,6 +1765,7 @@ func reset(why: String) -> void:
 	b.stun_immune = 0
 	b.slow_pct = 0
 	b.slow_ticks = 0
+	b.slow_next = Vector2i.ZERO
 	b.exposed_ticks = 0
 	b.poison_ticks = 0
 	b.poison_damage = 0
@@ -1860,6 +1869,9 @@ func _step_bolt(bolt: Bolt, players: Array[Player]) -> void:
 					bolt.pos = from
 				_stop_bolt(bolt, "wall")
 				return
+		if arena().casts.stops(from, bolt.pos):
+			_stop_bolt(bolt, "bulwark")
+			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
 			if not p.vitals.alive() or bolt.dodged.has(pid) or not Combat.shot_hits_body(bolt.pos, p.sim_position):

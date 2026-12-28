@@ -52,6 +52,12 @@ const JUDGEMENT: StringName = &"judgement"
 const UPHEAVAL: StringName = &"upheaval"
 const SPIRIT_HERD: StringName = &"spirit_herd"
 const NIGHT_FOREST: StringName = &"night_forest"
+const BULWARK: StringName = &"bulwark"
+const STAR_RAIN: StringName = &"star_rain"
+const EVENING_BELL: StringName = &"evening_bell"
+const ROSE_WINDOW: StringName = &"rose_window"
+const BRIGHT_VEIN: StringName = &"bright_vein"
+const MOON_CAPS: StringName = &"moon_caps"
 ## M9b: the skills aimed at a point (prepare() puts the cursor, pulled in by reach_point, into Prepared.throw_to).
 const POINT_SKILLS: Array[StringName] = [&"holy_burst", &"arrow_rain", &"rockfall", &"healing_mist"]
 ## M9c: every skill of the slice in a fixed order (its index names it on the wire: a skill's shot event, NetProtocol).
@@ -79,6 +85,7 @@ const WHY_NO_ALLY: String = "no ally near the cursor"
 const WHY_ALLY_FAR: String = "that ally is out of range"
 const WHY_ALLY_DOWN: String = "that ally is down"
 const WHY_FULL_HP: String = "full hp"
+const WHY_NO_MARK: String = "hit a foe first"
 const WHY_NO_ARENA: String = "no arena"
 ## M9b: the held class weapon is broken while Gear.broken_unusable (Config.GEAR_BROKEN_UNUSABLE, off: a broken weapon works as its
 ## base, so its skill does too).
@@ -131,7 +138,7 @@ static func is_choice(id: StringName) -> bool:
 
 ## Skill `id` is aimed at a point (else along the aim or round the caster): POINT_SKILLS, and a choice skill with a range.
 static func at_point(id: StringName) -> bool:
-	return POINT_SKILLS.has(id) or is_choice(id) and num_f(id, "range_px") > 0.0
+	return POINT_SKILLS.has(id) or is_choice(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
 
 
 ## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may). `in_light`: it stands in the altar's light. A running cooldown
@@ -389,6 +396,11 @@ static func class_damage(p: Player, base: int) -> int:
 	return best_damage(p.inventory, p.class_id(), base) if p.gear_on else base
 
 
+## What choice skill `id` of player `p` does before the zeal: its damage with the class's best weapon; a poison's is its own.
+static func choice_damage(p: Player, id: StringName) -> int:
+	return class_damage(p, num_i(id, "damage")) if num_i(id, "poison_ticks") == 0 else num_i(id, "damage")
+
+
 static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
 	var i: int = best_slot(inv, class_id)
 	return Gear.attack_damage(inv.stack_at(i), base) if i >= 0 else base
@@ -584,8 +596,10 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_target(origin, Combat.body_point(r.target.sim_position)).round()
 			else:
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
-	if at_point(r.id):
-		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST)  # M9b
+	if r.id == STAR_RAIN and not p.has_mark():
+		r.why = WHY_NO_MARK
+	elif at_point(r.id):
+		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST and r.id != ROSE_WINDOW)  # M9b
 	elif is_choice(r.id):
 		r.throw_to = cursor.round()  # its line runs over the ground toward it (ChoiceCasts.begin)
 	return r
@@ -706,10 +720,16 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 				r.why = WHY_RESOURCE
 				return r
 			_land_signature(p, id, arena, party, r)
-		JUDGEMENT, UPHEAVAL, SPIRIT_HERD, NIGHT_FOREST:
-			r.damage = Prayer.zeal_damage(class_damage(p, num_i(id, "damage")), p)
+		JUDGEMENT, UPHEAVAL, SPIRIT_HERD, NIGHT_FOREST, BULWARK, STAR_RAIN, EVENING_BELL, ROSE_WINDOW, BRIGHT_VEIN, MOON_CAPS:
+			r.damage = choice_damage(p, id)
+			if num_i(id, "poison_ticks") == 0 or Config.ZEAL_COUNTS_POISON:
+				r.damage = Prayer.zeal_damage(r.damage, p)
 			r.cast = arena.casts.begin(id, p, r.damage)
-			r.wore = wear_class_weapon(p)
+			if r.cast == null:
+				r.why = WHY_NO_MARK  # as a heal on one at full HP: nothing spent, no cooldown
+				return r
+			if num_i(id, "poison_ticks") == 0:
+				r.wore = wear_class_weapon(p)
 		_:
 			r.why = WHY_NO_SKILL
 			return r
