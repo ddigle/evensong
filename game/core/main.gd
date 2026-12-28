@@ -1349,7 +1349,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind)])  # R82 (craft-5)
+			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
@@ -1389,7 +1389,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind)])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
 	return PackedStringArray()
 
 
@@ -2831,16 +2831,35 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
-## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
+## other. The one shown keeps it until another is NAME_KEPT_PX nearer. PROVISIONAL.
+const NAME_KEPT_PX: float = 16.0
+var _named_elite: int = -1
+
+
 func _update_trick_names() -> void:
 	var a: Arena = arenas.get(current_map, null)
 	var v: CombatView = _combat_view_of(current_map)
 	if a == null or v == null or not a.tricks_on or _in_session():
 		return
+	var best: int = -1
+	var least: float = INF
+	for h: HereticSim in a.heretics:
+		if not h.elite or not h.alive():
+			continue
+		var off: float = h.pos.distance_to(player.sim_position)
+		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
+			continue
+		if h.id == _named_elite:
+			off -= NAME_KEPT_PX
+		if off < least:
+			least = off
+			best = h.id
+	_named_elite = best
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
 		if node != null:
-			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
+			node.show_trick(NamesKo.trick(h), h.id == best)
 
 
 func _guide_tick() -> void:
@@ -3798,6 +3817,7 @@ func open_shop(tile: Vector2i) -> void:
 		return
 	var col: Collection = world_collection()
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
+	hud.shop.class_id = player.class_id()
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -4229,6 +4249,7 @@ func _connect_gear(p: Player) -> void:
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
 		hud.slot_clicked.connect(click_slot)
+		hud.wear_clicked.connect(wear_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -4236,20 +4257,37 @@ func _connect_gear(p: Player) -> void:
 
 ## A click with armour selected in hotbar slot `slot`: put it on (Gear.equip; the piece worn before goes to that slot).
 ## M7c: in a session an ARMOR request (the host puts it on; its inventory comes back).
-func equip_armor(slot: int) -> void:
+func equip_armor(slot: int, bag: bool = false) -> void:
 	if player == null or not player.gear_on:
 		return
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.ARMOR, slot))
 		print("EVENSONG_GEAR equip request slot=%d" % slot)
 		return
-	var why: String = Gear.equip(player.inventory, slot)
+	var why: String = Gear.equip(player.inventory, slot, bag)
 	if why.is_empty():
 		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [player.inventory.armor.id, player.inventory.armor.durability,
 			player.inventory.armor.max_durability()])
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
 		say_refused(why)
+
+
+## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
+## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
+func wear_slot(i: int) -> void:
+	if player == null or not player.vitals.alive() or not player.gear_on:
+		return
+	if _praying_refuses("wear"):
+		return
+	if player.carrying_altar:
+		say_refused(AltarMove.WHY_CARRYING)
+	elif player.to_sim().busy_next():
+		say_refused(SessionHost.WHY_BUSY)
+	elif _in_session() and i >= player.inventory.hotbar_size:
+		hud.refuse(NamesKo.WEAR_SESSION)
+	else:
+		equip_armor(i, true)
 
 
 ## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
