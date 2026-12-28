@@ -1671,9 +1671,10 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
-## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time (a bot that never dodges, uses no skill and no potion, five classes, three seeds:
-## 19 of 30 held in dungeon 1 with the basic or the iron gear, 23 of 30 in dungeon 2 with iron or silver); from AMBUSH_FROM_TILES
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
+## Measured with a bot that never dodges and uses no skill or potion (five classes, three seeds): it held 6 of 15 with the basic and 8 of 15
+## with the iron gear in dungeon 1, 7 of 15 with iron and 9 of 15 with a silver weapon and iron armour in dungeon 2 (miner and herbalist: none).
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
@@ -1682,6 +1683,8 @@ const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
+## PROVISIONAL: what the last of an ambush leaves where no elite may come.
+const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of

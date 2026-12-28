@@ -2,7 +2,8 @@ class_name QuietRooms
 extends RefCounted
 ## The rooms of a dungeon that something of their own happens in (docs/design/foes.md, 발굴): picked from the rooms as generated, by the world's
 ## seed, after everything else, like the boss's room (BossRoom), so every world has them and nothing is saved. Never the arrival's, the shrine's
-## or a boss's. Dead ends first (rooms without which every other room is still reached), then the others, those far from the boss first.
+## or a boss's, nor one so near the arrival that no heretic spawns there (DungeonSet.spawn_from). Those deep enough for an elite first (● R70:
+## elites deep in; DungeonSet.elite_from), then dead ends (rooms without which every other room is still reached), then those far from the boss.
 
 ## How many ambush rooms a dungeon has.
 const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2}
@@ -28,23 +29,29 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 	var boss: Rect2i = gen.rooms[gen.boss_room] if gen.boss_room >= 0 else BossRoom.choose(data, gen, world_seed).room
 	var from_boss: Dictionary[Vector2i, int] = _reached(data, BossRoom.walk_of(boss).get_center(), Rect2i())
 	var start: Vector2i = Aim.feet_cell(DungeonGen.arrival_point(data))
-	var rows: Array[Array] = []  # [not a dead end, the seed's order or minus the way from the boss, index]
-	var far: int = -1
+	var by: DungeonSet = DungeonSet.of(size)
+	var from_arrival: Dictionary[Vector2i, int] = Arena.arrival_distances(data)
+	var rows: Array[Array] = []  # [not deep, not a dead end, the seed's order or minus the way from the boss, index]
+	var far: int = -1  # kept for the chapel (발굴 4): the deepest kind, farthest from the boss
+	var far_deep: bool = false
 	for i: int in gen.rooms.size():
-		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss:
+		var deep: int = BossRoom.room_distance(gen.rooms[i], from_arrival)
+		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss or deep < by.spawn_from:
 			continue
 		var way: int = BossRoom.room_distance(gen.rooms[i], from_boss)
-		if far < 0 or way > BossRoom.room_distance(gen.rooms[far], from_boss):
+		var is_deep: bool = deep >= by.elite_from
+		if far < 0 or (is_deep and not far_deep) or (is_deep == far_deep and way > BossRoom.room_distance(gen.rooms[far], from_boss)):
 			far = i
+			far_deep = is_deep
 		var dead_end: bool = _is_dead_end(data, gen, i, start)
-		rows.append([0 if dead_end else 1, posmod(hash([world_seed, map, i]), 1000) if dead_end else -way, i])
+		rows.append([0 if is_deep else 1, 0 if dead_end else 1, posmod(hash([world_seed, map, i]), 1000) if dead_end else -way, i])
 	rows.sort()
 	if map == Config.MAP_DUNGEON and rows.size() > 1:
-		rows = rows.filter(func(row: Array) -> bool: return row[2] != far)  # kept for the chapel (발굴 4)
+		rows = rows.filter(func(row: Array) -> bool: return row[3] != far)
 	var out: Array[Rect2i] = []
 	var most: int = AMBUSHES.get(map, 0)
 	for row: Array in rows.slice(0, most):
-		var at: int = row[2]
+		var at: int = row[3]
 		out.append(BossRoom.walk_of(gen.rooms[at]))
 	return out
 
