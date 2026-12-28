@@ -110,7 +110,7 @@ static func alone(door: bool) -> ArrayMesh:
 
 
 static func meets_rock(data: WorldData, c: Vector2i) -> bool:
-	return data.map_id != Config.MAP_SURFACE and Cave3D.rock(data, c + Vector2i(0, 1))
+	return data.map_id != Config.MAP_SURFACE and Cave3D.rock(data, c + Vector2i(0, 1)) and not Deep3D.is_drawn(data)  # whose rock begins where its tile does
 
 
 ## Where wall `c` stands (world px): from its own tile, over the one below if that shows its face.

@@ -1,0 +1,124 @@
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+// What a fight writes on a wide dungeon's floor (DeepWarn). INSTANCE_CUSTOM = shape (DeepWarn.Shape), filled 0..1, size, second size; COLOR = way (rg), length, strength.
+uniform vec3 tone : source_color = vec3(1.0, 0.16, 0.50);
+uniform vec3 pale : source_color = vec3(1.0, 0.86, 0.93);
+uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
+uniform float burn = 1.45;
+varying flat vec4 c_;
+varying flat vec4 k_;
+varying flat vec3 from_;
+varying vec3 wp;
+varying vec2 up_;
+void vertex() {
+	c_ = INSTANCE_CUSTOM;
+	k_ = COLOR;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	from_ = MODEL_MATRIX[3].xyz;
+	up_ = (UV - 0.5) * vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
+	// drawn as if it lay a little nearer: over grave slabs and the footing, never over a person's shoes (their cards do the same)
+	vec4 here = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
+	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp + normalize(CAMERA_POSITION_WORLD - wp) * 0.26, 1.0);
+	here.z = near.z / near.w * here.w;
+	POSITION = here;
+}
+void fragment() {
+	int kind = int(c_.x + 0.5);
+	float fill = c_.y;
+	float hot = smoothstep(0.84, 0.92, fill);    // about to land
+	float line = 0.0;    // the bright drawing
+	float veil = 0.0;    // the tint on the stones
+	float dark = 0.0;    // a dark dot beside every line
+	float glow = 0.0;    // its light on the stones round it
+	if (kind == 6) {
+		vec2 d = abs(floor(up_ * 32.0) + 0.5);
+		float s = c_.z * 32.0;
+		float lo = min(d.x, d.y), hi = max(d.x, d.y);
+		float star = step(hi, s) * step(lo, 1.0) + step(d.x + d.y, s * 0.46) + step(abs(d.x - d.y), 1.0) * step(hi, s * 0.42);
+		if (star < 0.5) { discard; }
+		ALBEDO = mix(tone * 2.0, pale * 2.6, step(d.x + d.y, s * 0.62));
+		ALPHA = k_.a;
+	} else {
+		vec2 d = floor(wp.xz * 32.0);
+		vec2 q = (d + 0.5) / 32.0 - from_.xz;
+		vec2 dir = normalize(k_.rg + vec2(1e-5, 0.0));
+		float odd = mod(d.x + d.y, 2.0);
+		if (kind <= 1) {
+			float u = (dot(q, dir) + k_.b * 0.5) * 32.0;
+			float v = abs(dot(q, vec2(-dir.y, dir.x))) * 32.0;
+			float L = k_.b * 32.0;
+			float in_ = step(0.0, u) * step(u, L);
+			float done = step(u, fill * L);
+			if (kind == 0) {
+				float dash = step(mod(u, 14.0), 8.0);
+				line = in_ * step(v, 1.05) * max(done, dash * 0.62);
+				line = max(line, in_ * done * step(v, 2.1) * 0.45);
+				float tip = abs(u - fill * L) + v;    // the running head
+				line = max(line, step(tip, 5.0));
+				glow = in_ * exp(-max(v - 5.0, 0.0) / 5.0) * mix(0.35, 1.0, done);
+				veil = in_ * step(v, 6.0) * mix(0.10, 0.34, done) * mix(0.5, 1.0, odd);
+				dark = in_ * step(v, 3.4) * (1.0 - step(v, 2.1)) * 0.5;
+			} else {
+				float w = c_.z * 32.0;
+				float round_ = step(0.5, c_.w);
+				if (round_ > 0.5) { v = length(vec2(u - clamp(u, 0.0, L), v)); in_ = 1.0; done = step(u + w, fill * (L + w * 2.0)); }
+				float body = in_ * step(v, w);
+				float edge = body * step(w - 1.6, v) + step(v, w) * step(abs(u - L), 1.0) * (1.0 - round_);
+				float arrow = step(mod(u + v * 0.9, 18.0), 4.0) * step(v, w - 3.0) * body;
+				line = max(edge * mix(0.75, 1.0, done), arrow * mix(0.30, 0.95, done));
+				veil = body * mix(0.14, 0.36, done);
+				glow = in_ * exp(-max(v - w, 0.0) / 6.0) * mix(0.35, 1.0, done);
+				dark = in_ * step(w, v) * step(v, w + 1.2) * 0.5;
+			}
+		} else if (kind == 7) {
+			float u = (dot(q, dir) + k_.b * 0.5) * 32.0;
+			float v = abs(dot(q, vec2(-dir.y, dir.x))) * 32.0;
+			line = step(0.0, u) * step(u, k_.b * 32.0) * step(v, 1.05) * step(mod(u - fill * 40.0, 10.0), 3.0) * 0.8;
+		} else if (kind == 5) {
+			float r = length(q) * 32.0;
+			float R = c_.z * 32.0;
+			float a = atan(q.y, q.x) / 6.2831853 * 4.0;
+			line = step(abs(r - R), 0.75) * step(0.10, abs(fract(a) - 0.5));
+			ALBEDO = ring;
+			ALPHA = max(line, step(abs(r - R), 1.75) * (1.0 - step(abs(r - R), 0.75)) * 0.0) * k_.a;
+		} else {
+			vec2 p = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
+			float R = c_.z;
+			float sec = 1.0;
+			float side = 0.0;
+			if (kind == 4) { p.x *= c_.z / c_.w; }
+			float r = length(p) * 32.0;
+			float Rd = R * 32.0;
+			if (kind == 2) {
+				float co = p.x / max(length(p), 1e-4);
+				sec = step(c_.w, co) * step(9.0, r);
+				vec2 e = vec2(c_.w, sqrt(1.0 - c_.w * c_.w));
+				side = step(abs(p.x * e.y - abs(p.y) * e.x) * 32.0, 0.9) * step(9.0, r) * step(r, Rd) * step(0.0, p.x * e.x + abs(p.y) * e.y);
+			}
+			float body = step(r, Rd) * sec;
+			float done = step(r, fill * Rd);
+			float rim = step(abs(r - Rd + 1.0), 1.15) * sec;
+			float head = step(abs(r - fill * Rd), 1.05) * sec * step(r, Rd);
+			float t = atan(p.y, p.x);
+			float rays = step(abs(fract(t / 6.2831853 * floor(R * 14.0)) - 0.5), 0.12) * step(fill * Rd * 0.72, r) * done * body;
+			line = max(max(rim, side), max(head * 0.9, rays * 0.55));
+			if (kind == 3 && c_.w > 0.5) {    // the great ones: notches outside the ring, a second ring within
+				float n = abs(fract(t / 6.2831853 * c_.w) - 0.5) * 6.2831853 * r / c_.w;
+				line = max(line, step(n, 1.6) * step(Rd, r) * step(r, Rd + 6.0));
+				line = max(line, step(abs(r - Rd + 6.0), 0.8) * 0.6);
+			}
+			veil = body * mix(0.13, 0.42, done) * mix(0.75, 1.0, odd);
+			glow = exp(-max(r - Rd, 0.0) / 7.0) * sec * mix(0.55, 1.0, fill);
+			dark = max(step(abs(r - Rd - 0.8), 0.9), 0.0) * sec * 0.5;
+		}
+		if (kind != 5) {
+			float a = max(line, veil);
+			glow = floor(glow * 6.0 + 0.35) / 6.0 * 0.30;
+			if (a < 0.02 && glow > dark) { a = glow; }
+			if (a + dark < 0.02) { discard; }
+			vec3 c = mix(tone * mix(0.85, burn, line), pale * 1.5, max(hot * step(0.5, line), step(0.95, line) * 0.22));
+			ALBEDO = mix(vec3(0.02, 0.0, 0.01), c, step(0.02, a));
+			ALPHA = (a > 0.02 ? mix(a, max(a, 0.62), hot * step(0.05, veil) * step(line, 0.1)) : dark) * k_.a;
+		}
+	}
+}

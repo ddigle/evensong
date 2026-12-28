@@ -124,10 +124,11 @@ func _draw_ward() -> void:
 ## Under the figures: the slam's circle filling up, the cross's lines and then its light, what its blows leave for a moment.
 static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
 	var b: BossSim = fight.sim
+	var told: bool = DeepWarn.tells  # R112: a wide dungeon's picture draws the warnings itself
 	for c: BossFight.Circle in fight.circles:
-		if c.pool and not c.erupted:
+		if c.pool and not c.erupted and not told:
 			ci.draw_circle(c.pos, c.radius * clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0), FILL)  # its rings: BossFightView
-	if b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack):
+	if b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack) and not told:
 		var r: float = BossSim.attack_num(b.attack, "radius_px")
 		var share: float = float(b.state_ticks) / BossSim.strike_tick(b.attack)
 		ci.draw_circle(b.pos, r * share, FILL)
@@ -137,7 +138,7 @@ static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
 	for m: BossFight.Beam in fight.beams:
 		if m.struck:
 			_light(ci, m)
-		else:
+		elif not told:
 			_line(ci, m)
 	for f: BossFight.Flash in fight.flashes:
 		_flash(ci, f)

@@ -1,0 +1,381 @@
+class_name Deep3D
+extends Cave3D
+## R112 (view only): a wide dungeon (DungeonSet.WIDE, --map=new) as it is meant to be seen: its rock in 3D with hewn walls where the generator made floor and
+## broken rock where somebody dug, paving, small things, lamps, haze. All of it is laid by rule from what the world has now and from its seed (DeepPlan), so any
+## map of the generator, any tunnel and any torch has its picture; the rules know nothing of it. Without the art's files a wide dungeon is drawn like the
+## old ones (is_drawn()): Cave3D.
+##
+##   DeepPlan    what is where            DeepShape   the rock's form
+##   DeepWork    builds, on other threads, in squares (DeepLot)
+##   DeepLamps   the real lights          DeepAir     flames, haze, painted light
+##   DeepWarn    the fights' warnings     DeepLook    colours, materials, files
+## The flat game's own drawing of the rock, its floor and what lies on it is not shown (View3D._sort_layers); what it draws on the ground besides, blood, ash, a floor
+## piece, a target, is laid over the floor (_lay).
+
+## IMPL: over the floor (units): the flat game's drawings, and how much nearer they are drawn, over the footing's stones; the sheet under it all.
+const OVER: float = 0.02
+const NEARER: float = 0.26
+const UNDER: float = -0.4
+const PAST_SHEET: float = 40.0
+## Of the lit ore: how large its sparkle is (dots), from how far a lamp makes it (units).
+const GLINT: float = 5.0 * DeepCut.DOT
+const GLINT_LIT: float = 4.6
+const GLINTS: Dictionary[int, Color] = {Walls.ORE_COPPER: Color("#ffc890"), Walls.ORE_IRON: Color("#c8d0de"), Walls.ORE_SILVER: Color("#ecf6ff")}
+## So many people behind a rock or a thing have a round window in it (rock.gdshader, things.gdshader).
+const WINDOWS: int = 12
+const HALF: float = 0.62 / 2.0
+## Step of the ray that looks for the rock under the mouse (units).
+const RAY: float = 0.05
+
+var plan: DeepPlan
+var look: DeepLook
+var work: DeepWork
+var lamps: DeepLamps
+var feet: DeepFeet
+var warn: DeepWarn
+var _mats: Dictionary[StringName, ShaderMaterial] = {}
+var _squares: Dictionary[Vector2i, Dictionary] = {}  # by DeepLot's square: what it is made of -> its node
+var _wide: Dictionary[StringName, MeshInstance3D] = {}  # DeepAir's meshes, the teeth
+var _ask: ImageTexture
+var _more: ImageTexture
+var _land: ImageTexture
+var _glint: MultiMeshInstance3D
+var _cracks: Dictionary[Vector2i, MeshInstance3D] = {}
+var _crack_was: Dictionary[Vector2i, int] = {}
+var _laid: ShaderMaterial
+var _bodies: Dictionary[StringName, ArrayMesh] = {}
+var _waiting: Array[Vector2i] = []
+
+
+## Whether the dungeon of `d` has this picture.
+static func is_drawn(d: WorldData) -> bool:
+	return d != null and d.map_id != Config.MAP_SURFACE and DungeonSet.of(d.size).wide and DeepLook.is_there()
+
+
+func _init() -> void:
+	name = &"Deep3D"
+
+
+func setup(p_cave: CaveView, _drawn: Material) -> void:
+	cave = p_cave
+	data = cave.data
+	look = DeepLook.new(data.map_id == Config.MAP_DUNGEON2)
+	plan = DeepPlan.new(data, data.boss_fight.room if data.boss_fight != null else null)
+	work = DeepWork.new(plan, look.own("relief").get_image())
+	work.first()
+	lamps = DeepLamps.new(plan.second)
+	add_child(lamps)
+	feet = DeepFeet.new()
+	add_child(feet)
+	warn = DeepWarn.new()
+	add_child(warn)
+	warn.setup(Vector2(data.size))
+	DeepWarn.tells = true
+	_materials()
+	_show_new()
+	_under_all()
+	_stairs()
+
+
+func _materials() -> void:
+	var gate: Vector4 = Vector4.ZERO
+	if plan.stairs.has_area():
+		gate = Vector4(plan.stairs.position.x - 1.0, plan.stairs.position.y - 2.0, plan.stairs.end.x + 1.0, plan.stairs.position.y - 0.02)
+	_ask = ImageTexture.create_from_image(work.ask)
+	_more = ImageTexture.create_from_image(work.more)
+	_land = ImageTexture.create_from_image(work.land.picture)
+	_mats = {&"rock": look.rock(gate), &"cut": look.cut(), &"dim": DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)}),
+		&"sheet": look.floor_of(_ask, _more, Vector2(data.size)), &"small": look.small(_more, Vector2(data.size)),
+		&"things": DeepLook.material("things", {&"atlas": DeepLook.picture("things"), &"carved": DeepLook.picture("things_n")}),
+		&"flames": DeepLook.material("flame"), &"halos": DeepLook.material("halo"), &"paint": DeepLook.material("paint"), &"dust": DeepLook.material("dust"),
+		&"teeth": DeepLook.material("far", {&"sheet": look.own("far")})}
+	for k: StringName in [&"rock", &"cut"] as Array[StringName]:
+		_mats[k].set_shader_parameter(&"land", _land)
+		_mats[k].set_shader_parameter(&"frame", work.land.frame())
+
+
+## A dark sheet under everything: where dug walls meet the tops there are slivers.
+func _under_all() -> void:
+	var under: PlaneMesh = PlaneMesh.new()
+	under.size = Vector2(data.size) + Vector2.ONE * 2.0 * PAST_SHEET
+	var dark: StandardMaterial3D = StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = look.color(DeepLook.UNDER)
+	var n: MeshInstance3D = _node(under, dark, false)
+	n.position = Vector3(data.size.x / 2.0, UNDER, data.size.y / 2.0)
+
+
+func _stairs() -> void:
+	if plan.stairs.has_area():
+		_node(DeepStairs.day(plan.stairs), DeepLook.material("day"), false)
+		_node(DeepStairs.shaft(plan.stairs), DeepLook.material("shaft"), false)
+
+
+func _node(m: Mesh, with: Material, throws: bool) -> MeshInstance3D:
+	var n: MeshInstance3D = MeshInstance3D.new()
+	n.mesh = m
+	n.material_override = with
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if throws else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return n
+
+
+# --- what DeepWork made ------------------------------------------------------------------------------------------------------------------
+
+func _show_new() -> void:
+	for l: DeepLot in work.fresh:
+		if not _squares.has(l.square):
+			_squares[l.square] = {}
+		var on: Dictionary = _squares[l.square]
+		if l.parts & DeepLot.ROCK:
+			_lay_bag(on, &"rock", l.cut.solid, true)
+			_lay_bag(on, &"cut", l.cut.cards, false)
+			_lay_bag(on, &"dim", l.cut.dim, false)
+		if l.parts & DeepLot.FLOOR:
+			_lay_bag(on, &"sheet", l.sheet, false)
+			_lay_bag(on, &"small", l.floor_bag, false)
+		if l.parts & DeepLot.THINGS:
+			_lay_bag(on, &"things", l.things, true)
+	work.fresh = []
+	_ask.update(work.ask)
+	_more.update(work.more)
+	_land.update(work.land.picture)
+	_lay_bag(_wide, &"flames", work.air.flames, false)
+	_lay_bag(_wide, &"halos", work.air.halos, false)
+	_lay_bag(_wide, &"paint", work.air.paint, false)
+	_lay_bag(_wide, &"dust", work.air.dust, false)
+	_lay_bag(_wide, &"teeth", work.teeth, false)
+	lamps.lamps.clear()
+	for l: DeepLot in work.lots.values():
+		lamps.lamps.append_array(l.lamps)
+	_sparkle()
+
+
+func _lay_bag(on: Dictionary, what: StringName, bag: DeepBag, throws: bool) -> void:
+	if on.has(what):
+		var old: MeshInstance3D = on[what]
+		old.queue_free()
+		on.erase(what)
+	if bag == null or bag.is_empty():
+		return
+	var n: MeshInstance3D = _node(bag.mesh(), _mats[what], throws)
+	if what == &"dust" or what == &"flames" or what == &"halos":  # spread out by the shader
+		n.extra_cull_margin = 4.0
+	on[what] = n
+
+
+## The ore's glints, all in one.
+func _sparkle() -> void:
+	var all: Array[Array] = []
+	for l: DeepLot in work.lots.values():
+		all.append_array(l.cut.glints)
+	if _glint == null:
+		_glint = MultiMeshInstance3D.new()
+		_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_glint.material_override = DeepLook.material("glint")
+		_glint.multimesh = MultiMesh.new()
+		_glint.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		_glint.multimesh.use_colors = true
+		_glint.multimesh.use_custom_data = true
+		var q: QuadMesh = QuadMesh.new()
+		q.size = Vector2.ONE * GLINT
+		_glint.multimesh.mesh = q
+		add_child(_glint)
+	var mm: MultiMesh = _glint.multimesh
+	mm.instance_count = all.size()
+	for i: int in all.size():
+		var at: Vector3 = all[i][0]
+		var ore: int = all[i][1]
+		var a: int = all[i][2]
+		var b: int = all[i][3]
+		var near: float = INF
+		for c: Vector2i in plan.lamps:
+			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(MapCam.CAVE.tilt)), at))
+		mm.set_instance_color(i, GLINTS[ore])
+		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
+
+
+## The cracks of what is being mined, as the flat game has them (CaveView.cracks).
+func _crack() -> void:
+	for c: Vector2i in _crack_was.keys():
+		if not cave.cracks.has(c):
+			_crack_gone(c)
+	for c: Vector2i in cave.cracks:
+		var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
+		if _crack_was.get(c, 0) == stage:
+			continue
+		_crack_gone(c)
+		if stage < 1 or not plan.rock(c.x, c.y):
+			continue
+		var cut: DeepCut = DeepCut.new(plan, work.shape)
+		DeepVeins.new(cut).crack(c.x, c.y, stage)
+		_cracks[c] = _node(cut.cards.mesh(), _mats[&"cut"], false)
+		_crack_was[c] = stage
+
+
+func _crack_gone(c: Vector2i) -> void:
+	if _cracks.has(c):
+		_cracks[c].queue_free()
+		_cracks.erase(c)
+	_crack_was.erase(c)
+
+
+# --- every frame -------------------------------------------------------------------------------------------------------------------------
+
+func follow() -> void:
+	_waiting.append_array(plan.changed())
+	if work.step != DeepWork.Step.IDLE:
+		if work.follow():
+			_show_new()
+			for c: Vector2i in _crack_was.keys():  # laid on another shape now
+				_crack_gone(c)
+	elif not _waiting.is_empty():
+		work.begin(_waiting)
+		_waiting.clear()
+	if work.step == DeepWork.Step.IDLE or work.step == DeepWork.Step.AIR:  # else the shape is being changed
+		_crack()
+
+
+## Lights and shades for this frame. `at`: what the camera looks at, `hero`: the player's feet (units), `folk`: everybody's feet (units), the bosses' `large`.
+func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], large: Array[Vector3], cheap: bool) -> void:
+	lamps.follow(at, hero, _mats[&"paint"], cheap)
+	var where: Array[Vector3] = folk + large
+	var size: Array[Vector2] = []
+	var windows: PackedVector4Array = []
+	for i: int in where.size():
+		size.append(DeepFeet.SIZE if i < folk.size() else DeepFeet.BOSS)
+		if windows.size() < WINDOWS and i < folk.size():
+			windows.append(Vector4(where[i].x, where[i].z, HALF * 2.0, DeepThings.H))
+	feet.show_all(where, size)
+	var many: int = windows.size()
+	windows.resize(WINDOWS)  # the rest is not read
+	for k: StringName in [&"rock", &"things"] as Array[StringName]:
+		_mats[k].set_shader_parameter(&"folk", windows)
+		_mats[k].set_shader_parameter(&"many", many)
+
+
+## What burns here besides the dungeon's own lamps: `torches`' and the entities' flat lights (Lighting, Cards3D.lights).
+func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void:
+	lamps.begin()
+	for n: Node in torches.get_children():
+		var l: PointLight2D = n as PointLight2D
+		if l == null or not l.visible or not View3D.is_on(l) or l.name.begins_with("WallTorchLight_") or l.name.begins_with("ArrivalLight"):
+			continue
+		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + Vector3(0.0, 0.0, 0.5))
+	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
+	for l: PointLight2D in carried:
+		var c: Cards3D.Card = carried[l]
+		if not View3D.is_on(l) or shrine_has(c.node):
+			continue
+		var at: Vector3 = ground.at(c.at if c.at != Vector2.INF else c.node.position)
+		if c.node is BossView:
+			lamps.of_boss(l, at)
+		else:
+			lamps.also(l, at + Vector3(0.0, maxf((c.node.global_position.y - l.global_position.y) * Ground3D.PX, View3D.LAMP_UP_PX * Ground3D.PX), 0.5))
+	lamps.done(delta)
+
+
+## The shrine's own fire is one of the dungeon's lamps.
+static func shrine_has(n: Node2D) -> bool:
+	return n.has_meta(&"shrine_rect")
+
+
+# --- the flat game ------------------------------------------------------------------------------------------------------------------------
+
+## Lays what the flat game draws on the ground besides the dungeon itself over the floor: `flat`'s pictures.
+func lay(flat: Flat3D) -> void:
+	_laid = ShaderMaterial.new()
+	_laid.shader = load("res://view3d/town/laid.gdshader") as Shader
+	_laid.set_shader_parameter(&"nearer", NEARER)
+	_laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
+	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())
+	var bag: DeepBag = DeepBag.new()
+	var s: Vector2 = Vector2(data.size)
+	var p: PackedVector3Array = [Vector3(0, OVER, 0), Vector3(s.x, OVER, 0), Vector3(s.x, OVER, s.y), Vector3(0, OVER, s.y)]
+	for i: int in [0, 1, 2, 0, 2, 3] as Array[int]:
+		bag.corner(p[i], Vector3.UP, Vector2(p[i].x, p[i].z) * Config.TILE, Vector2.ZERO, Color.WHITE)
+	_node(bag.mesh(), _laid, false)
+
+
+func follow_flat(flat: Flat3D) -> void:
+	_laid.set_shader_parameter(&"flat_at", flat.corner)
+	_laid.set_shader_parameter(&"flat_size", Vector2(flat.size))
+
+
+func leave() -> void:
+	work.leave()
+	DeepWarn.tells = false
+
+
+## Whether the picture has what node `n` of the entities shows: the wall lamps, the way out.
+static func has_it(n: Node2D) -> bool:
+	for s: Node in n.get_children():
+		var one: Sprite2D = s as Sprite2D
+		if one != null and one.texture != null and (one.texture == FixtureView.FABLE_WALL_TORCH or FixtureView.FABLE_EXITS.values().has(one.texture)):
+			return true
+	return false
+
+
+## The mesh that stands for one of Cards3D's solids here (null: its own does), its foot in the middle of its tile or, the shrine's, of its rows.
+func body(solid: StringName) -> ArrayMesh:
+	var key: StringName = DeepThings.key_of(solid)
+	if key == &"":
+		return null
+	if not _bodies.has(key):
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.put(key, Vector3.ZERO)
+		_bodies[key] = lot.things.mesh()
+		_bodies[key].surface_set_material(0, _mats[&"things"])
+	return _bodies[key]
+
+
+## Where that stands whose tile is `c`.
+func body_at(solid: StringName, c: Vector2i) -> Vector3:
+	return DeepThings.shrine_at(plan) if String(solid).begins_with("shrine") else DeepThings.pillar_at(c)
+
+
+# --- where a flat px lies ----------------------------------------------------------------------------------------------------------------
+
+## How high the rock stands over a place on the ground (units; 0: floor).
+func high_at(p: Vector2) -> float:
+	var c: Vector2i = Vector2i(p.floor())
+	var h: Vector2 = plan.high(c.x, c.y)
+	return lerpf(h.x, h.y, p.y - c.y)
+
+
+func solid(g: Vector2) -> bool:
+	var c: Vector2i = Vector2i((g / Config.TILE).floor())
+	return plan.rock(c.x, c.y)
+
+
+## A rock's face hangs over the tile below it in the flat game: there it lies on the wall behind that tile.
+func surface(p: Vector2) -> Array[Vector3]:
+	var t: Vector2 = p / Config.TILE
+	var c: Vector2i = Vector2i(t.floor())
+	if plan.rock(c.x, c.y):
+		return [Vector3(t.x, high_at(t), t.y), Vector3.UP]
+	if plan.kind(c.x, c.y) == DeepPlan.Kind.FOOT:
+		return [Vector3(t.x, float(c.y + 1) - t.y, c.y), Vector3.BACK]
+	return [Vector3(t.x, 0.0, t.y), Vector3.UP]
+
+
+## The rock tile or the place on the floor that is seen there; on a wall's face the strip under it, where the flat game draws that face.
+func hit(from: Vector3, dir: Vector3) -> Vector2:
+	if dir.y >= -0.01:
+		return Vector2.INF
+	var top: float = DeepPlan.FIRST + (DeepPlan.MOST + DeepPlan.MORE) * DeepPlan.COURSE
+	var p: Vector3 = from + dir * ((from.y - top) / -dir.y)
+	var step: Vector3 = dir * (RAY / -dir.y)
+	var last: Vector2 = Vector2(p.x, p.z)
+	while p.y > 0.0:
+		var g: Vector2 = Vector2(p.x, p.z)
+		var c: Vector2i = Vector2i(g.floor())
+		if plan.rock(c.x, c.y) and p.y <= high_at(g):
+			var was: Vector2i = Vector2i(last.floor())
+			if was.y == c.y + 1 and plan.kind(was.x, was.y) == DeepPlan.Kind.FOOT:  # through the face
+				return Vector2(g.x, was.y + clampf(1.0 - p.y, 0.05, 0.95)) * Config.TILE
+			return g * Config.TILE
+		last = g
+		p += step
+	return Vector2(p.x, p.z) * Config.TILE

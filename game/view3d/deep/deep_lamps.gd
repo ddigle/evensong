@@ -1,0 +1,161 @@
+class_name DeepLamps
+extends Node3D
+## The real lights of a wide dungeon (Deep3D). It has many more lamps than a phone's renderer can light a stone with, so only the nearest to what the camera
+## looks at are real, and each passes into the pool painted under it (paint.gdshader) before it goes. The player's own light burns lower beside a lamp and
+## higher in the dark, so that the stones round him keep one lightness; only it throws shadows.
+
+## IMPL (light by eye with the art): so many shine at once at most (the Mobile renderer's limit for a mesh); cheaply fewer.
+const REAL: int = 8
+const REAL_CHEAP: int = 5
+## How far (tiles) from there they reach: aside, to the north, to the south; from which share of it on they fade.
+const REACH: Vector4 = Vector4(15.0, 13.0, 12.0, 0.80)
+const FADE: float = 0.9  ## a light's fall (omni_attenuation)
+const OWN_LIGHT: Color = Color("#ffcf96")
+const OWN_AT: Vector3 = Vector3(0.35, DeepThings.H, 0.5)
+## By dungeon: how strong it is at most, how much lamplight on the floor makes it needless, how far it reaches.
+const OWN_FORCE: Array[float] = [1.45, 3.0]
+const OWN_GOAL: Array[float] = [0.80, 0.90]
+const OWN_REACH: Array[float] = [7.5, 9.0]
+const OWN_LEAST: float = 0.04
+const BIAS: float = 0.06
+
+
+class Lamp:
+	var at: Vector3
+	var tint: Color
+	var reach: float
+	var force: float
+	var phase: float
+
+	func _init(p_at: Vector3, p_tint: Color, p_reach: float, p_force: float) -> void:
+		at = p_at
+		tint = p_tint
+		reach = p_reach
+		force = p_force
+		phase = DeepPlan.hash01(int(at.x * 7), int(at.z * 5))
+
+
+## What burns as one of the game's wall torches does shines like one here: a stronger or wider one more by as much.
+const TORCH: Vector2 = DeepThings.TORCH
+const REACHES: Vector2 = Vector2(1.5, 9.0)
+## The bosses' (the leader's coals, the saint's halo): colour, how far, how strong; where from their feet.
+const BOSS_LIGHT: Array[Color] = [Color("#ff8a48"), Color("#ffc878")]
+const BOSS: Array[Vector2] = [Vector2(4.5, 1.8), Vector2(9.5, 2.2)]
+const BOSS_AT: Vector3 = Vector3(0.2, 1.5 * DeepThings.H, 0.6)
+const OUT_SEC: float = 0.3  ## IMPL: how long one takes to come up and to die down
+
+
+## The dungeon's own, and what burns besides (a torch put down, a thrown flame, a boss) this frame.
+var lamps: Array[Lamp] = []
+var others: Array[Lamp] = []
+var own: OmniLight3D
+var shining: int = 0
+var _bulbs: Array[OmniLight3D] = []
+var _second: bool
+var _burns: Dictionary[int, Lamp] = {}  # by the flat light's instance id: it may be freed first
+var _much: Dictionary[int, float] = {}
+var _full: Dictionary[int, float] = {}
+var _seen: Dictionary[int, bool] = {}
+
+
+func _init(second: bool) -> void:
+	_second = second
+	own = _bulb()
+	own.light_color = OWN_LIGHT
+	own.omni_range = OWN_REACH[int(second)]
+	own.omni_shadow_mode = OmniLight3D.SHADOW_CUBE
+	own.shadow_bias = BIAS
+	for i: int in REAL - 1:
+		_bulbs.append(_bulb())
+
+
+func _bulb() -> OmniLight3D:
+	var l: OmniLight3D = OmniLight3D.new()
+	l.omni_attenuation = FADE
+	l.light_specular = 0.0
+	l.visible = false
+	add_child(l)
+	return l
+
+
+## What burns besides: begin(), also() or of_boss() for each, done().
+func begin() -> void:
+	_seen.clear()
+
+
+func also(l: PointLight2D, at: Vector3) -> void:
+	var wide: float = l.texture.get_width() * l.texture_scale / 2.0 / Config.WALL_TORCH_LIGHT_RADIUS_PX
+	_burn(l.get_instance_id(), at, l.color, clampf(TORCH.x * wide, REACHES.x, REACHES.y), TORCH.y * l.energy / Config.WALL_TORCH_LIGHT_ENERGY)
+
+
+func of_boss(l: PointLight2D, feet: Vector3) -> void:
+	var b: Vector2 = BOSS[int(_second)]
+	_burn(l.get_instance_id(), feet + BOSS_AT, BOSS_LIGHT[int(_second)], b.x, b.y)
+
+
+func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float) -> void:
+	if not _burns.has(id):
+		_burns[id] = Lamp.new(at, tint, reach, 0.0)
+		_much[id] = 0.0
+	_burns[id].at = at
+	_burns[id].tint = tint
+	_burns[id].reach = reach
+	_full[id] = force
+	_seen[id] = true
+
+
+func done(delta: float) -> void:
+	others.clear()
+	for id: int in _burns.keys():
+		_much[id] = move_toward(_much[id], float(_seen.has(id)), delta / OUT_SEC)
+		if _much[id] <= 0.0 and not _seen.has(id):
+			_burns.erase(id)
+			_much.erase(id)
+			_full.erase(id)
+			continue
+		_burns[id].force = _full[id] * _much[id]
+		others.append(_burns[id])
+
+
+## `look`: what the camera looks at, `feet`: the player's; `paint`: the pools' material.
+func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) -> void:
+	own.visible = true
+	own.shadow_enabled = not cheap
+	own.position = feet + OWN_AT
+	own.light_energy = OWN_FORCE[int(_second)] * clampf(1.0 - floor_light(feet) / OWN_GOAL[int(_second)], OWN_LEAST, 1.0)
+	paint.set_shader_parameter(&"her", look)
+	var near: Array[Lamp] = []
+	var far: Dictionary[Lamp, float] = {}
+	for l: Lamp in lamps + others:
+		var d: float = Vector2((l.at.x - look.x) / REACH.x, (l.at.z - look.z) / (REACH.y if l.at.z < look.z else REACH.z)).length()
+		if d < 1.0:
+			far[l] = d
+			near.append(l)
+	near.sort_custom(func(a: Lamp, b: Lamp) -> bool: return far[a] < far[b])
+	var free: int = (REAL_CHEAP if cheap else REAL) - 1
+	var cut: float = far[near[free]] if near.size() > free else 1.0  # more than may shine: the reach shrinks for real and painted light alike
+	paint.set_shader_parameter(&"reach", Vector4(REACH.x * cut, REACH.y * cut, REACH.z * cut, REACH.w))
+	shining = mini(near.size(), free)
+	var t: float = Time.get_ticks_msec() / 1000.0
+	for i: int in _bulbs.size():
+		_bulbs[i].visible = i < shining
+		if i < shining:
+			var l: Lamp = near[i]
+			_bulbs[i].position = l.at
+			_bulbs[i].light_color = l.tint
+			_bulbs[i].omni_range = l.reach
+			_bulbs[i].light_energy = l.force * (1.0 - smoothstep(REACH.w, 1.0, far[l] / cut)) * (1.0 + 0.05 * sin(t * 5.3 + l.phase * 40.0) + 0.03 * sin(t * 11.7 + l.phase * 90.0))
+
+
+## How much lamplight lies on the floor at `at`, as fire.gdshaderinc has it; the player's own left out.
+func floor_light(at: Vector3) -> float:
+	var sum: float = 0.0
+	for l: Lamp in lamps + others:
+		var d: float = l.at.distance_to(at)
+		if d >= l.reach:
+			continue
+		var n: float = 1.0 - pow(d / l.reach, 4.0)
+		var tint: Color = l.tint.srgb_to_linear()
+		var e: float = n * n * pow(d, -FADE) * l.force * maxf(tint.r, tint.g)
+		sum += e * 2.7 / (1.0 + 3.1 * e) * smoothstep(0.035, 0.17, e) * l.at.y / d
+	return sum

@@ -15,13 +15,13 @@ const float LINE_SHADE = 0.75;    // ground.gdshader's
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
 const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by eye)
 const float EDGE_PX = 40.0;
-const float NEARER = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
+uniform float nearer = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
 
 void vertex() {
 	high = VERTEX.y;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + NEARER, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + nearer, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

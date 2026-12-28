@@ -9,6 +9,7 @@ extends Node3D
 ##   Ghost3D    what is about to be built or put down
 ##   Cave3D     a dungeon's rock and what is in its faces
 ##   Relics3D   what lies on the first dungeon's floor
+##   Deep3D     in their place a new map's dungeons (R112: deep/)
 ## R101 (사람이 정함): every game with a window is drawn so. It draws the map the player is on, and starts anew when he goes to another; until there is
 ## one (a join under way) the picture is dark. Without a window (tests, a headless host) nothing draws and this is not there.
 
@@ -105,9 +106,10 @@ var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
 var cave: Cave3D  # null on the surface
+var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
-var relics: Relics3D  # null on the surface
-var drips: Drips3D  # null on the surface
+var relics: Relics3D  # null on the surface, and where `delve` is not
+var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
 var feast: Feast3D  # likewise
@@ -256,22 +258,27 @@ func _start() -> void:
 	ghost.setup(ground, main.build_ghost, main.ghost)
 	_build_floor(oak, below)
 	if below:
-		cave = Cave3D.new()
+		delve = Deep3D.new() if Deep3D.is_drawn(world.data) else null
+		cave = delve if delve != null else Cave3D.new()
 		add_child(cave)
 		cave.setup(world.cave, _floor_mat)
-		relics = Relics3D.new()
-		add_child(relics)
-		drips = Drips3D.new()
-		add_child(drips)
-		var lair: BossFight = world.data.boss_fight
-		drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
-		relics.setup(world.decor, _floor_mat)
+		if delve != null:
+			delve.lay(flat)  # its damp places and its dust are its own: no Drips3D, no Relics3D
+		else:
+			drips = Drips3D.new()
+			add_child(drips)
+			var lair: BossFight = world.data.boss_fight
+			drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
+			relics = Relics3D.new()
+			add_child(relics)
+			relics.setup(world.decor, _floor_mat)
 	else:
 		_build_wood()
 	solids.players = cards.players
 	var d: WorldData = world.data
 	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
 	cards.cave = cave
+	cards.deep = delve
 	cards.setup(world.entities, ground, solids)
 	if not below and Town3D.is_drawn(village):
 		town = _kept_town()
@@ -320,6 +327,8 @@ func _start() -> void:
 	add_child(_lens_layer)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
+	if delve != null:
+		_lens_layer.add_child(DeepLook.corners())
 	_dusk = ColorRect.new()
 	_dusk.color = Color.BLACK
 	_dusk.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -392,6 +401,7 @@ func _stop(for_good: bool = false) -> void:
 		decor.leave()
 	if cave != null:
 		cave.leave()
+	if relics != null:
 		relics.leave()
 	for id: int in _glints:
 		var g: Sprite2D = instance_from_id(id) as Sprite2D
@@ -440,6 +450,7 @@ func _stop(for_good: bool = false) -> void:
 	walls = null
 	ghost = null
 	cave = null
+	delve = null
 	relics = null
 	drips = null
 	ice = null
@@ -460,9 +471,11 @@ static func cheap() -> bool:
 func _set_low() -> void:
 	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
 	var whole: bool = not low and eased < EASE_PLAIN
-	env.ssao_enabled = whole
+	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
-	lens.visible = not cheap() and town == null
+	lens.visible = not cheap() and town == null and delve == null
+	if delve != null:
+		cam.attributes = null if cheap() else DeepLook.blur()
 	altar_lamp.shadow_enabled = whole and town == null
 	if town != null:
 		env.ssao_enabled = false
@@ -550,7 +563,7 @@ func _sort_layers() -> void:
 		if c == null:
 			continue
 		var layer: int = Flat3D.UNDER if c.get_index() < line else Flat3D.ABOVE
-		if c == world.entities or c == world.lighting:
+		if c == world.entities or c == world.lighting or delve != null and (c == world.cave or c == world.decor):
 			layer = Flat3D.NOWHERE
 		elif c.name == &"SkillGround":  # its children are signs, but for the pools and burnt stones that lie in the light like the floor
 			layer = Flat3D.WORLD
@@ -633,7 +646,9 @@ func _build_floor(oak: bool, below: bool) -> void:
 		var from: Vector2i = Vector2i((Vector2(at) / 32.0).floor()) * 32 - Vector2i(grown, grown)
 		var to: Vector2i = Vector2i((Vector2(at + Village.layout_of(world.data).size * Config.TILE) / 32.0).ceil()) * 32 + Vector2i(grown, grown)
 		fine = Rect2i(from, to - from)
-	if below:
+	if below and Deep3D.is_drawn(world.data):
+		pass  # it has its own floor
+	elif below:
 		for y: int in range(0, map.size.y, 256):
 			for x: int in range(0, map.size.x, 256):
 				_mesh(ground.floor_mesh(Rect2i(x, y, 256, 256).intersection(map), 16, Rect2i()))
@@ -773,6 +788,8 @@ func _build_lights() -> void:
 	if cave != null:
 		sun.visible = false
 		sun.shadow_enabled = false
+	if delve != null:
+		delve.look.air_into(env, sun)
 
 
 func _omni(reach: float, c: Color) -> OmniLight3D:
@@ -796,6 +813,7 @@ func _build_air() -> void:
 		dm.gravity = Vector3.ZERO
 		_flies.visibility_aabb = AABB(Vector3(-20, -3, -20), Vector3(40, 6, 40))
 		_flies.preprocess = 8.0
+		_flies.visible = delve == null  # its lamps have their own
 		add_child(_flies)
 		return
 	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
@@ -926,8 +944,11 @@ func _follow(delta: float) -> void:
 	ghost.point(main.marker, world.data)
 	if cave != null:
 		cave.follow()
-		relics.follow()
-		drips.follow(flat)
+		if delve != null:
+			delve.follow_flat(flat)
+		else:
+			relics.follow()
+			drips.follow(flat)
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)
@@ -969,6 +990,8 @@ func _follow(delta: float) -> void:
 		_blow(_sky.wind)
 	env.fog_depth_begin = dist + lerpf(14.0, -1.0, _mist)
 	env.fog_depth_end = dist + lerpf(75.0, 34.0, _mist)
+	if delve != null:
+		DeepLook.depth_into(env, cam, dist)
 	if town != null:
 		town.follow(delta)
 		town.depth_into(env, cam, dist, _mist)
@@ -989,9 +1012,23 @@ func _follow(delta: float) -> void:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
 		weather.follow(_sky, ground, foot, _hour, delta)
-	if cave != null:
+	if delve != null:
+		_shine(ground.at(hero), delta)
+	elif cave != null:
 		_shadows(at)
 	_mark_lamps()
+
+
+## A wide dungeon's light, and what goes by where everybody stands.
+func _shine(feet: Vector3, delta: float) -> void:
+	var folk: Array[Vector3] = []
+	folk.assign(cards.walkers().values().map(func(p: Vector2) -> Vector3: return ground.at(p)))
+	var large: Array[Vector3] = []
+	large.assign(cards.bosses().map(func(p: Vector2) -> Vector3: return ground.at(p)))
+	delve.burn(world.lighting.torches, cards, ground, delta)
+	var axis: Vector3 = -cam.basis.z  # to where it meets the ground
+	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, large, cheap())
+	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF)
 
 
 ## The hour and every lamp as the flat game's Lighting has them.
@@ -1020,6 +1057,8 @@ func _light(_delta: float) -> void:
 			l.altar_light.ground_light.energy * ZONE_GAIN * lerpf(0.35, 1.0, hour))
 	altar_lamp.light_energy = _altar_energy * _altar_lit
 	RenderingServer.global_shader_parameter_set(&"zone", Vector4(_zone.x, _zone.y, _zone.z, _zone.w * _altar_lit) if _altar_lit > 0.0 else Vector4.ZERO)
+	if delve != null:  # all its lamps are its own (_shine)
+		return
 	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
@@ -1050,7 +1089,7 @@ func _light(_delta: float) -> void:
 		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
-		if cave != null and _is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
+		if cave != null and is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
 			l3.position.y = maxf(l3.position.y, l3.omni_range * CAVE_WIDE)
 			l3.light_energy *= maxf(pow(l3.position.y, l3.omni_attenuation), 1.0)
 	for id: int in _lamps.keys():
@@ -1108,7 +1147,7 @@ func _shadows(at: Vector3) -> void:
 		near[i].shadow_enabled = i < (1 if cheap() else CAVE_SHADOWS) and near[i].omni_range > 2.5
 
 
-static func _is_on(from: PointLight2D) -> bool:
+static func is_on(from: PointLight2D) -> bool:
 	return from.enabled and from.energy > 0.01
 
 
@@ -1127,7 +1166,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
 		_lamps[id].visible = false
 	var l: OmniLight3D = _lamps[id]
-	if not _is_on(from):
+	if not is_on(from):
 		_dies(l)
 		return
 	l.visible = true
@@ -1159,6 +1198,10 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
 	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null or town != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
+	if delve != null:
+		RenderingServer.global_shader_parameter_set(&"shine", DeepLook.SHINE)
+		near_lamp.visible = false
+		return
 	if cave != null:
 		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
 		env.ambient_light_energy = 1.0

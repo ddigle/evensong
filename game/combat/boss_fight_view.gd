@@ -318,7 +318,7 @@ func _draw_ground() -> void:
 	if fight == null or fight.sim == null:
 		return
 	for p: BossFight.Pillar in fight.pillars:
-		if p.falling >= 0 and not p.fallen:
+		if p.falling >= 0 and not p.fallen and not DeepWarn.tells:
 			ground.draw_circle(p.centre(), p.fall_radius, FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 	for d: BossFight.Debris in fight.debris:
@@ -329,13 +329,16 @@ func _draw_ground() -> void:
 		match b.attack:
 			BossSim.Attack.CLEAVE:
 				if t < BossSim.strike_tick(b.attack):
-					LeaderArt.warn_cleave(ground, b)
+					if not DeepWarn.tells:
+						LeaderArt.warn_cleave(ground, b)
 				else:
 					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack))
 			BossSim.Attack.VOLLEY:
-				if t < BossSim.strike_tick(b.attack):
+				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
 					LeaderArt.warn_volley(ground, fight, self)
 	for c: BossFight.Circle in fight.circles:
+		if DeepWarn.tells and not c.erupted:
+			continue  # R112: a wide dungeon's picture draws the warnings itself
 		if c.pool:
 			_circle(c)
 		else:
