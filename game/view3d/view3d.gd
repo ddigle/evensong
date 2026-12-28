@@ -1357,7 +1357,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		return
 	l.visible = true
 	l.remove_meta(&"most")
-	if cave != null:
+	if cave != null or from.has_meta(HearthLight.OWN_COLOUR):
 		l.light_color = from.color
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4
