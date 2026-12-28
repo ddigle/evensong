@@ -1211,7 +1211,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"taunt": "가까운 적을 {taunt_ticks} 동안 나에게 끌어옵니다.",
 	&"piercing_arrow": "적을 꿰뚫고 날아가는 화살입니다. 맞는 적마다 피해 {damage}.",
 	&"heal": "마우스에 가장 가까운 동료나 나를 {heal_hp} 치유합니다.",
-	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}.",
+	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪힌 적은 더 다치고 비틀거립니다.",
 	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
@@ -1227,7 +1227,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 맞은 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다.",
-	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 땅에 박힌 뿌리는 뽑힙니다.",
+	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 벽에 부딪히면 더 다칩니다. 땅에 박힌 뿌리는 뽑힙니다.",
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 	&"bulwark": "선 자리 둘레 {radius_px}에 {delay_ticks} 동안 방패를 세워 날아오는 것을 막고, 끝나면 안의 적을 밀쳐 피해 {damage}.",

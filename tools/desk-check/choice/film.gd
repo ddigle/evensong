@@ -29,6 +29,9 @@ class Errors:
 		var kind: String = "WARNING" if error_type == ERROR_TYPE_WARNING else "ERROR"
 		film.call_deferred(&"_say", "%s %s %s (%s:%d %s)" % [kind, code, rationale, file, line, function], false)
 
+## Only the rocks are looked at with a wall behind the foes too (Config.WALL_HIT_*): last, the wall stays.
+const WALLED: PackedStringArray = ["wall"]
+
 var _main: Main
 var _log: FileAccess
 var _errors: Errors = Errors.new()
@@ -61,6 +64,10 @@ func _go() -> void:
 		if Skills.num_f(skill, "reach_px") > 0.0:
 			for name: String in UP + PackedStringArray([AIM[1]]):
 				await _turn(skill, name)
+	if Skills.choices(_main.player.class_id()).has(Skills.UPHEAVAL):
+		await _go_to(EAST_ROOM)
+		for name: String in WALLED:
+			await _turn(Skills.UPHEAVAL, name)
 	OS.remove_logger(_errors)
 	quit()
 
@@ -105,6 +112,12 @@ func _turn(skill: StringName, name: String) -> void:
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
 			else [Vector2(-62, 2), Vector2(-40, -4), Vector2(-16, 4), Vector2(2, -2), Vector2(-30, 44)]) as Array[Vector2]:
 		a.spawn_heretic(to + (Vector2(off.y, -off.x) if up else off), HereticSim.KNIFE)
+	if WALLED.has(name):
+		var x: int = floori((p.sim_position.x + 72.0) / Config.TILE)
+		for y: int in range(-2, 2):
+			_main.current_world().apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, Vector2i(x, Aim.cell_of(p.sim_position).y + y), Walls.pack(Walls.KIND_ROCK, 0)))
+		for h: HereticSim in a.heretics:
+			h.pos.x = minf(h.pos.x, x * Config.TILE - Config.FEET_HALF_WIDTH - 1.0)
 	for i: int in 30:
 		_hold(a)
 		await process_frame
@@ -140,6 +153,7 @@ func _film(a: Arena, name: String) -> void:
 	var ages: PackedInt32Array = []
 	var hit: int = a.stats.get("cast_hits", 0)
 	var broke: int = a.stats.get("bolt_bulwark", 0)
+	var walled: int = a.stats.get("walled", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
 	var shots: Dictionary[String, Image] = {}
@@ -180,7 +194,8 @@ func _film(a: Arena, name: String) -> void:
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
 		var broken: int = a.stats.get("bolt_bulwark", 0)
-		_say("FILM %s hits=%d broken=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, broken - broke, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+		var thrown: int = a.stats.get("walled", 0)
+		_say("FILM %s hits=%d broken=%d walled=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, broken - broke, thrown - walled, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
 
 
 ## When cast `c` is looked at: early, half way to a late blow, round its first blow and after its last.
