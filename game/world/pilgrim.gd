@@ -11,11 +11,16 @@ const HEARS_PX: float = 40.0
 const FORGETS_PX: float = 96.0
 const LEAVES: int = Config.DAY_TICKS + Config.NIGHT_TICKS - Config.DAWN_TICKS
 
-## IMPL: ticks between two looks at a road still dark; how long before he leaves he must be there, to set out late (ticks).
+## IMPL: ticks between two looks at a road still dark, and at a way still barred; how long before he leaves he must be there, to set out late (ticks).
 const LOOK_TICKS: int = 60
+const BARRED_TICKS: int = 5 * LOOK_TICKS
 const STAYS: int = 20 * 60
 
+## How his night stands: none of his, too dark a road, lamps but no way along them to the altar, lit too late, he comes.
+enum Night { NONE, DARK, BARRED, LATE, COMES }
+
 var view: PilgrimView
+var night: Night = Night.NONE
 ## This night's way, from the last lamp to the altar (empty: he does not come), the road it is of, the tick he sets out and the day it was worked out for.
 var way: PackedVector2Array = []
 var road: int = -1
@@ -45,8 +50,11 @@ func _look(data: WorldData, from: int) -> void:
 	var tiles: Array[Vector2i] = []
 	for p: PilgrimRoad.Post in lamps:
 		tiles.append(p.lamp)
-	if lamps.is_empty() or tiles == _tried:
-		return
+	if lamps.is_empty():
+		night = Night.DARK
+		_tried = []
+	if lamps.is_empty() or not data.altar_rect.has_area() or tiles == _tried and (night != Night.BARRED or from % BARRED_TICKS != 0):
+		return  # the altar carried: looked at again once it stands
 	_tried = tiles
 	way = PilgrimRoad.way(data, lamps)
 	_marks = [0.0]
@@ -54,8 +62,10 @@ func _look(data: WorldData, from: int) -> void:
 		_marks.append(_marks[i - 1] + way[i - 1].distance_to(way[i]))
 	since = from
 	road = lamps[0].road
+	night = Night.COMES if way.size() > 1 else Night.BARRED
 	if from > SETS_OUT and from + _marks[-1] / Config.VILLAGER_SPEED * Config.NET_TICK_RATE > LEAVES - STAYS:
-		way = []  # too late for tonight
+		way = []
+		night = Night.LATE
 
 
 ## One tick on surface `data` shown under `parent`: follow, and his picture. `me`: this machine's player there (INF: not).
@@ -130,6 +140,7 @@ func hide() -> void:
 func clear() -> void:
 	hide()
 	way = []
+	night = Night.NONE
 	road = -1
 	since = SETS_OUT
 	day = -1

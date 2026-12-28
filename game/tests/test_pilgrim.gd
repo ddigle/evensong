@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_lamps()
 	_check_one_each()
 	_check_guards()
+	_check_stretches()
 	await _check_night()
 	_check_late()
 	_check_barred()
@@ -117,6 +118,50 @@ func _check_guards() -> void:
 	check(not PilgrimRoad.guards(d, feet), "one taken away: no more")
 
 
+## A light grown larger, or the altar moved, takes places in, but the others stay in the stretch they were: what was lit whole stays so.
+func _check_stretches() -> void:
+	var taken: int = 0
+	for kind: int in KINDS:
+		for world_seed: int in range(1, 9):
+			var d: WorldData = _world(world_seed, 1, kind)
+			var here: String = "village %d seed %d" % [kind, world_seed]
+			var was: Dictionary[Vector2i, int] = {}
+			for p: PilgrimRoad.Post in PilgrimRoad.posts(d):
+				was[p.at] = p.road * 10 + p.stretch
+			_light(d, 20)
+			var second: Array[PilgrimRoad.Post] = PilgrimRoad.posts(d).filter(func(p: PilgrimRoad.Post) -> bool: return p.road == 1)
+			for p: PilgrimRoad.Post in second:
+				if p.stretch > 0:
+					d.set_value(WorldData.Layer.PLACEABLE, p.lamp, WorldData.PLACEABLE_NONE)
+			var lit: Array[Vector2i] = []
+			for p: PilgrimRoad.Post in PilgrimRoad.lit(PilgrimRoad.posts(d), 1):
+				lit.append(p.at)
+			d.progress.altar_tier = 2
+			var now: Array[PilgrimRoad.Post] = PilgrimRoad.posts(d)
+			taken += was.size() - now.size()
+			for p: PilgrimRoad.Post in now:
+				check(was.has(p.at) and was[p.at] == p.road * 10 + p.stretch, "%s: %s stays in its stretch" % [here, p.at])
+			for p: PilgrimRoad.Post in PilgrimRoad.lit(now, 1):
+				lit.erase(p.at)
+			for at: Vector2i in lit:
+				check(Vector2(at).distance_to(Vector2(d.altar_rect.get_center())) * Config.TILE <= WorldProgress.radius_px(d) + PilgrimRoad.FROM_LIGHT * Config.TILE,
+					"%s: %s was lit and is so, or lies in the light" % [here, at])
+	check(taken > 0, "some are taken in: %d" % taken)
+	var m: WorldData = _world(1, 1)
+	var end: PilgrimRoad.Post = PilgrimRoad.posts(m).filter(func(p: PilgrimRoad.Post) -> bool: return p.road == 0)[-1]
+	check(end.stretch == 1, "the first road ends in a stretch of its own")
+	m.set_value(WorldData.Layer.PLACEABLE, end.at, WorldData.PLACEABLE_LANTERN)
+	check(not PilgrimRoad.guards(m, Villagers.feet(end.at)), "its lamp alone, the road before it dark: it keeps nothing away")
+	_light(m, 20)
+	check(PilgrimRoad.guards(m, Villagers.feet(end.at)), "the road lit up to it: it does")
+	m = _world(1, 1)
+	var n: int = PilgrimRoad.posts(m).size()
+	m.altar_rect = Rect2i(PilgrimRoad.posts(m)[1].at, Config.ALTAR_FOOTPRINT)
+	for p: PilgrimRoad.Post in PilgrimRoad.posts(m):
+		check(Villagers.feet(p.at).distance_to(m.altar_center_px()) > WorldProgress.radius_px(m), "the altar moved onto the road: %s lies out of its light" % p.at)
+	check(PilgrimRoad.posts(m).size() < n, "those by it are asked for no more")
+
+
 func _check_night() -> void:
 	for world_seed: int in [1, 2, 3, 4]:
 		var d: WorldData = _world(world_seed)
@@ -176,6 +221,7 @@ func _check_late() -> void:
 	one.follow(d, 3, Pilgrim.SETS_OUT)
 	_light(d, 20)
 	one.follow(d, 3, (Pilgrim.LEAVES - 600) / Pilgrim.LOOK_TICKS * Pilgrim.LOOK_TICKS)
+	check(one.night == Pilgrim.Night.LATE, "and that is why")
 	check(one.way.is_empty(), "lit as it nearly dawns: too late for tonight")
 	# a lamp in a closed room: the way goes by it
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(d)
@@ -193,6 +239,31 @@ func _check_barred() -> void:
 	check(PilgrimRoad.way(d, PilgrimRoad.followed(PilgrimRoad.posts(d), 3)).is_empty(), "the altar carried: no way to it")
 	check(NamesKo.road_wants(Vector2(50, -50), 3, false).contains("북동쪽 길에 등불 기둥 3개"), "the morning's word")
 	check_eq(NamesKo.road_wants(Vector2.ZERO, 0, true), NamesKo.ROAD_WHOLE, "nothing wanted")
+	check_eq(NamesKo.road_wants(Vector2(50, -50), 3, true), NamesKo.ROAD_WHOLE, "a stretch is lit: no more is asked for")
+	var one: Pilgrim = Pilgrim.new()
+	one.follow(d, 3, Pilgrim.SETS_OUT)
+	check(one.way.is_empty() and one.night == Pilgrim.Night.NONE, "carried at nightfall: nothing is settled")
+	d.altar_rect = Village.altar_home(d)
+	one.follow(d, 3, Pilgrim.SETS_OUT + Pilgrim.LOOK_TICKS)
+	check(one.night == Pilgrim.Night.COMES, "set down again: he comes")
+	one.clear()
+	var ring: Rect2i = d.altar_rect.grow(3)
+	var walls: Array[Vector2i] = []
+	for y: int in range(ring.position.y, ring.end.y):
+		for x: int in range(ring.position.x, ring.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if not ring.grow(-1).has_point(c) and d.get_value(WorldData.Layer.WALL, c) == 0:
+				walls.append(c)
+				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	one.follow(d, 3, Pilgrim.SETS_OUT)
+	check(one.night == Pilgrim.Night.BARRED and one.gift(d, Pilgrim.LEAVES).is_empty(), "the altar walled in: barred")
+	for c: Vector2i in walls:
+		d.set_value(WorldData.Layer.WALL, c, 0)
+	var t: int = Pilgrim.SETS_OUT + 1
+	while t < Pilgrim.SETS_OUT + 2 * Pilgrim.BARRED_TICKS:
+		one.follow(d, 3, t)
+		t += 1
+	check(one.night == Pilgrim.Night.COMES, "the wall gone: he comes after all")
 	check_ne(NamesKo.pilgrim_line(0, 0), NamesKo.pilgrim_line(1, 0), "another tale on another visit")
 
 
@@ -209,7 +280,7 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main._show_daylight()
 	main.step_day()
-	check("\n".join(main.hud._note_texts).contains("등불 기둥 3개를 세우면"), "the third morning: he is due: %s" % [main.hud._note_texts])
+	check("\n".join(main.hud._note_texts).contains("등불 기둥 3개를 세워"), "the third morning: he is due: %s" % [main.hud._note_texts])
 	main._ticks_run = 0
 	main.step_road()
 	check_eq(main.road_wanted.size(), 3, "three beams stand")
@@ -241,6 +312,7 @@ func _check_main() -> void:
 	main.step_road()
 	check(main.pilgrim.view == null, "down in a dungeon: no picture")
 	main.step_day()
+	check(main.hud._note_texts[0].begins_with("순례자가 제단 곁에"), "told of, wherever he is: %s" % [main.hud._note_texts])
 	check_eq(d.drops.size(), before + 1, "a crystal lies there at dawn all the same")
 	main.world.visible = true
 	var last: WorldData.Drop = d.drops[d.drops.keys().max()]

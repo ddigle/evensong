@@ -39,6 +39,19 @@ func _check_road() -> void:
 	check(by.all(func(c: Vector2i) -> bool: return not a.spawn_ok(Arena.spawn_feet(c), none)), "lit whole: no more")
 	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(by[0]))
 	check(Combat.box_outside_light(d, a.safe, h.pos) and Movement.can_stand(d, h.pos), "but one may stand there: it is not the altar's light")
+	light(d, 20)
+	var way: Rect2i = SurfaceGen.entrance_rect(d)
+	var by_way: Array[Vector2i] = []
+	var past: Array[Vector2i] = []
+	for y: int in range(way.position.y - 6, way.end.y + 6):
+		for x: int in range(way.position.x - 6, way.end.x + 6):
+			var c: Vector2i = Vector2i(x, y)
+			if a.spawn_ok(Arena.spawn_feet(c), none):
+				by_way.append(c)
+			elif Movement.can_stand(d, Arena.spawn_feet(c)) and PilgrimRoad.guards(d, Arena.spawn_feet(c)):
+				past.append(c)
+	check(not past.is_empty() and past.all(func(c: Vector2i) -> bool: return not way.grow(3).has_point(c)), "the whole road lit: quiet up to 3 tiles from the way down")
+	check(by_way.any(func(c: Vector2i) -> bool: return way.grow(3).has_point(c) and PilgrimRoad.guards(d, Arena.spawn_feet(c))), "but not at its door")
 	d.set_value(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_NONE)
 	check(by.all(func(c: Vector2i) -> bool: return a.spawn_ok(Arena.spawn_feet(c), none)), "a lamp taken away: as before")
 
