@@ -290,7 +290,7 @@ func _landed_skill(a: Arena, p: Player, id: StringName) -> Skills.Landed:
 func _check_arrow_skills() -> void:
 	# [skill, entries, zeal, tier-1, want]: base 14, 8; the rain's own table.
 	var rain: int = Skills.num_i(Skills.ARROW_RAIN, "damage") + 40 * Skills.num_i(Skills.ARROW_RAIN, "damage_per_focus_pct") / 100
-	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 14], [Skills.PIERCING_ARROW, 3, 0, false, 15], [Skills.PIERCING_ARROW, 3, 20, false, 18],
+	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 13], [Skills.PIERCING_ARROW, 3, 0, false, 14], [Skills.PIERCING_ARROW, 3, 20, false, 17],
 			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 3, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 3, 0, true, 13],
 			[Skills.FAN_SHOT, 3, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 3, 0, false, Collection.arrow_hit(rain)]]:
 		var id: StringName = row[0]
@@ -349,11 +349,11 @@ func _check_defence() -> void:
 		check_eq(_knife(class_id, 5, &"armor_t1"), 7, "%s, 5 entries, tier-1: 4 + 1" % class_id)
 	check_eq(_knife("archer", 4, &"armor_t1"), 8, "4 entries, tier-1: 4")
 	check_eq(_knife("archer", 4, &"armor_rare"), 6, "4 entries, rare: 6")
-	check_eq(_knife("archer", 5, &"armor_rare"), 5, "5 entries, rare: 6 + 1")
-	check_eq(_knife("archer", 8, &"armor_rare"), 5, "8 entries: the same")
+	check_eq(_knife("archer", 5, &"armor_rare"), 6, "5 entries, rare: 6 + 1, but at most half")
+	check_eq(_knife("archer", 8, &"armor_rare"), 6, "8 entries: the same")
 	check_eq(_knife("paladin", 5, &"armor_t1", 0), 11, "broken armour: only the world's")
-	check_eq(Gear.after_armor(2, null, 1), 1, "the minimum: Config.ARMOR_MIN_DAMAGE")
-	check_eq(Gear.after_armor(1, null, 1), 1, "the minimum holds")
+	check_eq(Gear.after_armor(2, null, 1), 1, "half of 2")
+	check_eq(Gear.after_armor(1, null, 1), 1, "a hit of 1 lands")
 	check_eq(Gear.after_armor(0, null, 1), 0, "nothing stays nothing")
 	check_eq(Gear.after_armor(12, null), 12, "no extra: as before")
 	# Not a knife (armored false: poison, the fall): nothing off, as the armour's.
@@ -945,6 +945,6 @@ func _check_loop() -> void:
 	p.vitals.invuln_ticks = 0
 	var hp2: int = p.vitals.hp
 	p.take_hit(Config.HERETIC_DAMAGE, true)
-	check_eq(hp2 - p.vitals.hp, Config.HERETIC_DAMAGE - 7, "loop: the knife, 6 + 1 off")
+	check_eq(hp2 - p.vitals.hp, 6, "loop: the knife, 6 + 1 off, but at most half")
 	check_eq(col.restock_ticks(Config.SHOP_RESTOCK_TICKS), Config.COLLECTION_RESTOCK_TICKS, "loop: the merchant's 7 minutes")
 	note("loop: %s" % col.describe())
