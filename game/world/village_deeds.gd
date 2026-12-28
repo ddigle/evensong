@@ -1,8 +1,8 @@
 class_name VillageDeeds
 extends RefCounted
 ## What the players did that the village's people can see (docs/design/life.md "발굴", ○): VillagerTalk.Visit lets them speak of it
-## (NamesKo.VILLAGER_NOTICES). Read from the surface as it stands, so nothing is stored or sent. An instance is somebody's eyes (look): it reads the map
-## anew only when something on it changed.
+## (NamesKo.VILLAGER_NOTICES). Read from the surface as it stands, so nothing is stored or sent. An instance is somebody's eyes: `look` tells
+## what they saw and costs next to nothing; the rooms are gone round beforehand, a door a tick (mind, step), when something on the map changed.
 
 ## A captured creature that lives in the light (by its kind); a stretch of the pilgrims' road lit; a closed, lit room outside the light; a ring of mushrooms
 ## that stands in the grass; ripe plots nobody picked.
@@ -21,24 +21,50 @@ const DOORS: int = 12
 
 var _key: Array = []
 var _saw: Array[StringName] = []
-var _shelter_key: Array = []
+## The map the rooms were looked at on (_rooms_key), the doors still to be tried, and whether a shelter was found.
+var _rooms: Array = []
+var _doors: Array[Vector2i] = []
 var _shelter: bool = false
 
 
-## `seen`, kept till the map, the altar, what is lit or the collection changes.
+## `seen` but for a shelter not looked for yet on the map as it is (knows).
 func look(data: WorldData, alone: bool) -> Array[StringName]:
 	if data == null:
 		return []
-	var rooms: Array = [data.get_instance_id(), hash(data.layers[WorldData.Layer.WALL]), hash(data.layers[WorldData.Layer.PLACEABLE]), data.altar_rect,
-		WorldProgress.radius_px(data)]
-	var key: Array = rooms + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, alone]
+	var known: bool = knows(data)
+	var key: Array = _rooms_key(data) + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, alone, known and _shelter]
 	if key != _key:
-		if rooms != _shelter_key:
-			_shelter_key = rooms
-			_shelter = has_shelter(data)
 		_key = key
-		_saw = _all(data, alone, _shelter)
+		_saw = _all(data, alone, known and _shelter)
 	return _saw.duplicate()
+
+
+## Whether every door of `data` as it is was tried that is to be.
+func knows(data: WorldData) -> bool:
+	return _doors.is_empty() and _rooms == _rooms_key(data)
+
+
+## Asked now and then: a map that changed has its doors tried anew, by the ticks to come (step).
+func mind(data: WorldData) -> void:
+	var rooms: Array = _rooms_key(data)
+	if rooms != _rooms:
+		_rooms = rooms
+		_doors = doors_near(data)
+		_shelter = false
+
+
+## Once a tick: tries one door.
+func step(data: WorldData) -> void:
+	if _doors.is_empty():
+		return
+	var c: Vector2i = _doors.pop_front()
+	if opens_shelter(data, c):
+		_shelter = true
+		_doors.clear()
+
+
+static func _rooms_key(data: WorldData) -> Array:
+	return [data.get_instance_id(), hash(data.layers[WorldData.Layer.WALL]), hash(data.layers[WorldData.Layer.PLACEABLE]), data.altar_rect, WorldProgress.radius_px(data)]
 
 
 ## All that is to be seen on `data`; nothing while the altar is carried (no light, no creature in it). `alone`: played alone (the pilgrim comes only then).
@@ -70,27 +96,33 @@ static func has_road(data: WorldData) -> bool:
 ## Whether a Shelter stands outside the altar's light and not far from it: looked for by the shut doors (a shelter has one; there are fewer of them than
 ## of lamps).
 static func has_shelter(data: WorldData) -> bool:
+	return doors_near(data).any(func(c: Vector2i) -> bool: return opens_shelter(data, c))
+
+
+## The shut doors with a side outside the altar's light and within NEAR_TILES of it: DOORS at the most, the nearest first.
+static func doors_near(data: WorldData) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	if not data.altar_rect.has_area():
-		return false
+		return out
 	var zone: SafeZone = SafeZone.for_world(data)
-	var far: float = zone.radius + NEAR_TILES * Config.TILE
 	var grid: PackedByteArray = data.layers[WorldData.Layer.WALL]
-	var doors: Array[Vector2i] = []
 	for hits: int in Walls.HITS_MAX + 1:
 		var door: int = Walls.pack(Walls.KIND_DOOR, hits)
 		var i: int = grid.find(door)
 		while i >= 0:
-			var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+			var off: float = Villagers.feet(Vector2i(i % data.size.x, i / data.size.x)).distance_to(zone.center)
+			if off > zone.radius - Config.TILE and off <= zone.radius + NEAR_TILES * Config.TILE:
+				out.append(Vector2i(i % data.size.x, i / data.size.x))
 			i = grid.find(door, i + 1)
-			if Villagers.feet(c).distance_to(zone.center) <= far and DungeonGen.STEPS.any(func(d: Vector2i) -> bool: return not zone.is_in_safe_zone(Villagers.feet(c + d))):
-				doors.append(c)
-	doors.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return Villagers.feet(a).distance_squared_to(zone.center) < Villagers.feet(b).distance_squared_to(zone.center))
-	for c: Vector2i in doors.slice(0, DOORS):
-		for d: Vector2i in DungeonGen.STEPS:
-			if not zone.is_in_safe_zone(Villagers.feet(c + d)) and Shelter.holds(data, c + d):
-				return true
-	return false
+	return out.slice(0, DOORS)
+
+
+## Whether the shut door on `c` leads into a Shelter outside the light.
+static func opens_shelter(data: WorldData, c: Vector2i) -> bool:
+	var zone: SafeZone = SafeZone.for_world(data)
+	return DungeonGen.STEPS.any(func(d: Vector2i) -> bool: return not zone.is_in_safe_zone(Villagers.feet(c + d)) and Shelter.holds(data, c + d))
 
 
 ## Whether a ring of mushrooms (WildGrowth.ring) stands whole.

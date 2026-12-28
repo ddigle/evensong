@@ -77,13 +77,26 @@ class Visit:
 		data = p_data
 		if data != null:
 			_lives = VillageBeasts.living(data.collection)
+			_eyes.mind(data)
+			while not _eyes.knows(data):
+				_eyes.step(data)  # all at once: a world is being opened
 			_look(-1)  # there before: no news
 
 
-	## A creature that came to live here since is minded with the day: asked now and then.
+	## Once a tick: goes on with what `mind` found to look at.
+	func step() -> void:
+		if data != null:
+			_eyes.step(data)
+
+
+	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then.
 	func mind(p: WorldProgress) -> void:
-		if data == null:
-			return
+		if data != null:
+			_mind_creatures(p)
+			_eyes.mind(data)
+
+
+	func _mind_creatures(p: WorldProgress) -> void:
 		var now: Array[StringName] = VillageBeasts.living(data.collection)
 		for k: StringName in now:
 			if not _lives.has(k):
@@ -99,6 +112,8 @@ class Visit:
 	func _look(day: int) -> void:
 		if not data.altar_rect.has_area():
 			return  # carried: all that lives by its light is away
+		if not _looked and day >= 0 and not _eyes.knows(data):
+			return  # what is there at the first look is no news: all of it
 		var now: Array[StringName] = _eyes.look(data, requests)
 		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day or day < 0)
 		for deed: StringName in now:
@@ -154,8 +169,7 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		mind(p)
-		out.text = _notice(id, _day(p))
+		out.text = _notice(id, p)
 		if not out.text.is_empty():
 			_turns[id] = turn  # it takes no remark's turn
 			return out
@@ -169,10 +183,12 @@ class Visit:
 		return out
 
 
-	## What `id` says on day `day` of something the players did ("": nothing now).
-	func _notice(id: StringName, day: int) -> String:
+	## What `id` says today of something the players did ("": nothing now).
+	func _notice(id: StringName, p: WorldProgress) -> String:
+		var day: int = _day(p)
 		if data == null or feast or not data.altar_rect.has_area():
 			return ""
+		_mind_creatures(p)
 		_look(day)
 		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
 		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day)

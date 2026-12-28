@@ -429,18 +429,38 @@ func _check_deeds() -> void:
 	var eyes: VillageDeeds = VillageDeeds.new()
 	var mid: Vector2i = Vector2i(SafeZone.for_world(d).center) / Config.TILE
 	var r: int = int(SafeZone.for_world(d).radius) / Config.TILE
-	check(eyes.look(d, true).is_empty(), "nothing")
+	eyes.mind(d)
+	check(eyes.knows(d) and eyes.look(d, true).is_empty(), "nothing")
 	_room(d, mid + Vector2i(r + 6, 0))
-	check_eq(eyes.look(d, true), [VillageDeeds.SHELTER] as Array[StringName], "a room built since is seen")
-	eyes._shelter = false
-	eyes._saw = [VillageDeeds.RING]
-	check_eq(eyes.look(d, true), [VillageDeeds.RING] as Array[StringName], "nothing changed: not looked for again")
+	for i: int in 3:
+		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i * 3, r + 1), Walls.pack(Walls.KIND_DOOR, 0))
+	check(not eyes.knows(d) and eyes.look(d, true).is_empty() and not eyes.knows(d), "a room built since: not known of, and asking does not go round")
+	eyes.mind(d)
+	check_eq(eyes._doors.size(), 4, "four doors to try")
+	for i: int in 3:
+		eyes.step(d)
+		eyes.mind(d)  # nothing changed: it goes on where it was
+		check(not eyes.knows(d) and eyes.look(d, true).is_empty(), "a door a tick: %d" % i)
+	eyes.step(d)
+	check(eyes.knows(d) and eyes.look(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "the fourth leads into it")
 	d.set_value(WorldData.Layer.VEGETATION, Vector2i(3, 3), 1 - mini(d.get_value(WorldData.Layer.VEGETATION, Vector2i(3, 3)), 1))
-	check(eyes.look(d, true).is_empty(), "a plant more: the rooms are as they were")
-	d.altar_rect.position.x += 1
-	check_eq(eyes.look(d, true), [VillageDeeds.SHELTER] as Array[StringName], "the altar moved: all looked at anew")
+	eyes.mind(d)
+	check(eyes.knows(d), "a plant more: the rooms are as they were")
 	d.collection.register(&"take_ash_owl")
-	check(eyes.look(d, true).has(&"ash_owl"), "a creature more")
+	check_eq(eyes.look(d, true), [&"ash_owl", VillageDeeds.SHELTER] as Array[StringName], "a creature more: seen at once")
+	d.altar_rect.position.x += 1
+	check(not eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "the altar moved: not known")
+	eyes.mind(d)
+	check(not eyes._doors.is_empty(), "all are tried anew")
+	for i: int in VillageDeeds.DOORS:
+		eyes.step(d)
+	check(eyes.look(d, true).has(VillageDeeds.SHELTER), "and it is found again")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_NONE)
+	eyes.mind(d)
+	for i: int in VillageDeeds.DOORS:
+		eyes.step(d)
+	check(eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "its lamp taken: no more")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_LANTERN)
 	for i: int in VillageDeeds.DOORS:
 		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i, r + 1), Walls.pack(Walls.KIND_DOOR, 0))
 	check(not VillageDeeds.has_shelter(d), "%d nearer doors: no more than that are looked at" % VillageDeeds.DOORS)
@@ -448,6 +468,13 @@ func _check_deeds() -> void:
 	d.progress = _progress()
 	_room(d, mid - Vector2i(r + VillageDeeds.NEAR_TILES + 6, 0))
 	check(not VillageDeeds.has_shelter(d), "far out nobody comes by")
+
+
+## What Main does over the ticks: `v`'s people have gone round all there is.
+func _go_round(v: VillagerTalk.Visit, p: WorldProgress) -> void:
+	v.mind(p)
+	for i: int in VillageDeeds.DOORS:
+		v.step()
 
 
 ## A closed, lit room of 4 x 3 tiles, its upper left floor tile `at`.
@@ -548,8 +575,10 @@ func _check_notices() -> void:
 	for i: int in 2:
 		if i == 0:
 			_room(d, out_at)
+			check_ne(texts.get(v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text, &""), VillageDeeds.SHELTER, "nobody went round yet")
 		else:
 			d.altar_rect = stood
+		_go_round(v, p)
 		var says: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
 		rooms.append(texts.get(says, &""))
 		d.altar_rect = Rect2i(out_at + Vector2i(6, 0), stood.size)
@@ -561,8 +590,13 @@ func _check_notices() -> void:
 	d.altar_rect = Rect2i()
 	var opened: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
 	d.altar_rect = stood
-	p.day = 17
-	check(not texts.has(opened.talk(&"farmer", p, null, DayClock.Phase.DAY).text), "opened while it was carried: no news either")
+	p.day = 18  # no day of hers for the old
+	check(not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened while it was carried: no news either")
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "nor the room, once gone round")
+	opened = VillagerTalk.Visit.new(1, false, d)
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened with the room there: no news")
 	# in a session the progress's day stands still: the sky's counts
 	v.today = 18
 	var his: Array[StringName] = talks.call(12)
@@ -943,6 +977,16 @@ func _check_main() -> void:
 	check_eq(said.bubble.lines, SpeechBubble.lines_of(word), "the day after F has him speak of the stag, though nobody was asked on the day itself")
 	progress.day = 1
 	data.collection = Collection.new()
+	# a door set up out there: gone round to by the ticks, not by F
+	var out_there: Vector2i = Vector2i((SafeZone.for_world(data).center + Vector2(0.0, SafeZone.for_world(data).radius)) / Config.TILE) + Vector2i(0, 4)
+	var wall: int = data.get_value(WorldData.Layer.WALL, out_there)
+	data.set_value(WorldData.Layer.WALL, out_there, Walls.pack(Walls.KIND_DOOR, 0))
+	_tap(main)
+	check(not main.visit._eyes.knows(data), "F does not go round")
+	for i: int in 32:
+		main.step_folk()
+	check(main.visit._eyes.knows(data), "within half a second they have been round")
+	data.set_value(WorldData.Layer.WALL, out_there, wall)
 	# a day goes by only as the clock runs over its end
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	check(progress.day == 1, "a set clock is no day gone by")
