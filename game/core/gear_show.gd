@@ -9,10 +9,11 @@ extends Node
 ##   pinned   the same with the panel open: its header and its row
 ##   hammer   the sword just mended, its metal at its brightest (Hammer)
 ##   hammered the second press, in time
+##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
@@ -56,6 +57,9 @@ func set_up() -> void:
 		"hammer", "hammered":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			open_on(&"repair_sword_t1")
+		"wear":
+			p.inventory.add(&"armor_t2", 1)
+			main.hud.set_open(true)
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
@@ -105,10 +109,9 @@ func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
 	if what == "sell":  # now: the card leaves a slot when the offer picked changes
-		var inv: Inventory = main.player.inventory
-		for i: int in inv.size():
-			if inv.stack_at(i) != null and inv.stack_at(i).id == StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"):
-				main.hud.hover_at(Vector2(Hud.slot_origin(i, inv.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
+	elif what == "wear":
+		_hover(&"armor_t2")
 	var panel: CraftingPanel = main.hud.crafting
 	if what.begins_with("hammer") and panel.is_open():
 		main.craft_row(panel.selected)
@@ -116,3 +119,11 @@ func _moment() -> void:
 			panel.hammer.step()
 		if what == "hammered":
 			main.craft_row(panel.selected)
+
+
+## The mouse on the bag's slot of `item`.
+func _hover(item: StringName) -> void:
+	var inv: Inventory = main.player.inventory
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == item:
+			main.hud.hover_at(Vector2(Hud.slot_origin(i, inv.hotbar_size, main.hud.view_size())) + Vector2(5, 5))

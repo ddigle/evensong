@@ -213,9 +213,10 @@ static func unusable(stack: ItemStack) -> bool:
 
 
 ## Why hotbar slot `slot` of `inv` cannot be put on ("" = it can): armour, in the hotbar.
-static func equip_refusal(inv: Inventory, slot: int) -> String:
+## `bag`: any slot of the bag does (Main.wear_slot).
+static func equip_refusal(inv: Inventory, slot: int, bag: bool = false) -> String:
 	var s: ItemStack = inv.stack_at(slot)
-	if slot < 0 or slot >= inv.hotbar_size or s == null:
+	if slot < 0 or slot >= (inv.size() if bag else inv.hotbar_size) or s == null:
 		return WHY_EMPTY
 	if not is_armor(s.id):
 		return WHY_NOT_ARMOR
@@ -223,8 +224,8 @@ static func equip_refusal(inv: Inventory, slot: int) -> String:
 
 
 ## Puts on the armour in `slot` (the piece worn before, if any, takes its place in that slot). Returns why not ("" = done).
-static func equip(inv: Inventory, slot: int) -> String:
-	var why: String = equip_refusal(inv, slot)
+static func equip(inv: Inventory, slot: int, bag: bool = false) -> String:
+	var why: String = equip_refusal(inv, slot, bag)
 	if not why.is_empty():
 		return why
 	var s: ItemStack = inv.stack_at(slot)

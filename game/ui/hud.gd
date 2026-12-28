@@ -49,6 +49,8 @@ extends CanvasLayer
 signal armor_clicked
 ## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
 signal slot_clicked(i: int)
+## A Shift+click (the controller's X) on armour in the open bag: put it on where it lies.
+signal wear_clicked(i: int)
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -1035,9 +1037,13 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
+		if Gear.is_armor(stack.id) and (bag_swaps or slot < inventory.hotbar_size):
+			c2.line(NamesKo.hint("wear"), UiText.DIM)
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
-		return InfoCard.of_armor(inventory.armor)
+		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
@@ -1785,7 +1791,7 @@ func _input(event: InputEvent) -> void:
 		if i >= 0:
 			if mine:
 				player.take_use()
-			slot_clicked.emit(i)
+			_click_bag(i, mb.shift_pressed)
 			get_viewport().set_input_as_handled()
 			return
 	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
@@ -1962,7 +1968,15 @@ func pad_click(shift: bool) -> void:
 	if not open or inventory == null:
 		return
 	if slot_at(pad_at) >= 0:
-		slot_clicked.emit(slot_at(pad_at))
+		_click_bag(slot_at(pad_at), shift)
+
+
+func _click_bag(i: int, shift: bool) -> void:
+	var stack: ItemStack = inventory.stack_at(i)
+	if shift and stack != null and Gear.is_armor(stack.id):
+		wear_clicked.emit(i)
+	else:
+		slot_clicked.emit(i)
 
 
 ## The controller came to hand or was put down: every text is laid out again (Pad.words, GameSettings.action_label).

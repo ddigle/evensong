@@ -553,6 +553,11 @@ func _check_compare() -> void:
 					check(card.says(InfoCard._left_line(other)), "%s about to break: said so" % next)
 				card.line(NamesKo.hint("store"))
 				tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
+				if Gear.is_armor(next):  # in the bag: what both clicks do (Hud.card_now)
+					var bagged: InfoCard.Content = InfoCard.of_gear(other, has)
+					bagged.line(NamesKo.hint("swap"))
+					bagged.line(NamesKo.hint("wear"))
+					tallest = maxi(tallest, InfoCard.height_of(bagged, InfoCard.rows_of(bagged).size()))
 				var sale: InfoCard.Content = InfoCard.of_sale(other, has)
 				var price: bool = sale.says(NamesKo.hint("sell_one")) or sale.says(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(next) > 0 else Shop.WHY_NOT_BOUGHT))
 				check(price, "%s sold: the card keeps its price or why not" % next)
@@ -915,6 +920,7 @@ func _check_main() -> void:
 			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
 	await _check_bag_clicks(main)
+	await _check_wear_click(main)
 	_check_repair_twice(main)
 	_check_cards_shown(main)
 	# A death: the gear wears, the bag takes none of it.
@@ -1066,10 +1072,22 @@ func _check_shows() -> void:
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"wear":
+				check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.COMPARE_WORN), "wear: the bag's armour, its card")
 			"shop", "sell":
 				var card: InfoCard.Content = main.hud.card_now()
 				check(main.shop_open() and card != null and card.says(NamesKo.COMPARE_HAND), "%s: the merchant's card compares" % what)
 				check(card != null and card.says(NamesKo.hint("sell_one")) == (what == "sell"), "%s: the right card" % what)
+				check_eq(main.hud.shop.class_id, main.player.class_id(), "%s: the shop knows whose" % what)
+				if what == "shop":
+					check(main.hud.shop.better(main.hud.shop.selected), "shop: the offer picked is marked")
+					main.player.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+					for i: int in Shop.offers().size():
+						check(not main.hud.shop.better(i) or not Gear.is_armor(Shop.offers()[i].item), "shop: under silver no armour of his is")
+				# The empty armour slot: no word of a Shift+click, which sells here.
+				main.player.inventory.armor = null
+				_hover_armor(main)
+				check(not main.hud.card_now().says(NamesKo.hint("wear")), "%s: the armour slot does not tell of wearing" % what)
 			"low":
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":
@@ -1136,8 +1154,72 @@ func _click_slot(main: Main, i: int) -> void:
 	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
 
 
+func _hover_armor(main: Main) -> void:
+	main.hud.hover_at(Vector2(Hud.armor_slot_origin(main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+
+
+## A Shift+click on armour in the open bag puts it on where it lies (Main.wear_slot), with anything in hand.
+func _check_wear_click(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var worn: ItemStack = inv.armor
+	inv.clear()
+	inv.armor = null
+	inv.slots[0] = ItemStack.new(&"potion_healing", 2, ItemDB.Grade.COMMON)
+	inv.slots[13] = ItemStack.new(&"armor_t1", 1, 0, 50)
+	inv.slots[14] = ItemStack.new(&"armor_t2", 1, 0, 0)
+	inv.select(0)
+	p.local_input = true
+	main.hud.set_open(true)
+	var at: Callable = func(i: int) -> Vector2: return Vector2(Hud.slot_origin(i, inv.hotbar_size, main.hud.view_size())) + Vector2(9, 9)
+	var first: Vector2 = at.call(13)
+	var second: Vector2 = at.call(14)
+	var hand: Vector2 = at.call(0)
+	await _mouse_click(first, true)
+	check(inv.armor != null and inv.armor.durability == 50 and inv.stack_at(13) == null, "Shift+click in the bag: on")
+	check(inv.selected == 0 and inv.stack_at(0).count == 2 and p.action_anim < 0, "the potion stays in hand, undrunk")
+	main.hud.hover_at(second)
+	check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")), "its card tells of both clicks")
+	await _mouse_click(second, true)
+	check(inv.armor.id == &"armor_t2" and inv.stack_at(14).id == &"armor_t1", "another, broken as it is: they change places")
+	await _mouse_click(hand, true)
+	check(inv.selected == 0 and inv.armor.id == &"armor_t2", "a Shift+click on anything else is a click")
+	inv.armor = null
+	for bag: bool in [true, false]:
+		main.hud.bag_swaps = bag
+		_hover_armor(main)
+		var from: String = (NamesKo.WEAR_FROM_BAG if bag else NamesKo.WEAR_FROM_HOTBAR) + " " + NamesKo.hint("wear")
+		check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
+	main.hud.bag_swaps = true
+	main.hud.chest.visible = true
+	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
+	main.hud.chest.visible = false
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 0)
+	p.prayer_role = Prayer.Role.PRAYING
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(Skills.WHY_PRAYING), "praying: refused, as the host does")
+	p.prayer_role = Prayer.Role.NONE
+	p.carrying_altar = true
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(AltarMove.WHY_CARRYING), "carrying the altar: refused, and why")
+	p.carrying_altar = false
+	p.vitals.life = Vitals.Life.DEAD
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2", "nor dead")
+	p.vitals.life = Vitals.Life.ALIVE
+	p.local_input = false
+	main.hud.set_open(false)
+	inv.clear()
+	inv.armor = worn
+	inv.load_state(kept, was)
+
+
 ## A left click at view px `at` through the engine's input: the mouse there, the button down for a few ticks, then up.
-func _mouse_click(at: Vector2) -> void:
+func _mouse_click(at: Vector2, shift: bool = false) -> void:
 	var w: Vector2 = Aim.view_margin(tree.root.size) + at * float(Aim.view_scale(tree.root.size))
 	var m: InputEventMouseMotion = InputEventMouseMotion.new()
 	m.position = w
@@ -1146,6 +1228,7 @@ func _mouse_click(at: Vector2) -> void:
 	for down: bool in [true, false]:
 		var e: InputEventMouseButton = InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
+		e.shift_pressed = shift
 		e.pressed = down
 		e.position = w
 		e.global_position = w
