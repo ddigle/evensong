@@ -1,0 +1,82 @@
+class_name RareTracks
+extends RefCounted
+## The tracks of a rare creature (docs/design/life.md "발굴", ○): in the morning a few faint prints lie just outside the altar's light and lead off towards
+## the rare zone, of a kind the world's collection does not hold yet: which way to go for it, without a word. They tell the way only, never the place,
+## and are gone before noon. Whether anyone here can take such a creature is the caller's to ask (Main.step_tracks).
+## Pure: from the seed, the day, the clock, the collection and the map, so nothing is stored or sent and a session's machines agree by themselves.
+
+## The rare kinds and the collection's entry each is taken for.
+const ENTRIES: Dictionary[StringName, StringName] = {&"lamp_fox": &"take_lamp_fox", &"silver_stag": &"take_silver_stag", &"ash_owl": &"take_ash_owl"}
+## PROVISIONAL, all of these (by eye): how long in the morning they lie there and how long they take to go (ticks); how many prints at the most and at
+## the least, how far one from the next and how far to the side of their line (px); how far outside the light the first is (px); how far round the light
+## from the straight way they may begin (radians).
+const LIE_TICKS: int = 150 * 60
+const FADE_TICKS: int = 30 * 60
+const MOST: int = 10
+const LEAST: int = 6
+const STEP_PX: float = 9.0
+const SIDE_PX: float = 2.5
+const FROM_LIGHT_PX: float = 8.0
+const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4]
+
+
+## One print: where (px), and which way it points.
+class Print:
+	extends RefCounted
+	var at: Vector2 = Vector2.ZERO
+	var way: Vector2 = Vector2.DOWN
+
+
+## Whose tracks lie there on day `day` (&"": nobody's, all are in the collection): those missing in turn, a day each.
+static func kind_of(data: WorldData, day: int) -> StringName:
+	var missing: Array[StringName] = []
+	for k: StringName in ENTRIES:
+		if data.collection == null or not data.collection.has(ENTRIES[k]):
+			missing.append(k)
+	return missing[posmod(day, missing.size())] if not missing.is_empty() else &""
+
+
+## How plain they are at tick `ticks` of the day (0..1).
+static func plain(ticks: int) -> float:
+	return clampf(float(LIE_TICKS - ticks) / FADE_TICKS, 0.0, 1.0)
+
+
+## The prints of day `day` (none: no light or no zone, all taken, or no open ground for LEAST of them).
+static func prints(data: WorldData, day: int) -> Array[Print]:
+	var none: Array[Print] = []
+	if data == null or data.map_id != Config.MAP_SURFACE or data.rare_zone == null or kind_of(data, day).is_empty():
+		return none
+	var light: SafeZone = SafeZone.for_world(data)
+	if light.radius <= 0.0:
+		return none
+	var to: Vector2 = data.rare_zone.center_px()
+	var best: Array[Print] = none
+	var side: float = 1.0 if Weather.chance(data.world_seed, day, 0, "tracks") < 0.5 else -1.0
+	for aside: float in ASIDE:
+		var from: Vector2 = light.center + (to - light.center).normalized().rotated(aside * side) * (light.radius + FROM_LIGHT_PX)
+		var line: Array[Print] = _line(data, from, (to - from).normalized())
+		if line.size() > best.size():
+			best = line
+		if best.size() >= MOST:
+			break
+	return best if best.size() >= LEAST else none
+
+
+## Prints from `from` on, `way`, left and right in turn, as far as the ground is open, MOST at the most.
+static func _line(data: WorldData, from: Vector2, way: Vector2) -> Array[Print]:
+	var out: Array[Print] = []
+	for i: int in MOST:
+		var p: Print = Print.new()
+		p.at = (from + way * STEP_PX * i + way.orthogonal() * (SIDE_PX if i % 2 == 0 else -SIDE_PX)).round()
+		p.way = way
+		var c: Vector2i = Vector2i((p.at / Config.TILE).floor())
+		if not _takes(data, c) or data.rare_zone.has_tile(c):
+			break
+		out.append(p)
+	return out
+
+
+## Whether a print shows on tile `c`: open ground, not paved, nothing growing on it.
+static func _takes(data: WorldData, c: Vector2i) -> bool:
+	return data.in_bounds(c) and data.blocked_grid()[c.y * data.size.x + c.x] == 0 and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
+		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and not data.has_floor_piece(c) and not Village.covered(data, c)

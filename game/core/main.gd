@@ -338,6 +338,8 @@ var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
+var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
+var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -631,6 +633,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	step_beasts()
+	step_tracks()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1760,6 +1763,28 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## Twice a second: this morning's tracks of a rare creature (RareTracks), while somebody who could take one is on the surface. On any machine that shows it.
+func step_tracks() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE or not world.visible or _ticks_run % 30 != 0:
+		return
+	var day: int = maxi(sky_day(), 0)
+	var plain: float = RareTracks.plain(day_clock.ticks)
+	if net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null) \
+			or not players_on(Config.MAP_SURFACE).any(func(p: Player) -> bool: return p.class_id() == Config.COLLECTION_CLASS):
+		plain = 0.0
+	if plain <= 0.0:
+		_tracks_for = []
+		world.show_tracks(&"", [], 0.0)
+		return
+	var asked: Array = [world.data.get_instance_id(), day, RareTracks.kind_of(world.data, day), world.data.altar_rect, WorldProgress.radius_px(world.data)]
+	if asked != _tracks_for:  # not again as things are built: they were there first
+		_tracks_for = asked
+		_tracks = RareTracks.prints(world.data, day)
+		if not _tracks.is_empty():
+			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, asked[2], (_tracks[0].at / Config.TILE).floor()])
+	world.show_tracks(asked[2], _tracks, plain)
 
 
 ## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
