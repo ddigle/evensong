@@ -422,10 +422,8 @@ const HERETIC_SPAWN_ASH_REACH_TILES: int = 2
 const HERETIC_SPAWN_ARRIVAL_MIN_TILES: int = 14
 ## PROVISIONAL (● gameplay-design §3.0 paladin row "오염 원천은 누구나 전투로 파괴 가능"; its HP is not in
 ## the docs): the heretic shrine's hit points. When broken it stays a broken (blocking) placeable and
-## the dungeon spawns no more heretics (SHRINE_STOPS_SPAWNS; the docs make the first dungeon the first
-## corruption source, game-concept §12; what breaking it does is not written).
+## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming (docs/design/foes.md 5).
 const SHRINE_HP: int = 150
-const SHRINE_STOPS_SPAWNS: bool = true
 ## PROVISIONAL (not in docs; M4-fix moved the first two here from the IMPL rows, values unchanged, because
 ## they decide whether a shot hits): a shot (arrow, bolt) is drawn SHOT_DRAW_LIFT_PX above its ground point
 ## and hits a body (a heretic; a player only with FRIENDLY_FIRE) when the drawn shot is inside the body's
@@ -709,10 +707,12 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
-## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), never below ARMOR_MIN_DAMAGE.
+## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), as far as ARMOR_MAX_CUT_PCT lets it.
 ## Poison is not lessened (M6a: poison ignores defence).
 const ARMOR_T1_DEFENCE: int = 4
-const ARMOR_MIN_DAMAGE: int = 1
+## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
+## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
+const ARMOR_MAX_CUT_PCT: int = 50
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
 ## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
@@ -726,9 +726,9 @@ const GEAR_DURABILITY: Dictionary[StringName, int] = {
 ## the base tool's); the worn armour loses GEAR_WEAR_PER_HIT on every knife hit it takes.
 const GEAR_WEAR_PER_ATTACK: int = 1
 const GEAR_WEAR_PER_HIT: int = 1
-## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death every item with
-## durability the player carries (the worn armour and every tier-1 weapon in the inventory) keeps its place and loses this
-## percent of its full durability (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
+## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death what the player had on when it
+## went down (the worn armour and the weapon in hand; not the spares it carries) keeps its place and loses this percent of its full durability
+## (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
 const GEAR_DEATH_WEAR_PCT: int = 20
 ## PROVISIONAL (not in docs): what a broken item (durability 0) does. False = it still works as its base item (a broken
 ## sword_t1 hits like the basic sword, broken armour takes nothing off); true = it cannot be used at all.
@@ -1087,6 +1087,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
 ## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
 ## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
+## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
@@ -1110,25 +1111,25 @@ const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judg
 ## - moon_caps (약초사 달버섯): no blow: the poison bottle's poison (`damage` a tick, no weapon's share) on whoever stands in it, and a praying
 ##   priest is hushed (`hush_ticks`).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
-	&"judgement": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
+	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
-	&"upheaval": {"cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
+	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
 		"step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
-	&"spirit_herd": {"cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
+	&"spirit_herd": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
 		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
-	&"night_forest": {"cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
+	&"night_forest": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
 		"radius_px": 40.0, "delay_ticks": 30, "stun_ticks": 20, "slow_pct": 70, "slow_ticks": 4 * 60},
-	&"bulwark": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "radius_px": 48.0, "delay_ticks": 3 * 60,
+	&"bulwark": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "radius_px": 48.0, "delay_ticks": 3 * 60,
 		"push_px": 24.0},
-	&"star_rain": {"cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
+	&"star_rain": {"number": 2, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
 		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5},
-	&"evening_bell": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
+	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
 		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
-	&"rose_window": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
+	&"rose_window": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
 		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
-	&"bright_vein": {"cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
+	&"bright_vein": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
 		"endurance": 6, "endurance_max": 30},
-	&"moon_caps": {"cooldown": 30 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 2, "range_px": 96.0,
+	&"moon_caps": {"number": 1, "cooldown": 30 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 2, "range_px": 96.0,
 		"radius_px": 48.0, "delay_ticks": 24, "poison_ticks": 5 * 60, "poison_boss_ticks": 10 * 60, "hush_ticks": 20},
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
@@ -1456,10 +1457,11 @@ const COLLECTION_RECIPES: Array = [
 	["anvil", &"armor_rare", 1, [[&"rare_essence", 3], [&"hide_fine", 2]], []],
 ]
 ## PROVISIONAL (○ §2.4 "방어력"; the numbers are not in the docs; ● game-concept §12 R21 no new looks): the armour pieces' defence by item
-## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair material is apart from GEAR_REPAIR_MATERIAL so that
-## a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES).
+## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
+## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
+## only the archer gets whole hides, so with those alone a party without one could not repair it).
 const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
-const GEAR_REPAIR_RARE: Dictionary[StringName, StringName] = {&"armor_rare": &"hide_fine"}
+const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
 # Offline first (M12a, like M5a-M11a): a session's arenas never make the boss fight and a session's crafting refuses the altar upgrade (no
@@ -1723,6 +1725,11 @@ const HERETIC_ELITE_HP_PCT: int = 200
 const HERETIC_ELITE_PCT_NIGHT: int = 20
 const HERETIC_ELITE_PCT_DEEP: int = 30
 const HERETIC_ELITE_DEEP_TILES: int = 30
+## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
+## the income ceilings of docs/design/spine.md (alone, money an hour: dungeon 1 ~650, dungeon 2 ~1,580; without it ~1,020 and ~3,480; were
+## every spawn tile a deep one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
+## tick's spawn try (Arena.step): change either and count again.
+const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of

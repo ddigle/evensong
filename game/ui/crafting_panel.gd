@@ -345,7 +345,7 @@ func _draw() -> void:
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
 			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
-			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
+			_slot(input_slot(i, 1), Crafting.shown_input(inventory, r.inputs[0]), r.inputs[0].count, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
