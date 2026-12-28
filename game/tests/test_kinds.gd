@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_night_rules()
 	_check_mix()
 	_check_dungeon_elites()
+	_check_elite_rest()
 	_check_crossbow()
 	_check_firebomb()
 	_check_firebomb_south_wall()
@@ -249,6 +250,57 @@ func _check_dungeon_elites() -> void:
 	check(deep_spawns > 0 and deep_spawns < a.spawn_cells.size(), "some dungeon spawn tiles are deep (%d of %d)" % [deep_spawns,
 		a.spawn_cells.size()])
 	check(deep_elites > 0 and shallow_elites == 0, "elites only deep in the dungeon (%d deep)" % deep_elites)
+
+
+## After an elite spawns the map has no other for HERETIC_ELITE_REST_TICKS; an empty map does not wait it out.
+func _check_elite_rest() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = game_arena(d, pinned("day"))
+	var c: Vector2i = a.deep_cells().keys()[0]
+	var ids: Array[int] = []
+	var id: int = 1
+	while ids.size() < 2:
+		if a.roll_elite(id, c):
+			ids.append(id)
+		id += 1
+	check(a.take_elite(ids[0], c) and a.elite_rest == Config.HERETIC_ELITE_REST_TICKS, "an elite spawns and the rest starts")
+	check(a.roll_elite(ids[1], c) and not a.take_elite(ids[1], c), "one rolled during the rest comes as an ordinary one")
+	a.occupied = true
+	for t: int in 10:
+		a.idle_tick()
+	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "leaving the map does not shorten the rest")
+	var ps: Array[Player] = [player(d, "paladin", DungeonGen.arrival_point(d))]
+	a.step(ps)
+	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS - 1, "with someone there it counts down")
+	a.elite_rest = 1
+	check(not a.take_elite(ids[1], c), "its last tick still holds")
+	a.step(ps)
+	check(a.take_elite(ids[1], c), "then the next elite may come")
+	_check_elite_rest_spawns()
+	var rec: WorldSave.ArenaRecord = WorldSave.ArenaRecord.new()
+	var read: Arena = game_arena(d, pinned("day"))
+	check_eq(read.elite_rest, 0, "a new world's map: an elite may come at once")
+	WorldSave.apply_arena(read, rec)
+	check_eq(read.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "one read from a file starts rested (leaving and coming back brings none sooner)")
+
+
+## The spawner itself keeps the rest, in both dungeons: ten minutes alone at the far end, every spawn killed as it comes.
+func _check_elite_rest_spawns() -> void:
+	for d: WorldData in [DungeonGen.generate(Config.DEFAULT_SEED), DungeonGen.generate2(Config.DEFAULT_SEED)] as Array[WorldData]:
+		var a: Arena = game_arena(d, pinned("day"))
+		var ps: Array[Player] = [player(d, "paladin", DungeonGen.arrival_point(d))]
+		var came: Array[int] = []
+		for t: int in 10 * 60 * Config.NET_TICK_RATE:
+			a.step(ps)
+			for h: HereticSim in a.heretics:
+				if h.elite:
+					came.append(t)
+			a.heretics.clear()
+		var least: int = 1 << 30
+		for i: int in range(1, came.size()):
+			least = mini(least, came[i] - came[i - 1])
+		check(came.size() >= 2 and least >= Config.HERETIC_ELITE_REST_TICKS,
+			"map %d: %d elites in ten minutes, the nearest two %d ticks apart" % [d.map_id, came.size(), least])
 
 
 # --- the kinds' behaviour (an open dungeon floor: no light) ----------------------------------------------------------------
