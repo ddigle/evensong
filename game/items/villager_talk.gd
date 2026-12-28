@@ -6,7 +6,8 @@ extends RefCounted
 ## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
 ## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
 ## A notice (Visit._notice): a line of NamesKo.VILLAGER_NOTICES on something the players did (VillageDeeds), before the remarks: what is new since the last
-## talk with anybody, and else one a day, each in its turn. No line twice a day, none while they gather to dance.
+## talk with anybody (a creature from the day after it came), and else one every OLD_DAYS, each in its turn. No line twice a day, none while they gather to
+## dance or the altar is carried.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
@@ -14,6 +15,8 @@ extends RefCounted
 ## Solo play only (● R92 "혼자 하는 판 먼저"): a session's people only make remarks (Visit.requests off).
 
 const IDS: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller"]
+## PROVISIONAL: a villager speaks of what has long been there once in so many days, not all on the same.
+const OLD_DAYS: int = 3
 const WHY_SERVED: String = "served today"
 const WHY_SHORT: String = "not enough to hand over"
 ## The purse does not fit the bag even with the things out (the shop's reason and words).
@@ -47,15 +50,23 @@ class Visit:
 	var data: WorldData = null
 	## They dance tonight (Feast).
 	var feast: bool = false
+	## The day of the sky (Main.sky_day; in a session WorldProgress.day stands still); below 0: the progress's own.
+	var today: int = -1
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
 	const FEAST: int = 100
 	var _skies: Dictionary[StringName, int] = {}
 	var _since: Dictionary[StringName, int] = {}
-	## What was to be seen at the last talk (VillageDeeds), what of it each has not spoken of since it was new, and the day each last spoke of an old
-	## thing and said each line.
+	## What was to be seen at the last talk (VillageDeeds; _looked: there was one) and ever, what of it each has not spoken of since it was new, and the
+	## day each last spoke of an old thing and said each line.
+	var _eyes: VillageDeeds = VillageDeeds.new()
+	var _looked: bool = false
 	var _seen: Array[StringName] = []
+	var _ever: Dictionary[StringName, bool] = {}
+	## The creatures that live here, as last minded, and the day each came that was not there from the start.
+	var _lives: Array[StringName] = []
+	var _came: Dictionary[StringName, int] = {}
 	var _news: Dictionary[StringName, Array] = {}
 	var _noticed: Dictionary[StringName, int] = {}
 	var _lines: Dictionary[String, int] = {}
@@ -64,7 +75,42 @@ class Visit:
 		world_seed = p_seed
 		requests = p_requests
 		data = p_data
-		_seen = VillageDeeds.seen(data, requests)  # there before: no news
+		if data != null:
+			_lives = VillageBeasts.living(data.collection)
+			_look(-1)  # there before: no news
+
+
+	## A creature that came to live here since is minded with the day: asked now and then.
+	func mind(p: WorldProgress) -> void:
+		if data == null:
+			return
+		var now: Array[StringName] = VillageBeasts.living(data.collection)
+		for k: StringName in now:
+			if not _lives.has(k):
+				_came[k] = _day(p)
+		_lives = now
+
+
+	func _day(p: WorldProgress) -> int:
+		return today if today >= 0 else p.day if p != null else 1
+
+
+	## Looks round on day `day`; what is new goes to those who have a word for it.
+	func _look(day: int) -> void:
+		if not data.altar_rect.has_area():
+			return  # carried: all that lives by its light is away
+		var now: Array[StringName] = _eyes.look(data, requests)
+		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day or day < 0)
+		for deed: StringName in now:
+			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
+				for who: StringName in IDS:
+					var words: Array = NamesKo.VILLAGER_NOTICES.get(who, [])
+					var heard: Array = _news.get_or_add(who, [])
+					if not heard.has(deed) and words.any(func(row: Array) -> bool: return row[1] == deed):
+						heard.append(deed)
+			_ever[deed] = true
+		_seen = now
+		_looked = true
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
@@ -108,7 +154,8 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		out.text = _notice(id, p.day if p != null else 1)
+		mind(p)
+		out.text = _notice(id, _day(p))
 		if not out.text.is_empty():
 			_turns[id] = turn  # it takes no remark's turn
 			return out
@@ -124,25 +171,22 @@ class Visit:
 
 	## What `id` says on day `day` of something the players did ("": nothing now).
 	func _notice(id: StringName, day: int) -> String:
-		if data == null or feast:
+		if data == null or feast or not data.altar_rect.has_area():
 			return ""
-		var now: Array[StringName] = VillageDeeds.seen(data, requests)
-		for deed: StringName in now:
-			if not _seen.has(deed):
-				for who: StringName in IDS:
-					var heard: Array = _news.get_or_add(who, [])
-					heard.append(deed)
-		_seen = now
+		_look(day)
 		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
-		var rows: Array = all.filter(func(row: Array) -> bool: return now.has(row[1]) and _lines.get(row[0], 0) != day)
+		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day)
 		var news: Array = _news.get(id, [])
 		var fresh: Array = rows.filter(func(row: Array) -> bool: return news.has(row[1]))
 		var row: Array = []
 		if not fresh.is_empty():
 			row = fresh[0]
 			news.erase(row[1])
-		elif not rows.is_empty() and _noticed.get(id, 0) != day:
-			row = rows[posmod(VillagerTalk._mix(String(id)) + day, rows.size())]
+		elif not rows.is_empty() and _noticed.get(id, -1) != day and (day + IDS.find(id)) % OLD_DAYS == 0:
+			row = rows[0]  # the one it has not said for longest
+			for other: Array in rows:
+				if _lines.get(other[0], -1) < _lines.get(row[0], -1):
+					row = other
 			_noticed[id] = day
 		if row.is_empty():
 			return ""
