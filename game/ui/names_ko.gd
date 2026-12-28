@@ -70,7 +70,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에서는 {cost}개가 듭니다."],
-	&"lantern": ["세워 두면 둘레를 밝힙니다. 걸어오는 적은 못 막습니다.", "제단 빛 밖에서도 1개로 세웁니다. 다 밝힌 순례길 둘레에는 적이 생기지 않습니다."],
+	&"lantern": ["세워 두면 둘레를 밝힙니다. 혼자서는 적을 막지 못합니다.", "제단 빛 밖에서도 1개로 세웁니다."],  # and LANTERN_ROAD
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
@@ -93,7 +93,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ingot_iron": ["장비와 창고 상자에 드는 철입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
-	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. {demolish}: 다시 줍기"],
+	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다. {demolish}: 다시 줍기"],
 	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "누구나 씁니다. 상급은 {herbalist}만 만듭니다. {demolish}: 다시 줍기"],
 	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
@@ -200,7 +200,16 @@ static func element_does(id: StringName) -> String:
 static func item_note(id: StringName) -> String:
 	var row: Array = ITEM_INFO.get(Element.plain(id), ["", ""])
 	var text: String = row[1]
+	if id == Building.LANTERN:
+		text += " " + (LANTERN_ROAD if road_on else LANTERN_ROOM)
 	return text.format(facts(id))
+
+
+## Where lanterns keep enemies from coming up (Arena.kept_quiet), as the lantern's card says it: the road's where that rule is in force (Main: its
+## surface's Arena.road_on), else a closed room's, which holds everywhere.
+static var road_on: bool = false
+const LANTERN_ROAD: String = "제단부터 이어 밝힌 순례길 구간에는 적이 생기지 않습니다."
+const LANTERN_ROOM: String = "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다."
 
 
 ## 2-3: what item `id` does to the one who clicks with it, when that is bad ("" for most).
@@ -213,7 +222,7 @@ static func item_warns(id: StringName) -> String:
 static func used_at(id: StringName) -> String:
 	var out: PackedStringArray = []
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_repair() or out.has(station(r.station)):
+		if r.is_repair() or not r.call.is_empty() or out.has(station(r.station)):  # money is no material, and a call is a secret till then
 			continue
 		for i: Crafting.Ingredient in r.inputs:
 			if i.items().has(id):
@@ -339,7 +348,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
+	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
 	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -354,6 +363,16 @@ const WEAR_FROM_BAG: String = "가방 갑옷에"
 const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
+## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
+## it does): whether it is a rite or a vision is the person's to choose (docs/design/spine.md, foes.md).
+static func boss_called(id: StringName) -> String:
+	return BOSS_NAMES[id] + "가 제 방에 다시 섰습니다"
+
+
+static func boss_fell_again(saint: bool) -> String:
+	return BOSS_NAMES[Config.CALL_SAINT if saint else Config.CALL_LEADER] + "가 다시 쓰러졌습니다"
+
+
 ## Elite `h`'s trick.
 static func trick(h: HereticSim) -> String:
 	return TRICKS[h.kind][1 if h.trick else 0]
@@ -361,6 +380,8 @@ static func trick(h: HereticSim) -> String:
 
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		return BOSS_NAMES[r.call] + " 다시 부르기"
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
@@ -372,6 +393,8 @@ static func recipe(r: Crafting.Recipe) -> String:
 ## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
 static func recipe_label(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		return BOSS_NAMES[r.call].get_slice(" ", 1) + " 부르기"
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
@@ -435,6 +458,10 @@ static func _final_of(text: String) -> int:
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty():
+		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
+		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]
+		return "잡을 때까지 제 방에서 기다립니다. 보상은 %s %d개와 결정 1개." % [item(ore), n]
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
 	if r.enchants():
@@ -552,7 +579,8 @@ const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 �
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
 const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세워 새벽까지 두면 찾아옵니다"
-const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
+const ROAD_SHORT: String = "제단이 던전 입구에 가까워 오늘 밤 순례자가 걸어올 길이 없습니다"
+const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다 · 밝힌 길에는 적이 생기지 않습니다"
 const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
 const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
 const ROAD_BARRED: String = "등불은 밝지만 제단까지 걸어올 길이 막혀 있습니다"
@@ -803,6 +831,7 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
+const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
@@ -940,6 +969,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_SEALED: "봉인되어 있습니다 · 제단을 {tier}단계로 올리세요", WorldItems.WHY_WRONG_MAP: "방금 다른 곳으로 옮겨 왔습니다",
 	WorldItems.WHY_LOADING: "아직 불러오는 중입니다", WorldItems.WHY_NOTHING_TO_DROP: "떨어뜨릴 것이 없습니다",
 	WorldItems.WHY_NO_ROOM: "둘레에 내려놓을 자리가 없습니다", WorldItems.WHY_BODY: "누가 서 있습니다",
+	WorldItems.WHY_BOSS_HOME: "쓰러진 방 주인의 자리입니다 · 비워 두세요",
 	WorldItems.WHY_TOO_CLOSE: "같은 것이 너무 가까이 있습니다", WorldItems.WHY_RESERVED: "사람이 나타나는 자리입니다",
 	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
@@ -984,6 +1014,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
 	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_HAS_ELEMENT: "이미 이 원소를 입혔습니다",
 	Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
+	Crafting.WHY_NO_CALL: "여기서는 아직 부를 수 없습니다", Crafting.WHY_CALLED: "이미 제 방에서 기다립니다",
+	Crafting.WHY_ROOM_TAKEN: "그 방에 누가 있습니다 · 나온 다음 부르세요", Crafting.WHY_ROOM_BUILT: "방 주인과 기둥이 설 자리에 놓인 것을 치우세요",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
@@ -1314,6 +1346,32 @@ const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 �
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then).
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
+## [the line, the deed of the players it is of (VillageDeeds; a creature by its kind)]. PROVISIONAL words, all of them.
+const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
+	&"farmer": [
+		["저녁이면 등불 여우가 제단 빛 안에 와 앉던데요. 꼬리가 등불처럼 환해요.", &"lamp_fox"],
+		["아침에 은빛 사슴이 빛 끝에 서 있는 걸 봤어요. 일하던 손이 멈추더군요.", &"silver_stag"],
+		["순례길에 등불이 섰던데요. 멀리서도 길이 보이니 마음이 놓입니다.", &"road"],
+		["풀밭에 버섯이 둥글게 돋았더군요. 안개 낀 아침에나 보는 거예요.", &"ring"],
+		["익은 작물이 밭에 남아 있던데요. 이제 거두셔도 됩니다.", &"ripe"],
+	],
+	&"innkeeper": [
+		["등불 여우가 밤새 꼬리를 밝히고 있어요. 등불 하나는 덜 걸어도 되겠어요.", &"lamp_fox"],
+		["재 올빼미는 낮에 졸고 밤에만 눈을 떠요. 새벽까지 깨어 있는 손님이 하나 늘었네요.", &"ash_owl"],
+		["순례자가 등불을 보고 찾아온다지요. 따뜻한 물이라도 데워 둘까 봐요.", &"road"],
+		["바깥에 벽을 두르고 불을 켠 방이 생겼다면서요? 그 정도면 여관이지요.", &"shelter"],
+	],
+	&"smith": [
+		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],
+		["밖에 지은 방 말입니다. 문을 꼭 닫아야 쉴 수 있습니다. 문단속부터 하세요.", &"shelter"],
+		["재 올빼미가 낮에는 옆에 가도 졸고 있더군요. 배짱이 좋습니다.", &"ash_owl"],
+	],
+	&"miller": [
+		["은빛 사슴이 저를 가만히 바라보더군요. 저도 한참 서 있었습니다.", &"silver_stag"],
+		["순례길에 등불이 켜지니 땅에도 별자리가 생긴 것 같습니다.", &"road"],
+		["둥글게 돋은 버섯 보셨습니까? 어릴 때는 그 안에 들어가면 안 된다고 들었습니다.", &"ring"],
+	],
+}
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["마을 텃밭은 빛이 없어도 되지만, 다른 밭은 제단 빛이 떠나면 시들어요.", {}],

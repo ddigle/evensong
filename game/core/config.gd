@@ -1113,13 +1113,14 @@ const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "ar
 ## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
 ##   whoever it hits goes for the paladin (`taunt_ticks`).
 ## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
-##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+##   line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar
+##   takes one blow. No world edit.
 ## - spirit_herd (아처 숲의 영혼들): a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 ##   to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection).
+##   Against the saint (tools/boss2_bot.gd --choice=spirit_herd, 30 seeds, potions 8), damage a second: iron 16.3 (16.1 without),
+##   silver 23.1 (22.9); the band's top is 16.8 / 24.
 ## - night_forest (약초사 하룻밤 숲): on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
 ##   `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
-##   The archer's herd against the saint (tools/boss2_bot.gd --choice=spirit_herd, 30 seeds, potions 8), damage a second: iron 16.3 (16.1 without),
-##   silver 23.1 (22.9); the band's top is 16.8 / 24.
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
@@ -1579,6 +1580,13 @@ const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 
 const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
 const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
 const ALTAR_CLEANSE_TIER: int = 2
+## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
+## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
+const CALL_LEADER: StringName = &"call_leader"
+const CALL_SAINT: StringName = &"call_saint"
+const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
+const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
+	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the

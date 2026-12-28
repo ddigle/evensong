@@ -287,7 +287,7 @@ func _check_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id):  # the herbs are carried as a picked sprig
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
-	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]:
+	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.CALL_LEADER, Config.CALL_SAINT]:
 		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a code picture that is no item" % row_id)
 	for code: StringName in ItemIcons.MAPS:
 		var rows: Array = ItemIcons.MAPS[code]
