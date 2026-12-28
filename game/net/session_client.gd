@@ -86,13 +86,14 @@ extends RefCounted
 ## mirror herd CombatView draws and Capture.target_at reads. A click with the snare goes through Capture.refusal here (as drawn here) and
 ## then as a CAPTURE request; the prediction plays the throw's body action at once, like a USE's, nothing it does: the creature, the
 ## snare, the material and the entry are the host's. The rare zone and the collection come in the surface's snapshot; this client keeps
-## one Collection for the whole session (on every map's data: its panel reads it), the host's collection messages (on_tally) set it.
+## one Collection for the whole session (on every map's data: its panel reads it), the host's collection messages (on_tally; format-29:
+## on_world_rows, the rows that changed) set it.
 ##
 ## M12c (the boss, the pillars, the relic, the altar's tier): the boss comes in the dungeon's enemy batches and its fight's events (an
 ## attack's telegraph, bolts, burning circles, pillar states, debris) on the shot events into NetCombat's NetBoss, which fills a mirror fight
 ## the dungeon's CombatView draws (the boss site comes with the dungeon's snapshot); the HUD's boss bar, the bots and the prediction (the
 ## standing pillars block here as on the host) read the mirror. The relic comes with the host's inventory. The world's progress comes in every
-## snapshot and in the world message (on_tally, with the collection): this client keeps one WorldProgress for the session on every map's
+## snapshot and in the world message (on_tally; until format-29 with the collection): this client keeps one WorldProgress for the session on every map's
 ## data, and when the host's tier goes up it redraws the surface's light and altar (GameWorld.altar_tier_changed) from that number. The altar
 ## upgrade is a CRAFT like any recipe (nothing predicted).
 
@@ -185,6 +186,9 @@ var collection: Collection
 var _told: Dictionary[StringName, bool] = {}  # _tell_collection
 var tally_msgs: int = 0
 var bad_tally: int = 0
+## format-29: the collection messages taken and the malformed ones (tally_msgs and bad_tally are the world message's).
+var rows_msgs: int = 0
+var bad_rows: int = 0
 var wild_msgs: int = 0
 ## M12c: the world's progress as this client has it (the host's; one object for the session), and the tier changes it took.
 var progress: WorldProgress
@@ -1129,7 +1133,7 @@ func _keep_collection(data: WorldData) -> void:
 	if collection == null:
 		collection = data.collection if data.collection != null else Collection.new()
 	elif data.collection != null:
-		collection.take_state(data.collection.bits(), data.collection.kills)
+		collection.take_from(data.collection)
 	collection.take_fresh()  # what came with a snapshot is no news; the message after it tells what is
 	data.collection = collection
 
@@ -1154,12 +1158,32 @@ func _tell_collection() -> void:
 		if collection.has(id) and not _told.has(id):
 			_told[id] = true
 			news.append(id)
-	if tally_msgs > 1:
+	if rows_msgs > 1:
 		for i: int in news.size():
 			s.collection_grew.emit(news[i], collection.count() - news.size() + 1 + i)
 
 
-## M11c: the world's collection as the host has it now (absolute). A malformed message is counted and dropped. M12c: the world message, with the
+## format-29: the collection message: the world's collection as the host has it now (its kills and chosen skills, and the rows the message
+## names; every row right after a welcome or a map entry). A malformed message is counted and dropped.
+func on_world_rows(payload: PackedByteArray) -> void:
+	if not s.active or s.over or collection == null:
+		return
+	var c: NetProtocol.RowsState = NetProtocol.decode_rows(payload)
+	if not c.ok:
+		bad_rows += 1
+		s.bad_messages += 1
+		return
+	rows_msgs += 1
+	collection.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts)
+	var at: int = collection.count()
+	var fresh: Array[StringName] = collection.take_fresh()
+	if not fresh.is_empty():
+		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
+	_tell_collection()
+
+
+## M11c: the world's collection as the host has it now (absolute; format-29: that is on_world_rows now). A malformed message is counted and
+## dropped. M12c: the world message, with the
 ## world's progress: a new tier redraws the surface's light and altar from the host's number.
 func on_tally(payload: PackedByteArray) -> void:
 	if not s.active or s.over or collection == null:
@@ -1173,12 +1197,6 @@ func on_tally(payload: PackedByteArray) -> void:
 	if hour == null or c.tick >= hour.tick:
 		hour = c  # 2-4a: the surface's clock
 		_run_clock()
-	collection.take_state(c.bits, c.kills)
-	var at: int = collection.count()
-	var fresh: Array[StringName] = collection.take_fresh()
-	if not fresh.is_empty():
-		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
-	_tell_collection()
 	if progress == null:
 		return
 	if c.defeated != progress.boss_defeated:
@@ -1207,7 +1225,7 @@ func on_tally(payload: PackedByteArray) -> void:
 ## M11c results: the collection and the rare zone as this client has them, the creatures it was told of.
 func hunt_result() -> Dictionary:
 	var zone: RareZone = s.world.data.rare_zone if s.world != null and s.world.data != null else null
-	return {"collection": collection.describe() if collection != null else "none", "msgs": tally_msgs, "bad": bad_tally,
+	return {"collection": collection.describe() if collection != null else "none", "msgs": rows_msgs, "bad": bad_rows,
 		"wild_msgs": wild_msgs, "zone": zone.describe() if zone != null else "none"}
 
 

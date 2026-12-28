@@ -158,7 +158,8 @@ extends RefCounted
 ## What clients get: on a state batch tick the creatures within Config.NET_CREATURE_VIEW_PX of their player, while those change, then a
 ## reliable keyframe (_send_creatures, one StateBroadcast per member: a herd wandering elsewhere sends nothing), and a keyframe on
 ## arriving on the surface (send_combat_snapshot); the collection, absolute, to every client on any change (_send_collection) and right
-## after a welcome or a map entry (send_collection_snapshot).
+## after a welcome or a map entry (send_collection_snapshot). format-29: the collection message names every row of the table for someone
+## who just arrived and after that the rows that changed (_collection_told); the world message goes without the collection (_send_world).
 ##
 ## M12c (the boss, the cracked pillars, the relic and the altar's tier: M12a / M12b offline first, here the host decides): the world's one
 ## WorldProgress is on every map's data (_setup_progress: the altar's tier, the boss defeated; --test-altar-tier) and the dungeon's arena owns
@@ -327,6 +328,8 @@ var captures: int = 0
 var capture_refusals: Dictionary[String, int] = {}
 var collection_msgs_sent: int = 0
 var _collection_sent: int = -1
+## format-29: the collection as the clients were last told (a collection message names the rows that are not as they are here).
+var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
 ## log lines.
 var _progress_sent: int = -1
@@ -3465,32 +3468,49 @@ func _creature_snapshot(peer: int) -> void:
 	creature_bytes_sent += payload.size()
 
 
-## The collection to every client when it changed (absolute; a client on any map, since its panel shows it there too). M12c: the world
-## message: with the world's progress (the altar's tier, the boss defeated), sent when either changed. 2-4a: and the surface's clock, sent at
-## each change of its phase (a client works out the hour between from the host's ticks).
+## M12c: the world message to every client (on any map): the world's progress (the altar's tier, the boss defeated), sent when it changed.
+## 2-4a: and the surface's clock, sent at each change of its phase (a client works out the hour between from the host's ticks). M11c: the
+## collection went with it; format-29: it has its own message (_send_collection), so a change of the collection alone sends no hour.
 func _send_world() -> void:
-	var col: Collection = collection()
 	var progress: WorldProgress = world_progress()
-	var col_rev: int = col.revision if col != null else -1
 	var progress_rev: int = progress.revision if progress != null else -1
-	if col_rev == _collection_sent and progress_rev == _progress_sent and day.phase() == _phase_sent:
+	if progress_rev != _progress_sent or day.phase() != _phase_sent:
+		_progress_sent = progress_rev
+		_phase_sent = day.phase()
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day)
+		for peer: int in remote_peers():
+			s.send_tally(peer, payload)
+	_send_collection()
+
+
+## format-29: the collection message to every client when the collection changed (a client on any map, since its panel shows it there too):
+## the kills and the chosen skills, and the rows whose registered bit or count is not what the clients were last told (a kill alone: no row).
+## Someone still receiving the world is not among them and is told every row when it arrives (send_collection_snapshot).
+func _send_collection() -> void:
+	var col: Collection = collection()
+	if col == null or col.revision == _collection_sent:
 		return
-	_collection_sent = col_rev
-	_progress_sent = progress_rev
-	_phase_sent = day.phase()
-	var payload: PackedByteArray = NetProtocol.encode_world(col, progress, s.tick, day)
+	_collection_sent = col.revision
+	var rows: PackedInt32Array = col.rows_differing(_collection_told)
+	if rows.is_empty() and col.kills == _collection_told.kills and col.chosen() == _collection_told.chosen():
+		return  # nothing a message would say (the first look at a world with nothing in its collection)
+	var payload: PackedByteArray = NetProtocol.encode_rows(col, rows)
+	_collection_told.take_from(col)
+	_collection_told.take_fresh()
 	for peer: int in remote_peers():
-		s.send_tally(peer, payload)
+		s.send_world_rows(peer, payload)
 		collection_msgs_sent += 1
 
 
-## A member who just arrived (welcome, map entry): the collection as it is now, after the snapshot that may be older. M12c: and the world's
-## progress (the world message), 2-4a: and the hour.
+## A member who just arrived (welcome, map entry): the collection as it is now, after the snapshot that may be older (format-29: the collection
+## message naming every row of the table). M12c: and the world's progress (the world message), 2-4a: and the hour.
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(collection(), world_progress(), s.tick, day))
-	collection_msgs_sent += 1
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day))
+	if collection() != null:
+		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
+		collection_msgs_sent += 1
 
 
 # --- the boss, its pillars, the relic, the altar's tier (M12c) ------------------------------------------------------------------

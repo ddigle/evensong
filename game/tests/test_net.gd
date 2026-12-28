@@ -30,11 +30,18 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_style": NetProtocol.CH_CONTROL,  # 2-4a: a joiner's look, before its hello
 	"_rpc_sign": NetProtocol.CH_CONTROL, "_rpc_roster": NetProtocol.CH_CONTROL,  # v21: a joiner's name, the room's names
 	"_rpc_stash": NetProtocol.CH_CONTROL,  # v21: where a client's death bag fell
+	"_rpc_world_rows": NetProtocol.CH_CONTROL,  # format-29 (v29): the collection message (the rows that changed)
 }
 ## M10-fix: the RPCs a version refusal needs, at the numbers every build since v9 gives them (Godot numbers a node's RPCs by their
 ## sorted names): an older or newer client's hello must reach the host's `_rpc_hello` and the host's refusal its `_rpc_refused`, so a
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
+## format-29 (docs/design/format.md "접속"): every RPC of protocol v28 in the order Godot numbers them (their sorted names). A new RPC's name
+## sorts after the last of these (v29: `_rpc_world_rows`), so each of them keeps its number.
+const RPC_V28: PackedStringArray = ["_rpc_done", "_rpc_edit", "_rpc_enemies", "_rpc_enemy_keyframe", "_rpc_finish", "_rpc_go", "_rpc_hello",
+	"_rpc_input", "_rpc_inventory", "_rpc_joined", "_rpc_keyframe", "_rpc_left", "_rpc_map", "_rpc_refused", "_rpc_roster", "_rpc_sheet",
+	"_rpc_shots", "_rpc_sign", "_rpc_skills", "_rpc_stash", "_rpc_state", "_rpc_style", "_rpc_tally", "_rpc_vespers", "_rpc_welcome", "_rpc_wild",
+	"_rpc_wild_keyframe", "_rpc_world"]
 ## Only these may be called by clients; everything else only by the host (authority).
 const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style", "_rpc_sign"]
 const UNRELIABLE: PackedStringArray = ["_rpc_input", "_rpc_state", "_rpc_enemies", "_rpc_wild"]
@@ -2070,6 +2077,13 @@ func _check_rpc_table() -> void:
 	names.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
 	for method: String in RPC_STABLE:
 		check_eq(names.find(method), RPC_STABLE[method], "%s keeps its RPC number across versions (sorted names)" % method)
+	# format-29: the first RPCs since v28 came. Every older one is where it was, the new ones after them.
+	check_eq(RPC_V28.size(), 28, "protocol v28 had 28 RPCs")
+	var sorted: PackedStringArray = []
+	for n: Variant in names:
+		sorted.append(str(n))
+	check_eq(sorted.slice(0, RPC_V28.size()), RPC_V28, "every RPC of v28 keeps its number")
+	check_eq(sorted.slice(RPC_V28.size()), PackedStringArray(["_rpc_world_rows"]), "and v29's come after them")
 
 
 ## M10-fix: the link simulation's reliable path (LinkSim.delay, the prayer messages): late by half the round trip; with the loss

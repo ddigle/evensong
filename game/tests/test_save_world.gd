@@ -24,6 +24,7 @@ const FIXTURE_CHARACTER: String = "res://tests/fixtures/saves/m13_character.json
 const R114_WORLD: String = "res://tests/fixtures/saves/r114_world.evw"
 const R114_CHARACTER: String = "res://tests/fixtures/saves/r114_character.json"
 const Runner := preload("res://tests/run_all.gd")
+const CollectionTest := preload("res://tests/test_collection.gd")
 
 var _dir: String = ""
 
@@ -208,6 +209,7 @@ func run() -> Array[String]:
 	_check_spawn_tiles_follow_terrain()
 	_check_fitting(bytes)
 	_check_marks(bytes)
+	_check_collection_cells(bytes)
 	_check_character_file()
 	_check_character_marks()
 	_check_fixture(bytes)
@@ -1300,7 +1302,8 @@ static func _deep_from_scratch(d: WorldData) -> Dictionary[Vector2i, bool]:
 
 ## M13 review: tuning a PROVISIONAL value (README 임시값) must not lock a world out. A file as a build with other values would write it: a
 ## chest of two slots more (a stack in one of them), a shop with an offer this game has not, a drop and a chest stack past their stack size,
-## a sword past full durability, a collection entry past the table, the altar past its top tier, a pillar past broken, the shrine above its
+## a sword past full durability, a collection entry past the table (format-29: with a count, and a chosen skill of a class that is not
+## there), the altar past its top tier, a pillar past broken, the shrine above its
 ## HP, a creature of a kind the table dropped. It loads, fitted to this build (each change noted), and plays.
 func _check_fitting(bytes: PackedByteArray) -> void:
 	var order: PackedStringArray = []
@@ -1344,7 +1347,9 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 	var tail: PackedByteArray = raw.slice(shop_at + 1 + offers)
 	var zone_end: int = 1 + (WorldSnapshot.ZONE_BYTES if tail[0] == 1 else 0)
 	if tail[zone_end] == 1:
-		tail.encode_u16(zone_end + 1, tail.decode_u16(zone_end + 1) | (1 << Collection.total()))  # an entry past the table
+		tail[zone_end + 1 + (Collection.total() >> 3)] |= 1 << (Collection.total() & 7)  # an entry past the table
+		tail.encode_u16(zone_end + 1 + NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 7)  # format-29: a count on that row
+		tail[zone_end + 1 + NetProtocol.COLLECTION_CHOSEN_AT + Config.CLASSES.size()] = 1  # and a chosen skill of a class this game has not
 	var progress_at: int = zone_end + 1 + (WorldSnapshot.COLLECTION_BYTES if tail[zone_end] == 1 else 0)
 	if tail[progress_at] == 1:
 		tail[progress_at + 1] = Config.ALTAR_TIER_MAX + 3
@@ -1371,7 +1376,8 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 		return
 	var notes: String = " | ".join(s.fitted)
 	for want: String in ["2 stacks cut to their stack size", "chests had %d slots, now %d" % [Config.CHEST_SLOTS + 2, Config.CHEST_SLOTS], "shop's stock matched",
-			"collection entries past", "altar's tier", "durability cut to full", "1 stacks' tempered uses cut to this game's most (%d)" % Config.HAMMER_KEEPS,
+			"collection entries past", "1 collection counts past this game's %d rows left out" % Collection.total(),
+			"1 chosen skills this game's classes do not have left out", "altar's tier", "durability cut to full", "1 stacks' tempered uses cut to this game's most (%d)" % Config.HAMMER_KEEPS,
 			"pillar 0's hits", "shrine's HP", "kind 'Z"]:
 		check(notes.contains(want), "fitted: %s (%s)" % [want, notes.left(300)])
 	var fs: WorldData = s.maps[Config.MAP_SURFACE]
@@ -1387,6 +1393,8 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 		"the sword cut to full, its tempered uses to the most")
 	check_eq(fs.shop.stock_bytes(), surface.shop.stock_bytes(), "the shop's stock as saved, by item (the gone offer left out)")
 	check_eq(fs.collection.count(), surface.collection.count(), "the collection's entries this game has")
+	check(fs.collection.counts() == Collection.new().counts() and fs.collection.chosen() == Collection.new().chosen(),
+		"format-29: no count and no chosen skill this game has no place for")
 	check_eq(fs.progress.altar_tier, Config.ALTAR_TIER_MAX, "the tier at this game's top")
 	check(s.arenas[Config.MAP_DUNGEON].shrine_hp == Config.SHRINE_HP, "the shrine at its full HP")
 	check_eq(s.herd.creatures.size(), plain.herd.creatures.size() - 1, "the creature of the dropped kind left out")
@@ -1447,7 +1455,9 @@ const RIVER_NOTE: String = "surface: the river village laid out as it is now"
 
 ## format-29: the snapshot bytes `raw` of one map as this build writes them, in the shape a file of `version` holds them (WorldSave.lift_raw's
 ## way back): for a version up to WorldSave.FORMAT_OLD_MAPS every chest slot loses its two last bytes (EditLog.STACK_BYTES ->
-## STACK_BYTES_V6). Empty when the old shape cannot hold the map: a slot's inscription or tempered uses are not 0.
+## STACK_BYTES_V6) and a collection is its six bytes again (WorldSnapshot.COLLECTION_BYTES -> COLLECTION_BYTES_V6: u16 the rows registered,
+## u32 kills). Empty when the old shape cannot hold the map: a slot's inscription or tempered uses are not 0, a row past the sixteenth is
+## registered, a row has a count, a class a chosen skill.
 static func lower_raw(raw: PackedByteArray, version: int) -> PackedByteArray:
 	if version > WorldSave.FORMAT_OLD_MAPS:
 		return raw
@@ -1465,15 +1475,38 @@ static func lower_raw(raw: PackedByteArray, version: int) -> PackedByteArray:
 			if raw[st + EditLog.STACK_BYTES_V6] != 0 or raw[st + EditLog.STACK_BYTES_V6 + 1] != 0:
 				return PackedByteArray()
 			out.append_array(raw.slice(st, st + EditLog.STACK_BYTES_V6))
-	out.append_array(raw.slice(at + WorldSnapshot.CHEST_BYTES * chests))
+	# The shop and the rare zone as they are, then the collection where the map has one.
+	var col_at: int = collection_at(raw)
+	out.append_array(raw.slice(at + WorldSnapshot.CHEST_BYTES * chests, col_at + 1))
+	var rest: int = col_at + 1
+	if raw[col_at] == 1:
+		var col: PackedByteArray = raw.slice(rest, rest + WorldSnapshot.COLLECTION_BYTES)
+		var old: PackedByteArray = col.slice(0, 2)
+		old.append_array(col.slice(NetProtocol.COLLECTION_KILLS_AT, NetProtocol.COLLECTION_KILLS_AT + 4))
+		if col.count(0) != col.size() - (old.size() - old.count(0)):
+			return PackedByteArray()  # a byte of it that the old six do not hold is not 0
+		out.append_array(old)
+		rest += WorldSnapshot.COLLECTION_BYTES
+	out.append_array(raw.slice(rest))
 	return out
+
+
+## format-29: where the collection's flag stands in a map's snapshot bytes `raw` (this build's shape): after the chests, the shop and the rare
+## zone. Its block (WorldSnapshot.COLLECTION_BYTES) follows a flag of 1.
+static func collection_at(raw: PackedByteArray) -> int:
+	var at: int = WorldSnapshot.HEADER_SIZE + WorldData.LAYER_COUNT * raw.decode_u16(0) * raw.decode_u16(2)
+	at += 2 + WorldData.DROP_BYTES * raw.decode_u16(at)
+	at += 2 + WorldSnapshot.CHEST_BYTES * raw.decode_u16(at)
+	at += 1 + raw.decode_u8(at)
+	return at + 1 + (WorldSnapshot.ZONE_BYTES if raw.decode_u8(at) == 1 else 0)
 
 
 ## format-29: the sections of a file this build wrote (`sections`: tag -> payload, sections_of) as a file of world format `version` holds them,
 ## for tests that make an old file out of this build's own (rebuild(as_old(sections, 5), WorldSave.TAGS_V5, 5)): stamping an old number on this
 ## build's sections is no old file any more. The one place that knows the old shapes; each commit that changes a section's shape lowers it here.
-## So far: MAP0..MAP2 (lower_raw: a chest's slots back to five bytes; the content hash in the section stays, WorldData.content_hash did not
-## change). A map that is not there (one byte) and every other section go as they are: good for the versions 2 to 6 (a version 1 file's
+## So far: MAP0..MAP2 (lower_raw: a chest's slots back to five bytes, the collection back to six; the content hash in the section stays,
+## WorldData.content_hash did not change). A map that is not there (one byte) and every other section go as they are: good for the versions
+## 2 to 6 (a version 1 file's
 ## heretic record is older than this build's ARNn, and nothing here lowers that). Empty (rebuilt, it reads as no file) when the old shape
 ## cannot hold what a section has.
 static func as_old(sections: Dictionary[String, PackedByteArray], version: int) -> Dictionary[String, PackedByteArray]:
@@ -1535,7 +1568,14 @@ static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
 	if surface != null and surface.progress != null:
 		lines.append("progress %s day=%d/%d served=%s" % [surface.progress.describe(), surface.progress.day, surface.progress.day_tier, surface.progress.served])
 	if surface != null and surface.collection != null:
-		lines.append("collection %d rows, %d kills" % [surface.collection.count(), surface.collection.kills])
+		var cells: PackedStringArray = []  # format-29: every count and chosen skill that is not 0
+		for i: int in Collection.ROWS:
+			if surface.collection.count_at(i) != 0:
+				cells.append("row %d: %d" % [i, surface.collection.count_at(i)])
+		for i: int in Collection.CLASSES:
+			if surface.collection.chosen_at(i) != 0:
+				cells.append("class %d: %d" % [i, surface.collection.chosen_at(i)])
+		lines.append("collection %d rows, %d kills, cells [%s]" % [surface.collection.count(), surface.collection.kills, ", ".join(cells)])
 	if s.herd != null:
 		var kinds: PackedStringArray = []
 		for c: WorldSave.CreatureRecord in s.herd.creatures:
@@ -1569,6 +1609,7 @@ static func marked_in(slots: Array[ItemStack]) -> PackedStringArray:
 func _check_every_world_fixture() -> void:
 	var files: PackedStringArray = fixture_files(".evw")
 	var formats: Dictionary[int, int] = {}
+	var with_collection: int = 0
 	for path: String in files:
 		var what: String = path.trim_prefix(FIXTURES + "/")
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
@@ -1594,9 +1635,13 @@ func _check_every_world_fixture() -> void:
 			if not check(d != null, "%s: map %d lifted to this build's shape decodes as it is (nothing to fit)" % [what, m]):
 				continue
 			check_eq(d.content_hash(), hash.hex_encode(), "%s: map %d's content hash is the one its file names" % [what, m])
-			check_eq(lifted.size(), raw.size() + (EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6) * slots * d.held_chests().size(),
-				"%s: map %d: the lift added two bytes a chest slot and nothing else" % [what, m])
+			var wider: int = WorldSnapshot.COLLECTION_BYTES - WorldSnapshot.COLLECTION_BYTES_V6 if d.collection != null else 0
+			check_eq(lifted.size(), raw.size() + (EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6) * slots * d.held_chests().size() + wider,
+				"%s: map %d: the lift added two bytes a chest slot, the collection's new cells where the map has one, and nothing else" % [what, m])
 			check(d.chests_marks().is_empty(), "%s: map %d: no chest slot has an inscription or tempered uses" % [what, m])
+			check(d.collection == null or d.collection.counts() == Collection.new().counts() and d.collection.chosen() == Collection.new().chosen(),
+				"%s: map %d: no row of the collection has a count, no class a chosen skill" % [what, m])
+			with_collection += 1 if d.collection != null else 0
 			if not s.maps.has(m):
 				check(false, "%s: map %d is in the file, not in what it reads as" % [what, m])
 			elif m != Config.MAP_SURFACE or listed.is_empty():
@@ -1620,6 +1665,7 @@ func _check_every_world_fixture() -> void:
 	for v: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_OLD_MAPS + 1):
 		check(formats.has(v), "a committed world file of format %d" % v)
 	check(not formats.has(WorldSave.FORMAT_VERSION), "no file of format %d is committed while the branch still changes it (format-29's last commit adds them)" % WorldSave.FORMAT_VERSION)
+	check_eq(with_collection, files.size(), "every committed world's surface has a collection, and only its surface (its six bytes were lifted)")
 	note("format-29: %d world files of formats %s open, save as %d and save again the same" % [files.size(), formats.keys(), WorldSave.FORMAT_VERSION])
 
 
@@ -1714,11 +1760,17 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		if check(as_v.ok() and as_v.fitted.is_empty(), "lowered to format %d it reads with nothing fitted: %s %s" % [v, as_v.error, " ".join(as_v.fitted)]):
 			check(as_v.hashes == plain.hashes and as_v.maps[Config.MAP_SURFACE].chests_bytes() == plain.maps[Config.MAP_SURFACE].chests_bytes()
 				and as_v.maps[Config.MAP_SURFACE].content_hash() == plain.hashes[Config.MAP_SURFACE], "format %d: the same maps, hashes and chest" % v)
+			var was: Collection = plain.maps[Config.MAP_SURFACE].collection
+			var got: Collection = as_v.maps[Config.MAP_SURFACE].collection
+			check(got != null and got.bits() == was.bits() and got.kills == was.kills and got.counts() == Collection.new().counts()
+				and got.chosen() == Collection.new().chosen() and got.take_fresh().is_empty(),
+				"format %d: the collection's rows and kills as they were, no count, no chosen skill, nothing new" % v)
 	var old_parts: Dictionary = map_parts(old["MAP0"])
 	var old_raw: PackedByteArray = old_parts["raw"]
 	var now_parts: Dictionary = map_parts(sections["MAP0"])
 	var now_raw: PackedByteArray = now_parts["raw"]
-	check_eq(old_raw.size(), now_raw.size() - 2 * Config.CHEST_SLOTS, "the lowered surface is two bytes a chest slot shorter")
+	var col_wider: int = WorldSnapshot.COLLECTION_BYTES - WorldSnapshot.COLLECTION_BYTES_V6  # the rich world's surface has a collection
+	check_eq(old_raw.size(), now_raw.size() - 2 * Config.CHEST_SLOTS - col_wider, "the lowered surface is two bytes a chest slot shorter, and its collection six bytes")
 	check_eq(WorldSave.lift_raw(old_raw, Config.CHEST_SLOTS, 6), now_raw, "lifted again it is this build's bytes")
 	check_eq(WorldSave.lift_raw(now_raw, Config.CHEST_SLOTS, WorldSave.FORMAT_VERSION), now_raw, "this build's own bytes are not lifted")
 	var short: WorldSave.Saved = WorldSave.read(rebuild(old, order))
@@ -1731,7 +1783,7 @@ func _check_marks(bytes: PackedByteArray) -> void:
 	wider.append_array(PackedByteArray([ItemDB.index_of(&"bow_t1") + 1, 1, ItemDB.Grade.NONE, 60, 0]))
 	wider.append_array(old_raw.slice(chest_at + old_chest))
 	var lifted: PackedByteArray = WorldSave.lift_raw(wider, Config.CHEST_SLOTS + 2, 6)
-	check_eq(lifted.size(), wider.size() + 2 * (Config.CHEST_SLOTS + 2), "the lift walks a chest of %d slots by that count" % (Config.CHEST_SLOTS + 2))
+	check_eq(lifted.size(), wider.size() + 2 * (Config.CHEST_SLOTS + 2) + col_wider, "the lift walks a chest of %d slots by that count" % (Config.CHEST_SLOTS + 2))
 	old_parts["raw"] = wider
 	old_parts["chest_slots"] = Config.CHEST_SLOTS + 2
 	var wide: Dictionary[String, PackedByteArray] = old.duplicate()
@@ -1814,6 +1866,135 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		check(not bad.ok() and bad.maps.is_empty(), "a world file with %s: refused whole (%s)" % [row[0], bad.error])
 	note("format-29: a chest's pieces keep rune 15, element 3 and %d tempered uses through a file; %d hostile cells refused, e.g. '%s'" % [Config.HAMMER_KEEPS,
 		hostile.size(), WorldSave.read(_surface_patched(marked_sections, order2, sword_at + 5, 0x40, true)).error])
+
+
+## format-29 (docs/design/format.md "시험"): the collection's block in a world file. A file of format 1 to 6 holds six bytes of it (u16 the
+## rows registered, u32 kills), lifted with no note to this build's 292 and checked against the file's own hash (_check_marks reads the
+## lowered files); a row's count and a class's chosen skill are saved, read back and not in the content hash; what this build has no place
+## for (a row past the table, a count on such a row, a chosen skill a class has not) is left out of a file with a note, where the strict
+## decoder (the wire) refuses the same bytes; a file of this format with the six bytes is refused. `bytes`: the rich world's file (three rows
+## registered, six kills).
+func _check_collection_cells(bytes: PackedByteArray) -> void:
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+	var plain: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(plain.ok() and plain.maps[Config.MAP_SURFACE].collection != null and plain.maps[Config.MAP_SURFACE].collection.count() == 3,
+			"the rich world reads, three rows in its collection"):
+		return
+	var grown: int = WorldSnapshot.COLLECTION_BYTES - WorldSnapshot.COLLECTION_BYTES_V6
+	check_eq([WorldSnapshot.COLLECTION_BYTES, WorldSnapshot.COLLECTION_BYTES_V6], [292, 6], "the collection's block: 292 B, six before format 7")
+	var now_raw: PackedByteArray = map_parts(sections["MAP0"])["raw"]
+	var col_at: int = collection_at(now_raw)
+	var block: PackedByteArray = now_raw.slice(col_at + 1, col_at + 1 + WorldSnapshot.COLLECTION_BYTES)
+	check(now_raw[col_at] == 1 and block.decode_u16(0) == 0b111 and block.decode_u32(NetProtocol.COLLECTION_KILLS_AT) == 6 and block.count(0) == block.size() - 2,
+		"the surface's block: the three rows' bits, the six kills, every new cell 0")
+	# The old shape and the way up (WorldSave.lift_raw): the six bytes become the block, a map without a collection gains nothing.
+	var old: Dictionary[String, PackedByteArray] = as_old(sections, 6)
+	var old_raw: PackedByteArray = map_parts(old["MAP0"])["raw"]
+	var old_col_at: int = col_at - 2 * Config.CHEST_SLOTS * plain.maps[Config.MAP_SURFACE].held_chests().size()
+	check(old_raw[old_col_at] == 1 and old_raw.decode_u16(old_col_at + 1) == 0b111 and old_raw.decode_u32(old_col_at + 3) == 6
+		and old_raw.slice(old_col_at + 1 + WorldSnapshot.COLLECTION_BYTES_V6) == now_raw.slice(col_at + 1 + WorldSnapshot.COLLECTION_BYTES),
+		"lowered to format 6 the collection is its six bytes, what follows it the same")
+	check_eq(WorldSave.lift_raw(old_raw, Config.CHEST_SLOTS, 6), now_raw, "lifted again it is this build's bytes")
+	var cave_now: PackedByteArray = map_parts(sections["MAP1"])["raw"]
+	var cave_old: PackedByteArray = map_parts(old["MAP1"])["raw"]
+	check(cave_now[collection_at(cave_now)] == 0 and WorldSave.lift_raw(cave_old, Config.CHEST_SLOTS, 6) == cave_now
+		and cave_now.size() == cave_old.size() + 2 * Config.CHEST_SLOTS * plain.maps[Config.MAP_DUNGEON].held_chests().size(),
+		"a map without a collection (the dungeon) is lifted by its chests alone")
+	for cut: int in [old_col_at, old_col_at + 1, old_col_at + WorldSnapshot.COLLECTION_BYTES_V6]:
+		var part: PackedByteArray = old_raw.slice(0, cut)
+		check_eq(WorldSave.lift_raw(part, Config.CHEST_SLOTS, 6), part, "old bytes cut at the collection (%d of them) come back as they are" % (cut - old_col_at))
+	var mixed: PackedByteArray = now_raw.slice(0, col_at + 1)
+	mixed.append_array(old_raw.slice(old_col_at + 1))
+	var mixed_parts: Dictionary = map_parts(sections["MAP0"])
+	mixed_parts["raw"] = mixed
+	var mixed_sections: Dictionary[String, PackedByteArray] = sections.duplicate()
+	mixed_sections["MAP0"] = map_payload(mixed_parts)
+	var short: WorldSave.Saved = WorldSave.read(rebuild(mixed_sections, order))
+	check(mixed.size() == now_raw.size() - grown and not short.ok() and short.maps.is_empty(),
+		"a format %d file whose collection is the six bytes is refused whole (%s)" % [WorldSave.FORMAT_VERSION, short.error])
+	if Collection.total() < 16:
+		# An old file's u16 may name a row this build's table has not: lifted as it is, then left out with the note it always had.
+		var far_parts: Dictionary = map_parts(old["MAP0"])
+		var far_raw: PackedByteArray = far_parts["raw"]
+		far_raw[old_col_at + 1 + (Collection.total() >> 3)] |= 1 << (Collection.total() & 7)
+		far_parts["raw"] = far_raw
+		var far_sections: Dictionary[String, PackedByteArray] = old.duplicate()
+		far_sections["MAP0"] = map_payload(far_parts)
+		var far: WorldSave.Saved = WorldSave.read(rebuild(far_sections, WorldSave.TAGS_V6, 6))
+		check(far.ok() and far.fitted == PackedStringArray(["surface: collection entries past this game's %d left out" % Collection.total()])
+			and far.maps[Config.MAP_SURFACE].collection.count() == 3, "a format 6 file with a row past the table: left out, noted (%s %s)" % [far.error, " ".join(far.fitted)])
+	# The new cells with something in them: 65535 in the table's last row, a class's chosen skill.
+	var b: Rig = Rig.loaded(WorldSave.read(bytes))
+	var surface: WorldData = b.maps[Config.MAP_SURFACE]
+	var col: Collection = surface.collection
+	var hash_plain: String = surface.content_hash()
+	check_eq(hash_plain, plain.hashes[Config.MAP_SURFACE], "before: the surface hashes as its file says")
+	var last: int = Collection.total() - 1
+	var has: Array[int] = CollectionTest.choice_of(true)
+	var has_not: Array[int] = CollectionTest.choice_of(false)
+	if not check(has.size() == 2 and has_not.size() == 2 and col.put_count(last, Collection.COUNT_MAX) and col.put_count(0, 258) and col.choose(has[0], has[1]),
+			"65535 in the table's last row, a count in the first, a chosen skill (%s)" % [has]):
+		return
+	check_eq(surface.content_hash(), hash_plain, "a row's count and a class's chosen skill are not in the content hash")
+	var kept: PackedByteArray = b.capture()
+	var k: WorldSave.Saved = WorldSave.read(kept)
+	if not check(k.ok() and k.fitted.is_empty(), "a world with them reads with nothing fitted: %s %s" % [k.error, " ".join(k.fitted)]):
+		return
+	var kc: Collection = k.maps[Config.MAP_SURFACE].collection
+	check(kc.count_at(last) == Collection.COUNT_MAX and kc.count_at(0) == 258 and kc.chosen_at(has[0]) == has[1] and kc.counts() == col.counts()
+		and kc.chosen() == col.chosen(), "65535 in the table's last row and the chosen skill come back from the file")
+	check(kc.bits() == col.bits() and kc.kills == col.kills and kc.take_fresh().is_empty(), "with the rows and the kills, nothing new")
+	check(k.hashes[Config.MAP_SURFACE] == hash_plain and k.maps[Config.MAP_SURFACE].content_hash() == hash_plain, "the saved hash is still the plain world's")
+	check_eq(differing(Rig.loaded(k).capture(), kept), PackedStringArray(), "saved again the same file")
+	var order2: PackedStringArray = []
+	var kept_sections: Dictionary[String, PackedByteArray] = sections_of(kept, order2)
+	check(as_old(kept_sections, 6).is_empty(), "no older format has room for them (as_old gives nothing)")
+	for row: Array in [["a row past the sixteenth", 2], ["a row's count", NetProtocol.COLLECTION_COUNTS_AT + 2 * last + 1],
+			["a chosen skill", NetProtocol.COLLECTION_CHOSEN_AT + Collection.CLASSES - 1]]:
+		var one: PackedByteArray = now_raw.duplicate()
+		var cell: int = row[1]
+		one[col_at + 1 + cell] = 1
+		check(lower_raw(one, 6).is_empty() and not lower_raw(now_raw, 6).is_empty(), "nor for %s alone" % row[0])
+	# What this build has no place for, in a file with a good checksum: left out, each kind with its note, all else kept. The same bytes are
+	# refused by the strict decoder (a session's snapshot).
+	var raw: PackedByteArray = map_parts(kept_sections["MAP0"])["raw"]
+	var at: int = collection_at(raw) + 1
+	var rows_note: String = "surface: collection entries past this game's %d left out" % Collection.total()
+	var counts_note: String = "surface: 1 collection counts past this game's %d rows left out" % Collection.total()
+	var chosen_note: String = "surface: 1 chosen skills this game's classes do not have left out"
+	var strays: Array[Array] = [
+		["the first row past the table registered", at + (Collection.total() >> 3), 1 << (Collection.total() & 7), true, rows_note],
+		["the 128th row registered", at + Collection.BITS_BYTES - 1, 0x80, true, rows_note],
+		["a count on the first row past the table", at + NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 5, false, counts_note],
+		["a count on the 128th row", at + NetProtocol.COLLECTION_COUNTS_AT + 2 * (Collection.ROWS - 1) + 1, 0xFF, false, counts_note],
+		["a chosen skill of a class that is not there", at + NetProtocol.COLLECTION_CHOSEN_AT + Config.CLASSES.size(), 1, false, chosen_note],
+		["a chosen skill of the sixteenth class", at + NetProtocol.COLLECTION_CHOSEN_AT + Collection.CLASSES - 1, 3, false, chosen_note],
+		["a chosen skill 4", at + NetProtocol.COLLECTION_CHOSEN_AT + has[0], Collection.CHOICE_MAX + 1, false, chosen_note],
+		["a chosen skill its class has not", at + NetProtocol.COLLECTION_CHOSEN_AT + has_not[0], has_not[1], false, chosen_note]]
+	for row: Array in strays:
+		var cell: int = row[1]
+		var value: int = row[2]
+		var or_bits: bool = row[3]
+		var wire: PackedByteArray = raw.duplicate()
+		wire[cell] = (wire[cell] | value) if or_bits else value
+		check(WorldSnapshot.decode_raw(wire) == null and WorldSnapshot.decode_raw(raw) != null, "%s: the strict decoder refuses the map" % row[0])
+		var f: WorldSave.Saved = WorldSave.read(_surface_patched(kept_sections, order2, cell, value, or_bits))
+		if not check(f.ok(), "a world file with %s loads: %s" % [row[0], f.error]):
+			continue
+		check_eq(f.fitted, PackedStringArray([str(row[4])]), "%s: left out with its note and no other" % row[0])
+		var fc: Collection = f.maps[Config.MAP_SURFACE].collection
+		var own: bool = cell == at + NetProtocol.COLLECTION_CHOSEN_AT + has[0]  # the cell of the chosen skill that was there
+		check(fc.bits() == col.bits() and fc.kills == col.kills and fc.counts() == col.counts() and fc.chosen_at(has[0]) == (0 if own else has[1])
+			and fc.chosen().count(0) == Collection.CLASSES - (0 if own else 1), "%s: all else as it was" % row[0])
+	var both: Dictionary[String, PackedByteArray] = sections_of(_surface_patched(kept_sections, order2, at + Collection.BITS_BYTES - 1, 0x80, true))
+	var fitted_twice: WorldSave.Saved = WorldSave.read(_surface_patched(both, order2, at + NetProtocol.COLLECTION_CHOSEN_AT + Collection.CLASSES - 1, 2))
+	if check(fitted_twice.ok() and fitted_twice.fitted == PackedStringArray([rows_note, chosen_note]), "two kinds at once: both notes (%s)" % " ".join(fitted_twice.fitted)):
+		var again: WorldSave.Saved = WorldSave.read(Rig.loaded(fitted_twice).capture())
+		check(again.ok() and again.fitted.is_empty() and again.maps[Config.MAP_SURFACE].collection.count_at(last) == Collection.COUNT_MAX,
+			"it plays and saves again as this build's file (nothing to fit), its counts kept")
+	note("format-29: the collection's block is %d B in a file (6 before, lifted); 65535 in row %d and chosen skill %s come back; %d stray cells left out with a note" % [
+		WorldSnapshot.COLLECTION_BYTES, last, has, strays.size()])
 
 
 ## format-29: a character file of version 2: a piece's rune, second element and tempered uses in a slot and on the worn armour are written,

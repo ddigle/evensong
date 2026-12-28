@@ -200,9 +200,11 @@ extends RefCounted
 ##               ticks left (bits 0-3) + who holds it with a snare (bits 4-7: slot + 1, 0 = nobody). Only the creatures within
 ##               Config.NET_CREATURE_VIEW_PX of that client's player; one missing from a batch is gone (or out of its view).
 ## Collection    host -> every client (M11c, reliable): u16 the entries registered (bit i = Config.COLLECTION_ENTRIES row i), u32 kills
-##               (COLLECTION_SIZE: 6 B), absolute, on every change and right after a welcome or a map entry.
+##               (6 B), absolute, on every change and right after a welcome or a map entry.
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
+##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
+##               without it (WORLD_SIZE 10 B): the history list below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
 ##               home, or lying dead, as the last block or the snapshot's progress said, so a heretic fight beside a resting boss sends v13's
@@ -334,12 +336,21 @@ extends RefCounted
 ## 29 (the wider formats, docs/design/format.md; one number for all of them, made piece by piece): room for the tables to come, before they
 ## grow. An item's number: a state's held-item byte is the item's index + 1 in the whole byte (it shared the byte with the altar carrier's flag,
 ## which left 127 items; now ITEMS_MAX 254, and 255 is refused), the carrier's flag is bit 7 of the state's map byte (bits 0-3 the map, bits
-## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). No new RPC: a version 28 peer on either
-## side hears `refused: version`.
+## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). A version 28 peer on either
+## side hears `refused: version` (the one new RPC, the collection message's below, sorts after every older one).
 ## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
 ## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
 ## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
 ## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
+## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in
+## byte i / 8 at bit i % 8), 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (Collection). It left the world message
+## (`_rpc_tally`: WORLD_SIZE 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock) for a message of its own, the
+## collection message (new RPC `_rpc_world_rows`, reliable): u32 kills, 16 x u8 a class's chosen skill, u8 k, k x (u8 the row in bits 0-6 with
+## bit 7 = registered, u16 its count): ROWS_HEADER_SIZE 21 B + ROWS_ROW_SIZE 3 B a row, the rows ascending. Right after a welcome or a map
+## entry it names every row of the table (45 B with today's eight), after that only the rows that changed (a kill alone: none). A row or a
+## bit past the table, a count on such a row, a chosen skill the class has not (Collection.choice_known) refuse the message and the
+## snapshot. The new RPC sorts after `_rpc_world`, the last name before it, so every older RPC keeps its number (tests/test_net.gd RPC_V28).
+## Nothing raises a count or chooses a skill yet.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -470,13 +481,32 @@ const CREATURE_STUNNED: int = 0x10
 const CREATURE_SLOWED: int = 0x20
 const CREATURE_REFUSED: int = 0x80
 const CREATURE_MARKS: int = CREATURE_POISONED | CREATURE_STUNNED | CREATURE_SLOWED | CREATURE_REFUSED
-## M11c: a collection message.
-const COLLECTION_SIZE: int = 6
-## M12c: the world message (the collection + the altar's tier and the boss defeated), the enemy batch's boss block, the boss events (each with
+## M11c: the collection's block in a snapshot (WorldSnapshot.COLLECTION_BYTES; a world file's map holds the same bytes). format-29 (v29, world
+## format 7): its size does not follow the table: the registered bits, every row's count (u16), the kills (u32), every class's chosen skill,
+## at these offsets. COLLECTION_SIZE_V6: the block before (u16 the registered bits, u32 kills), which a world file of format 1 to 6 holds
+## (WorldSave.lift_raw).
+const COLLECTION_COUNTS_AT: int = Collection.BITS_BYTES
+const COLLECTION_KILLS_AT: int = COLLECTION_COUNTS_AT + 2 * Collection.ROWS
+const COLLECTION_CHOSEN_AT: int = COLLECTION_KILLS_AT + 4
+const COLLECTION_SIZE: int = COLLECTION_CHOSEN_AT + Collection.CLASSES
+const COLLECTION_SIZE_V6: int = 6
+## format-29: the collection message (encode_rows): its bytes before the rows (u32 kills, every class's chosen skill, u8 how many rows), a
+## row's bytes (u8 the row + ROW_REGISTERED, u16 its count), the registered bit of a row's first byte.
+const ROWS_CHOSEN_AT: int = 4
+const ROWS_COUNT_AT: int = ROWS_CHOSEN_AT + Collection.CLASSES
+const ROWS_HEADER_SIZE: int = ROWS_COUNT_AT + 1
+const ROWS_ROW_SIZE: int = 3
+const ROW_REGISTERED: int = 0x80
+## M12c: the world message (the altar's tier and the boss defeated; format-29: the collection left it for its own message), the enemy batch's
+## boss block, the boss events (each with
 ## its kind byte), why a fire bolt stopped, the boss stop event's bits, the pillar event's flags, the most pillars a site or an event names, a
 ## pillar not breaking, an angle's units (a whole turn), the boss block's phase bit and marks.
 ## 2-4a: the world message + the host tick and the surface's clock at it, the clock's "stands still" bit, the defeated byte's bits.
-const WORLD_SIZE: int = COLLECTION_SIZE + 2 + 8
+const WORLD_TIER_AT: int = 0
+const WORLD_DEFEATED_AT: int = 1
+const WORLD_TICK_AT: int = 2
+const WORLD_CLOCK_AT: int = 6
+const WORLD_SIZE: int = WORLD_CLOCK_AT + 4
 const CLOCK_PINNED: int = 0x80000000
 const DEFEATED_LEADER: int = 0x01
 const DEFEATED_SAINT: int = 0x02
@@ -968,12 +998,10 @@ class BossState:
 			hp, hp_max, phase, pos.x, pos.y]
 
 
-## M12c: the world message (the collection and the world's progress, absolute).
+## M12c: the world message (the world's progress, absolute; format-29: the collection has its own, RowsState).
 class WorldState:
 	extends RefCounted
 	var ok: bool = false
-	var bits: int = 0
-	var kills: int = 0
 	var tier: int = 0
 	## The leader. 2-4a: and the saint.
 	var defeated: bool = false
@@ -1125,12 +1153,27 @@ class CreatureBatch:
 	var creatures: Array[CreatureState] = []
 
 
-## M11c: the world's collection as the host has it (a collection message).
+## M11c: the world's collection as the host has it (a snapshot's block). format-29: the registered rows as Collection.bits() gives them, every
+## row's count (Collection.ROWS of them), every class's chosen skill (Collection.CLASSES of them).
 class CollectionState:
 	extends RefCounted
 	var ok: bool = false
-	var bits: int = 0
+	var bits: PackedByteArray = Collection.no_bits()
 	var kills: int = 0
+	var counts: PackedInt32Array = []
+	var chosen: PackedByteArray = []
+
+
+## format-29: a collection message: the kills and every class's chosen skill, and the rows it names (`rows[k]` the row's number, `registered[k]`
+## 1 / 0, `counts[k]` its count), which Collection.take_rows takes.
+class RowsState:
+	extends RefCounted
+	var ok: bool = false
+	var kills: int = 0
+	var chosen: PackedByteArray = []
+	var rows: PackedInt32Array = []
+	var registered: PackedByteArray = []
+	var counts: PackedInt32Array = []
 
 
 ## M10b: PrayerEvent.Kind's names (logs, results).
@@ -3443,59 +3486,114 @@ static func decode_creatures(bytes: PackedByteArray) -> CreatureBatch:
 	return b
 
 
-## The collection message for `col`.
+## The collection's block of a snapshot for `col` (COLLECTION_SIZE).
 static func encode_collection(col: Collection) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(COLLECTION_SIZE)
-	out.encode_u16(0, col.bits())
-	out.encode_u32(2, col.kills)
+	out.fill(0)
+	var registered: PackedByteArray = col.bits()
+	for i: int in registered.size():
+		out[i] = registered[i]
+	for i: int in Collection.ROWS:
+		out.encode_u16(COLLECTION_COUNTS_AT + 2 * i, col.count_at(i))
+	out.encode_u32(COLLECTION_KILLS_AT, col.kills)
+	for i: int in Collection.CLASSES:
+		out[COLLECTION_CHOSEN_AT + i] = col.chosen_at(i)
 	return out
 
 
-## The collection message, or ok = false (its size, an entry the table does not have).
+## The collection's block, or ok = false (its size, an entry the table does not have; format-29: a count on a row the table does not have, a
+## chosen skill its class has not, Collection.choice_known).
 static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 	var c: CollectionState = CollectionState.new()
 	if bytes.size() != COLLECTION_SIZE:
 		return c
-	c.bits = bytes.decode_u16(0)
-	c.kills = bytes.decode_u32(2)
-	c.ok = c.bits < (1 << Collection.total())
+	c.bits = bytes.slice(0, COLLECTION_COUNTS_AT)
+	c.kills = bytes.decode_u32(COLLECTION_KILLS_AT)
+	c.chosen = bytes.slice(COLLECTION_CHOSEN_AT, COLLECTION_SIZE)
+	c.ok = Collection.bits_known(c.bits)
+	c.counts.resize(Collection.ROWS)
+	for i: int in Collection.ROWS:
+		c.counts[i] = bytes.decode_u16(COLLECTION_COUNTS_AT + 2 * i)
+		if i >= Collection.total() and c.counts[i] != 0:
+			c.ok = false
+	for i: int in Collection.CLASSES:
+		if not Collection.choice_known(i, c.chosen[i]):
+			c.ok = false
 	return c
 
 
-## M12c: the world message: collection `col` (null = none: nothing registered) and progress `progress` (null = tier 0, nothing defeated).
-## 2-4a: the surface's clock `day` as it stands after host tick `tick`.
-static func encode_world(col: Collection, progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+## format-29: the collection message for `col` naming `rows` (row numbers of its table, ascending: Collection.all_rows for someone who just
+## arrived, Collection.rows_differing after a change).
+static func encode_rows(col: Collection, rows: PackedInt32Array) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(WORLD_SIZE)
-	out.encode_u16(0, col.bits() if col != null else 0)
-	out.encode_u32(2, col.kills if col != null else 0)
-	out.encode_u8(COLLECTION_SIZE, progress.altar_tier if progress != null else 0)
-	out.encode_u8(COLLECTION_SIZE + 1, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
-		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
-	out.encode_u32(COLLECTION_SIZE + 2, tick)
-	out.encode_u32(COLLECTION_SIZE + 6, day.ticks | (CLOCK_PINNED if day.pinned else 0))
+	out.resize(ROWS_HEADER_SIZE + ROWS_ROW_SIZE * rows.size())
+	out.fill(0)
+	out.encode_u32(0, col.kills)
+	for i: int in Collection.CLASSES:
+		out[ROWS_CHOSEN_AT + i] = col.chosen_at(i)
+	out[ROWS_COUNT_AT] = rows.size()
+	var registered: PackedByteArray = col.bits()
+	for k: int in rows.size():
+		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
+		out[at] = rows[k] | (ROW_REGISTERED if Collection.bit_of(registered, rows[k]) else 0)
+		out.encode_u16(at + 1, col.count_at(rows[k]))
 	return out
 
 
-## M12c: the world message, or ok = false (its size, an entry the table does not have, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is
-## no boss's; 2-4a: an hour past the day's end).
+## format-29: the collection message, or ok = false (its size, a row the table does not have, rows that do not ascend (so none twice), a
+## chosen skill its class has not).
+static func decode_rows(bytes: PackedByteArray) -> RowsState:
+	var c: RowsState = RowsState.new()
+	if bytes.size() < ROWS_HEADER_SIZE or bytes.size() != ROWS_HEADER_SIZE + ROWS_ROW_SIZE * bytes.decode_u8(ROWS_COUNT_AT):
+		return c
+	c.kills = bytes.decode_u32(0)
+	c.chosen = bytes.slice(ROWS_CHOSEN_AT, ROWS_COUNT_AT)
+	for i: int in Collection.CLASSES:
+		if not Collection.choice_known(i, c.chosen[i]):
+			return c
+	var last: int = -1
+	for k: int in bytes.decode_u8(ROWS_COUNT_AT):
+		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
+		var row: int = bytes.decode_u8(at) & ~ROW_REGISTERED
+		if row <= last or row >= Collection.total():
+			return c
+		last = row
+		c.rows.append(row)
+		c.registered.append(1 if (bytes.decode_u8(at) & ROW_REGISTERED) != 0 else 0)
+		c.counts.append(bytes.decode_u16(at + 1))
+	c.ok = true
+	return c
+
+
+## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
+## 2-4a: the surface's clock `day` as it stands after host tick `tick`.
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(WORLD_SIZE)
+	out.encode_u8(WORLD_TIER_AT, progress.altar_tier if progress != null else 0)
+	out.encode_u8(WORLD_DEFEATED_AT, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
+		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
+	out.encode_u32(WORLD_TICK_AT, tick)
+	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
+	return out
+
+
+## M12c: the world message, or ok = false (its size, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is no boss's; 2-4a: an hour past
+## the day's end).
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
 	if bytes.size() != WORLD_SIZE:
 		return w
-	var c: CollectionState = decode_collection(bytes.slice(0, COLLECTION_SIZE))
-	w.bits = c.bits
-	w.kills = c.kills
-	w.tier = bytes.decode_u8(COLLECTION_SIZE)
-	var bosses: int = bytes.decode_u8(COLLECTION_SIZE + 1)
+	w.tier = bytes.decode_u8(WORLD_TIER_AT)
+	var bosses: int = bytes.decode_u8(WORLD_DEFEATED_AT)
 	w.defeated = (bosses & DEFEATED_LEADER) != 0
 	w.saint_defeated = (bosses & DEFEATED_SAINT) != 0
-	w.tick = bytes.decode_u32(COLLECTION_SIZE + 2)
-	var clock: int = bytes.decode_u32(COLLECTION_SIZE + 6)
+	w.tick = bytes.decode_u32(WORLD_TICK_AT)
+	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0
 	w.clock = clock & ~CLOCK_PINNED
-	w.ok = c.ok and w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle()
+	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle()
 	return w
 
 

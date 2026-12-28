@@ -62,11 +62,15 @@ extends RefCounted
 ## without it: the first day, its tier the altar's, nobody served.
 ## format-29 (version 7, docs/design/format.md; made piece by piece on one branch, so "7" is whole only at its last commit): the maps' snapshot
 ## bytes are the wider ones. So far: a chest's slot is EditLog.STACK_BYTES (7: the inscription and the tempered uses of an item that wears at its
-## end; 5 before). A file of version 1 to 6 (TAGS_V1 .. TAGS_V6) reads as before: its maps' bytes are lifted to this shape first (lift_raw: walked
-## by the slot count its MAP section names and by the file's version, never by guessing from a size; both new bytes 0), which is no fitting and
-## leaves no note, and the content hash is still checked against the file's (WorldData.content_hash takes the chests in their old shape). It is
+## end; 5 before), and the surface's collection is WorldSnapshot.COLLECTION_BYTES (292 whatever the table holds: the rows registered, every
+## row's count, the kills, every class's chosen skill; 6 before: u16 the rows registered, u32 kills). A file of version 1 to 6 (TAGS_V1 ..
+## TAGS_V6) reads as before: its maps' bytes are lifted to this shape first (lift_raw: walked by the slot count its MAP section names and by
+## the file's version, never by guessing from a size; every new byte 0: no count, no chosen skill), which is no fitting and
+## leaves no note, and the content hash is still checked against the file's (WorldData.content_hash takes the chests in their old shape and
+## the collection's first 64 rows as the integer they were). It is
 ## written back as 7. A 7 file whose slot holds more tempered uses than this build's most is cut with a note; an inscription with bit 6 or 7 set,
-## or either on an item that does not wear, refuses the map (the snapshot decoder).
+## or either on an item that does not wear, refuses the map (the snapshot decoder). A 7 file's collection rows past this build's table (a
+## registered bit, a count) and a chosen skill this build's class has not are left out with a note each (fit_raw); the wire refuses them.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -1003,7 +1007,8 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = F
 ## stack's size, an item's durability, the chest's slots, the shop's offers and caps, the most drops, the altar's top tier, a pillar's
 ## hits) does not lock a world out: counts and durability are cut to this build's most, the drops past Config.MAX_DROPS left out (the
 ## newest), a chest's stacks put into its first Config.CHEST_SLOTS slots (one that finds no free slot is lost), the shop's stock matched to
-## this build's offers by item (a new offer full, a gone one dropped), the collection's entries past this build's table dropped, the tier
+## this build's offers by item (a new offer full, a gone one dropped), the collection's entries past this build's table dropped (format-29:
+## and the counts of such rows, and a chosen skill this build's class has not), the tier
 ## and the pillars' hits cut. Each change goes into `notes`. The layout is checked as it is walked; bytes that are not that layout come back
 ## as they are (the strict snapshot decoder then refuses them: damage stays a refusal). The late-join snapshot itself stays strict.
 static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[StringName], notes: PackedStringArray) -> PackedByteArray:
@@ -1114,11 +1119,31 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		return raw
 	var col: PackedByteArray = raw.slice(at, col_end)
 	if has_col == 1:
-		var bits: int = col.decode_u16(1)
-		var known: int = bits & ((1 << Collection.total()) - 1)
-		if known != bits:
-			col.encode_u16(1, known)
+		# format-29: the block is the same size whatever the table holds. What this build's table and classes have no place for goes, each
+		# kind with its note: a registered row past the table (as before), a count on such a row, a chosen skill the class has not.
+		var entries_out: int = 0
+		var counts_out: int = 0
+		for i: int in range(Collection.total(), Collection.ROWS):
+			var bit_at: int = 1 + (i >> 3)
+			if (col[bit_at] & (1 << (i & 7))) != 0:
+				col[bit_at] &= ~(1 << (i & 7))
+				entries_out += 1
+			var count_at: int = 1 + NetProtocol.COLLECTION_COUNTS_AT + 2 * i
+			if col.decode_u16(count_at) != 0:
+				col.encode_u16(count_at, 0)
+				counts_out += 1
+		if entries_out > 0:
 			notes.append("collection entries past this game's %d left out" % Collection.total())
+		if counts_out > 0:
+			notes.append("%d collection counts past this game's %d rows left out" % [counts_out, Collection.total()])
+		var chosen_out: int = 0
+		for i: int in Collection.CLASSES:
+			var chosen_at: int = 1 + NetProtocol.COLLECTION_CHOSEN_AT + i
+			if not Collection.choice_known(i, col[chosen_at]):
+				col[chosen_at] = 0
+				chosen_out += 1
+		if chosen_out > 0:
+			notes.append("%d chosen skills this game's classes do not have left out" % chosen_out)
 	out.append_array(col)
 	at = col_end
 	# The progress (the tier cut to this build's top), the boss site (each pillar's hits cut to its broken state).
@@ -1158,7 +1183,9 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 
 ## format-29: the snapshot bytes `raw` of one map as a file of `version` holds them (`chest_slots` slots a chest, as its MAP section says), in
 ## the shape of FORMAT_VERSION: for a version up to FORMAT_OLD_MAPS every chest slot gets its two new bytes (EditLog.STACK_BYTES_V6 ->
-## STACK_BYTES: no inscription, no tempered uses), all else as it is. Only the version says which shape `raw` has. Bytes that are not that
+## STACK_BYTES: no inscription, no tempered uses) and a collection (the map whose flag says it has one: the surface) its new cells
+## (WorldSnapshot.COLLECTION_BYTES_V6 -> COLLECTION_BYTES: the rows registered and the kills as they were, no count, no chosen skill), all
+## else as it is. Only the version says which shape `raw` has. Bytes that are not that
 ## layout come back as they are (the strict snapshot decoder then refuses them), as do those of a newer version.
 static func lift_raw(raw: PackedByteArray, chest_slots: int, version: int) -> PackedByteArray:
 	if version > FORMAT_OLD_MAPS:
@@ -1190,7 +1217,29 @@ static func lift_raw(raw: PackedByteArray, chest_slots: int, version: int) -> Pa
 			var st: int = c + 4 + EditLog.STACK_BYTES_V6 * k
 			out.append_array(raw.slice(st, st + EditLog.STACK_BYTES_V6))
 			out.append_array(none)
-	out.append_array(raw.slice(at + old_chest * chests))
+	# The shop (u8 offers + a count each) and the rare zone as they are, then the collection where the map has one.
+	var shop_at: int = at + old_chest * chests
+	if raw.size() < shop_at + 1:
+		return raw
+	var zone_at: int = shop_at + 1 + raw.decode_u8(shop_at)
+	if raw.size() < zone_at + 1:
+		return raw
+	var col_at: int = zone_at + 1 + (WorldSnapshot.ZONE_BYTES if raw.decode_u8(zone_at) == 1 else 0)
+	if raw.size() < col_at + 1:
+		return raw
+	out.append_array(raw.slice(shop_at, col_at + 1))
+	var rest: int = col_at + 1
+	if raw.decode_u8(col_at) == 1:
+		if raw.size() < rest + WorldSnapshot.COLLECTION_BYTES_V6:
+			return raw
+		var col: PackedByteArray = PackedByteArray()
+		col.resize(WorldSnapshot.COLLECTION_BYTES)
+		col.fill(0)
+		col.encode_u16(0, raw.decode_u16(rest))  # the rows registered: the first sixteen
+		col.encode_u32(NetProtocol.COLLECTION_KILLS_AT, raw.decode_u32(rest + 2))
+		out.append_array(col)
+		rest += WorldSnapshot.COLLECTION_BYTES_V6
+	out.append_array(raw.slice(rest))
 	return out
 
 

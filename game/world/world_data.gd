@@ -541,7 +541,14 @@ func content_hash() -> String:
 		# so the golden hashes stay). The collection is one object on every map's data: only the surface's hash covers it.
 		ctx.update(PackedInt64Array([ZONE_HASH_TAG, rare_zone.center.x, rare_zone.center.y, rare_zone.radius]).to_byte_array())
 	if collection != null and map_id == Config.MAP_SURFACE:
-		ctx.update(PackedInt64Array([COLLECTION_HASH_TAG, collection.bits(), collection.kills]).to_byte_array())
+		# format-29: the registered rows are 16 bytes now. The hash still takes the first 64 rows as the one integer they were (so a world saved
+		# before format 7 hashes to the value in its file), and the rows from the 65th on, after a tag of their own, only when one of them is
+		# registered. A row's count and a class's chosen skill are not in it (a count moves often: host and guests would hash apart meanwhile).
+		var registered: PackedByteArray = collection.bits()
+		ctx.update(PackedInt64Array([COLLECTION_HASH_TAG, Collection.low_bits(registered), collection.kills]).to_byte_array())
+		var later: PackedByteArray = collection_rows_hash_bytes(registered)
+		if not later.is_empty():
+			ctx.update(later)
 	if progress != null and progress.altar_tier > 0 and map_id == Config.MAP_SURFACE:
 		# M12c: the altar's tier, after a tag of its own, only once it went up (the surface's: its light; a world at tier 0 hashes as before).
 		ctx.update(PackedInt64Array([PROGRESS_HASH_TAG, progress.altar_tier]).to_byte_array())
@@ -555,6 +562,17 @@ const ZONE_HASH_TAG: int = 101
 const COLLECTION_HASH_TAG: int = 102
 const PROGRESS_HASH_TAG: int = 103
 const CHEST_MARKS_HASH_TAG: int = 104
+## format-29: the collection's rows from the 65th on (right after the collection's own, collection_rows_hash_bytes). The next free tag is 106.
+const COLLECTION_ROWS_HASH_TAG: int = 105
+
+
+## format-29: what content_hash adds for the registered rows `registered` (Collection.bits()) beyond the first 64: nothing while none of them
+## is registered (every world of a table of up to 64 rows), else their tag and the rows 64 to 127 as one integer.
+static func collection_rows_hash_bytes(registered: PackedByteArray) -> PackedByteArray:
+	var later: int = Collection.high_bits(registered)
+	if later == 0:
+		return PackedByteArray()
+	return PackedInt64Array([COLLECTION_ROWS_HASH_TAG, later]).to_byte_array()
 
 
 # --- storage chests (M7a) ----------------------------------------------------------------------
