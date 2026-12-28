@@ -332,6 +332,8 @@ var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
+## What came up on the surface this morning, for the morning's note.
+var _grown: NamesKo.Grown = NamesKo.Grown.NONE
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -1690,12 +1692,37 @@ func step_day() -> void:
 	day_clock.step()
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
+		_grow_wild(world_progress().day)
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land != null and land.data != null:
 		star.follow(land.data, sky_day(), day_clock.ticks)
 		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
 	_show_daylight()
+
+
+## The morning of day `day`: what was picked on the surface grows again, a part of it (WildGrowth). The morning's note tells of it (_note_daylight).
+func _grow_wild(day: int) -> void:
+	_grown = NamesKo.Grown.NONE
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	var bodies: Array[Vector2] = []
+	for p: Player in players_on(Config.MAP_SURFACE):
+		bodies.append(p.sim_position)
+	var rained: bool = WildGrowth.rained_on(land.data.world_seed, day - 1)
+	var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(land.data, day, rained, bodies)
+	for e: EditLog.WorldEdit in grown:
+		land.apply_edit(e)
+	var herbs: int = WildGrowth.count_of(grown, &"wild")
+	var mushrooms: int = WildGrowth.count_of(grown, &"mushroom")
+	if rained and mushrooms > 0:
+		_grown = NamesKo.Grown.AFTER_RAIN
+	elif herbs + mushrooms > 0:
+		_grown = NamesKo.Grown.SOME
+	elif not grown.is_empty():
+		_grown = NamesKo.Grown.STONES
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained])
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1874,7 +1901,8 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.note(NamesKo.DUSK)
 		_first_dusk_said = true
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
-		hud.note(NamesKo.DAWN)
+		hud.note(NamesKo.dawn(_grown))
+		_grown = NamesKo.Grown.NONE
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
