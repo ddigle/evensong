@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_line()
 	_check_leader()
 	_check_panel()
+	_check_taken_key()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -175,7 +176,8 @@ func _check_leader() -> void:
 	a.boss.frozen = true
 	var herb: Player = player(d, "herbalist", a.boss.sim.pos + Vector2(-60, 40), Skills.NIGHT_FOREST)
 	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") + 2)
-	check(a.boss.sim.slow_ticks > 0 and a.boss.sim.slow_ticks < Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") and a.boss.sim.slow_pct < 70,
+	# cast() goes on for two ticks after the blow's own
+	check(a.boss.sim.slow_pct == 35 and absi(a.boss.sim.slow_ticks - 120) <= 3,
 		"the forest slows a leader by his own rule (%d%% for %d ticks)" % [a.boss.sim.slow_pct, a.boss.sim.slow_ticks])
 	cast(m, a, party, a.boss.pillars[0].centre(), 40)
 	check_eq(a.boss.pillars[0].hits, 1, "one blow on the pillar")
@@ -184,6 +186,19 @@ func _check_leader() -> void:
 	cast(pal, a, party, at, Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 2)
 	check(a.boss.sim.hp < hp and a.boss.sim.taunt_by == pal.get_instance_id(), "the sword hits the leader and turns it")
 	check(a.boss.sim.pos == at and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+
+
+## A key the panel took (Player.take_presses) does nothing and is not refused aloud; one it did not take is.
+func _check_taken_key() -> void:
+	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
+	var said: Array[String] = []
+	p.skill_refused.connect(func(_slot: int, _id: StringName, why: String) -> void: said.append(why))
+	p.ui_locked = true
+	p.take_presses()
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(40, 0))
+	check(said.is_empty(), "key 3 on the panel: no refusal (%s)" % [said])
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(40, 0))
+	check_eq(said, [Skills.WHY_PANEL] as Array[String], "a key no window took: refused as before")
 
 
 ## The flag, the panel under the collection's and over the skill row, what key 3 and the words of a skill are.
@@ -216,15 +231,17 @@ func _check_herd() -> void:
 	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
 	var ps: Array[Player] = [p]
 	var half: float = Skills.num_f(Skills.SPIRIT_HERD, "radius_px")
+	var reach: float = Skills.num_f(Skills.SPIRIT_HERD, "reach_px")
 	var foes: Array[HereticSim] = []
-	for off: Vector2 in [Vector2(30, -12), Vector2(110, 12), Vector2(70, half + 8.0), Vector2(Skills.num_f(Skills.SPIRIT_HERD, "reach_px") + half + 6.0, 0)] as Array[Vector2]:
+	for off: Vector2 in [Vector2(30, -12), Vector2(110, 12), Vector2(70, half + 1.0), Vector2(reach + Config.CHOICE_PAST_PX + 1.0, 0),
+			Vector2(64, half - 1.0), Vector2(reach + Config.CHOICE_PAST_PX - 1.0, 0)] as Array[Vector2]:
 		var h: HereticSim = a.spawn_heretic(p.sim_position + off)
 		h.stun_ticks = 200
 		foes.append(h)
 	var was: Array[Vector2] = [foes[0].pos, foes[1].pos]
 	var first: int = -1
 	var second: int = -1
-	cast(p, a, ps, p.sim_position + Vector2(100, -Config.BODY_HIT_HEIGHT_PX / 4.0), 0)
+	cast(p, a, ps, (p.sim_position + Combat.body_point(p.sim_position)) / 2.0 + Vector2(100, 0), 0)  # level
 	for t: int in 60:
 		if first < 0 and foes[0].hp < foes[0].max_hp():
 			first = t
@@ -232,7 +249,8 @@ func _check_herd() -> void:
 			second = t
 		a.step(ps)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.SPIRIT_HERD, "damage"))
-	check_eq(foes.map(func(h: HereticSim) -> int: return h.max_hp() - h.hp), [dmg, dmg, 0, 0], "the two in its way, not beside nor past it")
+	check_eq(foes.map(func(h: HereticSim) -> int: return h.max_hp() - h.hp), [dmg, dmg, 0, 0, dmg, dmg], "whoever is in its way, to the px beside it and past its end")
+	check_eq(p.skills.cooldown(Skills.Slot.CHOICE), Skills.num_i(Skills.SPIRIT_HERD, "cooldown"), "slot 3 rests from the moment it is let go")
 	check(first >= 0 and second > first + 10, "the near one before the far one (%d, %d)" % [first, second])
 	var near: Vector2 = foes[0].pos - was[0]
 	var far: Vector2 = foes[1].pos - was[1]
@@ -248,11 +266,14 @@ func _check_forest() -> void:
 	var ps: Array[Player] = [p, ally]
 	var at: Vector2 = p.sim_position + Vector2(80, 0)
 	var h: HereticSim = a.spawn_heretic(at + Vector2(12, 0))
-	var out: HereticSim = a.spawn_heretic(at + Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") + 6.0, 0))
+	var out: HereticSim = a.spawn_heretic(at + Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") + 1.0, 0))
+	var edge: HereticSim = a.spawn_heretic(at - Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") - 1.0, 0))
+	edge.stun_ticks = 200
 	h.stun_ticks = 40
-	out.stun_ticks = 40
+	out.stun_ticks = 200
 	cast(p, a, ps, at, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") - 2)
 	check(h.hp == h.max_hp() and not h.slowed(), "nothing while its ring closes")
+	check(p.skills.cooldown(Skills.Slot.CHOICE) > Skills.num_i(Skills.NIGHT_FOREST, "cooldown") - 60, "slot 3 cools down")
 	h.stun_ticks = 0
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
@@ -260,7 +281,7 @@ func _check_forest() -> void:
 	a.step(ps)
 	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.NIGHT_FOREST, "damage")) and h.state != HereticSim.State.ATTACK, "then the blow, its wind-up cut off")
 	check(h.slowed() and h.slow_pct == 70 and is_equal_approx(Arena.heretic_speed(h), free * 0.3), "and roots on it (%.1f of %.1f px a second)" % [Arena.heretic_speed(h), free])
-	check(out.hp == out.max_hp() and not out.slowed(), "outside the ring: nothing")
+	check(out.hp == out.max_hp() and not out.slowed() and edge.slowed(), "a px outside the ring: nothing, a px inside: roots")
 	check_eq(ally.vitals.hp, Config.PLAYER_HP_MAX, "an ally in it: nothing")
 	for i: int in Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") + 1:
 		a.step([] as Array[Player])

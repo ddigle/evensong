@@ -2,6 +2,8 @@ extends SceneTree
 ## Films the class's choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
 ##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear
 ## The foes stand still and are about to strike when it comes down, so the blow shows what it does to them.
+## What it finds (the FILM lines, the errors) goes to OUT/film_<class>.txt too: the runner's own log is one for all the lines of this script, and it
+## starts four at once, so frame times are only good from a list with one line in it.
 ## Pictures: OUT/<skill>_<turn>_<ticks since the cast>.png. The turn "first" has a skill's first use in it (its stall, if any), "dark" the light
 ## that goes down before the blow. They are kept in memory and written when the turn is over, and the frame after each is not counted.
 
@@ -9,11 +11,29 @@ const AGES: PackedInt32Array = [8, 22, 29, 31, 34, 40, 52, 75, 100]
 const TURNS: PackedStringArray = ["first", "day", "night"]
 ## Only the sword takes the light away.
 const DARK: PackedStringArray = ["dark", "night_dark"]
+## Those that run in a line are filmed going up the picture too.
+const UP: PackedStringArray = ["up"]
+## The open ground a turn needs, in tiles round the caster's.
+const EAST_ROOM: Rect2i = Rect2i(-2, -4, 13, 9)
+const NORTH_ROOM: Rect2i = Rect2i(-4, -10, 9, 13)
+
+## Writes the engine's errors down with the FILM lines.
+class Errors:
+	extends Logger
+	var film: Object
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _script: Array[ScriptBacktrace]) -> void:
+		var kind: String = "WARNING" if error_type == ERROR_TYPE_WARNING else "ERROR"
+		film.call_deferred(&"_say", "%s %s %s (%s:%d %s)" % [kind, code, rationale, file, line, function], false)
 
 var _main: Main
+var _log: FileAccess
+var _errors: Errors = Errors.new()
 
 
 func _initialize() -> void:
+	_errors.film = self
+	OS.add_logger(_errors)
 	change_scene_to_file("res://scenes/main.tscn")
 	_go()
 
@@ -23,16 +43,49 @@ func _go() -> void:
 	while not current_scene is Main or View3D.live == null and not blind:
 		await process_frame
 	_main = current_scene
+	if not blind:
+		_log = FileAccess.open("%s/film_%s.txt" % [OS.get_environment("OUT"), _main.player.class_id()], FileAccess.WRITE)
+	for line: String in _early:
+		_write(line)
 	for i: int in 200:
 		await process_frame
-	_main.player.teleport(_meadow(_main.player.data))
-	_main.camera.follow()
-	for i: int in 60:
-		await process_frame
+	await _go_to(EAST_ROOM)
 	for skill: StringName in Skills.choices(_main.player.class_id()):
 		for name: String in TURNS + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
 			await _turn(skill, name)
+	await _go_to(NORTH_ROOM)
+	for skill: StringName in Skills.choices(_main.player.class_id()):
+		if not Skills.at_point(skill):
+			for name: String in UP:
+				await _turn(skill, name)
+	OS.remove_logger(_errors)
 	quit()
+
+
+func _go_to(room: Rect2i) -> void:
+	_main.player.teleport(_meadow(_main.player.data, room))
+	_main.camera.follow()
+	for i: int in 60:
+		await process_frame
+
+
+## Lines said before the file was there.
+var _early: PackedStringArray = []
+
+
+func _say(line: String, out: bool = true) -> void:
+	if out:
+		print(line)
+	if _main == null:
+		_early.append(line)
+	else:
+		_write(line)
+
+
+func _write(line: String) -> void:
+	if _log != null:
+		_log.store_line(line)
+		_log.flush()
 
 
 func _turn(skill: StringName, name: String) -> void:
@@ -42,11 +95,12 @@ func _turn(skill: StringName, name: String) -> void:
 	CliOptions.current().test_choice_dark = name.ends_with("dark")
 	_main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2 if name.begins_with("night") else Config.DAY_TICKS / 2
 	p.skills.choice = skill
-	var to: Vector2 = p.sim_position + Vector2(80 if points else 96, 0)
+	var up: bool = UP.has(name)
+	var to: Vector2 = p.sim_position + (Vector2(0, -96) if up else Vector2(80 if points else 96, 0))
 	p.test_aim = to - p.sim_position
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
 			else [Vector2(-62, 2), Vector2(-40, -4), Vector2(-16, 4), Vector2(2, -2), Vector2(-30, 44)]) as Array[Vector2]:
-		a.spawn_heretic(to + off, HereticSim.KNIFE)
+		a.spawn_heretic(to + (Vector2(off.y, -off.x) if up else off), HereticSim.KNIFE)
 	for i: int in 30:
 		_hold(a)
 		await process_frame
@@ -95,12 +149,12 @@ func _film(a: Arena, name: String) -> void:
 	for path: String in shots:
 		shots[path].save_png(path)
 	if not begun:
-		print("FILM %s: no cast" % name)
+		_say("FILM %s: no cast" % name)
 		return
 	ms.sort()
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
-		print("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+		_say("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
 
 
 ## Till the first blow the foes are kept on their spots with their arms raised.
@@ -112,14 +166,14 @@ func _hold(a: Arena) -> void:
 		h.state_ticks = 6
 
 
-## Open ground out of the altar's light with room to the east, where nothing stops the blow.
-static func _meadow(d: WorldData) -> Vector2:
+## Ground out of the altar's light with `room` round it, where nothing stops the blow.
+static func _meadow(d: WorldData, room: Rect2i) -> Vector2:
 	var mid: Vector2i = Vector2i((d.altar_center_px() / Config.TILE).floor())
 	for ring: int in range(18, 48):
 		for x: int in range(-ring, ring + 1):
 			for y: int in [-ring, ring] as Array[int]:
 				var c: Vector2i = mid + Vector2i(x, y)
-				if _open(d, Rect2i(c - Vector2i(2, 4), Vector2i(13, 9))):
+				if _open(d, Rect2i(c + room.position, room.size)):
 					return Arena.spawn_feet(c)
 	return Arena.spawn_feet(mid)
 

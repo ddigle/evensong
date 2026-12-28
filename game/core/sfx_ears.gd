@@ -23,7 +23,8 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
 	Arena.BurstKind.ROOT_DUG: &"root_dug",
 }
-## A choice skill (ChoiceCasts) -> what is heard when it comes down.
+## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: the herd and the forest borrow the fan's and the mist's sound till
+## they have their own.
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
 	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist"}
 ## The last blow of one that comes down on many spots -> what is heard over it.

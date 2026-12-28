@@ -14,6 +14,8 @@ class Cast:
 	var dir: Vector2 = Vector2.ZERO
 	var spots: PackedVector2Array = PackedVector2Array()
 	var radius: float = 0.0
+	## How far along `dir` it meets anyone (px from `from`; one on a point: everywhere).
+	var reach: float = INF
 	var damage: int = 0
 	## Ticks since it was cast, before the first spot and between two; how many have come down.
 	var age: int = 0
@@ -27,6 +29,10 @@ class Cast:
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
 		return delay + i * every
+
+	## Whether feet at `pos` are past its end.
+	func past(pos: Vector2) -> bool:
+		return (pos - from).dot(dir) > reach
 
 	func meets(what: Object) -> bool:
 		var it: int = what.get_instance_id()
@@ -67,6 +73,7 @@ func begin(id: StringName, p: Player, damage: int) -> Cast:
 		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
 		var way: Vector2 = p.action_target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
+		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
 		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	list.append(c)
 	a.count("casts")
@@ -113,7 +120,7 @@ func _land(c: Cast, at: Vector2) -> void:
 	var slow_for: int = Skills.num_i(c.skill, "slow_ticks")
 	var was: int = c.hits
 	for h: HereticSim in a.heretics:
-		if not a.in_circle(at, c.radius, h) or not c.meets(h):
+		if not a.in_circle(at, c.radius, h) or c.past(h.pos) or not c.meets(h):
 			continue
 		var digs: bool = c.skill == Skills.UPHEAVAL and h.rooted()
 		if digs:
@@ -130,7 +137,7 @@ func _land(c: Cast, at: Vector2) -> void:
 				a.pull(h, c.owner_id, pull)
 				a.count("taunted")
 	for q: CreatureSim in a.hunted():
-		if not a.creature_in_circle(at, c.radius, q) or not c.meets(q) or not a.creature_open(q, c.owner_id):
+		if not a.creature_in_circle(at, c.radius, q) or c.past(q.pos) or not c.meets(q) or not a.creature_open(q, c.owner_id):
 			continue
 		a.hit_creature(q, c.damage, c.owner_id)
 		c.hits += 1
@@ -139,7 +146,7 @@ func _land(c: Cast, at: Vector2) -> void:
 			a.herd.stun(q, stun)
 			a.herd.slow(q, slow, slow_for)
 	if a.boss != null:
-		if a.boss.in_circle(at, c.radius) and c.meets(a.boss.sim):
+		if a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos) and c.meets(a.boss.sim):
 			a.boss.hit(c.damage, c.owner_id)  # no push (● R61), and no stun: that is the crushing blow's, once an immunity
 			c.hits += 1
 			a.boss.slow(slow, slow_for)
