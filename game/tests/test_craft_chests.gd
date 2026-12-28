@@ -1,0 +1,255 @@
+extends "res://tests/base_test.gd"
+## Crafting from the chests beside the station (docs/design/gear.md, ○; offline only so far): which chests count (within Config.CRAFT_CHEST_TILES
+## of the station, no wall or shut door between, the nearest first), what is taken from where (the bag all it can, then the chests), that
+## nothing is taken when anything refuses, that gear and an altar's relic never come out of a chest, that without chests nothing changes, and in
+## main.tscn the panel, its card, the kept recipe and the chest itself.
+
+const ANVIL_AT: Vector2i = Vector2i(20, 10)
+
+var _nodes: Array[Node] = []
+
+
+func run() -> Array[String]:
+	_check_near()
+	_check_plan()
+	_check_craft()
+	_check_bag_only()
+	_check_cards()
+	await _check_main()
+	for n: Node in _nodes:
+		if is_instance_valid(n) and n.get_parent() == null:
+			n.free()
+	return failures
+
+
+static func world_with_anvil() -> WorldData:
+	var d: WorldData = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	d.put_placeable(Rect2i(ANVIL_AT, Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	return d
+
+
+static func anvil(d: WorldData) -> Crafting.StationAt:
+	return Crafting.station_of_kind_near(d, Arena.spawn_feet(ANVIL_AT + Vector2i(0, 1)), Crafting.ANVIL)
+
+
+static func chest(d: WorldData, at: Vector2i) -> WorldData.Chest:
+	d.put_placeable(Rect2i(at, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	return d.chest_at(at)
+
+
+static func box(stacks: Array[ItemStack]) -> WorldData.Chest:
+	var c: WorldData.Chest = WorldData.Chest.new()
+	for i: int in stacks.size():
+		c.slots[i] = stacks[i]
+	return c
+
+
+static func in_chest(c: WorldData.Chest, id: StringName) -> int:
+	var n: int = 0
+	for s: ItemStack in c.slots:
+		n += s.count if s != null and s.id == id else 0
+	return n
+
+
+static func knowing(r: Crafting.Recipe) -> Inventory:
+	var inv: Inventory = Inventory.new()
+	for i: Crafting.Ingredient in r.inputs:
+		for id: StringName in i.items():
+			inv.seen[id] = true
+	if r.is_repair():
+		inv.seen[r.repair] = true
+	return inv
+
+
+func _check_near() -> void:
+	var far: int = Config.CRAFT_CHEST_TILES
+	var d: WorldData = world_with_anvil()
+	check(Crafting.chests_near(d, anvil(d)).is_empty(), "no chest: none")
+	var south: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(0, far))
+	var east: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(Config.ANVIL_FOOTPRINT.x + 1, 0))
+	var north: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(0, -far))
+	chest(d, ANVIL_AT + Vector2i(-far - Config.CHEST_FOOTPRINT.x, 0))
+	chest(d, ANVIL_AT + Vector2i(0, far + 2))
+	check_eq(Crafting.chests_near(d, anvil(d)), [east, north, south] as Array[WorldData.Chest],
+		"the nearest first, then row by row, an empty one too; not one %d tiles off" % (far + 1))
+	d.put_placeable(Rect2i(ANVIL_AT + Vector2i(-far - Config.CHEST_FOOTPRINT.x, 0), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
+	var west: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(-far - Config.CHEST_FOOTPRINT.x + 1, 0))
+	check(Crafting.chests_near(d, anvil(d)).has(west), "%d tiles off: its near end counts" % far)
+	# A wall between hides the one behind it alone; a door as it stands.
+	for kind: int in [Walls.KIND_STONE, Walls.KIND_ROCK, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+		for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
+			d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), Walls.pack(kind, 0))
+		var near: Array[WorldData.Chest] = Crafting.chests_near(d, anvil(d))
+		check(near.has(south) == (kind == Walls.KIND_DOOR_OPEN) and near.has(north) and near.has(east), "behind %s" % Walls.KIND_NAMES[kind])
+	for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), 0)
+	check(Crafting.chests_near(d, Crafting.hand_station(d.map_id)).is_empty(), "by hand: the bag alone")
+	var gone: Crafting.StationAt = anvil(d)
+	gone.map = Config.MAP_SURFACE
+	check(Crafting.chests_near(d, gone).is_empty() and Crafting.chests_near(null, gone).is_empty() and Crafting.chests_near(d, null).is_empty(), "another map's: none")
+	gone = anvil(d)
+	d.put_placeable(gone.rect, WorldData.PLACEABLE_NONE)
+	check(Crafting.chests_near(d, gone).is_empty(), "the station gone: none")
+
+
+func _check_plan() -> void:
+	var i: Crafting.Ingredient = Crafting.recipe(&"armor_t2").inputs[0]
+	var inv: Inventory = Inventory.new()
+	var near: WorldData.Chest = box([ItemStack.new(i.item, 1, maxi(i.grade, 0)), null, ItemStack.new(i.item, 2, maxi(i.grade, 0))])
+	var next: WorldData.Chest = box([ItemStack.new(i.item, i.count, maxi(i.grade, 0))])
+	inv.add(i.item, 1)
+	var from: Array[String] = []
+	for t: Crafting.Take in Crafting.plan(inv, i, [near, next]):
+		from.append("%s%d:%d" % ["bag" if t.chest == null else "near" if t.chest == near else "next", t.slot, t.count])
+	check_eq(from, ["bag0:1", "near2:2", "near0:1", "next0:%d" % (i.count - 4)] as Array[String], "the bag, then the nearest chest, its last slot first")
+	check_eq(Crafting.have_input(inv, i, [near, next]), 4 + i.count, "all of it counted")
+	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
+	inv.add(i.item, i.count)
+	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")
+	# A finer one in the bag goes before the exact one in a chest (the bag gives all it can), and the exact ones in the bag before both.
+	for r: Crafting.Recipe in Crafting.recipes():
+		for g: Crafting.Ingredient in r.inputs:
+			if not g.or_finer or g.grade < 0:
+				continue
+			var herbs: Inventory = Inventory.new()
+			herbs.add(g.item, 1, ItemDB.Grade.FINE)
+			var store: WorldData.Chest = box([ItemStack.new(g.item, 9, g.grade), ItemStack.new(g.item, 9, ItemDB.Grade.FINE)])
+			var takes: Array[Crafting.Take] = Crafting.plan(herbs, g, [store])
+			check(takes[0].chest == null and takes[0].grade == ItemDB.Grade.FINE, "%s: the bag's fine one first" % r.id)
+			check(g.count == 1 or takes[1].chest == store and takes[1].grade == g.grade, "%s: then the chest's exact ones" % r.id)
+			check(not Crafting.exact_inputs(herbs, r, [store]), "%s: not at its own grade then" % r.id)
+
+
+## Every recipe an item comes out of: from a chest alone, from both, and refused with nothing touched.
+func _check_craft() -> void:
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.is_upgrade() or r.is_repair() or r.enchants():
+			continue
+		var who: String = "paladin" if r.classes.is_empty() else r.classes[0]
+		var inv: Inventory = knowing(r)
+		var store: WorldData.Chest = box([])
+		for i: Crafting.Ingredient in r.inputs:
+			Storage.put_in(store.slots, ItemStack.new(i.item, i.count + 1, maxi(i.grade, 0)), i.count + 1)
+		check_eq(Crafting.refusal(r, who, inv), Crafting.WHY_MISSING, "%s: without the chest as before" % r.id)
+		check_eq(Crafting.craft(r, who, inv).why, Crafting.WHY_MISSING, "%s: nor made" % r.id)
+		# No room for what is made: the materials in the chest free none.
+		var full: Inventory = knowing(r)
+		for s: int in full.size():
+			full.slots[s] = ItemStack.new(&"sword", 1, 0)
+		var before: String = store.describe()
+		check_eq(Crafting.craft(r, who, full, null, null, [store]).why, Crafting.WHY_NO_ROOM, "%s: a full bag" % r.id)
+		check_eq(store.describe(), before, "%s: and the chest untouched" % r.id)
+		var first: Crafting.Ingredient = r.inputs[0]
+		inv.add(first.item, 1, maxi(first.grade, 0))
+		var o: Crafting.Outcome = Crafting.craft(r, who, inv, null, null, [store])
+		var need: int = -1
+		for i: Crafting.Ingredient in r.inputs:
+			need += i.count
+		if not check(o.ok() and o.stored == need, "%s: one from the bag, %d from the chest (%s %d)" % [r.id, need, o.why, o.stored]):
+			continue
+		check_eq(inv.count_of(r.output, r.out_grade), r.out_count, "%s: made, into the bag" % r.id)
+		check_eq(in_chest(store, first.item), 2, "%s: only what it takes left the chest" % r.id)
+
+
+## What a chest never gives: a piece of gear, and the relic of an altar's raise. A repair's material it does.
+func _check_bag_only() -> void:
+	for r: Crafting.Recipe in Crafting.recipes():
+		var inv: Inventory = knowing(r)
+		var store: WorldData.Chest = box([])
+		for i: Crafting.Ingredient in r.inputs:
+			Storage.put_in(store.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
+		var before: String = store.describe()
+		if r.is_upgrade():
+			check(not Crafting.craft(r, "paladin", inv, WorldProgress.new(), null, [store]).ok() and store.describe() == before, "%s: its relic is brought" % r.id)
+		elif r.enchants():
+			check(not Crafting.craft(r, "paladin", inv, null, null, [store]).ok() and store.describe() == before, "%s: not on a piece in a chest" % r.id)
+		elif r.is_repair():
+			store.slots[store.slots.size() - 1] = ItemStack.new(r.repair, 1, 0, 3)
+			before = store.describe()
+			check(not Crafting.craft(r, "paladin", inv, null, null, [store]).ok() and store.describe() == before, "%s: nor one in a chest mended" % r.id)
+			inv.slots[0] = ItemStack.new(r.repair, 1, 0, 5)
+			var o: Crafting.Outcome = Crafting.craft(r, "paladin", inv, null, null, [store])
+			check(o.ok() and o.stored == r.inputs[0].count and inv.slots[0].durability == inv.slots[0].max_durability(), "%s: with the chest's material (%s)" % [r.id, o.why])
+			check_eq(store.slots[store.slots.size() - 1].durability, 3, "%s: the one in the chest as it was" % r.id)
+
+
+## Each recipe's card with all of it in a chest: its rows fit, over the player's head as without.
+func _check_cards() -> void:
+	var inside: int = InfoCard.WIDTH - 2 * InfoCard.PAD
+	for r: Crafting.Recipe in Crafting.recipes():
+		for left: int in [0, 1]:
+			var inv: Inventory = knowing(r)
+			if r.is_repair():
+				inv.slots[0] = ItemStack.new(r.repair, 1, 0, 5)
+			elif r.enchants():
+				inv.slots[0] = ItemStack.new(r.inputs[0].items()[0], 1, 0, 50)
+			var store: WorldData.Chest = box([])
+			for i: Crafting.Ingredient in r.inputs:
+				if not i.stays:
+					Storage.put_in(store.slots, ItemStack.new(i.item, 100, maxi(i.grade, 0)), i.count - left if left > 0 else 100)
+			for who: String in ["paladin", "miner", "herbalist", "archer"]:
+				var c: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [store])
+				var rows: Array[Array] = InfoCard.rows_of(c)
+				var h: int = InfoCard.height_of(c, rows.size())
+				check(h <= InfoCard.BESIDE_MAX_H, "%s for a %s: %d px" % [r.id, who, h])
+				for row: Array in rows:
+					for seg: Array in row:
+						var x: int = seg[0]
+						var text: String = seg[1]
+						check(x + UiText.width(text) + InfoCard.RIM <= inside, "%s: '%s' fits" % [r.id, text])
+
+
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=chest", "--frames=1"])))
+	await await_frames(GearShow.AFTER + 3)
+	var inv: Inventory = main.player.inventory
+	var panel: CraftingPanel = main.hud.crafting
+	var r: Crafting.Recipe = panel.selected_recipe()
+	if not check(main.crafting_open() and r != null and r.id == &"armor_t2" and panel.chests.size() == 1, "the show: the anvil's panel, a chest beside it"):
+		return
+	var store: WorldData.Chest = panel.chests[0]
+	var i: Crafting.Ingredient = r.inputs[0]
+	var held: int = inv.count_of(i.item)
+	var stored: int = in_chest(store, i.item)
+	check(held > 0 and held < i.count and held + stored >= i.count, "some in the bag, the rest in the chest: %d + %d" % [held, stored])
+	check(panel.card(main.player).says("%s %d/%d · 창고에서 %d" % [NamesKo.ingredient(i), held + stored, i.count, i.count - held]), "the card says where it comes from")
+	# Kept: the chest beside the anvil counts, wherever he goes; in a session it would not.
+	main.hud.pin_row(panel.selected)
+	main.close_crafting()
+	await _looks()
+	check_eq(main.hud.pin_line()[1], NamesKo.pin_where(r), "kept: nothing short")
+	store.slots.fill(null)
+	await _looks()
+	check_eq(main.hud.pin_line()[1], NamesKo.pin_short(r, inv), "the chest emptied: short again")
+	for g: Crafting.Ingredient in r.inputs:
+		Storage.put_in(store.slots, ItemStack.new(g.item, g.count, maxi(g.grade, 0)), g.count)
+	main.player.teleport(main.player.sim_position + Vector2(0, 6 * Config.TILE))
+	await _looks()
+	check_eq(main.hud.pin_line()[1], NamesKo.pin_where(r), "filled, and he walked away: still counted")
+	main.player.teleport(main.player.sim_position - Vector2(0, 6 * Config.TILE))
+	# Made: out of the chest, the panel open, and kept no more.
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.ANVIL)
+	main.open_crafting(at)
+	var had: int = inv.count_of(r.output)
+	stored = in_chest(store, i.item)
+	main.craft_row(panel.recipes.find(r))
+	await _looks()
+	check_eq(inv.count_of(r.output), had + 1, "made")
+	check(inv.count_of(i.item) == 0 and in_chest(store, i.item) == stored - (i.count - held), "the bag's first, then the chest's")
+	check(main.hud.pinned == null, "and no longer kept")
+	main.close_crafting()
+	check(panel.chests.is_empty(), "closed: no chest held on to")
+	main.queue_free()
+	await await_frames(1)
+
+
+## A few ticks and looks of the HUD.
+func _looks() -> void:
+	for n: int in 4:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)

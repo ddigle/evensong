@@ -319,10 +319,28 @@ static func of_armor(worn: ItemStack, from: String = "") -> Content:
 	return c2
 
 
+## A material's line: its name, held / needed, and how many of it come out of `chests`. Where that is wider than a row (an input of several
+## items) and one of them alone is taken, that one is named instead.
+static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[WorldData.Chest]) -> String:
+	var stored: int = Crafting.from_chests(inv, i, chests)
+	var text: String = "%s %d/%d" % [NamesKo.ingredient(i), Crafting.have_input(inv, i, chests), i.count]
+	if stored == 0:
+		return text
+	var whole: String = text + NamesKo.from_chests(stored)
+	var taken: Array[Array] = Crafting.parts(inv, i, chests)
+	if UiText.width(whole) <= row_width() or i.others.is_empty() or taken.size() != 1:
+		return whole
+	var id: StringName = taken[0][0]
+	var one: Crafting.Ingredient = Crafting.Ingredient.new(id, i.count, i.grade)
+	one.or_finer = i.or_finer
+	return "%s %d/%d" % [NamesKo.ingredient(one), Crafting.have_input(inv, one, chests), i.count] + NamesKo.from_chests(stored)
+
+
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it. Gear: what it would change (compare; `who`: as of_skill's).
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
+	chests = Crafting.stores(r, chests)
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -339,12 +357,11 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.blocks.append(change)
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
-		var have: int = Crafting.have_input(inv, i)
-		block.append(["%s %d/%d" % [NamesKo.ingredient(i), have, i.count],
-			UiText.INK if have >= i.count else BAD])
+		var have: int = Crafting.have_input(inv, i, chests)
+		block.append([_material(inv, i, chests), UiText.INK if have >= i.count else BAD])
 	if block.size() > 0:
 		c.blocks.append(block)
-	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
+	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	if why.is_empty():

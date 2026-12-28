@@ -1149,11 +1149,16 @@ static func tempered(left: int) -> String:
 	return "앞으로 %d번은 안 닳음" % left
 
 
+## What a recipe's card adds to a material's line: how many of it come out of the chests beside the station (Crafting.plan).
+static func from_chests(n: int) -> String:
+	return " · 창고에서 %d" % n
+
+
 ## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
-static func pin_short(r: Crafting.Recipe, inv: Inventory) -> String:
+static func pin_short(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
 	var parts: PackedStringArray = []
 	for i: Crafting.Ingredient in r.inputs:
-		var have: int = Crafting.have_input(inv, i)
+		var have: int = Crafting.have_input(inv, i, Crafting.stores(r, chests))
 		if have < i.count:
 			parts.append("%s %d/%d" % [ingredient(i), have, i.count])
 	return " · ".join(parts)
