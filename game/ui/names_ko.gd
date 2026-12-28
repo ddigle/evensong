@@ -697,6 +697,7 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
+const AMBUSHED: String = "뒤에서 발소리가 다가옵니다"
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"

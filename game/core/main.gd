@@ -1600,6 +1600,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	if QuietRooms.AMBUSHES.has(id):
+		a.ambush = Ambush.new()
+		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -2551,6 +2554,9 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
+## The ambushes sprung on arena `_ambush_seen_on` at the last look (_note_ambush).
+var _ambushes_seen: int = 0
+var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 
@@ -2570,9 +2576,22 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## An ambush sprung on this map: said, with a sound (none at the first look at a map's).
+func _note_ambush() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	var n: int = a.ambush.sprung if a != null and a.ambush != null else 0
+	if a != _ambush_seen_on:
+		_ambush_seen_on = a
+	elif n > _ambushes_seen:
+		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
+		Sfx.play(&"knife_ready", player.sim_position)
+	_ambushes_seen = n
+
+
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_ambush()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

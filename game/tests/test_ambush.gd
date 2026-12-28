@@ -1,0 +1,133 @@
+extends "res://tests/base_test.gd"
+## The ambush rooms (docs/design/foes.md, 발굴 2): where they are, what springs one, that its wave gets to the room, one after the other and the
+## last an elite, its size by the players, its rest, and that it keeps the elites' rest.
+
+const K := preload("res://tests/test_kinds.gd")
+
+var _nodes: Array[Node] = []
+
+
+func run() -> Array[String]:
+	_check_rooms()
+	_check_wave()
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		_check_sprung(map, DungeonSet.OLD.sizes[map])
+		_check_sprung(map, DungeonSet.WIDE.sizes[map])
+	_check_shut_in()
+	await _check_main()
+	for n: Node in _nodes:
+		if is_instance_valid(n) and n.get_parent() == null:
+			n.free()
+	return failures
+
+
+func _player(d: WorldData, at: Vector2) -> Player:
+	var p: Player = Player.new()
+	p.setup(d, "paladin", at)
+	_nodes.append(p)
+	return p
+
+
+func _arena(d: WorldData) -> Arena:
+	var a: Arena = K.game_arena(d, K.pinned("day"))
+	a.ambush = Ambush.new()
+	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, d.map_id))
+	return a
+
+
+func _check_rooms() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+			for s: int in range(1, 13):
+				var size: Vector2i = by.sizes[map]
+				var built: Array = DungeonGen.build(s, size, map)
+				var d: WorldData = built[0]
+				var gen: DungeonGen.Layout = built[1]
+				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
+				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
+				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map)
+				for r: Rect2i in rooms:
+					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
+						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())
+				check(ok, "map %d seed %d %s: its ambush rooms %s" % [map, s, size, rooms])
+
+
+func _check_wave() -> void:
+	check_eq(Ambush.wave(Config.MAP_DUNGEON, 100).size(), 4, "four for one player")
+	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175).size(), 7, "seven for four")
+	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175)[-1], &"flagellant", "the elite's kind last")
+
+
+func _check_sprung(map: int, size: Vector2i) -> void:
+	var where: String = "map %d %s" % [map, size]
+	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, size, map)[0]
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	var p: Player = _player(d, Arena.spawn_feet(room.position))
+	var ps: Array[Player] = [p]
+	K.ticks(a, ps, 5)
+	check_eq(a.ambush.sprung, 0, "%s: not at its edge" % where)
+	p.sim_position = Arena.spawn_feet(room.get_center())
+	a.elite_rest = Config.AMBUSH_WARN_TICKS + 3
+	K.ticks(a, ps, 1)
+	check_eq(a.ambush.sprung, 0, "%s: not while the elites rest" % where)
+	K.ticks(a, ps, 3)
+	check(a.ambush.sprung == 1 and a.heretics.is_empty(), "%s: sprung on its middle, nobody there yet" % where)
+	var came: Array[int] = []
+	var elites: int = 0
+	var reached: Dictionary[int, bool] = {}
+	for t: int in 25 * 60:
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		K.ticks(a, ps, 1)
+		for h: HereticSim in a.heretics:
+			if not came.has(h.id):
+				came.append(h.id)
+				elites += 1 if h.elite else 0
+				check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
+				if came.size() == 4:
+					check(h.elite, "%s: the last is the elite" % where)
+			if h.has_target or room.has_point(Aim.feet_cell(h.pos)):
+				reached[h.id] = true
+		if came.size() >= 4 and reached.size() >= 4:
+			break
+	check(came.size() == 4 and elites == 1 and reached.size() == 4, "%s: four come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
+	check(a.elite_rest > 0, "%s: the elites rest after it" % where)
+	a.heretics.clear()
+	a.elite_rest = 0
+	a.spawning = true
+	K.ticks(a, ps, 5)
+	check(a.ambush.sprung == 1 and a.ambush.places[0].rest > 0, "%s: the room rests" % where)
+
+
+## No way in (walled up): nothing happens, and it is not spent.
+func _check_shut_in() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	for y: int in range(room.position.y - 2, room.end.y + 1):
+		for x: int in range(room.position.x - 1, room.end.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if not room.has_point(c) and d.in_bounds(c) and not Movement.is_blocked(d, c):
+				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	var ps: Array[Player] = [_player(d, Arena.spawn_feet(room.get_center()))]
+	K.ticks(a, ps, 5)
+	check(a.ambush.sprung == 0 and a.ambush.places[0].rest <= Config.NET_TICK_RATE, "walled in: none, and it is not spent")
+
+
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_ambush")]))
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.local_input = false
+	main.travel(Config.MAP_DUNGEON)
+	main._physics_process(1.0 / 60.0)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON]
+	check(a.ambush != null and a.ambush.places.size() == 1 and main.arenas[Config.MAP_SURFACE].ambush == null, "the solo game's dungeon has its room")
+	main.player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	for i: int in 3:
+		main._physics_process(1.0 / 60.0)
+	check(main.hud._note_texts.has(NamesKo.AMBUSHED), "and says it when sprung")
+	main.get_parent().remove_child(main)
+	main.free()

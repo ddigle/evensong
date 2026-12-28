@@ -283,6 +283,8 @@ var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
 ## starts at 0.
 var elite_rest: int = 0
+## The dungeon's ambush rooms (Main: offline only so far; null: none).
+var ambush: Ambush = null
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
@@ -797,8 +799,11 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			staying.append(h)
 	heretics = staying
 	if spawning and not players.is_empty():
-		spawn_timer += 1
 		elite_rest = maxi(elite_rest - 1, 0)
+		if ambush != null:
+			ambush.step(self, players)
+	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
+		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
@@ -903,6 +908,8 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	if ambush != null:
+		ambush.emptied()
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
@@ -1122,6 +1129,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
+		if not h.march.is_empty():
+			_march(h)
+			return
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
 			_set_state(h, HereticSim.State.IDLE)
 			_wander(h)  # R83: round its home at night
@@ -3231,6 +3241,24 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 		if p.get_instance_id() == h.target_id and can_target(h, p):
 			return p
 	return null
+
+
+## One step of `h` along its march (Ambush): held up for HERETIC_HOME_STUCK_TICKS it gives it up.
+func _march(h: HereticSim) -> void:
+	var dir: Vector2i = Movement.along(h.march, h.pos)
+	if dir == Vector2i.ZERO:
+		return
+	var next: Vector2 = Movement.step(data, h.pos, dir, Config.NET_TICK, heretic_speed(h))
+	h.facing = Movement.facing_for(dir, h.facing)
+	if next == h.pos or not (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, next)):
+		h.stuck += 1
+		if h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
+			h.stuck = 0
+			h.march.clear()
+		return
+	h.stuck = 0
+	h.pos = next
+	h.walking = true
 
 
 ## 2-3: one step of heretic `h` straight away from `from` (the walk's rules: walls, never into the light), still facing it. Returns
