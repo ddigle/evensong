@@ -23,6 +23,11 @@ var boss2_defeated: bool = false
 var day: int = 1
 var day_tier: int = 0
 var served: Array[StringName] = []
+## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's (a session has none yet: no row, no
+## call). Held weakly: the arenas own them.
+var fights: Dictionary[StringName, WeakRef] = {}
+## Calls made and called bosses killed since the world was opened (Main saves the world when it moves).
+var calls: int = 0
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
 
@@ -105,6 +110,23 @@ func serve(id: StringName) -> bool:
 	served.append(id)
 	revision += 1
 	return true
+
+
+## The fight call `id` stands up again (null: none here, or that boss was never killed).
+func fight_for(id: StringName) -> BossFight:
+	var killed: bool = boss2_defeated if id == Config.CALL_SAINT else boss_defeated
+	if not killed or not fights.has(id):
+		return null
+	var f: Variant = fights[id].get_ref()
+	if not f is BossFight:
+		return null
+	var fight: BossFight = f
+	return fight
+
+
+func note_call() -> void:
+	calls += 1
+	revision += 1
 
 
 func describe() -> String:

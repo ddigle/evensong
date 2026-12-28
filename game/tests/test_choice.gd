@@ -18,10 +18,25 @@ func run() -> Array[String]:
 	_check_upheaval()
 	_check_herd()
 	_check_forest()
+	_check_vein()
+	_check_caps()
+	_check_bell()
+	_check_window()
+	_check_stars()
+	_check_no_mark()
+	await _check_no_mark_main()
+	_check_window_point()
+	_check_rare_at_wall()
+	_check_thrown()
+	_check_what_is_wall()
+	_check_wall_to_the_px()
+	_check_bulwark()
 	_check_line()
 	_check_leader()
+	_check_poison_beat()
 	_check_panel()
 	_check_taken_key()
+	_check_rounds()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -139,7 +154,10 @@ func _check_upheaval() -> void:
 	var root: HereticSim = a.spawn_heretic(p.sim_position + Vector2(56, 0), HereticSim.ROOT)
 	var root_at: Vector2 = root.pos
 	var root_hp: int = root.hp
-	for h: HereticSim in [first, last] as Array[HereticSim]:
+	var ends: Array[HereticSim] = []
+	for px: float in [-1.0, 1.0] as Array[float]:  # its far end, to the px (off the others' way)
+		ends.append(a.spawn_heretic(p.sim_position + Vector2(Skills.num_f(Skills.UPHEAVAL, "reach_px") + Config.CHOICE_PAST_PX + px, 0)))
+	for h: HereticSim in [first, last] + ends:
 		h.stun_ticks = 60
 	var every: int = Skills.num_i(Skills.UPHEAVAL, "step_ticks")
 	cast(p, a, party, p.sim_position + Vector2(200, 0), every + 1)
@@ -148,9 +166,11 @@ func _check_upheaval() -> void:
 		a.step(party)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.UPHEAVAL, "damage"))
 	check(first.max_hp() - first.hp == dmg and last.max_hp() - last.hp == dmg, "each once, though the rocks' circles overlap")
+	check(ends[0].max_hp() - ends[0].hp == dmg and ends[1].hp == ends[1].max_hp(), "to its far end and no px past it")
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")
+	check_eq(root.stun_ticks, 0, "never thrown against anything")
 
 
 ## The line stops at a wall, flush with it, and gives a point even with the back to one.
@@ -179,13 +199,56 @@ func _check_leader() -> void:
 	# cast() goes on for two ticks after the blow's own
 	check(a.boss.sim.slow_pct == 35 and absi(a.boss.sim.slow_ticks - 120) <= 3,
 		"the forest slows a leader by his own rule (%d%% for %d ticks)" % [a.boss.sim.slow_pct, a.boss.sim.slow_ticks])
+	herb.skills.cooldowns.fill(0)
+	herb.skills.choice = Skills.MOON_CAPS
+	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.MOON_CAPS, "delay_ticks") + 2)
+	check(a.boss.sim.poison_ticks > Skills.num_i(Skills.MOON_CAPS, "poison_ticks"), "a leader is poisoned for longer (%d)" % a.boss.sim.poison_ticks)
 	cast(m, a, party, a.boss.pillars[0].centre(), 40)
 	check_eq(a.boss.pillars[0].hits, 1, "one blow on the pillar")
 	var hp: int = a.boss.sim.hp
 	var at: Vector2 = a.boss.sim.pos
 	cast(pal, a, party, at, Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 2)
 	check(a.boss.sim.hp < hp and a.boss.sim.taunt_by == pal.get_instance_id(), "the sword hits the leader and turns it")
-	check(a.boss.sim.pos == at and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+	check(a.boss.sim.pos == at and a.boss.sim.stun_ticks == 0 and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+	var arch: Player = player(d, "archer", at + Vector2(-90, 0), Skills.STAR_RAIN)
+	a.boss.hit(1, arch.get_instance_id())
+	hp = a.boss.sim.hp
+	var star: Skills.Landed = Skills.land(arch, Skills.STAR_RAIN, a, party)
+	check(star.cast != null and star.cast.marks.size() == 1, "a leader he hit has his star")
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
+		a.casts.step(party)
+	check_eq(hp - a.boss.sim.hp, star.damage, "and it falls on him")
+	var wall: Player = player(d, "paladin", at + Vector2(-90, 0), Skills.BULWARK)
+	Skills.land(wall, Skills.BULWARK, a, [wall] as Array[Player])
+	var fire: BossFight.Bolt = _bolt(a, Combat.body_point(wall.sim_position) + Vector2(80, 0), Vector2.LEFT)
+	a.bolts.clear()
+	a.boss.bolts = [fire] as Array[BossFight.Bolt]
+	for i: int in 40:
+		a.boss._step_bolts([wall] as Array[Player])
+	check_eq(fire.stopped_by, "bulwark", "a leader's fire breaks on the bulwark")
+	a.boss.bolts.clear()
+	for row: Array in [["paladin", Skills.BULWARK, 1], ["cleric", Skills.EVENING_BELL, 3], ["cleric", Skills.ROSE_WINDOW, 1], ["miner", Skills.BRIGHT_VEIN, 1]]:
+		var class_id: String = row[0]
+		var id: StringName = row[1]
+		var blows: int = row[2]
+		var who: Player = player(d, class_id, at + Vector2(-30, 0), id)
+		who.action_target = at
+		who.skills.resource = 0
+		hp = a.boss.sim.hp
+		a.casts.clear()
+		var cast_now: Skills.Landed = Skills.land(who, id, a, party)
+		for i: int in cast_now.cast.lands_at(blows - 1) + 2:
+			a.casts.step(party)
+		check_eq(hp - a.boss.sim.hp, blows * cast_now.damage, "%s: %d on a leader" % [id, blows])
+		check(a.boss.sim.stun_ticks == 0 and a.boss.sim.stun_immune == 0 and a.boss.sim.pos == at, "%s: he does not falter" % id)
+		check(CastScenes.met_at(cast_now.cast, a).has(at), "%s: what is drawn round those it met is drawn round him" % id)
+		check_eq(who.skills.resource, Skills.num_i(id, "endurance"), "%s: and what he gives" % id)
+
+
+## The moon caps' card says how often the poison bites, to the tenth of a second (names_ko rounds other times up).
+func _check_poison_beat() -> void:
+	var beat: String = "%.1f초마다" % (float(Config.POISON_INTERVAL_TICKS) / Config.NET_TICK_RATE)
+	check(NamesKo.skill_does(Skills.MOON_CAPS).contains(beat), "the caps' card: %s" % NamesKo.skill_does(Skills.MOON_CAPS))
 
 
 ## A key the panel took (Player.take_presses) does nothing and is not refused aloud; one it did not take is.
@@ -214,6 +277,7 @@ func _check_panel() -> void:
 	var panel: ChoicePanel = ChoicePanel.new()
 	_nodes.append(panel)
 	panel.open_for(p)
+	panel.ids = [Skills.JUDGEMENT, &""] as Array[StringName]
 	check_eq(panel.next(), Skills.JUDGEMENT, "one skill: key 3 changes nothing")
 	panel.ids = [Skills.JUDGEMENT, Skills.UPHEAVAL] as Array[StringName]
 	check_eq(panel.next(), Skills.UPHEAVAL, "two: the other")
@@ -221,7 +285,40 @@ func _check_panel() -> void:
 		var c: InfoCard.Content = InfoCard.of_choice(id, p)
 		check(c.picture != null and NamesKo.CHOICE_SKILLS.has(id) and not str(c.blocks).contains("{"), "%s: a name, a picture, every number" % id)
 		check(str(c.blocks).contains("피해 %d" % Skills.num_i(id, "damage")), "%s: its damage is told" % id)
+		var tall: int = InfoCard.height_of(c, InfoCard.rows_of(c).size()) + UiText.LINE
+		check(tall <= InfoCard.BESIDE_MAX_H, "%s: with a refusal's line its card is %d px" % [id, tall])
 	check_eq(InfoCard.of_skill("paladin", Skills.Slot.CHOICE, null, p).title, "심판의 검", "slot 3's card is the skill's")
+
+
+## docs/design/combat.md §3.
+const RESTS_SEC: Dictionary[StringName, int] = {&"judgement": 25, &"upheaval": 25, &"spirit_herd": 20, &"night_forest": 25, &"bulwark": 25, &"star_rain": 20,
+	&"evening_bell": 25, &"rose_window": 25, &"bright_vein": 25, &"moon_caps": 30}
+
+
+## Every skill rests its row's time from the moment it is let go, and one that comes down on a circle meets feet a px inside it, not a px outside.
+func _check_rounds() -> void:
+	for class_id: String in Config.CHOICE_SKILLS:
+		for id: StringName in Skills.choices(class_id):
+			var d: WorldData = C.open_world(Vector2i(40, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = player(d, class_id, C.feet(Vector2i(10, 10)), id)
+			var ps: Array[Player] = [p]
+			var at: Vector2 = p.sim_position + (Vector2(60, 0) if Skills.at_point(id) else Vector2.ZERO)
+			var wide: float = Skills.num_f(id, "radius_px")
+			var inside: HereticSim = a.spawn_heretic(at + Vector2(0, wide - 1.0))
+			var outside: HereticSim = a.spawn_heretic(at + Vector2(0, -wide - 1.0))
+			for h: HereticSim in [inside, outside] as Array[HereticSim]:
+				h.stun_ticks = 600
+				if id == Skills.STAR_RAIN:
+					a.casts.note(p.get_instance_id(), h)
+			cast(p, a, ps, at, 0)
+			check_eq(p.skills.cooldown(Skills.Slot.CHOICE), RESTS_SEC[id] * 60, "%s: slot 3 rests the design's time from the moment it is let go" % id)
+			if Skills.num_f(id, "reach_px") > 0.0 or id == Skills.STAR_RAIN:
+				continue  # a line, a foe wherever it stands: _check_herd, _check_upheaval, _check_stars
+			for i: int in Skills.num_i(id, "delay_ticks") + 2:
+				a.step(ps)
+			check(a.casts.list[0].met.has(inside.get_instance_id()) and not a.casts.list[0].met.has(outside.get_instance_id()),
+				"%s: feet a px inside its circle, not a px outside" % id)
 
 
 ## The archer's herd: everyone within its width out to its reach once, in the order it passes them, each thrown to its own side of the line.
@@ -286,3 +383,486 @@ func _check_forest() -> void:
 	for i: int in Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") + 1:
 		a.step([] as Array[Player])
 	check(not h.slowed(), "the roots let go")
+
+
+## The miner's vein: around him, everyone once, and each heretic fills his endurance, up to the row's most; a creature does not.
+func _check_vein() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1)
+	var p: Player = player(d, "miner", C.feet(Vector2i(20, 10)), Skills.BRIGHT_VEIN)
+	var ps: Array[Player] = [p]
+	var foes: Array[HereticSim] = []
+	for i: int in 3:
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2.RIGHT.rotated(i * TAU / 3.0) * 40.0)
+		h.stun_ticks = 100
+		foes.append(h)
+	var deer: CreatureSim = a.herd.spawn(&"deer", p.sim_position + Vector2(-30, 0))
+	deer.stun_ticks = 100
+	var out: HereticSim = a.spawn_heretic(p.sim_position + Vector2(Skills.num_f(Skills.BRIGHT_VEIN, "radius_px") + 20.0, 0))
+	out.stun_ticks = 100
+	cast(p, a, ps, p.sim_position + Vector2(200, 0), Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2)
+	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.BRIGHT_VEIN, "damage"))
+	check(foes.all(func(h: HereticSim) -> bool: return h.max_hp() - h.hp == dmg) and out.hp == out.max_hp(), "all three around him, none outside")
+	check(deer.hp < deer.hp_max(), "a deer too")
+	check_eq(p.skills.resource, 3 * Skills.num_i(Skills.BRIGHT_VEIN, "endurance"), "endurance for the three heretics, not for the deer")
+	for i: int in 6:
+		a.spawn_heretic(p.sim_position + Vector2(0, 30)).stun_ticks = 100
+	p.skills.resource = 0
+	p.skills.cooldowns.fill(0)
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2)
+	check_eq(p.skills.resource, Skills.num_i(Skills.BRIGHT_VEIN, "endurance_max"), "never more than the most")
+	p.skills.resource = 0
+	p.skills.cooldowns.fill(0)
+	Skills.land(p, Skills.BRIGHT_VEIN, a, ps)
+	p.vitals.life = Vitals.Life.DOWN
+	for i: int in Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2:
+		a.casts.step(ps)
+	check_eq(p.skills.resource, 0, "none for a miner who is down by then")
+
+
+## The herbalist's moon caps: the bottle's poison without a bottle, on foes only; a priest at his prayer stops.
+func _check_caps() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "herbalist", C.feet(Vector2i(10, 10)), Skills.MOON_CAPS)
+	p.gear_on = true
+	p.inventory.add(&"sickle_t2", 1)
+	var ally: Player = player(d, "paladin", p.sim_position + Vector2(84, 0))
+	var ps: Array[Player] = [p, ally]
+	var at: Vector2 = p.sim_position + Vector2(80, 0)
+	var h: HereticSim = a.spawn_heretic(at + Vector2(12, 0))
+	var priest: HereticSim = a.spawn_heretic(at + Vector2(-12, 8), HereticSim.PRIEST)
+	h.stun_ticks = 100
+	priest.stun_ticks = 100
+	var whole: int = p.inventory.stack_at(Skills.best_slot(p.inventory, "herbalist")).durability
+	cast(p, a, ps, at, Skills.num_i(Skills.MOON_CAPS, "delay_ticks") - 2)
+	check(h.poison_ticks == 0, "nothing before they open")
+	h.stun_ticks = 0
+	priest.stun_ticks = 0
+	priest.state = HereticSim.State.ATTACK
+	priest.state_ticks = 0
+	a.step(ps)
+	check_eq([h.poison_damage, h.poison_ticks >= Skills.num_i(Skills.MOON_CAPS, "poison_ticks") - 1], [Skills.num_i(Skills.MOON_CAPS, "damage"), true],
+		"the bottle's poison: silver adds nothing to it")
+	check(h.hp == h.max_hp() and not h.stunned(), "no blow of its own")
+	p.skills.zeal_ticks = 600
+	p.skills.zeal_pct = 25
+	check(p.skills.zealous() and Skills.land(p, Skills.MOON_CAPS, a, ps).damage == Skills.num_i(Skills.MOON_CAPS, "damage"), "nor does zeal, as to a bottle's")
+	check(priest.stunned() and priest.state != HereticSim.State.ATTACK, "the priest's prayer is cut off")
+	check(ally.vitals.hp == Config.PLAYER_HP_MAX and ally.vitals.poison_ticks == 0, "an ally in it: nothing")
+	check_eq(p.inventory.stack_at(Skills.best_slot(p.inventory, "herbalist")).durability, whole, "and the sickle does not wear")
+
+
+## The cleric's bell: three tolls a second apart, each on everyone near; the pools in it are gone at the first.
+func _check_bell() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "cleric", C.feet(Vector2i(20, 10)), Skills.EVENING_BELL)
+	var ps: Array[Player] = [p]
+	p.skills.resource = 0
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+	h.stun_ticks = 400
+	var was: float = h.pos.x
+	var near: Vector2 = p.sim_position + Vector2(-50, 0)
+	check(a.add_pool(near, 20.0, 600, 30, 1) and a.add_pool(p.sim_position + Vector2(150, 0), 20.0, 600, 30, 1), "setup: two pools")
+	var one: int = Skills.class_damage(p, Skills.num_i(Skills.EVENING_BELL, "damage"))
+	var every: int = Skills.num_i(Skills.EVENING_BELL, "step_ticks")
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.EVENING_BELL, "delay_ticks") + 1)
+	check_eq([h.max_hp() - h.hp, a.pools.size()], [one, 1], "the first toll: one blow, and the pool in it is gone, not the far one")
+	p.sim_position += Vector2(0, 100)
+	for i: int in 2:
+		for t: int in every:
+			a.step(ps)
+		check_eq(h.max_hp() - h.hp, one * (i + 2), "toll %d: again, where it was rung" % (i + 2))
+	for t: int in every:
+		a.step(ps)
+	check_eq(h.max_hp() - h.hp, one * 3, "and no fourth")
+	check(h.pos.x - was > 16.0, "pushed at each (%.0f px)" % (h.pos.x - was))
+	a._lay_fire(p.sim_position + Vector2(60, 0), 5)
+	a._lay_fire(p.sim_position + Vector2(150, 0), 5)
+	p.skills.cooldowns.fill(0)
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.EVENING_BELL, "delay_ticks") + 1)
+	check(a.fires.size() == 1 and a.fires[0].pos.x > p.sim_position.x + 100.0, "the fire near it is out, not the far one (%s)" % [a.fires.map(func(f: Arena.Fire) -> Vector2: return f.pos - p.sim_position)])
+
+
+## The cleric's window: heals who stands in its light for its time without giving faith, then strikes the foes in it.
+func _check_window() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "cleric", C.feet(Vector2i(10, 10)), Skills.ROSE_WINDOW)
+	var at: Vector2 = p.sim_position + Vector2(90, 0)
+	var hurt: Player = player(d, "miner", at + Vector2(0, 10))
+	var away: Player = player(d, "archer", at + Vector2(0, Skills.num_f(Skills.ROSE_WINDOW, "radius_px") + 8.0))
+	var down: Player = player(d, "herbalist", at)
+	var ps: Array[Player] = [p, hurt, away, down]
+	for who: Player in [hurt, away] as Array[Player]:
+		who.vitals.hp = 40
+	down.vitals.life = Vitals.Life.DOWN
+	down.vitals.hp = 0
+	p.skills.resource = 0
+	var h: HereticSim = a.spawn_heretic(at + Vector2(20, 0))
+	h.stun_ticks = 400
+	var lasts: int = Skills.num_i(Skills.ROSE_WINDOW, "delay_ticks")
+	cast(p, a, ps, at, lasts - 2)
+	check(h.hp == h.max_hp() and hurt.vitals.hp > 40, "it heals while it stands, and strikes nobody yet")
+	a.step(ps)
+	a.step(ps)
+	var pulses: int = lasts / Skills.num_i(Skills.ROSE_WINDOW, "heal_every")
+	check_eq([hurt.vitals.hp - 40, away.vitals.hp - 40, p.skills.resource], [pulses * Skills.num_i(Skills.ROSE_WINDOW, "heal_hp"), 0, 0],
+		"the one in it, not the one beside it, and no faith for it")
+	check(down.vitals.life == Vitals.Life.DOWN and down.vitals.hp == 0, "one that is down stays down (F is for that)")
+	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.ROSE_WINDOW, "damage")) and h.stunned(), "then the blow")
+	var healed: int = hurt.vitals.hp
+	for i: int in 60:
+		a.step(ps)
+	check_eq(hurt.vitals.hp, healed, "and the light is out")
+
+
+## The archer's stars: one for each foe he hit himself lately, near enough and in sight, and it follows; with none, nothing is spent.
+func _check_stars() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "archer", C.feet(Vector2i(20, 10)), Skills.STAR_RAIN)
+	var mate: Player = player(d, "miner", p.sim_position)
+	var ps: Array[Player] = [p, mate]
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var none: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	check(none.why == Skills.WHY_NO_MARK and p.skills.cooldown(Skills.Slot.CHOICE) == 0 and a.casts.list.is_empty(), "nobody hit: nothing spent")
+	var most: int = Skills.num_i(Skills.STAR_RAIN, "most")
+	var far: float = Skills.num_f(Skills.STAR_RAIN, "range_px")
+	var stale: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, 40))
+	stale.stun_ticks = 2000
+	a.hit_heretic(stale, 1, p.get_instance_id())
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "marks_ticks") + 1:
+		a.step([] as Array[Player])
+	check_eq(Skills.land(p, Skills.STAR_RAIN, a, ps).why, Skills.WHY_NO_MARK, "nor for one hit too long ago")
+	var foes: Array[HereticSim] = []
+	for i: int in most + 1:
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40 + 12 * i, 0))
+		h.stun_ticks = 400
+		a.hit_heretic(h, 1, p.get_instance_id())
+		a.step([] as Array[Player])  # the first is the oldest of them
+		foes.append(h)
+	var others: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-40, 0))
+	others.stun_ticks = 400
+	a.hit_heretic(others, 1, mate.get_instance_id())
+	var off: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-far - 20.0, 0))
+	off.stun_ticks = 400
+	a.hit_heretic(off, 1, p.get_instance_id())
+	var hp: Array[int] = []
+	for h: HereticSim in foes:
+		hp.append(h.hp)
+	var landed: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	check(landed.cast != null and landed.cast.marks.size() == most, "six stars at most")
+	foes[most].pos += Vector2(0, 50)  # the latest hit, the first star: it runs
+	a.step([] as Array[Player])
+	check(landed.cast.marks[0] == foes[most].get_instance_id() and landed.cast.spots[0].distance_to(foes[most].pos) < 1.0, "its star goes with it")
+	for i: int in landed.cast.lands_at(most):
+		a.step([] as Array[Player])
+	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.STAR_RAIN, "damage"))
+	var took: Array[int] = []
+	for i: int in most + 1:
+		took.append(hp[i] - foes[i].hp)
+	check_eq(took[0], 0, "the one hit longest ago is left out")
+	check(took.slice(1).all(func(n: int) -> bool: return n == dmg), "one star for each of the others, the runner too: %s" % [took])
+	var deer: CreatureSim = a.herd.spawn(&"deer", p.sim_position + Vector2(-30, 10))
+	deer.hp = 30
+	p.skills.cooldowns.fill(0)
+	a.hit_creature(deer, 1, p.get_instance_id())
+	var second: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
+		a.casts.step(ps)
+	check(second.cast.marks.has(deer.get_instance_id()) and deer.hp == 29 - second.damage, "a beast he hit has one too (%d)" % deer.hp)
+	check(foes[1].stunned() and deer.stunned(), "a star makes who it hits flinch")
+	var behind: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, -48))
+	for x: int in range(-2, 3):
+		C.wall(d, Vector2i(20 + x, 8))
+	p.skills.cooldowns.fill(0)
+	a.casts._hit.clear()  # whom the stars struck he hit himself
+	a.hit_heretic(behind, 1, p.get_instance_id())
+	check(not a.casts.marked(p) and Skills.land(p, Skills.STAR_RAIN, a, ps).why == Skills.WHY_NO_MARK, "nor for one behind a wall")
+	check(stale.hp == stale.max_hp() - 1 and others.hp == others.max_hp() - 1 and off.hp == off.max_hp() - 1,
+		"none for one hit too long ago, by another, or too far off")
+
+
+## Key 3 with nobody for a star: no bow drawn, and the HUD says why. A rare one a snare could take is left alive by both of the archer's.
+func _check_no_mark() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.STAR_RAIN)
+	p.mark_provider = a.casts.marked.bind(p)
+	var hud: Hud = Hud.new()
+	_nodes.append(hud)
+	hud.bind(p.inventory)
+	hud.bind_player(p)
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(60, 0))
+	check(p.action_anim < 0 and hud._skill_text == "먼저 적을 맞히세요" and hud._skill_text_refused, "nobody hit: he does not draw, and is told (%s)" % hud._skill_text)
+	for id: StringName in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] as Array[StringName]:
+		var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 0))
+		rare.hp = 5
+		check(rare.can_be_taken(), "setup: weak enough for the snare")
+		a.casts.note(p.get_instance_id(), rare)
+		p.skills.choice = id
+		p.skills.cooldowns.fill(0)
+		P.press(p, Skills.Slot.CHOICE, rare.pos)
+		check(p.action_anim >= 0, "%s: now he draws" % id)
+		p.action_target = rare.pos
+		var landed: Skills.Landed = Skills.land(p, id, a, [p] as Array[Player])
+		for i: int in 60:
+			a.casts.step([p] as Array[Player])
+		check(landed.cast.met.has(rare.get_instance_id()) and rare.hp == 1, "%s: it is hit and lives (%d)" % [id, rare.hp])
+		a.logging = true
+		a.hits.clear()
+		rare.flash_ticks = 0
+		p.action_target = rare.pos
+		a.casts.note(p.get_instance_id(), rare)
+		landed = Skills.land(p, id, a, [p] as Array[Player])
+		for i: int in 60:
+			a.casts.step([p] as Array[Player])
+		check(landed.cast.met.has(rare.get_instance_id()) and rare.flash_ticks > 0 and a.hits.is_empty(), "%s: once more: it starts, and no blow of nothing is told" % id)
+		a.herd.list.clear()
+		p.action_anim = -1
+
+
+## The herd throws a rare one it left alive against a wall: that does not kill it either.
+func _check_rare_at_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(8, 20):
+		C.wall(d, Vector2i(x, 11))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
+	var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 2))
+	rare.hp = 5
+	p.action_target = p.sim_position + Vector2(80, 0)
+	Skills.land(p, Skills.SPIRIT_HERD, a, [p] as Array[Player])
+	for i: int in 60:
+		a.casts.step([p] as Array[Player])
+	check(a.stat("walled") == 1 and rare.alive() and rare.hp == 1, "thrown at the wall, alive (%d, %d)" % [a.stat("walled"), rare.hp])
+	a.logging = true
+	a.hits.clear()
+	a.shove_creature(rare, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check(a.stat("walled") == 2 and a.hits.is_empty() and rare.hp == 1, "thrown again: nothing left to take, and no blow of nothing told")
+	var deer: CreatureSim = a.herd.spawn(&"deer", rare.pos)
+	a.shove_creature(deer, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check_eq(deer.stun_ticks, Config.WALL_HIT_STUN_TICKS, "a beast reels")
+	rare.stun_ticks = 0
+	a.shove_creature(rare, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check_eq([rare.hp, rare.stun_ticks], [1, Config.WALL_HIT_STUN_TICKS], "so does the one left alive")
+	for hp: int in [40, 3] as Array[int]:
+		a.bursts.clear()
+		var other: CreatureSim = a.herd.spawn(&"deer", rare.pos)
+		other.hp = hp
+		a.shove_creature(other, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+		var stars: int = a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.DAZE).size()
+		check_eq([other.alive(), stars], [hp == 40, int(hp == 40)], "a beast of %d HP: stars over one that lives only" % hp)
+
+
+## The judgement on one that stands against a wall: the wall's own part, the stars over it, and one the wall ends is his and is not drawn to him.
+func _check_thrown() -> void:
+	for hp: int in [40, 11] as Array[int]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		for y: int in range(7, 14):
+			C.wall(d, Vector2i(24, y))
+		var a: Arena = K.kind_arena(d)
+		a.logging = true
+		var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)), Skills.JUDGEMENT)
+		var h: HereticSim = a.spawn_heretic(Vector2(24 * Config.TILE - Config.FEET_HALF_WIDTH, p.sim_position.y))
+		h.hp = hp
+		p.action_target = h.pos + Vector2(-8, 0)
+		var blow: int = Skills.land(p, Skills.JUDGEMENT, a, [p] as Array[Player]).damage
+		for i: int in Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 1:
+			a.casts.step([p] as Array[Player])
+		var stars: int = a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.DAZE and b.pos == h.pos).size()
+		check_eq(blow, 10, "setup: the sword's blow")
+		if hp == 40:
+			check_eq([a.stat("walled"), hp - h.hp, h.stun_ticks, stars, a.stat("taunted")], [1, 14, Config.WALL_HIT_STUN_TICKS, 1, 1], "thrown: %d and the wall's four in a hundred of ten" % blow)
+		else:
+			check_eq([a.stat("walled"), h.alive(), stars, a.stat("taunted")], [1, false, 0, 0], "the wall ends it: no stars, nobody drawn")
+			check(a.hits[-1].killed and a.hits[-1].by_id == p.get_instance_id(), "and it is his")
+	check_eq([Arena._wall_blow(6), Arena._wall_blow(12), Arena._wall_blow(4), Arena._wall_blow(1)], [2, 4, 1, 1], "rounded down, never nothing")
+
+
+## What stops a push is a wall when it stops a shot too: one tile alone caught by a corner of the feet, a wall met aslant, each edge of the map;
+## held by nothing for half the way or more is no throw.
+func _check_what_is_wall() -> void:
+	var half: float = Config.FEET_HALF_WIDTH
+	var tall: float = Config.FEET_HEIGHT
+	var cell: Rect2 = Rect2(20 * Config.TILE, 10 * Config.TILE, Config.TILE, Config.TILE)
+	var from: Array[Array] = []  # feet beside the lone tile, the way it is thrown
+	for x: int in range(1, Config.TILE + 2 * roundi(half)):
+		from.append([Vector2(cell.position.x - half + x, cell.end.y + tall), Vector2.UP])
+		from.append([Vector2(cell.position.x - half + x, cell.position.y), Vector2.DOWN])
+	for y: int in range(1, Config.TILE + roundi(tall)):
+		from.append([Vector2(cell.position.x - half, cell.position.y + y), Vector2.RIGHT])
+		from.append([Vector2(cell.end.x + half, cell.position.y + y), Vector2.LEFT])
+	var missed: int = 0
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_TREE)
+	var a: Arena = K.kind_arena(d)
+	for row: Array in from:
+		var at: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		if not Movement.can_stand(d, at) or Movement.can_stand(d, at + way):
+			continue
+		var before: int = a.stat("walled")
+		a.shove(a.spawn_heretic(at), way, 24.0, 10, 0)
+		missed += 1 - (a.stat("walled") - before)
+	check(missed == 0 and a.stat("walled") > 80, "a lone tile met by any part of the feet (%d missed of %d)" % [missed, a.stat("walled") + missed])
+	for y: int in d.size.y:
+		C.wall(d, Vector2i(30, y))
+	var by_wall: Vector2 = Vector2(30 * Config.TILE - half, 8 * Config.TILE)
+	for deg: float in [1.0, 30.0, 80.0, 89.0] as Array[float]:
+		var n: int = a.stat("walled")
+		a.shove(a.spawn_heretic(by_wall), Vector2.UP.rotated(deg_to_rad(deg)), 24.0, 10, 0)
+		check_eq(a.stat("walled") - n, 1, "held where it stands, %d degrees off the wall" % deg)
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(10, 10), WorldData.PLACEABLE_VILLAGE_WATER)
+	var wet: Vector2 = Vector2(10 * Config.TILE - half, 10 * Config.TILE + 12)
+	var dry: int = a.stat("walled")
+	a.shove(a.spawn_heretic(wet), Vector2.RIGHT, 24.0, 10, 0)
+	check(a.stat("walled") == dry and not Movement.can_stand(d, wet + Vector2.RIGHT), "the stream holds it and is no wall")
+	var room: Rect2 = Movement.move_bounds(d)
+	for edge: Array in [[Vector2(100, room.position.y + tall), Vector2.UP], [Vector2(100, room.end.y), Vector2.DOWN], [Vector2(half, 100), Vector2.LEFT],
+			[Vector2(room.end.x - half, 100), Vector2.RIGHT]]:
+		var n: int = a.stat("walled")
+		var foot: Vector2 = edge[0]
+		var out: Vector2 = edge[1]
+		a.shove(a.spawn_heretic(foot), out, 24.0, 10, 0)
+		check_eq(a.stat("walled") - n, 1, "the map's edge %s" % edge[1])
+	for gap: float in [8.0, 7.0] as Array[float]:
+		var n: int = a.stat("walled")
+		var h: HereticSim = a.spawn_heretic(by_wall - Vector2(gap, 0))
+		a.shove(h, Vector2.RIGHT, 16.0, 10, 0)
+		check_eq([a.stat("walled") - n, h.hp < h.max_hp()], [int(gap < 8.0), gap < 8.0], "%d px free of 16" % gap)
+
+
+## The step it did not take is the push's own, summed px by px: two that were missed by a hair of rounding. A cell a turned house fills in part
+## holds only by the part that stands in the way, and what is grown into the ground is not thrown.
+func _check_wall_to_the_px() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_TREE)
+	var a: Arena = K.kind_arena(d)
+	for row: Array in [[Vector2(331.13464, 180.0242), Vector2(0.99996746, -0.008066392)], [Vector2(349.98532, 174.11996), Vector2(-0.9983707, 0.05706038)]]:
+		var at: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		var h: HereticSim = a.spawn_heretic(at)
+		var n: int = a.stat("walled")
+		a.shove(h, way, 24.0, 10, 0)
+		check(a.stat("walled") - n == 1 and not Movement.can_stand(d, h.pos + way), "held by the tree at %s" % h.pos)
+	var root: HereticSim = a.spawn_heretic(Vector2(20 * Config.TILE - Config.FEET_HALF_WIDTH, 11 * Config.TILE), HereticSim.ROOT)
+	var before: int = a.stat("walled")
+	a.shove(root, Vector2.RIGHT, 24.0, 10, 0)
+	check(root.rooted() and [a.stat("walled"), root.hp] == [before, root.max_hp()], "a root beside the tree: not thrown")
+	# the upper three quarters of a cell filled, and a stream below: feet in the open quarter meet the stream alone, though a few px on they would meet both
+	var town: WorldData = C.open_world(Vector2i(40, 20))
+	town.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_VILLAGE)
+	town.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 11), WorldData.PLACEABLE_VILLAGE_WATER)
+	town.blocked_grid()
+	town.fine = {10 * town.size.x + 20: 0x0fff} as Dictionary[int, int]
+	town._blocked[10 * town.size.x + 20] |= WorldData.BLOCK_FINE
+	var b: Arena = K.kind_arena(town)
+	var x: float = 20 * Config.TILE - Config.FEET_HALF_WIDTH
+	for row: Array in [[Vector2(x, 11 * Config.TILE + 2), Vector2.RIGHT, 0], [Vector2(x, 11 * Config.TILE + 2), Vector2(1, -1).normalized(), 0],
+			[Vector2(x, 11 * Config.TILE - 9), Vector2.RIGHT, 1]]:
+		var foot: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		var n: int = b.stat("walled")
+		check(Movement.can_stand(town, foot) and not Movement.can_stand(town, foot + way), "setup: held (%s)" % foot)
+		b.shove(b.spawn_heretic(foot), way, 24.0, 10, 0)
+		check_eq(b.stat("walled") - n, row[2], "thrown %s from %s" % [way, foot])
+
+
+## The same through Main, which knows the arena: refused as the key goes down, and told when the last of them dies while he draws.
+func _check_no_mark_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.spawn("archer")
+	var p: Player = main.player
+	p.local_input = false
+	p.skills.choice = Skills.STAR_RAIN
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	a.spawning = false
+	var why: Array[String] = []
+	p.skill_refused.connect(func(_slot: int, id: StringName, said: String) -> void: why.append("%s %s" % [id, said]))
+	var told: String = "%s %s" % [Skills.STAR_RAIN, Skills.WHY_NO_MARK]
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(60, 0))
+	check(p.action_anim < 0 and why == [told], "main: nobody hit, he does not draw: %s" % [why])
+	var spot: Vector2 = Vector2.INF
+	for way: int in 16:
+		var at: Vector2 = p.sim_position + Vector2.from_angle(way * TAU / 16.0) * 40.0
+		if spot == Vector2.INF and Movement.can_stand(a.data, at) and Combat.ground_clear(a.data, p.sim_position, at):
+			spot = at
+	check(spot != Vector2.INF, "setup: open ground by the start")
+	var foe: HereticSim = a.spawn_heretic(spot)
+	a.casts.note(p.get_instance_id(), foe)
+	P.press(p, Skills.Slot.CHOICE, foe.pos)
+	check(p.action_anim >= 0 and why.size() == 1, "main: one hit, he draws: %s" % [why])
+	a.hit_heretic(foe, 9999)
+	main.skill_impact(p, Skills.STAR_RAIN)
+	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
+
+
+## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.
+func _check_window_point() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var p: Player = player(d, "cleric", a.boss.sim.pos + Vector2(-60, 0), Skills.ROSE_WINDOW)
+	var mouse: Vector2 = a.boss.sim.pos + Vector2(0, -20)
+	check_eq(Skills.prepare(p, Skills.Slot.CHOICE, mouse, [p] as Array[Player]).throw_to, mouse.round(), "behind him, not at his feet")
+
+
+## The paladin's bulwark: what flies in from outside breaks on it, what is let go inside does not; at its end the foes in it are thrown out.
+func _check_bulwark() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)), Skills.BULWARK)
+	var ps: Array[Player] = [p]
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(24, 0))
+	h.stun_ticks = 400
+	var at: float = h.pos.x
+	var stands: int = Skills.num_i(Skills.BULWARK, "delay_ticks")
+	cast(p, a, ps, p.sim_position, 1)
+	var hp: int = p.vitals.hp
+	var body: Vector2 = Combat.body_point(p.sim_position)
+	var outer: BossFight.Bolt = _bolt(a, body + Vector2(-100, 0), Vector2.RIGHT)
+	var spit: BossFight.Bolt = _bolt(a, body + Vector2(0, -90), Vector2.DOWN)
+	a.bolts.erase(spit)
+	a.spits.append(spit)
+	for i: int in 60:
+		a.step(ps)
+	check_eq(a.casts.list[0].broken.size(), 2, "each at its place, for the picture")
+	check(outer.stopped_by == "bulwark" and spit.stopped_by == "bulwark" and p.vitals.hp == hp, "a bolt and a spit from outside: broken (%s, %s)" % [outer.stopped_by, spit.stopped_by])
+	var inner: BossFight.Bolt = _bolt(a, body + Vector2(-30, 0), Vector2.RIGHT)
+	for i: int in 20:
+		a.step(ps)
+	check(inner.stopped_by == "player" and p.vitals.hp < hp, "one let go inside hits (%s)" % inner.stopped_by)
+	check(h.hp == h.max_hp(), "no blow while it stands")
+	for i: int in stands - 80:
+		a.step(ps)
+	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.BULWARK, "damage")) and h.pos.x - at > 16.0, "at its end the foe in it is thrown out (%.0f px)" % (h.pos.x - at))
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.vitals.invuln_ticks = 0
+	var late: BossFight.Bolt = _bolt(a, body + Vector2(-100, 0), Vector2.RIGHT)
+	for i: int in 60:
+		a.step(ps)
+	check(late.stopped_by == "player", "then it stops nothing (%s)" % late.stopped_by)
+
+
+func _bolt(a: Arena, at: Vector2, dir: Vector2) -> BossFight.Bolt:
+	var b: BossFight.Bolt = BossFight.Bolt.new()
+	b.id = 900 + a.bolts.size() + a.spits.size()
+	b.pos = at
+	b.origin = at
+	b.dir = dir
+	b.speed = 180.0
+	b.left = 200
+	b.damage = 5
+	a.bolts.append(b)
+	return b

@@ -30,13 +30,16 @@ const STROKE_TICKS: int = 100
 const STROKE_PX: float = 24.0
 ## The fox's greeting: how long he was out of the light, from how far off its edge he is seen (px: so far that the fox is at the edge as he walks in),
 ## how fast it runs (px a second), how long it waits for him and goes up to him at the most, how long at the least from one search of the ways out to
-## the next (ticks), and how near he comes before it turns home with him (px).
+## the next (ticks), how near he comes before they have
+## met (px; as good as there: NEAR_ENOUGH) and how long it stands with him then, to be stroked (ticks), before it turns home with him.
 const AWAY_TICKS: int = 20 * 60
 const SEEN_PX: float = 14.0 * Config.TILE
 const RUN_SPEED: float = 74.0
 const WAIT_TICKS: int = 15 * 60
 const SEARCH_TICKS: int = 2 * 60
 const MET_PX: float = 2.0 * Config.TILE
+const NEAR_ENOUGH: float = 0.5
+const STANDS_TICKS: int = 100
 ## A stroked one's glow lights the ground about it too (in the 3D view what glows is on or off): that light's reach (px) and strength at the most.
 const FLARE_PX: int = 40
 const FLARE: float = 0.7
@@ -104,6 +107,7 @@ class Beast:
 	## He is in the light: it leaves its way and goes straight up to him.
 	var to_him: bool = false
 	var met: bool = false
+	var stands: int = 0  # ticks it still stands with him
 
 
 var beasts: Array[Beast] = []
@@ -228,20 +232,37 @@ func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet
 		b.homeward = false
 		b.to_him = false
 		b.met = false
+		b.stands = 0
 		b.waited = 0
-	if _clock % LOOK_TICKS == 0 and not b.to_him and not _is_open_way(data, b.run):
+	if _clock % LOOK_TICKS == 0 and not b.to_him and b.stands == 0 and not _is_open_way(data, b.run):
 		b.run.clear()  # something was built in its way
+		if not b.homeward:
+			_called = false  # another way may lead to him: looked for at once
+			_away = AWAY_TICKS
+			_ways_for.clear()
 		return
 	var here: bool = feet.is_finite() and zone.is_in_safe_zone(feet)
+	if b.stands > 0:
+		p.pos = b.greets_at
+		if feet.is_finite() and not feet.is_equal_approx(p.pos):
+			p.facing = RigData.facing_toward(p.pos, feet)
+		b.stands -= 1 if b.stroked == 0 else 0
+		if b.stands == 0:
+			_turn_home(b, data, zone, home)
+		return
 	if not b.met and (here or b.to_him) and _clock % 10 == 0:
 		var was_to_him: bool = b.to_him
 		var far: float = feet.distance_to(b.greets_at) if here else INF
-		b.met = far <= MET_PX
+		b.met = far <= MET_PX + NEAR_ENOUGH
 		b.to_him = here and not b.met and b.waited < WAIT_TICKS and _is_leg(data, b.greets_at, feet.move_toward(b.greets_at, MET_PX))
 		if b.to_him:
 			b.homeward = false
-		elif was_to_him or not b.homeward and (b.met or b.greets_at == b.run[b.run.size() - 1]):
-			_turn_home(b, data, zone, home)  # with him; or no straight way to him: it may open on the way home
+		elif b.met:
+			b.stands = STANDS_TICKS
+			p.pos = b.greets_at
+			return
+		elif was_to_him or not b.homeward and b.greets_at == b.run[b.run.size() - 1]:
+			_turn_home(b, data, zone, home)  # no straight way to him: it may open on the way home
 			if b.run.is_empty():
 				return
 	var was: Vector2 = b.greets_at
@@ -265,8 +286,13 @@ func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet
 	elif not p.walking and b.homeward:
 		b.run.clear()
 	elif not p.walking:
-		b.waited += 1
-		if b.waited >= WAIT_TICKS or feet.is_finite() and feet.distance_to(p.pos) <= MET_PX and b.waited >= 30:
+		if feet.is_finite() and feet.distance_to(p.pos) <= MET_PX + NEAR_ENOUGH:
+			b.met = true
+			b.stands = STANDS_TICKS
+			return
+		if here or not feet.is_finite() or feet.distance_to(zone.center) > zone.radius + SEEN_PX or DayClock.darkness_at(ticks) < 0.5:
+			b.waited += 1  # not while it sees him out there
+		if b.waited >= WAIT_TICKS:
 			b.homeward = true
 			b.next = maxi(b.run.size() - 2, 0)
 
@@ -302,12 +328,23 @@ func _ways_of(data: WorldData, zone: SafeZone, home: Vector2) -> Dictionary[Vect
 	var light: Array = [home, zone.center, zone.radius]
 	if _ways_for.slice(0, light.size()) != light or _clock - _ways_at >= SEARCH_TICKS:
 		_ways_at = _clock
-		var now: Array = light + [hash(data.blocked_grid()), hash(data.layers[WorldData.Layer.VEGETATION]), hash(data.layers[WorldData.Layer.FLOOR])]
+		var now: Array = light + [_ground(data, zone)]
 		if now != _ways_for:
 			_ways = reach(data, zone, home)
 			_ways_for = now
 			searches += 1
 	return _ways
+
+
+## What stands and grows in the light's box: another number when any of it changed (what is done farther out has no part in the ways).
+static func _ground(data: WorldData, zone: SafeZone) -> int:
+	var tiles: int = ceili(zone.radius / Config.TILE) + 2
+	var box: Rect2i = Rect2i(Vector2i((zone.center / Config.TILE).floor()) - Vector2i.ONE * tiles, Vector2i.ONE * (2 * tiles + 1)).intersection(Rect2i(Vector2i.ZERO, data.size))
+	var out: PackedByteArray = []
+	for grid: PackedByteArray in [data.blocked_grid(), data.layers[WorldData.Layer.VEGETATION], data.layers[WorldData.Layer.FLOOR]] as Array[PackedByteArray]:
+		for y: int in range(box.position.y, box.end.y):
+			out.append_array(grid.slice(y * data.size.x + box.position.x, y * data.size.x + box.end.x))
+	return hash(out)
 
 
 ## The tiles of the light one gets to from `home`, round houses and the prayer's circle: each with the one before it.

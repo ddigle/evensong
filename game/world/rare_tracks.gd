@@ -6,10 +6,11 @@ extends RefCounted
 ## Pure: from the seed, the day, the clock, the collection and the map, so nothing is stored or sent and a session's machines agree by themselves.
 
 ## The rare kinds and the collection's entry each is taken for.
-const ENTRIES: Dictionary[StringName, StringName] = {&"lamp_fox": &"take_lamp_fox", &"silver_stag": &"take_silver_stag", &"ash_owl": &"take_ash_owl"}
+const ENTRIES: Dictionary[StringName, StringName] = VillageBeasts.ENTRIES
 ## PROVISIONAL, all of these (by eye): how long in the morning they lie there and how long they take to go (ticks); how many prints at the most and at
 ## the least, how far one from the next and how far to the side of their line (px); how far outside the light the first is (px); how far round the light
-## from the straight way they may begin (radians), and how far out at the most (px: a morning with no open ground there has none); how far from the
+## from the straight way they may begin (radians), and how far out at the most (px: a world with no open ground there has none, till the altar
+## or its light is another); how far from the
 ## zone's edge they end at the least (px).
 const LIE_TICKS: int = 150 * 60
 const FADE_TICKS: int = 30 * 60
@@ -18,8 +19,8 @@ const LEAST: int = 5
 const STEP_PX: float = 11.0
 const SIDE_PX: float = 2.5
 const FROM_LIGHT_PX: float = 8.0
-const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4, 0.6, -0.6]
-const OUT_PX: float = 1.0 * Config.TILE + FROM_LIGHT_PX
+const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]
+const OUT_PX: float = 3.0 * Config.TILE + FROM_LIGHT_PX
 const SHORT_PX: float = 8.0 * Config.TILE
 
 
@@ -58,22 +59,22 @@ static func prints(data: WorldData, day: int) -> Array[Print]:
 	while out <= OUT_PX:  # as near the light as there is open ground for them
 		for aside: float in ASIDE:
 			var from: Vector2 = light.center + (to - light.center).normalized().rotated(aside * side) * (light.radius + out)
-			var line: Array[Print] = _line(data, from, (to - from).normalized())
+			var line: Array[Print] = _line(data, light, from, (to - from).normalized())
 			if line.size() >= LEAST:
 				return line
 		out += Config.TILE
 	return none
 
 
-## Prints from `from` on, `way`, left and right in turn, as far as the ground is open and the zone still SHORT_PX off, MOST at the most.
-static func _line(data: WorldData, from: Vector2, way: Vector2) -> Array[Print]:
+## Prints from `from` on, `way`, left and right in turn, as far as the ground is open, `light` does not reach and the zone is still SHORT_PX off, MOST at the most.
+static func _line(data: WorldData, light: SafeZone, from: Vector2, way: Vector2) -> Array[Print]:
 	var out: Array[Print] = []
 	for i: int in MOST:
 		var p: Print = Print.new()
 		p.at = (from + way * STEP_PX * i + way.orthogonal() * (SIDE_PX if i % 2 == 0 else -SIDE_PX)).round()
 		p.way = way
 		var c: Vector2i = Vector2i((p.at / Config.TILE).floor())
-		if not _takes(data, c) or p.at.distance_to(data.rare_zone.center_px()) <= data.rare_zone.radius_px() + SHORT_PX:
+		if light.is_in_safe_zone(p.at) or not _takes(data, c) or p.at.distance_to(data.rare_zone.center_px()) <= data.rare_zone.radius_px() + SHORT_PX:
 			break
 		out.append(p)
 	return out

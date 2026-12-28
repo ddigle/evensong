@@ -36,6 +36,7 @@ func setup(ground: Ground3D, rite: Rite3D) -> void:
 	_lamp.omni_range = 13.0
 	_lamp.shadow_enabled = false
 	_lamp.visible = false
+	_lamp.add_to_group(View3D.DEEDS)
 	add_child(_lamp)
 
 
