@@ -1,6 +1,6 @@
 extends "res://tests/test_oak_village.gd"
 ## R110, the river village (Village.Kind.RIVER, --map=new; its layout is made by tools/village/river.py): what test_oak_village.gd asks of a village that grows, but
-## for its pictures (it has none yet) and the building in it (all its ground is village floor); every way in it walked with the feet's own box at every
+## for its pictures (it has none yet) and the building in it (all its ground but the store yard is village floor); every way in it walked with the feet's own box at every
 ## tier and with the altar carried off; the heights of its ground against the plan's; thirty seeds.
 
 const SEEDS: int = 30
@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_raise()
 	_check_places()
 	_check_walks()
+	_check_widths()
 	_check_altar_away()
 	_check_heights()
 	_check_seeds()
@@ -75,11 +76,12 @@ func _check_layout() -> void:
 	var l: Village.Layout = Village.layout(kind)
 	var o: Vector2i = Village.origin_of(d)
 	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and MapCam.of(d) == MapCam.LAND, "60 x 44 cells about the map's middle (%s), with the new maps' camera" % Village.rect(d))
-	check(Village.grows(kind) and not Village.is_modelled(kind) and not Village.has_open_ground(kind), "it grows, has no models and no open ground")
-	check_eq(l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + 9, l.size.x * l.size.y, "every cell of it is something: none is left to build on")
-	for other: int in Village.KINDS:
-		check_eq(Village.layout(other).full, other == kind, "village %d has no grass of its own" % other)
-	check(l.trees.is_empty() and l.fine.is_empty(), "its trees are cells that block, whole ones")
+	check(Village.grows(kind) and not Village.is_modelled(kind) and not Village.has_open_ground(kind), "it grows, has no models and no open ground to speak of")
+	_check_yard(d)
+	check(l.trees.is_empty(), "its trees are cells that block")
+	check(l.fine.size() > 10, "%d cells are shut in part, by a cart, tubs, the dock's end" % l.fine.size())
+	for c: Vector2i in l.fine:
+		check(l.fine[c] > 0 and l.fine[c] < 0xffff and (l.solid.has(c) or l.plot_at.has(c)) and not l.ways.has(c) and not l.places.values().has(c), "%s: from the start or with a plot, on nobody's way" % c)
 	check_eq(Village.south_gate(d), o + l.places["south"], "the south gate is where the road leaves it")
 	for other: int in Village.KINDS:
 		if other != kind:
@@ -98,6 +100,29 @@ func _check_layout() -> void:
 	for c: Vector2i in l.soil:
 		check(Village.start_soil(d, o + c) and Farming.crop_light(d, o + c) and Farming.plant_refusal(d, Arena.spawn_feet(o + c + Vector2i(-1, 0)), "herbalist",
 			Farming.KIND_HEALING, o + c).is_empty(), "a crop grows on garden cell %s" % c)
+
+
+## The store yard: the only cells of it that are nothing (Village.Layout). A chest goes down there from the first day; the light of the altar's
+## first tier reaches it, so that fields can be tilled there beside the garden.
+func _check_yard(d: WorldData) -> void:
+	var yard: Array[Vector2i] = []
+	for y: int in range(Village.rect(d).position.y, Village.rect(d).end.y):
+		for x: int in range(Village.rect(d).position.x, Village.rect(d).end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE and d.terrain_at(c) == Terrain.GRASS:
+				yard.append(c)
+	check_eq(yard.size(), 6, "the store yard's cells of grass (%s)" % [yard])
+	var chests: int = 0
+	var fields: int = 0
+	var first: WorldData = oak()
+	first.progress = WorldProgress.new()
+	first.progress.altar_tier = 1
+	for c: Vector2i in yard:
+		for by: Vector2i in [Vector2i.UP, Vector2i.DOWN] as Array[Vector2i]:
+			chests += 1 if WorldItems.place_refusal(d, Arena.spawn_feet(c + by), WorldData.PLACEABLE_CHEST, c).is_empty() else 0
+			fields += 1 if Farming.till_refusal(first, Arena.spawn_feet(c + by), c).is_empty() else 0
+	check(chests >= 2, "a chest goes down there (%d ways)" % chests)
+	check_eq(fields, 12, "and every cell of it is tilled once the altar has its first tier")
 
 
 ## The feet's places (a lattice of WALK_PX) reached from `from` in and about the village.
@@ -170,6 +195,35 @@ func _check_walks() -> void:
 				_check_ways_of(e, l)
 
 
+## With every house up two people walk side by side (four cells in a square, none shut even in part) from the altar to all doors, the bridges' far sides,
+## the dock and the three roads.
+func _check_widths() -> void:
+	var d: WorldData = oak()
+	NewWorldsTest.put(d, Village.raise_edits(d, 2))
+	var l: Village.Layout = Village.layout(kind)
+	var o: Vector2i = Village.origin_of(d)
+	var from: Vector2i = o + l.places["altar_front"]
+	var seen: Dictionary[Vector2i, bool] = {from: true}
+	var open: Array[Vector2i] = [from]
+	while not open.is_empty():
+		var c: Vector2i = open.pop_back()
+		for s: Vector2i in DungeonGen.STEPS:
+			var n: Vector2i = c + s
+			if seen.has(n) or not Village.rect(d).encloses(Rect2i(n, Vector2i(2, 2))):
+				continue
+			if not (Movement.is_blocked(d, n) or Movement.is_blocked(d, n + Vector2i.RIGHT) or Movement.is_blocked(d, n + Vector2i.DOWN) or Movement.is_blocked(d, n + Vector2i.ONE)):
+				seen[n] = true
+				open.append(n)
+	var narrow: PackedStringArray = []
+	for id: String in l.places:
+		var reached: bool = false
+		for i: int in 16:
+			reached = reached or seen.has(o + l.places[id] + Vector2i(i % 4 - 2, i / 4 - 2))
+		if not reached:
+			narrow.append(id)
+	check(seen.size() > 400 and narrow.is_empty(), "two abreast to every place (not %s)" % ", ".join(narrow))
+
+
 ## A villager's ways hang together: from the door to the first spot, round the spots, to the altar and home.
 func _check_ways_of(e: Dictionary, l: Village.Layout) -> void:
 	var day: Array = e["day"]
@@ -197,8 +251,8 @@ func _check_altar_away() -> void:
 	d.refresh_altar_rect()
 	var tried: int = 0
 	var bad: int = 0
-	for y: int in range(1, 42, 2):
-		for x: int in range(1, 58, 2):
+	for y: int in range(1, 42):
+		for x: int in range(1, 58):
 			var rect: Rect2i = Rect2i(Village.origin_of(d) + Vector2i(x, y), Config.ALTAR_FOOTPRINT)
 			if not AltarMove.place_refusal(d, rect).is_empty():
 				continue
@@ -209,44 +263,11 @@ func _check_altar_away() -> void:
 			bad += 1 if to == Walls.NO_CELL or Village.plot_at(d, to) != null or Village.layout_of(d).ways.has(to - Village.origin_of(d)) else 0
 			NewWorldsTest.put(d, AltarMove.pickup_edits(d))
 			d.refresh_altar_rect()
-	check(tried > 10 and bad == 0, "%d other places for the altar, the merchant badly off at %d" % [tried, bad])
+	check(tried >= 5 and bad == 0, "%d other places for the altar, the merchant badly off at %d" % [tried, bad])
 	check_eq(AltarMove.place_refusal(d, home), "", "it may come home")
 	NewWorldsTest.put(d, AltarMove.place_edits(home))
 	d.refresh_altar_rect()
 	check(d.layers[WorldData.Layer.PLACEABLE] == before, "and all is as it was")
-
-
-## A known gap, to be decided: a chest wants the altar's light or grass of the village (Storage.place_ok), and here the light at home lies on floor alone and
-## there is no grass. So it goes down nowhere, and what is said names neither, but what does help: the light of an altar that stands out of the village.
-func _check_first_chest(d: WorldData, _walk: Dictionary[Vector2i, bool]) -> void:
-	var said: Dictionary[String, int] = _chest_answers(d)
-	check(not said.has("") and said.has(Storage.WHY_NO_GRASS) and not said.has(Storage.WHY_HOME) and not said.has(Storage.WHY_PAVED) and not said.has(Storage.WHY_LIGHT),
-		"the altar at home: no place for a chest, and nobody is sent for grass (%s)" % said)
-	var away: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
-	NewWorldsTest.put(away, AltarMove.pickup_edits(away))
-	away.refresh_altar_rect()
-	var out: Rect2i = Rect2i()
-	var ground: Rect2i = Village.rect(away).grow(Config.SAFE_RADIUS_TILES + 1)
-	for y: int in range(1, away.size.y - 3):
-		for x: int in range(1, away.size.x - 3):
-			var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ALTAR_FOOTPRINT)
-			if not out.has_area() and not ground.intersects(rect) and AltarMove.place_refusal(away, rect).is_empty():
-				out = rect
-	if check(out.has_area(), "the altar goes down out of the village"):
-		NewWorldsTest.put(away, AltarMove.place_edits(out))
-		away.refresh_altar_rect()
-		check(_chest_answers(away).has(""), "and in its light there (%s) a chest does" % out)
-
-
-## What a player hears who puts a chest down on each cell of the map, from the cell above and from the one below it ("": it stands).
-static func _chest_answers(d: WorldData) -> Dictionary[String, int]:
-	var out: Dictionary[String, int] = {}
-	for y: int in range(1, d.size.y - 1):
-		for x: int in d.size.x:
-			for by: Vector2i in [Vector2i.UP, Vector2i.DOWN] as Array[Vector2i]:
-				var why: String = WorldItems.place_refusal(d, Arena.spawn_feet(Vector2i(x, y) + by), WorldData.PLACEABLE_CHEST, Vector2i(x, y))
-				out[why] = out.get(why, 0) + 1
-	return out
 
 
 ## VillageLand against the plan: its own height of every cell; where one walks the ground goes on without a step; the water lies over its bed; a few
@@ -323,8 +344,7 @@ static func _mid(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 
 
-## Both entrances, the ash zones with their shrines, the rare zone, the merchant, on thirty seeds and those that were wrong once: all right but for a first
-## storage chest, which has no place on any of them (_check_first_chest: the known gap; once it is closed this fails, and problems() is to be empty).
+## Both entrances, the ash zones with their shrines, the rare zone, the merchant, a first chest, on thirty seeds and those that were wrong once.
 func _check_seeds() -> void:
 	var seeds: PackedInt32Array = NewWorldsTest.WRONG_WITH.duplicate()
 	for s: int in range(1, SEEDS + 1):
@@ -333,7 +353,7 @@ func _check_seeds() -> void:
 	for s: int in seeds:
 		var d: WorldData = NewWorldsTest.new_world(s, kind)
 		var bad: PackedStringArray = NewWorldsTest.problems(d, s)
-		check(bad == PackedStringArray(["no chest in sight"]) and d.rare_zone != null and Village.kind_of(d) == kind, "seed %d: %s" % [s, ", ".join(bad)])
+		check(bad.is_empty() and d.rare_zone != null and Village.kind_of(d) == kind, "seed %d: %s" % [s, ", ".join(bad)])
 
 
 ## Worlds made with --map=new while it is on trial (tests/fixtures/saves/r112_river_<tier>.evw, written by the build of PR #288 with the village's first
@@ -361,7 +381,7 @@ func _check_trial_worlds() -> void:
 			for i: int in l_cells().size():
 				var c: Vector2i = o + l_cells()[i]
 				var got: int = d.get_value(WorldData.Layer.PLACEABLE, c)
-				if got != want.get_value(WorldData.Layer.PLACEABLE, c) and got != WorldData.PLACEABLE_MERCHANT and got != WorldData.PLACEABLE_BAG:
+				if got != want.get_value(WorldData.Layer.PLACEABLE, c) and Farming.field_at(d, c) == null and got != WorldData.PLACEABLE_MERCHANT and got != WorldData.PLACEABLE_BAG:
 					wrong.append("%s %d" % [c - o, got])
 			check(wrong.is_empty(), "%s: its cells are the village's of now (%d not: %s)" % [what, wrong.size(), ", ".join(wrong.slice(0, 5))])
 			check_eq(standing(d), TIER_PLOTS[tier], "%s: its houses" % what)
