@@ -47,6 +47,7 @@ func run() -> Array[String]:
 	_check_wear()
 	_check_death_wear()
 	_check_compare()
+	_check_betters()
 	_check_repair()
 	_check_broken()
 	await _check_main()
@@ -552,6 +553,10 @@ func _check_compare() -> void:
 					check(card.says(InfoCard._left_line(other)), "%s about to break: said so" % next)
 				card.line(NamesKo.hint("store"))
 				tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
+				var sale: InfoCard.Content = InfoCard.of_sale(other, has)
+				var price: bool = sale.says(NamesKo.hint("sell_one")) or sale.says(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(next) > 0 else Shop.WHY_NOT_BOUGHT))
+				check(price, "%s sold: the card keeps its price or why not" % next)
+				tallest = maxi(tallest, InfoCard.height_of(sale, InfoCard.rows_of(sale).size()))
 			for k: int in Shop.offers().size():
 				var sold: InfoCard.Content = InfoCard.of_offer(shop, has, k, Config.SHOP_RESTOCK_TICKS)
 				tallest = maxi(tallest, InfoCard.height_of(sold, InfoCard.rows_of(sold).size()))
@@ -1027,6 +1032,24 @@ func _check_repair_twice(main: Main) -> void:
 	inv.load_state(kept, was)
 
 
+## Gear.betters (the merchant's gold arrow): only over what is worn or fought with, and only for one's class.
+func _check_betters() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword", 1)
+	var iron: ItemStack = ItemStack.new(&"sword_t1", 1, 0)
+	check(Gear.betters(inv, iron, "paladin"), "an iron sword over the first one")
+	check(not Gear.betters(inv, ItemStack.new(&"bow_t1", 1, 0), "paladin") and not Gear.betters(inv, iron, "archer"), "not another class's")
+	check(Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "archer"), "an armour with none on: anyone's")
+	inv.slots[0] = ItemStack.new(&"sword_t2", 1, 0, 9)
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 9)
+	check(not Gear.betters(inv, iron, "paladin") and not Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "paladin"), "nor under silver, worn as it is")
+	inv.slots[0].durability = 0
+	inv.armor.durability = 0
+	check(Gear.betters(inv, iron, "paladin") and Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "paladin"), "over broken silver it is")
+	check(not Gear.betters(inv, inv.armor, "paladin") and not Gear.betters(inv, inv.slots[0], "paladin") and not Gear.betters(inv, ItemStack.new(&"planks", 1, 0), "paladin"),
+		"nothing over itself, nor a plank")
+
+
 ## --test-gear (core/gear_show.gd): the pictures it is for are there.
 func _check_shows() -> void:
 	for what: String in GearShow.SHOWS:
@@ -1043,6 +1066,10 @@ func _check_shows() -> void:
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"shop", "sell":
+				var card: InfoCard.Content = main.hud.card_now()
+				check(main.shop_open() and card != null and card.says(NamesKo.COMPARE_HAND), "%s: the merchant's card compares" % what)
+				check(card != null and card.says(NamesKo.hint("sell_one")) == (what == "sell"), "%s: the right card" % what)
 			"low":
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":
@@ -1096,6 +1123,9 @@ func _check_cards_shown(main: Main) -> void:
 	hud.shop.selected = Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == &"bow_t1")
 	hud.hover_at(Hud.NOWHERE)
 	check(hud.shop.selected >= 0 and hud.card_now().says(says) and hud.card_now().says(NamesKo.COMPARE_HAND), "and the merchant's")
+	inv.slots[1] = ItemStack.new(&"bow_t1", 1, 0)
+	hud.hover_at(Vector2(Hud.slot_origin(1, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	check(hud.card_now().says(says) and hud.card_now().says(NamesKo.hint("sell_one")), "sold to him: the better bow says so beside its price")
 	hud.shop.close()
 	hud.set_open(false)
 	inv.clear()

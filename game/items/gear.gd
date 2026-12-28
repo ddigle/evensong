@@ -283,6 +283,17 @@ static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
 	return best
 
 
+## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
+## armour, or a weapon of their class. No matter of durability left.
+static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
+	if inv == null or stack == null or (not is_armor(stack.id) and base(stack.id) != Combat.class_weapon(class_id)):
+		return false
+	var mine: ItemStack = rival(inv, stack)
+	if is_armor(stack.id):
+		return inv.armor != stack and defence_of(stack) > (defence_of(mine) if mine != null else 0)
+	return inv.stack_at(inv.selected) != stack and attack_damage(stack, 100) > (attack_damage(mine, 100) if mine != null else 0)
+
+
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
 ## a broken one only when there is no other (Crafting.refusal then says why not).
 static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
