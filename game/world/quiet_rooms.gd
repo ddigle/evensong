@@ -25,7 +25,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 	var built: Array = DungeonGen.build(world_seed, size, map)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
-	var boss: Rect2i = BossRoom.for_saint(world_seed, size).room if map == Config.MAP_DUNGEON2 else BossRoom.choose(data, gen, world_seed).room
+	var boss: Rect2i = gen.rooms[gen.boss_room] if gen.boss_room >= 0 else BossRoom.choose(data, gen, world_seed).room
 	var from_boss: Dictionary[Vector2i, int] = _reached(data, BossRoom.walk_of(boss).get_center(), Rect2i())
 	var start: Vector2i = Aim.feet_cell(DungeonGen.arrival_point(data))
 	var rows: Array[Array] = []  # [not a dead end, the seed's order or minus the way from the boss, index]
