@@ -1,0 +1,252 @@
+extends "res://tests/base_test.gd"
+## A wide dungeon's warnings (DeepWarn, R112): that the shape drawn on the floor on a telegraph's last tick is where the blow then lands. Everywhere round the
+## shape stands somebody, the fight goes on by its own rules, and who is hurt is compared with DeepSign.covers(). The shader draws the same numbers.
+
+const B = preload("res://tests/test_boss.gd")
+const B2 = preload("res://tests/test_boss2.gd")
+const C = preload("res://tests/test_combat.gd")
+const K = preload("res://tests/test_kinds.gd")
+
+const CROWD: int = 160
+const EDGE_PX: float = 1.5  ## so near the edge a run's whole-px steps and the feet's place decide
+const FAR_PX: float = 400.0
+
+var _nodes: Array[Node] = []
+
+
+func run() -> Array[String]:
+	_check_shapes()
+	_check_circles()
+	_check_runs()
+	_check_lines()
+	_check_boss()
+	_check_quiet()
+	for n: Node in _nodes:
+		if is_instance_valid(n) and n.get_parent() == null:
+			n.free()
+	return failures
+
+
+func _player(d: WorldData, at: Vector2) -> Player:
+	var p: Player = Player.new()
+	p.setup(d, "paladin", at)
+	_nodes.append(p)
+	return p
+
+
+static func _of(all: Array[DeepSign], shape: DeepSign.Shape) -> Array[DeepSign]:
+	return all.filter(func(s: DeepSign) -> bool: return s.shape == shape)
+
+
+## Places round `signs`, in them and outside, none on an edge.
+static func _places(signs: Array[DeepSign]) -> Array[Vector2]:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var out: Array[Vector2] = []
+	while out.size() < CROWD:
+		var s: DeepSign = signs[rng.randi() % signs.size()]
+		var at: Vector2 = s.at + s.dir * rng.randf_range(-0.2, 1.2) * s.length + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 1.7) * maxf(s.wide, 4.0)
+		var clear: bool = true
+		for o: DeepSign in signs:
+			for k: int in 8:
+				clear = clear and o.covers(at) == o.covers(at + Vector2.from_angle(TAU * k / 8.0) * EDGE_PX)
+		if clear:
+			out.append(at)
+	return out
+
+
+static func _covered(signs: Array[DeepSign], at: Vector2) -> bool:
+	return signs.any(func(s: DeepSign) -> bool: return s.covers(at))
+
+
+## The blow of `a`'s next `ticks` on a crowd round `signs`.
+func _compare(a: Arena, signs: Array[DeepSign], ticks: int, what: String) -> void:
+	if signs.is_empty():
+		fail("%s: nothing is drawn" % what)
+		return
+	var crowd: Array[Player] = []
+	for at: Vector2 in _places(signs):
+		crowd.append(_player(a.data, at))
+	for i: int in ticks:
+		a.step(crowd)
+	var in_it: int = 0
+	var wrong: Array[Vector2] = []
+	for p: Player in crowd:
+		var covered: bool = _covered(signs, p.sim_position)
+		in_it += int(covered)
+		if covered != (p.vitals.hp < Config.PLAYER_HP_MAX):
+			wrong.append(p.sim_position - signs[0].at)
+	check(wrong.is_empty(), "%s: %d stand where the drawing and the blow differ (%s)" % [what, wrong.size(), wrong.slice(0, 4)])
+	check(in_it > CROWD / 10 and in_it < CROWD * 9 / 10, "%s: some stand in it and some not (%d of %d)" % [what, in_it, CROWD])
+
+
+func _check_shapes() -> void:
+	var beam: DeepSign = DeepSign.lane(Vector2.ZERO, Vector2.RIGHT, 40.0, 8.0, 0.5)
+	var body: DeepSign = DeepSign.run(Vector2.ZERO, Vector2.RIGHT, 40.0, 8.0, 0.5)
+	check(beam.covers(Vector2(39, 7)) and not beam.covers(Vector2(41, 0)) and not beam.covers(Vector2(-1, 0)), "a beam's lane ends square")
+	check(body.covers(Vector2(47, 0)) and body.covers(Vector2(-7, 0)) and not body.covers(Vector2(47, 7)), "a run's ends round")
+	check(DeepSign.link(Vector2.ZERO, DeepSign.circle(Vector2(10, 0), 8.0, 0.0)) == null, "no line to what he stands on")
+
+
+func _kind(kind: StringName, elite: bool = false) -> Array:
+	var d: WorldData = C.open_world(Vector2i(48, 40))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 20)), kind, elite)
+	return [a, h]
+
+
+func _check_circles() -> void:
+	for kind: StringName in [HereticSim.BLOATED, HereticSim.FIREBOMB] as Array[StringName]:
+		var made: Array = _kind(kind)
+		var a: Arena = made[0]
+		var h: HereticSim = made[1]
+		h.attack_at = h.pos + Vector2(140, 30)  # farther than it can throw
+		a._start_attack(h, h.attack_at - h.pos)
+		var nobody: Array[Player] = []
+		while h.state_ticks < h.telegraph() - 1:
+			a.step(nobody)
+		var before: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+		if kind == HereticSim.FIREBOMB:
+			while a.bombs.is_empty() or a.bombs[0].progress() < 0.9:
+				a.step(nobody)
+			var flying: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+			check(flying.size() == 1 and before.size() == 1 and flying[0].at.distance_to(before[0].at) < 0.01 and flying[0].fill > before[0].fill,
+				"the flask in the air: the same circle, fuller")
+		_compare(a, before, 12, kind)
+
+
+func _check_runs() -> void:
+	for kind: StringName in [HereticSim.FLAGELLANT, HereticSim.HOUND] as Array[StringName]:
+		for walled: bool in [false, true]:
+			var signs: Array[DeepSign] = []
+			var places: Array[Vector2] = []
+			var wrong: Array[Vector2] = []
+			for i: int in 48:  # one at a time: the first it hits ends the run
+				var made: Array = _kind(kind)
+				var a: Arena = made[0]
+				var h: HereticSim = made[1]
+				if walled:
+					for y: int in range(14, 30):
+						C.wall(a.data, Vector2i(23, y))
+				a._start_attack(h, Vector2(3, 1))
+				h.state_ticks = h.telegraph() - 1
+				signs = _of(DeepWarn.signs(a), DeepSign.Shape.LANE)
+				if places.is_empty():
+					places = _places(signs)
+				var p: Player = _player(a.data, places[i])
+				if walled and p.sim_position.x > 23 * Config.TILE - 6:
+					continue  # behind the wall
+				var one: Array[Player] = [p]
+				while h.state == HereticSim.State.ATTACK and not h.stunned():
+					a.step(one)
+				if _covered(signs, places[i]) != (p.vitals.hp < Config.PLAYER_HP_MAX):
+					wrong.append(places[i] - h.home)
+			check(signs.size() == 1 and wrong.is_empty(), "%s, a wall %s: %d differ (%s)" % [kind, walled, wrong.size(), wrong.slice(0, 4)])
+
+
+## A bolt's line goes from feet to feet as far as the bolt flies.
+func _check_lines() -> void:
+	for kind: StringName in [HereticSim.CROSSBOW, HereticSim.ROOT] as Array[StringName]:
+		for elite: bool in [false, true]:
+			var made: Array = _kind(kind, elite)
+			var a: Arena = made[0]
+			var h: HereticSim = made[1]
+			C.wall(a.data, Vector2i(26, 21))
+			a._start_attack(h, Vector2(6, 1))
+			h.state_ticks = h.telegraph() - 1
+			var lines: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.LINE)
+			var nobody: Array[Player] = []
+			a.step(nobody)
+			var shot: Array[BossFight.Bolt] = a.bolts + a.spits
+			check_eq(shot.size(), lines.size(), "%s, elite %s: a line for each" % [kind, elite])
+			for i: int in 200:
+				a.step(nobody)
+			for i: int in mini(shot.size(), lines.size()):
+				var end: Vector2 = lines[i].at + lines[i].dir * lines[i].length
+				var flew: Vector2 = shot[i].pos + h.pos - shot[i].origin
+				check(end.distance_to(flew) <= Config.SHOT_STEP_PX + HereticKindsView.REACH_STEP_PX, "%s: line %d ends at %s, the bolt at %s" % [kind, i, end, flew])
+
+
+func _check_boss() -> void:
+	for what: int in [BossSim.Attack.CLEAVE, BossSim.Attack.BURN, BossSim.Attack.SCATTER, BossSim.Attack.CROSS, BossSim.Attack.SLAM] as Array[int]:
+		for turn: int in 2:  # the cross stands straight, then aslant
+			var a: Arena = B2.saint_on() if what in BossSim.SAINT_ATTACKS else B.fight_on(B.open_dungeon(), B.test_room())
+			var b: BossSim = a.boss.sim
+			var p: Player = _player(a.data, b.pos + Vector2(30, 20))
+			var party: Array[Player] = [p]
+			a.boss.wake(party)
+			b.crosses = turn
+			b.recover = 9999
+			a.boss.begin_attack(what, p, party)
+			b.recover = 9999
+			var last: int = BossSim.attack_int(what, "telegraph") - 1
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			for i: int in last:
+				a.step(party)
+				b.recover = 9999
+			p.teleport(Vector2(FAR_PX, FAR_PX) * 2.0)
+			var signs: Array[DeepSign] = DeepWarn.signs(a).filter(func(s: DeepSign) -> bool: return s.shape in [DeepSign.Shape.ARC, DeepSign.Shape.CIRCLE, DeepSign.Shape.LANE])
+			check(signs.all(func(s: DeepSign) -> bool: return s.great and s.fill > 0.9), "%s: full just before" % BossSim.ATTACK_NAMES[what])
+			_compare(a, signs, 1, BossSim.ATTACK_NAMES[what])
+	_check_volley()
+	_check_fall()
+	_check_crowd()
+	_check_bomb()
+
+
+func _check_volley() -> void:
+	var a: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var p: Player = _player(a.data, a.boss.sim.pos + Vector2(60, 20))
+	var party: Array[Player] = [p]
+	a.boss.wake(party)
+	a.boss.begin_attack(BossSim.Attack.VOLLEY, p, party)
+	var lines: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.LINE)
+	check_eq(lines.size(), a.boss.sim.volley_dirs.size(), "a line for each of the volley's bolts")
+	for i: int in lines.size():
+		check(lines[i].dir == a.boss.sim.volley_dirs[i] and lines[i].length <= BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"), "bolt %d's way" % i)
+
+
+func _check_fall() -> void:
+	var a: Arena = B.fight_on(B.open_dungeon(), B.test_room([Vector2i(17, 12)] as Array[Vector2i]))
+	a.boss.set_pillar_state(0, 0, 2, false)
+	a.boss.sim.pos = a.boss.sim.home
+	_compare(a, _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE), 2, "a pillar's debris")
+
+
+## The knife warns nobody on the ground in the flat game, so it does not here.
+func _check_crowd() -> void:
+	var all: Array[DeepSign] = []
+	for i: int in DeepWarn.MOST + 20:
+		all.append(DeepSign.circle(Vector2(1000 - i * 5, 0), 10.0, 0.5))
+	var great: DeepSign = DeepSign.circle(Vector2(5000, 0), 10.0, 0.5)
+	great.great = true
+	all.append(great)
+	var kept: Array[DeepSign] = DeepWarn.foremost(all, Vector2.ZERO)
+	check_eq(kept.size(), DeepWarn.MOST, "no more signs than there is room for")
+	check(kept.has(great), "a boss's is never left out")
+	check(kept.has(all[DeepWarn.MOST + 19]) and not kept.has(all[0]), "of the others the farthest are")
+
+
+## Where a flask comes down is reckoned to the bit as before its warning asked too.
+func _check_bomb() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 5
+	var other: int = 0
+	for i: int in 20000:
+		var from: Vector2 = Vector2(rng.randf_range(0, 1500), rng.randf_range(0, 1500))
+		var at: Vector2 = from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0, Config.THROW_RANGE_PX * 2.0)
+		var was: Vector2 = at
+		if at.distance_to(from) > Config.THROW_RANGE_PX:
+			was = from + (at - from).normalized() * Config.THROW_RANGE_PX
+		other += int(Arena.bomb_spot(from, at) != was)
+	check_eq(other, 0, "flasks that come down elsewhere")
+
+
+func _check_quiet() -> void:
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.PRIEST] as Array[StringName]:
+		var made: Array = _kind(kind)
+		var a: Arena = made[0]
+		var h: HereticSim = made[1]
+		a._start_attack(h, Vector2.RIGHT)
+		h.state_ticks = 4
+		check(DeepWarn.signs(a).is_empty(), "%s: no sign on the ground" % kind)

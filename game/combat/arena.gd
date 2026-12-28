@@ -3231,13 +3231,21 @@ func _shoot_bolt(h: HereticSim) -> void:
 
 ## R75: a root's spit along its locked aim (an elite's elite_shots, elite_spread_deg apart).
 func _spit(h: HereticSim) -> void:
-	var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
-	for i: int in n:
-		var b: BossFight.Bolt = _bolt_of(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0)))
+	for dir: Vector2 in spit_dirs(h):
+		var b: BossFight.Bolt = _bolt_of(h, dir)
 		spits.append(b)
 		if logging:
 			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))  # 2-4a
 		count("spits")
+
+
+## The ways root `h` spits along its aim (the warnings draw them too).
+static func spit_dirs(h: HereticSim) -> Array[Vector2]:
+	var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
+	var out: Array[Vector2] = []
+	for i: int in n:
+		out.append(h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0)))
+	return out
 
 
 ## 2-3: a bolt of heretic `h` (its kind's bolt_speed, bolt_range_px, damage) from its body point along `dir`.
@@ -3393,11 +3401,15 @@ func _on_killed(h: HereticSim) -> void:
 		h.burst_in = maxi(h.num_i("death_swell"), 1)
 
 
+## Where a flask thrown from feet `from` at feet `at` comes down: THROW_RANGE_PX off at most.
+static func bomb_spot(from: Vector2, at: Vector2) -> Vector2:
+	return from + (at - from).normalized() * Config.THROW_RANGE_PX if at.distance_to(from) > Config.THROW_RANGE_PX else at
+
+
 ## 2-3: the firebomb lobs a flask from its body point at ground spot `at` (feet level; at most Config.THROW_RANGE_PX away). Its damage
 ## rides in the flask's grade.
 func _throw_bomb(h: HereticSim, at: Vector2) -> void:
-	if at.distance_to(h.pos) > Config.THROW_RANGE_PX:
-		at = h.pos + (at - h.pos).normalized() * Config.THROW_RANGE_PX
+	at = bomb_spot(h.pos, at)
 	var f: Flask = Flask.new()
 	f.id = _fx_id
 	_fx_id += 1

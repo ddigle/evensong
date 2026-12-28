@@ -318,7 +318,7 @@ func _draw_ground() -> void:
 	if fight == null or fight.sim == null:
 		return
 	for p: BossFight.Pillar in fight.pillars:
-		if p.falling >= 0 and not p.fallen:
+		if p.falling >= 0 and not p.fallen and not DeepWarn.tells:
 			ground.draw_circle(p.centre(), p.fall_radius, FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 	for d: BossFight.Debris in fight.debris:
@@ -329,13 +329,16 @@ func _draw_ground() -> void:
 		match b.attack:
 			BossSim.Attack.CLEAVE:
 				if t < BossSim.strike_tick(b.attack):
-					LeaderArt.warn_cleave(ground, b)
+					if not DeepWarn.tells:
+						LeaderArt.warn_cleave(ground, b)
 				else:
 					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack))
 			BossSim.Attack.VOLLEY:
-				if t < BossSim.strike_tick(b.attack):
+				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
 					LeaderArt.warn_volley(ground, fight, self)
 	for c: BossFight.Circle in fight.circles:
+		if DeepWarn.tells and not c.erupted:
+			continue  # R112: a wide dungeon's picture draws the warnings itself
 		if c.pool:
 			_circle(c)
 		else:
@@ -349,7 +352,7 @@ func _draw_ground() -> void:
 func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
 	for b: Burst in bursts:
 		if LeaderArt.behind(b.pos, fight.sim.pos) == behind:
-			LeaderArt.draw_burst(ci, b.pos, b.age, b.out)
+			LeaderArt.draw_burst(ci, b.pos + (Vector2.ZERO if behind else moved(b.pos, Config.SHOT_DRAW_LIFT_PX)), b.age, b.out)
 
 
 ## A saint's pool coming (its fill: SaintView.draw_ground): before it lands its ring and an inner ring growing to it, a cross on its middle; landed, a ring of flame tongues.
@@ -383,7 +386,7 @@ func _draw_above() -> void:
 	var b: BossSim = fight.sim
 	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
-			boss.position + boss.fire_at)
+			boss.position + boss.fire_at + moved(boss.position + Vector2(boss.fire_at.x, 0.0), -boss.fire_at.y))
 	for bolt: BossFight.Bolt in fight.bolts:
 		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
 		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks)
@@ -394,6 +397,19 @@ func _draw_above() -> void:
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------------
+
+## R112: a wide dungeon's 3D picture shows this layer as one flat sheet at the player's height, whose px are the ground's only in his own row: what is drawn
+## here for a place elsewhere is moved to lie before it (Cards3D.up_of, as Feel's numbers are). Invalid: any other map, where all stands as it is drawn.
+static var up_of: Callable = Callable()
+
+
+## How far what is drawn `high` px over the ground at `at` is moved in the layer over the figures.
+static func moved(at: Vector2, high: float) -> Vector2:
+	if not up_of.is_valid():
+		return Vector2.ZERO
+	var up: Vector2 = up_of.call(at, high)
+	return -up
+
 
 static func _dot(ci: CanvasItem, at: Vector2, c: Color) -> void:
 	ci.draw_rect(Rect2(at.floor(), Vector2.ONE), c)

@@ -280,7 +280,8 @@ static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
 static func draw_rocks(ci: CanvasItem, p: BossFight.Pillar, ticks: int) -> void:
 	for i: int in BossFightView.PEBBLES.size():
 		var left: float = clampf(fall_left(p) - 0.06 * (i % 3), 0.0, 1.0)
-		draw_fx(ci, ROCK, (i % 3) * 2 + (ticks / 5 + i) % 2, rock_place(p, i) - Vector2(0.0, ROCK_HEIGHT_PX * left * (0.4 + 0.6 * left)))
+		var high: float = ROCK_HEIGHT_PX * left * (0.4 + 0.6 * left)
+		draw_fx(ci, ROCK, (i % 3) * 2 + (ticks / 5 + i) % 2, rock_place(p, i) - Vector2(0.0, high) + BossFightView.moved(rock_place(p, i), high))
 
 
 static func fall_left(p: BossFight.Pillar) -> float:
@@ -319,5 +320,6 @@ static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, flown: float, ticks:
 		if 5.0 + 4.0 * k > flown:
 			continue
 		var sway: Vector2 = bolt.dir.orthogonal() * [0.0, 1.0, 0.0, -1.0][(beat + k) % 4]
-		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - bolt.dir * (5.0 + 4.0 * k) + sway)
-	draw_fx(ci, BOLT, beat % frames(BOLT), at)
+		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - bolt.dir * (5.0 + 4.0 * k) + sway
+			+ BossFightView.moved(bolt.pos - bolt.dir * (5.0 + 4.0 * k), Config.SHOT_DRAW_LIFT_PX))
+	draw_fx(ci, BOLT, beat % frames(BOLT), at + BossFightView.moved(bolt.pos, Config.SHOT_DRAW_LIFT_PX))

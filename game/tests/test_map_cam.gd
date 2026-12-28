@@ -22,7 +22,17 @@ func run() -> Array[String]:
 		check(MapCam.now == MapCam.CAVE and view.cave != null and main.current_world().data.size == Config.WIDE_DUNGEON_SIZE, "its dungeon the cave's")
 		await _check_heads(main, view, "below")
 		_check_rock(main, view)
+		main.travel(Config.MAP_SURFACE)
+		await await_frames(3)
+		var there: int = DeepLook._there
+		DeepLook._there = 0  # without its art: the old dungeons' picture (Cave3D) in the new size
+		main.travel(Config.MAP_DUNGEON)
+		await await_frames(3)
+		check(view.cave != null and view.delve == null, "and without its art the old picture")
+		await _check_heads(main, view, "below, the old picture")
+		_check_rock(main, view)
 		_check_torches(main, view)
+		DeepLook._there = there
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD, "closed: the old one")
@@ -35,6 +45,8 @@ func run() -> Array[String]:
 func _check_heads(main: Main, view: View3D, where: String) -> void:
 	var feet: Vector2 = main.player.position + (Vector2(0, 40) if main.current_map == Config.MAP_DUNGEON else Vector2(-90, 60))
 	var arena: Arena = main.arenas[main.current_map]
+	arena.heretics.clear()  # of an earlier visit
+	await await_frames(2)
 	for off: Vector2 in AROUND:
 		arena.spawn_heretic(feet + off)
 	await await_frames(4)
@@ -94,8 +106,11 @@ func _check_rock(main: Main, view: View3D) -> void:
 			if at.y <= 0.0 or not window.has_point(on):
 				continue
 			seen += 1
-			if view.ground_under(on).distance_to(p) > 2.0:
-				missed.append("%s->%s" % [p, view.ground_under(on)])
+			var found: Vector2 = view.ground_under(on)
+			if view.delve != null and found.y > p.y + Config.TILE and view.delve.surface(found)[0].y > 0.0:
+				continue  # hidden: its rock is not everywhere as high, a higher wall stands before it
+			if found.distance_to(p) > 2.0:
+				missed.append("%s->%s" % [p, found])
 	check(seen > 40 and missed.size() * 20 < seen, "the rock is where the mouse finds it (%d of %d not: %s)" % [missed.size(), seen, ", ".join(missed.slice(0, 5))])
 
 

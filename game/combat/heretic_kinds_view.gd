@@ -330,14 +330,21 @@ static func _under_feet(fire: Arena.Fire) -> bool:
 
 ## Playtest night-5: whether feet at `feet` stand in a fire or a pool on the map shown (the arena's own reach: within the radius).
 static func burning_at(feet: Vector2) -> bool:
-	var ref: Object = _shown.get_ref() if _shown != null else null
-	var v: HereticKindsView = ref as HereticKindsView
-	if v == null or v.arena == null or v.ground == null or not is_instance_valid(v.ground) or not v.ground.is_visible_in_tree():
+	var a: Arena = shown_arena()
+	if a == null:
 		return false
-	for f: Arena.Fire in v.arena.fires + v.arena.pools:
+	for f: Arena.Fire in a.fires + a.pools:
 		if feet.distance_to(f.pos) <= f.radius:
 			return true
 	return false
+
+
+## The fight on the map shown (null: none).
+static func shown_arena() -> Arena:
+	var ref: Object = _shown.get_ref() if _shown != null else null
+	var v: HereticKindsView = ref as HereticKindsView
+	var seen: bool = v != null and v.ground != null and is_instance_valid(v.ground) and v.ground.is_visible_in_tree()
+	return v.arena if seen else null
 
 
 ## Playtest dungeon2-9: a living bloated one or root has its feet in `pool` (a root rising at the saint's call is there before it is up).
@@ -382,6 +389,8 @@ func _draw_ground() -> void:
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
 		_draw_pool_art(ground, pool, true)
+	if DeepWarn.tells:
+		return  # R112: a wide dungeon's picture draws the warnings below itself
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:
@@ -396,9 +405,8 @@ func _draw_ground() -> void:
 			HereticSim.CROSSBOW:
 				_aim_line(h, h.attack_dir)
 			HereticSim.ROOT:
-				var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
-				for i: int in n:
-					_aim_line(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0)))
+				for dir: Vector2 in Arena.spit_dirs(h):
+					_aim_line(h, dir)
 			HereticSim.FIREBOMB:
 				_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
 			HereticSim.FLAGELLANT, HereticSim.HOUND:

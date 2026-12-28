@@ -1,0 +1,193 @@
+class_name DeepWarn
+extends MultiMeshInstance3D
+## What a fight writes on a wide dungeon's floor (Deep3D): the way of a bolt or a run, the reach of a swing, where fire, a pool or a pillar comes down, and a
+## quiet ring round the player at this machine. When they show, how long and how far they reach are the fight's own (HereticSim, BossSim, BossFight): signs() reads them,
+## and only the look is another one than the flat game's, whose drawing of the same rests while `tells`.
+## What the flat game does not warn of on the ground, the knife's stab, has no sign here either.
+
+const MOST: int = 96
+const UP: float = 0.045  ## IMPL: over the floor (units); the shader draws it nearer still, over grave slabs
+const PX: float = Ground3D.PX
+const ROOM: float = 1.6  ## IMPL: what the glow round a shape needs (units)
+## PROVISIONAL (by eye): the player's ring (px) and how strong it is.
+const OWN_RING: float = 0.62 / PX
+const OWN_STRENGTH: float = 0.62
+const LINK_STRENGTH: float = 0.75
+const NOTCHES: float = 14.0  ## round a boss's circles
+## PROVISIONAL (by eye): a short flash at the head of who begins to threaten, and again just before it lands: how high (px, a boss's), its size (units).
+const FLASH_UP: float = 17.0
+const FLASH_UP_BOSS: float = 40.0
+const FLASH_SIZE: Vector2 = Vector2(0.16, 0.26)
+
+## While the picture shown has these signs: HereticKindsView, BossFightView and SaintView leave theirs out.
+static var tells: bool = false
+
+
+func _init() -> void:
+	name = &"DeepWarn"
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sheet: PlaneMesh = PlaneMesh.new()
+	sheet.size = Vector2.ONE
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.use_custom_data = true
+	multimesh.mesh = sheet
+	multimesh.instance_count = MOST
+	multimesh.visible_instance_count = 0
+	var look: ShaderMaterial = DeepLook.material("warn")
+	look.render_priority = 2
+	material_override = look
+
+
+## The map's size (units): the signs are anywhere on it.
+func setup(size: Vector2) -> void:
+	custom_aabb = AABB(Vector3(0, -1, 0), Vector3(size.x, 6, size.y))
+
+
+## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody).
+func follow(a: Arena, me: Vector2) -> void:
+	var all: Array[DeepSign] = []
+	if a != null:
+		all = signs(a)
+	if me != Vector2.INF:
+		all.append(DeepSign.ring(me, OWN_RING))
+	if all.size() > MOST:
+		all = foremost(all, me)
+	var n: int = all.size()
+	for i: int in n:
+		_lay(i, all[i])
+	multimesh.visible_instance_count = n
+
+
+## The MOST of `all` that matter most to who stands at `me`: a boss's, then the nearest.
+static func foremost(all: Array[DeepSign], me: Vector2) -> Array[DeepSign]:
+	var out: Array[DeepSign] = all.duplicate()
+	var at: Vector2 = Vector2.ZERO if me == Vector2.INF else me
+	out.sort_custom(func(a: DeepSign, b: DeepSign) -> bool: return a.great if a.great != b.great else a.at.distance_squared_to(at) < b.at.distance_squared_to(at))
+	out.resize(mini(out.size(), MOST))
+	return out
+
+
+# --- what the fight threatens --------------------------------------------------------------------------------------------------------------
+
+static func signs(a: Arena) -> Array[DeepSign]:
+	var out: Array[DeepSign] = []
+	for f: Arena.Flask in a.bombs:
+		out.append(DeepSign.circle(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"),
+			_until_it_burns(f.origin.distance_to(f.target), 1.0, f.progress())))
+	for h: HereticSim in a.heretics:
+		if h.swell() > 0.0:
+			out.append(DeepSign.circle(h.pos, h.num("burst_radius_px"), h.swell()))
+		if h.telegraphing():
+			_heretic(out, a, h)
+	if a.boss != null and a.boss.sim != null:
+		_boss(out, a.boss)
+	return out
+
+
+static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
+	var fill: float = float(h.state_ticks) / maxi(h.telegraph(), 1)
+	match h.kind:
+		HereticSim.CROSSBOW:
+			out.append(_bolt(a, h, h.attack_dir, fill))
+		HereticSim.ROOT:
+			for dir: Vector2 in Arena.spit_dirs(h):
+				out.append(_bolt(a, h, dir, fill))
+		HereticSim.FIREBOMB:
+			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
+			var s: DeepSign = DeepSign.circle(at, h.num("fire_radius_px"), _until_it_burns(h.pos.distance_to(at), fill, 0.0))
+			_add(out, DeepSign.link(h.pos, s))
+			out.append(s)
+		HereticSim.FLAGELLANT, HereticSim.HOUND:
+			out.append(DeepSign.run(h.pos, h.attack_dir, HereticKindsView.reach(a, h.pos, h.attack_dir, h.num("charge_px"), true), h.num("hit_radius_px"), fill))
+		HereticSim.BLOATED:
+			pass  # its swelling (signs)
+		_:
+			return
+	_flash(out, h.pos, FLASH_UP, fill)
+
+
+## The wind-up and the flask's flight together, of which these shares are over.
+static func _until_it_burns(far: float, wound_up: float, flown: float) -> float:
+	var wind_up: float = HereticSim.kind_num(HereticSim.FIREBOMB, "telegraph")
+	var flight: float = far / Config.THROW_SPEED * Config.NET_TICK_RATE
+	return (wind_up * wound_up + flight * flown) / (wind_up + flight)
+
+
+## The bolt flies a body's height over this line, from feet to feet.
+static func _bolt(a: Arena, h: HereticSim, dir: Vector2, fill: float) -> DeepSign:
+	return DeepSign.line(h.pos, dir, HereticKindsView.reach(a, Combat.body_point(h.pos), dir, h.num("bolt_range_px"), false), fill)
+
+
+static func _boss(out: Array[DeepSign], fight: BossFight) -> void:
+	var from: int = out.size()
+	for p: BossFight.Pillar in fight.pillars:
+		if p.falling >= 0 and not p.fallen:
+			out.append(DeepSign.circle(p.centre(), p.fall_radius, 1.0 - float(p.falling) / maxf(Config.BOSS_PILLARS["telegraph_ticks"], 1.0)))
+	for c: BossFight.Circle in fight.circles:
+		if not c.erupted:
+			var s: DeepSign = DeepSign.circle(c.pos, c.radius, float(c.age) / maxi(c.telegraph, 1))
+			_add(out, DeepSign.link(fight.sim.pos, s))
+			out.append(s)
+	for m: BossFight.Beam in fight.beams:
+		if not m.struck:
+			out.append(DeepSign.lane(m.from + Vector2(0.0, Config.FEET_HEIGHT / 2.0), m.dir, m.length, m.half_width, float(m.age) / maxi(m.telegraph, 1)))
+	var b: BossSim = fight.sim
+	if b.state == BossSim.State.ATTACK and not b.stunned():
+		var strike: int = BossSim.strike_tick(b.attack)
+		var fill: float = float(b.state_ticks) / maxi(strike, 1)
+		if b.state_ticks < strike:
+			match b.attack:
+				BossSim.Attack.CLEAVE:
+					out.append(DeepSign.arc(b.pos, b.attack_dir, BossSim.attack_num(b.attack, "reach_px"), BossSim.attack_num(b.attack, "arc_deg"), fill))
+				BossSim.Attack.VOLLEY:
+					for dir: Vector2 in b.volley_dirs:
+						out.append(DeepSign.line(b.pos, dir, fight.beam_reach(Combat.body_point(b.pos), dir, BossSim.attack_num(b.attack, "range_px")), fill))
+				BossSim.Attack.SLAM:
+					out.append(DeepSign.circle(b.pos, BossSim.attack_num(b.attack, "radius_px"), fill))
+			_flash(out, b.pos, FLASH_UP_BOSS, fill)
+	for i: int in range(from, out.size()):
+		out[i].great = true
+
+
+static func _add(out: Array[DeepSign], s: DeepSign) -> void:
+	if s != null:
+		out.append(s)
+
+
+static func _flash(out: Array[DeepSign], at: Vector2, up: float, fill: float) -> void:
+	var f: float = maxf(smoothstep(0.0, 0.10, fill) * (1.0 - smoothstep(0.16, 0.42, fill)), 0.75 * smoothstep(0.80, 0.90, fill))
+	if f > 0.02:
+		out.append(DeepSign.flash(at, up, FLASH_SIZE.x + FLASH_SIZE.y * f))
+
+
+# --- how it is drawn (warn.gdshader) ---------------------------------------------------------------------------------------------------------
+
+func _lay(i: int, s: DeepSign) -> void:
+	var wide: float = s.wide * PX
+	var long: float = s.length * PX
+	var middle: Vector2 = s.at * PX + s.dir * long / 2.0
+	var size: Vector2 = Vector2.ONE * (wide * 2.0 + ROOM)
+	var second: float = 0.0
+	var strength: float = 1.0
+	match s.shape:
+		DeepSign.Shape.LINE, DeepSign.Shape.LANE, DeepSign.Shape.LINK:
+			size += s.dir.abs() * long
+			second = float(s.round_ends)
+			strength = LINK_STRENGTH if s.shape == DeepSign.Shape.LINK else 1.0
+		DeepSign.Shape.ARC:
+			second = cos(deg_to_rad(s.arc_deg / 2.0))
+		DeepSign.Shape.CIRCLE:
+			second = NOTCHES if s.great else 0.0
+		DeepSign.Shape.RING:
+			strength = OWN_STRENGTH
+		DeepSign.Shape.FLASH:  # upright, before the figure
+			wide = s.wide * (1.5 if s.great else 1.0)
+			size = Vector2.ONE * 1.2
+	var at: Transform3D = Transform3D(Basis.from_scale(Vector3(size.x, 1.0, size.y)), Vector3(middle.x, UP, middle.y))
+	if s.shape == DeepSign.Shape.FLASH:
+		at = Transform3D(Basis(Vector3(size.x, 0, 0), Vector3(0, 0, 1), Vector3(0, -size.y, 0)), Vector3(middle.x, s.up * PX, middle.y + 0.16))
+	multimesh.set_instance_transform(i, at)
+	multimesh.set_instance_custom_data(i, Color(s.shape, s.fill, wide, second))
+	multimesh.set_instance_color(i, Color(s.dir.x, s.dir.y, long, strength))

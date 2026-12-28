@@ -21,6 +21,8 @@ test_combat.gd 1914
 test_core.gd 23358
 test_crafting.gd 1175
 test_creatures.gd 9302
+test_deep3d.gd 9000
+test_deep_warn.gd 800
 test_dungeon.gd 25839
 test_dungeon2.gd 16049
 test_dust.gd 1288

@@ -1,0 +1,336 @@
+extends "res://tests/base_test.gd"
+## A wide dungeon's picture (Deep3D, R112): only there, only with its art; that what is built after digging is what would have been built had it been dug from
+## the start; that every lamp, stair and pillar of any map has its place; the ground under the mouse; and that it goes on while the world changes. Headless draws
+## nothing: how it looks is for a window.
+
+const SEEDS: Array[int] = [1, 2, 8, 11]
+const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
+
+
+func run() -> Array[String]:
+	_check_only_here()
+	if not DeepLook.is_there():
+		check(true, "no art here: nothing of it is asked")
+		return failures
+	_check_files()
+	for map: int in MAPS:
+		for s: int in SEEDS:
+			_check_map(map, s)
+		_check_dug(map)
+		_check_crests(map)
+		_check_guest(map)
+	for map: int in MAPS:
+		await _check_shown(map)
+	await _check_ahead()
+	return failures
+
+
+static func _dungeon(map: int, s: int) -> WorldData:
+	var size: Vector2i = DungeonSet.WIDE.sizes[map]
+	return DungeonGen.build(s, size, map)[0]
+
+
+static func _lair(map: int, s: int) -> BossRoom.Layout:
+	var size: Vector2i = DungeonSet.WIDE.sizes[map]
+	return BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
+
+
+static func _work(map: int, s: int, d: WorldData) -> DeepWork:
+	return Deep3D.made(d, _lair(map, s), Deep3D.relief_of(d), DeepWork.THREADS, true)
+
+
+func _check_only_here() -> void:
+	var there: int = DeepLook._there
+	for map: int in MAPS:
+		var small: Vector2i = DungeonSet.OLD.sizes[map]
+		var old: WorldData = DungeonGen.build(1, small, map)[0]
+		check(not Deep3D.is_drawn(old), "map %d: an old dungeon has its old picture" % map)
+		DeepLook._there = 1
+		check(Deep3D.is_drawn(_dungeon(map, 1)), "map %d: a wide one has this" % map)
+		DeepLook._there = 0
+		check(not Deep3D.is_drawn(_dungeon(map, 1)), "map %d: without the art the old one" % map)
+		DeepLook._there = there
+	check(not Deep3D.is_drawn(WorldData.new(Vector2i(80, 60))), "the surface has not")
+
+
+func _check_files() -> void:
+	for second: bool in [false, true]:
+		for f: String in DeepLook.new(second).paths():
+			check(ResourceLoader.exists(f), "%s is there" % f)
+	for sort: StringName in DeepCut.FIRST:
+		var r: Rect2 = DeepCut.picture(sort, DeepCut.MANY[sort].x - 1)
+		check(r.has_area() and Rect2(Vector2.ZERO, DeepCut.SIZE).encloses(r), "the last picture of %s lies in the atlas (%s)" % [sort, r])
+	for second: bool in [false, true]:
+		var look: DeepLook = DeepLook.new(second)
+		check(look.own("stones").get_size() == DeepCut.SIZE, "the stones' atlas is as large as the walls' cutter thinks")
+
+
+## Any map of the generator: a lamp for each torch and on no floor, the stairs, the pillars, and nobody's floor under rock.
+func _check_map(map: int, s: int) -> void:
+	var what: String = "map %d seed %d" % [map, s]
+	var d: WorldData = _dungeon(map, s)
+	var w: DeepWork = _work(map, s, d)
+	var p: DeepPlan = w.plan
+	var torches: int = 0
+	var wrong: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			torches += int(d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_WALL_TORCH)
+			wrong += int(p.rock(x, y) != Walls.is_wall(d, c)) + int((p.kind(x, y) == DeepPlan.Kind.FOOT) != Walls.is_face(d, c))
+	check_eq(wrong, 0, "%s: rock is rock and a strip under a face is one" % what)
+	check_eq(p.lamps.size(), torches, "%s: a lamp for every torch" % what)
+	var lit: int = 0
+	for l: DeepLot in w.lots.values():
+		lit += l.lamps.size()
+	check(lit >= torches, "%s: they burn (%d of %d)" % [what, lit, torches])
+	check(p.stairs.has_area(), "%s: the way out" % what)
+	check(not p.pillars.is_empty() and p.pillars.all(func(c: Vector2i) -> bool: return not p.rock(c.x, c.y)), "%s: the pillars stand on floor" % what)
+
+
+static func _sum(w: DeepWork) -> Dictionary[Vector2i, int]:
+	var out: Dictionary[Vector2i, int] = {}
+	for k: Vector2i in w.lots:
+		var l: DeepLot = w.lots[k]
+		var parts: Array = [l.lamps.size()]
+		for b: DeepBag in [l.cut.solid, l.cut.cards, l.cut.dim, l.sheet, l.floor_bag, l.things] as Array[DeepBag]:
+			parts.append_array([b.at, b.normal, b.uv, b.tint, b.index])
+		out[k] = hash(parts)
+	return out
+
+
+## Rock taken away here and there, a torch and a wall put down, land gone bad: in steps, and all at once in a new picture.
+func _check_dug(map: int) -> void:
+	var d: WorldData = _dungeon(map, 3)
+	var w: DeepWork = _work(map, 3, d)
+	w.plan.changed()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 5
+	for blow: int in 14:
+		var at: Vector2i = Vector2i(rng.randi_range(4, d.size.x - 5), rng.randi_range(4, d.size.y - 5))
+		for i: int in 5:
+			var c: Vector2i = at + Vector2i(i, blow % 3)
+			if Walls.is_wall(d, c) and Walls.kind_at(d, c) != Walls.KIND_BEDROCK:
+				d.set_value(WorldData.Layer.WALL, c, 0)
+				d.set_value(WorldData.Layer.ORE, c, 0)
+			elif blow % 4 == 0 and not Walls.is_face(d, c):
+				d.set_value(WorldData.Layer.CORRUPTION, c, 1)
+		var cells: Array[Vector2i] = w.plan.changed()
+		w.begin(cells)
+		var waited: int = 0
+		while w.step != DeepWork.Step.IDLE and waited < 5000:
+			w.follow()
+			OS.delay_msec(1)
+			waited += 1
+		check(waited < 5000, "map %d, blow %d: built" % [map, blow])
+	var again: DeepWork = _work(map, 3, d)
+	# What the dungeon was made as is remembered (DeepPlan): a new picture asks the generator for it, as a loaded game does.
+	var had: Dictionary[Vector2i, int] = _sum(w)
+	var want: Dictionary[Vector2i, int] = _sum(again)
+	var other: Array[Vector2i] = want.keys().filter(func(k: Vector2i) -> bool: return want[k] != had.get(k, 0))
+	check(other.is_empty(), "map %d: dug piece by piece is dug at once (%d of %d squares differ: %s)" % [map, other.size(), want.size(), other.slice(0, 5)])
+	check(w.ask.get_data() == again.ask.get_data() and w.more.get_data() == again.more.get_data(), "map %d: its floor too" % map)
+	check(w.land.picture.get_data() == again.land.picture.get_data(), "map %d: and the light over the rock" % map)
+
+
+## Ore in rock with a floor to its north alone is still to be seen: on the edge the eye finds, never under the rock before it.
+func _check_crests(map: int) -> void:
+	var d: WorldData = _dungeon(map, SEEDS[0])
+	var w: DeepWork = _work(map, SEEDS[0], d)
+	var veins: DeepVeins = DeepVeins.new(DeepCut.new(w.plan, w.shape))
+	var n: int = 0
+	var hidden: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if w.plan.ore(x, y) == 0 or not DeepVeins.on_crest(w.plan, x, y):
+				continue
+			n += 1
+			for i: int in range(1, DeepVeins.CREST_LUMPS + 1):
+				var at: Vector3 = veins._crest(x, y, i)
+				var seen: float = at.y - at.z * DeepLand.SLOPE
+				for v: int in DeepVeins.CREST_BEFORE + 1:
+					if not w.plan.rock(x, y + v):
+						break
+					var top: Vector3 = w.shape.top(w.shape.high(x, y + v), x, y + v, i, DeepShape.NET)
+					hidden += int(top.z > at.z and top.y - top.z * DeepLand.SLOPE > seen + DeepVeins.CREST_NEAR + 0.01)
+	check(n > 0, "map %d: there is ore on a crest" % map)
+	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
+
+
+## A session's guest knows the boss's room from the snapshot (BossFight.Site): its picture is the host's.
+func _check_guest(map: int) -> void:
+	var s: int = SEEDS[1]
+	var d: WorldData = _dungeon(map, s)
+	var mine: BossRoom.Layout = _lair(map, s)
+	var site: BossFight.Site = BossFight.Site.new()
+	site.room = mine.room
+	site.home = mine.home_tile
+	site.pillars = mine.pillars.duplicate()
+	var theirs: DeepWork = Deep3D.made(d, site.layout(), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	check(theirs.plan.boss_room >= 0, "map %d: a guest knows the boss's room" % map)
+	check_eq(_sum(theirs), _sum(_work(map, s, d)), "map %d: a guest's picture is the host's" % map)
+
+
+func _check_shown(map: int) -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(2)
+	check(view.delve == null, "none on the surface")
+	main.travel(map)
+	await await_frames(4)
+	var delve: Deep3D = view.delve
+	if delve == null:
+		fail("map %d: it is not drawn" % map)
+		return
+	check(DeepWarn.tells and view.relics == null and view.drips == null and view.cave == delve, "map %d: its own warnings, no old relics" % map)
+	var here: Vector2 = main.player.position
+	var under: Vector2 = view.ground_under(view.on_screen(here))
+	check(under.distance_to(here) < 2.0 * Config.TILE, "map %d: the mouse finds the ground (%s, not %s)" % [map, under, here])
+	_check_over(main, view)
+	_check_hit(delve)
+	await _check_edit(main, delve)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(BossFightView.moved(Vector2(0, 500), 14.0) == Vector2.ZERO, "map %d: and nothing is moved up there" % map)
+	check(view.delve == null and not DeepWarn.tells, "map %d: up again, gone with its warnings" % map)
+	# down again: the same picture, with what somebody dug there meanwhile
+	var at: Vector2i = _a_wall(delve.plan)
+	main.worlds[map].apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))
+	main.travel(map)
+	await await_frames(3)
+	check(view.delve == delve and DeepWarn.tells, "map %d: kept for the next time" % map)
+	check(delve.plan.dug(at.x, at.y) and delve.at_rest(), "map %d: with the new hole" % map)
+	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
+	check(_sum(fresh) == _sum(delve.work), "map %d: as if built anew" % map)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	main.queue_free()
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE
+
+
+## What a fight draws over the figures lies before its place on the ground, near him and far: a bolt is where it hurts.
+func _check_over(main: Main, view: View3D) -> void:
+	var cards: Cards3D = view.cards
+	var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
+	for away: Vector2 in [Vector2.ZERO, Vector2(0, -90), Vector2(30, 60), Vector2(-90, -40)] as Array[Vector2]:
+		var at: Vector2 = main.player.position + away
+		var drawn: Vector2 = at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) + BossFightView.moved(at, Config.SHOT_DRAW_LIFT_PX)
+		var shown: Vector2 = view.cam.unproject_position(Vector3(drawn.x * Ground3D.PX, cards.floor_at, cards.written_z(drawn.y)))
+		var there: Vector2 = view.cam.unproject_position(view.ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise))
+		check(shown.distance_to(there) < 1.5 * px, "a bolt %s off is drawn where it is (%.1f px away)" % [away, shown.distance_to(there) / px])
+
+
+## Who comes near a way down finds the dungeon built, with what was dug there since it began; who hurries down waits only for the rest of it.
+func _check_ahead() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(2)
+	var on: WorldData = main.world.data
+	var way: Vector2 = Vector2(SurfaceGen.entrance_rect(on).position) * Config.TILE
+	check(DeepAhead.due(on, main.worlds, way) == main.worlds[Config.MAP_DUNGEON].data, "near the way down it is due")
+	check(DeepAhead.due(on, main.worlds, way + Vector2(DeepAhead.NEAR_TILES + 3.0, 0.0) * Config.TILE) == null, "far from it nothing is")
+	check(on.entrance2_open() or DeepAhead.due(on, main.worlds, Vector2(SurfaceGen.entrance2_rect(on).position) * Config.TILE) == null, "nor at a sealed one")
+	main.player.teleport(way + Vector2(0.0, 3.0 * Config.TILE))
+	for i: int in View3D.AHEAD_FRAMES + 2:
+		await await_frames(1)
+	check(view._ahead != null, "he comes near: begun")
+	var under: GameWorld = main.worlds[Config.MAP_DUNGEON]
+	var at: Vector2i = Walls.NO_CELL
+	for x: int in range(10, under.data.size.x - 10):
+		if at == Walls.NO_CELL and Walls.is_wall(under.data, Vector2i(x, 20)) and not Walls.is_face(under.data, Vector2i(x, 21)):
+			at = Vector2i(x, 20)
+	under.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))  # dug while it is built
+	for i: int in 2000:
+		if view._ahead == null:
+			break
+		await await_frames(1)
+	var made: Deep3D = view._delve_kept
+	check(made != null and made.at_rest(), "and whole while he is still up there")
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view.delve == made and view._delve_kept == null, "that one is shown")
+	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
+	check(made.plan.dug(at.x, at.y) and _sum(fresh) == _sum(made.work), "as if built anew, with the hole")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
+	view._ahead = DeepAhead.new(under.data)
+	await await_frames(1)
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view._ahead == null and view.delve != null and view.delve.at_rest() and _sum(view.delve.work) == _sum(fresh), "in a hurry: whole all the same")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
+	view._ahead = DeepAhead.new(under.data)  # and he leaves the game meanwhile
+	main.queue_free()
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE
+
+
+## From the camera's side: a floor is found on the floor, a face on the strip under it, a rock's top on the rock.
+func _check_hit(delve: Deep3D) -> void:
+	var p: DeepPlan = delve.plan
+	var dir: Vector3 = Vector3(0, -sin(deg_to_rad(MapCam.CAVE.tilt)), -cos(deg_to_rad(MapCam.CAVE.tilt)))
+	var wrong: Array[Vector2i] = []
+	var asked: int = 0
+	for y: int in range(4, p.size.y - 9):
+		for x: int in range(2, p.size.x - 2, 3):
+			var c: Vector2i = Vector2i(x, y)
+			var mark: Vector3 = Vector3(x + 0.5, 0.0, y + 0.5)
+			if p.kind(x, y) == DeepPlan.Kind.FOOT:
+				mark = Vector3(x + 0.5, 0.5, y)
+			elif p.rock(x, y):
+				mark.y = delve.high_at(Vector2(x + 0.5, y + 0.5))
+			var free: bool = true  # nothing higher stands before it
+			for i: int in range(1, 8):
+				free = free and not p.rock(x, y + i)
+			var high: Vector2 = p.high(x, y)
+			if not free or p.rock(x, y) and (p.kind(x, y + 1) != DeepPlan.Kind.FOOT or high.y > high.x):  # that one's middle is behind its own edge
+				continue
+			asked += 1
+			if Vector2i((delve.hit(mark - dir * 20.0, dir) / Config.TILE).floor()) != c:
+				wrong.append(c)
+	check(asked > 100 and wrong.is_empty(), "what is pointed at is met (%d of %d not: %s)" % [wrong.size(), asked, wrong.slice(0, 5)])
+
+
+## Somebody digs into the rock beside him and puts a torch there: the picture follows.
+func _check_edit(main: Main, delve: Deep3D) -> void:
+	var world: GameWorld = main.current_world()
+	var p: DeepPlan = delve.plan
+	var at: Vector2i = _a_wall(p)
+	var lots: int = delve.lamps.lamps.size()
+	world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))
+	await _settle(delve)
+	check(not p.rock(at.x, at.y) and p.dug(at.x, at.y), "dug: the plan knows")
+	check(not delve.solid((Vector2(at) + Vector2(0.5, 0.5)) * Config.TILE), "and it is open")
+	check(delve.lamps.lamps.size() == lots, "no lamp went with it")
+
+
+## The last rock over a strip where nothing hangs or stands.
+static func _a_wall(p: DeepPlan) -> Vector2i:
+	var at: Vector2i = Walls.NO_CELL
+	for y: int in range(5, p.size.y - 5):
+		for x: int in range(5, p.size.x - 5):
+			if p.kind(x, y) == DeepPlan.Kind.ROCK and p.kind(x, y + 1) == DeepPlan.Kind.FOOT and not p.held(x, y) and not p.lamp_over(x, y):
+				at = Vector2i(x, y)
+	return at
+
+
+func _settle(delve: Deep3D) -> void:
+	for i: int in 400:
+		await await_frames(1)
+		if i > 2 and delve.work.step == DeepWork.Step.IDLE:
+			return
+	fail("the picture is never done")

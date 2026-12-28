@@ -1,0 +1,231 @@
+class_name DeepPlan
+extends RefCounted
+## R112 (view only): what a wide dungeon's picture is built from (Deep3D): where its rock, its floor, its ore and its sick ground are NOW, and what the
+## generator made of it (what was dug since is bare earth, not paving; the ways and the soot of its lamps are as old as it is). Tile (x, y) lies from
+## x to x + 1 and from y to y + 1 units on the ground. All past the map's edge is rock.
+##
+## It keeps its own copy of the tiles, for the picture is built on another thread (DeepWork): changed() and take() bring what is new over between two jobs.
+##
+## How high the rock stands is told here too (high()): it climbs one course of stone a tile behind a floor, along the camera's look, so that no rock
+## ever hides the floor to the north of it by more than its first stones.
+
+enum Kind {OPEN, FOOT, ROCK, BED}  ## a floor to walk on, the strip under a face (nobody stands there), rock, bedrock
+
+## IMPL (the shapes the art was made for): the lowest rock behind a floor, the edge right at it, a course of stone (units); so many courses over
+## the first, and so many a long deep wall stands higher still.
+const FIRST: float = 10.0 / 32.0
+const LOW: float = 3.0 / 32.0
+const COURSE: float = 20.0 / 32.0
+const MOST: int = 4
+const MORE: int = 1
+## What take() found new on a tile: nothing; its lamp, its sickness or the shrine's fire; the rock itself.
+enum News {NONE, LITTLE, ROCK}
+const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION]
+
+var data: WorldData
+var second: bool = false
+var size: Vector2i
+var rooms: Array[Rect2i] = []
+var arrival_room: int = -1
+var shrine_room: int = -1
+var boss_room: int = -1
+## The stairs' tiles, the shrine's.
+var stairs: Rect2i = Rect2i()
+var shrine: Rect2i = Rect2i()
+var pillars: Array[Vector2i] = []
+## The shrine stands, and burns.
+var shrine_burns: bool = false
+## The rock tiles whose lamps the generator hung up.
+var first_lamps: Array[Vector2i] = []
+## Of the first dungeon: what lies on its floor (a picture's number, DecorView.pick_cave), its grave slabs (which look), what is in its faces.
+var litter: Dictionary[Vector2i, int] = {}
+var graves: Dictionary[Vector2i, int] = {}
+var in_face: Dictionary[Vector2i, int] = {}
+## The rock tiles that carry a lamp now.
+var lamps: Dictionary[Vector2i, bool] = {}
+var _rock: PackedByteArray  # Walls.KIND_*: none, rock, bedrock
+var _made: PackedByteArray  # 1: floor when it was made
+var _ore: PackedByteArray
+var _sick: PackedByteArray
+var _seen: Array[PackedByteArray] = []  # the world's layers (WATCHED) as they were at the last changed()
+
+
+## `lair`: where the boss is (null: nowhere).
+func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
+	data = p_data
+	size = data.size
+	second = data.map_id == Config.MAP_DUNGEON2
+	var built: Array = DungeonGen.build(data.world_seed, size, data.map_id)
+	var made: WorldData = built[0]
+	var plan: DungeonGen.Layout = built[1]
+	rooms = plan.rooms
+	arrival_room = plan.arrival_room
+	shrine_room = plan.shrine_room
+	stairs = plan.exit_rect
+	shrine = plan.shrine_rect
+	if lair != null:
+		pillars = lair.pillars
+		boss_room = rooms.find(lair.room)  # a session's guest has the room without its number (BossFight.Site)
+	var n: int = size.x * size.y
+	_rock.resize(n)
+	_made.resize(n)
+	_ore.resize(n)
+	_sick.resize(n)
+	for y: int in size.y:
+		for x: int in size.x:
+			var c: Vector2i = Vector2i(x, y)
+			_made[y * size.x + x] = int(not Walls.is_natural(made, c))
+			if made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_WALL_TORCH:
+				first_lamps.append(c)
+			if not second:
+				_decor_of(made, c)
+			take(c)
+	changed()
+
+
+func _decor_of(made: WorldData, c: Vector2i) -> void:
+	var k: int = DecorView.pick_cave(made, c)
+	if k >= DecorView.CAVE_GRAVE:
+		graves[c] = k - DecorView.CAVE_GRAVE
+	elif k >= 0:
+		litter[c] = k
+	var f: int = CaveView.face_decor(made, c)
+	if f >= 0:
+		in_face[c] = f
+
+
+## The tiles the world has edited since this was last asked (a hit on a wall is an edit too): whoever did it, and however the world came by it.
+func changed() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i: int in WATCHED.size():
+		var now: PackedByteArray = data.layers[WATCHED[i]]
+		if i < _seen.size() and _seen[i] == now:
+			continue
+		if i >= _seen.size():
+			_seen.append(now.duplicate())
+			continue
+		for y: int in size.y:
+			if now.slice(y * size.x, (y + 1) * size.x) == _seen[i].slice(y * size.x, (y + 1) * size.x):
+				continue
+			for x: int in size.x:
+				if now[y * size.x + x] != _seen[i][y * size.x + x] and not out.has(Vector2i(x, y)):
+					out.append(Vector2i(x, y))
+		_seen[i] = now.duplicate()
+	return out
+
+
+## Brings tile `c` over as the world has it now, and says what about it is new.
+func take(c: Vector2i) -> News:
+	var i: int = c.y * size.x + c.x
+	var rock_now: int = Walls.kind_at(data, c) if Walls.is_natural(data, c) else Walls.KIND_NONE
+	var ore_now: int = Walls.ore_at(data, c)
+	var sick_now: int = int(data.get_value(WorldData.Layer.CORRUPTION, c) != 0)
+	var stands: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+	var lamp_now: bool = stands == WorldData.PLACEABLE_WALL_TORCH
+	var burns: bool = stands == WorldData.PLACEABLE_SHRINE if c == shrine.position and shrine.has_area() else shrine_burns
+	var news: News = News.NONE
+	if _sick[i] != sick_now or lamps.has(c) != lamp_now or burns != shrine_burns:
+		news = News.LITTLE
+	if _rock[i] != rock_now or _ore[i] != ore_now:
+		news = News.ROCK
+	_rock[i] = rock_now
+	_ore[i] = ore_now
+	_sick[i] = sick_now
+	shrine_burns = burns
+	if lamp_now:
+		lamps[c] = true
+	else:
+		lamps.erase(c)
+	return news
+
+
+func inside(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < size.x and y < size.y
+
+
+func rock(x: int, y: int) -> bool:
+	return x < 0 or y < 0 or x >= size.x or y >= size.y or _rock[y * size.x + x] != 0
+
+
+func kind(x: int, y: int) -> Kind:
+	if not inside(x, y) or _rock[y * size.x + x] == Walls.KIND_BEDROCK:
+		return Kind.BED
+	if _rock[y * size.x + x] != 0:
+		return Kind.ROCK
+	return Kind.FOOT if rock(x, y - 1) else Kind.OPEN
+
+
+## Floor when the dungeon was made.
+func made(x: int, y: int) -> bool:
+	return inside(x, y) and _made[y * size.x + x] != 0
+
+
+## Floor now, but rock when it was made: rough earth.
+func dug(x: int, y: int) -> bool:
+	return not rock(x, y) and _made[y * size.x + x] == 0
+
+
+func ore(x: int, y: int) -> int:
+	return _ore[y * size.x + x] if inside(x, y) and rock(x, y) else Walls.ORE_NONE
+
+
+func sick(x: int, y: int) -> bool:
+	return not rock(x, y) and _sick[y * size.x + x] != 0
+
+
+## The stairs, the shrine or a pillar stand on it.
+func held(x: int, y: int) -> bool:
+	var c: Vector2i = Vector2i(x, y)
+	return stairs.has_point(c) or shrine.has_point(c) or pillars.has(c)
+
+
+## The lamp on rock (x, y) hangs over a floor.
+func lamp_over(x: int, y: int) -> bool:
+	return lamps.has(Vector2i(x, y)) and rock(x, y) and not rock(x, y + 1)
+
+
+## The rock round the arch of the stairs has its full height whatever lies north of it.
+func by_the_arch(x: int, y: int) -> bool:
+	return stairs.has_area() and x >= stairs.position.x - 1 and x <= stairs.end.x and y >= stairs.position.y - 2 and y <= stairs.position.y - 1
+
+
+## How high rock (x, y) is at its north edge and at its south edge (units); ZERO where there is none.
+func high(x: int, y: int) -> Vector2:
+	if not rock(x, y):
+		return Vector2.ZERO
+	var n: int = 0  # tiles of rock between it and the nearest floor to the north
+	if by_the_arch(x, y):
+		n = MOST
+	while n < MOST and rock(x, y - 1 - n):
+		n += 1
+	return Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
+
+
+## A hewn wall with a floor before it and deep rock behind it stands a course higher, in one long level piece that begins two or three tiles from each
+## end of the wall.
+func _more(x: int, y: int) -> int:
+	if not _deep_wall(x, y):
+		return 0
+	var a: int = 2 + int(hash01(y, 517) * 1.99)
+	var b: int = 2 + int(hash01(y, 940) * 1.99)
+	var l: int = 0  # how far it runs on to either side
+	var r: int = 0
+	while l < a + 3 and _deep_wall(x - l - 1, y):
+		l += 1
+	while r < b + 3 and _deep_wall(x + r + 1, y):
+		r += 1
+	return MORE if l >= a and r >= b and l + r >= a + b + 3 else 0
+
+
+func _deep_wall(x: int, y: int) -> bool:
+	if not rock(x, y) or rock(x, y + 1) or dug(x, y + 1) or ore(x, y) > 0:
+		return false
+	for n: int in MOST + MORE + 1:
+		if not rock(x, y - 1 - n):
+			return false
+	return true
+
+
+## The game's own chance (WangTable): the same for a tile on every machine.
+static func hash01(x: int, y: int) -> float:
+	return WangTable.hash01(x, y)

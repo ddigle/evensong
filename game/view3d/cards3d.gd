@@ -86,6 +86,7 @@ class Card:
 var ground: Ground3D
 var solids: Solids3D
 var cave: Cave3D  # null on the surface
+var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
 var hero: Node2D
 ## Where the player is drawn (between).
@@ -238,7 +239,7 @@ func _far(c: Card, back: bool) -> void:
 func _dress(n: Node2D) -> void:
 	if not is_instance_valid(n) or n.get_parent() != _entities or _of.has(n) or solids.draws(n) or n is VillageSmoke:
 		return
-	if n is Altar and (n as Altar).seen != null:
+	if n is Altar and (n as Altar).seen != null or deep != null and Deep3D.has_it(n):
 		return
 	var c: Card = Card.new()
 	c.node = n
@@ -327,6 +328,8 @@ func _give_body(c: Card) -> void:
 			c.body.visible = false
 			var is_a: Array = bodies()[s.texture]
 			c.hides = is_a[4]
+			if deep != null and Deep3D.shrine_has(c.node):
+				c.hides = c.node.get_children().filter(func(f: Node) -> bool: return f != s and f is Sprite2D).map(func(f: Node) -> StringName: return f.name)  # its flames
 			c.on_wall = is_a[2] != ON_GROUND
 			c.body.scale = MapCam.now.model()
 			if is_a[3] == "dungeon":
@@ -373,6 +376,11 @@ func _show_body(c: Card) -> void:
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		var how: int = is_a[2]
 		c.body.position = _stand(c.node.position + c.of.position + c.of.offset + px, how)
+		var own: ArrayMesh = deep.body(key) if deep != null else null
+		if own != null:
+			c.body.mesh = own
+			c.body.scale = Vector3.ONE
+			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 
@@ -587,6 +595,24 @@ func players() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for c: Card in _alive:
 		if is_instance_valid(c.node) and c.node is Player:
+			out.append(c.node.position)
+	return out
+
+
+## Where the bosses in the picture are (world px).
+func bosses() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c: Card in _alive:
+		if c.mesh.visible and is_instance_valid(c.node) and c.node is BossView:
+			out.append(c.at)
+	return out
+
+
+## What lies or stands in `area` (world px) besides people and the solids a wide dungeon has pictures of.
+func things_in(area: Rect2) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c: Card in _plain + _alive:
+		if is_instance_valid(c.node) and area.has_point(c.node.position) and not (c.node is Player or c.node is Heretic or c.node is CreatureView or c.node is BossView):
 			out.append(c.node.position)
 	return out
 
