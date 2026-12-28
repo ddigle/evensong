@@ -1654,6 +1654,28 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## Named elites (○ docs/design/foes.md, 발굴 1; offline only so far, Arena.tricks_on): half the elites of each kind have this trick in place of the
+## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
+##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
+##   crossbow   `shots` bolts at once, spread_deg apart
+##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
+##              before the next ones
+##   flagellant once at hp_pct of its HP: its crouch is `telegraph` long, and a wall stuns it stun_pct percent as long
+##   priest     raises one fallen ordinary heretic in its cast range at hp_pct of its HP, once in its life; then its glow is out
+##   hound      killed, the hounds within calm_px that see it cower for calm ticks
+##   bloated    `spots` small pools of pool_px, ring_px away, in place of the one
+##   root       brought down to two thirds and to one third of its HP it sinks for `sink` ticks and comes up on corrupted ground reach_from to
+##              reach_to tiles away; purified (or built on) meanwhile, or none there: it stays
+const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
+	&"knife": {"leap_px": 32.0, "leap": 12, "cooldown": 24},
+	&"crossbow": {"shots": 3, "spread_deg": 16.0},
+	&"firebomb": {"near_px": 46.0, "spots": 8, "ring_px": 34.0, "burn": 140},
+	&"flagellant": {"hp_pct": 50, "telegraph": 24, "stun_pct": 200},
+	&"priest": {"hp_pct": 50},
+	&"hound": {"calm_px": 128.0, "calm": 3 * 60},
+	&"bloated": {"spots": 3, "ring_px": 26.0, "pool_px": 16.0},
+	&"root": {"sink": 60, "reach_from": 2, "reach_to": 6},
+}
 ## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
 ## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
 ## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
