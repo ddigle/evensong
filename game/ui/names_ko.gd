@@ -707,8 +707,9 @@ static func rare_zone() -> String:
 const STATION_PROMPT: String = "제작 · %s"
 
 
-static func station_prompt(kind: StringName) -> String:
-	return STATION_PROMPT % item(Crafting.station_icon(kind))
+## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
+static func station_prompt(kind: StringName, repairs: int = 0) -> String:
+	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (" · 고칠 것 %d" % repairs if repairs > 0 and kind == Crafting.ANVIL else "")
 
 
 ## The next step's words with the facts they name.
@@ -1106,10 +1107,11 @@ static func worn_hit(of: String, amount: int, left: int, element: StringName, mo
 	return "%s %d→%d%s" % [of, amount, left, "" if why.is_empty() else " (%s)" % ", ".join(why)]
 
 
-## `other`: the first of `names` is not the weapon the panel shows (it is carried, not in use).
+## `other`: the last of `names` is not the weapon the panel shows (it is carried, not in use).
 static func worn_death(names: PackedStringArray, other: bool = false) -> String:
-	var all: String = names[0] if names.size() == 1 else josa(names[0], "과", "와") + " " + names[1]
-	return "쓰러지면 " + ("지닌 " if other else "") + "%s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
+	var last: String = ("지닌 " if other else "") + names[-1]
+	var all: String = last if names.size() == 1 else josa(names[0], "과", "와") + " " + last
+	return "쓰러지면 %s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
 
 
 ## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
@@ -1135,6 +1137,10 @@ const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 
 static func hammer_how() -> String:
 	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
+
+
+static func first_silver(id: StringName) -> String:
+	return "첫 은 장비: %s" % item(id)
 
 
 static func hammered(id: StringName) -> String:

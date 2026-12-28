@@ -12,7 +12,7 @@ extends Node2D
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
 ##     struck bag = no room; "sold out" is the rust 0, "not bought" / "worn out" the struck slot) for FLASH_FRAMES.
-## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack
+## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack (armour: nothing)
 ## (sell_requested); Main does the deal (Shop.buy / sell). Keys (Main): the move keys pick an entry, Enter buys it; Tab, Esc or F
 ## close it.
 
@@ -170,6 +170,9 @@ func click_at(point: Vector2, shift: bool = false) -> bool:
 		return true
 	var s: int = inventory_slot_at(point)
 	if s >= 0:
+		var stack: ItemStack = inventory.stack_at(s)
+		if shift and stack != null and Gear.is_armor(stack.id):
+			return true  # that click puts it on in the bag alone (Hud.wear_clicked): here by habit it would sell what was just bought
 		sell_requested.emit(s, shift)
 		return true
 	return false

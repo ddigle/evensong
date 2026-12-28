@@ -1075,10 +1075,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 			# its mark would show over a heretic hunting someone else. Out of sight or in the light it holds (M9a's rule).
 			h.taunt_ticks = 0
 			h.taunt_by = 0
-	if h.alive() and h.slow_ticks > 0:
-		h.slow_ticks -= 1  # M9b: the slow runs out
-		if h.slow_ticks == 0:
-			h.slow_pct = 0
+	if h.alive():
+		h.slow_tick()  # M9b: the slow runs out
 	if h.shield_ticks > 0:
 		h.shield_ticks -= 1  # 2-3: a priest's shield runs out
 		if h.shield_ticks == 0:
@@ -2225,17 +2223,11 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	return true
 
 
-## M9b: slows live heretic `h` by `pct` percent of its walking speed for `ticks` (a running slow keeps the stronger percent and the
-## longer time with Config.EFFECT_REFRESH_KEEPS_STRONGER, else the new one replaces it). Returns whether it is slowed.
+## M9b: slows live heretic `h` by `pct` percent of its walking speed for `ticks` (with one that runs: Slow.add). Returns whether it is slowed.
 func slow_heretic(h: HereticSim, pct: int, ticks: int) -> bool:
 	if not h.alive() or pct <= 0 or ticks <= 0:
 		return false
-	if h.slow_ticks > 0 and Config.EFFECT_REFRESH_KEEPS_STRONGER:
-		h.slow_pct = maxi(h.slow_pct, pct)
-		h.slow_ticks = maxi(h.slow_ticks, ticks)
-	else:
-		h.slow_pct = clampi(pct, 0, 100)
-		h.slow_ticks = ticks
+	h.slow_more(pct, ticks)
 	count("slowed")
 	return true
 
@@ -3225,7 +3217,10 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 				_move_toward(h, t.sim_position)
 		HereticSim.HOUND:  # R75: each of a pack to its own side of the target, lunging as soon as it is near enough
 			if dist <= h.num("charge_range_px") and h.cooldown == 0:
-				_start_attack(h, d)
+				if _leap_fits(h, t.sim_position):
+					_start_attack(h, d)
+				elif not _move_toward(h, t.sim_position):  # hung on a corner: out from under it first, then it leaps
+					h.facing = RigData.facing_toward(h.pos, t.sim_position)
 				return
 			var side: Vector2 = t.sim_position + Vector2(h.num("flank_px"), 0.0).rotated(TAU * posmod(h.id, 3) / 3.0)
 			# Within a step of its place it is there: a step (1.33 px) is wider than the axis dead zone, it would go past and back every tick.
@@ -3656,6 +3651,20 @@ func _throw_bomb(h: HereticSim, at: Vector2) -> void:
 	if logging:
 		shot_events.append(NetProtocol.foe_bomb_of(f))  # 2-4a
 	count("bombs")
+
+
+## Whether hound `h`'s body gets as far as its bite at `to` in a straight leap (_charge's own steps). It sees past a wall's end from where its
+## body does not pass: it leapt into that corner again and again and never came nearer. A flagellant runs into walls on purpose (R75).
+func _leap_fits(h: HereticSim, to: Vector2) -> bool:
+	var at: Vector2 = h.pos
+	var dir: Vector2 = (to - at).normalized()
+	for i: int in ceili(h.num("charge_px")):
+		at += dir
+		if not Movement.can_stand(data, at):
+			return false
+		if at.distance_to(to) <= h.num("hit_radius_px"):
+			return true
+	return true
 
 
 ## 2-3: one tick of a flagellant's charge: charge_speed px (slowed with its walk) in 1 px steps along its locked direction. A step it may
