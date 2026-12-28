@@ -1802,6 +1802,8 @@ func _look_for_shelter() -> void:
 			hud.note(NamesKo.SHELTER_BY_WAY)
 		Shelter.State.BY_BOSS:
 			hud.note(NamesKo.SHELTER_BY_BOSS)
+
+
 ## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
 ## told of.
 func step_beasts() -> void:
