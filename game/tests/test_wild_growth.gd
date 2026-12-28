@@ -339,6 +339,11 @@ func _check_kept_told() -> void:
 	main.farms[Config.MAP_SURFACE].plots.clear()
 	main._grow_wild(blown)
 	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
+	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	main.put_test_sown()
+	var sprouts: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL).filter(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.VEGETATION, c) != 0)
+	check(sprouts.size() == 1 and (sprouts[0] - Aim.feet_cell(main.player.sim_position)).length() <= 2.0, "--test-sown: he stands beside the one: %s" % [sprouts])
 	main.hud._note_texts.clear()
 	main._ring_due = false
 	main.put_test_ring()
