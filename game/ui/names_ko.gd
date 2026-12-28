@@ -43,8 +43,8 @@ const ELEMENT_WEAPON: Dictionary[StringName, String] = {
 	Element.EARTH: "기본 공격이 우두머리, 이단의 제단, 사당에 +{earth}%.",
 }
 const ELEMENT_ARMOR: Dictionary[StringName, String] = {
-	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격의 피해가 {ice_guard} 더 줄어듭니다.",
-	Element.EARTH: "몸으로 하는 공격의 피해가 {earth_guard} 더 줄어듭니다.",
+	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격이 {ice_guard} 덜 아픕니다(합쳐서 절반까지).",
+	Element.EARTH: "몸으로 하는 공격이 {earth_guard} 덜 아픕니다(합쳐서 절반까지).",
 }
 const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
 
@@ -65,7 +65,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
@@ -531,9 +531,17 @@ const DAWN: String = "날이 밝았습니다"
 enum Grown { NONE, SOME, AFTER_RAIN, STONES }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
 	" · 들에 돌이 다시 드러났습니다"]
+## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
+const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
+const SHELTER: String = "쉼터"
+const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
+const SHELTER_DARK: String = "막힌 방입니다 · 등불이나 횃불을 놓으면 쉼터가 됩니다"
+const SHELTER_BY_WAY: String = "계단이나 입구 곁은 쉼터가 될 수 없습니다"
+const SHELTER_BY_BOSS: String = "우두머리의 방 곁은 쉼터가 될 수 없습니다"
 ## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
@@ -571,6 +579,10 @@ static func beast_came(kind: StringName) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+static func ring_grew(way: Vector2) -> String:
+	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
