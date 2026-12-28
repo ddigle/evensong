@@ -4080,18 +4080,22 @@ func open_crafting(at: Crafting.StationAt) -> void:
 const PIN_LOOK_TICKS: int = 30
 
 
-## Shift with the click (or the key) that makes row `i`: the same up to Config.CRAFT_MANY times, till something is short or the bag is full.
+## Shift with the click (or the key) that makes row `i`: the same up to Config.CRAFT_MANY times, till something is short, the bag is full,
+## or it would go on with finer materials than the first took (Crafting.exact_inputs): that takes another press.
 ## What is made one at a time (Crafting.makes_many), and everything in a session: once.
 func craft_many(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
+	var exact: bool = Crafting.exact_inputs(player.inventory, r, hud.crafting.chests)
 	craft_row(i)
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
 		if not Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
 			return  # the first said why if it was none at all
+		if exact and not Crafting.exact_inputs(player.inventory, r, hud.crafting.chests):
+			return
 		craft_row(hud.crafting.recipes.find(r))
 
 

@@ -768,11 +768,14 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 
 
 ## Whether a Shift+click makes `r` several times (Config.CRAFT_MANY): a material, potion or piece to build with; never gear, a repair, an
-## enchant or an altar's raise, nor what is put down once (a station, a chest).
+## enchant or an altar's raise, nor what one of is enough: a tool of the hand (a slot each), what is put down once (a station, a chest).
 static func makes_many(r: Recipe) -> bool:
 	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or Gear.max_durability(r.output) > 0:
 		return false
-	var puts: int = ItemDB.get_def(r.output).place
+	var made: ItemDB.ItemDef = ItemDB.get_def(r.output)
+	if made.stack_max <= 1:
+		return false
+	var puts: int = made.place
 	return not STATION_OF.has(puts) and puts != WorldData.PLACEABLE_CHEST
 
 
