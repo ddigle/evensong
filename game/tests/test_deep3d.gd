@@ -19,6 +19,7 @@ func run() -> Array[String]:
 		_check_dug(map)
 	for map: int in MAPS:
 		await _check_shown(map)
+	await _check_ahead()
 	return failures
 
 
@@ -33,9 +34,7 @@ static func _lair(map: int, s: int) -> BossRoom.Layout:
 
 
 static func _work(map: int, s: int, d: WorldData) -> DeepWork:
-	var w: DeepWork = DeepWork.new(DeepPlan.new(d, _lair(map, s)), DeepLook.new(map == Config.MAP_DUNGEON2).own("relief").get_image())
-	w.first()
-	return w
+	return Deep3D.made(d, _lair(map, s), Deep3D.relief_of(d), DeepWork.THREADS, true)
 
 
 func _check_only_here() -> void:
@@ -53,6 +52,9 @@ func _check_only_here() -> void:
 
 
 func _check_files() -> void:
+	for second: bool in [false, true]:
+		for f: String in DeepLook.new(second).paths():
+			check(ResourceLoader.exists(f), "%s is there" % f)
 	for sort: StringName in DeepCut.FIRST:
 		var r: Rect2 = DeepCut.picture(sort, DeepCut.MANY[sort].x - 1)
 		check(r.has_area() and Rect2(Vector2.ZERO, DeepCut.SIZE).encloses(r), "the last picture of %s lies in the atlas (%s)" % [sort, r])
@@ -160,11 +162,64 @@ func _check_shown(map: int) -> void:
 	await await_frames(3)
 	check(view.delve == delve and DeepWarn.tells, "map %d: kept for the next time" % map)
 	check(delve.plan.dug(at.x, at.y) and delve.at_rest(), "map %d: with the new hole" % map)
-	var fresh: DeepWork = DeepWork.new(DeepPlan.new(delve.data, delve.data.boss_fight.room if delve.data.boss_fight != null else null), delve.look.own("relief").get_image())
-	fresh.first()
+	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
 	check(_sum(fresh) == _sum(delve.work), "map %d: as if built anew" % map)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
+	main.queue_free()
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE
+
+
+## Who comes near a way down finds the dungeon built, with what was dug there since it began; who hurries down waits only for the rest of it.
+func _check_ahead() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(2)
+	var on: WorldData = main.world.data
+	var way: Vector2 = Vector2(SurfaceGen.entrance_rect(on).position) * Config.TILE
+	check(DeepAhead.due(on, main.worlds, way) == main.worlds[Config.MAP_DUNGEON].data, "near the way down it is due")
+	check(DeepAhead.due(on, main.worlds, way + Vector2(DeepAhead.NEAR_TILES + 3.0, 0.0) * Config.TILE) == null, "far from it nothing is")
+	check(on.entrance2_open() or DeepAhead.due(on, main.worlds, Vector2(SurfaceGen.entrance2_rect(on).position) * Config.TILE) == null, "nor at a sealed one")
+	main.player.teleport(way + Vector2(0.0, 3.0 * Config.TILE))
+	for i: int in View3D.AHEAD_FRAMES + 2:
+		await await_frames(1)
+	check(view._ahead != null, "he comes near: begun")
+	var under: GameWorld = main.worlds[Config.MAP_DUNGEON]
+	var at: Vector2i = Walls.NO_CELL
+	for x: int in range(10, under.data.size.x - 10):
+		if at == Walls.NO_CELL and Walls.is_wall(under.data, Vector2i(x, 20)) and not Walls.is_face(under.data, Vector2i(x, 21)):
+			at = Vector2i(x, 20)
+	under.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))  # dug while it is built
+	for i: int in 2000:
+		if view._ahead == null:
+			break
+		await await_frames(1)
+	var made: Deep3D = view._delve_kept
+	check(made != null and made.at_rest(), "and whole while he is still up there")
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view.delve == made and view._delve_kept == null, "that one is shown")
+	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
+	check(made.plan.dug(at.x, at.y) and _sum(fresh) == _sum(made.work), "as if built anew, with the hole")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
+	view._ahead = DeepAhead.new(under.data)
+	await await_frames(1)
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view._ahead == null and view.delve != null and view.delve.at_rest() and _sum(view.delve.work) == _sum(fresh), "in a hurry: whole all the same")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
+	view._ahead = DeepAhead.new(under.data)  # and he leaves the game meanwhile
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE

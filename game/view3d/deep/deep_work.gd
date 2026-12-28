@@ -41,31 +41,31 @@ func _init(p_plan: DeepPlan, relief: Image) -> void:
 	land = DeepLand.new(plan)
 
 
-## All of it, and waits for it.
-func first() -> void:
+## All of it by `threads` threads, and waits for it; not `soon`: after what else there is to do for them.
+func first(threads: int = THREADS, soon: bool = true) -> void:
 	DeepPieces.load_all()
 	shape.measure()
-	var paths: int = WorkerThreadPool.add_task(func() -> void: ways = DeepWays.new(plan), true)
-	var depth: int = WorkerThreadPool.add_task(land.measure, true)
+	var paths: int = WorkerThreadPool.add_task(func() -> void: ways = DeepWays.new(plan), soon)
+	var depth: int = WorkerThreadPool.add_task(land.measure, soon)
 	var rows: Vector2i = shape.rows()
-	_all(func(y: int) -> void: shape.swell(Rect2i(0, y, plan.size.x + 1, 1)), plan.size.y + 1)
-	_all(func(i: int) -> void: shape.lay(Rect2i(-DeepShape.PAST - 1, rows.x + i, plan.size.x + 2 * DeepShape.PAST + 2, 1)), rows.y - rows.x)
+	_all(func(y: int) -> void: shape.swell(Rect2i(0, y, plan.size.x + 1, 1)), plan.size.y + 1, threads, soon)
+	_all(func(i: int) -> void: shape.lay(Rect2i(-DeepShape.PAST - 1, rows.x + i, plan.size.x + 2 * DeepShape.PAST + 2, 1)), rows.y - rows.x, threads, soon)
 	WorkerThreadPool.wait_for_task_completion(paths)
 	WorkerThreadPool.wait_for_task_completion(depth)
 	ground = DeepGround.new(plan, ways)
-	_all(func(y: int) -> void: ground.lay(Rect2i(0, y, plan.size.x, 1)), plan.size.y)
+	_all(func(y: int) -> void: ground.lay(Rect2i(0, y, plan.size.x, 1)), plan.size.y, threads, soon)
 	var from: Vector2i = DeepLot.of(-Vector2i.ONE * DeepShape.PAST)
 	var to: Vector2i = DeepLot.of(plan.size + Vector2i.ONE * (DeepShape.PAST - 1))
 	for y: int in range(from.y, to.y + 1):
 		for x: int in range(from.x, to.x + 1):
 			fresh.append(DeepLot.new(Vector2i(x, y)))
-	_all(_lot, fresh.size())
+	_all(_lot, fresh.size(), threads, soon)
 	_keep()
 	_last()
 
 
-static func _all(what: Callable, n: int) -> void:
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(what, n, THREADS, true))
+static func _all(what: Callable, n: int, threads: int, soon: bool) -> void:
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(what, n, threads, soon))
 
 
 func _lot(i: int) -> void:

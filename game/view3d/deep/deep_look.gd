@@ -34,6 +34,11 @@ const FLOOR: Array[Dictionary] = [
 		&"ash0": Color("#3C3840"), &"ash1": Color("#4F4A52"), &"moss0": Color("#343B33"), &"moss1": Color("#4A5342"), &"pools": 1.0}]
 const TONES: int = 64  ## the colours' table is so fine
 
+## What the picture reads from the disk (paths()): own()'s, picture()'s and material()'s names.
+const OWN: PackedStringArray = ["stones", "stones_n", "top", "top_n", "raw", "raw_n", "pave_c", "pave_s", "pave_o", "far", "tones", "relief"]
+const SHARED: PackedStringArray = ["earth", "dice", "footing", "things", "things_n"]
+const SHADER_NAMES: PackedStringArray = ["rock", "cut", "shade", "ground", "small", "things", "flame", "halo", "paint", "dust", "far", "day", "shaft", "warn", "foot", "glint", "corners"]
+
 static var _there: int = -1  # not looked for yet
 
 var second: bool
@@ -71,6 +76,19 @@ static func picture(name: String) -> Texture2D:
 ## The same of this dungeon: "stones" is stones1.png or stones2.png, "stones", "_n" stones1_n.png.
 func own(name: String, more: String = "") -> Texture2D:
 	return picture(name + _n + more)
+
+
+## All its files, for whoever has them read before they are needed.
+func paths() -> PackedStringArray:
+	var out: PackedStringArray = []
+	for n: String in OWN:
+		var cut: PackedStringArray = n.split("_")
+		out.append(FOLDER + cut[0] + _n + ("_" + cut[1] if cut.size() > 1 else "") + ".png")
+	for n: String in SHARED:
+		out.append(FOLDER + n + ".png")
+	for n: String in SHADER_NAMES:
+		out.append(SHADERS + n + ".gdshader")
+	return out
 
 
 func rock(gate: Vector4) -> ShaderMaterial:

@@ -7,6 +7,7 @@ extends Cave3D
 ##
 ##   DeepPlan    what is where            DeepShape   the rock's form
 ##   DeepWork    builds, on other threads, in squares (DeepLot)
+##   DeepAhead   has it built before somebody goes down
 ##   DeepLamps   the real lights          DeepAir     flames, haze, painted light
 ##   DeepWarn    the fights' warnings     DeepLook    colours, materials, files
 ## The flat game's own drawing of the rock, its floor and what lies on it is not shown (View3D._sort_layers); what it draws on the ground besides, blood, ash, a floor
@@ -24,6 +25,7 @@ const GLINTS: Dictionary[int, Color] = {Walls.ORE_COPPER: Color("#ffc890"), Wall
 ## So many people behind a rock or a thing have a round window in it (rock.gdshader, things.gdshader).
 const WINDOWS: int = 12
 const HALF: float = 0.62 / 2.0
+const MATERIALS: Array[StringName] = [&"rock", &"cut", &"dim", &"sheet", &"small", &"things", &"flames", &"halos", &"paint", &"dust", &"teeth"]
 ## Step of the ray that looks for the rock under the mouse (units).
 const RAY: float = 0.05
 
@@ -44,7 +46,10 @@ var _cracks: Dictionary[Vector2i, MeshInstance3D] = {}
 var _crack_was: Dictionary[Vector2i, int] = {}
 var _laid: ShaderMaterial
 var _bodies: Dictionary[StringName, ArrayMesh] = {}
+## Its files from the disk, if they were read before it was wanted (DeepAhead).
+var files: Array[Resource] = []
 var _waiting: Array[Vector2i] = []
+var _to_do: Array[Callable] = []  # what is left of furnish()
 
 
 ## Whether the dungeon of `d` has this picture.
@@ -58,11 +63,52 @@ func _init() -> void:
 
 func setup(p_cave: CaveView, _drawn: Material) -> void:
 	cave = p_cave
-	data = cave.data
-	look = DeepLook.new(data.map_id == Config.MAP_DUNGEON2)
-	plan = DeepPlan.new(data, data.boss_fight.room if data.boss_fight != null else null)
-	work = DeepWork.new(plan, look.own("relief").get_image())
-	work.first()
+	begin(made(p_cave.data, lair_of(p_cave.data), relief_of(p_cave.data), DeepWork.THREADS, true))
+	while furnish():
+		pass
+	DeepWarn.tells = true
+
+
+## What there is to see in the dungeon of `d`, its boss in `lair` (null: nowhere), by `threads` threads (`soon`: before their other work): most of what it
+## takes to build it. On any thread, while nobody edits `d`; it reads nothing from the disk then (DeepAhead: that would wait for the main thread) but
+## DeepPieces, if they are not there yet.
+static func made(d: WorldData, lair: BossRoom.Layout, relief: Image, threads: int, soon: bool) -> DeepWork:
+	var w: DeepWork = DeepWork.new(DeepPlan.new(d, lair), relief)
+	w.first(threads, soon)
+	return w
+
+
+static func relief_of(d: WorldData) -> Image:
+	return DeepLook.new(d.map_id == Config.MAP_DUNGEON2).own("relief").get_image()
+
+
+static func lair_of(d: WorldData) -> BossRoom.Layout:
+	return d.boss_fight.room if d.boss_fight != null else null
+
+
+## Takes what is `made`; furnish() lays it out.
+func begin(p_work: DeepWork) -> void:
+	work = p_work
+	plan = work.plan
+	data = plan.data
+	look = DeepLook.new(plan.second)
+	_to_do = [_people, _pictures]
+	for k: StringName in MATERIALS:
+		_to_do.append(func() -> void: _mats[k] = _material(k))
+	for l: DeepLot in work.fresh:
+		_to_do.append(_show_lot.bind(l))
+	_to_do.append_array([_show_rest, _under_all, _stairs] as Array[Callable])
+
+
+## Does one step more of what begin() began, a few ms at most; false: it is whole.
+func furnish() -> bool:
+	if not _to_do.is_empty():
+		var next: Callable = _to_do.pop_front()
+		next.call()
+	return not _to_do.is_empty()
+
+
+func _people() -> void:
 	lamps = DeepLamps.new(plan.second)
 	add_child(lamps)
 	feet = DeepFeet.new()
@@ -70,23 +116,23 @@ func setup(p_cave: CaveView, _drawn: Material) -> void:
 	warn = DeepWarn.new()
 	add_child(warn)
 	warn.setup(Vector2(data.size))
-	_materials()
-	_show_new()
-	_under_all()
-	_stairs()
-	DeepWarn.tells = true
 
 
 ## Whether it is whole, and may be kept for the next time somebody goes down (View3D).
 func at_rest() -> bool:
-	return work.step == DeepWork.Step.IDLE and _waiting.is_empty()
+	return work.step == DeepWork.Step.IDLE and _waiting.is_empty() and _to_do.is_empty()
+
+
+## Whether it is the picture of the dungeon of `d`, whatever has been dug there.
+func is_of(d: WorldData) -> bool:
+	return d.map_id == data.map_id and d.world_seed == data.world_seed and d.size == data.size
 
 
 ## Goes over to `p_cave` if that is the same dungeon, and says whether it did: a guest gets it as new data each time he goes down. What has been dug
 ## there in the meantime is built before it shows.
 func take(p_cave: CaveView) -> bool:
 	var now: WorldData = p_cave.data
-	if now.map_id != data.map_id or now.world_seed != data.world_seed or now.size != data.size:
+	if not is_of(now):
 		return false
 	cave = p_cave
 	data = now
@@ -101,21 +147,39 @@ func take(p_cave: CaveView) -> bool:
 	return true
 
 
-func _materials() -> void:
-	var gate: Vector4 = Vector4.ZERO
-	if plan.stairs.has_area():
-		gate = Vector4(plan.stairs.position.x - 1.0, plan.stairs.position.y - 2.0, plan.stairs.end.x + 1.0, plan.stairs.position.y - 0.02)
+func _pictures() -> void:
 	_ask = ImageTexture.create_from_image(work.ask)
 	_more = ImageTexture.create_from_image(work.more)
 	_land = ImageTexture.create_from_image(work.land.picture)
-	_mats = {&"rock": look.rock(gate), &"cut": look.cut(), &"dim": DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)}),
-		&"sheet": look.floor_of(_ask, _more, Vector2(data.size)), &"small": look.small(_more, Vector2(data.size)),
-		&"things": DeepLook.material("things", {&"atlas": DeepLook.picture("things"), &"carved": DeepLook.picture("things_n")}),
-		&"flames": DeepLook.material("flame"), &"halos": DeepLook.material("halo"), &"paint": DeepLook.material("paint"), &"dust": DeepLook.material("dust"),
-		&"teeth": DeepLook.material("far", {&"sheet": look.own("far")})}
-	for k: StringName in [&"rock", &"cut"] as Array[StringName]:
-		_mats[k].set_shader_parameter(&"land", _land)
-		_mats[k].set_shader_parameter(&"frame", work.land.frame())
+
+
+func _material(k: StringName) -> ShaderMaterial:
+	match k:
+		&"rock":
+			var gate: Vector4 = Vector4.ZERO
+			if plan.stairs.has_area():
+				gate = Vector4(plan.stairs.position.x - 1.0, plan.stairs.position.y - 2.0, plan.stairs.end.x + 1.0, plan.stairs.position.y - 0.02)
+			return _over_land(look.rock(gate))
+		&"cut":
+			return _over_land(look.cut())
+		&"dim":
+			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
+		&"sheet":
+			return look.floor_of(_ask, _more, Vector2(data.size))
+		&"small":
+			return look.small(_more, Vector2(data.size))
+		&"things":
+			return DeepLook.material("things", {&"atlas": DeepLook.picture("things"), &"carved": DeepLook.picture("things_n")})
+		&"teeth":
+			return DeepLook.material("far", {&"sheet": look.own("far")})
+	return DeepLook.material(k.trim_suffix("s"))  # flame, halo, paint, dust
+
+
+## What the lamps' light over the rock lies on.
+func _over_land(m: ShaderMaterial) -> ShaderMaterial:
+	m.set_shader_parameter(&"land", _land)
+	m.set_shader_parameter(&"frame", work.land.frame())
+	return m
 
 
 ## A dark sheet under everything: where dug walls meet the tops there are slivers.
@@ -148,18 +212,26 @@ func _node(m: Mesh, with: Material, throws: bool) -> MeshInstance3D:
 
 func _show_new() -> void:
 	for l: DeepLot in work.fresh:
-		if not _squares.has(l.square):
-			_squares[l.square] = {}
-		var on: Dictionary = _squares[l.square]
-		if l.parts & DeepLot.ROCK:
-			_lay_bag(on, &"rock", l.cut.solid, true)
-			_lay_bag(on, &"cut", l.cut.cards, false)
-			_lay_bag(on, &"dim", l.cut.dim, false)
-		if l.parts & DeepLot.FLOOR:
-			_lay_bag(on, &"sheet", l.sheet, false)
-			_lay_bag(on, &"small", l.floor_bag, false)
-		if l.parts & DeepLot.THINGS:
-			_lay_bag(on, &"things", l.things, true)
+		_show_lot(l)
+	_show_rest()
+
+
+func _show_lot(l: DeepLot) -> void:
+	if not _squares.has(l.square):
+		_squares[l.square] = {}
+	var on: Dictionary = _squares[l.square]
+	if l.parts & DeepLot.ROCK:
+		_lay_bag(on, &"rock", l.cut.solid, true)
+		_lay_bag(on, &"cut", l.cut.cards, false)
+		_lay_bag(on, &"dim", l.cut.dim, false)
+	if l.parts & DeepLot.FLOOR:
+		_lay_bag(on, &"sheet", l.sheet, false)
+		_lay_bag(on, &"small", l.floor_bag, false)
+	if l.parts & DeepLot.THINGS:
+		_lay_bag(on, &"things", l.things, true)
+
+
+func _show_rest() -> void:
 	work.fresh = []
 	_ask.update(work.ask)
 	_more.update(work.more)

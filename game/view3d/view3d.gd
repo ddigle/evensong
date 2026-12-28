@@ -91,6 +91,7 @@ static var eased_when: Array[Array] = []
 static var held: bool = false
 ## The one that draws now (null: none).
 static var live: View3D = null
+const AHEAD_FRAMES: int = 20  # IMPL: how often it looks whether he walks to a dungeon
 static var _floor_key: Array = []
 static var _floor_kept: Array[ArrayMesh] = []
 
@@ -122,6 +123,7 @@ var ice: Ice3D  # null where no water lies in the ground (and in the river villa
 var town: Town3D  # null but in the river village
 var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
 var _delve_kept: Deep3D  # likewise the wide dungeon shown last: half a second's work, about 50 MB on the graphics card
+var _ahead: DeepAhead  # or the one he walks to, on its way to be that (null: none)
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -192,6 +194,9 @@ func _exit_tree() -> void:
 	if _delve_kept != null:
 		_delve_kept.free()
 		_delve_kept = null
+	if _ahead != null:
+		_ahead.drop()
+		_ahead = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -218,6 +223,8 @@ func _process(delta: float) -> void:
 	if live == self:
 		_follow(delta)
 		_ease()
+		if _data.map_id == Config.MAP_SURFACE:
+			_look_ahead()
 		if _dusk.visible:  # by short steps: the frame that builds a map is a long one
 			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
 			_dusk.visible = _dusk.color.a > 0.0
@@ -367,8 +374,33 @@ func _kept_town() -> Town3D:
 	return t
 
 
-## The wide dungeon `world` is: the one shown last, or a new one.
+## Has the wide dungeon he walks to built before he is there.
+func _look_ahead() -> void:
+	if _ahead != null:
+		var made: Deep3D = _ahead.follow()
+		if made != null:
+			_keep_delve(made)
+	elif Engine.get_process_frames() % AHEAD_FRAMES == 0:
+		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position)
+		if to != null and (_delve_kept == null or not _delve_kept.is_of(to)):
+			_ahead = DeepAhead.new(to)
+
+
+func _keep_delve(made: Deep3D) -> void:
+	_ahead = null
+	if _delve_kept != null:
+		_delve_kept.free()
+	_delve_kept = made
+
+
+## The wide dungeon `world` is: the one shown last, the one built ahead, or a new one.
 func _kept_delve() -> Deep3D:
+	if _ahead != null:
+		if _delve_kept == null or not _delve_kept.is_of(world.data):
+			_keep_delve(_ahead.finish())
+		else:
+			_ahead.drop()
+			_ahead = null
 	var d: Deep3D = _delve_kept
 	_delve_kept = null
 	if d != null and not d.take(world.cave):
