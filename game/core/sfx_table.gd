@@ -53,6 +53,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"rain_call": [-25.0, 2, 1, "tiny_arrow_feathers_01", "궁수: 화살비 예고"],
 	&"rain_land": [-21.0, 3, 1, "wm_wood_falling_02,wm_wood_falling_04", "궁수: 화살비 떨어짐"],
 	&"heal": [-23.0, 3, 1, "cure2,cure5", "인도자: 치유"],
+	&"toll": [-19.0, 3, 1, "sfx1_bell_01", "인도자: 저녁 종", -10.0],
 	&"holy_burst": [-20.0, 2, 1, "rpg_spell_01,rpg_spell_02", "인도자: 성광 폭발"],
 	&"blessing": [-21.0, 2, 1, "health_restore", "인도자: 축복"],
 	&"sweep": [-22.0, 2, 1, "swish_9,swish_3", "약초사: 휩쓸기", -5.0],
@@ -132,6 +133,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"nightfall": [-25.0, 1, 2, "sfx1_gong_01", "밤이 됨", -9.0],
 	&"dawn": [-27.0, 1, 2, "bird", "날이 밝음"],
 	&"birds_up": [-27.0, 1, 1, "cloth2,cloth4", "새 떼가 날아오름", 5.0],
+	&"stroke": [-27.0, 1, 1, "cure8", "함께 사는 생물을 쓰다듬음", 5.0],
 	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
 	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
 	# the altar and the prayer
@@ -158,6 +160,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"craft_anvil": [-23.0, 2, 1, "anvil", "만들기: 모루"],
 	&"hammer_hit": [-18.0, 1, 1, "anvil", "망치질: 때가 맞음", 5.0],
 	&"hammer_miss": [-26.0, 1, 1, "wm_hammer_02", "망치질: 빗나감", -5.0],
+	&"gear_first": [-17.0, 1, 2, "bell_ding3", "첫 은 장비", -7.0],
 	&"craft_relic": [-23.0, 2, 1, "bell_ding3", "만들기: 성물 제작대"],
 	&"chest_open": [-26.0, 1, 1, "creak2", "상자 열기"],
 	&"chest_close": [-26.0, 1, 1, "tiny_drawer_close_01", "상자 닫기"],

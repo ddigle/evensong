@@ -1101,13 +1101,15 @@ func _check_status() -> void:
 	h.slow(c2, 40, 60)
 	h.slow(c2, 20, 100)
 	check_eq(c2.slow_pct, 40, "the stronger slow")
-	check_eq(c2.slow_ticks, 100, "the longer time")
+	check_eq(c2.slow_ticks, 60, "for its own time")
 	h.bolt(c2, c2.pos + Vector2(10.0, 0.0))
 	var x0: float = c2.pos.x
 	steps(h, no_players(), 1)
 	check_between(x0 - c2.pos.x, c2.num_f("flee_speed") * 0.6 / 60.0 - 0.01, c2.num_f("flee_speed") * 0.6 / 60.0 + 0.01, "slowed by its percent")
 	check(c2.slowed(), "slowed")
-	steps(h, no_players(), 100)
+	steps(h, no_players(), 60)
+	check_eq(c2.slow_pct, 20, "then the weaker")
+	steps(h, no_players(), 39)
 	check(not c2.slowed() and c2.slow_pct == 0, "the slow runs out")
 	# A push moves it and stops at a wall.
 	var d2: WorldData = open_world()

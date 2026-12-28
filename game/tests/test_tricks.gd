@@ -10,6 +10,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_who()
 	_check_knife()
+	_check_against_wall()
 	_check_crossbow()
 	_check_firebomb()
 	_check_flagellant()
@@ -89,6 +90,33 @@ func _check_knife() -> void:
 	check(from.x - h.pos.x > 24.0 and p.vitals.hp == hurt, "then leaps back, without a second slash (%.0f px)" % (from.x - h.pos.x))
 	K.ticks(a, ps, 90)
 	check(p.vitals.hp < hurt, "and comes in again")
+
+
+## A skill's push (Arena.shove, Config.WALL_HIT_*) throws one with the other trick against a wall as it does any elite; its own leap back into one
+## is no throw.
+func _check_against_wall() -> void:
+	for k: StringName in Config.HERETIC_KINDS:
+		var d: WorldData = C.open_world(Vector2i(30, 20))
+		for y: int in range(7, 14):
+			C.wall(d, Vector2i(9, y))
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = _elite(a, Vector2i(10, 10), k)
+		var had: int = h.hp
+		a.shove(h, Vector2.LEFT, 24.0, 10, 0)
+		var thrown: bool = not h.rooted()
+		check(a.stat("walled") == int(thrown) and (h.hp < had and h.stun_ticks > 0) == thrown, "%s: against the wall, but one that grew there (%d of %d)" % [k, h.hp, had])
+	var w: WorldData = C.open_world(Vector2i(30, 20))
+	for y: int in range(7, 14):
+		C.wall(w, Vector2i(9, y))
+	var b: Arena = K.kind_arena(w)
+	var p: Player = _player(w, C.feet(Vector2i(11, 10)))
+	var knife: HereticSim = _elite(b, Vector2i(10, 10), HereticSim.KNIFE)
+	var leapt: bool = false
+	for i: int in 200:
+		p.vitals.hp = 100
+		b.step([p] as Array[Player])
+		leapt = leapt or knife.state == HereticSim.State.ATTACK and knife.state_ticks > knife.telegraph() + 2
+	check(leapt and knife.hp == knife.max_hp() and b.stat("walled") == 0 and knife.stun_ticks == 0, "a leap back into the wall costs it nothing")
 
 
 func _check_crossbow() -> void:
@@ -311,6 +339,18 @@ func _check_name() -> void:
 	main._physics_process(1.0 / 60.0)
 	var name_bottom: float = node.trick_name.position.y + HeadName.TOP_Y + UiText.LINE
 	check(not node.marks.shown.is_empty() and name_bottom <= node.bar_y() - 2 - EffectMarks.FABLE_SIZE, "poisoned: the name over the marks, not in them")
+	var other: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(-50, 0), HereticSim.CROSSBOW, true)
+	main._physics_process(1.0 / 60.0)
+	main._physics_process(1.0 / 60.0)
+	var second: Heretic = main._combat_view_of(main.current_map).heretics[other.id]
+	check(node.trick_name.visible and (second.trick_name == null or not second.trick_name.visible), "two of them near: the nearer one's name alone")
+	other.pos = main.player.sim_position + Vector2(-30, 0)
+	main._physics_process(1.0 / 60.0)
+	check(node.trick_name.visible, "a little nearer: the name stays where it is")
+	other.pos = main.player.sim_position + Vector2(-20, 0)
+	main._physics_process(1.0 / 60.0)
+	check(second.trick_name != null and second.trick_name.visible and not node.trick_name.visible, "much nearer: it goes over")
+	a.heretics.erase(other)
 	main.player.teleport(h.pos + Vector2(0, 126))
 	main._physics_process(1.0 / 60.0)
 	check(node.trick_name.visible, "a crossbow's is there before it can shoot")

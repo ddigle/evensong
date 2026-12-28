@@ -87,6 +87,8 @@ static func signs(a: Arena) -> Array[DeepSign]:
 			_heretic(out, a, h)
 	if a.boss != null and a.boss.sim != null:
 		_boss(out, a.boss)
+	if a.chapel != null and a.chapel.fill() > 0.0:  # no blow: a thin gold ring that closes on the priest as his prayer nears its end
+		out.append(DeepSign.ring(a.chapel.priest.pos, lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, a.chapel.fill()), true))
 	return out
 
 

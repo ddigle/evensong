@@ -56,8 +56,9 @@ const GOLDEN_DUNGEON1_FIGHT: String = "3543aa110c0eb03b7383ae010f0e40c9/6/6"
 ## it has come (HereticSim.home_yet); was 69d881a2376d5a5e557eb51eb8eb85d9 (the same without those two changes, checked).
 ## Taken again when a bloated one's burst began to hurt its own pack (Config.BURST_HURTS_FOES): with that off the old one (2b0afb9c) comes back.
 ## Then ● spine.md 2: a hound bites for 10, not 8; was 7a0a9e109a6803a7e5039c6ae9b51fb5 (the same with that one number back, checked).
-## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was 05d70a053613a3d2d96e997624612d23 (the same with that off, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "6a6518fd5ee4e750c70d6533c79e8b25/8/9"
+## Then a hound leaps only where its body gets through (Arena._leap_fits); was 05d70a053613a3d2d96e997624612d23 (the same with that off, checked).
+## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was ce5d05130eeafe673f8736842660e862 (the same with that off, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "9f3cd81606c3967245ad753b9c2bfe33/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

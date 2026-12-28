@@ -230,6 +230,8 @@ var skills_clock_external: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()
+## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
+var mark_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -416,7 +418,7 @@ func mouse_aiming() -> bool:
 func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, delta: float,
 		dash: bool = false, interact: bool = false, skill: bool = false, skill_slot: int = -1) -> void:
 	if ui_locked:
-		if skills_on and (skill or skill_slot >= 0):
+		if skills_on and (skill or skill_slot >= 0) and not _presses_gone():
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
 			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
@@ -474,6 +476,10 @@ func herd_here() -> Creatures:
 	return null
 
 
+func has_mark() -> bool:
+	return not mark_provider.is_valid() or mark_provider.call()
+
+
 ## M9a: the players the near-cursor pick may choose from (party_provider; unset: this player alone).
 func party() -> Array[Player]:
 	if party_provider.is_valid():
@@ -524,7 +530,7 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
-	if skills_on and slot >= 0:
+	if skills_on and slot >= 0 and not _presses_gone():
 		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
@@ -586,7 +592,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if Engine.get_physics_frames() <= _keys_taken + 1:
+		if _presses_gone():
 			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
@@ -1054,6 +1060,11 @@ func take_use() -> void:
 ## just pressed in the next tick is nobody's. A button held since before is no press: it goes on.
 func take_presses() -> void:
 	_keys_taken = Engine.get_physics_frames()
+
+
+## A window took the presses this tick would see (take_presses): they do nothing here, and nothing is said about them.
+func _presses_gone() -> bool:
+	return _keys_taken >= 0 and Engine.get_physics_frames() <= _keys_taken + 1
 
 
 ## The panel that held this player closed: its keys and the button still down on it (a click on a slot, Tab before letting go) start nothing here.

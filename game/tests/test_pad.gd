@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_settings_file()
 	await _check_main()
+	await _check_call_card()
 	await _check_title()
 	await _check_settings_panel()
 	Pad.on = false  # no node hears the mouse here any more
@@ -403,6 +404,12 @@ func _check_main() -> void:
 			check(p.inventory.armor != null, "worn")
 			tap(A)
 			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
+			if not shopping:
+				var lies: int = p.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null)
+				main.hud.pad_at = Vector2(Hud.slot_origin(lies, p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 8.0
+				tap(JOY_BUTTON_X)
+				check(p.inventory.armor != null and p.inventory.stack_at(lies) == null, "X puts it on where it lies")
+				check(NamesKo.hint("wear").contains("Shift") and Pad.words(NamesKo.hint("wear")) == "X: 입기", "its words: %s" % Pad.words(NamesKo.hint("wear")))
 		tap(B)
 		await await_frames(2)
 	# A tap of the cross over within one drawn frame is a step too, and two of them two.
@@ -543,6 +550,29 @@ static func _a_event() -> InputEventJoypadButton:
 	e.button_index = JOY_BUTTON_A
 	e.pressed = true
 	return e
+
+
+## The card of a boss's call says what A does, but not with the pad on an empty slot of the bag: A is the slot's there (Hud._by_the_pad).
+func _check_call_card() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns"]))
+	add_node(main)
+	await await_frames(2)
+	main._start_altar2(CliOptions.parse(PackedStringArray(["--altar2=call"])))
+	var inv: Inventory = main.player.inventory
+	main.open_crafting(Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.RELIC))
+	var panel: CraftingPanel = main.hud.crafting
+	panel.selected = panel.recipes.find(Crafting.recipe(Config.CALL_LEADER))
+	main.hud.hover_at(Hud.NOWHERE)
+	if check(main.crafting_open() and panel.selected >= 0 and main.hud.card_now().says(NamesKo.hint("call")), "setup: the leader can be called, its card says how"):
+		main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
+		Pad.on = false
+		check(inv.stack_at(inv.size() - 1) == null and main.hud.card_now().says(NamesKo.hint("call")), "the mouse on an empty slot: still")
+		Pad.on = true
+		check(not main.hud.card_now().says(NamesKo.hint("call")), "the pad there: no")
+	Pad.on = false
+	main.queue_free()
+	await await_frames(1)
 
 
 ## The start menu: the first button has the focus, the cross and A go on, B back.

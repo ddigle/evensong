@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_source()
 	_check_spawns()
 	_check_hound()
+	_check_hound_corner()
 	_check_bloated()
 	_check_bloated_south_wall()
 	_check_burst_foes()
@@ -388,6 +389,26 @@ func _check_hound() -> void:
 		a3.step(none)
 	check(a3.stat("charge_walls") == 1 and not h3.stunned(), "into a wall: stopped, not stunned")
 	_check_hound_tripped()
+
+
+## A hound under a wall's face, a hair too high to pass its end though it sees the player beyond: it walks out from there and bites (it leapt
+## into the corner for good).
+func _check_hound_corner() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	for x: int in range(18, 23):
+		C.wall(d, Vector2i(x, 19))
+	var a: Arena = K.kind_arena(d)
+	a.next_id = 3  # its side of him is past him, in the open
+	var h: HereticSim = a.spawn_heretic(Vector2(377.0, 338.0), HereticSim.HOUND)
+	var p: Player = player(d, "paladin", Vector2(279.0, 338.0))
+	var ps: Array[Player] = [p]
+	var hp: int = p.vitals.hp
+	for i: int in 300:
+		if p.vitals.hp < hp:
+			break
+		K.ticks(a, ps, 1)
+	check(p.vitals.hp < hp, "a hound hung on a wall's corner comes out and bites (%s from him)" % (h.pos - p.sim_position))
+	p.free()
 
 
 ## docs/design/combat.md §6: the herbalist's sweep drops a hound in its crouch or its leap; walking, or by another's blow, it only takes the blow.
