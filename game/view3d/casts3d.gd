@@ -26,7 +26,7 @@ const FALLS: float = 0.1
 ## PROVISIONAL (by eye): how the camera shakes (PlayerCamera.add_trauma) at the sword, at each rock and at the last.
 const SHAKE_SWORD: float = 0.8
 const SHAKE_ROCK: float = 0.18
-const SHAKE_LAST: float = 0.5
+const SHAKE_LAST: float = 0.4
 ## PROVISIONAL (○ combat.md §3, to compare): how much of the sun's and the sky's light goes before the sword lands, and in how long (s). The
 ## warnings on the ground have no light of their own to lose (signs.gdshader), so they stand out the more.
 const DARKEST: float = 0.3
