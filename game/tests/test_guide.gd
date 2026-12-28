@@ -334,7 +334,7 @@ func _check_next_step_line(main: Main) -> void:
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
 	hud.note("짧음")
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
-	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 	var at: Vector2i = hud.next_step_at(w)
 	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
 	clear_notes(main)
@@ -673,6 +673,15 @@ func _check_shot_marks(main: Main) -> void:
 		for y: int in 3:
 			d.set_value(WorldData.Layer.WALL, wall + Vector2i(0, y), Walls.pack(Walls.KIND_STONE if walled else Walls.KIND_NONE, 0))
 		check_eq(not ShotMarks.aiming_at([h] as Array[HereticSim], feet, d).is_empty(), row[6], "an ember: %s" % str(row))
+	var wide: HereticSim = HereticSim.new()
+	wide.make(HereticSim.CROSSBOW, true)
+	wide.pos = feet + Vector2(110.0, 0.0)
+	wide.state = HereticSim.State.ATTACK
+	wide.state_ticks = 1
+	wide.attack_dir = (feet + Vector2(0.0, 32.0) - wide.pos).normalized()
+	for trick: bool in [false, true]:
+		wide.trick = trick
+		check_eq(not ShotMarks.aiming_at([wide] as Array[HereticSim], feet, d).is_empty(), trick, "aimed beside him: only the wide bow's side bolt comes at him (%s)" % trick)
 	var view: Vector2 = Vector2(480.0, 270.0)
 	var middle: Vector2 = view / 2.0
 	var bar: Rect2 = Hud.bar_covers(Config.HOTBAR_SLOTS, Vector2i(view))

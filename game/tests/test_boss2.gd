@@ -16,7 +16,9 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## The heretic leader's fight of leader_trace() as the build before this piece ran it (recorded on main 6df28cc + r77_world.evw): its wire
 ## events' bytes, its notes, its random stream and its file section. Recorded again for docs/design/combat.md §5 (the taunt's margin, the class
 ## threat, the debris without: with those three as they were it is the old one).
-const LEADER_GOLDEN: String = "df9246fda44ce3d4f383ddb0067f9387"
+## Then ● spine.md 7: +80% HP a player, its HP growing for one who comes while it fights, the seconds in the killed line; was
+## df9246fda44ce3d4f383ddb0067f9387 (the same with those three turned back, checked).
+const LEADER_GOLDEN: String = "54e3bb0caaee08620b3253b8d048632d"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER
@@ -482,6 +484,7 @@ func _check_ward() -> void:
 	check(on == ceili((hp - f.sim.hp) / 2.0) and on > 0, "a swing: %d on it, %d off it" % [on, hp - f.sim.hp])
 	var archer: Player = player(a.data, "archer", B.near_home(a, Vector2(80, 0)))
 	party.append(archer)
+	B.run_world(a, party, 1)  # its HP grows for the second player before the blows are counted
 	var shots: Array[int] = []
 	for warded: bool in [false, true]:
 		if warded:
@@ -799,7 +802,7 @@ func _check_kill() -> void:
 	var full: Inventory = party[1].inventory
 	fill(full)
 	B.run_world(a, party, 1)
-	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.6), "two players: more HP")
+	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.8), "two players: more HP")
 	f.frozen = true
 	f.blow(0, party[0].get_instance_id(), true)
 	f.hit(99999, party[0].get_instance_id())

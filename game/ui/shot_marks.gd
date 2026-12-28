@@ -147,9 +147,7 @@ static func _shoots(h: HereticSim) -> bool:
 
 
 static func _dirs(h: HereticSim) -> Array[Vector2]:
-	if h.kind == HereticSim.ROOT:
-		return Arena.spit_dirs(h)
-	return [h.attack_dir]
+	return Arena.spit_dirs(h) if h.kind == HereticSim.ROOT else Arena.shot_dirs(h)  # a named elite's fan too
 
 
 ## The ember pointing `way`, `share` of the aiming over: whole px, a dark edge round it, a bright rim, and a heart that grows.

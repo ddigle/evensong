@@ -1125,7 +1125,7 @@ func _check_shrine_and_maps() -> void:
 			and c.dungeon.data.content_hash() == d.content_hash(), "peer %d: the broken shrine came as edits (dungeon = host's)" % c.peer)
 		check_eq(c.s.client.combat.shrine_hp_at(float(r.s.tick)), 0, "peer %d: its shrine HP is 0" % c.peer)
 	var after: int = da.stat("spawned")
-	_tick(r, 3 * Config.HERETIC_SPAWN_INTERVAL_TICKS)
+	_tick(r, 3 * da.spawn_interval())  # twice as long once the shrine is broken
 	check(da.spawns_now() and da.stat("spawned") > after,
 		"three spawn intervals later: heretics still come to the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
 	# The surface player got nothing of the dungeon's combat; the two below did.
