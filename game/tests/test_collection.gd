@@ -288,9 +288,9 @@ func _landed_skill(a: Arena, p: Player, id: StringName) -> Skills.Landed:
 
 
 func _check_arrow_skills() -> void:
-	# [skill, entries, zeal, tier-1, want]: base 16, 8; the rain's own table.
+	# [skill, entries, zeal, tier-1, want]: base 14, 8; the rain's own table.
 	var rain: int = Skills.num_i(Skills.ARROW_RAIN, "damage") + 40 * Skills.num_i(Skills.ARROW_RAIN, "damage_per_focus_pct") / 100
-	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 16], [Skills.PIERCING_ARROW, 3, 0, false, 18], [Skills.PIERCING_ARROW, 3, 20, false, 22],
+	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 14], [Skills.PIERCING_ARROW, 3, 0, false, 15], [Skills.PIERCING_ARROW, 3, 20, false, 18],
 			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 3, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 3, 0, true, 13],
 			[Skills.FAN_SHOT, 3, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 3, 0, false, Collection.arrow_hit(rain)]]:
 		var id: StringName = row[0]

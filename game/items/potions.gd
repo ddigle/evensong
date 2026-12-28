@@ -84,6 +84,11 @@ static func poison_ticks(grade: int) -> int:
 	return Config.POISON_TICKS[_g(grade)]
 
 
+## How long it lasts on a dungeon's leader (Config.POISON_BOSS_TICKS).
+static func poison_boss_ticks(grade: int) -> int:
+	return Config.POISON_BOSS_TICKS[_g(grade)]
+
+
 ## The tick of body action `anim` a potion works on: the drink's effect frame, the throw's release frame.
 static func impact_tick(anim: int) -> int:
 	if anim == RigData.Anim.THROW:
