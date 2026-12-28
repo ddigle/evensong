@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## weapon of every class (its base's attack shape, Config.GEAR_T1_DAMAGE_PCT of its damage, written out here), the tier-1
 ## pickaxe mining exactly as the pickaxe (the same world after the same swings) and the tier-1 sickle harvesting, the
 ## armour (equip / swap / take off for all five classes, its defence on a heretic's knife, poison untouched), durability
-## (use wear per attack, none for mining, armour wear per landed hit, the death wear of everything carried with the bag
+## (use wear per attack, none for mining, armour wear per landed hit, the death wear of what was on with the bag
 ## rule unchanged, broken = base stats, repair at the anvil restores the most worn, the debug drop keeps worn gear),
 ## main.tscn (an attack lands tier-1 damage and wears the weapon, a click puts armour on, the armour slot takes it off, a
 ## death wears the gear), a session (no tier-1 damage, no wear, no armour until M7c) and determinism.
@@ -170,7 +170,7 @@ func _check_silver() -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"bow_t2", 1)
 	bag.wear(ItemStack.new(&"armor_t2", 1, 0))
-	check_eq(Gear.wear_on_death(bag), 2, "a death wears both")
+	check_eq(Gear.wear_on_death(bag, Gear.in_use(bag)), 2, "a death wears both")
 	check_eq([bag.stack_at(0).durability, bag.armor.durability], [128, 104], "by 20% (of 160 and 130)")
 	check(WorldItems.death_drop_counts(bag, Config.DEATH_DROP_HALF, 0).is_empty(), "and the bag takes neither")
 
@@ -246,12 +246,13 @@ func _check_silver_in_main() -> void:
 	await _hud_looks()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_low(&"sword_t1_fire")]), "30 of 120: the last quarter")
 	check(main.hud._wear_flash.has(&"sword_t1") and not main.hud._blinks(q.inventory.armor), "its slot blinks, the armour's does not")
-	var shown: Dictionary[String, bool] = {}
-	var until: int = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS + 100
-	while Time.get_ticks_msec() < until:
-		shown["%s %s" % [main.hud._blinks(blade), main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1)]] = true
-		await _hud_looks()
-	check(shown.size() >= 6 and not main.hud._blinks(blade), "the slot lit and dark by turns, redrawn at each step, then dark: %s" % [shown.keys()])
+	for k: int in Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS + 1:  # the middle of each step
+		main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS - Hud.WEAR_BLINK_MS / 2 - k * Hud.WEAR_BLINK_MS
+		check_eq(main.hud._blinks(blade), k % 2 == 0 and k < Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS, "step %d: lit from the first, by turns, then dark" % k)
+	main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + 1000 * Hud.WEAR_BLINK_MS
+	await _hud_looks()
+	check(main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1).to_int() > 500, "the step is in what the HUD is redrawn by")
+	main.hud._wear_flash.clear()
 	Gear.wear(blade, 5)
 	await _hud_looks()
 	check_eq(main.hud._note_texts.size(), 1, "said once")
@@ -268,6 +269,26 @@ func _check_silver_in_main() -> void:
 	Gear.wear_armor(q.inventory)
 	await _hud_looks()
 	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	# Several at once, as a death leaves them: one line.
+	var before: int = main.hud._note_texts.size()
+	for row: Array in [[&"pickaxe_t1", 40], [&"bow_t1", 45], [&"sickle_t1", 20]]:
+		var id: StringName = row[0]
+		var left: int = row[1]
+		q.inventory.add_stack(ItemStack.new(id, 1, 0, left))
+	await _hud_looks()
+	var three: Array[ItemStack] = []
+	for s: ItemStack in q.inventory.slots:
+		if s != null and [&"pickaxe_t1", &"bow_t1", &"sickle_t1"].has(s.id):
+			three.append(s)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	for s: ItemStack in three:
+		Gear.wear(s, 24)
+	await _hud_looks()
+	check(before > 0 and three.size() == 3, "three more in the bag")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_worn(1, 2, false)]), "one broke and two are about to: one line")
+	for text: String in [NamesKo.gear_worn(9, 9, true), NamesKo.gear_worn(9, 0, true), NamesKo.gear_worn(0, 9, false)]:
+		check(UiText.width(text) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "'%s' is a short note" % text)
 	for id: StringName in Config.GEAR_DURABILITY:
 		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
@@ -488,11 +509,17 @@ func _check_compare() -> void:
 	check_eq(Gear.rival(inv, silver), iron, "an armour: beside the worn one")
 	check_eq(Gear.rival(inv, iron), null, "the worn one: beside nothing")
 	var row: Array = InfoCard.compare("", iron, silver)
-	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | +웅덩이 버팀 | 얼음→원소 없음", "iron with ice to silver")
+	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | 웅덩이에 움찔하지 않음 | 얼음→원소 없음", "iron with ice to silver")
 	check_eq([row[1][1], row[4][1]], [UiText.GOLD, InfoCard.BAD], "better gold, worse rust")
 	# The cards of the recipes: a repair, and each piece of gear beside each it may take the place of.
 	var repair: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(&"repair_sword_t1"), "paladin", inv, null)
 	check(repair.says("내구 43→120"), "the repair's card says what it gives back")
+	var first: Inventory = Inventory.new()
+	first.add(&"sword", 1)
+	var up: InfoCard.Content = InfoCard.of_gear(ItemStack.new(&"sword_t1", 1, 0, 50), first)
+	check(up.says("피해 14→21") and up.says("내구 50/120") and not up.says("내구 50"), "beside the basic sword its durability is said once")
+	var low: Array = InfoCard.compare("", ItemStack.new(&"sword_t1", 1, 0, 3), ItemStack.new(&"sword_t1", 1, 0, 5))
+	check_eq(low[1][1] if low.size() == 2 else low[2][1], InfoCard.BAD, "more left, but about to break: no gold")
 	var ids: Array[StringName] = []
 	for id: StringName in ItemDB.ids():
 		if Gear.is_armor(id) or Config.WEAPON_ATTACKS.has(Gear.base(id)):
@@ -500,29 +527,40 @@ func _check_compare() -> void:
 	var grid: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, Vector2i(480, 270)).y - Hud.ROW_GAP
 	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2
 	var tallest: int = 0
+	var left_of: Callable = func(id: StringName, left: int) -> ItemStack: return ItemStack.new(id, 1, 0, left if Gear.max_durability(id) > 0 else -1)
+	var shop: Shop = Shop.new()
 	for mine: StringName in ids:
-		var has: Inventory = Inventory.new()
-		var piece: ItemStack = ItemStack.new(mine, 1, 0)
-		if piece.max_durability() > 0:
-			piece.durability = 43
-		if Gear.is_armor(mine):
-			has.wear(piece)
-		else:
-			has.add_stack(piece)
-		for next: StringName in ids:
-			if Gear.base(next) != Gear.base(mine) and not (Gear.is_armor(next) and Gear.is_armor(mine)):
-				continue
-			var other: ItemStack = ItemStack.new(next, 1, 0)
-			if other.max_durability() > 0:
-				other.durability = 50
-			var card: InfoCard.Content = InfoCard.of_gear(other, has)
-			card.line(NamesKo.hint("store"))
-			tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
-		for r: Crafting.Recipe in Crafting.recipes():
-			if Gear.max_durability(r.output) > 0:
-				var beside: InfoCard.Content = InfoCard.of_recipe(r, "miner", has, null)
-				var h: int = InfoCard.height_of(beside, InfoCard.rows_of(beside).size())
-				check(h <= InfoCard.BESIDE_MAX_H, "%s's card with %s on: %d px" % [r.id, mine, h])
+		for pair: Vector2i in [Vector2i(43, 50), Vector2i(43, 43), Vector2i(100, 100), Vector2i(3, 5), Vector2i(0, 5)] as Array[Vector2i]:  # alike too: both lines stay
+			var has: Inventory = Inventory.new()
+			var piece: ItemStack = left_of.call(mine, pair.x)
+			if Gear.is_armor(mine):
+				has.wear(piece)
+			else:
+				has.add_stack(piece)
+			for next: StringName in ids:
+				if Gear.base(next) != Gear.base(mine) and not (Gear.is_armor(next) and Gear.is_armor(mine)):
+					continue
+				var other: ItemStack = left_of.call(next, pair.y)
+				var card: InfoCard.Content = InfoCard.of_gear(other, has)
+				if InfoCard._low(other) and other.max_durability() > 0:
+					check(card.says(InfoCard._left_line(other)), "%s about to break: said so" % next)
+				card.line(NamesKo.hint("store"))
+				tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
+			for k: int in Shop.offers().size():
+				var sold: InfoCard.Content = InfoCard.of_offer(shop, has, k, Config.SHOP_RESTOCK_TICKS)
+				tallest = maxi(tallest, InfoCard.height_of(sold, InfoCard.rows_of(sold).size()))
+			for r: Crafting.Recipe in Crafting.recipes():
+				if Gear.max_durability(r.output) > 0:
+					for ing: Crafting.Ingredient in r.inputs:
+						for id: StringName in ing.items():
+							has.seen[id] = true  # a recipe not known yet has no row
+					var beside: InfoCard.Content = InfoCard.of_recipe(r, "miner", has, null)
+					var h: int = InfoCard.height_of(beside, InfoCard.rows_of(beside).size())
+					check(h <= InfoCard.BESIDE_MAX_H, "%s's card with %s on: %d px" % [r.id, mine, h])
+					var too: String = NamesKo.item_does_too(r.output)
+					if not (r.is_repair() or r.enchants() or too.is_empty()):
+						check(beside.says(too) or beside.says(NamesKo.item_does(r.output)), "%s's card keeps '%s'" % [r.id, too])
+	check(tallest <= InfoCard.BAG_MAX_H and grid - InfoCard.BAG_MAX_H - UiText.LINE >= effects_end, "BAG_MAX_H holds (%d) and is low enough" % tallest)
 	check(grid - tallest - UiText.LINE >= effects_end, "the tallest in the bag (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
 		tallest, grid - tallest - UiText.LINE, effects_end])
 
@@ -531,8 +569,8 @@ func _said(row: Array) -> String:
 	return " | ".join(row.map(func(seg: Array) -> String: return seg[0]))
 
 
-## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): every item with durability carried, the worn armour included,
-## loses 20% of its full durability (rounded up) and stays; the basic kit untouched; the bag takes no gear.
+## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): the worn armour and the weapon in hand lose 20% of
+## their full durability (rounded up) and stay; the spares keep theirs; the basic kit untouched; the bag takes no gear.
 func _check_death_wear() -> void:
 	var inv: Inventory = Inventory.new()
 	inv.add(&"sword_t1", 1)
@@ -544,13 +582,44 @@ func _check_death_wear() -> void:
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
 	inv.add(&"pickaxe_t1", 1)
 	inv.stack_at(4).durability = 0
-	check_eq(Gear.wear_on_death(inv), 4, "four items wore (the broken pickaxe not)")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 2, "two items wore: the sword in hand, the armour")
 	check_eq(inv.stack_at(0).durability, 96, "sword 120 -> 96")
-	check_eq(inv.stack_at(1).durability, 0, "bow 10 -> 0 (not below)")
+	check_eq(inv.stack_at(1).durability, 10, "the bow in the hotbar: not in hand, not worn")
 	check_eq(inv.armor.durability, 80, "the worn armour 100 -> 80")
-	check_eq(inv.stack_at(inv.hotbar_size + 1).durability, 40, "the spare armour 60 -> 40")
+	check_eq(inv.stack_at(inv.hotbar_size + 1).durability, 60, "the spare armour in the bag stays 60")
 	check_eq(inv.stack_at(4).durability, 0, "the broken pickaxe stays at 0")
 	check_eq(inv.count_of(&"sword"), 1, "the basic sword untouched")
+	# In hand: the nearly worn bow breaks, not below 0; the broken pickaxe, a stone and a spare armour do not count.
+	var hand: Inventory = Inventory.new()
+	hand.add(&"bow_t1", 1)
+	hand.stack_at(0).durability = 10
+	hand.add(&"stone_a", 1)
+	hand.add(&"armor_t1", 1)
+	hand.add(&"pickaxe_t1", 1)
+	hand.stack_at(3).durability = 0
+	check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 1, "the bow in hand")
+	check_eq(hand.stack_at(0).durability, 0, "10 -> 0 (not below)")
+	for slot: int in [1, 2, 3]:
+		hand.select(slot)
+		check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 0, "%s in hand: nothing wears" % hand.stack_at(slot).id)
+	# The moment it goes down counts: what it takes off or picks while down changes nothing.
+	var p: Player = player(open_world(), "paladin", Arena.spawn_feet(Vector2i(5, 10)))
+	p.gear_on = true
+	p.inventory = Inventory.new()
+	p.inventory.add(&"sword_t1", 1)
+	p.inventory.add(&"bow_t1", 1)
+	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0))
+	check(p.take_hit(Config.PLAYER_HP_MAX) & PlayerSim.DOWNED != 0, "down")
+	check_eq(Gear.unequip(p.inventory), "", "the armour off while down")
+	p.inventory.select(1)
+	check_eq(Gear.wear_on_death(p.inventory, p.down_gear), 2, "the sword and the armour of that moment")
+	check_eq([p.inventory.stack_at(0).durability, p.inventory.stack_at(1).durability, p.inventory.stack_at(2).durability], [96, 120, 80],
+		"sword 96, the bow now in hand untouched, the armour taken off 80")
+	# Raised and down again with other things on: those.
+	p.revive_now()
+	p.vitals.invuln_ticks = 0
+	p.take_hit(Config.PLAYER_HP_MAX)
+	check_eq(p.down_gear, [p.inventory.stack_at(1)] as Array[ItemStack], "the next time down: the bow, no armour")
 	var want: Dictionary[int, int] = WorldItems.death_drop_counts(inv, Config.DEATH_DROP_HALF, 0)
 	for slot: int in want:
 		var st: ItemStack = inv.stack_at(slot)
@@ -808,10 +877,15 @@ func _check_main() -> void:
 	main.hud.set_open(false)
 	await _check_bag_clicks(main)
 	_check_repair_twice(main)
+	_check_cards_shown(main)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
 	Gear.equip(q.inventory, aslot)
+	for i4: int in q.inventory.hotbar_size:
+		if q.inventory.stack_at(i4) != null and q.inventory.stack_at(i4).id == &"sword_t1":
+			q.inventory.select(i4)
+	q.down_gear = Gear.in_use(q.inventory)  # as going down with the sword in hand
 	main._on_died(q)
 	check_eq(q.inventory.armor.durability, 80, "death: the worn armour 100 -> 80")
 	check_eq(q.inventory.count_of(&"sword_t1"), 1, "the tier-1 sword stays")
@@ -915,6 +989,53 @@ func _check_repair_twice(main: Main) -> void:
 		main.open_crafting(at)
 		check(not panel.recipes.has(Crafting.recipe(&"repair_sword_t1")), "%s: opened again: no row for a whole sword" % next)
 		main.close_crafting()
+	inv.clear()
+	inv.load_state(kept, was)
+
+
+## The cards the HUD itself shows (Hud.card_now) over a bag slot, a chest's, at the anvil and at the merchant: each beside what is in hand.
+func _check_cards_shown(main: Main) -> void:
+	var inv: Inventory = main.player.inventory
+	var hud: Hud = main.hud
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	inv.clear()
+	var bow: int = Combat.attack_for(&"bow").damage
+	var says: String = "피해 %d→%d" % [Collection.arrow_damage(bow, main.player), Collection.arrow_damage(Gear.attack_damage(ItemStack.new(&"bow_t1", 1, 0), bow), main.player)]
+	inv.add(&"bow", 1)
+	inv.add(&"bow_t1", 1)
+	inv.add(&"planks", 9)
+	inv.add(&"ingot_copper", 9)
+	inv.select(0)
+	hud.set_open(true)
+	hud.hover_at(Vector2(Hud.slot_origin(1, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	check(hud.card_now().says(NamesKo.COMPARE_HAND) and hud.card_now().says(says), "the bag: beside the bow in hand, %s" % says)
+	hud.set_open(false)
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[0] = ItemStack.new(&"bow_t1", 1, 0)
+	hud.chest.open_for(chest, Rect2i(60, 50, 1, 1), main.current_map, inv)
+	hud.set_open(true)
+	hud.hover_at(Vector2(hud.chest.slot_origin(0)) + Vector2(5, 5))
+	check(hud.card_now().says(says) and hud.card_now().says(NamesKo.hint("take")), "a chest's bow the same")
+	hud.chest.close()
+	hud.set_open(false)
+	inv.slots[1] = null
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	main.open_crafting(at)
+	hud.crafting.selected = hud.crafting.recipes.find(Crafting.recipe(&"bow_t1"))
+	hud.hover_at(Hud.NOWHERE)
+	check(hud.crafting.selected >= 0 and hud.card_now().says(says), "the anvil's row too")
+	main.close_crafting()
+	hud.shop.open_for(Shop.new(), inv, Vector2i(60, 50), main.current_map)
+	hud.set_open(true)
+	hud.shop.selected = Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == &"bow_t1")
+	hud.hover_at(Hud.NOWHERE)
+	check(hud.shop.selected >= 0 and hud.card_now().says(says) and hud.card_now().says(NamesKo.COMPARE_HAND), "and the merchant's")
+	hud.shop.close()
+	hud.set_open(false)
 	inv.clear()
 	inv.load_state(kept, was)
 

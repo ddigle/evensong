@@ -334,7 +334,7 @@ func _check_main() -> void:
 	ear.heard.clear()
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == kept_one and kept_one != null and ear.heard.is_empty(), "Y: kept, and the world hears no skill")
-	check_eq(main.hud.crafting.pin_hint(), "%s: 고정 풀기" % Pad.label(Pad.PIN), "the header: how it goes")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 풀기" % Pad.label(Pad.PIN), "the header: how it goes")
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == null and main.crafting_open(), "again: kept no more, the panel stays")
 	var c_was: String = Pad.binds[&"craft_hand"]
@@ -344,6 +344,18 @@ func _check_main() -> void:
 	await await_frames(2)
 	check(main.hud.pinned == null and not main.crafting_open(), "and it closes it")
 	Pad.binds[&"craft_hand"] = c_was
+	main.toggle_hand()
+	await await_frames(2)
+	var l_was: String = Pad.binds[&"collection"]
+	Pad.binds[&"collection"] = Pad.PIN
+	main.hud.crafting.selected = 0
+	check(not main.hud.crafting.pin_hint().is_empty(), "the collection on Y closes no crafting panel: Y keeps there")
+	tap(JOY_BUTTON_Y)
+	await await_frames(2)
+	check(main.hud.pinned != null and main.crafting_open() and not main.collection_open(), "and it does")
+	main.hud._pin(null)
+	Pad.binds[&"collection"] = l_was
+	main.close_crafting()
 	main.toggle_hand()
 	await await_frames(2)
 	if check(main.crafting_open(), "the hand's recipes open"):
