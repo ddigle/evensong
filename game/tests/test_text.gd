@@ -408,6 +408,14 @@ func _check_fits() -> void:
 	for row: Array in [["sword", 20], ["sword_t1", 30], ["sword_t2", 40], ["bow_t2", 20]]:
 		var said: String = InfoCard.of_skill("paladin", Skills.Slot.WEAPON, ItemStack.new(StringName(str(row[0])), 1, 0, 50)).blocks[0][0][0]
 		check(said.contains("피해 %d," % row[1]), "the paladin's weapon skill with %s: %s" % [row[0], said])
+	# A skill of keys 1 and R: with the class's best weapon in the bag, held or not (Skills.class_damage).
+	var digger: Player = Player.new()
+	digger.setup(WorldData.new(Vector2i(8, 8)), "miner", Vector2(64, 64))
+	digger.gear_on = true
+	digger.inventory.add(&"pickaxe_t2", 1)
+	var rocks: String = InfoCard.of_skill("miner", Skills.Slot.SIGNATURE, null, digger).blocks[0][0][0]
+	check(rocks.contains("피해 48,"), "the rockfall's card with silver in the bag: %s" % rocks)
+	digger.free()
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
