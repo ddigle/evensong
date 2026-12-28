@@ -172,7 +172,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 마을에 사는 생물(`world/village_beasts.gd`): 이 월드에서 포획한 희귀 생물이 제단 빛 안에 종류마다 한 마리 산다. 그림일 뿐이라 때리거나 잡을 수 없고, 저장·전송하는 것이 없다(컬렉션, 시드, 날, 시계, 맵에서 나온다). 세션에서도 보인다. 보기: `--test-collection=5`
 - 들의 채집물(`world/wild_growth.gd`): 아침(날이 넘어가는 틱)마다 약초·버섯·돌이 갈래의 4분의 1까지 다시 난다. 처음 수를 넘지 않고, 밤 끝에 비가 온 아침은 버섯이 두 배다. 안개 낀 아침에는 버섯 여덟이 둥글게 돋는다(들의 버섯이 처음 수보다 많으면 없다). 제단을 들고 있는 아침에는 아무것도 나지 않는다. 자리는 시드와 날에서 나오므로 저장·전송되는 것은 칸의 값뿐이다. 지금은 혼자 하는 판에서만(세션에는 날이 없다)
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
-- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
+- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 익은 밭이 세 칸 넘게 있고 곁에 아무도 없으면 참새가 내려앉고, 다가가거나 다 거두면 날아오른다(작물은 줄지 않는다). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 화살·화염병·불바닥·치유·방패는 fx_* 그림. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다

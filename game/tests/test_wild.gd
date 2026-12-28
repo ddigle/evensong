@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	for h: Array in herds:
 		_check_herd(d, h)
 	_check_walk(d)
+	_check_fields()
 	return failures
 
 
@@ -110,3 +111,60 @@ func _check_walk(d: WorldData) -> void:
 					made += 1
 		check(made - before < 12, "standing still, no new ones all the time (%d)" % (made - before))
 		w.free()
+
+
+## Sparrows come down on ripe plots nobody is by, keep to them, fly up from whoever comes and when the last is picked, and take nothing.
+func _check_fields() -> void:
+	var d: WorldData = WorldData.new(Vector2i(80, 60))
+	d.map_id = Config.MAP_SURFACE
+	var plots: Array[Vector2i] = [Vector2i(40, 30), Vector2i(41, 30), Vector2i(42, 30), Vector2i(43, 30)]
+	var ripe: int = Farming.Field.new(1, Farming.RIPE_STAGE, true).value()
+	var middle: Vector2 = Vector2(plots[1] * Config.TILE)
+	var clear: Weather = Weather.new()
+	var nobody: Dictionary[int, Vector2] = {}
+	var w: Wild3D = Wild3D.new()
+	w._rng.seed = 3
+	w.setup(d, Ground3D.new())
+	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
+	var run_for: Callable = func(sec: float, who: Dictionary[int, Vector2], hour: float, sky: Weather) -> void:
+		for i: int in ceili(sec / 0.05):
+			w.follow(middle, VIEW, who, hour, sky, 0.05)
+	for c: Vector2i in plots:
+		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, Farming.RIPE_STAGE - 1).value())
+	run_for.call(5.0, nobody, 0.0, clear)
+	check(not w.beasts.any(ours), "nothing ripe: none")
+	d.set_value(WorldData.Layer.VEGETATION, plots[0], ripe)
+	d.set_value(WorldData.Layer.VEGETATION, plots[1], Farming.Field.new(2, Farming.RIPE_STAGE, false, true).value())
+	d.set_value(WorldData.Layer.VEGETATION, plots[2], Farming.Field.new(1, Farming.RIPE_STAGE, false, false, true).value())
+	run_for.call(3.0, nobody, 0.0, clear)
+	check(not w.beasts.any(ours), "two ripe and one withered: too few")
+	d.set_value(WorldData.Layer.VEGETATION, plots[2], ripe)
+	run_for.call(3.0, {1: middle + Vector2(60.0, 0.0)} as Dictionary[int, Vector2], 0.0, clear)
+	check(not w.beasts.any(ours), "somebody by it: they do not come")
+	var before: PackedByteArray = d.layers[WorldData.Layer.VEGETATION].duplicate()
+	run_for.call(1.1, nobody, 0.0, clear)
+	var flock: Array[Wild3D.Beast] = w.beasts.filter(ours)
+	check(flock.size() >= Wild3D.FLOCK[Wild3D.Kind.BIRD].x and flock.all(func(b: Wild3D.Beast) -> bool: return b.doing == Wild3D.Doing.LAND and b.up > 5.0), "they come down: %d" % flock.size())
+	run_for.call(20.0, nobody, 0.0, clear)
+	check(w.beasts.filter(ours).size() == flock.size(), "and stay")
+	for b: Wild3D.Beast in flock:
+		check(b.up == 0.0 and b.doing != Wild3D.Doing.LAND and plots.slice(0, 3).has(Vector2i((b.at / Config.TILE).floor())), "on the ripe plots: %s" % b.at)
+	check(d.layers[WorldData.Layer.VEGETATION] == before, "they take nothing")
+	run_for.call(0.1, {1: flock[0].at + Vector2(30.0, 0.0)} as Dictionary[int, Vector2], 0.0, clear)
+	check(flock.all(func(b: Wild3D.Beast) -> bool: return b.doing == Wild3D.Doing.FLEE), "one comes near: all fly up")
+	run_for.call(Wild3D.FIELD_AWAY - 5.0, nobody, 0.0, clear)
+	check(not w.beasts.any(ours), "gone for a while")
+	run_for.call(12.0, nobody, 0.0, clear)
+	check(w.beasts.any(ours), "then back")
+	run_for.call(6.0, nobody, 0.0, Weather.of(Weather.Kind.RAIN))
+	check(not w.beasts.any(ours), "not in the rain")
+	w._away.clear()
+	run_for.call(3.0, nobody, 1.0, clear)
+	check(not w.beasts.any(ours), "nor by night")
+	run_for.call(6.0, nobody, 0.0, clear)
+	check(w.beasts.any(ours), "in the morning they are there")
+	for c: Vector2i in plots:
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	run_for.call(1.1, nobody, 0.0, clear)
+	check(w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.doing == Wild3D.Doing.FLEE), "all picked: off they go")
+	w.free()
