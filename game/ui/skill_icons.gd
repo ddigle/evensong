@@ -8,6 +8,10 @@ extends RefCounted
 const R_GLYPH: Array = ["110", "101", "110", "101", "101"]
 
 const FABLE_DIR: String = "res://art/fable/skills/"
+## PROVISIONAL: the choice skills wear another skill's picture in their own colour until they have theirs.
+const STAND_INS: Dictionary[StringName, Array] = {
+	&"judgement": [&"crushing_blow", Color(1.0, 0.84, 0.42)], &"upheaval": [&"ground_slam", Color(1.0, 0.66, 0.36)],
+}
 const LOCK_ID: StringName = &"lock"
 
 static var _textures: Dictionary[StringName, Texture2D] = {}
@@ -19,10 +23,26 @@ static func path_of(id: StringName) -> String:
 
 ## The picture of skill `id` (or LOCK_ID); null when it has none (cached either way).
 static func texture_for(id: StringName) -> Texture2D:
+	if not _textures.has(id) and STAND_INS.has(id):
+		var of: StringName = STAND_INS[id][0]
+		var tint: Color = STAND_INS[id][1]
+		_textures[id] = tinted(texture_for(of), tint)
 	if not _textures.has(id):
 		var path: String = path_of(id)
 		_textures[id] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _textures[id]
+
+
+static func tinted(from: Texture2D, tint: Color) -> Texture2D:
+	if from == null:
+		return null
+	var img: Image = LightGen.to_rgba8(from.get_image())
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			var l: float = c.get_luminance()
+			img.set_pixel(x, y, Color(c.lerp(tint * minf(l * 1.6, 1.0), 0.75), c.a))
+	return ImageTexture.create_from_image(img)
 
 
 static func lock_texture() -> Texture2D:
