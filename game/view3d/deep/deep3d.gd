@@ -25,6 +25,8 @@ const GLINTS: Dictionary[int, Color] = {Walls.ORE_COPPER: Color("#ffc890"), Wall
 ## So many people behind a rock or a thing have a round window in it (rock.gdshader, things.gdshader).
 const WINDOWS: int = 12
 const HALF: float = 0.62 / 2.0
+## So many tiles of floor the arch over the stairs can hide.
+const BEHIND: int = 3
 const MATERIALS: Array[StringName] = [&"rock", &"cut", &"dim", &"sheet", &"small", &"things", &"flames", &"halos", &"paint", &"dust", &"teeth"]
 ## Step of the ray that looks for the rock under the mouse (units).
 const RAY: float = 0.05
@@ -49,6 +51,7 @@ var _bodies: Dictionary[StringName, ArrayMesh] = {}
 ## Its files from the disk, if they were read before it was wanted (DeepAhead).
 var files: Array[Resource] = []
 var _waiting: Array[Vector2i] = []
+var _behind: Rect2 = Rect2()
 var _to_do: Array[Callable] = []  # what is left of furnish()
 
 
@@ -232,6 +235,7 @@ func _show_lot(l: DeepLot) -> void:
 
 
 func _show_rest() -> void:
+	_find_behind()
 	work.fresh = []
 	_ask.update(work.ask)
 	_more.update(work.more)
@@ -333,16 +337,36 @@ func follow() -> void:
 		_crack()
 
 
-## Lights and shades for this frame. `at`: what the camera looks at, `hero`: the player's feet (units), `folk`: everybody's feet (units), the bosses' `large`.
-func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], large: Array[Vector3], cheap: bool) -> void:
+## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it; nothing: rock lies there.
+func behind_arch() -> Rect2:
+	return _behind
+
+
+func _find_behind() -> void:
+	var s: Rect2i = plan.stairs
+	var area: Rect2i = Rect2i(s.position.x - 1, s.position.y - 2 - BEHIND, s.size.x + 2, BEHIND)
+	_behind = Rect2()
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			if s.has_area() and not plan.rock(x, y):
+				_behind = Rect2(area.position * Config.TILE, area.size * Config.TILE)
+
+
+## Lights and shades for this frame. `at`: what the camera looks at, `hero`: the player's feet (units), `folk`: everybody's feet (units), the bosses' `large`,
+## `things`: what lies behind the arch.
+func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], large: Array[Vector3], things: Array[Vector3], cheap: bool) -> void:
 	lamps.follow(at, hero, _mats[&"paint"], cheap)
 	var where: Array[Vector3] = folk + large
 	var size: Array[Vector2] = []
 	var windows: PackedVector4Array = []
 	for i: int in where.size():
 		size.append(DeepFeet.SIZE if i < folk.size() else DeepFeet.BOSS)
-		if windows.size() < WINDOWS and i < folk.size():
-			windows.append(Vector4(where[i].x, where[i].z, HALF * 2.0, DeepThings.H))
+	var seen: Array[Vector3] = folk.duplicate()
+	if seen.size() > WINDOWS:  # the nearest
+		seen.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(hero) < b.distance_squared_to(hero))
+	for p: Vector3 in seen + things:
+		if windows.size() < WINDOWS:
+			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
 	feet.show_all(where, size)
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read

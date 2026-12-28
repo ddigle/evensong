@@ -608,6 +608,15 @@ func bosses() -> Array[Vector2]:
 	return out
 
 
+## What lies or stands in `area` (world px) besides people and the solids a wide dungeon has pictures of.
+func things_in(area: Rect2) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c: Card in _plain + _alive:
+		if is_instance_valid(c.node) and area.has_point(c.node.position) and not (c.node is Player or c.node is Heretic or c.node is CreatureView or c.node is BossView):
+			out.append(c.node.position)
+	return out
+
+
 ## The players on this map.
 func folk() -> Array[Player]:
 	var out: Array[Player] = []
