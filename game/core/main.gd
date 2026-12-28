@@ -2696,7 +2696,7 @@ func _collection_input(event: InputEvent) -> void:
 		hud.collection.move_selection(-CollectionPanel.COLUMNS)
 	elif event.is_action_pressed(&"move_down"):
 		hud.collection.move_selection(CollectionPanel.COLUMNS)
-	elif event.is_action_pressed(&"skill_3"):
+	elif event.is_action_pressed(&"skill_3") and hud.choice.visible:
 		choose_skill(hud.choice.next())
 		player.take_presses()  # else the key is refused too: the panel is open
 
