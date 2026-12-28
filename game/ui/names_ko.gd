@@ -519,6 +519,9 @@ const DAWN_JOINED: String = "새벽입니다 · 아직 이단이 늘어나 있�
 const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
+## The morning's note, by what grew again outside (WildGrowth).
+enum Grown { NONE, SOME, AFTER_RAIN }
+const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다"]
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
@@ -547,6 +550,10 @@ static func plot_waits(ids: Array[StringName]) -> String:
 		if not called.is_empty() and not names.has(called):
 			names.append(called)
 	return PLOT_WAITS.format({"what": " · ".join(names)})
+
+
+static func dawn(grown: Grown) -> String:
+	return DAWN + DAWN_GROWN[grown]
 
 
 static func star_falls(way: Vector2) -> String:
