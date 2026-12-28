@@ -1135,6 +1135,10 @@ func _check_ground_slam() -> void:
 	sa.slam(sm, radius, dmg, push)
 	check(Combat.box_outside_light(sd, sa.safe, edge_h.pos), "never pushed into the light")
 	check(edge_h.hp == edge_h.max_hp() - dmg and edge_h.stun_ticks == 0, "the light is no wall")
+	var behind: Vector2i = Aim.feet_cell(edge_h.pos) + Vector2i.UP
+	sd.set_value(WorldData.Layer.PLACEABLE, behind, WorldData.PLACEABLE_LANTERN)
+	sa.shove(edge_h, Vector2.UP, push, dmg, 0)
+	check(edge_h.stun_ticks == 0 and not Combat.ground_clear(sd, edge_h.pos, edge_h.pos + Vector2(0, -Config.TILE)), "nor with a lamp post a step inside it (%s, stun %d)" % [edge_h.pos, edge_h.stun_ticks])
 	# Through the key: the pickaxe action, no mining even aimed at a wall.
 	var d3: WorldData = open_world()
 	var a3: Arena = arena_for(d3)
