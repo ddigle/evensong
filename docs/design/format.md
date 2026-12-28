@@ -4,6 +4,8 @@
 
 읽은 것: main `4ca96a15`의 코드와 네 설계의 부탁. 부탁은 검수 때 가지의 최신으로 다시 읽었다: gear `9fa47e17`(§8, "넘길 것"), life `8909ec6d`("만들 양과 형식", 발굴), combat `70d7d9a8`, foes `354f1343`. 줄 번호는 `game/` 아래, `4ca96a15`의 것이다. main은 그 뒤로 열한 커밋 앞섰으니(이 폴더의 `origin/main` `14b4dd10`, 새로 받지 않음) 최신 main에서 갈라 이름으로 찾는다. `*`가 붙은 줄은 영역을 나눠 읽은 사람들의 보고에서 옮겼고 다시 읽지 않았다(검수에서 직접 읽은 줄은 뗐다). 테스트와 게임은 돌리지 않았다. 고정 파일의 월드 13개는 옛 꼴대로 걸어 보았다(읽기만 하는 스크립트).
 
+만든 것(12-29): 커밋 0 `944fae15`(고정 파일 `r114`), 커밋 1 `d18d8028`(아이템 번호, 제단 표시, 레시피 u16, v29). 아래 표의 줄 번호는 그 전의 것이다.
+
 ## 한 줄 요약
 
 전송, 월드 파일, 캐릭터 파일의 칸을 한 번에 넓히되 새 칸은 모두 중립값으로 둔다. 합친 날에 달라지는 것은 칸을 만든 까닭 그 자체뿐이다: 정예의 쉼이 저장을 건너 이어지고(아래 ARNn), 그때 main에 들어와 있으면 단련(고른 것 3)과 고정한 레시피가 껐다 켜도 남는다. 옛 월드(1~6)와 옛 캐릭터(1)는 그대로 열리고 새 형식으로 다시 저장된다. 옛 빌드는 새 파일과 새 접속을 까닭을 말하며 거절한다.
@@ -37,22 +39,22 @@
 | 스냅샷 (`world_snapshot.gd` :54, :57, :62) | 전송과 월드 파일이 같은 바이트다. 아래 "월드 저장 7"의 상자 칸과 컬렉션이 늦은 참가와 맵 들어가기에도 그대로 간다. `MAX_RAW`는 상수를 따라 는다 | 같음 | 2·4 |
 | 가방 메시지 (:2116, 읽기 :2176·:2183의 `slots + 1`) | 갑옷 한 칸 → 여섯 칸(상의, 모자, 장갑, 하의, 신발, 망토) + u8 표시(비트 0 투구 숨김). 254종에서 130~250 (220), 계산 | 다섯 칸 빔, 0 | 3, 장비 |
 | 시트 (:1887, 읽기 :1937) | 같은 여섯 칸과 표시. 가장 클 때 347 (317), 계산. 지금 표로도 330이라 한도 320을 넘는다. `NET_SHEET_MAX_BYTES`를 512로 (`config.gd` :2327) | 같음 | 3, 장비 |
-| ARMOR 요청 (:357, :364) | 1 → 2. u8 무엇(0~7 그 칸의 것을 입음, 255 벗음, 254 투구), u8 값(벗을 부위 0~5, 보임 0·숨김 1) | - | 3, 장비 |
+| ARMOR 요청 (:357, :364) | 1 → 2. u8 무엇(0~23 그 칸의 것을 입음: 막대 칸과 가방 칸 모두, `Config.INVENTORY_SLOTS`. 지금은 막대 칸만 받는다, #318. 255 벗음, 254 투구), u8 값(벗을 부위 0~5, 보임 0·숨김 1) | - | 3, 장비 |
 | 플레이어 정보 (:380, :382) | 19 → 21. u8 클래스, u8 색, u16 입은 모습, 상태 | 0 | 3, 장비 |
 | 입은 모습 알림 (새 `_rpc_worn`) | 3. u8 자리, u16 입은 모습. 갈아입을 때 모두에게. 비트의 뜻은 장비 항목이 정한다 | 안 보냄 | 3, 장비 |
-| 스킬 메시지 (:426, :435, `encode_skills` :3140과 읽기 :3156의 굳은 자리 11·13·14·15) | 16 → 18. 재사용 시간이 칸 0·1·3 → 칸 0~3 | 칸 2는 0 | 5, 전투 |
+| 스킬 메시지 (:426, :435, `encode_skills` :3140과 읽기 :3156의 굳은 자리 11·13·14·15) | 16 → 18. 재사용 시간이 칸 0·1·3 → 칸 0~3. u16이라 고른 스킬의 가장 긴 1800틱(30초)이 든다 | 칸 2는 0 | 5, 전투 |
 | CHOOSE 요청 (새, 23) | 2. u8 맵, u8 선택지(0 없음, 1~3). 알림은 아래 컬렉션 메시지의 "고른 스킬" | 안 보냄 | 5, 전투 |
 | 적 기록 (:401-411, 종류를 싣는 `marks()` :885, 쓰기 :2388, 읽기 :2433-2437) | 18 → 19. +17의 비트 3~5를 비우고(0, 새 표시의 자리) +18에 u8 종류 | 종류 0~7 | 6, 적 |
-| 월드 메시지 (`_rpc_tally`, :457, :3427, :3442) | 16 → 28 + 2n + m. u8 제단 단계, u8 잡은 보스(비트 0~2), 보스 셋 × (u8 부름, u16 낸 클래스), u32 틱, u32 시계, u32 날, u8 날의 단계, u16 들어준 주민(비트, `VillagerTalk.IDS`의 순서), u8 n, n × u16 오늘 산 돈, u8 m, m × u8 주민마다 들어준 수. 컬렉션은 빠진다 | 0, 날은 파일의 값, n = 0, m = 0 | 6·7, 적, 생활 |
+| 월드 메시지 (`_rpc_tally`, :457, :3427, :3442) | 16 → 29 + 2n + m. u8 제단 단계, u8 잡은 보스(비트 0~2), 보스 셋 × (u8 부름, u16 낸 클래스), u32 틱, u32 시계, u32 날, u8 날의 단계, u16 들어준 주민(비트, `VillagerTalk.IDS`의 순서), u8 n, n × u16 오늘 산 돈, u8 m, m × u8 주민마다 들어준 수, u8 순례길(LIFE의 그 바이트. 그날의 표시는 호스트만 알고 보내지 않는다). 컬렉션은 빠진다 | 0, 날은 파일의 값, n = 0, m = 0 | 6·7, 적, 생활 |
 | 컬렉션 메시지 (새 `_rpc_world_rows`) | 21 + 3k. u32 잡은 수, 클래스 16 × u8 고른 스킬, u8 k, k × (u8 줄, 비트 7은 등록, u16 수). 들어올 때 모든 줄, 그 뒤로 바뀐 줄만. 지금 표로 45, 73줄 240, 128줄 405 (계산) | 수 0, 고른 것 0 | 2·5, 생활, 전투 |
 | HAND 요청 (새, 24) | 3. u8 맵, u8 주민, u8 날의 아래 바이트(새벽을 넘긴 요청을 거절) | 안 보냄 | 7, 생활 |
 | 음식 (기도 이벤트의 종류 11) | 9. u8 종류, u32 틱, u8 자리, u8 음식(0 = 끝남), u16 남은 틱(18분까지) | 안 보냄 | 7, 생활 |
 
 - 새 RPC 둘의 이름은 지금 마지막인 `_rpc_world` 뒤에 온다(`session.gd`의 28개를 줄 세워 봄). 그래서 옛 번호가 하나도 밀리지 않고(hello 6, refused 13, `tests/test_net.gd` :37), v28 손님의 시트도 제자리에 닿은 뒤 읽히지 않고 버려진다(`session_host.gd` :509-519: 버전이 먼저다)
 - 그대로인 것: hello, 거절, 생명 칸과 효과 칸, 보스 칸 17(공격 2비트에 셋, 단계 1비트, 체력 u16), 화살과 스킬 이벤트의 크기, 바닥 물건, SELL. 새 스킬 열 개는 있는 ZONE·STRIKE·BURST에 종류만 더해 들어간다(보고의 셈*. 세 이벤트의 종류가 u8이고 표 밖이면 거절인 것은 읽었다, :2775, :2789, :2804)
-- 별비만 따로다. STRIKE는 한 점과 늦는 틱을 싣고 적의 번호가 없다(:163-164, :2783-2792). 표적을 따라가는 별은 STRIKE를 늘리지 않고 적 기록의 빈 표시 비트 하나로 보낸다(머리 위에 그리는 기절, 둔화, 도발과 같은 길, :168-169). 떨어지는 때는 손님이 Config의 시간으로 그리고 피해는 묶음의 체력으로 온다. 비트를 쓰는 것은 전투 항목의 PR이다
+- 별비도 따로 가지 않는다(전투 항목의 답). 표적을 따라가는 별은 아래의 시전 이벤트가 표적 여섯까지 싣는다. 적 기록의 빈 표시 비트 셋은 그대로 비어 있다
 - 보스를 부르는 요청은 CRAFT로 간다(제단 올리기처럼, foes §3). 정예가 쉬는 시간은 호스트와 파일만 안다
-- 전송에만 있는 칸은 뒤에 번호만 올려 더할 수 있다(고른 것 1). 그래서 자리를 잡지 않은 것: 켜진 등 9비트(life 발굴 3, 아직 받지 않음), 이름 붙은 정예의 재주(foes 발굴 1. `feat/foes-named-elites`는 적의 번호에서 다시 굴리고 저장하지 않는다). 적마다 u8 하나(횃불, 기도하는 중, 땅속, 짧아진 예고, 불의 고리)와 예배 방의 고리, 새 알림들(적 항목), 시전 이벤트(전투 항목)도 세션 판을 만드는 PR이 더한다
+- 전송에만 있는 칸은 뒤에 번호만 올려 더할 수 있다(고른 것 1). 그래서 자리를 잡지 않은 것: 켜진 등 9비트(life 발굴 3, 아직 받지 않음), 이름 붙은 정예의 재주(foes 발굴 1. `feat/foes-named-elites`는 적의 번호에서 다시 굴리고 저장하지 않는다). 적마다 u8 하나(횃불, 기도하는 중, 땅속, 짧아진 예고, 불의 고리)와 예배 방의 고리, 새 알림들(적 항목)도 세션 판을 만드는 PR이 더한다. 시전 이벤트(전투 항목: u8 스킬, u8 시전자 자리, u32 시작 틱, 선 자리, 겨눈 자리, 별비는 표적 여섯까지)와 멈춤의 까닭 "bulwark"도 셋째 칸의 세션 판 PR이 전송 번호를 올려 더한다
 
 ### 월드 저장 7 (`core/world_save.gd`)
 
@@ -74,7 +76,7 @@
 | META, ITEM, SHOP, FOLK, 바닥 물건(11) | 그대로. 날과 그날 들어준 부탁은 이미 FOLK에 있다 (:706-717) | - | - |
 
 - 새김 1바이트: 비트 0~3 룬(0 없음, 1~15), 4~5 둘째 원소(0 없음, 1~3은 `Element.ALL`의 순서), 6~7은 0(첫 원소의 자리). 룬 번호는 0~15를 전송도 파일도 그대로 싣고, 이 빌드가 모르는 번호는 규칙이 없는 것으로 본다(gear §8). 단련 1바이트: 0~`Config.HAMMER_KEEPS`(10). 넘으면 파일은 맞춤 메모와 함께 자르고 전송은 거절한다. 그 필드(`ItemStack.tempered`)와 한도는 지금 `feat/gear-hammer`에만 있다(이 폴더의 main에는 없다). 커밋 2 때 main에 있으면 그것을 쓰고, 없으면 커밋 2가 같은 이름으로 먼저 넣는다(룬처럼 규칙이 없어도 싣는다). 내구도가 없는 물건은 둘 다 0이어야 한다. 바닥 물건(11)은 둘 다 지니지 않는다
-- 컬렉션은 등록 비트가 참이다(생활 항목이 말한 "다 채움" 비트가 이것이다: 정화와 채굴 줄은 목표가 움직여 수만으로는 채운 줄이 풀린다). 잡은 수 u32는 해시의 셈 때문에 그대로 두고, `hunted_ten` 줄의 수로 옮기는 것은 생활의 PR이 읽을 때 한다. SOLD와 TALE은 이름으로 적어 칸 수의 한도가 없다(주민 다섯, 갈래 일곱이 그대로 든다). 물건의 등급 값 3(최상급)은 칸을 바꾸지 않는다: 만드는 PR이 받는 범위만 넓힌다. 수는 얼마나 왔는지만 말하고, 문턱을 고쳐도 등록은 꺼지지 않는다(`collection.gd` :11). 고른 스킬은 그 클래스 선택지의 번호(1~3)이지 `Skills.ALL`의 번호가 아니다. `Collection.bits()`(:101)는 정수 하나라 64줄부터 넘친다: 16바이트로 바꾼다
+- 컬렉션은 등록 비트가 참이다(생활 항목이 말한 "다 채움" 비트가 이것이다: 정화와 채굴 줄은 목표가 움직여 수만으로는 채운 줄이 풀린다). 잡은 수 u32는 해시의 셈 때문에 그대로 두고, `hunted_ten` 줄의 수로 옮기는 것은 생활의 PR이 읽을 때 한다. SOLD와 TALE은 이름으로 적어 칸 수의 한도가 없다(주민 다섯, 갈래 일곱이 그대로 든다). 물건의 등급 값 3(최상급)은 칸을 바꾸지 않는다: 만드는 PR이 받는 범위만 넓힌다. 수는 얼마나 왔는지만 말하고, 문턱을 고쳐도 등록은 꺼지지 않는다(`collection.gd` :11). 고른 스킬은 그 클래스 선택지의 번호(1~3)이지 `Skills.ALL`의 번호가 아니다. 번호는 굳었다(0 없음. 팔라딘 1 빛의 성벽 `bulwark`, 2 심판의 검 `judgement`. 아처 1 숲의 영혼들 `spirit_herd`, 2 별비 `star_rain`. 인도자 1 저녁 종 `evening_bell`, 2 장미창 `rose_window`. 광부 1 대지 융기 `upheaval`, 2 빛나는 광맥 `bright_vein`. 약초사 1 달버섯 `moon_caps`, 2 하룻밤 숲 `night_forest`. 3은 비어 있다). 찾는 곳은 `Skills.choice_numbered(클래스, 번호)`(main, #314)이고, 그 클래스에 없는 번호는 파일이면 맞춤 메모와 함께 0, 전송이면 거절이다. `Collection.bits()`(:101)는 정수 하나라 64줄부터 넘친다: 16바이트로 바꾼다
 - 맵의 해시(`WorldData.content_hash`, `world_data.gd` :510-538)는 셈을 바꾸지 않는다. 상자는 옛 5바이트 꼴로 넣고, 새김이나 단련이 하나라도 0이 아닐 때만 표를 붙여 더한다. 컬렉션은 지금처럼 등록 비트(앞 64줄)와 잡은 수를 넣고, 65번째 줄부터는 등록된 것이 있을 때만 더한다. 수와 고른 스킬은 넣지 않는다(1초에 한 번 보내는 값이 호스트와 손님의 해시를 흔들지 않게)
 - `Config.MAP_COUNT`는 3 그대로다(`config.gd` :2163). 4로 올리면 없는 맵이 모든 맵 바이트를 지나가고 `decode_stash`가 없는 키를 읽는다(`protocol.gd` :1758). 파일에는 자리만 있고, 던전 3을 만드는 PR이 3 → 4와 전송 번호를 올린다(v19가 그랬다, `protocol.gd` :307). `Config.MAP_NAMES`도 늘리지 않는다: 캐릭터 파일의 주머니와 자리의 맵이 그 길이로 묶여 있다(`character_save.gd` :387, :397). 월드 저장은 빈 자리의 이름을 제 안에 두고, 그 자리가 찬 파일은 "이 게임에는 그 맵이 없다"로 거절한다
 - 던전의 세트(옛 것, 넓은 것)는 저장 칸이 필요 없다. 지상에서 읽힌다(`DungeonSet.under`, `world/dungeon_set.gd` :39-40). 크기로 가리는 `of`(:34-35)는 넓은 세트의 크기만 넓다고 보므로, 옛 세트의 던전 3은 그 크기(foes §8의 90×68)를 피해 정한다
@@ -93,6 +95,7 @@
 | `"pinned"` (새) | 고정한 레시피의 이름 하나. 모르는 이름은 버린다(`"bag"`처럼 거절하지 않는다) | 없음 | gear 발굴 "만들 것 고정" |
 | `"gifts"` (새) | 한 번만 주는 것 가운데 받은 것의 이름들 | 빈 목록 | gear §1의 모자 |
 
+- 룬 사제가 실어 둔 룬(전투 항목의 답)은 그 클래스를 만드는 PR이 새 키로 더한다. 버전은 2 그대로이고 키가 없으면 빈 것이다. 옛 빌드로 돌아가 저장하면 그 키가 사라지는데, 모두 새 빌드로 맞추므로 받아들인다
 - 컬렉션, 고른 스킬, 음식 효과는 캐릭터 파일에 없다(월드의 것이거나 저장하지 않는다). 가장 클 때 약 10 KB로 한도 64 KiB 안이다(어림*)
 - 모자 선물(○): gear §1은 "저장 1을 읽을 때" 준다고 했는데, 이 PR이 먼저 모든 파일을 2로 다시 쓰므로 그 방아쇠는 모자가 나올 때 이미 없다. 그래서 `"gifts"`에 `"hat"`이 없으면 모자가 있는 빌드가 처음 열 때 주고, 맞춤 메모가 아닌 제 칸으로 알린다(*)
 
@@ -133,13 +136,14 @@
 | 0 | 갈라진 main의 빌드로 옛 형식의 고정 파일을 쓴다: `r114_world.evw`(6), `r114_character.json`(1). 찬 상자 둘(원소 장비, 닳은 장비, 가루), 바닥의 원소 장비와 주머니, 컬렉션 여러 줄과 잡은 수 10 넘게, 제단 2단계, 두 보스 처치, 날 2 이상과 들어준 부탁 둘, 캐릭터의 원소 무기와 입은 갑옷. 쓰는 스크립트는 커밋하지 않는다 | `tests/fixtures/saves/` 두 파일과 README, `tests/test_save_world.gd` |
 | 1 | 아이템 번호와 제단 표시, 레시피 u16, `VERSION` 29 | `net/protocol.gd`, `items/item_db.gd`(주석), `tests/base_test.gd`, `test_net`, `test_net_fields`, `test_net_saves`, `test_net_potions`, `test_dust`, `test_element` |
 | 2 | 물건마다의 칸. 월드 7과 캐릭터 2가 여기서 시작한다. 옛 맵을 올리는 길과 해시. 테스트 도우미 `SaveWorldTest.as_old(구역, 버전)` 하나: 이 빌드의 구역을 옛 꼴로 내린다(상자 칸을 5로) | `items/item_stack.gd`, `inventory.gd`, `storage.gd`, `gear.gd`, `net/protocol.gd`, `net/edit_log.gd`, `world/world_data.gd`, `net/world_snapshot.gd`, `core/world_save.gd`, `core/character_save.gd`, `tests/save_corpus_state.gd`, `test_save_world`, `test_save_corpus`(고른 것 7), `test_net_build`, `test_net`, `test_element`, 그리고 이 빌드의 구역에 옛 번호만 붙이던 `test_villagers` :618, `test_spread` :604, `test_boss2` :912가 `as_old`를 거치게 |
-| 3 | 방어구 여섯 칸, 투구 숨김, 입은 모습, `"gifts"`, `"pinned"` | `items/item_db.gd`(부위), `inventory.gd`, `gear.gd`, `element.gd`, `core/character_save.gd`, `core/config.gd`, `core/main.gd`, `net/protocol.gd`, `net/session.gd`, `session_host.gd`, `session_client.gd`, `ui/hud.gd`, `ui/request_hint.gd`, `test_gear`, `test_net`, `test_net_build`, `test_net_saves`, `test_net_maps`, `test_world_items`, `test_text`, `test_save_world` |
+| 3 | 방어구 여섯 칸, 투구 숨김, 입은 모습, `"gifts"`, `"pinned"`. 화면은 그대로다: 칸만 생기고 HUD는 지금처럼 상의 하나만 그린다(다섯 부위를 그리는 것은 장비 항목의 PR). ARMOR의 가방 칸도 여기서 받는다 | `items/item_db.gd`(부위), `inventory.gd`, `gear.gd`, `element.gd`, `core/character_save.gd`, `core/config.gd`, `core/main.gd`, `net/protocol.gd`, `net/session.gd`, `session_host.gd`, `session_client.gd`, `ui/hud.gd`, `ui/request_hint.gd`, `test_gear`, `test_net`, `test_net_build`, `test_net_saves`, `test_net_maps`, `test_world_items`, `test_text`, `test_save_world` |
 | 4 | 컬렉션 128줄과 그 메시지, 월드 메시지에서 떼어 냄. `as_old`가 컬렉션을 6으로 내린다 | `items/collection.gd`, `net/protocol.gd`, `net/world_snapshot.gd`, `world/world_data.gd`, `core/world_save.gd`, `core/smoke.gd`(:1702, :1768), `net/session.gd`, `session_host.gd`, `session_client.gd`, `test_collection`, `test_net_wild`, `test_net_boss`, `test_net_dusk`, `test_save_world`, `test_net` |
 | 5 | 셋째 칸의 재사용 시간, CHOOSE | `net/protocol.gd`, `net/session_host.gd`, `test_net_skills`, `test_net`, `test_net_wild`, `test_text` |
 | 6 | 적 종류 1바이트, 맵 자리, BOS3, CALL, 정예의 쉼, 적 기록의 표시 바이트, PROC, DGEN. `as_old`가 ARNn의 끝 4바이트와 적마다의 표시 바이트를 뗀다 | `net/protocol.gd`, `combat/arena.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net`, `test_net_skills`, `test_net_kinds`, `test_kinds`(:284), `test_net_boss`, `test_net_saint`, `test_net_potions`, `test_save_world`, `test_boss2`, `test_dungeon2`, `test_net_saves` |
 | 7 | 날, 들어준 주민, 오늘 산 돈, 주민마다 들어준 수(TALE), 그날의 표시와 순례길(LIFE), HAND, 음식 이벤트 | `net/protocol.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net_boss`, `test_net_prayer`, `test_villagers`, `test_net_shop` |
 | 8 | 코퍼스 `7/<커밋 7>_*`(`tools/save-corpus/make.sh`), 문서, `--write-save-fixtures` 없애기 | `tests/fixtures/saves/7/`와 README, `tests/test_save_world.gd`, `tests/test_save_corpus.gd`, `game/README.md`, `core/world_save.gd`와 `items/world_progress.gd` :18의 주석 |
 
+- 커밋 0과 1을 만들며 안 것: (2) `SaveWorldTest.Rig`는 맵이 둘이라 둘째 던전이 든 파일(`r114`)을 싣지 못한다. "모든 고정 파일을 열고, 저장하고, 다시 열고, 한 번 더 저장해 바이트가 같다"는 맵 셋의 길이 있어야 한다(`test_boss2._rig()`이나 Main의 길, `test_save_corpus`). `WorldSave.capture`는 시뮬레이션이 없는 `Live`도 받아 그 구역을 "없음"으로 쓴다. (4) `_check_r114`가 두 번 읽은 `Collection.bits()`를 `==`로 견주는데 그 함수의 꼴이 바뀐다. 파일의 들어준 주민은 `[miller, farmer]` 차례라 비트로 바꾸면 차례가 사라진다(FOLK는 그대로 둔다). (6) `r114`는 두 보스가 모두 죽은 기록이라 "잡았음 + 죽지 않은 기록"의 짝이 없다: 손으로 만든다. `test_net` :597·:645는 적 기록의 크기다. (8) 낡은 줄: `game/README.md`의 "v28 그대로"와 "127종… 7비트", `docs/loop.md`, `docs/loop-look.md`, `docs/loop-thief.md`, `docs/design/README.md`, `docs/design/spine.md`의 형식 줄. 새 월드 파일의 META는 진단용 전송 번호로 29를 적는다
 - 파일 목록은 읽은 사람들이 찾은 못에서 나온 것이라 적어도 이만큼이다. `core/smoke.gd`는 크기를 상수로 찍기만 하고 견주는 곳이 없다(찾아봄). 부르는 함수가 바뀌는 커밋에서만 고친다
 - 세 테스트(`test_villagers`, `test_spread`, `test_boss2`)는 이 빌드가 쓴 구역에 옛 번호를 붙여 옛 파일을 흉내 낸다. 맵과 ARNn의 꼴이 커밋 2, 4, 6에서 바뀌므로 그대로 두면 세 번 깨진다. 그래서 내리는 일을 `as_old` 한 곳에 두고 꼴을 바꾸는 커밋이 그것만 고친다
 - 형식 7의 파일은 커밋 8 전에 하나도 커밋하지 않는다. "7"의 모양이 커밋 2, 4, 6, 7에서 바뀐다
@@ -170,6 +174,6 @@
 7. **코퍼스 두 줄.** 커밋 2가 `test_save_corpus` :63-66을 "7과 2는 커밋 8이 넣는다"로 잠시 풀고 커밋 8이 되돌린다
 8. **정예의 쉼.** 옛 파일은 가득 찬 쉼부터 센다(적 항목이 맞다고 답함. 0이면 저장을 다시 여는 것으로 정예를 부를 수 있다)
 
-? 커밋 2 전에 닫는다: 네 항목에 "껐다 켜도 남아야 하는 값"을 모두 물었다(12-29). 답에서 나온 칸은 이 표에 더하고, 적히지 않은 값은 저장 8 없이는 넣지 못한다. 커밋 0과 1은 답을 기다리지 않는다.
+닫음(12-29): 네 항목이 "껐다 켜도 남아야 하는 값"에 답했고 그 칸은 위 표에 있다(적의 표시 바이트·PROC·DGEN, 생활의 LIFE, 전투의 번호표). 커밋 7 전에 한 번 더 묻는다(그 뒤에 나온 발굴). 적히지 않은 값은 저장 8 없이는 넣지 못한다.
 
 넘길 것: 장비(입은 모습 16비트의 배치, 고른 것 2와 3, 단련의 한도를 고칠 때 `HAMMER_KEEPS`가 255 안인지), 생활(오늘 산 돈을 보낼 때. 상점에는 바뀐 것을 알리는 값이 없다, `shop.gd` :79-82*. 줄의 수는 1초에 한 번, 등록과 잡은 수는 바로. TALE의 수를 올리는 때), 적(`feat/foes-call-boss`를 CALL의 낸 클래스에 잇기. 던전 3을 만들 때 세션 호스트가 돌리지 않는 맵의 구역을 그대로 되쓰기, `world_save.gd` :122-123. 옛 세트의 던전 3 크기는 위 "던전의 세트" 줄대로), 통합(gc, gd와 README "모두가 알아야 할 제약"의 127종과 형식 줄).
