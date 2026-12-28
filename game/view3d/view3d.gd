@@ -1183,6 +1183,7 @@ func _follow(delta: float) -> void:
 		_sky = Weather.new()  # no weather below, whatever it does above
 	RenderingServer.global_shader_parameter_set(&"wet", _sky.damp)
 	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
+	solids.wind = _sky.wind
 	_floor_mat.set_shader_parameter(&"rain", _sky.rain)
 	if _leaves != null:
 		_blow(_sky.wind)
