@@ -1673,9 +1673,9 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
-## Measured with a bot that never dodges and uses no skill or potion (five classes, three seeds): it held 6 of 15 with the basic and 8 of 15
-## with the iron gear in dungeon 1, 7 of 15 with iron and 9 of 15 with a silver weapon and iron armour in dungeon 2 (miner and herbalist: none).
-const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"bloated"]}
+## Measured with a bot that never dodges and uses no skill or potion (five classes, four seeds each): alone it lived through 12 of 20 in dungeon 1
+## and 16 of 20 in dungeon 2 with the iron gear (no class fewer than 2 of 4 and 1 of 4), and 14 of 20 in dungeon 1 with the basic.
+const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
@@ -1687,13 +1687,14 @@ const AMBUSH_WAY_TILES: int = 900
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
-## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion: alone it lived through 9 of 20 with the basic
-## or the iron gear (archer 4 of 4, cleric 3, paladin 2, miner and herbalist none).
-const CHAPEL_FLOCK: Array[StringName] = [&"flagellant", &"knife"]
+## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion (five classes, three seeds each): alone it lived
+## through 13 of 15 with the iron gear (no class fewer than 2 of 3) and 5 of 15 with the basic; the prayer was done in 5 of the 30, else the
+## priest was dead after 4 to 9 seconds (at 30 s it was never done).
+const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
 const CHAPEL_WAKE_PX: float = 3.0 * TILE
 const CHAPEL_SEEN_PX: float = 12.0 * TILE
-const CHAPEL_PRAYER_TICKS: int = 30 * 60
+const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day

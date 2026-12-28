@@ -74,11 +74,12 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	check_eq(a.ambush.sprung, 0, "%s: not while the elites rest" % where)
 	K.ticks(a, ps, 3)
 	check(a.ambush.sprung == 1 and a.heretics.is_empty(), "%s: sprung on its middle, nobody there yet" % where)
+	var many: int = Ambush.wave(map, 100).size()
 	var came: Array[int] = []
 	var elites: int = 0
 	var last: HereticSim = null
 	var reached: Dictionary[int, bool] = {}
-	for t: int in 25 * 60:
+	for t: int in 30 * 60:
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		K.ticks(a, ps, 1)
 		for h: HereticSim in a.heretics:
@@ -86,14 +87,14 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 				came.append(h.id)
 				elites += 1 if h.elite else 0
 				check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
-				if came.size() == 3:
+				if came.size() == many:
 					check(h.elite == deep and h.bearer == not deep, "%s: the last is the elite, or bears a crystal (deep: %s)" % [where, deep])
 					last = h
 			if h.has_target or room.has_point(Aim.feet_cell(h.pos)):
 				reached[h.id] = true
-		if came.size() >= 3 and reached.size() >= 3:
+		if came.size() >= many and reached.size() >= many:
 			break
-	check(came.size() == 3 and elites == (1 if deep else 0) and reached.size() == 3, "%s: three come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
+	check(came.size() == many and elites == (1 if deep else 0) and reached.size() == many, "%s: all come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
 	check(a.elite_rest > 0, "%s: the elites rest after it" % where)
 	if last != null:
 		_check_drop(a, last, where)
@@ -141,8 +142,7 @@ func _check_main() -> void:
 	main._physics_process(1.0 / 60.0)
 	var a: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(a.ambush != null and a.ambush.places.size() == 1 and main.arenas[Config.MAP_SURFACE].ambush == null, "the solo game's dungeon has its room")
-	a.elite_rest = 0  # the chapel's priest has just come
-	main.player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=ambush"])))
 	for i: int in 3:
 		main._physics_process(1.0 / 60.0)
 	check(main.hud._note_texts.has(NamesKo.AMBUSHED), "and says it when sprung")

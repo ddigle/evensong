@@ -117,6 +117,18 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 	a.count("chapels")
 
 
+## --test-room=chapel: they gather now; where to stand to see them pray without waking them.
+func gather_for_test(a: Arena) -> Vector2:
+	_gather(a, [] as Array[Player])
+	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
+	for far: int in [6, 5, 7, 8, 4]:
+		for i: int in 16:
+			var feet: Vector2 = middle + Vector2(0.0, far * Config.TILE).rotated(TAU * i / 16.0)
+			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
+				return feet
+	return middle
+
+
 ## One of them was hit since they gathered (or is dead, stunned, poisoned: anything that cost it HP), or someone up is close to one.
 func _disturbed(a: Arena, players: Array[Player]) -> bool:
 	for h: HereticSim in _all():
