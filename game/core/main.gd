@@ -336,6 +336,7 @@ var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
+var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -1744,18 +1745,20 @@ func step_folk() -> void:
 func step_beasts() -> void:
 	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
 		return
-	var first: bool = world.data != _beasts_data
-	if first:
+	if world.data != _beasts_data:
 		if beasts != null:
 			beasts.clear()
 		beasts = VillageBeasts.new()
 		_beasts_data = world.data
+		_beasts_met = false
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return
 	var here: bool = player.data == world.data and player.vitals.alive()
-	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF):
-		if not first and hud != null:
+	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
+			_ticks_run if day_clock.pinned else -1):
+		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
+	_beasts_met = true
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
