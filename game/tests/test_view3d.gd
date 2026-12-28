@@ -1239,6 +1239,10 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		p.action_target = p.sim_position + Vector2(48, 0)
 		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target) if id == Skills.STAR_RAIN else null
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.casts.follow(a, true, 0.01)
 		check(c.spots.size() > 0 and (c.every > 0 or view.casts.get_child_count() > had), "%s: it shows before it lands" % id)
@@ -1249,6 +1253,8 @@ func _check_casts(main: Main, view: View3D) -> void:
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(view.casts._shows.is_empty(), "%s: over" % id)
+		a.heretics.erase(struck)
+	p.skills.choice = &""
 	view._darken(0.3)
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)

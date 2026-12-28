@@ -613,6 +613,9 @@ func _check_skills() -> void:
 		forget()
 		_sfx.clock_ms += 3000
 		p.action_target = p.sim_position + Vector2(60, 0)
+		p.skills.choice = id
+		if id == Skills.STAR_RAIN:
+			a.casts.note(p.get_instance_id(), a.spawn_heretic(p.action_target))
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.sync(none)
 		check(heard().is_empty(), "%s: nothing before its blow" % id)

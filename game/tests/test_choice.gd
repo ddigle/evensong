@@ -17,6 +17,12 @@ func run() -> Array[String]:
 	_check_upheaval()
 	_check_herd()
 	_check_forest()
+	_check_vein()
+	_check_caps()
+	_check_bell()
+	_check_window()
+	_check_stars()
+	_check_bulwark()
 	_check_line()
 	_check_leader()
 	_check_panel()
@@ -175,6 +181,10 @@ func _check_leader() -> void:
 	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") + 2)
 	check(a.boss.sim.slow_ticks > 0 and a.boss.sim.slow_ticks < Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") and a.boss.sim.slow_pct < 70,
 		"the forest slows a leader by his own rule (%d%% for %d ticks)" % [a.boss.sim.slow_pct, a.boss.sim.slow_ticks])
+	herb.skills.cooldowns.fill(0)
+	herb.skills.choice = Skills.MOON_CAPS
+	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.MOON_CAPS, "delay_ticks") + 2)
+	check(a.boss.sim.poison_ticks > Skills.num_i(Skills.MOON_CAPS, "poison_ticks"), "a leader is poisoned for longer (%d)" % a.boss.sim.poison_ticks)
 	cast(m, a, party, a.boss.pillars[0].centre(), 40)
 	check_eq(a.boss.pillars[0].hits, 1, "one blow on the pillar")
 	var hp: int = a.boss.sim.hp
@@ -197,6 +207,7 @@ func _check_panel() -> void:
 	var panel: ChoicePanel = ChoicePanel.new()
 	_nodes.append(panel)
 	panel.open_for(p)
+	panel.ids = [Skills.JUDGEMENT, &""] as Array[StringName]
 	check_eq(panel.next(), Skills.JUDGEMENT, "one skill: key 3 changes nothing")
 	panel.ids = [Skills.JUDGEMENT, Skills.UPHEAVAL] as Array[StringName]
 	check_eq(panel.next(), Skills.UPHEAVAL, "two: the other")
@@ -263,3 +274,222 @@ func _check_forest() -> void:
 	for i: int in Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") + 1:
 		a.step([] as Array[Player])
 	check(not h.slowed(), "the roots let go")
+
+
+## The miner's vein: around him, everyone once, and each heretic fills his endurance, up to the row's most; a creature does not.
+func _check_vein() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1)
+	var p: Player = player(d, "miner", C.feet(Vector2i(20, 10)), Skills.BRIGHT_VEIN)
+	var ps: Array[Player] = [p]
+	var foes: Array[HereticSim] = []
+	for i: int in 3:
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2.RIGHT.rotated(i * TAU / 3.0) * 40.0)
+		h.stun_ticks = 100
+		foes.append(h)
+	var deer: CreatureSim = a.herd.spawn(&"deer", p.sim_position + Vector2(-30, 0))
+	deer.stun_ticks = 100
+	var out: HereticSim = a.spawn_heretic(p.sim_position + Vector2(Skills.num_f(Skills.BRIGHT_VEIN, "radius_px") + 20.0, 0))
+	out.stun_ticks = 100
+	cast(p, a, ps, p.sim_position + Vector2(200, 0), Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2)
+	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.BRIGHT_VEIN, "damage"))
+	check(foes.all(func(h: HereticSim) -> bool: return h.max_hp() - h.hp == dmg) and out.hp == out.max_hp(), "all three around him, none outside")
+	check(deer.hp < deer.hp_max(), "a deer too")
+	check_eq(p.skills.resource, 3 * Skills.num_i(Skills.BRIGHT_VEIN, "endurance"), "endurance for the three heretics, not for the deer")
+	for i: int in 6:
+		a.spawn_heretic(p.sim_position + Vector2(0, 30)).stun_ticks = 100
+	p.skills.resource = 0
+	p.skills.cooldowns.fill(0)
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2)
+	check_eq(p.skills.resource, Skills.num_i(Skills.BRIGHT_VEIN, "endurance_max"), "never more than the most")
+
+
+## The herbalist's moon caps: the bottle's poison without a bottle, on foes only; a priest at his prayer stops.
+func _check_caps() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "herbalist", C.feet(Vector2i(10, 10)), Skills.MOON_CAPS)
+	p.gear_on = true
+	p.inventory.add(&"sickle_t2", 1)
+	var ally: Player = player(d, "paladin", p.sim_position + Vector2(84, 0))
+	var ps: Array[Player] = [p, ally]
+	var at: Vector2 = p.sim_position + Vector2(80, 0)
+	var h: HereticSim = a.spawn_heretic(at + Vector2(12, 0))
+	var priest: HereticSim = a.spawn_heretic(at + Vector2(-12, 8), HereticSim.PRIEST)
+	h.stun_ticks = 100
+	priest.stun_ticks = 100
+	var whole: int = p.inventory.stack_at(Skills.best_slot(p.inventory, "herbalist")).durability
+	cast(p, a, ps, at, Skills.num_i(Skills.MOON_CAPS, "delay_ticks") - 2)
+	check(h.poison_ticks == 0, "nothing before they open")
+	h.stun_ticks = 0
+	priest.stun_ticks = 0
+	priest.state = HereticSim.State.ATTACK
+	priest.state_ticks = 0
+	a.step(ps)
+	check_eq([h.poison_damage, h.poison_ticks >= Skills.num_i(Skills.MOON_CAPS, "poison_ticks") - 1], [Skills.num_i(Skills.MOON_CAPS, "damage"), true],
+		"the bottle's poison: silver adds nothing to it")
+	check(h.hp == h.max_hp() and not h.stunned(), "no blow of its own")
+	check(priest.stunned() and priest.state != HereticSim.State.ATTACK, "the priest's prayer is cut off")
+	check(ally.vitals.hp == Config.PLAYER_HP_MAX and ally.vitals.poison_ticks == 0, "an ally in it: nothing")
+	check_eq(p.inventory.stack_at(Skills.best_slot(p.inventory, "herbalist")).durability, whole, "and the sickle does not wear")
+
+
+## The cleric's bell: three tolls a second apart, each on everyone near; the pools in it are gone at the first.
+func _check_bell() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "cleric", C.feet(Vector2i(20, 10)), Skills.EVENING_BELL)
+	var ps: Array[Player] = [p]
+	p.skills.resource = 0
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+	h.stun_ticks = 400
+	var was: float = h.pos.x
+	var near: Vector2 = p.sim_position + Vector2(-50, 0)
+	check(a.add_pool(near, 20.0, 600, 30, 1) and a.add_pool(p.sim_position + Vector2(150, 0), 20.0, 600, 30, 1), "setup: two pools")
+	var one: int = Skills.class_damage(p, Skills.num_i(Skills.EVENING_BELL, "damage"))
+	var every: int = Skills.num_i(Skills.EVENING_BELL, "step_ticks")
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.EVENING_BELL, "delay_ticks") + 1)
+	check_eq([h.max_hp() - h.hp, a.pools.size()], [one, 1], "the first toll: one blow, and the pool in it is gone, not the far one")
+	p.sim_position += Vector2(0, 100)
+	for i: int in 2:
+		for t: int in every:
+			a.step(ps)
+		check_eq(h.max_hp() - h.hp, one * (i + 2), "toll %d: again, where it was rung" % (i + 2))
+	for t: int in every:
+		a.step(ps)
+	check_eq(h.max_hp() - h.hp, one * 3, "and no fourth")
+	check(h.pos.x - was > 16.0, "pushed at each (%.0f px)" % (h.pos.x - was))
+
+
+## The cleric's window: heals who stands in its light for its time without giving faith, then strikes the foes in it.
+func _check_window() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "cleric", C.feet(Vector2i(10, 10)), Skills.ROSE_WINDOW)
+	var at: Vector2 = p.sim_position + Vector2(90, 0)
+	var hurt: Player = player(d, "miner", at + Vector2(0, 10))
+	var away: Player = player(d, "archer", at + Vector2(0, Skills.num_f(Skills.ROSE_WINDOW, "radius_px") + 8.0))
+	var down: Player = player(d, "herbalist", at)
+	var ps: Array[Player] = [p, hurt, away, down]
+	for who: Player in [hurt, away] as Array[Player]:
+		who.vitals.hp = 40
+	down.vitals.life = Vitals.Life.DOWN
+	down.vitals.hp = 0
+	p.skills.resource = 0
+	var h: HereticSim = a.spawn_heretic(at + Vector2(20, 0))
+	h.stun_ticks = 400
+	var lasts: int = Skills.num_i(Skills.ROSE_WINDOW, "delay_ticks")
+	cast(p, a, ps, at, lasts - 2)
+	check(h.hp == h.max_hp() and hurt.vitals.hp > 40, "it heals while it stands, and strikes nobody yet")
+	a.step(ps)
+	a.step(ps)
+	var pulses: int = lasts / Skills.num_i(Skills.ROSE_WINDOW, "heal_every")
+	check_eq([hurt.vitals.hp - 40, away.vitals.hp - 40, p.skills.resource], [pulses * Skills.num_i(Skills.ROSE_WINDOW, "heal_hp"), 0, 0],
+		"the one in it, not the one beside it, and no faith for it")
+	check(down.vitals.life == Vitals.Life.DOWN and down.vitals.hp == 0, "one that is down stays down (F is for that)")
+	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.ROSE_WINDOW, "damage")) and h.stunned(), "then the blow")
+	var healed: int = hurt.vitals.hp
+	for i: int in 60:
+		a.step(ps)
+	check_eq(hurt.vitals.hp, healed, "and the light is out")
+
+
+## The archer's stars: one for each foe he hit himself lately, near enough and in sight, and it follows; with none, nothing is spent.
+func _check_stars() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "archer", C.feet(Vector2i(20, 10)), Skills.STAR_RAIN)
+	var mate: Player = player(d, "miner", p.sim_position)
+	var ps: Array[Player] = [p, mate]
+	var none: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	check(none.why == Skills.WHY_NO_MARK and p.skills.cooldown(Skills.Slot.CHOICE) == 0 and a.casts.list.is_empty(), "nobody hit: nothing spent")
+	var most: int = Skills.num_i(Skills.STAR_RAIN, "most")
+	var far: float = Skills.num_f(Skills.STAR_RAIN, "range_px")
+	var stale: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, 40))
+	stale.stun_ticks = 2000
+	a.hit_heretic(stale, 1, p.get_instance_id())
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "marks_ticks") + 1:
+		a.step([] as Array[Player])
+	check_eq(Skills.land(p, Skills.STAR_RAIN, a, ps).why, Skills.WHY_NO_MARK, "nor for one hit too long ago")
+	var foes: Array[HereticSim] = []
+	for i: int in most + 1:
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40 + 12 * i, 0))
+		h.stun_ticks = 400
+		a.hit_heretic(h, 1, p.get_instance_id())
+		a.step([] as Array[Player])  # the first is the oldest of them
+		foes.append(h)
+	var others: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-40, 0))
+	others.stun_ticks = 400
+	a.hit_heretic(others, 1, mate.get_instance_id())
+	var off: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-far - 20.0, 0))
+	off.stun_ticks = 400
+	a.hit_heretic(off, 1, p.get_instance_id())
+	var hp: Array[int] = []
+	for h: HereticSim in foes:
+		hp.append(h.hp)
+	var landed: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	check(landed.cast != null and landed.cast.marks.size() == most, "six stars at most")
+	foes[most].pos += Vector2(0, 50)  # the latest hit, the first star: it runs
+	a.step([] as Array[Player])
+	check(landed.cast.marks[0] == foes[most].get_instance_id() and landed.cast.spots[0].distance_to(foes[most].pos) < 1.0, "its star goes with it")
+	for i: int in landed.cast.lands_at(most):
+		a.step([] as Array[Player])
+	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.STAR_RAIN, "damage"))
+	var took: Array[int] = []
+	for i: int in most + 1:
+		took.append(hp[i] - foes[i].hp)
+	check_eq(took[0], 0, "the one hit longest ago is left out")
+	check(took.slice(1).all(func(n: int) -> bool: return n == dmg), "one star for each of the others, the runner too: %s" % [took])
+	check(stale.hp == stale.max_hp() - 1 and others.hp == others.max_hp() - 1 and off.hp == off.max_hp() - 1,
+		"none for one hit too long ago, by another, or too far off")
+
+
+## The paladin's bulwark: what flies in from outside breaks on it, what is let go inside does not; at its end the foes in it are thrown out.
+func _check_bulwark() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)), Skills.BULWARK)
+	var ps: Array[Player] = [p]
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(24, 0))
+	h.stun_ticks = 400
+	var at: float = h.pos.x
+	var stands: int = Skills.num_i(Skills.BULWARK, "delay_ticks")
+	cast(p, a, ps, p.sim_position, 1)
+	var hp: int = p.vitals.hp
+	var body: Vector2 = Combat.body_point(p.sim_position)
+	var outer: BossFight.Bolt = _bolt(a, body + Vector2(-100, 0), Vector2.RIGHT)
+	var spit: BossFight.Bolt = _bolt(a, body + Vector2(0, -90), Vector2.DOWN)
+	a.bolts.erase(spit)
+	a.spits.append(spit)
+	for i: int in 60:
+		a.step(ps)
+	check(outer.stopped_by == "bulwark" and spit.stopped_by == "bulwark" and p.vitals.hp == hp, "a bolt and a spit from outside: broken (%s, %s)" % [outer.stopped_by, spit.stopped_by])
+	var inner: BossFight.Bolt = _bolt(a, body + Vector2(-30, 0), Vector2.RIGHT)
+	for i: int in 20:
+		a.step(ps)
+	check(inner.stopped_by == "player" and p.vitals.hp < hp, "one let go inside hits (%s)" % inner.stopped_by)
+	check(h.hp == h.max_hp(), "no blow while it stands")
+	for i: int in stands - 80:
+		a.step(ps)
+	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.BULWARK, "damage")) and h.pos.x - at > 16.0, "at its end the foe in it is thrown out (%.0f px)" % (h.pos.x - at))
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.vitals.invuln_ticks = 0
+	var late: BossFight.Bolt = _bolt(a, body + Vector2(-100, 0), Vector2.RIGHT)
+	for i: int in 60:
+		a.step(ps)
+	check(late.stopped_by == "player", "then it stops nothing (%s)" % late.stopped_by)
+
+
+func _bolt(a: Arena, at: Vector2, dir: Vector2) -> BossFight.Bolt:
+	var b: BossFight.Bolt = BossFight.Bolt.new()
+	b.id = 900 + a.bolts.size() + a.spits.size()
+	b.pos = at
+	b.origin = at
+	b.dir = dir
+	b.speed = 180.0
+	b.left = 200
+	b.damage = 5
+	a.bolts.append(b)
+	return b

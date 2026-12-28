@@ -38,8 +38,13 @@ class Cast:
 		return true
 
 
+## PROVISIONAL (IMPL): from this many on, the stale ones among an archer's marks are thrown out at his next hit.
+const HITS_KEPT: int = 32
+
 var list: Array[Cast] = []
-## Whom the archers with star_rain in slot 3 hit, and when (Arena.now): player -> foe -> tick, by instance ids.
+## Ticks stepped: Arena.now stands still offline (only a session's host sets it).
+var clock: int = 0
+## Whom the archers with star_rain in slot 3 hit, and when (clock): player -> foe -> tick, by instance ids.
 var _hit: Dictionary[int, Dictionary] = {}
 var _arena: WeakRef
 
@@ -58,10 +63,15 @@ func note(by: int, what: Object) -> void:
 	var p: Player = Creatures.player_of(by)
 	if p == null or p.skills.choice != Skills.STAR_RAIN:
 		return
-	var a: Arena = _arena.get_ref()
 	if not _hit.has(by):
 		_hit[by] = {}
-	_hit[by][what.get_instance_id()] = a.now
+	var hit: Dictionary = _hit[by]
+	if hit.size() >= HITS_KEPT:
+		for foe: int in hit.keys():
+			var at: int = hit[foe]
+			if clock - at > Skills.num_i(Skills.STAR_RAIN, "marks_ticks"):
+				hit.erase(foe)
+	hit[what.get_instance_id()] = clock
 
 
 ## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, in a line toward it, on the foes he marked, or
@@ -121,7 +131,7 @@ func _mark(c: Cast) -> void:
 	for foe: int in hit:
 		var at: int = hit[foe]
 		var pos: Vector2 = _stands(foe)
-		if a.now - at <= Skills.num_i(c.skill, "marks_ticks") and pos != Vector2.INF and pos.distance_to(c.from) <= Skills.num_f(c.skill, "range_px") \
+		if clock - at <= Skills.num_i(c.skill, "marks_ticks") and pos != Vector2.INF and pos.distance_to(c.from) <= Skills.num_f(c.skill, "range_px") \
 				and Combat.ground_clear(a.data, c.from, pos):
 			near.append([-at, pos.distance_squared_to(c.from), foe, pos])
 	near.sort()
@@ -130,7 +140,8 @@ func _mark(c: Cast) -> void:
 		var pos: Vector2 = row[3]
 		c.marks.append(foe)
 		c.spots.append(pos)
-	_hit.erase(c.owner_id)
+	if not c.marks.is_empty():
+		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
 
 
 ## Where the live foe with instance id `foe` of this map stands (INF: it is dead or gone).
@@ -159,6 +170,7 @@ func stops(from: Vector2, to: Vector2) -> bool:
 
 
 func step(players: Array[Player] = []) -> void:
+	clock += 1
 	if list.is_empty():
 		return
 	var going: Array[Cast] = []
