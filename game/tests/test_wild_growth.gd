@@ -7,6 +7,8 @@ func run() -> Array[String]:
 	_check_back()
 	_check_places()
 	_check_ring()
+	_check_open_land()
+	_check_rain()
 	return failures
 
 
@@ -39,7 +41,9 @@ func _check_back() -> void:
 		var again: Array[EditLog.WorldEdit] = WildGrowth.edits(d, 2)
 		check_eq(again.map(func(e: EditLog.WorldEdit) -> Vector2i: return e.cell), first.map(func(e: EditLog.WorldEdit) -> Vector2i: return e.cell),
 			"the same morning twice")
-		check_eq(WildGrowth.count_of(WildGrowth.edits(d, 2, true), &"mushroom"), 12, "after rain twice the mushrooms")
+		var wet: Array[EditLog.WorldEdit] = WildGrowth.edits(d, 2, true)
+		check_eq([WildGrowth.count_of(wet, &"wild"), WildGrowth.count_of(wet, &"mushroom"), WildGrowth.count_of(wet, &"stone")], [6, 12, 7],
+			"after rain twice the mushrooms, and them alone")
 		_apply(d, first)
 		for day: int in range(3, 9):
 			_apply(d, WildGrowth.edits(d, day))
@@ -99,9 +103,65 @@ func _check_ring() -> void:
 			check(ring.size() == 8 and WildGrowth.count_of(ring, &"mushroom") == 8, "eight mushrooms")
 			for e: EditLog.WorldEdit in ring:
 				check(WildGrowth.spot_ok(d, e.cell, Terrain.GRASS, zone, bodies) and e.value == ring[0].value, "each on a free tile, all of one kind: %s" % e.cell)
+			var altar: Rect2i = d.altar_rect
+			d.altar_rect = Rect2i()
+			check(WildGrowth.ring(d, day, bodies).is_empty(), "the altar carried: none")
+			d.altar_rect = altar
 			_apply(d, ring)
 			check(WildGrowth.ring(d, day, bodies).is_empty(), "one stands: no second")
 			for e: EditLog.WorldEdit in ring:
 				d.set_value(e.layer, e.cell, 0)
 	check(foggy >= 8 and whole >= foggy * 3 / 4, "a ring on most mornings in fog: %d of %d" % [whole, foggy])
 	check_eq(NamesKo.ring_grew(Vector2(0, -50)), "안개 속 북쪽 들에 버섯이 둥글게 돋았습니다", "the note says where")
+
+
+## The rules of a tile where no village hides them: its land takes in all the light there is.
+func _check_open_land() -> void:
+	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.NONE)
+	_strip(d)
+	d.progress = WorldProgress.new()
+	var narrow: SafeZone = SafeZone.for_world(d)
+	d.progress.altar_tier = 2
+	var wide: SafeZone = SafeZone.for_world(d)
+	var lost: int = 0
+	var free: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			var far: float = ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(wide.center)
+			if not WildGrowth.spot_ok(d, c, Terrain.GRASS, wide):
+				lost += 1 if WildGrowth.spot_ok(d, c, Terrain.GRASS, narrow) else 0
+				continue
+			check(far >= wide.radius + Config.GATHER_CLEARANCE_TILES * Config.TILE, "out of the light as wide as it is now: %s" % c)
+			free.append(c)
+	check(lost > 50, "the altar raised: its wider light takes %d tiles" % lost)
+	check(free.size() > 1000, "open land: %d tiles" % free.size())
+	var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(d, 2)
+	check(grown.size() == 19 and grown.all(func(e: EditLog.WorldEdit) -> bool:
+		return WildGrowth.spot_ok(d, e.cell, d.terrain_at(e.cell), wide)), "what grows keeps to such tiles")
+	var at: Vector2i = free[free.size() / 2]
+	d.set_value(WorldData.Layer.WALL, at, Walls.KIND_STONE)
+	check(not WildGrowth.spot_ok(d, at, Terrain.GRASS, wide), "not on a wall")
+	d.set_value(WorldData.Layer.WALL, at, 0)
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(0, -1), Walls.KIND_STONE)
+	check(not WildGrowth.spot_ok(d, at, Terrain.GRASS, wide), "nor on the tile a wall's face covers")
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(0, -1), 0)
+	check(WildGrowth.spot_ok(d, at, Terrain.GRASS, wide), "the wall gone: free again")
+	var id: int = d.new_drop_id()
+	d.drops[id] = WorldData.Drop.new(id, &"log", 1, ItemDB.Grade.NONE, at * Config.TILE + Vector2i(8, 8))
+	check(not WildGrowth.spot_ok(d, at, Terrain.GRASS, wide), "nor where something lies")
+	d.drops.erase(id)
+	d.altar_rect = Rect2i()
+	check(WildGrowth.edits(d, 2, true).is_empty(), "the altar carried: nothing grows, its place stays free")
+
+
+func _check_rain() -> void:
+	var wet: int = 0
+	var wrong: int = 0
+	for world_seed: int in [1, 2, 3, 4, 5]:
+		for day: int in range(1, 81):
+			var ends_in_rain: bool = Weather.kind_of(world_seed, day, Weather.SLOTS - 1) == Weather.Kind.RAIN
+			wet += 1 if ends_in_rain else 0
+			wrong += 1 if WildGrowth.rained_on(world_seed, day) != ends_in_rain else 0
+	check_eq(wrong, 0, "a wet morning: the night before ended in rain")
+	check_between(wet, 60, 140, "about a quarter of 400 mornings")

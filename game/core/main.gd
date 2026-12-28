@@ -1721,6 +1721,8 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.AFTER_RAIN
 	elif herbs + mushrooms > 0:
 		_grown = NamesKo.Grown.SOME
+	elif not grown.is_empty():
+		_grown = NamesKo.Grown.STONES
 	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
 	_ring_at = Vector2.INF
 	for e: EditLog.WorldEdit in ring:

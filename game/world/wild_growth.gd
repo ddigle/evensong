@@ -2,12 +2,15 @@ class_name WildGrowth
 extends RefCounted
 ## The wild herbs, mushrooms and stones come back (docs/design/life.md "채집과 농사"): each morning a share of what lies on the surface at a world's
 ## start (Config.GATHER_ON_GRASS, GATHER_ON_ASH) grows again where something was taken, never more than there was at first, so nobody who comes late
-## finds the fields bare and nobody gets rich on them. After a day or a night with rain the mushrooms come twice as thick.
+## finds the fields bare and nobody gets rich on them. After a night that ended in rain the mushrooms come twice as thick.
 ## A morning of fog may bring a ring of mushrooms besides (`ring`).
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (alone: Main.step_day), its edits go the way every edit goes.
-## Nothing grows in the altar's light or by the village, under a tree, on what was built, or where somebody would see it appear (`bodies`).
+## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
+## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
 
+## PROVISIONAL (by count): how many tiles are tried for each thing, and how far two that grow on one morning keep apart at the least (tiles).
 const TRIES: int = 60
+const APART: int = 2
 ## The ring's tiles about its middle, how many middles are tried for it (all its tiles must be free), and what grows in it (one kind a ring).
 const RING: Array[Vector2i] = [Vector2i(3, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-2, 2), Vector2i(-3, 0), Vector2i(-2, -2), Vector2i(0, -3),
 	Vector2i(2, -2)]
@@ -15,10 +18,10 @@ const RING_TRIES: int = 400
 const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 
 
-## The morning of day `day` (the one that begins): what grows. `rained`: it rained on the day before. `bodies`: the feet (px) of who stands on `data`.
+## The morning of day `day` (the one that begins): what grows. `rained`: the night before it ended in rain (rained_on). `bodies`: the feet (px) of who stands on `data`.
 static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
-	if data == null or data.map_id != Config.MAP_SURFACE:
+	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
 	var there: PackedInt32Array = []
 	there.resize(WorldItems.GATHERABLES.size() + 1)
@@ -63,7 +66,8 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 ## there are more mushrooms than a new world has (the last ring still stands), so they never pile up; none where no place takes it whole.
 static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
-	if data == null or data.map_id != Config.MAP_SURFACE or Weather.kind_of(data.world_seed, day, 0) != Weather.Kind.FOG:
+	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \
+			or Weather.kind_of(data.world_seed, day, 0) != Weather.Kind.FOG:
 		return out
 	var room: int = 0
 	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
@@ -101,12 +105,9 @@ static func count_of(grown: Array[EditLog.WorldEdit], kin: StringName) -> int:
 	return n
 
 
-## Whether it rained at some time of day `day` of world `world_seed`.
+## Whether day `day` of world `world_seed` ends in rain: in its last spell, before the next morning (about one morning in four).
 static func rained_on(world_seed: int, day: int) -> bool:
-	for slot: int in Weather.SLOTS:
-		if Weather.kind_of(world_seed, day, slot) == Weather.Kind.RAIN:
-			return true
-	return false
+	return Weather.kind_of(world_seed, day, Weather.SLOTS - 1) == Weather.Kind.RAIN
 
 
 static func _spot(data: WorldData, rng: RandomNumberGenerator, terrain: int, ash: Array[Vector2i], zone: SafeZone, taken: Array[Vector2i],
@@ -116,7 +117,7 @@ static func _spot(data: WorldData, rng: RandomNumberGenerator, terrain: int, ash
 	for i: int in TRIES:
 		var c: Vector2i = ash[rng.randi_range(0, ash.size() - 1)] if terrain == Terrain.ASH \
 			else Vector2i(rng.randi_range(0, data.size.x - 1), rng.randi_range(0, data.size.y - 1))
-		if spot_ok(data, c, terrain, zone, bodies) and not taken.any(func(t: Vector2i) -> bool: return maxi(absi(t.x - c.x), absi(t.y - c.y)) < 2):
+		if spot_ok(data, c, terrain, zone, bodies) and not taken.any(func(t: Vector2i) -> bool: return maxi(absi(t.x - c.x), absi(t.y - c.y)) < APART):
 			return c
 	return Vector2i(-1, -1)
 
@@ -124,9 +125,8 @@ static func _spot(data: WorldData, rng: RandomNumberGenerator, terrain: int, ash
 ## Whether something may grow on tile `c` of ground `terrain`: where a new world has it (SurfaceGen.gatherable_spot_ok), on the map as it was since
 ## lived in.
 static func spot_ok(data: WorldData, c: Vector2i, terrain: int, zone: SafeZone, bodies: Array[Vector2] = []) -> bool:
-	if not SurfaceGen.gatherable_spot_ok(data, c, terrain) or data.get_value(WorldData.Layer.WALL, c) != 0 or data.has_floor_piece(c) \
-			or not data.drops_at(c).is_empty():
-		return false
+	if not SurfaceGen.gatherable_spot_ok(data, c, terrain) or Movement.is_blocked(data, c) or data.has_floor_piece(c):
+		return false  # blocked: a wall, or the tile its face covers
 	var middle: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 	if data.altar_rect.has_area() and middle.distance_to(zone.center) < zone.radius + Config.GATHER_CLEARANCE_TILES * Config.TILE:
 		return false
@@ -138,7 +138,7 @@ static func spot_ok(data: WorldData, c: Vector2i, terrain: int, zone: SafeZone, 
 		for x: int in range(c.x - Config.TREE_CLEAR_SIDE_TILES, c.x + Config.TREE_CLEAR_SIDE_TILES + 1):
 			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP]:
 				return false
-	return true
+	return data.drops_at(c).is_empty()  # the last: it goes over all the drops
 
 
 static func _cells_of(data: WorldData, terrain: int) -> Array[Vector2i]:
