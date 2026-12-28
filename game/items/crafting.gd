@@ -239,7 +239,12 @@ static func _build_chain() -> void:
 	_add_rows(Config.BUILD_RECIPES)  # M7b
 	_add_rows(Config.COLLECTION_RECIPES)  # M11b
 	for rare_item: StringName in Config.GEAR_REPAIR_RARE:
-		_add_repair(rare_item, Config.GEAR_REPAIR_RARE[rare_item])
+		var hides: Array = Config.GEAR_REPAIR_RARE[rare_item]
+		var first: StringName = hides[0]
+		_add_repair(rare_item, first)
+		for k: int in range(1, hides.size()):
+			var other: StringName = hides[k]
+			_recipes[_recipes.size() - 1].inputs[0].others.append(other)
 	_add_upgrades(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier
 	_add_rows(Config.SILVER_RECIPES)  # 2-3
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:

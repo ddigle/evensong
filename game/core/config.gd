@@ -122,6 +122,11 @@ const GATHER_ON_ASH: Dictionary[StringName, int] = {&"mushroom_ash": 6, &"stone_
 ## PROVISIONAL (not in docs; the stage-4 mockups put the gatherables outside the light, the fields
 ## inside): gatherables lie at least this many tiles beyond the safe radius (cell centres).
 const GATHER_CLEARANCE_TILES: int = 1
+## PROVISIONAL (docs/design/life.md "채집과 농사"): a field picked bare is full again after about this many mornings (WildGrowth: 1 of WILD_DAYS each);
+## what grows keeps this far off whoever is there (tiles: past the picture's edge); its own random stream.
+const WILD_DAYS: int = 4
+const WILD_AWAY_TILES: int = 20
+const WILD_SALT: int = 0x3117D
 ## PROVISIONAL (not in docs): gatherables lie at least this many tiles inside the map edge
 ## (SurfaceGen.gatherable_spot_ok).
 const GATHER_EDGE_TILES: int = 2
@@ -482,6 +487,9 @@ const BUFF_TICKS: PackedInt32Array = [0, 20 * 60, 30 * 60]
 const POISON_DAMAGE: PackedInt32Array = [0, 2, 3]
 const POISON_INTERVAL_TICKS: int = 30
 const POISON_TICKS: PackedInt32Array = [0, 300, 300]
+## PROVISIONAL (docs/design/combat.md §2): on a dungeon's leader the same poison lasts twice as long. Not on the others: 40 damage a bottle
+## would clear a whole pack of them, and it would double the time a priest cannot cast.
+const POISON_BOSS_TICKS: PackedInt32Array = [0, 600, 600]
 ## PROVISIONAL (not in docs): a buff or poison on someone who already has one: the time left becomes the
 ## longer of the two and the strength the larger (no stacking).
 const EFFECT_REFRESH_KEEPS_STRONGER: bool = true
@@ -716,9 +724,9 @@ const GEAR_DURABILITY: Dictionary[StringName, int] = {
 ## the base tool's); the worn armour loses GEAR_WEAR_PER_HIT on every knife hit it takes.
 const GEAR_WEAR_PER_ATTACK: int = 1
 const GEAR_WEAR_PER_HIT: int = 1
-## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death every item with
-## durability the player carries (the worn armour and every tier-1 weapon in the inventory) keeps its place and loses this
-## percent of its full durability (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
+## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death what the player had on when it
+## went down (the worn armour and the weapon in hand; not the spares it carries) keeps its place and loses this percent of its full durability
+## (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
 const GEAR_DEATH_WEAR_PCT: int = 20
 ## PROVISIONAL (not in docs): what a broken item (durability 0) does. False = it still works as its base item (a broken
 ## sword_t1 hits like the basic sword, broken armour takes nothing off); true = it cannot be used at all.
@@ -1034,7 +1042,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below).
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
-##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 12, 100 -> 26).
+##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
 ## - blessing (성직자 축복): a ring of `radius_px` around the cleric that follows him for `duration_ticks` and heals every player
 ##   up inside it `heal_hp` every `interval_ticks` (the first an interval after it lands; 8 x 5 = 40). It ends when he is down,
 ##   dead or gone. Its heals are threat for him (the M9a heal rule) but grow no faith (they would refill what it spent).
@@ -1047,7 +1055,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "pull_radius_px": 112.0,
 		"taunt_ticks": 4 * 60},
-	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 16, "reach_px": 240.0,
+	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 14, "reach_px": 240.0,
 		"speed": 260.0},
 	&"heal": {"cooldown": 5 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "heal_hp": 25, "range_px": 112.0},
 	&"ground_slam": {"cooldown": 8 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "radius_px": 40.0, "damage": 6,
@@ -1061,12 +1069,12 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"radius_px": 24.0},
 	&"heavy_strike": {"cooldown": 6 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 22, "reach_px": 24.0,
 		"arc_deg": 90.0},
-	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 8, "reach_px": 26.0, "arc_deg": 240.0,
+	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 18, "reach_px": 26.0, "arc_deg": 240.0,
 		"slow_pct": 40, "slow_ticks": 3 * 60},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 5 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
-		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 20},
+		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
 		"interval_ticks": 30, "heal_hp": 5},
 	&"rockfall": {"cooldown": 15 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "range_px": 128.0, "radius_px": 28.0,
@@ -1114,6 +1122,9 @@ const SKILL_RESOURCE_LOST_ON_DEATH: bool = true
 ## built): conviction gained per HP of damage the paladin takes (a knife hit after armour, a poison tick), and once he has taken
 ## none for PALADIN_CONVICTION_DECAY_DELAY_TICKS it fades 1 every PALADIN_CONVICTION_DECAY_TICKS ("out of combat").
 const PALADIN_CONVICTION_PER_HP: int = 1
+## PROVISIONAL (docs/design/combat.md §2, the meters fill in a fight too): conviction per foe a taunt pulls, and the most one taunt gives.
+const PALADIN_CONVICTION_PER_TAUNTED: int = 3
+const PALADIN_CONVICTION_TAUNT_MAX: int = 15
 const PALADIN_CONVICTION_DECAY_DELAY_TICKS: int = 5 * 60
 const PALADIN_CONVICTION_DECAY_TICKS: int = 30
 ## PROVISIONAL (○ §2.2 "아처: 집중 (정지 상태에서 쌓임)", §2.5 "정지 시 집중이 쌓이고 이동하면 빠진다"): focus +1 every
@@ -1126,12 +1137,18 @@ const ARCHER_FOCUS_DRAIN_TICKS: int = 2
 ## (Config.PRAYER_FAITH_COST, ● R45 "성직자의 신앙을 쓴다", game-concept §9.4 "기도에 소모") and adds none (○ gameplay-design §2.2 lists
 ## prayer among what grows it: the two read differently, README "M10a 신앙" asks the human).
 const CLERIC_FAITH_PER_HP: int = 1
+## PROVISIONAL (docs/design/combat.md §2): faith per foe a holy burst hits, and the most one burst gives.
+const CLERIC_FAITH_PER_BURST_HIT: int = 3
+const CLERIC_FAITH_BURST_MAX: int = 9
 ## PROVISIONAL (R83, the human picked the 12-11 report's together-4): a cleric starts (Player.setup: a game, a join) with this much faith, one
 ## prayer's worth, so the first party can pray at once. Death still empties it (SKILL_RESOURCE_LOST_ON_DEATH).
 const CLERIC_START_FAITH: int = 30
 ## PROVISIONAL (○ §2.2 "광부: 지구력 (채굴로 쌓임 → 전투에서 지형 스킬로 씀)"): endurance per block the miner breaks mining (a 3x3 swing that
 ## breaks nine gives nine times this). No fading.
 const MINER_ENDURANCE_PER_BLOCK: int = 4
+## PROVISIONAL (docs/design/combat.md §2): endurance per swing of the pickaxe (its basic attack, the heavy strike) that hits a foe, however
+## many it hits. Without it a miner who fights without mining never has a rockfall.
+const MINER_ENDURANCE_PER_BLOW: int = 2
 ## PROVISIONAL (○ §2.2 "약초사: 재료 (채집한 약초·독을 소모)"): the herbalist's material is the healing herb in his inventory (wild or
 ## harvested: the same item, any grade); the HUD shows it as pips, his signature spends SKILL_SIGNATURE_COST of them.
 const HERBALIST_MATERIAL_ITEM: StringName = &"wild_healing"
@@ -1214,7 +1231,7 @@ const PRAYER_ZEAL_BLOCKS: bool = true
 ## MEDITATE_ZEAL_TICKS. No faith, no turns. A prayer starting at the altar breaks every meditation there.
 const MEDITATE_TICKS: int = 3 * 60
 const MEDITATE_ZEAL_PCT: int = 5
-const MEDITATE_ZEAL_TICKS: int = 2 * 60 * 60
+const MEDITATE_ZEAL_TICKS: int = 5 * 60 * 60  # docs/design/combat.md §4: 2 minutes ran out in the middle of a boss fought alone
 ## PROVISIONAL (● R45 "참여자는 피해가 늘어난다"; which damage counts is ○, README "M10a 열정이 세는 피해"): zeal raises every hit a player's
 ## weapon (basic attacks: melee arcs, arrows, holy light; on heretics and the heretic shrine) and damaging skill lands (the piercing
 ## arrow, the ground slam, the crushing blow, the fan shot, the holy burst, the heavy strike, the sweep, the arrow rain, the
@@ -1381,10 +1398,11 @@ const COLLECTION_RECIPES: Array = [
 	["anvil", &"armor_rare", 1, [[&"rare_essence", 3], [&"hide_fine", 2]], []],
 ]
 ## PROVISIONAL (○ §2.4 "방어력"; the numbers are not in the docs; ● game-concept §12 R21 no new looks): the armour pieces' defence by item
-## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair material is apart from GEAR_REPAIR_MATERIAL so that
-## a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES).
+## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
+## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
+## only the archer gets whole hides, so with those alone a party without one could not repair it).
 const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
-const GEAR_REPAIR_RARE: Dictionary[StringName, StringName] = {&"armor_rare": &"hide_fine"}
+const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
 # Offline first (M12a, like M5a-M11a): a session's arenas never make the boss fight and a session's crafting refuses the altar upgrade (no
