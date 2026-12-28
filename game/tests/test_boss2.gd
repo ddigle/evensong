@@ -1149,6 +1149,11 @@ func _check_called_back() -> void:
 		check(f.defeated() and not f.called and inv.count_of(ore) == ore_before + 4 and crystals == 1 and inv.count_of(relic) == 0
 			and progress.calls == calls + 1, "killed again: 4 ore, a crystal, no relic, the world to save (%d, %d)" % [inv.count_of(ore) - ore_before, crystals])
 		check_eq(Crafting.refusal(r, "paladin", inv, progress), "", "and it may be called again")
+		f.call_back()
+		f.players_now = func() -> Array[Player]: return [] as Array[Player]
+		f.pending_edits.clear()
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		check(f.defeated() and f.pending_edits.size() == 2, "nobody on the map as it falls: its reward lies there (%d)" % f.pending_edits.size())
 		main.save_now("test")
 		_quit(main)
 		main = await _open(args)

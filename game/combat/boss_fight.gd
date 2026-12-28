@@ -1616,7 +1616,7 @@ func _give_relics(players: Array[Player]) -> void:
 				count("drops_displaced")
 				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
 		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
-			_lay_down(p, relic(), left)
+			_lay_down(p.sim_position, relic(), left)
 			relics_dropped[pid] = left
 		count("relics", want - left)
 		count("relics_dropped", relics_dropped[pid])
@@ -1626,25 +1626,23 @@ func _give_relics(players: Array[Player]) -> void:
 ## A called boss's kill (Config.BOSS_CALL_REWARD): one payment, one reward, no relic: into the bag of the one who called it (the map's first player:
 ## the local one), what does not fit at the feet.
 func _give_call_reward(players: Array[Player]) -> void:
-	if players.is_empty():
-		return
-	var p: Player = players[0]
+	var p: Player = players[0] if not players.is_empty() else null  # nobody left on the map: it waits where the boss stood
 	for row: Array in Config.BOSS_CALL_REWARD[Config.CALL_SAINT if saint() else Config.CALL_LEADER]:
 		var item: StringName = row[0]
 		var count_of: int = row[1]
 		if item == Config.ANY_CRYSTAL:
 			item = Element.elite_crystal(data.new_drop_id())
-		var left: int = p.inventory.add(item, count_of)
+		var left: int = p.inventory.add(item, count_of) if p != null else count_of
 		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
-			_lay_down(p, item, left)
-		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id(), item, count_of - left, left])
+			_lay_down(p.sim_position if p != null else sim.home, item, left)
+		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left])
 
 
-## `n` of `item` on the ground at `p`'s feet, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
-func _lay_down(p: Player, item: StringName, n: int) -> void:
-	var tile: Vector2i = WorldItems.bag_cell(data, p.sim_position)
+## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
+func _lay_down(at: Vector2, item: StringName, n: int) -> void:
+	var tile: Vector2i = WorldItems.bag_cell(data, at)
 	if tile == Walls.NO_CELL:
-		tile = Aim.feet_cell(p.sim_position)
+		tile = Aim.feet_cell(at)
 	var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 	pending_edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, n, ItemDB.normalize_grade(item), centre)))
 
