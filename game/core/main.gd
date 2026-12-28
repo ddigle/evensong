@@ -83,7 +83,7 @@ extends Node2D
 ## the alchemy table (Tab next to one); the hand recipes open once one is unlocked (M7a: Tab away from every station;
 ## M7-fix: their own key C, toggle_hand, so Tab stays the walkable inventory). A weapon's hit frame attacks with
 ## its tier-1 damage (Gear.attack_damage) and wears it (Gear.wear_weapon); a click with armour selected puts it on (a
-## click on the armour slot of the open inventory takes it off); a death wears every item with durability (Gear.
+## click on the armour slot of the open inventory takes it off); a death wears what was on (Gear.in_use,
 ## wear_on_death). F at a storage chest opens the chest panel (ui/chest_panel.gd) with the inventory: a click moves a
 ## stack between them (Storage.store / take).
 ## M7b (offline first; M7c below brings it to sessions): a click with a build piece selected puts it on the target tile
@@ -332,9 +332,20 @@ var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
+var _shelter: Shelter.State = Shelter.State.NONE
+var _shelter_said: Dictionary[Shelter.State, bool] = {}  # what was told of this session
+## The warm light of the shelter he rests in (HearthLight), and where it stands (INF: in none).
+var _hearth: HearthLight = HearthLight.new()
+var _hearth_at: Vector2 = Vector2.INF
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
+var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
+## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
+var beasts: VillageBeasts
+var _beasts_data: WorldData
+var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -543,6 +554,7 @@ func _show_map(to: int) -> void:
 		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
+	_hearth_at = Vector2.INF  # the room he rested in is on the other map: looked for anew
 	var w: GameWorld = worlds[to]
 	if marker.get_parent() != w:
 		marker.get_parent().remove_child(marker)
@@ -626,6 +638,9 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	_note_ring()
+	_look_for_shelter()
+	step_beasts()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1718,7 +1733,15 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.SOME
 	elif not grown.is_empty():
 		_grown = NamesKo.Grown.STONES
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained])
+	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
+	_ring_at = Vector2.INF
+	_ring_due = false
+	for e: EditLog.WorldEdit in ring:
+		land.apply_edit(e)
+	if not ring.is_empty():
+		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty()])
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1761,6 +1784,62 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
+## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
+func _look_for_shelter() -> void:
+	if hud == null:
+		return
+	var shown: GameWorld = current_world()
+	if shown != null and shown.lighting != null:
+		_hearth.step(shown.lighting.torches, _hearth_at if player != null and shown.data == player.data else Vector2.INF,
+			DayClock.torch_scale_at(day_clock.darkness()) if current_map == Config.MAP_SURFACE else 1.0)
+	if _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
+		return
+	var now: Shelter.State = Shelter.State.NONE
+	if player != null and player.data != null and player.vitals.alive() and not SafeZone.for_world(player.data).is_in_safe_zone(player.sim_position):
+		now = Shelter.look(player.data, Aim.feet_cell(player.sim_position))
+	hud.show_shelter(now == Shelter.State.SHELTER)
+	_hearth_at = Shelter.middle_of(player.data, Aim.feet_cell(player.sim_position)) if now == Shelter.State.SHELTER else Vector2.INF
+	if now == _shelter:
+		return
+	_shelter = now
+	if now == Shelter.State.SHELTER:
+		print("EVENSONG_SHELTER in map=%d" % player.data.map_id)
+	if now == Shelter.State.NONE or _shelter_said.has(now):
+		return
+	_shelter_said[now] = true
+	match now:
+		Shelter.State.SHELTER:
+			hud.note(NamesKo.SHELTER_FIRST, Config.NOTE_GOAL_MS)
+		Shelter.State.CLOSED_DARK:
+			hud.note(NamesKo.SHELTER_DARK)
+		Shelter.State.BY_WAY:
+			hud.note(NamesKo.SHELTER_BY_WAY)
+		Shelter.State.BY_BOSS:
+			hud.note(NamesKo.SHELTER_BY_BOSS)
+
+
+## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
+## told of.
+func step_beasts() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	if world.data != _beasts_data:
+		if beasts != null:
+			beasts.clear()
+		beasts = VillageBeasts.new()
+		_beasts_data = world.data
+		_beasts_met = false
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	var here: bool = player.data == world.data and player.vitals.alive()
+	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
+			_ticks_run if day_clock.pinned else -1):
+		if _beasts_met and hud != null:
+			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
+	_beasts_met = true
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
@@ -1878,6 +1957,16 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
 		_grown = NamesKo.Grown.NONE
+		_ring_due = true
+		_note_ring()
+
+
+## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+func _note_ring() -> void:
+	if not _ring_due or not _ring_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+		return
+	hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	_ring_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -3211,6 +3300,8 @@ func _go_offline_combat() -> void:
 	_connect_purify(player)
 	# M7a: and gear (M7c: its wear goes on from the durability the host's last inventory carried).
 	player.gear_on = true
+	if player.vitals.life == Vitals.Life.DOWN:
+		player.down_gear = Gear.in_use(player.inventory, player.class_id())  # down as the host went: its stacks were the messages' copies
 	_connect_gear(player)
 	# M7b: and the trees' regrowth (building and chopping are offline Main's from now on).
 	setup_forests()
@@ -5259,6 +5350,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
+	if options.test_shelter:
+		put_test_shelter()
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
@@ -5276,6 +5369,62 @@ func _apply_test_options(options: CliOptions) -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	marker.refresh()
+
+
+## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a
+## shelter outside the altar's light, and him in it. Free ground only; what rock stands where its walls go stays.
+func put_test_shelter() -> void:
+	var w: GameWorld = current_world()
+	var d: WorldData = w.data
+	var from: Vector2i = Aim.feet_cell(player.sim_position)
+	var corners: Array[Vector2i] = []
+	for y: int in range(1, d.size.y - 6):
+		for x: int in range(1, d.size.x - 6):
+			corners.append(Vector2i(x, y))
+	corners.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - from).length_squared() < (b - from).length_squared())
+	var zone: SafeZone = SafeZone.for_world(d)
+	for at: Vector2i in corners:
+		var room: Rect2i = Rect2i(at, Vector2i(5, 4))
+		var door: Vector2i = at + Vector2i(2, 4)
+		var feet: Vector2 = Arena.spawn_feet(at + Vector2i(2, 2))
+		if zone.radius > 0.0 and feet.distance_to(zone.center) < zone.radius + 6.0 * Config.TILE or not _takes_room(d, room, door):
+			continue
+		var before: Array[EditLog.WorldEdit] = []
+		var edits: Array[EditLog.WorldEdit] = []
+		for y: int in range(room.position.y - 1, room.end.y + 1):
+			for x: int in range(room.position.x - 1, room.end.x + 1):
+				var c: Vector2i = Vector2i(x, y)
+				if room.has_point(c):
+					edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+				elif not Walls.is_wall(d, c):
+					edits.append(Building.edit_for(&"door" if c == door else &"stone_wall", c))
+		edits.append(Building.edit_for(&"lantern", at + Vector2i(0, 1)))
+		for e: EditLog.WorldEdit in edits:
+			before.append(EditLog.WorldEdit.new(e.layer, e.cell, d.get_value(e.layer, e.cell)))
+			w.apply_edit(e)
+		if Shelter.holds(d, at + Vector2i(2, 2)):
+			player.teleport(feet)
+			camera.follow()
+			print("EVENSONG_TEST_SHELTER map=%d at=%s" % [d.map_id, at])
+			return
+		for e: EditLog.WorldEdit in before:  # by the stairs, or a boss's room
+			w.apply_edit(e)
+	print("EVENSONG_TEST_SHELTER map=%d no place" % d.map_id)
+
+
+## Whether `room` is free ground, and where its walls go free ground or rock; the tile of its door, and the two before it, free.
+static func _takes_room(d: WorldData, room: Rect2i, door: Vector2i) -> bool:
+	var blocked: PackedByteArray = d.blocked_grid()
+	for y: int in range(room.position.y - 1, room.end.y + 1):
+		for x: int in range(room.position.x - 1, room.end.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE \
+					or blocked[y * d.size.x + x] != 0 and (room.has_point(c) or c == door or not Walls.is_wall(d, c)):
+				return false
+	for i: int in [1, 2] as Array[int]:
+		if blocked[(door.y + i) * d.size.x + door.x] != 0:
+			return false
+	return true
 
 
 ## M7b: --test-build's pieces (entries [tile, piece item id or &"door_open"]) into world `w` without the building rules.
