@@ -354,6 +354,7 @@ var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
+var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
 var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -1743,6 +1744,12 @@ func _grow_wild(day: int) -> void:
 	var bodies: Array[Vector2] = []
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
+	var kept: Array[EditLog.WorldEdit] = WildGrowth.kept(land.data, day)
+	_kept_at = Vector2.INF
+	for e: EditLog.WorldEdit in kept:
+		land.apply_edit(e)
+	if not kept.is_empty():
+		_kept_at = (Vector2(kept[0].cell) + Vector2(0.5, 0.5)) * Config.TILE
 	var rained: bool = WildGrowth.rained_on(land.data.world_seed, day - 1)
 	var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(land.data, day, rained, bodies)
 	for e: EditLog.WorldEdit in grown:
@@ -1762,8 +1769,8 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty()])
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -2061,12 +2068,16 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_road_morning()
 
 
-## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+## This morning's ring of mushrooms, and the one herbs came up in, and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
 		return
-	hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _ring_at.is_finite():
+		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _kept_at.is_finite():
+		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
 	_ring_at = Vector2.INF
+	_kept_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -5578,6 +5589,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if options.test_ring:
+		put_test_ring()
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
 	for d: Vector2i in options.test_durability:
@@ -5602,6 +5615,28 @@ func _apply_test_options(options: CliOptions) -> void:
 	if not options.test_gear.is_empty() and not _in_session():
 		GearShow.start(self, options.test_gear, options.frames)
 	marker.refresh()
+
+
+## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player.
+func put_test_ring() -> void:
+	var d: WorldData = world.data
+	var from: Vector2i = Aim.feet_cell(player.sim_position)
+	var zone: SafeZone = SafeZone.for_world(d)
+	var best: Vector2i = Vector2i(-1, -1)
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if (best.x < 0 or (c - from).length_squared() < (best - from).length_squared()) and (WildGrowth.RING + WildGrowth.RING_HEART).all(
+					func(off: Vector2i) -> bool: return WildGrowth.spot_ok(d, c + off, Terrain.GRASS, zone)):
+				best = c
+	print("EVENSONG_TEST_RING at=%s" % best)
+	if best.x < 0:
+		return
+	for off: Vector2i in WildGrowth.RING + WildGrowth.RING_HEART:
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, best + off,
+			WorldItems.value_of(WildGrowth.RING_OF[0] if WildGrowth.RING.has(off) else WildGrowth.HEART_OF[0])))
+	player.teleport(Arena.spawn_feet(best + Vector2i(0, 5)))
+	camera.follow()
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a
