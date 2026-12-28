@@ -3430,7 +3430,8 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 ## `h` lost whom it was after on its march: from where that took it, the way to the same end, for a while with no eyes for anybody.
 func _march_on(h: HereticSim) -> void:
 	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
+	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES,
+		func(feet: Vector2) -> bool: return Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, feet))
 	if not way.is_empty():
 		h.march = way
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS

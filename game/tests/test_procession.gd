@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_walk(Village.Kind.NONE)
 	_check_walk(Village.Kind.OAK)
 	_check_stopped()
+	_check_no_way()
 	_check_ash()
 	await _check_main()
 	for n: Node in _nodes:
@@ -139,6 +140,43 @@ func _check_stopped() -> void:
 	check_eq(a.procession.call_up(a.spread, 1, _night(1)), Vector2.ZERO, "no shrine left: never again")
 
 
+## Walled in, the shrine sends nobody that night, and looks for a way no more; and one of them walled in on the way gives up looking.
+func _check_no_way() -> void:
+	var made: Array = _called(Village.Kind.NONE)
+	var a: Arena = made[0]
+	var ps: Array[Player] = made[1]
+	var pr: Procession = a.procession
+	_wall_round(a.data, a.spread.sources[pr.source].rect.grow(1))
+	for i: int in 5 * Config.NET_TICK_RATE:
+		a.spawn_timer = 0
+		K.ticks(a, ps, 1)
+	check(pr.source < 0 and a.heretics.is_empty() and pr.take_events().is_empty(), "the shrine walled in: nobody comes, nothing is said")
+	made = _called(Village.Kind.NONE)
+	a = made[0]
+	ps = made[1]
+	pr = a.procession
+	while pr.guards.is_empty():
+		K.ticks(a, ps, 1)
+	var h: HereticSim = pr.guards[0]
+	h.march.clear()
+	_wall_round(a.data, Rect2i(Aim.feet_cell(h.pos), Vector2i.ONE).grow(1))
+	pr.waiting.clear()
+	for i: int in (Config.PROCESSION_LOOKS + 3) * Config.PROCESSION_LOOK_TICKS:
+		a.spawn_timer = 0
+		pr._keep_going(a, h)
+		h.clock += 1
+	var looked: int = pr._lost.get(h.id, 0)
+	check(h.march.is_empty() and looked == Config.PROCESSION_LOOKS, "walled in on the way: it looks %d times and no more" % looked)
+
+
+func _wall_round(d: WorldData, room: Rect2i) -> void:
+	var ring: Rect2i = room.grow(1)
+	for y: int in range(ring.position.y, ring.end.y):
+		for x: int in range(ring.position.x, ring.end.x):
+			if not room.has_point(Vector2i(x, y)) and not Movement.is_blocked(d, Vector2i(x, y)):
+				d.set_value(WorldData.Layer.WALL, Vector2i(x, y), Walls.pack(Walls.KIND_STONE, 0))
+
+
 func _night(world_seed: int) -> int:
 	var day: int = Config.PROCESSION_FROM_DAY
 	while not Procession.comes(world_seed, day):
@@ -185,6 +223,13 @@ func _check_main() -> void:
 	a.procession._events.append(&"prays")
 	main._note_procession()
 	check(Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("남쪽에서 기도")), "and where he prays: %s" % main.hud._note_texts)
+	main.hud._note_texts.clear()
+	main.net.role = NetSession.Role.CLIENT
+	a.procession._events.append(&"done")
+	main._note_procession()
+	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it")
+	main.net.role = NetSession.Role.OFFLINE
+	a.procession.take_events()
 	a.heretics.clear()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=procession"])))
 	var priest: HereticSim = a.procession.priest

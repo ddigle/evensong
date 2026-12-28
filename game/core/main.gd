@@ -2582,7 +2582,7 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if a.ambush == null or a.ambush.places.is_empty():
+	if map != Config.MAP_SURFACE and (a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)

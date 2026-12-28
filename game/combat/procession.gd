@@ -24,6 +24,9 @@ var prayed: int = 0
 var _from: Vector2 = Vector2.ZERO
 var _hp: int = 0
 var _look_in: int = 0
+## Sides of the shrine tried tonight that no way leads from; how often each of them (its id) looked for the way in vain.
+var _no_way: Array[Vector2i] = []
+var _lost: Dictionary[int, int] = {}
 var _events: Array[StringName] = []
 
 
@@ -99,9 +102,12 @@ func _over() -> void:
 	way.clear()
 	prayed = 0
 	_look_in = 0
+	_no_way.clear()
+	_lost.clear()
 
 
-## Out of the shrine's side, if nobody stands near it (Arena.spawn_ok). Broken since dusk, or no way to the light: they stay at home.
+## Out of the shrine's side, if nobody stands near it (Arena.spawn_ok). Broken since dusk, or no way to the light from any side: they stay at
+## home. One search a look: in vain it is a long one.
 func _set_out(a: Arena, players: Array[Player]) -> void:
 	var s: CorruptionSpread.Source = a.spread.sources[source]
 	if not a.spread.standing(s):
@@ -109,13 +115,16 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 		return
 	if not a.data.altar_rect.has_area():
 		return
+	var hope: bool = false
 	for c: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)] as Array[Vector2i]:
 		var feet: Vector2 = Arena.spawn_feet(s.rect.position + c)
-		if not a.spawn_ok(feet, players):
+		hope = hope or (not c in _no_way and Movement.can_stand(a.data, feet))
+		if c in _no_way or not a.spawn_ok(feet, players):
 			continue
 		way = way_from(a.data, feet)
 		if way.is_empty():
-			continue
+			_no_way.append(c)
+			return
 		_from = feet
 		place = way[-1]
 		var n: int = Config.PROCESSION_GUARDS.size() * a.people_pct() / 100
@@ -125,6 +134,8 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 		next_in = 0
 		a.count("processions")
 		return
+	if not hope:
+		_over()
 
 
 ## The way from the feet at `from` to where the prayer is said: the first open land (CorruptionSpread.open_tile) within PROCESSION_NEAR_TILES of what
@@ -195,9 +206,10 @@ func _keep_going(a: Arena, h: HereticSim) -> void:
 		return
 	if h.pos.distance_to(place) <= Config.PROCESSION_THERE_PX:
 		h.home = place
-	elif (h.clock + h.id) % Config.PROCESSION_LOOK_TICKS == 0:
+	elif (h.clock + h.id) % Config.PROCESSION_LOOK_TICKS == 0 and _lost.get(h.id, 0) < Config.PROCESSION_LOOKS:
 		h.march = Movement.way_to(a.data, h.pos, func(feet: Vector2) -> bool: return feet.distance_to(place) < Config.TILE, Config.PROCESSION_WAY_TILES,
 			func(feet: Vector2) -> bool: return Combat.box_outside_light(a.data, a.safe, feet))
+		_lost[h.id] = _lost.get(h.id, 0) + 1 if h.march.is_empty() else 0
 
 
 ## The priest at the place prays and lets nothing move him, his guards round him; every blow takes PROCESSION_BLOW_TICKS of the prayer back.
