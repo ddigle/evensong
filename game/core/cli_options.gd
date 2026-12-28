@@ -166,6 +166,7 @@ extends RefCounted
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+##   --test-gear=<show>           offline screenshots of the gear, at --altar2's anvil in iron gear (core/gear_show.gd: SHOWS)
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
@@ -268,6 +269,8 @@ var test_start_resource: Dictionary[String, int] = {}
 ## (1-based, 0 = none) is put on at the start.
 var test_durability: Array[Vector2i] = []
 var test_wear: int = 0
+## Test flag (offline, screenshots): a show of core/gear_show.gd ("" = none); --altar2 with it.
+var test_gear: String = ""
 ## M7b test flag: [tile (Vector2i), piece (StringName: a build piece's item id, or &"door_open")] per piece put down at the
 ## start without the building rules.
 var test_build: Array[Array] = []
@@ -621,6 +624,12 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dungeon2 = true
 			"altar2":
 				o.altar2 = true
+			"test-gear":
+				if not GearShow.SHOWS.has(value):
+					o.errors.append("%s: expected --test-gear=<%s>" % [raw, "|".join(GearShow.SHOWS)])
+				else:
+					o.test_gear = value
+					o.altar2 = true
 			"boss2-gear":
 				if not Config.READY_GEAR.has(value):
 					o.errors.append("%s: expected --boss2-gear=<%s>" % [raw, "|".join(Config.READY_GEAR.keys())])

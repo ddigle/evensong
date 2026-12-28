@@ -707,10 +707,12 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
-## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), never below ARMOR_MIN_DAMAGE.
+## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), as far as ARMOR_MAX_CUT_PCT lets it.
 ## Poison is not lessened (M6a: poison ignores defence).
 const ARMOR_T1_DEFENCE: int = 4
-const ARMOR_MIN_DAMAGE: int = 1
+## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
+## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
+const ARMOR_MAX_CUT_PCT: int = 50
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
 ## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
