@@ -120,6 +120,17 @@ func _check_sickle() -> void:
 	check_eq(h.slow_pct, 0, "two blows slow nobody")
 	_strike(a, p, &"sickle", 1)
 	check(h.slow_pct == roundi(ThirdHit.num(&"sickle", "slow_pct")) and h.slow_ticks == roundi(ThirdHit.num(&"sickle", "slow_ticks")), "the third does")
+	# a stronger slow (Slow.add) neither gives way to the third's nor lasts longer for it
+	var mine: Vector2i = Vector2i(roundi(ThirdHit.num(&"sickle", "slow_pct")), roundi(ThirdHit.num(&"sickle", "slow_ticks")))
+	for left: int in [mine.y * 3, mine.y / 2] as Array[int]:
+		var foe: HereticSim = _foe(a, p.sim_position + Vector2(6, 0))
+		h.hp = 0
+		h = foe
+		_strike(a, p, &"sickle", 2)
+		a.slow_heretic(foe, mine.x + 30, left)
+		_strike(a, p, &"sickle", 1)
+		check_eq(Vector2i(foe.slow_pct, foe.slow_ticks), Vector2i(mine.x + 30, left), "a stronger slow with %d ticks left stays as it was" % left)
+		check_eq(foe.slow_next, mine if left < mine.y else Vector2i.ZERO, "the third's waits only when it outlasts it")
 
 
 func _check_bow() -> void:
