@@ -709,7 +709,18 @@ const STATION_PROMPT: String = "제작 · %s"
 
 ## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
 static func station_prompt(kind: StringName, repairs: int = 0) -> String:
-	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (" · 고칠 것 %d" % repairs if repairs > 0 and kind == Crafting.ANVIL else "")
+	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
+
+
+## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). It holds nobody back.
+static func way_prompt(to: int, repairs: int = 0) -> String:
+	if to == Config.MAP_SURFACE:
+		return "지상으로"
+	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
+
+
+static func to_mend(repairs: int) -> String:
+	return " · 고칠 것 %d" % repairs if repairs > 0 else ""
 
 
 ## The next step's words with the facts they name.
