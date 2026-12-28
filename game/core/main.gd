@@ -3018,7 +3018,7 @@ func _update_next_step() -> void:
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
-				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests)  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -3028,7 +3028,7 @@ func _update_next_step() -> void:
 				met = _next_met.duplicate()
 				met.append(Crafting.RELIC)
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.has_open_ground(Village.kind_of(player.data)), stored, gone)
+				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -3046,10 +3046,11 @@ func _update_next_step() -> void:
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
 ## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
-## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone).
+## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone). `stores`: what the stations take
+## from beside the bag (_station_chests).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
 		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
-		gone: Array[StringName] = []) -> PackedStringArray:
+		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -3060,7 +3061,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -3140,7 +3141,8 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 ## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored`, `miner`
 ## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place).
 static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
-		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false) -> PackedStringArray:
+		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false,
+		stores: Dictionary[StringName, Array] = {}) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
@@ -3154,7 +3156,7 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded)])
 				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
 					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded)])
-				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner)])
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -3177,16 +3179,16 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
-		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = []) -> PackedStringArray:
+		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
-			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner)])
+			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores)])
 		Tier1.LEADER:
 			return PackedStringArray(["", NamesKo.NEXT_LEADER])
 		Tier1.RELIC_BENCH:
-			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner)])
+			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
 		Tier1.RAISE:
 			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
@@ -3210,18 +3212,18 @@ static func _planks_a_log() -> int:
 
 ## loop 12-23: what to do next for station item `what` (the anvil, the relic bench): its first input that is short (the ore first, or the ore
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
-## the line is the one place that names them.
-static func station_step(what: StringName, inv: Inventory, miner: bool) -> String:
+## the line is the one place that names them. Each is counted with the chests (`stores`) of the station that uses it up: the ore where it is smelted.
+static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}) -> String:
 	for id: StringName in [&"ore_iron", &"ingot_copper", &"ingot_iron", Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
 		var ing: Crafting.Ingredient = station_input(what, id, false)
-		var have: int = count_any(inv, ing) if ing != null else 0
+		var have: int = count_with(stores, what, inv, ing) if ing != null else 0
 		if ing == null or have >= ing.count:
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
 			return NamesKo.next_anvil(have, ing.count, miner)
 		if smelted != null:
-			var ore: int = count_any(inv, smelted)
+			var ore: int = count_with(stores, id, inv, smelted)
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
@@ -3230,8 +3232,9 @@ static func station_step(what: StringName, inv: Inventory, miner: bool) -> Strin
 		var log: Crafting.Ingredient = station_input(id, &"log", false)
 		if id == &"planks" and log != null:
 			var logs: int = ceili(float(ing.count - have) / _log_makes) * log.count
-			if count_any(inv, log) < logs:
-				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), count_any(inv, log), logs)
+			var cut: int = count_with(stores, id, inv, log)
+			if cut < logs:
+				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), cut, logs)
 		return NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS if id == &"planks" else NamesKo.NEXT_INPUT, what, NamesKo.ingredient(ing), have, ing.count)
 	return NamesKo.NEXT_MAKE_ANVIL if what == Crafting.ANVIL else NamesKo.NEXT_RELIC_BENCH
 
@@ -3259,6 +3262,7 @@ const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
 ## Those that stand on the maps looked at.
 var _standing: Array[StringName] = []
+var _station_chests: Dictionary[StringName, Array] = {}  # chests_by_station, as last looked at: the chests themselves, so what is in them is as of now
 var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _relic_stands: bool = false  # a relic bench stands on the surface, as last seen up there
@@ -3306,7 +3310,37 @@ func _stations_gone() -> Array[StringName]:
 			_standing.append(Crafting.STATION_OF[value])
 	if above:
 		_relic_stands = _standing.has(Crafting.RELIC)
+	_station_chests.clear()
+	if not _in_session():
+		_station_chests = chests_by_station(maps)
 	return _gone
+
+
+## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
+## station, those with none left out. Offline only, as the crafting itself (_craft_chests).
+static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
+	var out: Dictionary[StringName, Array] = {}
+	for d: WorldData in maps:
+		if d.chests.is_empty():
+			continue
+		for value: int in Crafting.STATION_OF:
+			var at: Crafting.StationAt = Crafting.StationAt.new()
+			at.kind = Crafting.STATION_OF[value]
+			at.map = d.map_id
+			if at.kind != Crafting.WORKBENCH and at.kind != Crafting.ANVIL:
+				continue
+			var i: int = d.layers[WorldData.Layer.PLACEABLE].find(value)
+			while i >= 0:
+				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+				at.rect = d.footprint_at(c)
+				if at.rect.position == c:  # once a footprint
+					var near: Array[WorldData.Chest] = Crafting.chests_near(d, at)
+					if not near.is_empty():
+						if not out.has(at.kind):
+							out[at.kind] = []
+						out[at.kind].append(near)
+				i = d.layers[WorldData.Layer.PLACEABLE].find(value, i + 1)
+	return out
 
 
 ## Whether item `id` lies on map `d` or in a storage chest there.
@@ -3410,6 +3444,17 @@ static func count_any(inv: Inventory, ing: Crafting.Ingredient) -> int:
 	for id: StringName in ing.items():
 		n += inv.count_of(id)
 	return n
+
+
+## count_any, and what the chests beside a station that makes `output` hold of `ing` (`stores`: chests_by_station; the one station that has the
+## most: a craft takes from one's). Only of what the bag has held: before that the station lists no row for it (Crafting.unlocked).
+static func count_with(stores: Dictionary[StringName, Array], output: StringName, inv: Inventory, ing: Crafting.Ingredient) -> int:
+	var stored: int = 0
+	var r: Crafting.Recipe = Crafting.recipe(output) if not stores.is_empty() and ing.items().any(inv.has_seen) else null
+	if r != null and stores.has(r.station):
+		for near: Array[WorldData.Chest] in stores[r.station]:
+			stored = maxi(stored, Crafting.chests_have(ing, near))
+	return count_any(inv, ing) + stored
 
 
 ## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
