@@ -1778,6 +1778,7 @@ func step_beasts() -> void:
 		beasts = VillageBeasts.new()
 		_beasts_data = world.data
 		_beasts_met = false
+	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return
 	var here: bool = player.data == world.data and player.vitals.alive()

@@ -11,7 +11,9 @@ func run() -> Array[String]:
 	_check_habits()
 	_check_built()
 	_check_stroked()
+	_check_f_order()
 	_check_greets()
+	_check_greets_not()
 	_check_carried()
 	_check_pinned()
 	await _check_shown()
@@ -148,48 +150,137 @@ func _check_stroked() -> void:
 	for i: int in VillageBeasts.STROKE_TICKS / 2:
 		all.step(owl.view.get_parent() as Node2D, d, 1, 125 + i, by)
 	check(owl.view.glow.visible and owl.sim.facing == RigData.Dir.EAST, "it wakes and turns to him")
+	check(owl.flare.enabled and owl.flare.energy > VillageBeasts.FLARE * 0.9, "and lights up the ground about it")
 	for i: int in VillageBeasts.STROKE_TICKS:
 		all.step(owl.view.get_parent() as Node2D, d, 1, 175 + i, by)
-	check(not owl.view.glow.visible, "and dozes off again")
+	check(not owl.view.glow.visible and not owl.flare.enabled, "and dozes off again")
 	p.free()
 
 
+## F's order: what lies there, a door and the ash go before the beast beside him.
+func _check_f_order() -> void:
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"ash_owl")
+	var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, 100)
+	var p: Player = Player.new()
+	p.setup(d, "paladin", all.beasts[0].sim.pos + Vector2(16, 0))
+	p.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(-1, 0))
+	var c: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	check_eq(FKey.press(p, c, null, all), FKey.Does.BEAST, "nothing else there: the beast")
+	d.set_value(WorldData.Layer.VEGETATION, c, WorldItems.value_of(&"mushroom_a"))
+	check_eq(FKey.press(p, c, null, all), FKey.Does.PICK_UP, "a mushroom there: that")
+	d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_DOOR, 0))
+	check_eq(FKey.press(p, c, null, all), FKey.Does.DOOR, "a door there: that")
+	d.set_value(WorldData.Layer.WALL, c, 0)
+	p.purify_on = true
+	var feet: Vector2i = Aim.feet_cell(p.sim_position)
+	d.set_value(WorldData.Layer.CORRUPTION, feet + Vector2i(0, 1), 1)
+	check_eq(FKey.press(p, c, null, all), FKey.Does.CHANNEL, "ash beside a paladin: that first")
+	p.free()
+
+
+func _night() -> int:
+	return Config.DAY_TICKS + 5 * 60 * 60 / 4
+
+
+## `d`'s fox after its player was `away` ticks on another map and stands at `at` for `ticks`, from `from` on: how near it came to him (px).
+func _came(d: WorldData, all: VillageBeasts, away: int, at: Vector2, from: int, ticks: int) -> float:
+	var parent: Node2D = all.beasts[0].view.get_parent() as Node2D
+	for i: int in away:
+		all.mind_away(d, Vector2.INF)
+	var least: float = INF
+	for i: int in ticks:
+		all.mind_away(d, at)
+		all.step(parent, d, 1, from + i, at)
+		least = minf(least, all.beasts[0].sim.pos.distance_to(at))
+	return least
+
+
 func _check_greets() -> void:
-	var met: int = 0
-	for world_seed: int in [1, 2, 3, 4]:
-		var d: WorldData = _world(world_seed)
-		d.collection.note_capture(&"lamp_fox")
-		var zone: SafeZone = SafeZone.for_world(d)
-		var night: int = Config.DAY_TICKS + 5 * 60 * 60 / 4
-		var parent: Node2D = add_node(Node2D.new()) as Node2D
-		var all: VillageBeasts = _all(d, parent, night)
-		var fox: VillageBeasts.Beast = all.beasts[0]
-		var seat: Vector2 = fox.sim.pos
-		var way: Vector2 = (seat - zone.center).normalized()
-		var far: Vector2 = zone.center + way * (zone.radius + 20.0 * Config.TILE)
-		var t: int = night + 25
-		for i: int in VillageBeasts.AWAY_TICKS + 10:
-			all.step(parent, d, 1, t, far)
-			t += 1
-		check_eq(fox.sim.pos, seat, "he is far off: it stays (seed %d)" % world_seed)
-		var near: Vector2 = zone.center + way * (zone.radius + 3.0 * Config.TILE)
-		var least: float = INF
-		var jumps: int = 0
-		for i: int in 400:
-			var was: Vector2 = fox.sim.pos
-			all.step(parent, d, 1, t, near)
-			t += 1
-			least = minf(least, fox.sim.pos.distance_to(near))
-			jumps += 1 if fox.sim.pos.distance_to(was) > 3.0 or not zone.is_in_safe_zone(fox.sim.pos) else 0
-		if least >= seat.distance_to(near) - 4.0:
-			continue  # no straight way out there in this village
-		met += 1
-		var inside: Vector2 = fox.sim.pos + Vector2(8, 0)
-		for i: int in 900:
-			all.step(parent, d, 1, t, inside)
-			t += 1
-		check(jumps == 0 and fox.sim.pos == seat and not fox.meets.is_finite(), "it ran out to him in the light and went home (seed %d, %d jumps)" % [world_seed, jumps])
-	check(met >= 2, "met at the light's edge in %d of 4 villages" % met)
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER] as Array[int]:
+		var met: int = 0
+		var of: int = 0
+		for world_seed: int in [1, 2, 3]:
+			var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, kind)
+			d.progress = WorldProgress.new()
+			d.collection = Collection.new()
+			d.collection.note_capture(&"lamp_fox")
+			var zone: SafeZone = SafeZone.for_world(d)
+			for way: Rect2i in d.footprints(WorldData.PLACEABLE_ENTRANCE) + d.footprints(WorldData.PLACEABLE_ENTRANCE2):
+				of += 1
+				var side: Vector2 = ((Vector2(way.position) + Vector2(way.size) / 2.0) * Config.TILE - zone.center).normalized()
+				var near: Vector2 = zone.center + side * (zone.radius + 3.0 * Config.TILE)
+				var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, _night())
+				var fox: VillageBeasts.Beast = all.beasts[0]
+				var seat: Vector2 = fox.sim.pos
+				var here: String = "village %d seed %d, from %s" % [kind, world_seed, way.position]
+				var t: int = _night() + 25
+				for i: int in VillageBeasts.AWAY_TICKS:
+					all.mind_away(d, Vector2.INF)
+				var jumps: int = 0
+				var through: int = 0
+				var ran: bool = false
+				for i: int in 420:
+					var was: Vector2 = fox.sim.pos
+					all.mind_away(d, near)
+					all.step(fox.view.get_parent() as Node2D, d, 1, t, near)
+					t += 1
+					ran = ran or not fox.run.is_empty()
+					jumps += 1 if fox.sim.pos.distance_to(was) > 3.0 or not zone.is_in_safe_zone(fox.sim.pos) else 0
+					through += 1 if Prayer.in_circle(d, fox.sim.pos) else 0
+				check(jumps == 0 and through == 0, "in one run, in the light, round the prayer's circle: %s (%d, %d)" % [here, jumps, through])
+				if not ran:
+					continue
+				met += 1
+				var at: Vector2 = fox.sim.pos + Vector2(8, 0)
+				for i: int in 900:
+					all.mind_away(d, at)
+					all.step(fox.view.get_parent() as Node2D, d, 1, t, at)
+					t += 1
+				check(fox.sim.pos == seat and fox.run.is_empty(), "and went home with him, %s" % here)
+		check(met >= of * 2 / 3, "village %d: it met him on %d of %d ways home" % [kind, met, of])
+
+
+## When it does not run: by day, after a short while, again and again; and an altar taken up ends it.
+func _check_greets_not() -> void:
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"lamp_fox")
+	var zone: SafeZone = SafeZone.for_world(d)
+	var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, _night())
+	var fox: VillageBeasts.Beast = all.beasts[0]
+	var seat: Vector2 = fox.sim.pos
+	var near: Vector2 = zone.center + (seat - zone.center).normalized() * (zone.radius + 3.0 * Config.TILE)
+	check(VillageBeasts.way_out(d, zone, seat, near).size() > 1, "a way out to him")
+	_came(d, all, VillageBeasts.AWAY_TICKS - 200, near, _night() + 25, 100)
+	check(fox.run.is_empty() and fox.sim.pos == seat, "less than 20 seconds away: it stays")
+	_came(d, all, 200, near, _night() + 125, 60)
+	check(not fox.run.is_empty() and fox.sim.pos != seat, "longer: it runs")
+	var home: Rect2i = d.altar_rect
+	d.altar_rect = Rect2i()
+	_came(d, all, 0, near, _night() + 185, 5)
+	check(fox.run.is_empty(), "the altar taken up: it ends")
+	d.altar_rect = home
+	_came(d, all, 0, near, _night() + 190, 60)
+	check(fox.run.is_empty() and fox.sim.pos == seat, "set down again: it is on its seat, not at the edge")
+	_came(d, all, VillageBeasts.AWAY_TICKS, near, _night() + 250, 60)
+	check(not fox.run.is_empty(), "away again: it runs again")
+	var runs: int = 0
+	var going: bool = true
+	for i: int in 3 * VillageBeasts.WAIT_TICKS:  # he stands out there and does not come
+		all.step(fox.view.get_parent() as Node2D, d, 1, _night() + 310 + i, near)
+		runs += 1 if not going and not fox.run.is_empty() else 0
+		going = not fox.run.is_empty()
+	check(runs == 0 and not going, "he stays outside: it gives up, and comes no second time by itself (%d)" % runs)
+	all = _all(d, add_node(Node2D.new()) as Node2D, Config.DAY_TICKS / 2)
+	_came(d, all, VillageBeasts.AWAY_TICKS, near, Config.DAY_TICKS / 2 + 25, VillageBeasts.ROUND_TICKS)
+	check_eq(all._away, VillageBeasts.AWAY_TICKS, "by day it never sets out")
+	all = _all(d, add_node(Node2D.new()) as Node2D, _night())
+	_came(d, all, VillageBeasts.AWAY_TICKS, near, _night() + 25, 60)
+	check(not all.beasts[0].run.is_empty(), "on its way")
+	d.progress.altar_tier = 1
+	_came(d, all, 0, near, _night() + 85, 1)
+	check(all.beasts[0].run.is_empty(), "the light grown: its edge is elsewhere, it ends")
 
 
 ## In every village, at every tier: the three seats apart, each about as far from the altar as it should, on no tile a player appears on.
@@ -265,6 +356,13 @@ func _check_told() -> void:
 	main.world_collection().note_capture(&"ash_owl")
 	main.step_beasts()
 	check(main.hud._note_texts.has(NamesKo.beast_came(&"ash_owl")) and not main.hud._note_texts.has(NamesKo.beast_came(&"lamp_fox")), "a new one is told of")
+	main.world.visible = false
+	main.beasts._away = 0
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	for i: int in 40:
+		main.step_beasts()
+	check_eq(main.beasts._away, 40, "the surface hidden, he is below: that is away too")
+	main.player.data = main.world.data
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE

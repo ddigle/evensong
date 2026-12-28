@@ -14,7 +14,7 @@ enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNE
 
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82),
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
-## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), else nothing.
+## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), one of `beasts` to stroke, else nothing.
 static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null) -> Does:
 	var d: WorldData = p.data
 	if d == null:
@@ -36,11 +36,11 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.PICK_UP
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
-	if beast(p, c, beasts) != null:
-		return Does.BEAST
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
+	if beast(p, c, beasts) != null:
+		return Does.BEAST
 	return Does.OUTSIDE if lies != WorldItems.WHY_NOTHING and not Prayer.in_circle(d, p.sim_position) else Does.NOTHING
 
 
