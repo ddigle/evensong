@@ -44,7 +44,7 @@ timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.g
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
 - 통과하는 실행에도 테스트가 `allow_error()`로 미리 알리고 일부러 낸 오류 묶음 8개가 찍힌다(모르는 클래스, 걷기를 몸 동작으로, 경고를 오류로 5종, 같은 포트의 ENet 호스트). 그 밖의 `ERROR`는 문제이고 러너가 실패로 센다
 - 파일당 제한 시간은 기본 120초(`-- --timeout=300`)
-- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, lag·stall은 `net_link`, fight4·fightlag는 `net_fight4`, silent는 `net_silent`, `net_herd`의 herd는 `net_crowd`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
+- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물)·`net_grow`(혼자 깨운 성자가 친구가 내려오면 커진다) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, lag·stall은 `net_link`, fight4·fightlag는 `net_fight4`, silent는 `net_silent`, `net_herd`의 herd는 `net_crowd`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
 - 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로(폴링 한 번 뒤) 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`는 돌릴 파일을 고르고(이름은 `run_all.gd`와 같다) 일꾼마다 제 몫의 `--only=`를 준다. `--timeout=`·`--net-exe=`·`--net-keep`·`--net-sessions=`는 일꾼에 그대로 넘긴다
@@ -140,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
-| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판) |
+| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판). 가방에 모자란 재료는 그 제작대에서 4칸 안, 벽이나 문 너머가 아닌 창고에서 꺼내 쓴다(`Crafting.chests_near`·`plan`, 혼자 하는 판. 장비와 제단에 올릴 성유물은 꺼내지 않는다). 재료·물약·건설 조각은 Shift를 누르고 만들면 다섯 번까지 한꺼번에 만든다(`Main.craft_many`, 혼자 하는 판) |
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김. 혼자 하는 판에서 `--test-choice`면 선택 스킬이고, 제단 빛 안에서 컬렉션 창(K)으로 바꾼다) |
 | F9 | 지금 저장 |
@@ -163,6 +163,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
+"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, `--gear=iron`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
@@ -176,6 +177,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 두고 본 버섯 고리(`WildGrowth.kept`): 고리를 온전히 두면 다음 날 아침 한가운데에 흔한 약초 셋이 돋는다. 한 고리에 한 번이고 아침 알림이 방향을 말한다. 어제가 안개였는지와 어제 고리가 났을 자리를 시드와 날로 다시 셈하므로 저장하는 것이 없다. 걸어 다녀도 고리는 망가지지 않는다. 보기: `--test-ring --time=day`
 - 주민이 알아본다(`world/village_deeds.gd`, `NamesKo.VILLAGER_NOTICES`): 함께 사는 희귀 생물, 밝힌 순례길, 빛 밖의 쉼터, 버섯 고리, 거두지 않은 익은 밭을 보고 주민이 말한다. 새로 생긴 것은 다음에 말을 걸 때 바로(생물은 잡은 다음 날부터), 있던 것은 주민마다 사흘에 하나. 제단을 들고 있으면 말하지 않는다. 쉼터는 빛에서 40칸 안의 문만 보고, 월드를 열거나 지도가 바뀌면 가까운 문부터 한 틱에 하나씩 미리 봐 둔다(F는 둔 답만 읽는다). 같은 말은 하루에 한 번이다. 지도와 컬렉션에서 읽으므로 저장·전송하는 것이 없다
 - 비 오는 날의 주민(`Villagers.keep_dry`): 비가 오면 밖에 있던 주민이 저마다 다른 때에 자기 문 앞으로 뛰어가 서 있고, 그치면 하던 하루로 걸어 돌아간다. 아침에 나오기 전부터 오던 비면 그칠 때까지 나오지 않는다. 문 앞에서도 말을 걸고 부탁을 건넬 수 있다. 비가 오는 때는 `Weather.rains`(시드와 날)에서 나오므로 저장·전송하는 것이 없다. 보기: `--weather=rain --time=day`
+- 부탁의 답례(`items/village_favour.gd`): 부탁한 것을 건네면 은화 말고 하나가 더 있다. 농부는 마을 텃밭의 마른 밭 네 칸까지 물을 주고, 방앗간 주인은 내일 아침의 날씨를, 여관 주인은 가장 가까운 이단 사당이 있는 쪽을, 대장장이는 던전 계단에서 광석이 남은 쪽을 말한다(광부에게는 철, 다른 클래스에게는 구리). 쪽만 알려 준다. 알려 준 말은 그날 다시 말을 걸면 한 번 더 한다. 지금은 혼자 하는 판에서만(부탁이 그렇다). 보기: `--time=9000 --test-favour=farmer`(저장이 있는 월드에서는 한 일이 저장된다)
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
 - 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다(화면에 많아야 두 무리, 가까운 밭부터). 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
@@ -209,7 +211,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 2-4c부터 세션에 혼자 판의 것이 다 있다(둘째 던전과 타락한 성자까지). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전·성자가 이어진다(`--host`도 같다). 성자의 HP는 깰 때 그 맵에 있는 사람 수로 정하고, 성유물은 죽을 때 그 맵에 있는 사람마다 하나다. 호스트의 `--boss2`는 입구 2를 열고 호스트를 성자 방 옆에 두며 들어오는 모두를 준비시킨다(참가자는 입구 2로 내려온다)
+- 2-4c부터 세션에 혼자 판의 것이 다 있다(둘째 던전과 타락한 성자까지). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전·성자가 이어진다(`--host`도 같다). 보스의 HP는 깰 때 그 맵에 있는 사람 수로 정하고 싸우는 동안 사람이 늘면 같은 비율로 커진다(줄지는 않는다). 적의 상한과 간격도 그 맵의 사람 수를 따른다(`Arena.people_pct`, 다섯까지). 성유물은 죽을 때 그 맵에 있는 사람마다 하나다. 호스트의 `--boss2`는 입구 2를 열고 호스트를 성자 방 옆에 두며 들어오는 모두를 준비시킨다(참가자는 입구 2로 내려온다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -313,7 +315,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, `pack_bot.gd`, 개 세 마리와 싸우는 `hound_bot.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
