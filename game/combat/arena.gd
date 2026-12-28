@@ -1148,12 +1148,19 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_go_home(h)
 		return
 	if h.pos.distance_to(h.home) > Config.HERETIC_LEASH_PX:
-		_set_state(h, HereticSim.State.RETURN)
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a
+		if not h.march.is_empty():
+			h.home = h.pos  # one of a wave (Ambush) does not turn back to where it first saw him: on to the room from here
+			_march_on(h)
+			return
+		_set_state(h, HereticSim.State.RETURN)
 		_go_home(h)
 		return
+	if h.blind_ticks > 0 and players.any(func(p: Player) -> bool: return h.pos.distance_to(p.sim_position) <= Config.AMBUSH_CLOSE_PX and can_target(h, p)):
+		h.blind_ticks = 0
+		h.look_now = true
 	if h.blind_ticks > 0 and not h.look_now and not h.march.is_empty():
 		h.blind_ticks -= 1
 		_march(h)
@@ -3235,7 +3242,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist > h.num("keep_max_px") and not pulled:
 				_move_toward(h, t.sim_position)
 				return
-			if dist < h.num("keep_min_px") and not pulled and _move_away(h, t.sim_position):
+			if dist < h.num("keep_min_px") and not pulled and _back_off(h, t):
 				return
 			if h.cooldown == 0:
 				_start_attack(h, d)
@@ -3374,7 +3381,8 @@ func _march_on(h: HereticSim) -> void:
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
 
 
-## One step of `h` along its march (Ambush): held up for HERETIC_HOME_STUCK_TICKS it gives it up.
+## One step of `h` along its march (Ambush): its home comes along with it, so that its leash is measured from where it left its way; held up
+## for HERETIC_HOME_STUCK_TICKS it gives it up.
 func _march(h: HereticSim) -> void:
 	var dir: Vector2i = Movement.along(h.march, h.pos)
 	if dir == Vector2i.ZERO:
@@ -3389,6 +3397,7 @@ func _march(h: HereticSim) -> void:
 		return
 	h.stuck = 0
 	h.pos = next
+	h.home = next
 	h.walking = true
 
 
@@ -3401,6 +3410,19 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 	var moved: bool = _move_toward(h, h.pos + away.normalized() * Config.HERETIC_BACK_OFF_AIM_PX)
 	h.facing = RigData.facing_toward(h.pos, from)
 	return moved
+
+
+## _move_away for one that shoots: one of a wave (Ambush) does not back off round a corner, where it would lose sight of `t` and come on again
+## for good: it stands there as if cornered.
+func _back_off(h: HereticSim, t: Player) -> bool:
+	var was: Vector2 = h.pos
+	if not _move_away(h, t.sim_position):
+		return false
+	if h.march.is_empty() or _in_sight(h, t):
+		return true
+	h.pos = was
+	h.walking = false
+	return false
 
 
 ## Named elites: one tick of the knife's leap back from its slash (it faces on; a wall and the light stop it).

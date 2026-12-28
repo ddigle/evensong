@@ -478,7 +478,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.PRAYER_NOBODY_OTHERS, NamesKo.PRAYER_NOBODY_ENDED]
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
-		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11

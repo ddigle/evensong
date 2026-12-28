@@ -1,0 +1,235 @@
+extends SceneTree
+## The ambush rooms (Ambush, Config.AMBUSH), the real game offline, nothing written. Two things to count again after a change:
+##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4]
+##         [--wait=middle|corner]
+## one player alone who springs it, goes at the nearest and swings, and never dodges, drinks or uses a skill (a person does better),
+## with nobody in sight back in the middle or in the corner it chose: lived or not; and
+##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
+## and had not struck two seconds later, and who still walks a minute after he is gone.
+
+const TICK: float = 1.0 / 60.0
+const BY_PX: float = 24.0
+const BY_TICKS: int = 120
+const STAND_TICKS: int = 60 * 60
+const LAST_TICKS: int = 15 * 60
+
+var map: int = Config.MAP_DUNGEON
+var classes: PackedStringArray = Config.CLASSES.duplicate()
+var gears: PackedStringArray = ["basic", "iron"]
+var seeds: PackedStringArray = ["1", "2", "3", "4"]
+var sweep: bool = false
+var corner: bool = false
+
+
+func _initialize() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		var value: PackedStringArray = arg.get_slice("=", 1).split(",", false)
+		match arg.get_slice("=", 0):
+			"--dungeon":
+				map = Config.MAP_DUNGEON2 if value == PackedStringArray(["2"]) else Config.MAP_DUNGEON
+			"--classes":
+				classes = value
+			"--gears":
+				gears = value
+			"--seeds":
+				seeds = value
+			"--wait":
+				corner = value == PackedStringArray(["corner"])
+			"--sweep":
+				sweep = true
+			_:
+				_wrong("there is no %s" % arg)
+				return
+	for c: String in classes:
+		if not c in Config.CLASSES:
+			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])
+			return
+	for gear: String in gears:
+		if gear != "basic" and not Config.READY_GEAR.has(gear):
+			_wrong("--gears=%s is not one of basic, %s" % [gear, ", ".join(Config.READY_GEAR.keys())])
+			return
+	_go.call_deferred()
+
+
+func _wrong(why: String) -> void:
+	push_error("ambush_bot: " + why)
+	quit(2)
+
+
+func _go() -> void:
+	if sweep:
+		for s: String in seeds:
+			await _stand(s.to_int())
+	else:
+		for gear: String in gears:
+			for c: String in classes:
+				var out: PackedStringArray = []
+				for s: String in seeds:
+					out.append(await _fight(c, gear, s.to_int()))
+				print("EVENSONG_AMBUSH map=%d %s %s %s: %s" % [map, "corner" if corner else "middle", gear, c, " | ".join(out)])
+	quit(0)
+
+
+func _open(c: String, world_seed: int) -> Main:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--world=AmbushBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c,
+		"--save-dir=" + OS.get_temp_dir().path_join("evensong_ambush_bot_%d" % OS.get_process_id())]))
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(main)
+	await process_frame
+	main.travel(map)
+	main.player.local_input = false
+	return main
+
+
+func _close(main: Main) -> void:
+	root.remove_child(main)
+	main.free()
+
+
+func _fight(c: String, gear: String, world_seed: int) -> String:
+	var main: Main = await _open(c, world_seed)
+	var p: Player = main.player
+	if gear != "basic":
+		Main.ready_kit(p, gear)
+	else:
+		for i: int in p.inventory.hotbar_size:
+			if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == Combat.class_weapon(c):
+				p.inventory.select(i)
+	var a: Arena = main.arenas[map]
+	a.heretics.clear()
+	a.elite_rest = 0
+	var middle: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center())
+	p.teleport(middle)
+	var stand: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.position) if corner else middle
+	var t: int = 0
+	var way: PackedVector2Array = []
+	while p.vitals.alive() and t < 90 * 60 and a.ambush.beaten == 0:
+		a.spawn_timer = 1  # nobody but the wave
+		var near: HereticSim = null
+		for h: HereticSim in a.heretics:
+			if h.alive() and (near == null or h.pos.distance_to(p.sim_position) < near.pos.distance_to(p.sim_position)):
+				near = h
+		var go: Vector2i = Vector2i.ZERO
+		var hit: bool = false
+		var aim: Vector2 = middle
+		if near != null:
+			aim = Combat.body_point(near.pos)
+			var v: Vector2 = near.pos - p.sim_position
+			var sees: bool = Combat.line_clear(a.data, Combat.body_point(p.sim_position), aim)
+			hit = sees and v.length() <= (150.0 if c == "archer" else 18.0)
+			if sees and not hit:
+				go = Vector2i(int(signf(v.x)) if absf(v.x) > 4 else 0, int(signf(v.y)) if absf(v.y) > 4 else 0)
+			elif not sees and t > 30 * 60:  # it waits in the room at first, then looks for who does not come
+				if t % 20 == 0 or way.is_empty():
+					var to: Vector2i = Aim.feet_cell(near.pos)
+					way = Movement.way_to(a.data, p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, 900)
+				go = Movement.along(way, p.sim_position)
+			elif not sees and p.sim_position.distance_to(stand) > 6.0:
+				go = Vector2i((stand - p.sim_position).sign())
+		elif t > 2 and p.sim_position.distance_to(stand) > 6.0:
+			go = Vector2i((stand - p.sim_position).sign())
+		p.tick_controls(go, aim, true, hit and t % 6 == 0, hit, TICK)
+		main.step_combat(TICK)
+		t += 1
+	var out: String = "%s %ds hp=%d" % ["down" if not p.vitals.alive() else ("lived" if a.ambush.beaten > 0 else "late"), t / 60, p.vitals.hp]
+	_close(main)
+	return out
+
+
+func _stand(world_seed: int) -> void:
+	var main: Main = await _open("paladin", world_seed)
+	var a: Arena = main.arenas[map]
+	var p: Player = main.player
+	var stands: int = 0
+	var came: int = 0
+	var passed: PackedStringArray = []
+	var walking: PackedStringArray = []
+	var idle: PackedStringArray = []
+	var fro: PackedStringArray = []
+	for place: Ambush.Place in a.ambush.places:
+		for at: Vector2 in _places(a, place.floor):
+			stands += 1
+			a.heretics.clear()
+			a.elite_rest = 0
+			for o: Ambush.Place in a.ambush.places:
+				o.rest = 0 if o == place else 99999
+			a.ambush.emptied()
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.teleport(Arena.spawn_feet(place.floor.get_center()))
+			main.step_combat(TICK)
+			p.teleport(at)
+			var all: Array[HereticSim] = []
+			var by: Dictionary[int, int] = {}  # the tick it was first beside him, and has not struck since
+			var late: Dictionary[int, bool] = {}
+			var steps: Dictionary[int, int] = {}  # walked in the last LAST_TICKS, without a blow in them
+			var struck: Dictionary[int, bool] = {}
+			for t: int in STAND_TICKS:
+				a.spawn_timer = 1
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				p.sim_position = at
+				main.step_combat(TICK)
+				for h: HereticSim in a.heretics:
+					if not all.has(h):
+						all.append(h)
+					if t >= STAND_TICKS - LAST_TICKS:
+						steps[h.id] = -STAND_TICKS if h.state == HereticSim.State.ATTACK else steps.get(h.id, 0) + int(h.walking)
+					if h.state == HereticSim.State.ATTACK:
+						struck[h.id] = true
+					elif not by.has(h.id) and h.pos.distance_to(at) <= BY_PX:
+						by[h.id] = t
+					if by.has(h.id) and not struck.has(h.id) and t - by[h.id] > BY_TICKS:
+						late[h.id] = true
+			came += all.size()
+			var spot: String = "%s@%s" % [world_seed, (at / Config.TILE).snapped(Vector2(0.1, 0.1))]
+			for h: HereticSim in all:
+				if steps.get(h.id, 0) > LAST_TICKS / 2:
+					fro.append("%s %s" % [spot, h.kind])
+				if late.has(h.id):
+					passed.append("%s %s" % [spot, h.kind])
+				elif not struck.has(h.id) and h.alive():
+					idle.append("%s %s" % [spot, h.kind])
+			# he goes far off, but stays on the map: whoever is left comes to rest
+			p.teleport(DungeonGen.arrival_point(a.data))
+			var walked: Dictionary[int, int] = {}
+			for t: int in 70 * 60:
+				a.spawn_timer = 1
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				main.step_combat(TICK)
+				for h: HereticSim in a.heretics:
+					if t >= 60 * 60 and h.walking:
+						walked[h.id] = walked.get(h.id, 0) + 1
+			for h: HereticSim in a.heretics:
+				if h.alive() and not h.has_target and walked.has(h.id):
+					walking.append("%s %s" % [spot, h.kind])
+	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; to and fro at the end %d %s; still walking %d %s" % [map, world_seed, stands,
+		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6)])
+	_close(main)
+
+
+## Where he stands: the middle, the corners, on the ways out of the room 0 to 5 tiles off, and gone where he came in.
+static func _places(a: Arena, room: Rect2i) -> Array[Vector2]:
+	var out: Array[Vector2] = [Arena.spawn_feet(room.get_center())]
+	for c: Vector2i in [room.position, Vector2i(room.end.x - 1, room.position.y), Vector2i(room.position.x, room.end.y - 1), room.end - Vector2i.ONE] as Array[Vector2i]:
+		if Movement.can_stand(a.data, Arena.spawn_feet(c)):
+			out.append(Arena.spawn_feet(c))
+	var off: Dictionary[Vector2i, int] = {room.get_center(): -1}
+	var queue: Array[Vector2i] = [room.get_center()]
+	var had: Dictionary[int, bool] = {}
+	var i: int = 0
+	while i < queue.size():
+		var c: Vector2i = queue[i]
+		i += 1
+		if off[c] >= 0 and not had.has(off[c]) and Movement.can_stand(a.data, Arena.spawn_feet(c)):
+			had[off[c]] = true
+			out.append(Arena.spawn_feet(c))
+		if off[c] >= 5:
+			continue
+		for d: Vector2i in DungeonGen.STEPS:
+			var n: Vector2i = c + d
+			if not off.has(n) and a.data.in_bounds(n) and not Movement.is_blocked(a.data, n):
+				off[n] = -1 if room.has_point(n) else off[c] + 1
+				queue.append(n)
+	out.append(DungeonGen.arrival_point(a.data))
+	return out
