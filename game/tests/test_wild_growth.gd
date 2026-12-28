@@ -6,8 +6,10 @@ func run() -> Array[String]:
 	_check_full()
 	_check_back()
 	_check_places()
+	_check_ring()
 	_check_open_land()
 	_check_rain()
+	await _check_ring_told()
 	return failures
 
 
@@ -83,6 +85,37 @@ func _check_places() -> void:
 	check(not WildGrowth.spot_ok(d, c, ground, zone), "nor behind a crown")
 
 
+func _check_ring() -> void:
+	var foggy: int = 0
+	var whole: int = 0
+	for world_seed: int in [1, 2, 3]:
+		var d: WorldData = _world(world_seed)
+		var zone: SafeZone = SafeZone.for_world(d)
+		var bodies: Array[Vector2] = [Vector2(d.size) * Config.TILE / 2.0]
+		for day: int in range(2, 22):
+			var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(d, day, bodies)
+			if Weather.kind_of(world_seed, day, 0) != Weather.Kind.FOG:
+				check(ring.is_empty(), "no fog this morning: no ring (day %d)" % day)
+				continue
+			foggy += 1
+			if ring.is_empty():
+				continue
+			whole += 1
+			check(ring.size() == 8 and WildGrowth.count_of(ring, &"mushroom") == 8, "eight mushrooms")
+			for e: EditLog.WorldEdit in ring:
+				check(WildGrowth.spot_ok(d, e.cell, Terrain.GRASS, zone, bodies) and e.value == ring[0].value, "each on a free tile, all of one kind: %s" % e.cell)
+			var altar: Rect2i = d.altar_rect
+			d.altar_rect = Rect2i()
+			check(WildGrowth.ring(d, day, bodies).is_empty(), "the altar carried: none")
+			d.altar_rect = altar
+			_apply(d, ring)
+			check(WildGrowth.ring(d, day, bodies).is_empty(), "one stands: no second")
+			for e: EditLog.WorldEdit in ring:
+				d.set_value(e.layer, e.cell, 0)
+	check(foggy >= 8 and whole >= foggy * 3 / 4, "a ring on most mornings in fog: %d of %d" % [whole, foggy])
+	check_eq(NamesKo.ring_grew(Vector2(0, -50)), "안개 낀 아침, 북쪽 들에 버섯이 둥글게 돋았습니다", "the note says where")
+
+
 ## The rules of a tile where no village hides them: its land takes in all the light there is.
 func _check_open_land() -> void:
 	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.NONE)
@@ -133,3 +166,27 @@ func _check_rain() -> void:
 			wrong += 1 if WildGrowth.rained_on(world_seed, day) != ends_in_rain else 0
 	check_eq(wrong, 0, "a wet morning: the night before ended in rain")
 	check_between(wet, 60, 140, "about a quarter of 400 mornings")
+
+
+## Who spent the foggy morning below hears of the ring as he comes up, once.
+func _check_ring_told() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var home: WorldData = main.player.data
+	var said: String = NamesKo.ring_grew(Vector2(0, -50))
+	main.hud._note_texts.clear()
+	main._ring_at = main.player.sim_position + Vector2(0, -50)
+	main._note_ring()
+	check(not main.hud._note_texts.has(said), "before the morning's fog: not yet")
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	main._note_ring()
+	check(not main.hud._note_texts.has(said) and main._ring_at.is_finite(), "he is below: kept for him")
+	main.player.data = home
+	main._note_ring()
+	main._note_ring()
+	check_eq(main.hud._note_texts.count(said), 1, "up again: told of once")
+	main.queue_free()
+	await await_frames(1)

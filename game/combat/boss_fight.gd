@@ -1255,7 +1255,8 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		sim.ward_ticks = Config.SAINT_WARD_SHOW_TICKS
 	elif saint():
 		sim.ward_ticks = 0  # the last blow came through whole
-	add_threat(by, dealt * Config.THREAT_PER_DAMAGE)
+	if not whole:
+		add_threat(by, arena().damage_threat(by, dealt))
 	sim.hp = maxi(sim.hp - dealt, 0)
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
 	count("boss_hits")
@@ -1968,7 +1969,7 @@ func _step_pillars(players: Array[Player]) -> void:
 
 
 ## Pillar `i`'s debris lands on its fall circle (Pillar.fall_radius around its middle): the boss under it takes Config.BOSS
-## debris_damage_pct of its max HP (threat for whoever broke it), the long stun and the exposure; every player up under it player_damage.
+## debris_damage_pct of its max HP (no threat: Config.THREAT_CLASS_PCT says why), the long stun and the exposure; every player up under it player_damage.
 func _land_debris(i: int, players: Array[Player]) -> void:
 	var p: Pillar = pillars[i]
 	p.fallen = true
