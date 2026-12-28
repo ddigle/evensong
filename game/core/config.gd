@@ -421,8 +421,10 @@ const HERETIC_SPAWN_ASH_REACH_TILES: int = 2
 const HERETIC_SPAWN_ARRIVAL_MIN_TILES: int = 14
 ## PROVISIONAL (● gameplay-design §3.0 paladin row "오염 원천은 누구나 전투로 파괴 가능"; its HP is not in
 ## the docs): the heretic shrine's hit points. When broken it stays a broken (blocking) placeable and
-## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming (docs/design/foes.md 5).
+## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming, SHRINE_BROKEN_INTERVAL_FACTOR times as far apart
+## (docs/design/foes.md 5: breaking it is felt down there too, and the elites and their crystals stay).
 const SHRINE_HP: int = 150
+const SHRINE_BROKEN_INTERVAL_FACTOR: int = 2
 ## PROVISIONAL (not in docs; M4-fix moved the first two here from the IMPL rows, values unchanged, because
 ## they decide whether a shot hits): a shot (arrow, bolt) is drawn SHOT_DRAW_LIFT_PX above its ground point
 ## and hits a body (a heretic; a player only with FRIENDLY_FIRE) when the drawn shot is inside the body's

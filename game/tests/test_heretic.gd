@@ -643,7 +643,8 @@ func _check_shrine() -> void:
 	check_eq(swings, ceili(float(Config.SHRINE_HP) / Combat.attack_for(&"sword").damage), "the sword breaks it (● §3.0: by combat)")
 	check_eq(edits.size(), rect.size.x * rect.size.y, "its footprint becomes the broken shrine")
 	check_eq(dungeon.footprints(WorldData.PLACEABLE_SHRINE_BROKEN), [rect] as Array[Rect2i], "the broken footprint")
-	check(a.spawns_now(), "a broken shrine leaves the dungeon its heretics (it stops the corruption only)")
+	check(a.spawns_now(), "a broken shrine leaves the dungeon its heretics")
+	check_eq(a.spawn_interval(), Config.HERETIC_SPAWN_INTERVAL_TICKS * Config.SHRINE_BROKEN_INTERVAL_FACTOR, "but half as often")
 	var q: Player = player(dungeon, "miner", DungeonGen.arrival_point(dungeon))
 	var qs: Array[Player] = [q]
 	for t: int in Config.HERETIC_SPAWN_INTERVAL_TICKS * 5:

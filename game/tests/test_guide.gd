@@ -333,7 +333,7 @@ func _check_next_step_line(main: Main) -> void:
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
 	hud.note("짧음")
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
-	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 	var at: Vector2i = hud.next_step_at(w)
 	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
 	clear_notes(main)

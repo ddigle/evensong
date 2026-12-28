@@ -2736,7 +2736,8 @@ func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: floa
 
 # --- spawning ------------------------------------------------------------------------------------
 
-## Whether this map spawns at all now. Breaking the dungeon's shrine stops the entrance's corruption (CorruptionSpread), not its heretics.
+## Whether this map spawns at all now. Breaking the dungeon's shrine stops the entrance's corruption (CorruptionSpread); its heretics
+## come less often (spawn_interval).
 func spawns_now() -> bool:
 	return not spawn_cells.is_empty() or night_now()  # 2-3: the night comes away from the ash zones too
 
@@ -2763,6 +2764,8 @@ func spawn_interval() -> int:
 	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
 	if night_now():
 		base /= Config.HERETIC_NIGHT_FACTOR
+	if map_id == Config.MAP_DUNGEON and not shrine_rect().has_area():
+		base *= Config.SHRINE_BROKEN_INTERVAL_FACTOR
 	return base * 100 / people_pct()
 
 

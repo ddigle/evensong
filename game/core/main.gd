@@ -2451,7 +2451,7 @@ func _note_broken(placeable: int) -> void:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
-		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
