@@ -1110,13 +1110,14 @@ const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "ar
 ## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
 ##   whoever it hits goes for the paladin (`taunt_ticks`).
 ## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
-##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+##   line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar
+##   takes one blow. No world edit.
 ## - spirit_herd (아처 숲의 영혼들): a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 ##   to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection).
+##   Against the saint (tools/boss2_bot.gd --choice=spirit_herd, 30 seeds, potions 8), damage a second: iron 16.3 (16.1 without),
+##   silver 23.1 (22.9); the band's top is 16.8 / 24.
 ## - night_forest (약초사 하룻밤 숲): on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
 ##   `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
-##   The archer's herd against the saint (tools/boss2_bot.gd --choice=spirit_herd, 30 seeds, potions 8), damage a second: iron 16.3 (16.1 without),
-##   silver 23.1 (22.9); the band's top is 16.8 / 24.
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},

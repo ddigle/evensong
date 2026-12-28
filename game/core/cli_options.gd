@@ -123,6 +123,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -306,6 +307,8 @@ var test_collection_kills: int = 0
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-hero-light (below 0: View3D.HERO_MOST).
+var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -788,6 +791,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-hero-light":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
+					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
+				else:
+					o.test_hero_light = value.to_float()
 			"test-road":
 				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)
