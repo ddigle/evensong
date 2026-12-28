@@ -1269,6 +1269,25 @@ func _check_casts(main: Main, view: View3D) -> void:
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
 		a.heretics.erase(struck)
 	p.skills.choice = &""
+	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
+	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+	p.action_target = held.pos
+	var wood: ChoiceCasts.Cast = a.casts.begin(Skills.NIGHT_FOREST, p, 1)
+	for i: int in wood.lands_at(0) + 1:
+		a.casts.step()
+	view.casts.follow(a, true, 0.016)
+	check_eq(view.casts._coils.size(), 1, "roots round the foe it met")
+	a.casts.clear()
+	held.pos += Vector2(16, 0)
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.size() == 1 and view.casts._coils[0].node.position.is_equal_approx(view.casts.over(held.pos)), "they walk with it")
+	held.slow_ticks = 0
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "and let go with the slow")
+	a.heretics.erase(held)
+	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
+		var dir: Vector2 = way[0]
+		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true

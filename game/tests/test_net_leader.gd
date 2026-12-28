@@ -110,7 +110,7 @@ func _session_leader() -> void:
 	_expect_codes("leader", {host: 0, c1: 0, c2: 0})
 	_check_agreement("leader", host, [c1, c2], 3)
 	var lines: PackedStringArray = _log_lines(host)
-	check(_line_with(lines, "host boss woke players=2 hp=%d" % BossSim.hp_for(2)).length() > 0, "leader: it woke for the two (x1.6 HP)")
+	check(_line_with(lines, "host boss woke players=2 hp=%d" % BossSim.hp_for(2)).length() > 0, "leader: it woke for the two (x1.8 HP)")
 	var broke: String = _line_with(lines, "host boss pillar 0 broken at=49,39")
 	var debris: String = _line_with(lines, "host boss debris pillar=0 ")
 	check(broke.length() > 0 and debris.length() > 0, "leader: the miner broke the first pillar and its debris fell (%s)" % debris)
