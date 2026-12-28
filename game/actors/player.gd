@@ -418,7 +418,7 @@ func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: b
 	if ui_locked:
 		if skills_on and (skill or skill_slot >= 0):
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PANEL)
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
 		aiming = false
 		use_pressed = false
@@ -525,7 +525,7 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
 	if skills_on and slot >= 0:
-		_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PANEL)
+		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
 ## M9c: a session client shows a ward of `pct` percent with `ticks` left over this player (the host's ward events; 0 = none).
@@ -654,7 +654,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill_aim_target = null
 		skill_aim_refused = false
 		if skills_on and slot >= 0:
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PRAYING)
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PRAYING)
 		elif use_pressed or skill or dash:
 			prayer_refused.emit("use" if use_pressed else ("throw" if skill else "dash"))
 		_aim_input = false
@@ -680,7 +680,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if f.altar_place:
 			f.op = NetProtocol.Op.ALTAR_PLACE
 		if skills_on and slot >= 0:
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.refusal(self, slot))  # M9a: carrying the altar
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.refusal(self, slot))  # M9a: carrying the altar
 	elif skills_on and slot >= 0:
 		_skill_frame(f, slot, f.cursor)  # M9a: the skill kit (the herbalist's key 1 = M6's throw through it; M9c: whole px)
 	elif free and potions_on and skill:
