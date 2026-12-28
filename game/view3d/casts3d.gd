@@ -448,6 +448,10 @@ func _bind(at: Vector2, whom: Object, there: Vector2, pct: int, big: float) -> v
 	for i: int in 8:
 		pts.append(over(at.lerp(there, i / 7.0), 0.06 + 0.16 * absf(sin(i * 1.4))))
 	_grow(pts, COIL_THICK, 0.2)
+	for held: Coil in _coils:
+		if held.whom.get_ref() == whom:
+			held.pct = pct  # another forest's: the same roots hold on
+			return
 	var was: Node3D = home
 	home = null  # it outlives the cast's picture
 	var c: Coil = Coil.new()
