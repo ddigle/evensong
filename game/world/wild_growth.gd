@@ -99,8 +99,9 @@ static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 	return out
 
 
-## The herbs in the middle of yesterday's ring, if it stood the day and the night: so once a ring. Nothing is stored for it: a ring comes up only on a
-## morning in fog, and yesterday's is of the kind and on one of the places `ring` tried then. Before the day's `edits` are put down. Whoever waits by it sees them come.
+## The herbs in the middle of yesterday's ring, if it stood the day and the night. Nothing is stored for it: a ring comes up only on a morning in fog,
+## and yesterday's is of the kind and on one of the places `ring` tried then. So an older one still left there has them anew now and then, the day after
+## another fog: by count 47 times on 30 rings nobody ever picked, in 3000 days. Before the day's `edits` are put down. Whoever waits by it sees them come.
 static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \

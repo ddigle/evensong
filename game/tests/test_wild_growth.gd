@@ -195,9 +195,10 @@ func _check_ring_told() -> void:
 	await await_frames(1)
 
 
-## A ring left whole for a day has herbs in its middle the next morning, once; one that is picked from has none.
+## A ring left whole for a day has herbs in its middle the next morning; one that is picked from has none.
 func _check_kept() -> void:
 	var seen: int = 0
+	var kinds: Dictionary[int, bool] = {}
 	for world_seed: int in [1, 2, 3, 4]:
 		var d: WorldData = _world(world_seed)
 		for day: int in range(2, 30):
@@ -210,7 +211,8 @@ func _check_kept() -> void:
 			var middle: Vector2i = ring[0].cell - WildGrowth.RING[0]
 			check(WildGrowth.kept(d, day).is_empty(), "the morning it came: nothing yet")
 			var herbs: Array[EditLog.WorldEdit] = WildGrowth.kept(d, day + 1)
-			check(herbs.size() == WildGrowth.RING_HEART.size() and WildGrowth.count_of(herbs, &"wild") == herbs.size(), "the next: %d herbs" % herbs.size())
+			kinds[herbs[0].value if not herbs.is_empty() else 0] = true
+			check(herbs.size() == 3 and WildGrowth.count_of(herbs, &"wild") == herbs.size(), "the next: %d herbs" % herbs.size())
 			for e: EditLog.WorldEdit in herbs:
 				check((e.cell - middle).length() < 2.0 and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_for(e.value)) and e.value == herbs[0].value, "common ones, of a kind, in its middle: %s" % (e.cell - middle))
 			check(_same(herbs, WildGrowth.kept(d, day + 1)), "the same herbs whoever asks")
@@ -220,14 +222,17 @@ func _check_kept() -> void:
 			d.altar_rect = altar
 			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, 0)
 			check(WildGrowth.kept(d, day + 1).is_empty(), "one picked: none")
+			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, WorldItems.value_of(WildGrowth.RING_OF[0 if ring[3].value != WorldItems.value_of(WildGrowth.RING_OF[0]) else 1]))
+			check(WildGrowth.kept(d, day + 1).is_empty(), "another mushroom in its place: none")
 			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, ring[3].value)
 			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_LANTERN)
 			check_eq(WildGrowth.kept(d, day + 1).size(), herbs.size() - 1, "a lantern in it: none on that tile")
 			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_NONE)
-			check(WildGrowth.kept(d, day + 2).is_empty(), "the morning after that: once a ring")  # picked or not
+			check(WildGrowth.kept(d, day + 2).is_empty(), "the morning after that: none, as nearly always")
 			for e: EditLog.WorldEdit in ring:
 				d.set_value(e.layer, e.cell, 0)
 	check(seen >= 20, "rings enough to tell: %d" % seen)
+	check_eq(kinds.size(), WildGrowth.HEART_OF.size(), "one ring has these herbs, another those")
 	# an old ring that stands by chance where one would have come up yesterday, had there been fog
 	var d: WorldData = _world(1)
 	var clear: int = 2
@@ -335,6 +340,7 @@ func _check_kept_told() -> void:
 	main._grow_wild(blown)
 	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
 	main.hud._note_texts.clear()
+	main._ring_due = false
 	main.put_test_ring()
 	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
 	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")
