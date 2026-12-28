@@ -14,10 +14,11 @@ const SpreadTest := preload("res://tests/test_spread.gd")
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## The heretic leader's fight of leader_trace() as the build before this piece ran it (recorded on main 6df28cc + r77_world.evw): its wire
-## events' bytes, its notes, its random stream and its file section.
+## events' bytes, its notes, its random stream and its file section. Recorded again for docs/design/combat.md §5 (the taunt's margin, the class
+## threat, the debris without: with those three as they were it is the old one).
 ## Then ● spine.md 7: +80% HP a player, its HP growing for one who comes while it fights, the seconds in the killed line; was
-## be82e04452fec5b0c6ebbe3c282f00fe (the same with those three turned back, checked).
-const LEADER_GOLDEN: String = "aad90f698d335d6b1894ba2480ff4d0a"
+## df9246fda44ce3d4f383ddb0067f9387 (the same with those three turned back, checked).
+const LEADER_GOLDEN: String = "54e3bb0caaee08620b3253b8d048632d"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER
@@ -31,7 +32,7 @@ var _dir: String = ""
 func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_boss2_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
-	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight is byte for byte the one before this piece")
+	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight goes as the golden trace has it (new numbers in the rules it runs on are a new trace)")
 	_check_tables()
 	_check_room()
 	_check_scatter()
@@ -497,6 +498,12 @@ func _check_ward() -> void:
 	hp = f.sim.hp
 	B.run_world(a, party, Config.POISON_INTERVAL_TICKS + 1)
 	check_eq(hp - f.sim.hp, 3, "poison too")
+	var herb: Player = player(a.data, "herbalist", B.near_home(a, Vector2(-60, 0)))
+	a.throw_potion(herb, &"potion_poison", ItemDB.Grade.COMMON, Combat.body_point(f.sim.pos))
+	B.run_world(a, party, 40)
+	check(f.sim.poison_ticks > Config.POISON_TICKS[ItemDB.Grade.COMMON] and f.sim.poison_ticks <= Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON],
+		"a thrown poison lasts on the saint as on the leader (%d ticks)" % f.sim.poison_ticks)
+	f.sim.poison_ticks = 0
 	# the paladin's purification, holy water, the pool's own end, walking off it
 	var channel: Purify.Result = Purify.channel_done(a.data, Aim.feet_cell(f.sim.pos))
 	check(f.warded() and channel.ok() and a.cleanse_pools_on(channel.area) == 1 and f.hit(20, id) == 20, "the paladin's purification: whole")

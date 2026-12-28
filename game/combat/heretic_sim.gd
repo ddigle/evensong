@@ -131,6 +131,8 @@ var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
 ## R75 (not saved, gone when its map empties): the ticks before a killed bloated one's body bursts (0: it will not).
 var burst_in: int = 0
+## Who killed it (a player's node instance id; 0: nobody, it burst by itself): the burst of its body is theirs.
+var killer: int = 0
 ## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
 ## and landing show (HereticArt.pose).
 var lunged: bool = false
