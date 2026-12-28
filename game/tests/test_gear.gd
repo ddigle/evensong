@@ -459,6 +459,20 @@ func _check_death_wear() -> void:
 	swap.stack_at(4).durability = 0
 	swap.select(4)
 	check_eq(Gear.in_use(swap, "paladin"), [swap.stack_at(2)] as Array[ItemStack], "nor does a broken pickaxe in hand save it")
+	# Put away in the bag: found there, its class's first; a weapon left in the hotbar goes before it.
+	var away: Inventory = Inventory.new()
+	away.add(&"torch", 1)
+	away.add(&"sword", 1)
+	away.slots[away.hotbar_size] = ItemStack.new(&"bow_t1", 1, 0)
+	away.slots[away.hotbar_size + 3] = ItemStack.new(&"sword_t2", 1, 0)
+	check_eq(Gear.in_use(away, "paladin"), [away.stack_at(away.hotbar_size + 3)] as Array[ItemStack], "the sword put into the bag wears")
+	check_eq(Gear.in_use(away, "cleric"), [away.stack_at(away.hotbar_size)] as Array[ItemStack], "none of its class: the bag's first")
+	away.slots[2] = ItemStack.new(&"bow_t1", 1, 0)
+	check_eq(Gear.in_use(away, "paladin"), [away.stack_at(2)] as Array[ItemStack], "one in the hotbar goes first")
+	away.clear()
+	away.add(&"torch", 1)
+	away.add(&"sword", 1)
+	check(Gear.in_use(away, "paladin").is_empty(), "only the basic sword: nothing")
 	# The moment it goes down counts: what it takes off or picks while down changes nothing.
 	var p: Player = player(open_world(), "paladin", Arena.spawn_feet(Vector2i(5, 10)))
 	p.gear_on = true

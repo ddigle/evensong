@@ -145,20 +145,23 @@ static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
 	return out
 
 
-## The hotbar's weapon a player of `class_id` fights with, as Main.weapon_slot finds it (its class's first, else the first), of those that can
-## still wear: the basic weapon every class starts with does not stand in for a better one. Null: none.
+## The weapon a player of `class_id` fights with, as Main.weapon_slot finds it (the hotbar's: its class's first, else the first), of those that
+## can still wear: the basic weapon every class starts with does not stand in for a better one. None in the hotbar: the same in the bag, whose
+## weapons the skills use too (put away it is no safer). Null: none.
 static func _weapon_by(inv: Inventory, class_id: String) -> ItemStack:
 	var own: StringName = Combat.class_weapon(class_id)
-	var first: ItemStack = null
-	for i: int in inv.hotbar_size:
-		var s: ItemStack = inv.stack_at(i)
-		if s == null or s.durability <= 0 or Combat.attack_for(s.id) == null:
-			continue
-		if base(s.id) == own:
-			return s
-		if first == null:
-			first = s
-	return first
+	for part: Array[ItemStack] in [inv.slots.slice(0, inv.hotbar_size), inv.slots.slice(inv.hotbar_size)] as Array[Array]:
+		var first: ItemStack = null
+		for s: ItemStack in part:
+			if s == null or s.durability <= 0 or Combat.attack_for(s.id) == null:
+				continue
+			if base(s.id) == own:
+				return s
+			if first == null:
+				first = s
+		if first != null:
+			return first
+	return null
 
 
 ## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): each of `gear`, what the player had on when it went down (Player.down_gear), loses
