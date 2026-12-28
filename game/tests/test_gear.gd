@@ -50,6 +50,7 @@ func run() -> Array[String]:
 	_check_repair()
 	_check_broken()
 	await _check_main()
+	await _check_shows()
 	await _check_main_mining()
 	_check_session()
 	_check_determinism()
@@ -930,6 +931,24 @@ func _check_repair_twice(main: Main) -> void:
 		main.close_crafting()
 	inv.clear()
 	inv.load_state(kept, was)
+
+
+## --test-gear (core/gear_show.gd): the pictures it is for are there.
+func _check_shows() -> void:
+	for what: String in GearShow.SHOWS:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+		add_node(main)
+		await await_frames(2)
+		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		await await_frames(3)
+		match what:
+			"compare":
+				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
+				main.hud.hover_at(Hud.NOWHERE)
+				check(main.hud.card_now().says(NamesKo.COMPARE_STEADY), "beside the iron one worn")
+		main.get_parent().remove_child(main)
+		main.free()
 
 
 ## The cards the HUD itself shows (Hud.card_now) over a bag slot, a chest's, at the anvil and at the merchant: each beside what is in hand.
