@@ -445,7 +445,9 @@ func _check_main_many() -> void:
 			inv.slots[s] = ItemStack.new(&"sword", 1, 0)
 			free = s
 	inv.slots[free] = ItemStack.new(r.output, ItemDB.get_def(r.output).stack_max - 2 * r.out_count, maxi(r.out_grade, 0))
+	main.hud._refused_until = 0
 	main.craft_many(panel.recipes.find(r))
+	check(main.hud.refused_now().is_empty(), "two were made: not a word of the room for a third: %s" % main.hud.refused_now())
 	check(inv.count_of(ore.item) == 3 * ore.count and inv.stack_at(free).room() == 0, "room for two: two (%d left)" % inv.count_of(ore.item))
 	# At its own grade as long as that lasts; what would take the finer herbs is another press, which goes on with them.
 	var potion: Crafting.Recipe = Crafting.recipes()[Crafting.recipes().find_custom(func(x: Crafting.Recipe) -> bool: return x.inputs[0].or_finer)]
@@ -466,6 +468,26 @@ func _check_main_many() -> void:
 		"two at its own grade, the finer herbs left: %d, %d" % [inv.count_of(potion.output), inv.count_of(herb.item, ItemDB.Grade.FINE)])
 	main.craft_many(panel.recipes.find(potion))
 	check(inv.count_of(potion.output) == 7 * potion.out_count and inv.count_of(herb.item) == 0, "pressed again: five out of the finer ones")
+	# The cards with one row for both keys (_check_many): the pad on an empty slot takes that one away too.
+	var tight: int = 0
+	for x: Crafting.Recipe in Crafting.recipes():
+		inv.clear()
+		for i: Crafting.Ingredient in x.inputs:
+			inv.add(i.item, i.count, maxi(i.grade, 0))
+		if not x.allows(main.player.class_id()) or not InfoCard.of_recipe(x, main.player.class_id(), inv, null, null, main.player, [], true).says(NamesKo.hint("craft_or_many")):
+			continue
+		tight += 1
+		table.kind = x.station
+		main.close_crafting()
+		main.open_crafting(table)
+		panel.selected = panel.recipes.find(x)
+		main.hud.hover_at(Hud.NOWHERE)
+		check(_tells_many(main.hud.card_now()), "%s: told" % x.id)
+		main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
+		Pad.on = true
+		check(not _tells_many(main.hud.card_now()), "%s: the pad there: that row too" % x.id)
+		Pad.on = false
+	check(tight > 0, "setup: some card has one row for both")
 	main.queue_free()
 	await await_frames(1)
 
