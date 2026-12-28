@@ -156,7 +156,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 			if attacking and h.kind == HereticSim.KNIFE:
 				var from: int = was.ticks if again else -1
 				if _passed(from, h.state_ticks, h.telegraph()) \
-						or (h.elite and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
+						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts

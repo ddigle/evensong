@@ -30,6 +30,7 @@ const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.
 const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
+const HAMMER_SPARKS: int = 4
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -114,6 +115,23 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		me.hold_pose()
 		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
 	return Config.HITSTOP_TICKS
+
+
+## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
+static func gear_broke(p: Player) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p) or p != local_player():
+		return
+	_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_FOE, 1.0, p.sim_position)
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
+
+
+## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them.
+static func hammered(p: Player, at: Vector2) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p):
+		return
+	for i: int in HAMMER_SPARKS:
+		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
 
 
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.

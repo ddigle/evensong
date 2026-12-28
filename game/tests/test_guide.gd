@@ -303,6 +303,7 @@ func _check_main() -> void:
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
+	_check_shot_marks(main)
 	_check_session_friend(main)
 
 
@@ -333,7 +334,7 @@ func _check_next_step_line(main: Main) -> void:
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
 	hud.note("짧음")
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
-	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 	var at: Vector2i = hud.next_step_at(w)
 	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
 	clear_notes(main)
@@ -643,6 +644,78 @@ func _check_friend_down(main: Main) -> void:
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
 	clear_notes(main)
+
+
+## docs/design/foes.md 2: a crossbow or a root winding up a shot at the player is told to the picture's edge marks, nothing else is.
+func _check_shot_marks(main: Main) -> void:
+	var d: WorldData = preload("res://tests/test_combat.gd").open_world(Vector2i(60, 20))
+	var feet: Vector2 = Vector2(400.0, 160.0)
+	var wall: Vector2i = Vector2i(30, 9)
+	# [kind, elite, how far off, how far beside the player it aims, ticks into its attack, a wall between, warned of]
+	for row: Array in [[HereticSim.ROOT, false, 150.0, 0.0, 1, false, true], [HereticSim.CROSSBOW, false, 110.0, 0.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 112.0, 24.0, 1, false, false], [HereticSim.CROSSBOW, false, 112.0, 0.0, 1, true, false],
+			[HereticSim.ROOT, false, 300.0, 0.0, 1, false, false], [HereticSim.KNIFE, false, 20.0, 0.0, 1, false, false],
+			[HereticSim.ROOT, false, 150.0, 43.0, 1, false, false], [HereticSim.ROOT, true, 150.0, 43.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 110.0, 0.0, -1, false, false], [HereticSim.CROSSBOW, true, 110.0, 0.0, -1, false, true],
+			[HereticSim.CROSSBOW, true, 110.0, 0.0, -21, false, false]]:
+		var kind: StringName = row[0]
+		var elite: bool = row[1]
+		var off: float = row[2]
+		var beside: float = row[3]
+		var into: int = row[4]
+		var walled: bool = row[5]
+		var h: HereticSim = HereticSim.new()
+		h.make(kind, elite)
+		h.pos = feet + Vector2(off, 0.0)
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = into if into > 0 else h.telegraph() - into  # below 0: ticks after its first shot
+		h.attack_dir = (feet + Vector2(0.0, beside) - h.pos).normalized()
+		for y: int in 3:
+			d.set_value(WorldData.Layer.WALL, wall + Vector2i(0, y), Walls.pack(Walls.KIND_STONE if walled else Walls.KIND_NONE, 0))
+		check_eq(not ShotMarks.aiming_at([h] as Array[HereticSim], feet, d).is_empty(), row[6], "an ember: %s" % str(row))
+	var wide: HereticSim = HereticSim.new()
+	wide.make(HereticSim.CROSSBOW, true)
+	wide.pos = feet + Vector2(110.0, 0.0)
+	wide.state = HereticSim.State.ATTACK
+	wide.state_ticks = 1
+	wide.attack_dir = (feet + Vector2(0.0, 32.0) - wide.pos).normalized()
+	for trick: bool in [false, true]:
+		wide.trick = trick
+		check_eq(not ShotMarks.aiming_at([wide] as Array[HereticSim], feet, d).is_empty(), trick, "aimed beside him: only the wide bow's side bolt comes at him (%s)" % trick)
+	var view: Vector2 = Vector2(480.0, 270.0)
+	var middle: Vector2 = view / 2.0
+	var bar: Rect2 = Hud.bar_covers(Config.HOTBAR_SLOTS, Vector2i(view))
+	check(bar.position.y >= 240.0 and bar.position.y <= 246.0 and bar.has_point(Vector2(240.0, 262.0)) and bar.end.y == view.y, "what the slots cover: %s" % bar)
+	check(ShotMarks.seen(Vector2(240.0, 60.0), view, bar) and ShotMarks.seen(Vector2(40.0, 255.0), view, bar), "seen in the picture: none")
+	check(not ShotMarks.seen(Vector2(240.0, 252.0), view, bar), "behind the slots: not seen")
+	for row: Array in [[Vector2(-200.0, 135.0), middle, Vector2(16.0, 135.0)], [Vector2(900.0, 135.0), middle, Vector2(464.0, 135.0)],
+			[Vector2(240.0, -90.0), middle, Vector2(240.0, 54.0)], [Vector2(240.0, 400.0), middle, Vector2(240.0, 198.0)],
+			[Vector2(280.0, 400.0), Vector2(280.0, 135.0), Vector2(280.0, 198.0)], [Vector2(-60.0, 100.0), Vector2(30.0, 100.0), Vector2(14.0, 100.0)]]:
+		var at: Vector2 = row[0]
+		var from: Vector2 = row[1]
+		check_eq(ShotMarks.marks_at([at], from, view)[0], row[2], "a foe at %s, the player at %s: on the way to him" % [at, from])
+	for all: PackedVector2Array in [PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), PackedVector2Array([Vector2(900, 380), Vector2(905, 384), Vector2(895, 400)]),
+			PackedVector2Array([Vector2(-300, -170), Vector2(-300, -168)])]:
+		var marks: PackedVector2Array = ShotMarks.marks_at(all, middle, view)
+		for m: int in marks.size():
+			for n: int in m:
+				check(marks[m].distance_to(marks[n]) >= ShotMarks.RADIUS * 1.6, "side by side they stand apart: %s" % marks)
+	check(ShotMarks.marks_at(PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), middle, view)[1].x == 240.0, "about where they would")
+	var cold: Image = ShotMarks.picture(Vector2.DOWN, 0.0).get_image()
+	var c: int = cold.get_width() / 2
+	check(cold.get_pixel(c, c).is_equal_approx(ShotMarks.COLD) and cold.get_pixel(c, c + ShotMarks.RADIUS) == ShotMarks.RIM and cold.get_pixel(c, c + ShotMarks.RADIUS + ShotMarks.POINT).a > 0.5
+		and cold.get_pixel(c, 0).a == 0.0, "a heart, a rim, a point on his side")
+	check(main.hud.shot_marks.get_index() > main.hud.friend_marks.get_index(), "over a downed friend's lamp")
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	PM.step_main(main, 1)
+	var a: Arena = main.arenas[main.current_map]
+	var near: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(20.0, 0.0), HereticSim.CROSSBOW)
+	near.state = HereticSim.State.ATTACK
+	near.state_ticks = 1
+	near.attack_dir = Vector2.LEFT
+	main._note_shots()
+	check(main.hud.shot_marks.foes.has(near), "Main hands the HUD who aims at the player")
+	a.remove_heretics([near.id] as Array[int])
 
 
 ## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going
