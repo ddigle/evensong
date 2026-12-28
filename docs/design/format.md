@@ -67,14 +67,14 @@
 | CALL (새) | u8 n(3), n × u16 낸 클래스. "부름"은 따로 적지 않는다: BOSS·BOS2·BOS3의 "잡았음 + 죽지 않은 기록"이 부름이다(고른 것 5) | 0 | 6, 적 |
 | SOLD (새) | u8 1, u8 n, n × (갈래 이름, u16 오늘 산 돈) | n = 0 | 7, 생활 |
 | TALE (새) | u8 1, u8 n, n × (주민 이름, u8 들어준 수, 255에서 멈춤). 이야기줄은 3·7·12번에서 열린다 | n = 0 | 7, 생활 발굴 2 (○ 총괄이 받음) |
-| ROAD (새) | u8 1, u8 보답받은 구간(비트, 마을 쪽부터. 순례길 `feat/life-pilgrim`). 같은 구간을 다시 밝혀 또 받지 못하게 한다 | 0 | 7, 생활 (○ 총괄이 정함) |
+| LIFE (새) | u8 1, u8 그날의 표시(새벽에 0. 비트 0 오늘 인도자의 기도나 묵상을 셈, 비트 1 등불 켜는 저녁을 해냄, 나머지 0), u8 순례길(길 둘에 4비트씩: 보답받은 가장 바깥 자리를 15 - i로, i는 던전 입구에서 센 자리 번호, 0 = 아직 없음) | 0, 0 | 7, 생활 (순례길, 인도자 줄, 등불 켜는 저녁) |
 | ARNn의 적 기록 | 끝에 u8 표시: 비트 0 사제가 이미 일으킴, 1~2 뿌리가 가라앉은 수(0~2), 3 결정을 지닌 보통 이단, 4 행렬의 횃불, 5~7은 0(0이 아니면 맞춤 메모와 함께 지운다) | 0 | 6, 적 (이름 붙은 정예, 매복 방, 행렬) |
 | PROC (새) | u8 1, u8 사당의 순번(`CorruptionSpread.sources`의 자리, 255 = 오늘 밤 없음), u32 사제의 적 번호(0 = 아직 떠나지 않음), u16 기도한 틱(2400까지), u16 0. 순번이 범위 밖이거나 그 번호의 적이 없으면 맞춤 메모와 함께 "없음" | 255 | 6, 적 (행렬) |
 | DGEN (새) | u8 1, u8 던전 생성 판. 0은 지금의 생성 그대로다. `DungeonGen.build(시드)`를 바꾸는 PR이 번호를 올리고 옛 판을 남긴다. 전송은 시드를 보내는 곳에 u8 하나를 함께 싣는다 | 0 | 6, 적 (무너진 방) |
 | META, ITEM, SHOP, FOLK, 바닥 물건(11) | 그대로. 날과 그날 들어준 부탁은 이미 FOLK에 있다 (:706-717) | - | - |
 
 - 새김 1바이트: 비트 0~3 룬(0 없음, 1~15), 4~5 둘째 원소(0 없음, 1~3은 `Element.ALL`의 순서), 6~7은 0(첫 원소의 자리). 룬 번호는 0~15를 전송도 파일도 그대로 싣고, 이 빌드가 모르는 번호는 규칙이 없는 것으로 본다(gear §8). 단련 1바이트: 0~`Config.HAMMER_KEEPS`(10). 넘으면 파일은 맞춤 메모와 함께 자르고 전송은 거절한다. 그 필드(`ItemStack.tempered`)와 한도는 지금 `feat/gear-hammer`에만 있다(이 폴더의 main에는 없다). 커밋 2 때 main에 있으면 그것을 쓰고, 없으면 커밋 2가 같은 이름으로 먼저 넣는다(룬처럼 규칙이 없어도 싣는다). 내구도가 없는 물건은 둘 다 0이어야 한다. 바닥 물건(11)은 둘 다 지니지 않는다
-- 컬렉션은 등록 비트가 참이다. 수는 얼마나 왔는지만 말하고, 문턱을 고쳐도 등록은 꺼지지 않는다(`collection.gd` :11). 고른 스킬은 그 클래스 선택지의 번호(1~3)이지 `Skills.ALL`의 번호가 아니다. `Collection.bits()`(:101)는 정수 하나라 64줄부터 넘친다: 16바이트로 바꾼다
+- 컬렉션은 등록 비트가 참이다(생활 항목이 말한 "다 채움" 비트가 이것이다: 정화와 채굴 줄은 목표가 움직여 수만으로는 채운 줄이 풀린다). 잡은 수 u32는 해시의 셈 때문에 그대로 두고, `hunted_ten` 줄의 수로 옮기는 것은 생활의 PR이 읽을 때 한다. SOLD와 TALE은 이름으로 적어 칸 수의 한도가 없다(주민 다섯, 갈래 일곱이 그대로 든다). 물건의 등급 값 3(최상급)은 칸을 바꾸지 않는다: 만드는 PR이 받는 범위만 넓힌다. 수는 얼마나 왔는지만 말하고, 문턱을 고쳐도 등록은 꺼지지 않는다(`collection.gd` :11). 고른 스킬은 그 클래스 선택지의 번호(1~3)이지 `Skills.ALL`의 번호가 아니다. `Collection.bits()`(:101)는 정수 하나라 64줄부터 넘친다: 16바이트로 바꾼다
 - 맵의 해시(`WorldData.content_hash`, `world_data.gd` :510-538)는 셈을 바꾸지 않는다. 상자는 옛 5바이트 꼴로 넣고, 새김이나 단련이 하나라도 0이 아닐 때만 표를 붙여 더한다. 컬렉션은 지금처럼 등록 비트(앞 64줄)와 잡은 수를 넣고, 65번째 줄부터는 등록된 것이 있을 때만 더한다. 수와 고른 스킬은 넣지 않는다(1초에 한 번 보내는 값이 호스트와 손님의 해시를 흔들지 않게)
 - `Config.MAP_COUNT`는 3 그대로다(`config.gd` :2163). 4로 올리면 없는 맵이 모든 맵 바이트를 지나가고 `decode_stash`가 없는 키를 읽는다(`protocol.gd` :1758). 파일에는 자리만 있고, 던전 3을 만드는 PR이 3 → 4와 전송 번호를 올린다(v19가 그랬다, `protocol.gd` :307). `Config.MAP_NAMES`도 늘리지 않는다: 캐릭터 파일의 주머니와 자리의 맵이 그 길이로 묶여 있다(`character_save.gd` :387, :397). 월드 저장은 빈 자리의 이름을 제 안에 두고, 그 자리가 찬 파일은 "이 게임에는 그 맵이 없다"로 거절한다
 - 던전의 세트(옛 것, 넓은 것)는 저장 칸이 필요 없다. 지상에서 읽힌다(`DungeonSet.under`, `world/dungeon_set.gd` :39-40). 크기로 가리는 `of`(:34-35)는 넓은 세트의 크기만 넓다고 보므로, 옛 세트의 던전 3은 그 크기(foes §8의 90×68)를 피해 정한다
@@ -137,7 +137,7 @@
 | 4 | 컬렉션 128줄과 그 메시지, 월드 메시지에서 떼어 냄. `as_old`가 컬렉션을 6으로 내린다 | `items/collection.gd`, `net/protocol.gd`, `net/world_snapshot.gd`, `world/world_data.gd`, `core/world_save.gd`, `core/smoke.gd`(:1702, :1768), `net/session.gd`, `session_host.gd`, `session_client.gd`, `test_collection`, `test_net_wild`, `test_net_boss`, `test_net_dusk`, `test_save_world`, `test_net` |
 | 5 | 셋째 칸의 재사용 시간, CHOOSE | `net/protocol.gd`, `net/session_host.gd`, `test_net_skills`, `test_net`, `test_net_wild`, `test_text` |
 | 6 | 적 종류 1바이트, 맵 자리, BOS3, CALL, 정예의 쉼, 적 기록의 표시 바이트, PROC, DGEN. `as_old`가 ARNn의 끝 4바이트와 적마다의 표시 바이트를 뗀다 | `net/protocol.gd`, `combat/arena.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net`, `test_net_skills`, `test_net_kinds`, `test_kinds`(:284), `test_net_boss`, `test_net_saint`, `test_net_potions`, `test_save_world`, `test_boss2`, `test_dungeon2`, `test_net_saves` |
-| 7 | 날, 들어준 주민, 오늘 산 돈, 주민마다 들어준 수(TALE), 보답받은 구간(ROAD), HAND, 음식 이벤트 | `net/protocol.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net_boss`, `test_net_prayer`, `test_villagers`, `test_net_shop` |
+| 7 | 날, 들어준 주민, 오늘 산 돈, 주민마다 들어준 수(TALE), 그날의 표시와 순례길(LIFE), HAND, 음식 이벤트 | `net/protocol.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net_boss`, `test_net_prayer`, `test_villagers`, `test_net_shop` |
 | 8 | 코퍼스 `7/<커밋 7>_*`(`tools/save-corpus/make.sh`), 문서, `--write-save-fixtures` 없애기 | `tests/fixtures/saves/7/`와 README, `tests/test_save_world.gd`, `tests/test_save_corpus.gd`, `game/README.md`, `core/world_save.gd`와 `items/world_progress.gd` :18의 주석 |
 
 - 파일 목록은 읽은 사람들이 찾은 못에서 나온 것이라 적어도 이만큼이다. `core/smoke.gd`는 크기를 상수로 찍기만 하고 견주는 곳이 없다(찾아봄). 부르는 함수가 바뀌는 커밋에서만 고친다
