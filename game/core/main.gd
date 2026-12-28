@@ -2019,10 +2019,33 @@ func _note_waiting_plots() -> void:
 		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
 
 
+## What `id` does in return for its request (VillageFavour): the farmer's watering is done here; the words, "" for none.
+func _favour(id: StringName) -> String:
+	var watered: int = 0
+	if id == &"farmer" and ensure_farm(Config.MAP_SURFACE):
+		for c: Vector2i in VillageFavour.dry_plots(world.data):
+			var r: Farm.Result = farms[Config.MAP_SURFACE].water(Villagers.feet(c + Vector2i.DOWN), c)  # beside it, as one waters
+			for e: EditLog.WorldEdit in r.edits:
+				world.apply_edit(e)
+			watered += 1 if r.ok() else 0
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	var text: String = VillageFavour.words(id, world.data, dw.data if dw != null else null, world_progress().day, player.sim_position, player.class_id(), watered)
+	print("EVENSONG_VILLAGE favour id=%s watered=%d: %s" % [id, watered, text])
+	return text
+
+
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
+	if visit.tells_again(id, world_progress()):
+		folk.say(id, _favour(id))  # as it is now: the ore may be dug by now
+		if hud != null:
+			hud.clear_refusal()
+		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
-	folk.say(id, r.text)
+	var favour: String = _favour(id) if r.gave != null else ""
+	folk.say(id, r.text if favour.is_empty() else favour)
+	if not favour.is_empty() and VillageFavour.is_told(id):
+		visit.told_favour(id, world_progress())
 	if hud != null:
 		hud.clear_refusal()
 	if r.gave == null:
@@ -5633,6 +5656,32 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
+## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
+func put_test_favour(id: StringName) -> void:
+	raise_village(true)
+	step_folk()
+	var its: Array[VillagerView] = []
+	if folk != null and world.visible:
+		its.assign(folk.views.filter(func(v: VillagerView) -> bool: return v.id == id and v.visible))
+	var r: VillagerTalk.Request = visit.open_request(id, world_progress()) if not its.is_empty() else null
+	if r == null:
+		print("EVENSONG_TEST_FAVOUR none")
+		return
+	var d: WorldData = world.data
+	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" else [] as Array[Vector2i]:
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, Village.kind_of(d)), Farming.Field.new(1, 1).value()))
+	for off: Vector2 in [Vector2(20, 0), Vector2(-20, 0), Vector2(0, 20), Vector2(0, -20)] as Array[Vector2]:
+		var c: Vector2i = Aim.feet_cell(its[0].position + off)
+		if d.in_bounds(c) and d.blocked_grid()[c.y * d.size.x + c.x] == 0:
+			player.teleport(its[0].position + off)
+			camera.follow()
+			break
+	player.inventory.add(r.item, r.count)
+	talk_to(id)
+	talk_to(id)
+	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
+
+
 ## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
 ## lamp if none is), by night where he is: the pilgrim comes to the altar.
 func put_test_road(n: int) -> void:
@@ -5739,6 +5788,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_favour.is_empty():
+		put_test_favour(options.test_favour)
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
