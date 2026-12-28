@@ -121,7 +121,7 @@ var takes: Takes3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
 var town: Town3D  # null but in the river village
 var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
-var _delves_kept: Dictionary[int, Deep3D] = {}  # by map: likewise the wide dungeons it has shown, half a second's work each
+var _delve_kept: Deep3D  # likewise the wide dungeon shown last: half a second's work, about 50 MB on the graphics card
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -189,9 +189,9 @@ func _exit_tree() -> void:
 	if _town_kept != null:
 		_town_kept.free()
 		_town_kept = null
-	for d: Deep3D in _delves_kept.values():
-		d.free()
-	_delves_kept.clear()
+	if _delve_kept != null:
+		_delve_kept.free()
+		_delve_kept = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -271,12 +271,12 @@ func _start() -> void:
 		if delve != null:
 			delve.lay(flat)  # its damp places and its dust are its own: no Drips3D, no Relics3D
 		else:
+			relics = Relics3D.new()
+			add_child(relics)
 			drips = Drips3D.new()
 			add_child(drips)
 			var lair: BossFight = world.data.boss_fight
 			drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
-			relics = Relics3D.new()
-			add_child(relics)
 			relics.setup(world.decor, _floor_mat)
 	else:
 		_build_wood()
@@ -367,11 +367,10 @@ func _kept_town() -> Town3D:
 	return t
 
 
-## The wide dungeon `world` is: the one shown before, or a new one.
+## The wide dungeon `world` is: the one shown last, or a new one.
 func _kept_delve() -> Deep3D:
-	var map: int = world.data.map_id
-	var d: Deep3D = _delves_kept.get(map)
-	_delves_kept.erase(map)
+	var d: Deep3D = _delve_kept
+	_delve_kept = null
 	if d != null and not d.take(world.cave):
 		d.free()
 		d = null
@@ -424,7 +423,7 @@ func _stop(for_good: bool = false) -> void:
 		decor.leave()
 	if delve != null and not for_good and delve.at_rest():
 		remove_child(delve)
-		_delves_kept[delve.data.map_id] = delve
+		_delve_kept = delve
 	if cave != null:
 		cave.leave()
 	if relics != null:
