@@ -96,7 +96,7 @@ static func steady_piece(worn: ItemStack) -> bool:
 ## (an unarmoured hit is unchanged). M11b: `extra` = defence the world adds (Collection.defence_bonus), with or without armour.
 static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:
 	var d: int = defence(inv) + extra
-	if d <= 0:
+	if d <= 0 or amount <= 0:
 		return amount
 	return amount - mini(d, amount * Config.ARMOR_MAX_CUT_PCT / 100)
 
@@ -140,15 +140,38 @@ static func wear_armor(inv: Inventory) -> bool:
 	return true
 
 
-## What a player with `inv` has on now: the worn armour and the weapon or tool in hand (what a death wears, ● §2.6 "장착 장비").
-static func in_use(inv: Inventory) -> Array[ItemStack]:
+## What a player of `class_id` with `inv` has on now (what a death wears, ● §2.6 "장착 장비"): the worn armour and the weapon or tool in hand. With
+## anything else in hand (a torch, a potion, a broken piece) the weapon it fights with instead (_weapon_by): a change of slot at the last moment
+## saves nothing.
+static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
 	var out: Array[ItemStack] = []
 	var hand: ItemStack = inv.stack_at(inv.selected)
-	if hand != null and hand.max_durability() > 0 and not is_armor(hand.id):
+	if hand == null or hand.durability <= 0 or is_armor(hand.id):
+		hand = _weapon_by(inv, class_id)
+	if hand != null:
 		out.append(hand)
 	if inv.armor != null:
 		out.append(inv.armor)
 	return out
+
+
+## The weapon a player of `class_id` fights with, as Main.weapon_slot finds it (the hotbar's: its class's first, else the first), of those that
+## can still wear: the basic weapon every class starts with does not stand in for a better one. None in the hotbar: the same in the bag, whose
+## weapons the skills use too (put away it is no safer). Null: none.
+static func _weapon_by(inv: Inventory, class_id: String) -> ItemStack:
+	var own: StringName = Combat.class_weapon(class_id)
+	for part: Array[ItemStack] in [inv.slots.slice(0, inv.hotbar_size), inv.slots.slice(inv.hotbar_size)] as Array[Array]:
+		var first: ItemStack = null
+		for s: ItemStack in part:
+			if s == null or s.durability <= 0 or Combat.attack_for(s.id) == null:
+				continue
+			if base(s.id) == own:
+				return s
+			if first == null:
+				first = s
+		if first != null:
+			return first
+	return null
 
 
 ## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): each of `gear`, what the player had on when it went down (Player.down_gear), loses
