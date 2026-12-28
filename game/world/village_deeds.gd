@@ -14,10 +14,8 @@ const RIPE: StringName = &"ripe"
 const RIPE_PLOTS: int = 3
 ## What comes again and again is news each time; anything else once.
 const AGAIN: Array[StringName] = [RING, RIPE]
-## PROVISIONAL: how far from the altar's light somebody would come by a room (tiles), and at how many doors at the most, the nearest first (each costs
-## about half a millisecond).
+## PROVISIONAL: how far from the altar's light somebody would come by a room (tiles).
 const NEAR_TILES: int = 40
-const DOORS: int = 12
 
 var _key: Array = []
 var _saw: Array[StringName] = []
@@ -53,10 +51,14 @@ func mind(data: WorldData) -> void:
 		_shelter = false
 
 
-## Once a tick: tries one door.
+## Once a tick: tries one door (about half a millisecond). On a map that changed since `mind` it begins anew: what a door led to for a moment is no answer.
 func step(data: WorldData) -> void:
 	if _doors.is_empty():
 		return
+	if _rooms != _rooms_key(data):
+		mind(data)
+		if _doors.is_empty():
+			return
 	var c: Vector2i = _doors.pop_front()
 	if opens_shelter(data, c):
 		_shelter = true
@@ -99,7 +101,7 @@ static func has_shelter(data: WorldData) -> bool:
 	return doors_near(data).any(func(c: Vector2i) -> bool: return opens_shelter(data, c))
 
 
-## The shut doors with a side outside the altar's light and within NEAR_TILES of it: DOORS at the most, the nearest first.
+## The shut doors with a side outside the altar's light and within NEAR_TILES of it, the nearest first.
 static func doors_near(data: WorldData) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not data.altar_rect.has_area():
@@ -116,7 +118,7 @@ static func doors_near(data: WorldData) -> Array[Vector2i]:
 			i = grid.find(door, i + 1)
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return Villagers.feet(a).distance_squared_to(zone.center) < Villagers.feet(b).distance_squared_to(zone.center))
-	return out.slice(0, DOORS)
+	return out
 
 
 ## Whether the shut door on `c` leads into a Shelter outside the light.
