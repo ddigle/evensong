@@ -5827,7 +5827,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	marker.refresh()
 
 
-## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player.
+## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player, and its morning's note.
 func put_test_ring() -> void:
 	var d: WorldData = world.data
 	var from: Vector2i = Aim.feet_cell(player.sim_position)
@@ -5847,6 +5847,9 @@ func put_test_ring() -> void:
 			WorldItems.value_of(WildGrowth.RING_OF[0] if WildGrowth.RING.has(off) else WildGrowth.HEART_OF[0])))
 	player.teleport(Arena.spawn_feet(best + Vector2i(0, 5)))
 	camera.follow()
+	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
+	_ring_due = true
+	_note_ring()
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a

@@ -269,7 +269,9 @@ func _check_kept_told() -> void:
 	main._note_ring()
 	check_eq(main.hud._note_texts.count(said), 1, "told of once")
 	check(not "\n".join(main.hud._note_texts).contains("둥글게"), "no new ring to tell of")
+	main.hud._note_texts.clear()
 	main.put_test_ring()
+	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
 	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")
 	main.queue_free()
 	Village.new_kind = Village.Kind.NONE
