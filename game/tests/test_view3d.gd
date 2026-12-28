@@ -692,6 +692,17 @@ func _check_game() -> void:
 	view.cards._dress(old_altar)
 	check(view.cards._of.has(old_altar) and view.cards._of[old_altar].mesh.layers & view.altar_lamp.shadow_caster_mask == 0, "an altar that is a picture throws no shadow of its own light")
 	old_altar.free()
+	# the dark ones give off some of their own colours at night, nobody else does
+	for n: Node2D in [Heretic.new(), CreatureView.new()] as Array[Node2D]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(n)
+		view.cards._dress(n)
+		var own: Variant = view.cards._of[n].mesh.get_instance_shader_parameter(&"own")
+		check_eq(own, Cards3D.own_light(false) if n is Heretic else null, "own light: %s" % ("a heretic" if n is Heretic else "a beast"))
+		n.free()
+	check(Cards3D.own_light(false) == Vector2(Cards3D.OWN_LIGHT, 0.0) and Cards3D.own_light(true) == Vector2(0.0, Cards3D.OWN_LIGHT), "by the night above ground, always below")
+	var glow: CliOptions = CliOptions.parse(PackedStringArray(["--test-night-glow=0.6"]))
+	check(glow.errors.is_empty() and glow.test_night_glow == 0.6 and not CliOptions.parse(PackedStringArray(["--test-night-glow=x"])).errors.is_empty(), "--test-night-glow")
 	# and aside of the middle it stays over the head, which leans outward there
 	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away
