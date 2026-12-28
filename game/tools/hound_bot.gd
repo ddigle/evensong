@@ -18,7 +18,27 @@ func _initialize() -> void:
 				gears = value
 			"--seeds":
 				seeds = value
+			_:
+				_wrong("there is no %s" % arg)
+				return
+	for c: String in classes:
+		if not c in Config.CLASSES:
+			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])
+			return
+	for gear: String in gears:
+		if gear != "basic" and not Config.READY_GEAR.has(gear):
+			_wrong("--gears=%s is not one of basic, %s" % [gear, ", ".join(Config.READY_GEAR.keys())])
+			return
+	for text: String in seeds:
+		if not text.is_valid_int():
+			_wrong("--seeds=%s: whole numbers" % text)
+			return
 	_go.call_deferred()
+
+
+func _wrong(why: String) -> void:
+	push_error("hound_bot: " + why)
+	quit(2)
 
 
 func _go() -> void:

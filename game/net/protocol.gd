@@ -409,7 +409,8 @@ const SPOT_UNITS: float = 16.0
 ## M4b: enemy batches and shot events. M9c: 18 B a heretic (the marks byte). 2-4a: ENEMY_SIZE is the record without its tail (enemy_tail).
 const ENEMY_HEADER: int = 4 + 1 + 2 + 1
 const ENEMY_SIZE: int = 18
-## Most enemies one batch carries (lowest ids first; at most 16 are alive, Arena.cap with five players or more, plus corpses and what is called).
+## Most enemies one batch carries (lowest ids first; at most 18 are alive, Arena.cap with five players or more and
+## the rest of the last pack of hounds, plus corpses and what is called).
 const ENEMY_BATCH_MAX: int = 64
 const SHOT_SPAWN_SIZE: int = 20
 const SHOT_END_SIZE: int = 18

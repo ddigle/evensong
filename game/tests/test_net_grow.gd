@@ -36,7 +36,7 @@ func _session_saint() -> void:
 	var on_host: Dictionary = bosses.get("boss2", {})
 	var on_c1: Dictionary = c1.result.get("boss", {})
 	check_eq(roundi(_num(on_host, "hp_max")), two, "grow: its HP on the host")
-	check_eq(roundi(_num(on_c1, "hp_max")), two, "grow: and on the friend's machine")
+	check_eq(roundi(_num(on_c1, "drawn_hp_max")), two, "grow: and in the boss the friend's machine draws")
 	var pct: int = 100 + Config.HERETIC_PER_PLAYER_PCT
 	var crowd: String = "people map=%d players=2 cap=%d interval=%d" % [Config.MAP_DUNGEON2, Config.CORRUPTED_CAP * pct / 100,
 		Config.CORRUPTED_SPAWN_INTERVAL_TICKS * 100 / pct]
