@@ -283,6 +283,7 @@ var _snd_had: bool = false
 
 ## R107: where a friend who is down lies, past the picture's edge.
 var friend_marks: FriendMarks
+var shot_marks: ShotMarks
 
 
 func _init() -> void:
@@ -295,6 +296,9 @@ func _init() -> void:
 	friend_marks = FriendMarks.new()
 	add_child(friend_marks)
 	move_child(friend_marks, 0)  # under every word
+	shot_marks = ShotMarks.new()
+	add_child(shot_marks)
+	move_child(shot_marks, 0)
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	chest = ChestPanel.new()

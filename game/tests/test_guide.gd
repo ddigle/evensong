@@ -303,6 +303,7 @@ func _check_main() -> void:
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
+	_check_shot_marks(main)
 	_check_session_friend(main)
 
 
@@ -639,6 +640,31 @@ func _check_friend_down(main: Main) -> void:
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
 	clear_notes(main)
+
+
+## docs/design/foes.md 2: a crossbow or a root winding up a shot at the player is told to the picture's edge marks, nothing else is.
+func _check_shot_marks(main: Main) -> void:
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	PM.step_main(main, 1)
+	var a: Arena = main.arenas[main.current_map]
+	var feet: Vector2 = main.player.sim_position
+	var made: Array[int] = []
+	for row: Array in [[HereticSim.ROOT, 150.0, 0.0, true], [HereticSim.CROSSBOW, 110.0, 0.0, true], [HereticSim.ROOT, 150.0, 1.0, false],
+			[HereticSim.ROOT, 300.0, 0.0, false], [HereticSim.KNIFE, 20.0, 0.0, false]]:
+		var kind: StringName = row[0]
+		var off: float = row[1]
+		var turn: float = row[2]
+		var h: HereticSim = a.spawn_heretic(feet + Vector2(off, 0.0), kind)
+		made.append(h.id)
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = 1
+		h.attack_dir = Vector2.LEFT.rotated(turn)
+		main._note_shots()
+		check_eq(main.hud.shot_marks.foes.has(h), row[3], "a %s at %.0f px aiming %.0f rad off" % [kind, off, turn])
+		h.state_ticks = h.telegraph()
+		main._note_shots()
+		check(not main.hud.shot_marks.foes.has(h), "its shot away: no mark")
+	a.remove_heretics(made)
 
 
 ## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going
