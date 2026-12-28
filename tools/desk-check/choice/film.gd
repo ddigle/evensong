@@ -7,12 +7,15 @@ extends SceneTree
 ## Pictures: OUT/<skill>_<turn>_<ticks since the cast>.png. The turn "first" has a skill's first use in it (its stall, if any), "dark" the light
 ## that goes down before the blow. They are kept in memory and written when the turn is over, and the frame after each is not counted.
 
-const AGES: PackedInt32Array = [8, 22, 29, 31, 34, 40, 52, 75, 100]
+## Ticks after its last blow, when a picture is taken too.
+const AFTER: PackedInt32Array = [4, 10, 22, 45, 70]
 const TURNS: PackedStringArray = ["first", "day", "night"]
 ## Only the sword takes the light away.
 const DARK: PackedStringArray = ["dark", "night_dark"]
 ## Those that run in a line are filmed going up the picture too.
 const UP: PackedStringArray = ["up"]
+## The key held down first (SkillAim), its place on the ground filmed: OUT/<skill>_aim_held.png.
+const AIM: PackedStringArray = ["aim", "aim_up"]
 ## The open ground a turn needs, in tiles round the caster's.
 const EAST_ROOM: Rect2i = Rect2i(-2, -4, 13, 9)
 const NORTH_ROOM: Rect2i = Rect2i(-4, -10, 9, 13)
@@ -25,6 +28,9 @@ class Errors:
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _script: Array[ScriptBacktrace]) -> void:
 		var kind: String = "WARNING" if error_type == ERROR_TYPE_WARNING else "ERROR"
 		film.call_deferred(&"_say", "%s %s %s (%s:%d %s)" % [kind, code, rationale, file, line, function], false)
+
+## Only the rocks are looked at with a wall behind the foes too (Config.WALL_HIT_*): last, the wall stays.
+const WALLED: PackedStringArray = ["wall"]
 
 var _main: Main
 var _log: FileAccess
@@ -51,13 +57,17 @@ func _go() -> void:
 		await process_frame
 	await _go_to(EAST_ROOM)
 	for skill: StringName in Skills.choices(_main.player.class_id()):
-		for name: String in TURNS + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
+		for name: String in TURNS + PackedStringArray([AIM[0]]) + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
 			await _turn(skill, name)
 	await _go_to(NORTH_ROOM)
 	for skill: StringName in Skills.choices(_main.player.class_id()):
-		if not Skills.at_point(skill):
-			for name: String in UP:
+		if Skills.num_f(skill, "reach_px") > 0.0:
+			for name: String in UP + PackedStringArray([AIM[1]]):
 				await _turn(skill, name)
+	if Skills.choices(_main.player.class_id()).has(Skills.UPHEAVAL):
+		await _go_to(EAST_ROOM)
+		for name: String in WALLED:
+			await _turn(Skills.UPHEAVAL, name)
 	OS.remove_logger(_errors)
 	quit()
 
@@ -91,25 +101,47 @@ func _write(line: String) -> void:
 func _turn(skill: StringName, name: String) -> void:
 	var p: Player = _main.player
 	var a: Arena = _main.arenas[_main.current_map]
-	var points: bool = Skills.at_point(skill)
+	var points: bool = Skills.num_f(skill, "reach_px") <= 0.0
+	var reach: float = 0.0 if not Skills.at_point(skill) and points else 36.0 if skill == Skills.ROSE_WINDOW else 80.0 if points else 96.0
 	CliOptions.current().test_choice_dark = name.ends_with("dark")
 	_main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2 if name.begins_with("night") else Config.DAY_TICKS / 2
 	p.skills.choice = skill
-	var up: bool = UP.has(name)
-	var to: Vector2 = p.sim_position + (Vector2(0, -96) if up else Vector2(80 if points else 96, 0))
+	var up: bool = name.ends_with("up")
+	var to: Vector2 = p.sim_position + (Vector2(0, -reach) if up else Vector2(reach, 0))
 	p.test_aim = to - p.sim_position
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
 			else [Vector2(-62, 2), Vector2(-40, -4), Vector2(-16, 4), Vector2(2, -2), Vector2(-30, 44)]) as Array[Vector2]:
 		a.spawn_heretic(to + (Vector2(off.y, -off.x) if up else off), HereticSim.KNIFE)
+	if WALLED.has(name):
+		var x: int = floori((p.sim_position.x + 72.0) / Config.TILE)
+		for y: int in range(-2, 2):
+			_main.current_world().apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, Vector2i(x, Aim.cell_of(p.sim_position).y + y), Walls.pack(Walls.KIND_ROCK, 0)))
+		for h: HereticSim in a.heretics:
+			h.pos.x = minf(h.pos.x, x * Config.TILE - Config.FEET_HALF_WIDTH - 1.0)
 	for i: int in 30:
 		_hold(a)
 		await process_frame
 	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
+	p.vitals.hp = 40 if skill == Skills.ROSE_WINDOW else p.vitals.hp  # he stands in its light
+	if skill == Skills.STAR_RAIN:
+		for h: HereticSim in a.heretics:
+			a.casts.note(p.get_instance_id(), h)
 	Input.action_press(&"skill_3")
+	SkillAim.on = AIM.has(name)
 	await physics_frame
 	await physics_frame
+	if SkillAim.on:
+		for i: int in 20:
+			_hold(a)
+			await process_frame
+		if not a.casts.list.is_empty() or p.aim.skill(p) != skill:
+			_say("FILM %s_%s: not held" % [skill, name])
+		if View3D.live != null:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/%s_%s_held.png" % [OS.get_environment("OUT"), skill, name])
 	Input.action_release(&"skill_3")
 	await _film(a, "%s_%s" % [skill, name])
+	SkillAim.on = false
 	a.heretics.clear()
 	p.vitals.hp = Config.PLAYER_HP_MAX
 	while not a.casts.list.is_empty():
@@ -118,7 +150,10 @@ func _turn(skill: StringName, name: String) -> void:
 
 func _film(a: Arena, name: String) -> void:
 	var left: int = 0
+	var ages: PackedInt32Array = []
 	var hit: int = a.stats.get("cast_hits", 0)
+	var broke: int = a.stats.get("bolt_bulwark", 0)
+	var walled: int = a.stats.get("walled", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
 	var shots: Dictionary[String, Image] = {}
@@ -136,15 +171,19 @@ func _film(a: Arena, name: String) -> void:
 		if a.casts.list.is_empty() and (begun or Engine.get_physics_frames() > from + 60):
 			break
 		_hold(a)
-		if left < AGES.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= AGES[left]:
+		if ages.is_empty() and begun:
+			ages = _ages(a.casts.list[0])
+		if begun and a.casts.list[0].skill == Skills.BULWARK and a.casts.list[0].age % 40 == 30 and a.bolts.is_empty() and a.casts.list[0].done == 0:
+			_shoot(a, a.casts.list[0])
+		if left < ages.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= ages[left]:
 			var age: int = a.casts.list[0].age
 			if View3D.live != null:
 				await RenderingServer.frame_post_draw
 				shots["%s/%s_%02d.png" % [OS.get_environment("OUT"), name, age]] = root.get_texture().get_image()
 				taken = true
-			while left < AGES.size() and AGES[left] <= age:
+			while left < ages.size() and ages[left] <= age:
 				left += 1
-		if left == AGES.size():
+		if begun and left == ages.size():
 			break
 	for path: String in shots:
 		shots[path].save_png(path)
@@ -154,7 +193,37 @@ func _film(a: Arena, name: String) -> void:
 	ms.sort()
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
-		_say("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+		var broken: int = a.stats.get("bolt_bulwark", 0)
+		var thrown: int = a.stats.get("walled", 0)
+		_say("FILM %s hits=%d broken=%d walled=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, broken - broke, thrown - walled, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+
+
+## When cast `c` is looked at: early, half way to a late blow, round its first blow and after its last.
+static func _ages(c: ChoiceCasts.Cast) -> PackedInt32Array:
+	var first: int = c.lands_at(0)
+	var last: int = c.lands_at(c.spots.size() - 1)
+	var out: PackedInt32Array = [mini(8, first)]
+	for t: int in ([first / 2] if first > 60 else []) + [first - 1, first + 1, first + 4, first + 10]:
+		if t > out[-1]:
+			out.append(t)
+	for t: int in AFTER:
+		if last + t > out[-1]:
+			out.append(last + t)
+	return out
+
+
+## Bolts from two sides at the bulwark.
+static func _shoot(a: Arena, c: ChoiceCasts.Cast) -> void:
+	for way: Vector2 in [Vector2.LEFT, Vector2(0.6, 0.8)] as Array[Vector2]:
+		var b: BossFight.Bolt = BossFight.Bolt.new()
+		b.id = 9000 + c.age + a.bolts.size()
+		b.origin = Combat.body_point(c.spots[0]) - way * 110.0
+		b.pos = b.origin
+		b.dir = way
+		b.speed = 200.0
+		b.left = 90
+		b.damage = 1
+		a.bolts.append(b)
 
 
 ## Till the first blow the foes are kept on their spots with their arms raised.

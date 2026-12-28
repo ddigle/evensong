@@ -663,9 +663,9 @@ static func _low(s: ItemStack) -> bool:
 	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
 
 
-## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair or an enchant.
+## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair, an enchant or a call.
 static func can_pin(r: Crafting.Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.allows(class_id)
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)
 
 
 ## Row `i` of the open crafting panel is kept on the screen, or no more if it was; one at a time.

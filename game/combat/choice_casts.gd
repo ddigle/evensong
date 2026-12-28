@@ -25,6 +25,10 @@ class Cast:
 	## How many foes it met (HereticSim, CreatureSim, the boss), and which already, the pillars too (by instance id).
 	var hits: int = 0
 	var met: Dictionary[int, bool] = {}
+	## star_rain: whom each spot is for (instance ids; empty: whoever stands there).
+	var marks: PackedInt64Array = PackedInt64Array()
+	## bulwark: where it broke what flew in (for the picture).
+	var broken: PackedVector2Array = PackedVector2Array()
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
@@ -42,7 +46,14 @@ class Cast:
 		return true
 
 
+## PROVISIONAL (IMPL): from this many on, the stale ones among an archer's marks are thrown out at his next hit.
+const HITS_KEPT: int = 32
+
 var list: Array[Cast] = []
+## Ticks stepped: Arena.now stands still offline (only a session's host sets it).
+var clock: int = 0
+## Whom the archers with star_rain in slot 3 hit, and when (clock): player -> foe -> tick, by instance ids.
+var _hit: Dictionary[int, Dictionary] = {}
 var _arena: WeakRef
 
 
@@ -52,31 +63,64 @@ func _init(arena: Arena) -> void:
 
 func clear() -> void:
 	list.clear()
+	_hit.clear()
 
 
-## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, or in a line toward it.
+## The player with node instance id `by` hit `what`: kept only for an archer who can call a star on it.
+func note(by: int, what: Object) -> void:
+	var p: Player = Creatures.player_of(by)
+	if p == null or p.skills.choice != Skills.STAR_RAIN:
+		return
+	if not _hit.has(by):
+		_hit[by] = {}
+	var hit: Dictionary = _hit[by]
+	if hit.size() >= HITS_KEPT:
+		for foe: int in hit.keys():
+			var at: int = hit[foe]
+			if clock - at > Skills.num_i(Skills.STAR_RAIN, "marks_ticks"):
+				hit.erase(foe)
+	hit[what.get_instance_id()] = clock
+
+
+## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, in a line toward it, on the foes he marked, or
+## where he stands. Null: there is nobody for it.
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
-	var c: Cast = Cast.new()
+	var c: Cast = plan(id, p, p.action_target)
+	if id == Skills.STAR_RAIN and c.marks.is_empty():
+		return null
 	c.id = a.next_id
 	a.next_id += 1
+	c.damage = damage
+	if id == Skills.STAR_RAIN:
+		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
+	list.append(c)
+	a.count("casts")
+	return c
+
+
+## Where it would come down with `target` for its point (Skills.point_for): nothing is spent or begun (the picture of its aim, Casts3D).
+func plan(id: StringName, p: Player, target: Vector2) -> Cast:
+	var c: Cast = Cast.new()
 	c.skill = id
 	c.owner_id = p.get_instance_id()
 	c.from = p.sim_position
 	c.radius = Skills.num_f(id, "radius_px")
-	c.damage = damage
 	c.delay = Skills.num_i(id, "delay_ticks")
 	c.every = Skills.num_i(id, "step_ticks")
 	if Skills.at_point(id):
-		c.spots.append(p.action_target)
+		c.spots.append(target)
+	elif id == Skills.STAR_RAIN:
+		_mark(c)
+	elif Skills.num_f(id, "reach_px") <= 0.0:
+		for i: int in maxi(Skills.num_i(id, "tolls"), 1):
+			c.spots.append(c.from)
 	else:
 		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
-		var way: Vector2 = p.action_target - (c.from + Combat.body_point(c.from)) / 2.0
+		var way: Vector2 = target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
 		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
-		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
-	list.append(c)
-	a.count("casts")
+		c.spots = line(p.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	return c
 
 
@@ -96,12 +140,73 @@ static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, ste
 	return out
 
 
-func step() -> void:
+## Whether a star of player `p` had anybody to fall on now (`foe`: on that one).
+func marked(p: Player, foe: Object = null) -> bool:
+	return _marks(p.get_instance_id(), p.sim_position).any(func(row: Array) -> bool: return foe == null or row[2] == foe.get_instance_id())
+
+
+## The last foes player `by` hit, near enough to `from` and in sight, the latest first: rows of [-when, how far, instance id, where].
+func _marks(by: int, from: Vector2) -> Array[Array]:
+	var a: Arena = _arena.get_ref()
+	var hit: Dictionary = _hit.get(by, {})
+	var near: Array[Array] = []
+	for foe: int in hit:
+		var at: int = hit[foe]
+		var pos: Vector2 = _stands(foe)
+		if clock - at <= Skills.num_i(Skills.STAR_RAIN, "marks_ticks") and pos != Vector2.INF and pos.distance_to(from) <= Skills.num_f(Skills.STAR_RAIN, "range_px") \
+				and Combat.ground_clear(a.data, from, pos):
+			near.append([-at, pos.distance_squared_to(from), foe, pos])
+	near.sort()
+	return near
+
+
+func _mark(c: Cast) -> void:
+	for row: Array in _marks(c.owner_id, c.from).slice(0, Skills.num_i(c.skill, "most")):
+		var foe: int = row[2]
+		var pos: Vector2 = row[3]
+		c.marks.append(foe)
+		c.spots.append(pos)
+
+
+## Where the live foe with instance id `foe` of this map stands (INF: it is dead or gone).
+func _stands(foe: int) -> Vector2:
+	var a: Arena = _arena.get_ref()
+	var o: Object = instance_from_id(foe) if is_instance_id_valid(foe) else null
+	if o is HereticSim:
+		var h: HereticSim = o
+		return h.pos if h.alive() and a.heretics.has(h) else Vector2.INF
+	if o is CreatureSim:
+		var q: CreatureSim = o
+		return q.pos if q.alive() and a.hunted().has(q) else Vector2.INF
+	if a.boss != null and o == a.boss.sim and a.boss.sim.open_to_hits():
+		return a.boss.sim.pos
+	return Vector2.INF
+
+
+## A bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands: it breaks there.
+func stops(from: Vector2, to: Vector2) -> bool:
+	for c: Cast in list:
+		if c.skill == Skills.BULWARK and c.done == 0:
+			var mid: Vector2 = Combat.body_point(c.spots[0])
+			if from.distance_to(mid) > c.radius and to.distance_to(mid) <= c.radius:
+				c.broken.append(to)
+				return true
+	return false
+
+
+func step(players: Array[Player] = []) -> void:
+	clock += 1
 	if list.is_empty():
 		return
 	var going: Array[Cast] = []
 	for c: Cast in list:
 		c.age += 1
+		if c.done == 0:
+			_heal(c, players)
+		for i: int in range(c.done, c.marks.size()):
+			var now_at: Vector2 = _stands(c.marks[i])
+			if now_at != Vector2.INF:
+				c.spots[i] = now_at  # the star follows
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
 			_land(c, c.spots[c.done - 1])
@@ -110,53 +215,111 @@ func step() -> void:
 	list = going
 
 
+## rose_window: the light heals who stands in it. Not the cleric's own heal: no faith for it.
+func _heal(c: Cast, players: Array[Player]) -> void:
+	var much: int = Skills.num_i(c.skill, "heal_hp")
+	if much <= 0 or c.age % Skills.num_i(c.skill, "heal_every") != 0:
+		return
+	var a: Arena = _arena.get_ref()
+	for p: Player in players:
+		if not p.vitals.alive() or p.sim_position.distance_to(c.spots[0]) > c.radius:
+			continue
+		var gained: int = p.heal_hp(much)
+		if gained > 0:
+			a.count("cast_healed", gained)
+			a.heal_threat(c.owner_id, p, gained, players)
+			a.add_burst(Arena.BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), c.owner_id)
+
+
 ## It comes down though its caster is down by now, as an arrow in the air does (whoever is hit does not turn to one that is down).
 func _land(c: Cast, at: Vector2) -> void:
 	var a: Arena = _arena.get_ref()
-	var push: float = Skills.num_f(c.skill, "push_px") + Skills.num_f(c.skill, "apart_px")
-	var stun: int = Skills.num_i(c.skill, "stun_ticks")
-	var pull: int = Skills.num_i(c.skill, "taunt_ticks")
-	var slow: int = Skills.num_i(c.skill, "slow_pct")
-	var slow_for: int = Skills.num_i(c.skill, "slow_ticks")
+	var only: int = c.marks[c.done - 1] if not c.marks.is_empty() else 0
+	if Skills.num_i(c.skill, "tolls") > 0:
+		c.met.clear()  # each toll is a blow of its own
 	var was: int = c.hits
 	for h: HereticSim in a.heretics:
-		if not a.in_circle(at, c.radius, h) or c.past(h.pos) or not c.meets(h):
-			continue
-		var digs: bool = c.skill == Skills.UPHEAVAL and h.rooted()
-		if digs:
-			a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
-			a.count("roots_dug")
-		var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
-		a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
-		c.hits += 1
-		if h.alive():
-			a._push(h, _away(c, at, h.pos), push)
-			a.stun_heretic(h, stun)
-			a.slow_heretic(h, slow, slow_for)
-			if pull > 0 and not leaves:
-				a.pull(h, c.owner_id, pull)
-				a.count("taunted")
+		if h.alive() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h) and not c.past(h.pos)) and c.meets(h):
+			_on_heretic(c, at, h)
+	var foes: int = c.hits - was
 	for q: CreatureSim in a.hunted():
-		if not a.creature_in_circle(at, c.radius, q) or c.past(q.pos) or not c.meets(q) or not a.creature_open(q, c.owner_id):
-			continue
-		a.hit_creature(q, c.damage, c.owner_id)
-		c.hits += 1
-		if q.alive():
-			a.herd.push(q, _away(c, at, q.pos), push)
-			a.herd.stun(q, stun)
-			a.herd.slow(q, slow, slow_for)
+		if q.alive() and (q.get_instance_id() == only if only != 0 else a.creature_in_circle(at, c.radius, q) and not c.past(q.pos)) \
+				and c.meets(q) and a.creature_open(q, c.owner_id):
+			_on_creature(c, at, q)
 	if a.boss != null:
-		if a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos) and c.meets(a.boss.sim):
-			a.boss.hit(c.damage, c.owner_id)  # no push (● R61), and no stun: that is the crushing blow's, once an immunity
-			c.hits += 1
-			a.boss.slow(slow, slow_for)
-			if pull > 0 and a.boss.sim.alive():
-				a.boss.pull(c.owner_id, pull)
+		if a.boss.sim != null and (a.boss.sim.get_instance_id() == only and a.boss.sim.open_to_hits() if only != 0 else a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos)) \
+				and c.meets(a.boss.sim):
+			_on_leader(c)
+			foes += 1
 		if c.skill == Skills.UPHEAVAL:
 			for i: int in a.boss.pillars_in_circle(at, c.radius):
 				if c.meets(a.boss.pillars[i]):
-					a.boss.blow(i, c.owner_id, BossFight.miner_blow(Creatures._player_of(c.owner_id), &""))
+					a.boss.blow(i, c.owner_id, BossFight.miner_blow(Creatures.player_of(c.owner_id), &""))
+	if c.skill == Skills.EVENING_BELL:
+		a.douse_fires(at, c.radius, c.owner_id)
+		a.cleanse_pools(at, c.radius, c.owner_id)
+	var by: Player = Creatures.player_of(c.owner_id)
+	if by != null and by.vitals.alive():
+		by.skills.gain(by.class_id(), mini(foes * Skills.num_i(c.skill, "endurance"), Skills.num_i(c.skill, "endurance_max")))
 	a.count("cast_hits", c.hits - was)
+
+
+func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
+	var a: Arena = _arena.get_ref()
+	c.hits += 1
+	if Skills.num_i(c.skill, "poison_ticks") > 0:
+		a.poison_heretic(h, c.damage, Skills.num_i(c.skill, "poison_ticks"), c.owner_id)
+		if h.kind == HereticSim.PRIEST:
+			a.stun_heretic(h, Skills.num_i(c.skill, "hush_ticks"))
+		return
+	var digs: bool = c.skill == Skills.UPHEAVAL and h.rooted()
+	if digs:
+		a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
+		a.count("roots_dug")
+	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
+	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
+	if not h.alive():
+		return
+	a.shove(h, _away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
+	if not h.alive():
+		return
+	a.stun_heretic(h, Skills.num_i(c.skill, "stun_ticks"))
+	a.slow_heretic(h, Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
+	if Skills.num_i(c.skill, "taunt_ticks") > 0 and not leaves:
+		a.pull(h, c.owner_id, Skills.num_i(c.skill, "taunt_ticks"))
+		a.count("taunted")
+
+
+func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
+	var a: Arena = _arena.get_ref()
+	c.hits += 1
+	if Skills.num_i(c.skill, "poison_ticks") > 0:
+		a.herd.poison(q, c.damage, Skills.num_i(c.skill, "poison_ticks"), c.owner_id)
+		return
+	# R91: the archer's own leave a rare one that a snare could take alive, as his arrows do
+	a.hit_creature(q, Arena.arrow_on(q, c.damage) if c.skill in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] else c.damage, c.owner_id)
+	if q.alive():
+		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
+		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))
+		a.herd.slow(q, Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
+
+
+## A leader: no push (● R61), and no stun: that is the crushing blow's, once an immunity.
+func _on_leader(c: Cast) -> void:
+	var a: Arena = _arena.get_ref()
+	var f: BossFight = a.boss
+	c.hits += 1
+	if Skills.num_i(c.skill, "poison_boss_ticks") > 0:
+		f.poison(c.damage, Skills.num_i(c.skill, "poison_boss_ticks"), c.owner_id)
+		return
+	f.hit(c.damage, c.owner_id)
+	f.slow(Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
+	if Skills.num_i(c.skill, "taunt_ticks") > 0 and f.sim.alive():
+		f.pull(c.owner_id, Skills.num_i(c.skill, "taunt_ticks"))
+
+
+static func _throws(c: Cast) -> float:
+	return Skills.num_f(c.skill, "push_px") + Skills.num_f(c.skill, "apart_px")
 
 
 ## Which way it throws a foe at `pos`: on along a line (a herd: to the side of the line it stood on), out from a point (straight down when it

@@ -1,5 +1,5 @@
 class_name Casts3D
-extends CastFx
+extends CastScenes
 ## The choice skills (key 3) in 3D: looks at the arena's casts (ChoiceCasts) and shows each from the tick it began; what comes down comes down
 ## when the rules say so (Cast.done), so a blow is felt where and when it is seen. View only.
 
@@ -9,12 +9,7 @@ const SWORD: PackedStringArray = [
 	"...bww", "....bw", "....bw", ".....w", ".....w"]
 const SWORD_HUES: Dictionary = {"g": Color(0.86, 0.6, 0.2, 0.5), "G": Color(1.0, 0.82, 0.4, 0.8), "k": Color(0.42, 0.26, 0.16, 0.0), "K": Color(0.55, 0.36, 0.2, 0.0),
 	"R": Color(1.0, 0.95, 0.8, 1.6), "b": Color(0.72, 0.76, 0.84, 0.5), "w": Color(1.0, 0.97, 0.88, 1.2)}
-const AMBER: Vector3 = Vector3(1.9, 0.85, 0.25)
-const SILVER: Vector3 = Vector3(0.62, 1.25, 1.0)
 const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
-## PROVISIONAL (by eye): the forest's flowers, a letter a px, and their three colours.
-const FLOWER: PackedStringArray = [".p.p.", "ppypp", ".pyp.", "..s..", ".ss..", "..s.."]
-const PETALS: Array[Color] = [Color(1.0, 0.62, 0.7, 0.6), Color(1.0, 0.95, 0.9, 0.7), Color(1.0, 0.85, 0.35, 0.7)]
 ## PROVISIONAL (by eye): the herd: its kinds, how far behind the first (units), how far off the line (a share of the half width) and how big.
 const HERD: Array[Array] = [[&"silver_stag", 0.0, 0.0, 1.5], [&"deer", 1.2, -0.75, 1.15], [&"deer", 1.6, 0.7, 1.15], [&"lamp_fox", 0.7, 0.35, 1.1],
 	[&"hare", 0.9, -0.4, 1.2]]
@@ -35,6 +30,9 @@ const DARKEST: float = 0.7
 const DARK_SEC: float = 0.15
 const DARK_STAYS: float = 0.2
 const SPIRES: int = 6
+## PROVISIONAL (by eye): the light on the place a skill is aimed at.
+const AIM_FOE_PX: float = 10.0  # under a marked foe
+const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
 const HERD_IN: float = 24.0
@@ -52,18 +50,6 @@ const COIL_LEADER: float = 1.9
 const BARK: Color = Color(0.34, 0.25, 0.16, 0.0)
 const SPROUT: Color = Color(0.5, 0.78, 0.26, 0.5)
 
-## One cast's picture.
-class Show:
-	extends RefCounted
-	## Everything of it hangs on this, and goes with it.
-	var root: Node3D = Node3D.new()
-	var done: int = 0
-	var blade: MeshInstance3D
-	var ring: MeshInstance3D
-	var sky: MeshInstance3D
-	var glow: OmniLight3D
-	var rocks: Array[MeshInstance3D] = []
-
 ## The roots round a foe the forest slowed: they go with it till that slow is over.
 class Coil:
 	extends RefCounted
@@ -79,9 +65,10 @@ var _shows: Dictionary[int, Show] = {}
 var _coils: Array[Coil] = []
 var _of: Arena  # the arena `_coils` are in
 var _warm: bool = false
+var _aims: Array[MeshInstance3D] = []
+var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
-static var _flowers: Array[ArrayMesh] = []
 static var _coil: ArrayMesh
 
 
@@ -95,18 +82,17 @@ func ready_all() -> void:
 	if _sword == null:
 		_sword = voxels(SWORD, SWORD_HUES, 2.0, true)
 		for i: int in SPIRES:
-			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.68, 0.57, 0.45, 0.0), i + 1))
+			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.84, 0.73, 0.59, 0.0), i + 1))
 	var at: Vector2 = Vector2.ZERO if View3D.live == null else View3D.live.main.player.position
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
 		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1})]
+	one.append_array(ready_scenes())
 	for r: Array in HERD:
 		var kind: StringName = r[0]
 		if one.all(func(n: Node3D) -> bool: return (n as GeometryInstance3D).material_override != _ghost(kind)):
 			one.append(_card(kind, 0.02))
 			one[-1].position = over(at, -1.0)
-	for i: int in PETALS.size():
-		one.append(solid(_flower(i), over(at, -1.0), 0.02))
 	one.append(solid(_coil_mesh(), over(at, -1.0), 0.02))
 	one.append(_tree(over(at, -1.0)))
 	for n: Node3D in one:
@@ -136,17 +122,48 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_dark_to = 0.0
 
 
+## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
+## (null in a session).
+func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
+	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
+	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))
+	var ends: PackedVector2Array = [] if c == null else c.spots
+	var strip: bool = c != null and c.dir != Vector2.ZERO
+	var many: int = mini(ends.size(), 1) if strip or c != null and c.marks.is_empty() else ends.size()  # the bell tolls thrice in one place
+	while _aims.size() < many or SkillAim.on and _aims.is_empty():
+		home = null
+		_aims.append(mark(Mark.AIM, Vector2.ZERO, 1.0, AIM_HUE))
+	for i: int in _aims.size():
+		var n: MeshInstance3D = _aims[i]
+		n.visible = i < many
+		if i >= many:
+			continue
+		var wide: float = (c.radius if c.radius > 0.0 else AIM_FOE_PX) * PX
+		var along_: Vector2 = (ends[-1] - ends[0]) * PX if strip else Vector2.ZERO
+		var mid: Vector2 = (ends[0] + ends[-1]) / 2.0 if strip else ends[i]
+		n.scale = Vector3(absf(along_.x) + wide * 2.1, 1.0, (absf(along_.y) + wide * 2.1) / Ground3D.A)
+		n.position = over(mid, 0.04)
+		n.set_instance_shader_parameter(&"mid", n.global_position)
+		n.set_instance_shader_parameter(&"reach", wide)
+		n.set_instance_shader_parameter(&"along", along_)
+		n.set_instance_shader_parameter(&"cut", (c.reach - (mid - c.from).dot(c.dir)) * PX if strip else 1000.0)
+
+
 func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
 		add_child(_shows[c.id].root)
 		home = _shows[c.id].root
-		if c.skill == Skills.JUDGEMENT:
-			_hang(c, _shows[c.id])
-		elif c.skill == Skills.SPIRIT_HERD:
-			_run_out(c)
-		elif c.skill == Skills.NIGHT_FOREST:
-			_sprout(c)
+		match c.skill:
+			Skills.JUDGEMENT: _hang(c, _shows[c.id])
+			Skills.SPIRIT_HERD: _run_out(c)
+			Skills.NIGHT_FOREST: _sprout(c)
+			Skills.BULWARK: bulwark_up(c, _shows[c.id])
+			Skills.STAR_RAIN: stars_out(c, _shows[c.id])
+			Skills.EVENING_BELL: bell_down(c, _shows[c.id])
+			Skills.ROSE_WINDOW: window_opens(c, _shows[c.id])
+			Skills.BRIGHT_VEIN: vein_runs(c, _shows[c.id])
+			Skills.MOON_CAPS: caps_thrown(c, _shows[c.id])
 	var s: Show = _shows[c.id]
 	home = s.root
 	while s.done < c.done:
@@ -156,6 +173,16 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 			Skills.UPHEAVAL: _rise(c, s)
 			Skills.SPIRIT_HERD: _pass(c, s)
 			Skills.NIGHT_FOREST: _bloom_out(c, a)
+			Skills.BULWARK: bulwark_flung(c, s)
+			Skills.STAR_RAIN: star_lands(c, s)
+			Skills.EVENING_BELL: bell_tolls(c, s)
+			Skills.ROSE_WINDOW: window_breaks(c, s)
+			Skills.BRIGHT_VEIN: vein_breaks(c, s, a)
+			Skills.MOON_CAPS: caps_up(c, s)
+	if c.skill == Skills.STAR_RAIN:
+		stars_wait(c, s)
+	elif c.skill == Skills.BULWARK:
+		bulwark_struck(c, s)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -381,7 +408,7 @@ func _bloom_out(c: ChoiceCasts.Cast, a: Arena) -> void:
 		var many: int = 5 + i * 4
 		for j: int in many:
 			var turn: float = TAU * j / many + rng.randf() * 0.4
-			var f: MeshInstance3D = solid(_flower(i), over(beside(at, Vector2(cos(turn), sin(turn)) * wide * (0.35 + 0.28 * i) * rng.randf_range(0.9, 1.05))), 0.01)
+			var f: MeshInstance3D = solid(flower_mesh(i), over(beside(at, Vector2(cos(turn), sin(turn)) * wide * (0.35 + 0.28 * i) * rng.randf_range(0.9, 1.05))), 0.01)
 			look(f, 1.0)
 			ease_to(f, ^"scale", Vector3.ONE * rng.randf_range(0.7, 1.0), 0.3, Tween.TRANS_BACK)
 			melt(f, 0.5, 0.8 + rng.randf() * 0.3)
@@ -406,12 +433,6 @@ func _tree(at: Vector3) -> MeshInstance3D:
 	return n
 
 
-static func _flower(i: int) -> ArrayMesh:
-	while _flowers.size() < PETALS.size():
-		_flowers.append(voxels(FLOWER, {"p": PETALS[_flowers.size()], "y": Color(1.0, 0.75, 0.3, 1.6), "s": Color(0.45, 0.6, 0.25, 0.3)}, 1.0))
-	return _flowers[i % _flowers.size()]
-
-
 func _root(at: Vector2, off: Vector2, sec: float) -> void:
 	var pts: PackedVector3Array = []
 	for i: int in 11:
@@ -427,6 +448,10 @@ func _bind(at: Vector2, whom: Object, there: Vector2, pct: int, big: float) -> v
 	for i: int in 8:
 		pts.append(over(at.lerp(there, i / 7.0), 0.06 + 0.16 * absf(sin(i * 1.4))))
 	_grow(pts, COIL_THICK, 0.2)
+	for held: Coil in _coils:
+		if held.whom.get_ref() == whom:
+			held.pct = pct  # another forest's: the same roots hold on
+			return
 	var was: Node3D = home
 	home = null  # it outlives the cast's picture
 	var c: Coil = Coil.new()
@@ -475,12 +500,3 @@ func _grow(pts: PackedVector3Array, thick: float, sec: float) -> void:
 	run(v, &"grown", 0.0, 1.0, sec)
 	run(v, &"gone", 0.0, 1.0, 0.4, sec + 0.9)
 	drop(v, sec + 1.35)
-
-
-## Less of it for one who stands far off (Feel's rule).
-static func _shake(at: Vector2, much: float) -> void:
-	var v: View3D = View3D.live
-	if v == null or v.main.player == null:
-		return
-	var off: float = v.main.player.position.distance_to(at)
-	PlayerCamera.add_trauma(much * clampf(1.0 - off / Config.SHAKE_NEAR_PX, 0.0, 1.0))

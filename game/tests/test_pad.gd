@@ -238,6 +238,28 @@ func _check_main() -> void:
 				check_eq(Capture.target_along(herd, p.sim_position, p.mouse_world()), fox, "the snare: %s, %d px off, tilt %.1f" % [way2, px, tilt])
 	herd.list.erase(fox)
 	stick(true, Vector2.ZERO)
+	# A skill held back (SkillAim): its button keeps it, the right stick moves its place, and it goes there when the button comes up.
+	SkillAim.on = true
+	p.local_input = true
+	p.skills.choice = Skills.JUDGEMENT
+	button(JOY_BUTTON_LEFT_SHOULDER, true)
+	for i: int in 6:
+		await tree.physics_frame
+	check(p.aim.skill(p) == Skills.JUDGEMENT and not Skills.busy(p), "held: aimed, nothing cast")
+	stick(true, Vector2(0.5, 0.0))
+	await tree.physics_frame
+	var place: Vector2 = Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world())
+	button(JOY_BUTTON_LEFT_SHOULDER, false)
+	for i: int in 3:
+		await tree.physics_frame
+	check(Skills.busy(p) and p.action_target == place and place.x > p.sim_position.x, "let go: cast where the stick had it (%s, %s)" % [p.action_target, place])
+	SkillAim.on = false
+	stick(true, Vector2.ZERO)
+	while p.action_anim >= 0:
+		await tree.physics_frame
+	p.local_input = false
+	p.skills.choice = &""
+	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
 	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.

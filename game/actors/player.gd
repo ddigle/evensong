@@ -212,6 +212,8 @@ const BUFFER_KEY_1: int = -2
 var _press_taken: bool = false
 ## The tick after which a closing window took the keys' presses (take_presses; -1: none).
 var _keys_taken: int = -1
+## The skill held back while its key is down (the settings' choice).
+var aim: SkillAim = SkillAim.new()
 var _hold_taken: bool = false
 ## F has been down since before this player went down (make_frame).
 var _f_from_before: bool = false
@@ -232,6 +234,8 @@ var skills_clock_external: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()
+## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
+var mark_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -328,6 +332,7 @@ func setup(p_data: WorldData, class_id: String, feet: Vector2, p_facing: int = R
 	action_capture = 0
 	skill_aim_target = null
 	skill_aim_refused = false
+	aim.slot = -1
 	prayer_role = Prayer.Role.NONE
 	prayer_mark.show_mark(PrayerMark.Kind.NONE)
 	_sync_view()
@@ -343,9 +348,14 @@ func _physics_process(delta: float) -> void:
 		if controls:
 			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
-				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), pressed_skill_slot())
+				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self))
 		else:
 			apply_input(read_input(), delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and aim != null:
+		aim.slot = -1  # the engine lets every key go there: nobody's hand did
 
 
 func _input(event: InputEvent) -> void:
@@ -418,7 +428,7 @@ func mouse_aiming() -> bool:
 func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, delta: float,
 		dash: bool = false, interact: bool = false, skill: bool = false, skill_slot: int = -1) -> void:
 	if ui_locked:
-		if skills_on and (skill or skill_slot >= 0) and not _presses_gone():
+		if skills_on and (skill or skill_slot >= 0) and not presses_gone():
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
 			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
@@ -476,6 +486,10 @@ func herd_here() -> Creatures:
 	return null
 
 
+func has_mark() -> bool:
+	return not mark_provider.is_valid() or mark_provider.call()
+
+
 ## M9a: the players the near-cursor pick may choose from (party_provider; unset: this player alone).
 func party() -> Array[Player]:
 	if party_provider.is_valid():
@@ -526,7 +540,7 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
-	if skills_on and slot >= 0 and not _presses_gone():
+	if skills_on and slot >= 0 and not presses_gone():
 		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
@@ -588,7 +602,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if _presses_gone():
+		if presses_gone():
 			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
@@ -1059,7 +1073,7 @@ func take_presses() -> void:
 
 
 ## A window took the presses this tick would see (take_presses): they do nothing here, and nothing is said about them.
-func _presses_gone() -> bool:
+func presses_gone() -> bool:
 	return _keys_taken >= 0 and Engine.get_physics_frames() <= _keys_taken + 1
 
 
@@ -1152,6 +1166,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
+	aim.slot = -1
 	teleport(feet)
 
 
