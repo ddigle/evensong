@@ -125,7 +125,7 @@ func refresh() -> void:
 	var was: Crafting.Recipe = selected_recipe()
 	var now: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
-		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory)
+		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
 			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)

@@ -12,6 +12,7 @@ instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
 instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
+instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player among many lamps less (View3D.calm)
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 const int FEET = 16;    // Decor3D.FEET
@@ -81,7 +82,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = c.rgb * under_clouds(stands);
+	ALBEDO = c.rgb * under_clouds(stands) * calm;
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's
 	EMISSION = c.rgb * (zone_light(stands) + glows * shine);
 	EMISSION += c.rgb * (1.0 - glows) * (own.x * smoothstep(1.0, 1.9, shine) + own.y);

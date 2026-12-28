@@ -661,6 +661,7 @@ func _physics_process(delta: float) -> void:
 	_look_for_shelter()
 	step_beasts()
 	step_tracks()
+	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1645,12 +1646,16 @@ func ensure_combat(id: int) -> bool:
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	a.tricks_on = true
+	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
 		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
+		a.boss.calls_on = true
+		if w.data.progress != null:
+			w.data.progress.fights[Config.CALL_SAINT if a.boss.saint() else Config.CALL_LEADER] = weakref(a.boss)
 	if id == Config.MAP_SURFACE:
 		a.herd = Creatures.new()  # M11a: offline (M11c: a session's is the host's, SessionHost._setup_combat)
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
@@ -1838,6 +1843,8 @@ func _note_road_morning() -> void:
 		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	if all.is_empty():
+		if PilgrimRoad.too_short(land.data):
+			hud.note(NamesKo.ROAD_SHORT, Config.NOTE_GOAL_MS)
 		return
 	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
 	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
@@ -1883,6 +1890,11 @@ func step_folk() -> void:
 		_feast_wait = 29
 		_look_for_feast(stand)
 		folk.rain_at(_rains_today())
+		if visit != null:
+			visit.today = sky_day()
+			visit.mind(world_progress())
+	if visit != null:
+		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
@@ -1908,6 +1920,8 @@ func step_tracks() -> void:
 		if not _tracks.is_empty():
 			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
 	world.show_tracks(kind, _tracks, plain)
+
+
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
 ## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
@@ -2332,7 +2346,7 @@ func _log_boss(a: Arena) -> void:
 		if hud == null:
 			continue
 		if e.begins_with("killed"):
-			hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2535,6 +2549,14 @@ func _start_altar2(options: CliOptions) -> void:
 	_sync_surface_arena()
 	for id: StringName in Config.ALTAR2_TEST_KIT:
 		player.inventory.add(id, Config.ALTAR2_TEST_KIT[id])
+	if options.altar2_call:
+		world_progress().defeat_boss()
+		world_progress().defeat_boss2()
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			if ensure_combat(map) and arenas[map].boss != null:
+				arenas[map].boss.sim.hp = 0
+				arenas[map].boss.sim.state = BossSim.State.DEAD
+		player.inventory.add(&"money", 100)
 	if at.x >= 0:
 		player.teleport(Arena.spawn_feet(at))
 		camera.follow()
@@ -2696,7 +2718,7 @@ func _collection_input(event: InputEvent) -> void:
 		hud.collection.move_selection(-CollectionPanel.COLUMNS)
 	elif event.is_action_pressed(&"move_down"):
 		hud.collection.move_selection(CollectionPanel.COLUMNS)
-	elif event.is_action_pressed(&"skill_3"):
+	elif event.is_action_pressed(&"skill_3") and hud.choice.visible:
 		choose_skill(hud.choice.next())
 		player.take_presses()  # else the key is refused too: the panel is open
 
@@ -4176,6 +4198,9 @@ func craft_row(i: int) -> void:
 		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
+	elif o.ok() and not r.call.is_empty():
+		print("EVENSONG_CRAFT called recipe=%s" % r.id)
+		hud.note(NamesKo.boss_called(r.call), Config.NOTE_GOAL_MS)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
@@ -5557,7 +5582,8 @@ func put_test_tracks(kind: StringName) -> void:
 	var by: RareTracks.Print = prints[prints.size() / 2]
 	for off: float in [1.5, -1.5, 2.5, -2.5, 0.0] as Array[float]:
 		var feet: Vector2 = by.at + by.way.orthogonal() * off * Config.TILE
-		if land.data.blocked_grid()[int(feet.y / Config.TILE) * land.data.size.x + int(feet.x / Config.TILE)] == 0:
+		var c: Vector2i = Vector2i((feet / Config.TILE).floor())
+		if land.data.in_bounds(c) and land.data.blocked_grid()[c.y * land.data.size.x + c.x] == 0:
 			player.teleport(feet)
 			camera.follow()
 			break
@@ -6410,7 +6436,7 @@ func _tick_progress_saves() -> void:
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
-	var now: int = progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
+	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
 	_progress_seen = now
