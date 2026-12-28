@@ -14,6 +14,8 @@ const TURNS: PackedStringArray = ["first", "day", "night"]
 const DARK: PackedStringArray = ["dark", "night_dark"]
 ## Those that run in a line are filmed going up the picture too.
 const UP: PackedStringArray = ["up"]
+## The key held down first (SkillAim), its place on the ground filmed: OUT/<skill>_aim_held.png.
+const AIM: PackedStringArray = ["aim", "aim_up"]
 ## The open ground a turn needs, in tiles round the caster's.
 const EAST_ROOM: Rect2i = Rect2i(-2, -4, 13, 9)
 const NORTH_ROOM: Rect2i = Rect2i(-4, -10, 9, 13)
@@ -55,12 +57,12 @@ func _go() -> void:
 		await process_frame
 	await _go_to(EAST_ROOM)
 	for skill: StringName in Skills.choices(_main.player.class_id()):
-		for name: String in TURNS + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
+		for name: String in TURNS + PackedStringArray([AIM[0]]) + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
 			await _turn(skill, name)
 	await _go_to(NORTH_ROOM)
 	for skill: StringName in Skills.choices(_main.player.class_id()):
 		if Skills.num_f(skill, "reach_px") > 0.0:
-			for name: String in UP:
+			for name: String in UP + PackedStringArray([AIM[1]]):
 				await _turn(skill, name)
 	if Skills.choices(_main.player.class_id()).has(Skills.UPHEAVAL):
 		await _go_to(EAST_ROOM)
@@ -104,7 +106,7 @@ func _turn(skill: StringName, name: String) -> void:
 	CliOptions.current().test_choice_dark = name.ends_with("dark")
 	_main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2 if name.begins_with("night") else Config.DAY_TICKS / 2
 	p.skills.choice = skill
-	var up: bool = UP.has(name)
+	var up: bool = name.ends_with("up")
 	var to: Vector2 = p.sim_position + (Vector2(0, -reach) if up else Vector2(reach, 0))
 	p.test_aim = to - p.sim_position
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
@@ -125,10 +127,21 @@ func _turn(skill: StringName, name: String) -> void:
 		for h: HereticSim in a.heretics:
 			a.casts.note(p.get_instance_id(), h)
 	Input.action_press(&"skill_3")
+	SkillAim.on = AIM.has(name)
 	await physics_frame
 	await physics_frame
+	if SkillAim.on:
+		for i: int in 20:
+			_hold(a)
+			await process_frame
+		if not a.casts.list.is_empty() or p.aim.skill(p) != skill:
+			_say("FILM %s_%s: not held" % [skill, name])
+		if View3D.live != null:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/%s_%s_held.png" % [OS.get_environment("OUT"), skill, name])
 	Input.action_release(&"skill_3")
 	await _film(a, "%s_%s" % [skill, name])
+	SkillAim.on = false
 	a.heretics.clear()
 	p.vitals.hp = Config.PLAYER_HP_MAX
 	while not a.casts.list.is_empty():

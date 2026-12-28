@@ -212,6 +212,8 @@ const BUFFER_KEY_1: int = -2
 var _press_taken: bool = false
 ## The tick after which a closing window took the keys' presses (take_presses; -1: none).
 var _keys_taken: int = -1
+## The skill held back while its key is down (the settings' choice).
+var aim: SkillAim = SkillAim.new()
 var _hold_taken: bool = false
 ## F has been down since before this player went down (make_frame).
 var _f_from_before: bool = false
@@ -223,6 +225,8 @@ var effect_marks: EffectMarks
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
+## ThirdHit works where he is (Main), so his weapon's card tells of it.
+var third_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -275,6 +279,11 @@ var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
 var _snd_dash: bool = false
+## A blow has passed them by in this dash already (near_miss).
+var _near_missed: bool = false
+## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
+var blows_taken: int = 0
+var ward_saved: int = 0
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -328,6 +337,7 @@ func setup(p_data: WorldData, class_id: String, feet: Vector2, p_facing: int = R
 	action_capture = 0
 	skill_aim_target = null
 	skill_aim_refused = false
+	aim.slot = -1
 	prayer_role = Prayer.Role.NONE
 	prayer_mark.show_mark(PrayerMark.Kind.NONE)
 	_sync_view()
@@ -343,9 +353,14 @@ func _physics_process(delta: float) -> void:
 		if controls:
 			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
-				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), pressed_skill_slot())
+				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self))
 		else:
 			apply_input(read_input(), delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and aim != null:
+		aim.slot = -1  # the engine lets every key go there: nobody's hand did
 
 
 func _input(event: InputEvent) -> void:
@@ -418,7 +433,7 @@ func mouse_aiming() -> bool:
 func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, delta: float,
 		dash: bool = false, interact: bool = false, skill: bool = false, skill_slot: int = -1) -> void:
 	if ui_locked:
-		if skills_on and (skill or skill_slot >= 0) and not _presses_gone():
+		if skills_on and (skill or skill_slot >= 0) and not presses_gone():
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
 			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
@@ -530,7 +545,7 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
-	if skills_on and slot >= 0 and not _presses_gone():
+	if skills_on and slot >= 0 and not presses_gone():
 		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
@@ -592,7 +607,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if _presses_gone():
+		if presses_gone():
 			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
@@ -936,10 +951,13 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
 	var steady: bool = pool and gear_on and Gear.steady(inventory)
+	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
 	if skills_on:
+		var whole: int = amount
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
+		saved = whole - amount
 	var hp_before: int = vitals.hp
 	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
 	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
@@ -947,6 +965,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var events: int = st.hurt(amount, steady, pool)
 	if events == 0:
 		return 0
+	blows_taken += 1
+	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
 	load_sim(st)
@@ -959,6 +979,17 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
+
+
+## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
+func near_miss() -> bool:
+	if _near_missed or not vitals.alive() or not vitals.dashing() or Config.NEAR_MISS_STAMINA <= 0:
+		return false
+	_near_missed = true
+	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
+	Sfx.play(&"near_miss", sim_position)
+	Feel.near_miss(self)
+	return true
 
 
 ## M4a: a revive (combat/arena.gd) gets a downed player up with Config.REVIVE_HP.
@@ -1063,7 +1094,7 @@ func take_presses() -> void:
 
 
 ## A window took the presses this tick would see (take_presses): they do nothing here, and nothing is said about them.
-func _presses_gone() -> bool:
+func presses_gone() -> bool:
 	return _keys_taken >= 0 and Engine.get_physics_frames() <= _keys_taken + 1
 
 
@@ -1156,6 +1187,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
+	aim.slot = -1
 	teleport(feet)
 
 
@@ -1183,6 +1215,7 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 
 
 func _sync_view() -> void:
+	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle

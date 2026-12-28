@@ -499,6 +499,24 @@ static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
 
 
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
+## till now, 0 none; one called back says so and has its own), what every class does, and what is its own.
+static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
+	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+	if before > 0:
+		first += " (가장 빨랐을 때 %s)" % span(before)
+	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
+		r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR)]]
+	match class_id:
+		"paladin": out.append("멈춰 세움 %d · 맹세가 막은 피해 %d" % [r.of(id, FightRecord.Did.STUNS), r.of(id, FightRecord.Did.WARDED)])
+		"archer": out.append("맞힌 공격 %d · 1초에 피해 %d" % [r.of(id, FightRecord.Did.HITS),
+			roundi(r.of(id, FightRecord.Did.DAMAGE) * float(Config.NET_TICK_RATE) / maxi(r.ticks, 1))])
+		"cleric": out.append("채운 체력 %d · 지운 웅덩이 %d" % [r.of(id, FightRecord.Did.HEALED), r.of(id, FightRecord.Did.POOLS)])
+		"miner": out.append("무너뜨린 기둥 %d · 잔해로 준 피해 %d" % [r.of(id, FightRecord.Did.PILLARS), r.of(id, FightRecord.Did.DEBRIS)])
+		"herbalist": out.append("독으로 준 피해 %d · 채운 체력 %d" % [r.of(id, FightRecord.Did.POISON), r.of(id, FightRecord.Did.HEALED)])
+	return out
+
+
 ## What the boss bar's state means ("" = nothing special): a pillar's debris opened it, or the saint stands on a pool.
 static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 	var pct: float = (Config.BOSS2 if saint else Config.BOSS)["exposed_damage_pct"] if exposed else 100.0
@@ -825,6 +843,8 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
+## Dashed through a blow (Feel.near_miss).
+const NEAR_MISS: String = "비켰다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
@@ -1240,6 +1260,16 @@ static func gear_broken(id: StringName) -> String:
 	if Gear.is_armor(id):
 		return "부서져서 피해를 막지 못합니다. 모루에서 고치세요."
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
+
+
+## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+const THIRD_HITS: Dictionary[StringName, String] = {
+	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다. 우두머리는 버팁니다.",
+	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 맞히면 빛이 옆의 적에게도 번집니다.",
+	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다. 우두머리는 버팁니다.",
+	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다. 우두머리는 버팁니다.",
+}
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},

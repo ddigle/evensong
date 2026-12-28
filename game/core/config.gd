@@ -274,6 +274,11 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
+## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
+## (a leader and one that charges or shoots do not).
+const NEAR_MISS_STAMINA: int = 20
+const NEAR_MISS_STUN_TICKS: int = 40
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
@@ -286,6 +291,18 @@ const INPUT_BUFFER_TICKS: int = 12
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
+## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
+## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
+## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
+const THIRD_GAP_TICKS: int = 150
+const THIRD_HITS: Dictionary[StringName, Dictionary] = {
+	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
+	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
+	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 14.0, "show_at_px": 16.0},
+	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
+}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -2509,6 +2526,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
+const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

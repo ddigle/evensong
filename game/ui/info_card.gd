@@ -175,12 +175,15 @@ func _frame(r: Rect2i, color: Color) -> void:
 # --- what the cards say ------------------------------------------------------------------------------------------------------
 
 ## An item stack: what it does, who or where, the stations that take it, how worn it is.
-static func of_stack(s: ItemStack) -> Content:
+static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
 	if s.broken() and (Gear.is_armor(s.id) or Config.GEAR_DAMAGE_PCT.has(Element.plain(s.id))):
 		c.line(NamesKo.gear_broken(s.id), BAD)  # what it does now, not what it did
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
+	if who != null and who.third_on:
+		var third: String = NamesKo.THIRD_HITS.get(Gear.base(s.id), "")
+		c.line(third)
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
@@ -268,7 +271,7 @@ static func _damage(s: ItemStack, who: Player) -> int:
 ## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: who
 ## uses it goes first, then the item's own words.
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
-	var c: Content = of_stack(s)
+	var c: Content = of_stack(s, who)
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:

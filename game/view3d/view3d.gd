@@ -1131,6 +1131,7 @@ func _follow(delta: float) -> void:
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
 	casts.follow(main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.choice_on, delta)
+	casts.show_aim(main.player, main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())

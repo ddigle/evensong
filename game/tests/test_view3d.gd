@@ -1403,9 +1403,51 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
+	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
+		var drawn: Array[int] = []
+		for low: bool in [false, true] as Array[bool]:
+			View3D.low = low
+			p.skills.choice = id
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			view.casts.follow(a, true, 0.01)
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+			drawn.append(view.casts._shows[c.id].root.find_children("*", "MeshInstance3D", true, false).size())
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+		View3D.low = false
+		check_eq(drawn[0] - drawn[1], 14, "%s: the cheap picture has half its flowers or stones: %s" % [id, drawn])
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
+	# a skill held back shows its place, one strip for a line, and nothing once it is let go
+	SkillAim.on = true
+	for id: StringName in [Skills.JUDGEMENT, Skills.SPIRIT_HERD, Skills.EVENING_BELL] as Array[StringName]:
+		p.skills.choice = id
+		p.aim.slot = Skills.Slot.CHOICE
+		view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+		var lit: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+		check(lit.size() == 1 and view.casts._shows.is_empty(), "%s: its place is shown (%d)" % [id, lit.size()])
+		p.aim.slot = -1
+		view.casts.show_aim(p, a, p.sim_position)
+		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(view.casts._aims[0].visible, "setup: held")
+	view.casts.show_aim(p, Arena.new(), p.sim_position)
+	check(view.casts._aims.all(func(n: MeshInstance3D) -> bool: return not n.visible), "gone to another map with the key down: nothing left of it on this one")
+	p.aim.slot = Skills.Slot.SIGNATURE
+	view.casts.show_aim(p, null, p.sim_position)
+	check(view.casts._aims[0].visible == SkillAim.has_place(p.aim.skill(p)), "in a session too, where Main has no arena")
+	p.skills.choice = Skills.STAR_RAIN
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	p.aim.slot = -1
+	SkillAim.on = false
+	p.skills.choice = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true

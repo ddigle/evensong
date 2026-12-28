@@ -33,6 +33,9 @@ const SPIRES: int = 6
 ## PROVISIONAL (by eye): the last ticks the rocks give cover they flash, so long lit and so long not, before they sink.
 const ROCKS_WARN: int = 40
 const ROCKS_FLASH: int = 7
+## PROVISIONAL (by eye): the light on the place a skill is aimed at.
+const AIM_FOE_PX: float = 10.0  # under a marked foe
+const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
 const HERD_IN: float = 24.0
@@ -65,6 +68,8 @@ var _shows: Dictionary[int, Show] = {}
 var _coils: Array[Coil] = []
 var _of: Arena  # the arena `_coils` are in
 var _warm: bool = false
+var _aims: Array[MeshInstance3D] = []
+var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
 static var _coil: ArrayMesh
@@ -118,6 +123,33 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
 			_shows.erase(id)
 			_dark_to = 0.0
+
+
+## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
+## (null in a session).
+func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
+	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
+	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))
+	var ends: PackedVector2Array = [] if c == null else c.spots
+	var strip: bool = c != null and c.dir != Vector2.ZERO
+	var many: int = mini(ends.size(), 1) if strip or c != null and c.marks.is_empty() else ends.size()  # the bell tolls thrice in one place
+	while _aims.size() < many or SkillAim.on and _aims.is_empty():
+		home = null
+		_aims.append(mark(Mark.AIM, Vector2.ZERO, 1.0, AIM_HUE))
+	for i: int in _aims.size():
+		var n: MeshInstance3D = _aims[i]
+		n.visible = i < many
+		if i >= many:
+			continue
+		var wide: float = (c.radius if c.radius > 0.0 else AIM_FOE_PX) * PX
+		var along_: Vector2 = (ends[-1] - ends[0]) * PX if strip else Vector2.ZERO
+		var mid: Vector2 = (ends[0] + ends[-1]) / 2.0 if strip else ends[i]
+		n.scale = Vector3(absf(along_.x) + wide * 2.1, 1.0, (absf(along_.y) + wide * 2.1) / Ground3D.A)
+		n.position = over(mid, 0.04)
+		n.set_instance_shader_parameter(&"mid", n.global_position)
+		n.set_instance_shader_parameter(&"reach", wide)
+		n.set_instance_shader_parameter(&"along", along_)
+		n.set_instance_shader_parameter(&"cut", (c.reach - (mid - c.from).dot(c.dir)) * PX if strip else 1000.0)
 
 
 func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
