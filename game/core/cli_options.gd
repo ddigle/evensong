@@ -162,7 +162,7 @@ extends RefCounted
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
 ##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather), on this machine: give it to host and guests alike. Without it: the world's own while the clock runs, clear while --time
 ##                                pins it, for a screenshot and in a --bench
-##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
+##   --test-heretic-kind=<kind>[:elite[:0|1[:poison]]][,...]   (0|1: which of an elite's two tricks; poison: already poisoned) the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
 ##                                order (the last one for the rest; default knife), :elite = an elite
 ##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
 ##                                it creep; world/corruption_spread.gd)
@@ -175,6 +175,7 @@ extends RefCounted
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+##   --test-gear=<show>           offline screenshots of the gear, at --altar2's anvil in iron gear (core/gear_show.gd: SHOWS)
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
@@ -280,6 +281,8 @@ var test_start_resource: Dictionary[String, int] = {}
 ## (1-based, 0 = none) is put on at the start.
 var test_durability: Array[Vector2i] = []
 var test_wear: int = 0
+## Test flag (offline, screenshots): a show of core/gear_show.gd ("" = none); --altar2 with it.
+var test_gear: String = ""
 ## M7b test flag: [tile (Vector2i), piece (StringName: a build piece's item id, or &"door_open")] per piece put down at the
 ## start without the building rules.
 var test_build: Array[Array] = []
@@ -393,10 +396,15 @@ static func _parse_heretic_kinds(value: String, raw: String, errors: PackedStrin
 	var out: Array[Array] = []
 	for part: String in value.split(",", false):
 		var kv: PackedStringArray = part.split(":")
-		if not Config.HERETIC_KINDS.has(StringName(kv[0])) or kv.size() > 2 or (kv.size() == 2 and kv[1] != "elite"):
-			errors.append("%s: expected --test-heretic-kind=<%s>[:elite][,...]" % [raw, "|".join(Config.HERETIC_KINDS.keys())])
+		var more: String = ":".join(kv.slice(1))
+		if not Config.HERETIC_KINDS.has(StringName(kv[0])) or more not in ["", "elite", "elite:0", "elite:1", "elite:0:poison", "elite:1:poison"]:
+			errors.append("%s: expected --test-heretic-kind=<%s>[:elite[:0|1[:poison]]][,...]" % [raw, "|".join(Config.HERETIC_KINDS.keys())])
 			return []
-		out.append([StringName(kv[0]), kv.size() == 2])
+		var row: Array = [StringName(kv[0]), kv.size() > 1]
+		if kv.size() > 2:
+			row.append(kv[2] == "1")  # the trick: NamesKo.TRICKS' first or second
+			row.append(kv.size() > 3)
+		out.append(row)
 	if out.is_empty():
 		errors.append("%s: expected --test-heretic-kind=<kind>[:elite][,...]" % raw)
 	return out
@@ -636,6 +644,12 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dungeon2 = true
 			"altar2":
 				o.altar2 = true
+			"test-gear":
+				if not GearShow.SHOWS.has(value):
+					o.errors.append("%s: expected --test-gear=<%s>" % [raw, "|".join(GearShow.SHOWS)])
+				else:
+					o.test_gear = value
+					o.altar2 = true
 			"boss2-gear":
 				if not Config.READY_GEAR.has(value):
 					o.errors.append("%s: expected --boss2-gear=<%s>" % [raw, "|".join(Config.READY_GEAR.keys())])
