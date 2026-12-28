@@ -48,7 +48,7 @@ func clear() -> void:
 	list.clear()
 
 
-## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, or along its aim.
+## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, or in a line toward it.
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
 	var c: Cast = Cast.new()
@@ -64,7 +64,9 @@ func begin(id: StringName, p: Player, damage: int) -> Cast:
 	if Skills.at_point(id):
 		c.spots.append(p.action_target)
 	else:
-		c.dir = Combat.aim_vector(p.action_aim)
+		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
+		var way: Vector2 = p.action_target - (c.from + Combat.body_point(c.from)) / 2.0
+		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
 		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	list.append(c)
 	a.count("casts")
@@ -114,12 +116,13 @@ func _land(c: Cast, at: Vector2) -> void:
 		if digs:
 			a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
 			a.count("roots_dug")
+		var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
 		a.hit_heretic(h, h.num_i("dig_damage") if digs else c.damage, c.owner_id)
 		c.hits += 1
 		if h.alive():
 			a._push(h, _away(c, at, h.pos), push)
 			a.stun_heretic(h, stun)
-			if pull > 0:
+			if pull > 0 and not leaves:
 				a.pull(h, c.owner_id, pull)
 				a.count("taunted")
 	for q: CreatureSim in a.hunted():

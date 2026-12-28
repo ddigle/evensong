@@ -1,6 +1,7 @@
 extends SceneTree
 ## Films the choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
 ##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures
+## The foes stand still and are about to strike when it comes down, so the blow shows what it does to them.
 ## Pictures: OUT/<skill>_<turn>_<ticks since the cast>.png. The turn "first" has a skill's first use in it (its stall, if any), "dark" the light
 ## that goes down before the blow. The paladin does the miner's skill too: only the figure is another one.
 
@@ -23,6 +24,10 @@ func _go() -> void:
 	_main = current_scene
 	for i: int in 200:
 		await process_frame
+	_main.player.teleport(_meadow(_main.player.data))
+	_main.camera.follow()
+	for i: int in 60:
+		await process_frame
 	for turn: Array in TURNS:
 		var skill: StringName = turn[0]
 		var name: String = turn[1]
@@ -41,8 +46,9 @@ func _turn(skill: StringName, name: String) -> void:
 	p.test_aim = to - p.sim_position
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
 			else [Vector2(-62, 2), Vector2(-40, -4), Vector2(-16, 4), Vector2(2, -2), Vector2(-30, 44)]) as Array[Vector2]:
-		a.spawn_heretic(to + off, HereticSim.KNIFE).stun_ticks = 90
+		a.spawn_heretic(to + off, HereticSim.KNIFE)
 	for i: int in 30:
+		_hold(a)
 		await process_frame
 	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
 	Input.action_press(&"skill_3")
@@ -58,6 +64,7 @@ func _turn(skill: StringName, name: String) -> void:
 
 func _film(a: Arena, name: String) -> void:
 	var left: int = 0
+	var hit: int = a.stats.get("cast_hits", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
 	for i: int in 900:
@@ -65,6 +72,7 @@ func _film(a: Arena, name: String) -> void:
 		var now: int = Time.get_ticks_usec()
 		ms.append((now - last) / 1000.0)
 		last = now
+		_hold(a)
 		if left < AGES.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= AGES[left]:
 			var age: int = a.casts.list[0].age
 			if View3D.live != null:
@@ -77,4 +85,34 @@ func _film(a: Arena, name: String) -> void:
 			break
 	ms.sort()
 	if ms.size() > 2:
-		print("FILM %s frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+		var hits: int = a.stats.get("cast_hits", 0)
+		print("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+
+
+## Till the first blow the foes are kept on their spots with their arms raised.
+func _hold(a: Arena) -> void:
+	if not a.casts.list.is_empty() and a.casts.list[0].done > 0:
+		return
+	for h: HereticSim in a.heretics:
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = 6
+
+
+## Open ground out of the altar's light with room to the east, where nothing stops the blow.
+static func _meadow(d: WorldData) -> Vector2:
+	var mid: Vector2i = Vector2i((d.altar_center_px() / Config.TILE).floor())
+	for ring: int in range(18, 48):
+		for x: int in range(-ring, ring + 1):
+			for y: int in [-ring, ring] as Array[int]:
+				var c: Vector2i = mid + Vector2i(x, y)
+				if _open(d, Rect2i(c - Vector2i(2, 4), Vector2i(13, 9))):
+					return Arena.spawn_feet(c)
+	return Arena.spawn_feet(mid)
+
+
+static func _open(d: WorldData, r: Rect2i) -> bool:
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			if not d.in_bounds(Vector2i(x, y)) or not Movement.can_stand(d, Arena.spawn_feet(Vector2i(x, y))):
+				return false
+	return true

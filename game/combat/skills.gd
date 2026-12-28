@@ -562,6 +562,8 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
 	if at_point(r.id):
 		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST)  # M9b
+	elif is_choice(r.id):
+		r.throw_to = cursor.round()  # its line runs over the ground toward it (ChoiceCasts.begin)
 	return r
 
 
