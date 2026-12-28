@@ -1833,6 +1833,8 @@ func _note_road_morning() -> void:
 		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	if all.is_empty():
+		if PilgrimRoad.too_short(land.data):
+			hud.note(NamesKo.ROAD_SHORT, Config.NOTE_GOAL_MS)
 		return
 	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
 	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \

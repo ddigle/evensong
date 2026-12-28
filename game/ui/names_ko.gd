@@ -547,6 +547,7 @@ const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 �
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
 const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세워 새벽까지 두면 찾아옵니다"
+const ROAD_SHORT: String = "제단이 던전 입구에 가까워 오늘 밤 순례자가 걸어올 길이 없습니다"
 const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
 const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
 const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
