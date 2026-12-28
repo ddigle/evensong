@@ -23,7 +23,8 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
 	Arena.BurstKind.ROOT_DUG: &"root_dug",
 }
-## A choice skill (ChoiceCasts) -> what is heard when it comes down.
+## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: all but the bell and the last rock
+## borrow a sound another skill has, till they have their own.
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
 	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist",
 	Skills.BULWARK: &"holy_burst", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"toll", Skills.ROSE_WINDOW: &"holy_burst",
@@ -173,7 +174,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 			if attacking and h.kind == HereticSim.KNIFE:
 				var from: int = was.ticks if again else -1
 				if _passed(from, h.state_ticks, h.telegraph()) \
-						or (h.elite and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
+						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts

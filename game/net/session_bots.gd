@@ -159,11 +159,16 @@ func _boss_for_bot() -> void:
 
 ## M12c: the boss fight of the local player's map as this machine has it (null: none there).
 func boss_here() -> BossFight:
+	var a: Arena = arena_here()
+	return a.boss if a != null else null
+
+
+## The local player's map as this machine fights or draws it: the host's arena, a client's mirror (null: none yet).
+func arena_here() -> Arena:
 	if s.host != null:
-		var a: Arena = s.host.arenas.get(s.local_map(), null)
-		return a.boss if a != null else null
-	if s.client != null and s.client.combat != null and s.client.combat.arena != null and s.client.combat.map == s.local_map():
-		return s.client.combat.arena.boss
+		return s.host.arenas.get(s.local_map(), null)
+	if s.client != null and s.client.combat != null and s.client.combat.map == s.local_map():
+		return s.client.combat.arena
 	return null
 
 

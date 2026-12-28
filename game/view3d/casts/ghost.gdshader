@@ -5,11 +5,11 @@ uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
 instance uniform vec4 cell;
 instance uniform vec3 hue = vec3(0.6, 1.0, 0.8);
 instance uniform float there = 1.0;
-instance uniform bool flip = false;    // the sheet looks east
+instance uniform float flip = 0.0;    // 1: mirrored (the sheet looks east)
 const float bay[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
 
 void fragment() {
-	vec2 px = floor(clamp(vec2(flip ? 1.0 - UV.x : UV.x, UV.y) * cell.zw, vec2(0.0), cell.zw - 0.01));
+	vec2 px = floor(clamp(vec2(flip > 0.5 ? 1.0 - UV.x : UV.x, UV.y) * cell.zw, vec2(0.0), cell.zw - 0.01));
 	vec2 one = vec2(textureSize(sheet, 0));
 	vec4 c = textureLod(sheet, (px + cell.xy + 0.5) / one, 0.0);
 	if (c.a < 0.5) {
