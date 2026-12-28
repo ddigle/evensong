@@ -348,7 +348,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
 	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -1537,6 +1537,27 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
+
+
+## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.
+const FAVOUR_WATERED: String = "고맙습니다. 답례로 텃밭의 마른 밭 {n}칸에 물을 줘 두었어요."
+const FAVOUR_NO_DRY: String = "고맙습니다. 물이라도 주려고 했는데 텃밭에 물 줄 데가 없네요."
+const FAVOUR_UNSOWN: String = "고맙습니다. 텃밭에 뭘 심어 두시면 다음에는 물을 줘 둘게요."
+const FAVOUR_WEATHER: Array[String] = [
+	"고맙습니다. 바람을 보니 내일 아침은 맑겠습니다.",
+	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
+	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
+	"고맙습니다. 내일 아침은 바람이 세게 불겠습니다.",
+]
+const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
+const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."
+const FAVOUR_IRON: String = "고맙습니다. 던전 계단에서 {way}에 철이 남아 있습니다."
+const FAVOUR_COPPER: String = "고맙습니다. 던전 계단에서 {way}에 구리가 남아 있습니다."
+const FAVOUR_NO_ORE: String = "고맙습니다. 던전 벽에는 이제 남은 구리가 없더군요."
+
+
+static func favour_side(text: String, way: Vector2) -> String:
+	return text.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 ## `id`'s thanks (another one the next day).

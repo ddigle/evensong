@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_window()
 	_check_stars()
 	_check_no_mark()
+	await _check_no_mark_main()
 	_check_window_point()
 	_check_rare_at_wall()
 	_check_thrown()
@@ -31,6 +32,7 @@ func run() -> Array[String]:
 	_check_bulwark()
 	_check_line()
 	_check_leader()
+	_check_poison_beat()
 	_check_panel()
 	_check_taken_key()
 	_check_rounds()
@@ -206,7 +208,7 @@ func _check_leader() -> void:
 	var at: Vector2 = a.boss.sim.pos
 	cast(pal, a, party, at, Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 2)
 	check(a.boss.sim.hp < hp and a.boss.sim.taunt_by == pal.get_instance_id(), "the sword hits the leader and turns it")
-	check(a.boss.sim.pos == at and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+	check(a.boss.sim.pos == at and a.boss.sim.stun_ticks == 0 and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
 	var arch: Player = player(d, "archer", at + Vector2(-90, 0), Skills.STAR_RAIN)
 	a.boss.hit(1, arch.get_instance_id())
 	hp = a.boss.sim.hp
@@ -237,7 +239,15 @@ func _check_leader() -> void:
 		for i: int in cast_now.cast.lands_at(blows - 1) + 2:
 			a.casts.step(party)
 		check_eq(hp - a.boss.sim.hp, blows * cast_now.damage, "%s: %d on a leader" % [id, blows])
+		check(a.boss.sim.stun_ticks == 0 and a.boss.sim.stun_immune == 0 and a.boss.sim.pos == at, "%s: he does not falter" % id)
+		check(CastScenes.met_at(cast_now.cast, a).has(at), "%s: what is drawn round those it met is drawn round him" % id)
 		check_eq(who.skills.resource, Skills.num_i(id, "endurance"), "%s: and what he gives" % id)
+
+
+## The moon caps' card says how often the poison bites, to the tenth of a second (names_ko rounds other times up).
+func _check_poison_beat() -> void:
+	var beat: String = "%.1f초마다" % (float(Config.POISON_INTERVAL_TICKS) / Config.NET_TICK_RATE)
+	check(NamesKo.skill_does(Skills.MOON_CAPS).contains(beat), "the caps' card: %s" % NamesKo.skill_does(Skills.MOON_CAPS))
 
 
 ## A key the panel took (Player.take_presses) does nothing and is not refused aloud; one it did not take is.
@@ -708,6 +718,37 @@ func _check_what_is_wall() -> void:
 		var h: HereticSim = a.spawn_heretic(by_wall - Vector2(gap, 0))
 		a.shove(h, Vector2.RIGHT, 16.0, 10, 0)
 		check_eq([a.stat("walled") - n, h.hp < h.max_hp()], [int(gap < 8.0), gap < 8.0], "%d px free of 16" % gap)
+
+
+## The same through Main, which knows the arena: refused as the key goes down, and told when the last of them dies while he draws.
+func _check_no_mark_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.spawn("archer")
+	var p: Player = main.player
+	p.local_input = false
+	p.skills.choice = Skills.STAR_RAIN
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	a.spawning = false
+	var why: Array[String] = []
+	p.skill_refused.connect(func(_slot: int, id: StringName, said: String) -> void: why.append("%s %s" % [id, said]))
+	var told: String = "%s %s" % [Skills.STAR_RAIN, Skills.WHY_NO_MARK]
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(60, 0))
+	check(p.action_anim < 0 and why == [told], "main: nobody hit, he does not draw: %s" % [why])
+	var spot: Vector2 = Vector2.INF
+	for way: int in 16:
+		var at: Vector2 = p.sim_position + Vector2.from_angle(way * TAU / 16.0) * 40.0
+		if spot == Vector2.INF and Movement.can_stand(a.data, at) and Combat.ground_clear(a.data, p.sim_position, at):
+			spot = at
+	check(spot != Vector2.INF, "setup: open ground by the start")
+	var foe: HereticSim = a.spawn_heretic(spot)
+	a.casts.note(p.get_instance_id(), foe)
+	P.press(p, Skills.Slot.CHOICE, foe.pos)
+	check(p.action_anim >= 0 and why.size() == 1, "main: one hit, he draws: %s" % [why])
+	a.hit_heretic(foe, 9999)
+	main.skill_impact(p, Skills.STAR_RAIN)
+	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.
