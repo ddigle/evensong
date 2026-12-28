@@ -359,6 +359,8 @@ var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
+var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
+var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -658,6 +660,7 @@ func _physics_process(delta: float) -> void:
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
+	step_tracks()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1200,7 +1203,9 @@ func pick_up() -> bool:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
 		return true
 	if does == FKey.Does.BEAST:
-		beasts.stroke(FKey.beast(player, cell, beasts))
+		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+		beasts.stroke(stroked)
+		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1349,7 +1354,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind)])  # R82 (craft-5)
+			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
@@ -1389,7 +1394,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind)])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
 	return PackedStringArray()
 
 
@@ -1879,11 +1884,32 @@ func step_folk() -> void:
 	if _feast_wait < 0:
 		_feast_wait = 29
 		_look_for_feast(stand)
+		folk.rain_at(_rains_today())
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
 
 
+## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
+func step_tracks() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE or world.visible and _ticks_run % 30 != 0:
+		return
+	var day: int = maxi(sky_day(), 0)
+	var plain: float = RareTracks.plain(day_clock.ticks)
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		plain = 0.0  # hidden: put away, not to be seen for a moment on another day
+	if plain <= 0.0:
+		_tracks_for = []
+		world.show_tracks(&"", [], 0.0)
+		return
+	var kind: StringName = RareTracks.kind_of(world.data, day)
+	var asked: Array = [world.data.get_instance_id(), day, kind, world.data.altar_rect, WorldProgress.radius_px(world.data)]
+	if asked != _tracks_for:  # not again as things are built: they were there first
+		_tracks_for = asked
+		_tracks = RareTracks.prints(world.data, day)
+		if not _tracks.is_empty():
+			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
+	world.show_tracks(kind, _tracks, plain)
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
 ## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
@@ -1932,6 +1958,7 @@ func step_beasts() -> void:
 		_beasts_met = false
 	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		beasts.rest()
 		return
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
@@ -1941,6 +1968,17 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## When it rains on the surface today: the whole day while --weather=rain holds it.
+func _rains_today() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var o: CliOptions = CliOptions.current()
+	if o.weather == Weather.Kind.RAIN:
+		out.append(Vector2i(Config.VILLAGER_STAGGER_TICKS, DayClock.cycle()))  # since they are out: else nobody would be seen
+	elif o.weather < 0 and sky_day() >= 0:
+		out = Weather.rains(world.data.world_seed, sky_day())
+	return out
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
@@ -2703,7 +2741,7 @@ func _note_broken(placeable: int) -> void:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
-		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
@@ -2822,16 +2860,35 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
-## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
+## other. The one shown keeps it until another is NAME_KEPT_PX nearer. PROVISIONAL.
+const NAME_KEPT_PX: float = 16.0
+var _named_elite: int = -1
+
+
 func _update_trick_names() -> void:
 	var a: Arena = arenas.get(current_map, null)
 	var v: CombatView = _combat_view_of(current_map)
 	if a == null or v == null or not a.tricks_on or _in_session():
 		return
+	var best: int = -1
+	var least: float = INF
+	for h: HereticSim in a.heretics:
+		if not h.elite or not h.alive():
+			continue
+		var off: float = h.pos.distance_to(player.sim_position)
+		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
+			continue
+		if h.id == _named_elite:
+			off -= NAME_KEPT_PX
+		if off < least:
+			least = off
+			best = h.id
+	_named_elite = best
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
 		if node != null:
-			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
+			node.show_trick(NamesKo.trick(h), h.id == best)
 
 
 func _guide_tick() -> void:
@@ -3789,6 +3846,7 @@ func open_shop(tile: Vector2i) -> void:
 		return
 	var col: Collection = world_collection()
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
+	hud.shop.class_id = player.class_id()
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -4076,6 +4134,7 @@ func craft_row(i: int) -> void:
 		return
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
 	if o.ok() and piece != null:
 		hud.crafting.hammer = Hammer.new(r, piece)
@@ -4083,10 +4142,16 @@ func craft_row(i: int) -> void:
 		_altar_raised(r, o)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
+		if first:
+			_first_silver(o.item)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
+
+
+## IMPL: the bell comes this long after the blow (_first_silver).
+const FIRST_BELL_SEC: float = 0.22
 
 
 ## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
@@ -4103,8 +4168,23 @@ func _strike(h: Hammer) -> void:
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
 	Sfx.ui(&"hammer_hit")
-	Feel.hammered(player, Vector2(hud.crafting.station.rect.position * Config.TILE) + Vector2(hud.crafting.station.rect.size * Config.TILE) * Vector2(0.5, 1.0))
+	Feel.hammered(player, _station_feet())
 	hud.note(NamesKo.hammered(h.piece.id))
+
+
+## Where the open panel's station stands (its bottom's middle).
+func _station_feet() -> Vector2:
+	var rect: Rect2i = hud.crafting.station.rect
+	return Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) * Vector2(0.5, 1.0)
+
+
+## The first silver gear made (Gear.first_silver): the anvil rings, a bell after it, and sparks all about. View only, offline only as the hammer.
+func _first_silver(item: StringName) -> void:
+	print("EVENSONG_CRAFT first silver item=%s" % item)
+	Sfx.ui(&"hammer_hit")
+	Sfx.later(FIRST_BELL_SEC, &"gear_first")
+	Feel.first_silver(player, _station_feet())
+	hud.note(NamesKo.first_silver(item))
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's
@@ -4217,6 +4297,7 @@ func _connect_gear(p: Player) -> void:
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
 		hud.slot_clicked.connect(click_slot)
+		hud.wear_clicked.connect(wear_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -4224,20 +4305,37 @@ func _connect_gear(p: Player) -> void:
 
 ## A click with armour selected in hotbar slot `slot`: put it on (Gear.equip; the piece worn before goes to that slot).
 ## M7c: in a session an ARMOR request (the host puts it on; its inventory comes back).
-func equip_armor(slot: int) -> void:
+func equip_armor(slot: int, bag: bool = false) -> void:
 	if player == null or not player.gear_on:
 		return
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.ARMOR, slot))
 		print("EVENSONG_GEAR equip request slot=%d" % slot)
 		return
-	var why: String = Gear.equip(player.inventory, slot)
+	var why: String = Gear.equip(player.inventory, slot, bag)
 	if why.is_empty():
 		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [player.inventory.armor.id, player.inventory.armor.durability,
 			player.inventory.armor.max_durability()])
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
 		say_refused(why)
+
+
+## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
+## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
+func wear_slot(i: int) -> void:
+	if player == null or not player.vitals.alive() or not player.gear_on:
+		return
+	if _praying_refuses("wear"):
+		return
+	if player.carrying_altar:
+		say_refused(AltarMove.WHY_CARRYING)
+	elif player.to_sim().busy_next():
+		say_refused(SessionHost.WHY_BUSY)
+	elif _in_session() and i >= player.inventory.hotbar_size:
+		hud.refuse(NamesKo.WEAR_SESSION)
+	else:
+		equip_armor(i, true)
 
 
 ## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
@@ -5405,6 +5503,28 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
+## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already.
+func put_test_tracks(kind: StringName) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data.collection == null:
+		return
+	for k: StringName in RareTracks.ENTRIES:
+		if not kind.is_empty() and k != kind:
+			land.data.collection.register(RareTracks.ENTRIES[k])
+	var prints: Array[RareTracks.Print] = RareTracks.prints(land.data, maxi(sky_day(), 0))
+	if prints.is_empty():
+		print("EVENSONG_TEST_TRACKS none")
+		return
+	var by: RareTracks.Print = prints[prints.size() / 2]
+	for off: float in [1.5, -1.5, 2.5, -2.5, 0.0] as Array[float]:
+		var feet: Vector2 = by.at + by.way.orthogonal() * off * Config.TILE
+		if land.data.blocked_grid()[int(feet.y / Config.TILE) * land.data.size.x + int(feet.x / Config.TILE)] == 0:
+			player.teleport(feet)
+			camera.follow()
+			break
+	print("EVENSONG_TEST_TRACKS kind=%s prints=%d at=%s" % [RareTracks.kind_of(land.data, maxi(sky_day(), 0)), prints.size(), Aim.feet_cell(by.at)])
+
+
 ## --test-greet: the lamp fox lives here and the local player is put where it comes out to meet him, long away (`by_it`: beside its seat).
 func put_test_greet(by_it: bool) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -5542,6 +5662,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if options.test_tracks:
+		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
 	for d: Vector2i in options.test_durability:

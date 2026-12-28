@@ -148,6 +148,8 @@ static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldDa
 	var skies: Array = when.get("sky", [sky])
 	if not skies.has(sky):
 		return false
+	if when.has("home") and sky == Weather.Kind.RAIN:
+		return false  # they stand at their doors then
 	var plot: StringName = when.get("plot", &"")
 	if data != null and (not Village.raised(data, plot) or when.has("home") and data.altar_rect != Village.altar_home(data)):
 		return false
