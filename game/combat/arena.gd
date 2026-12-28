@@ -3039,7 +3039,25 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 	for p: Player in players:
 		if p.sim_position.distance_to(feet) < Config.HERETIC_SPAWN_MIN_PLAYER_PX:
 			return false
-	return true
+	return not kept_quiet(feet)
+
+
+## PROVISIONAL (kept_quiet).
+const QUIET_NOT_BY_WAY_TILES: int = 3
+
+
+## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
+## road as far as it is lit whole from the altar outward, but for QUIET_NOT_BY_WAY_TILES round a way down: the night begins at the door. (They still walk
+## there: only the altar's light keeps them out.)
+func kept_quiet(feet: Vector2) -> bool:
+	if map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
+		var c: Vector2i = Aim.feet_cell(feet)
+		return not _ways_down().any(func(way: Rect2i) -> bool: return way.has_area() and way.grow(QUIET_NOT_BY_WAY_TILES).has_point(c))
+	return Shelter.holds(data, Aim.feet_cell(feet))
+
+
+func _ways_down() -> Array[Rect2i]:
+	return [SurfaceGen.entrance_rect(data), SurfaceGen.entrance2_rect(data)]
 
 
 ## The feet point a heretic spawns at on tile `c` (low in the tile, like an arrival point).
