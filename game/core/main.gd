@@ -4031,6 +4031,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
+		hud.crafting.craft_many_requested.connect(craft_many)
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
@@ -4039,6 +4040,21 @@ func open_crafting(at: Crafting.StationAt) -> void:
 
 ## IMPL: how often the chests beside the kept recipe's station are looked up (what is in them is read live).
 const PIN_LOOK_TICKS: int = 30
+
+
+## Shift with the click (or the key) that makes row `i`: the same up to Config.CRAFT_MANY times, till something is short or the bag is full.
+## What is made one at a time (Crafting.makes_many), and everything in a session: once.
+func craft_many(i: int) -> void:
+	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
+		return
+	var r: Crafting.Recipe = hud.crafting.recipes[i]
+	craft_row(i)
+	if _in_session() or not Crafting.makes_many(r):
+		return
+	for n: int in Config.CRAFT_MANY - 1:
+		if not Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+			return  # the first said why if it was none at all
+		craft_row(hud.crafting.recipes.find(r))
 
 
 ## The chests crafting at station `at` takes from (Crafting.chests_near). Offline only so far: a session's host takes from the bag alone.
@@ -4241,7 +4257,10 @@ func _crafting_input(event: InputEvent) -> void:
 		close_crafting()
 	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
-		craft_row(hud.crafting.selected)
+		if event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed:
+			craft_many(hud.crafting.selected)
+		else:
+			craft_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the rows
 		hud.pin_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"hotbar_prev"):

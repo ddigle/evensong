@@ -1055,7 +1055,7 @@ func card_now() -> InfoCard.Content:
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
 		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
+		return _by_the_pad(crafting.card(_who()), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
@@ -1984,7 +1984,7 @@ func pad_click(shift: bool) -> void:
 		return
 	if pad_at == NOWHERE or collection.is_open():
 		return
-	if crafting.is_open() and crafting.click_at(pad_at) >= 0:
+	if crafting.is_open() and crafting.click_at(pad_at, shift) >= 0:
 		return
 	if open and inventory != null \
 			and Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):

@@ -763,6 +763,15 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	return ""
 
 
+## Whether a Shift+click makes `r` several times (Config.CRAFT_MANY): a material, potion or piece to build with; never gear, a repair, an
+## enchant or an altar's raise, nor what is put down once (a station, a chest).
+static func makes_many(r: Recipe) -> bool:
+	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or Gear.max_durability(r.output) > 0:
+		return false
+	var puts: int = ItemDB.get_def(r.output).place
+	return not STATION_OF.has(puts) and puts != WorldData.PLACEABLE_CHEST
+
+
 ## Why upgrade `r` may not raise the altar of `progress` now ("" = it may, if the relic is there).
 static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldData) -> String:
 	if progress == null:

@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## Crafting from the chests beside the station (docs/design/gear.md, ○; offline only so far): which chests count (within Config.CRAFT_CHEST_TILES
 ## of the station, no wall or shut door between, the nearest first), what is taken from where (the bag all it can, then the chests), that
 ## nothing is taken when anything refuses, that gear and an altar's relic never come out of a chest, that without chests nothing changes, and in
-## main.tscn the panel, its card, the kept recipe and the chest itself.
+## main.tscn the panel, its card, the kept recipe and the chest itself. And a Shift+click that makes several at once (Main.craft_many).
 
 const ANVIL_AT: Vector2i = Vector2i(20, 10)
 
@@ -15,7 +15,9 @@ func run() -> Array[String]:
 	_check_craft()
 	_check_bag_only()
 	_check_cards()
+	_check_many()
 	await _check_main()
+	await _check_main_many()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -287,6 +289,89 @@ func _check_main() -> void:
 	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()
 	check(panel.chests.is_empty(), "closed: no chest held on to")
+	main.queue_free()
+	await await_frames(1)
+
+
+## What a Shift+click makes several of, and its card says so where there is room.
+func _check_many() -> void:
+	for one: StringName in [&"sword_t1", &"armor_t2", &"repair_sword_t1", &"workbench", &"anvil", &"storage_chest", Config.ALTAR_UPGRADE] as Array[StringName]:
+		check(Crafting.recipe(one) != null and not Crafting.makes_many(Crafting.recipe(one)), "%s: one at a time" % one)
+	for several: StringName in [&"ingot_iron", &"ingot_silver", &"planks", &"torch"] as Array[StringName]:
+		check(Crafting.makes_many(Crafting.recipe(several)), "%s: several" % several)
+	var untold: PackedStringArray = []
+	for r: Crafting.Recipe in Crafting.recipes():
+		var inv: Inventory = knowing(r)
+		for i: Crafting.Ingredient in r.inputs:
+			inv.add(i.item, i.count, maxi(i.grade, 0))
+		var who: String = "herbalist" if r.classes.is_empty() else r.classes[0]
+		var c: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [], true)
+		check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "%s: %d px" % [r.id, InfoCard.height_of(c, InfoCard.rows_of(c).size())])
+		if (c.says(NamesKo.hint("craft_many")) and c.says(NamesKo.hint("craft")) or c.says(NamesKo.hint("craft_or_many"))) != Crafting.makes_many(r):
+			untold.append(r.id)
+		check(not InfoCard.of_recipe(r, who, inv, null).says(NamesKo.hint("craft_many")), "%s: nothing of it in a session" % r.id)
+	check(untold.is_empty(), "the cards with no room for it: %s" % ", ".join(untold))
+	for words: String in ["craft_many", "craft_or_many"]:
+		check(NamesKo.hint(words).contains("%d번" % Config.CRAFT_MANY), "%s: the number is the rule's" % words)
+	check(UiText.width(NamesKo.hint("craft_or_many")) <= InfoCard.row_width(), "in one row")
+
+
+func _check_main_many() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=many", "--frames=1"])))
+	await await_frames(GearShow.AFTER + 3)
+	var inv: Inventory = main.player.inventory
+	var panel: CraftingPanel = main.hud.crafting
+	var r: Crafting.Recipe = panel.selected_recipe()
+	if not check(main.crafting_open() and r != null and r.id == &"ingot_silver", "the show: the silver ingot's row"):
+		return
+	var ore: Crafting.Ingredient = r.inputs[0]
+	check_eq(inv.count_of(r.output) - 2, Config.CRAFT_MANY * r.out_count, "%d made at once, beside the kit's two" % Config.CRAFT_MANY)
+	inv.clear()
+	inv.add(ore.item, 2 * ore.count)
+	# Fewer than that: what there is. A plain click one. Both by the panel's own click.
+	var at: Vector2 = Rect2(panel.row_rect(panel.selected)).get_center()
+	var had: int = inv.count_of(r.output)
+	main.hud.pad_at = at
+	main.hud.pad_click(true)  # the controller's X, the mouse's Shift+click
+	main.hud.pad_at = Hud.NOWHERE
+	check(inv.count_of(ore.item) == 0 and inv.count_of(r.output) == had + 2 * r.out_count, "the two left")
+	inv.add(ore.item, 3 * ore.count)
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
+	panel.click_at(at, true)
+	check(main.net.local_ops.size() == 1 and inv.count_of(ore.item) == 3 * ore.count, "in a session: one request")
+	main.net.local_ops.clear()
+	main.net.role = NetSession.Role.OFFLINE
+	panel.click_at(at)
+	check_eq(inv.count_of(ore.item), 2 * ore.count, "a click: one")
+	# Shift with the key too; the armour's row one at a time.
+	var key: InputEventKey = InputEventKey.new()
+	key.physical_keycode = KEY_ENTER
+	key.pressed = true
+	key.shift_pressed = true
+	main._crafting_input(key)
+	check_eq(inv.count_of(ore.item), 0, "Shift+Enter: the two left")
+	var armor: Crafting.Recipe = Crafting.recipe(&"armor_t2")
+	for i: Crafting.Ingredient in armor.inputs:
+		inv.add(i.item, 2 * i.count, maxi(i.grade, 0))
+	had = inv.count_of(armor.output)
+	main.craft_many(panel.recipes.find(armor))
+	check_eq(inv.count_of(armor.output), had + 1, "an armour: one")
+	# A bag filling up on the way: what fits, and the ore of the rest stays.
+	inv.clear()
+	inv.add(ore.item, 5 * ore.count)
+	var free: int = -1
+	for s: int in inv.size():
+		if inv.stack_at(s) == null:
+			inv.slots[s] = ItemStack.new(&"sword", 1, 0)
+			free = s
+	inv.slots[free] = ItemStack.new(r.output, ItemDB.get_def(r.output).stack_max - 2 * r.out_count, maxi(r.out_grade, 0))
+	main.craft_many(panel.recipes.find(r))
+	check(inv.count_of(ore.item) == 3 * ore.count and inv.stack_at(free).room() == 0, "room for two: two (%d left)" % inv.count_of(ore.item))
 	main.queue_free()
 	await await_frames(1)
 
