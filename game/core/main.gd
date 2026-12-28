@@ -339,6 +339,18 @@ var _hearth: HearthLight = HearthLight.new()
 var _hearth_at: Vector2 = Vector2.INF
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+## The road's words by how the pilgrim's night stands, and how often (ticks) the road is looked at and the tiles for its lamps looked for again.
+const ROAD_WORDS: Dictionary[Pilgrim.Night, String] = {Pilgrim.Night.DARK: NamesKo.ROAD_DARK, Pilgrim.Night.BARRED: NamesKo.ROAD_BARRED,
+	Pilgrim.Night.LATE: NamesKo.ROAD_LATE, Pilgrim.Night.COMES: NamesKo.ROAD_COMES}
+const ROAD_LOOK_TICKS: int = 30
+const ROAD_TILES_TICKS: int = 300
+## The pilgrims' road (PilgrimRoad, Pilgrim; solo play only): this night's pilgrim, where lamps are wanted now (Road3D shows them), and what was
+## last told of it.
+var pilgrim: Pilgrim = Pilgrim.new()
+var road_wanted: Array[Vector2i] = []
+var _road_places: Array = []  # the places those are for
+var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
+var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
@@ -637,6 +649,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = false
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
+	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	_note_ring()
 	_look_for_shelter()
@@ -1708,6 +1721,11 @@ func step_day() -> void:
 		star.follow(land.data, sky_day(), day_clock.ticks)
 		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
+		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
+			land.apply_edit(e)
+			if hud != null:
+				hud.note(NamesKo.road_gift(e.drop.item), Config.NOTE_GOAL_MS)
 	_show_daylight()
 
 
@@ -1741,6 +1759,80 @@ func _grow_wild(day: int) -> void:
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
 	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
 		not ring.is_empty()])
+
+
+## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
+func _road_day() -> int:
+	if _in_session():
+		return -1
+	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null else sky_day()
+
+
+## One tick of the pilgrims' road on the surface shown: the pilgrim, and twice a second where a lamp is wanted: on a day he is due till nightfall, and
+## whenever a lantern is in the bag.
+func step_road() -> void:
+	var land: GameWorld = world if world != null and world.data != null and world.data.map_id == Config.MAP_SURFACE else null
+	var day: int = _road_day()
+	if land == null or not land.visible or day < 0:
+		if day < 0:
+			pilgrim.clear()
+		else:
+			pilgrim.hide()  # his night goes on (step_day)
+		road_wanted.clear()
+		_road_places.clear()
+		return
+	var here: Vector2 = player.sim_position if player.data == land.data and player.vitals.alive() else Vector2.INF
+	pilgrim.step(land.entities, land.data, day, day_clock.ticks, here)
+	if _ticks_run % ROAD_LOOK_TICKS != 0:
+		return
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	var left: Array[PilgrimRoad.Post] = []
+	if PilgrimRoad.comes(day) and day_clock.ticks < Config.DAY_TICKS and PilgrimRoad.followed(all, day).is_empty() or player.inventory.count_of(Building.LANTERN) > 0:
+		left = PilgrimRoad.wanted(all)
+	var places: Array = left.map(func(p: PilgrimRoad.Post) -> Vector2i: return p.at)
+	if places != _road_places or _ticks_run % ROAD_TILES_TICKS == 0:
+		_road_places = places
+		road_wanted.clear()
+		for p: PilgrimRoad.Post in left:
+			var c: Vector2i = PilgrimRoad.spot(land.data, p)
+			if c.x >= 0:
+				road_wanted.append(c)
+	_note_road(all, day)
+
+
+## The road's words: a lamp of it that was set up, and by night whether the pilgrim comes (the morning's: _note_road_morning).
+func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
+	var was: Dictionary[Vector2i, bool] = _road_lit
+	_road_lit = {}
+	for p: PilgrimRoad.Post in all:
+		_road_lit[p.at] = p.lamp.x >= 0
+	if hud == null or all.is_empty():
+		return
+	for p: PilgrimRoad.Post in all:
+		if p.lamp.x >= 0 and not was.get(p.at, true):
+			var left: int = all.filter(func(o: PilgrimRoad.Post) -> bool: return o.road == p.road and o.stretch == p.stretch and o.lamp.x < 0).size()
+			hud.note(NamesKo.ROAD_LAMP.format({"n": left}) if left > 0 else NamesKo.ROAD_STRETCH)
+	if not PilgrimRoad.comes(day) or day_clock.ticks < Pilgrim.SETS_OUT or day_clock.ticks >= Pilgrim.LEAVES:
+		return
+	var stands: Vector2i = Vector2i(day, pilgrim.night)
+	if ROAD_WORDS.has(pilgrim.night) and stands != _road_told:
+		_road_told = stands
+		hud.note(ROAD_WORDS[pilgrim.night], Config.NOTE_GOAL_MS)
+		print("EVENSONG_ROAD day=%d lamps=%d night=%s" % [day, _road_lit.values().count(true), Pilgrim.Night.keys()[pilgrim.night]])
+
+
+## The morning of a day the pilgrim is due: how many lamps are wanted, and which way.
+func _note_road_morning() -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _in_session() or land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
+		return
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	if all.is_empty():
+		return
+	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
+	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
+		else Vector2.ZERO
+	hud.note(NamesKo.road_wants(way, left.size(), not PilgrimRoad.followed(all, _road_day()).is_empty()), Config.NOTE_GOAL_MS)
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1961,6 +2053,7 @@ func _note_daylight(was: int, now: int) -> void:
 		_grown = NamesKo.Grown.NONE
 		_ring_due = true
 		_note_ring()
+		_note_road_morning()
 
 
 ## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
@@ -5258,6 +5351,28 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
+## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
+## lamp if none is), by night where he is: the pilgrim comes to the altar.
+func put_test_road(n: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	world_progress().day = PilgrimRoad.FIRST_DAY
+	for i: int in n:
+		var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(PilgrimRoad.posts(land.data))
+		var c: Vector2i = PilgrimRoad.spot(land.data, left[0]) if not left.is_empty() else Vector2i(-1, -1)
+		if c.x >= 0:
+			land.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN))
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	var next: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
+	if all.is_empty() or day_clock.ticks >= Config.DAY_TICKS or player.data != land.data or CliOptions.current().test_at != null:
+		return
+	var by: Vector2i = PilgrimRoad.spot(land.data, next[0]) if not next.is_empty() else all[-1].lamp
+	if by.x >= 0:
+		player.teleport(Arena.spawn_feet(by + Vector2i(0, 2)))
+		camera.follow()
+
+
 ## Screenshot / test flags (core/cli_options.gd).
 ## M11a: --test-creature: `entries` = [kind, n] rows beside the local player on the surface, on a ring of Config.CREATURE_TEST_RING_PX from
 ## its feet (a turn divided among them, the nearest spot on the line toward the player that can_walk and Movement allow; none: left out).
@@ -5330,6 +5445,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()
 		_sync_surface_arena()  # M12b
+	if options.test_road >= 0 and world_progress() != null:
+		put_test_road(options.test_road)
 	put_test_boss(options)  # M12a
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a

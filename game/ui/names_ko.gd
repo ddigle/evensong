@@ -529,6 +529,27 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 	" · 들에 돌이 다시 드러났습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
+## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
+## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
+const PILGRIM: String = "순례자"
+const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세워 새벽까지 두면 찾아옵니다"
+const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
+const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
+const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
+const ROAD_BARRED: String = "등불은 밝지만 제단까지 걸어올 길이 막혀 있습니다"
+const ROAD_LATE: String = "길이 늦게 밝아져 오늘 밤 순례자는 지나갔습니다"
+const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니다"
+const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
+const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
+## What he tells: a line of his night's own first, then these in turn.
+const PILGRIM_TALES: Array[String] = [
+	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
+	"발밑이 보이니 걸음이 빨라지더군요.",
+	"불빛이 하나일 때는 별인 줄 알았습니다. 셋이 되니 길이더군요.",
+	"등불 하나를 지나면 다음 등불이 보였습니다. 그래서 멈추지 않았습니다.",
+	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
+]
+const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
@@ -575,6 +596,23 @@ static func beast_came(kind: StringName) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+## What the pilgrim left, crystal `id`.
+static func road_gift(id: StringName) -> String:
+	return ROAD_GIFT.format({"item": josa(item(id), "을", "를")})
+
+
+## The morning's word on the road: `n` lamps are wanted, the nearest `way` (px) from the player; `known`: some stretch is lit already.
+static func road_wants(way: Vector2, n: int, known: bool) -> String:
+	if n <= 0 or known:
+		return ROAD_WHOLE
+	return ROAD_FIRST.format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## What the pilgrim says as his line number `said` on his visit number `visit`.
+static func pilgrim_line(visit: int, said: int) -> String:
+	return PILGRIM_TALES[visit % PILGRIM_TALES.size()] if said == 0 else PILGRIM_LINES[(visit + said) % PILGRIM_LINES.size()]
 
 
 static func ring_grew(way: Vector2) -> String:
