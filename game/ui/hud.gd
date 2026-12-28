@@ -419,12 +419,12 @@ func show_next_step(words: String, key: String = "") -> void:
 		_redraw_soon()
 
 
-## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
 	if next_step.is_empty() or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
 		return false
-	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() or not record_now().is_empty():
 		return false
 	return player == null or not is_instance_valid(player) or player.vitals.alive()
 
@@ -547,10 +547,11 @@ func show_record(lines: PackedStringArray) -> void:
 	_redraw_soon()
 
 
-## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar or while the player is down (they have the place).
+## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar, a prayer or while the player is down (they have the place).
 func record_now() -> PackedStringArray:
 	if Time.get_ticks_msec() >= _record_until or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
-			or boss_ratio >= 0.0 or player == null or not is_instance_valid(player) or not player.vitals.alive():
+			or boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() \
+			or player == null or not is_instance_valid(player) or not player.vitals.alive():
 		return PackedStringArray()
 	return _record
 
