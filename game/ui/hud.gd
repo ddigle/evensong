@@ -509,7 +509,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%d|%s" % [time_phase, effects_key(), _blink_step(), sheltered]
+			+ "|%d|%s|%s|%d" % [time_phase, effects_key(), sheltered, _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
