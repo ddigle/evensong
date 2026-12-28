@@ -190,6 +190,8 @@ func _check_boss() -> void:
 			_compare(a, signs, 1, BossSim.ATTACK_NAMES[what])
 	_check_volley()
 	_check_fall()
+	_check_crowd()
+	_check_bomb()
 
 
 func _check_volley() -> void:
@@ -212,6 +214,34 @@ func _check_fall() -> void:
 
 
 ## The knife warns nobody on the ground in the flat game, so it does not here.
+func _check_crowd() -> void:
+	var all: Array[DeepSign] = []
+	for i: int in DeepWarn.MOST + 20:
+		all.append(DeepSign.circle(Vector2(1000 - i * 5, 0), 10.0, 0.5))
+	var great: DeepSign = DeepSign.circle(Vector2(5000, 0), 10.0, 0.5)
+	great.great = true
+	all.append(great)
+	var kept: Array[DeepSign] = DeepWarn.foremost(all, Vector2.ZERO)
+	check_eq(kept.size(), DeepWarn.MOST, "no more signs than there is room for")
+	check(kept.has(great), "a boss's is never left out")
+	check(kept.has(all[DeepWarn.MOST + 19]) and not kept.has(all[0]), "of the others the farthest are")
+
+
+## Where a flask comes down is reckoned to the bit as before its warning asked too.
+func _check_bomb() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 5
+	var other: int = 0
+	for i: int in 20000:
+		var from: Vector2 = Vector2(rng.randf_range(0, 1500), rng.randf_range(0, 1500))
+		var at: Vector2 = from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0, Config.THROW_RANGE_PX * 2.0)
+		var was: Vector2 = at
+		if at.distance_to(from) > Config.THROW_RANGE_PX:
+			was = from + (at - from).normalized() * Config.THROW_RANGE_PX
+		other += int(Arena.bomb_spot(from, at) != was)
+	check_eq(other, 0, "flasks that come down elsewhere")
+
+
 func _check_quiet() -> void:
 	for kind: StringName in [HereticSim.KNIFE, HereticSim.PRIEST] as Array[StringName]:
 		var made: Array = _kind(kind)

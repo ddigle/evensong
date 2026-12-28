@@ -3403,7 +3403,7 @@ func _on_killed(h: HereticSim) -> void:
 
 ## Where a flask thrown from feet `from` at feet `at` comes down: THROW_RANGE_PX off at most.
 static func bomb_spot(from: Vector2, at: Vector2) -> Vector2:
-	return from + (at - from).limit_length(Config.THROW_RANGE_PX)
+	return from + (at - from).normalized() * Config.THROW_RANGE_PX if at.distance_to(from) > Config.THROW_RANGE_PX else at
 
 
 ## 2-3: the firebomb lobs a flask from its body point at ground spot `at` (feet level; at most Config.THROW_RANGE_PX away). Its damage

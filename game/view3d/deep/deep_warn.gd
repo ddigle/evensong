@@ -52,10 +52,21 @@ func follow(a: Arena, me: Vector2) -> void:
 		all = signs(a)
 	if me != Vector2.INF:
 		all.append(DeepSign.ring(me, OWN_RING))
-	var n: int = mini(all.size(), MOST)
+	if all.size() > MOST:
+		all = foremost(all, me)
+	var n: int = all.size()
 	for i: int in n:
 		_lay(i, all[i])
 	multimesh.visible_instance_count = n
+
+
+## The MOST of `all` that matter most to who stands at `me`: a boss's, then the nearest.
+static func foremost(all: Array[DeepSign], me: Vector2) -> Array[DeepSign]:
+	var out: Array[DeepSign] = all.duplicate()
+	var at: Vector2 = Vector2.ZERO if me == Vector2.INF else me
+	out.sort_custom(func(a: DeepSign, b: DeepSign) -> bool: return a.great if a.great != b.great else a.at.distance_squared_to(at) < b.at.distance_squared_to(at))
+	out.resize(mini(out.size(), MOST))
+	return out
 
 
 # --- what the fight threatens --------------------------------------------------------------------------------------------------------------
