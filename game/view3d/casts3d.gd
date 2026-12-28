@@ -50,7 +50,7 @@ func ready_all() -> void:
 	if _sword == null:
 		_sword = voxels(SWORD, SWORD_HUES, 2.0, true)
 		for i: int in SPIRES:
-			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.68, 0.57, 0.45, 0.0), i + 1))
+			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.84, 0.73, 0.59, 0.0), i + 1))
 	var at: Vector2 = Vector2.ZERO if View3D.live == null else View3D.live.main.player.position
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),

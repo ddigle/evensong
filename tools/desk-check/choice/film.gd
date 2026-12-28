@@ -72,6 +72,7 @@ func _film(a: Arena, name: String) -> void:
 	var left: int = 0
 	var ages: PackedInt32Array = []
 	var hit: int = a.stats.get("cast_hits", 0)
+	var broke: int = a.stats.get("bolt_bulwark", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
 	var shots: Dictionary[String, Image] = {}
@@ -111,7 +112,8 @@ func _film(a: Arena, name: String) -> void:
 	ms.sort()
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
-		print("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+		var broken: int = a.stats.get("bolt_bulwark", 0)
+		print("FILM %s hits=%d broken=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, broken - broke, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
 
 
 ## When cast `c` is looked at: early, half way to a late blow, round its first blow and after its last.

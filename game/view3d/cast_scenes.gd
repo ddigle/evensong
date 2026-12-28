@@ -167,12 +167,12 @@ func bulwark_struck(c: ChoiceCasts.Cast, s: Show) -> void:
 		var here: Vector2 = c.broken[s.seen]
 		s.seen += 1
 		var off: Vector2 = here - Combat.body_point(c.spots[0])
-		var way: Vector3 = Vector3(off.x, 0.35 * c.radius, off.y / Ground3D.A).normalized()
+		var way: Vector3 = Vector3(off.x, 0.35 * c.radius, off.y).normalized()  # in the dome's own shape, which is drawn out to the north and south
 		var dome: MeshInstance3D = s.sky
 		if s.done == 0 and is_instance_valid(dome):
 			var ring: Callable = func(v: float) -> void: dome.set_instance_shader_parameter(&"hit", Vector4(way.x, way.y, way.z, v))
 			dome.create_tween().tween_method(ring, 1.0, 0.0, 0.45)
-		bits(over(here, 0.3), 20, Color(3.0, 1.9, 0.7), 0.45, {"dir": way, "slow": 1.0, "fast": 5.0, "spread": 70.0})
+		bits(over(here, 0.3), 20, Color(3.0, 1.9, 0.7), 0.45, {"dir": Vector3(way.x, way.y, way.z / Ground3D.A).normalized(), "slow": 1.0, "fast": 5.0, "spread": 70.0})
 		_shake(here, SHAKE_SMALL)
 
 

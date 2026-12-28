@@ -2379,7 +2379,7 @@ func _land_strike(s: Strike) -> void:
 			boss.stun(s.stun_ticks)
 		if s.kind == StrikeKind.ROCKS:
 			for i: int in boss.pillars_in_circle(s.pos, s.radius):
-				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures.player_of(s.owner_id), &""))
+				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures._player_of(s.owner_id), &""))
 	add_burst(BurstKind.RAIN if s.kind == StrikeKind.ARROWS else BurstKind.ROCKS, s.pos, s.radius, 0, s.owner_id)
 	count("strikes_landed")
 	count("strike_hits", s.hits)

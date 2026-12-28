@@ -53,6 +53,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"rain_call": [-25.0, 2, 1, "tiny_arrow_feathers_01", "궁수: 화살비 예고"],
 	&"rain_land": [-21.0, 3, 1, "wm_wood_falling_02,wm_wood_falling_04", "궁수: 화살비 떨어짐"],
 	&"heal": [-23.0, 3, 1, "cure2,cure5", "인도자: 치유"],
+	&"toll": [-19.0, 3, 1, "sfx1_bell_01", "인도자: 저녁 종", -10.0],
 	&"holy_burst": [-20.0, 2, 1, "rpg_spell_01,rpg_spell_02", "인도자: 성광 폭발"],
 	&"blessing": [-21.0, 2, 1, "health_restore", "인도자: 축복"],
 	&"sweep": [-22.0, 2, 1, "swish_9,swish_3", "약초사: 휩쓸기", -5.0],

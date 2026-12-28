@@ -26,8 +26,10 @@ const BURSTS: Dictionary[int, StringName] = {
 ## A choice skill (ChoiceCasts) -> what is heard when it comes down.
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
 	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist",
-	Skills.BULWARK: &"oath", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"oath", Skills.ROSE_WINDOW: &"holy_burst",
+	Skills.BULWARK: &"holy_burst", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"toll", Skills.ROSE_WINDOW: &"holy_burst",
 	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"mist"}
+## One that stands a while before that -> what is heard as it goes up.
+const CAST_STARTS: Dictionary[StringName, StringName] = {Skills.BULWARK: &"oath", Skills.ROSE_WINDOW: &"blessing"}
 ## The last blow of one that comes down on many spots -> what is heard over it.
 const CAST_ENDS: Dictionary[StringName, StringName] = {Skills.UPHEAVAL: &"last_rock"}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
@@ -66,7 +68,9 @@ class Foe:
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
-enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END }
+enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START }
+
+const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
 
 var _looked: bool = false
 var _foes: Dictionary[int, Foe] = {}
@@ -94,15 +98,17 @@ func hear(a: Arena, aloud: bool) -> void:
 	_now.clear()
 	_hear_foes(a, play)
 	for b: Arena.Burst in a.bursts:
-		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b))
+		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b) or _in_window(a.casts, b))
 		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
 		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play)
 	for c: ChoiceCasts.Cast in a.casts.list:
-		if c.done > 0:
-			var ev: StringName = CASTS.get(c.skill, &"")
-			_new(_key(Thing.CAST, c.id), ev, c.spots[0], play)
+		if CAST_STARTS.has(c.skill):
+			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], play)
+		var ev: StringName = CASTS.get(c.skill, &"")
+		for i: int in c.done if Skills.num_i(c.skill, "tolls") > 0 else mini(c.done, 1):  # each toll, but one sound for a line of rocks
+			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play)
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
@@ -140,6 +146,15 @@ func _new(key: int, ev: StringName, at: Vector2, play: bool) -> void:
 static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
 	for z: Arena.Zone in zones:
 		if z.pos.distance_to(b.pos) <= z.radius + PULSE_SLACK_PX and (z.age - b.age) % maxi(z.interval, 1) == 0:
+			return true
+	return false
+
+
+## Whether heal `b` is a rose window's (ChoiceCasts._heal: twice a second too).
+static func _in_window(casts: ChoiceCasts, b: Arena.Burst) -> bool:
+	for c: ChoiceCasts.Cast in casts.list:
+		var every: int = Skills.num_i(c.skill, "heal_every")
+		if every > 0 and c.spots[0].distance_to(b.pos) <= c.radius + PULSE_SLACK_PX and (c.age - b.age) % every == 0:
 			return true
 	return false
 

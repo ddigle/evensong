@@ -669,14 +669,19 @@ static func aim_point(c: CreatureSim) -> Vector2:
 
 ## The class of the player with node instance id `by`, "" when there is none (gone, or no player).
 static func class_of(by: int) -> String:
-	var p: Player = player_of(by)
+	var p: Player = _player_of(by)
 	return p.class_id() if p != null else ""
 
 
-static func player_of(by: int) -> Player:
+static func _player_of(by: int) -> Player:
 	if by == 0 or not is_instance_id_valid(by):
 		return null
 	return instance_from_id(by) as Player
+
+
+## The player whose node has instance id `by` (null: gone, or none).
+static func player_of(by: int) -> Player:
+	return _player_of(by)
 
 
 ## `amount` of damage on live creature `c` by the player with node instance id `by` (Arena's every attack path). It flashes, and
@@ -690,7 +695,7 @@ func hit(c: CreatureSim, amount: int, by: int) -> bool:
 	if c.hp == 0:
 		_die(c, by)
 		return true
-	var p: Player = player_of(by)
+	var p: Player = _player_of(by)
 	bolt(c, p.sim_position if p != null else c.pos)
 	return false
 
@@ -743,7 +748,7 @@ func poison(c: CreatureSim, damage: int, ticks: int, by: int) -> bool:
 		c.poison_ticks = ticks
 		c.poison_timer = Config.POISON_INTERVAL_TICKS
 	c.poison_by = by
-	var p: Player = player_of(by)
+	var p: Player = _player_of(by)
 	if p != null:
 		bolt(c, p.sim_position)
 	count("poisoned")

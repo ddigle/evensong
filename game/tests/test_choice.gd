@@ -194,6 +194,22 @@ func _check_leader() -> void:
 	cast(pal, a, party, at, Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 2)
 	check(a.boss.sim.hp < hp and a.boss.sim.taunt_by == pal.get_instance_id(), "the sword hits the leader and turns it")
 	check(a.boss.sim.pos == at and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+	var arch: Player = player(d, "archer", at + Vector2(-90, 0), Skills.STAR_RAIN)
+	a.boss.hit(1, arch.get_instance_id())
+	hp = a.boss.sim.hp
+	var star: Skills.Landed = Skills.land(arch, Skills.STAR_RAIN, a, party)
+	check(star.cast != null and star.cast.marks.size() == 1, "a leader he hit has his star")
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
+		a.casts.step(party)
+	check_eq(hp - a.boss.sim.hp, star.damage, "and it falls on him")
+	var wall: Player = player(d, "paladin", at + Vector2(-90, 0), Skills.BULWARK)
+	Skills.land(wall, Skills.BULWARK, a, [wall] as Array[Player])
+	var fire: BossFight.Bolt = _bolt(a, Combat.body_point(wall.sim_position) + Vector2(80, 0), Vector2.LEFT)
+	a.bolts.clear()
+	a.boss.bolts = [fire] as Array[BossFight.Bolt]
+	for i: int in 40:
+		a.boss._step_bolts([wall] as Array[Player])
+	check_eq(fire.stopped_by, "bulwark", "a leader's fire breaks on the bulwark")
 
 
 ## The flag, the panel under the collection's and over the skill row, what key 3 and the words of a skill are.
@@ -405,6 +421,8 @@ func _check_stars() -> void:
 	var p: Player = player(d, "archer", C.feet(Vector2i(20, 10)), Skills.STAR_RAIN)
 	var mate: Player = player(d, "miner", p.sim_position)
 	var ps: Array[Player] = [p, mate]
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
 	var none: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
 	check(none.why == Skills.WHY_NO_MARK and p.skills.cooldown(Skills.Slot.CHOICE) == 0 and a.casts.list.is_empty(), "nobody hit: nothing spent")
 	var most: int = Skills.num_i(Skills.STAR_RAIN, "most")
@@ -444,6 +462,14 @@ func _check_stars() -> void:
 		took.append(hp[i] - foes[i].hp)
 	check_eq(took[0], 0, "the one hit longest ago is left out")
 	check(took.slice(1).all(func(n: int) -> bool: return n == dmg), "one star for each of the others, the runner too: %s" % [took])
+	var deer: CreatureSim = a.herd.spawn(&"deer", p.sim_position + Vector2(-30, 10))
+	deer.hp = 30
+	p.skills.cooldowns.fill(0)
+	a.hit_creature(deer, 1, p.get_instance_id())
+	var second: Skills.Landed = Skills.land(p, Skills.STAR_RAIN, a, ps)
+	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
+		a.casts.step(ps)
+	check(second.cast.marks.has(deer.get_instance_id()) and deer.hp == 29 - second.damage, "a beast he hit has one too (%d)" % deer.hp)
 	check(stale.hp == stale.max_hp() - 1 and others.hp == others.max_hp() - 1 and off.hp == off.max_hp() - 1,
 		"none for one hit too long ago, by another, or too far off")
 
