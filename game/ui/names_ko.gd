@@ -452,6 +452,24 @@ static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
 
 
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the last time's ticks, 0
+## none), what every class does, and what is its own.
+static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
+	var first: String = "%s · %s" % [boss(saint), span(r.ticks)]
+	if before > 0:
+		first += " (지난번 %s)" % span(before)
+	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
+		r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR)]]
+	match class_id:
+		"paladin": out.append("멈춰 세움 %d · 맹세가 막은 피해 %d" % [r.of(id, FightRecord.Did.STUNS), r.of(id, FightRecord.Did.WARDED)])
+		"archer": out.append("맞힌 공격 %d · 1초에 피해 %d" % [r.of(id, FightRecord.Did.HITS),
+			roundi(r.of(id, FightRecord.Did.DAMAGE) * float(Config.NET_TICK_RATE) / maxi(r.ticks, 1))])
+		"cleric": out.append("채운 체력 %d · 지운 웅덩이 %d" % [r.of(id, FightRecord.Did.HEALED), r.of(id, FightRecord.Did.POOLS)])
+		"miner": out.append("무너뜨린 기둥 %d · 잔해로 준 피해 %d" % [r.of(id, FightRecord.Did.PILLARS), r.of(id, FightRecord.Did.DEBRIS)])
+		"herbalist": out.append("독으로 준 피해 %d · 채운 체력 %d" % [r.of(id, FightRecord.Did.POISON), r.of(id, FightRecord.Did.HEALED)])
+	return out
+
+
 ## What the boss bar's state means ("" = nothing special): a pillar's debris opened it, or the saint stands on a pool.
 static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 	var pct: float = (Config.BOSS2 if saint else Config.BOSS)["exposed_damage_pct"] if exposed else 100.0

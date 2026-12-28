@@ -1299,6 +1299,7 @@ func _forget_threat(h: HereticSim) -> void:
 ## heretic engaged with (has a target) a player among `players` within Config.THREAT_HEAL_REACH_PX of the healed ally gets
 ## Config.THREAT_HEAL_PCT percent of it (at least 1) as threat for the healer. Returns how many got some.
 func heal_threat(healer_id: int, healed: Player, amount: int, players: Array[Player]) -> int:
+	_did(healer_id, FightRecord.Did.HEALED, amount)
 	if not threat_on or healer_id == 0 or amount <= 0 or healed == null:
 		return 0
 	var add: int = maxi(amount * Config.THREAT_HEAL_PCT / 100, 1)
@@ -1336,12 +1337,19 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
+## For the record of the fight with a leader that is on here (BossFight.record).
+func _did(by: int, what: FightRecord.Did, n: int = 1) -> void:
+	if boss != null and boss.sim != null and boss.sim.awake():
+		boss._did(by, what, n)
+
+
 ## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
 ## fight is (offline, the host), by the same ticks that let the blow pass.
 func near_miss(p: Player) -> bool:
 	if not p.near_miss():
 		return false
 	count("near_misses")
+	_did(p.get_instance_id(), FightRecord.Did.NEAR)
 	return true
 
 
@@ -2303,7 +2311,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		if boss.melee(p, dir, reach, arc_deg, damage, BossFight.miner_blow(p, &"")) > 0:
 			n += 1  # M12a: its stun and slow shortened (BossFight.stun, slow)
 			foes_met += 1
-			boss.stun(stun)
+			boss.stun(stun, p.get_instance_id())
 			boss.slow(slow_pct, slow_ticks)
 		edits.append_array(boss.take_edits())
 	var rect: Rect2i = shrine_rect()
@@ -2422,7 +2430,7 @@ func _land_strike(s: Strike) -> void:
 		if boss.in_circle(s.pos, s.radius):
 			boss.hit(s.damage, s.owner_id)  # M12a: and the rocks' stun, shortened
 			s.hits += 1
-			boss.stun(s.stun_ticks)
+			boss.stun(s.stun_ticks, s.owner_id)
 		if s.kind == StrikeKind.ROCKS:
 			for i: int in boss.pillars_in_circle(s.pos, s.radius):
 				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures._player_of(s.owner_id), &""))
@@ -3493,6 +3501,7 @@ func _clear_pools(gone: Callable, owner: int) -> int:
 		pools = left
 		_sync_pools()
 		count("pools_cleansed", n)
+		_did(owner, FightRecord.Did.POOLS, n)
 	return n
 
 
