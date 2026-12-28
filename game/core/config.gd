@@ -423,6 +423,10 @@ const TORCH_LIGHT_IS_SAFE: bool = false
 ## around the corruption zones the surface spawns reach (tiles), and how far (walking tiles from the
 ## arrival point) the dungeon spawns stay from the arrival room.
 const HERETIC_CAP_SURFACE: int = 4
+## (● docs/design/spine.md 7): each player after the first on a map raises its cap, and shortens its interval, by HERETIC_PER_PLAYER_PCT percent of
+## the lone player's, up to HERETIC_PLAYERS_MAX players (twice as many, twice as often). On top of the night's factor.
+const HERETIC_PER_PLAYER_PCT: int = 25
+const HERETIC_PLAYERS_MAX: int = 5
 const HERETIC_CAP_DUNGEON: int = 6
 const HERETIC_SPAWN_INTERVAL_TICKS: int = 480
 const HERETIC_SPAWN_MIN_PLAYER_PX: float = 160.0
@@ -430,8 +434,10 @@ const HERETIC_SPAWN_ASH_REACH_TILES: int = 2
 const HERETIC_SPAWN_ARRIVAL_MIN_TILES: int = 14
 ## PROVISIONAL (● gameplay-design §3.0 paladin row "오염 원천은 누구나 전투로 파괴 가능"; its HP is not in
 ## the docs): the heretic shrine's hit points. When broken it stays a broken (blocking) placeable and
-## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming (docs/design/foes.md 5).
+## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming, SHRINE_BROKEN_INTERVAL_FACTOR times as far apart
+## (docs/design/foes.md 5: breaking it is felt down there too, and the elites and their crystals stay).
 const SHRINE_HP: int = 150
+const SHRINE_BROKEN_INTERVAL_FACTOR: int = 2
 ## PROVISIONAL (not in docs; M4-fix moved the first two here from the IMPL rows, values unchanged, because
 ## they decide whether a shot hits): a shot (arrow, bolt) is drawn SHOT_DRAW_LIFT_PX above its ground point
 ## and hits a body (a heretic; a player only with FRIENDLY_FIRE) when the drawn shot is inside the body's
@@ -1458,7 +1464,7 @@ const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_
 ## that big, the biggest other room (its walkable area; ties: the farther). No tile edit: the generated worlds' golden hashes stay.
 const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## PROVISIONAL (not in the docs; ○ game-concept §6 "이단의 지도자"): the boss's numbers. hp_base at one player, hp_per_player_pct more per other
-## player on the dungeon map when it wakes (n capped at players_cap: x (1 + pct/100 (n - 1))); its walk (speed px/s, Movement.step like a
+## player on the dungeon map when it wakes, or who comes while it fights (n capped at players_cap: x (1 + pct/100 (n - 1)); ● spine.md 7); its walk (speed px/s, Movement.step like a
 ## heretic, no pathfinding); sight_px: how far it picks a target (the M9 threat table, else the nearest; a player in its own room is always
 ## seen, one outside only with nothing between: BOSS_SEES_THROUGH_WALLS); reset_ticks: with no living player in its room that long it walks
 ## home and resets (full HP, its adds removed, the pillars restored); leash_px: dragged farther than that from home it does the same at
@@ -1472,7 +1478,7 @@ const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## phase2_adds ordinary heretics called once per fight (a reset removes them and re-arms the call). exposed_ticks / exposed_damage_pct:
 ## after the debris hit it takes that percent of every hit. debris_damage_pct of its max HP and debris_stun_ticks from a pillar's debris.
 const BOSS: Dictionary[String, float] = {
-	"hp_base": 1200.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 1200.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1640,7 +1646,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"charge_range_px": 96.0, "charge_speed": 168.0, "charge_px": 128.0, "hit_radius_px": 10.0, "wall_stun": 100, "elite_gap": 18},
 	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
-	&"hound": {"hp": 22, "damage": 8, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
+	&"hound": {"hp": 22, "damage": 10, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
 		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
 		"elite_gap": 14},
 	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
@@ -1654,6 +1660,28 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## Named elites (○ docs/design/foes.md, 발굴 1; offline only so far, Arena.tricks_on): half the elites of each kind have this trick in place of the
+## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
+##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
+##   crossbow   `shots` bolts at once, spread_deg apart
+##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
+##              before the next ones
+##   flagellant once at hp_pct of its HP: its crouch is `telegraph` long, and a wall stuns it stun_pct percent as long
+##   priest     raises one fallen ordinary heretic in its cast range at hp_pct of its HP, once in its life; then its glow is out
+##   hound      killed, the hounds within calm_px that see it cower for calm ticks
+##   bloated    `spots` small pools of pool_px, ring_px away, in place of the one
+##   root       brought down to two thirds and to one third of its HP it sinks for `sink` ticks and comes up on corrupted ground reach_from to
+##              reach_to tiles away; purified (or built on) meanwhile, or none there: it stays
+const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
+	&"knife": {"leap_px": 32.0, "leap": 12, "cooldown": 24},
+	&"crossbow": {"shots": 3, "spread_deg": 16.0},
+	&"firebomb": {"near_px": 46.0, "spots": 8, "ring_px": 34.0, "burn": 140},
+	&"flagellant": {"hp_pct": 50, "telegraph": 24, "stun_pct": 200},
+	&"priest": {"hp_pct": 50},
+	&"hound": {"calm_px": 128.0, "calm": 3 * 60},
+	&"bloated": {"spots": 3, "ring_px": 26.0, "pool_px": 16.0},
+	&"root": {"sink": 60, "reach_from": 2, "reach_to": 6},
+}
 ## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
 ## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
 ## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
@@ -1846,7 +1874,7 @@ const WALL_HITS_SILVER: int = 12
 ## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 const BOSS2: Dictionary[String, float] = {
-	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1930,6 +1958,15 @@ const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
 	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 const GEAR_REPAIR_SILVER_COST: int = 1
+## PROVISIONAL (○ docs/design/gear.md "망치질", items/hammer.gd): physics ticks from the repair. The moment is 26 of the 62 that count, so even a
+## press at any time meets it about two times in five; a press in the first GRACE is a double click. HAMMER_KEEPS uses are 6 to 10 % of a piece.
+const HAMMER_KEEPS: int = 10
+const HAMMER_GRACE_TICKS: int = 10
+const HAMMER_FROM_TICKS: int = 30
+const HAMMER_UNTIL_TICKS: int = 56
+const HAMMER_TICKS: int = 72
+## How long the end of it shows; presses on the row do nothing meanwhile (the next worn piece is not repaired by a press too many).
+const HAMMER_REST_TICKS: int = 24
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

@@ -655,7 +655,7 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
-	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
+	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
 
 
 func _new_loft() -> RID:
