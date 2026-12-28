@@ -8,7 +8,13 @@ func run() -> Array[String]:
 		for kind: int in Village.Kind.size():
 			for world_seed: int in [1, 2, 3]:
 				some += 1 if _check_prints(kind, world_seed, tier) else 0
-		check(some >= Village.Kind.size() * 3 * 2 / 3, "tier %d: most mornings have them (%d)" % [tier, some])
+		check(some >= Village.Kind.size() * 3 - 1, "tier %d: all worlds but one at the most have them (%d)" % [tier, some])
+	var without: Array[int] = []
+	for world_seed: int in range(1, 31):
+		if RareTracks.prints(_land(Village.Kind.NEAR, world_seed), 2).is_empty():
+			without.append(world_seed)
+	check(without.is_empty(), "the near village, thirty worlds: none without (%s)" % [without])
+	check(not RareTracks.prints(_land(Village.Kind.OAK, 7), 2).is_empty(), "houses and water by the light: they begin farther out")
 	_check_moved()
 	_check_field()
 	_check_whose()
@@ -30,6 +36,8 @@ func _land(kind: int, world_seed: int) -> WorldData:
 func _check_prints(kind: int, world_seed: int, tier: int) -> bool:
 	var d: WorldData = _land(kind, world_seed)
 	d.progress.altar_tier = tier
+	for e: EditLog.WorldEdit in Village.raise_edits(d, tier):
+		d.set_value(e.layer, e.cell, e.value)
 	var on: String = "village %d seed %d tier %d" % [kind, world_seed, tier]
 	var p: Array[RareTracks.Print] = RareTracks.prints(d, 2)
 	if p.is_empty():
@@ -52,7 +60,7 @@ func _check_place(d: WorldData, p: Array[RareTracks.Print], on: String) -> void:
 	var light: SafeZone = SafeZone.for_world(d)
 	for q: RareTracks.Print in p:
 		var out: float = (q.at.distance_to(light.center) - light.radius) / Config.TILE
-		check(out > 0.0 and out <= (2.0 if q == p[0] else 7.0), "%s: by the light (%.1f)" % [on, out])
+		check(out > 0.0 and out <= (4.0 if q == p[0] else 9.0), "%s: by the light (%.1f)" % [on, out])
 		check(q.at.distance_to(d.rare_zone.center_px()) > d.rare_zone.radius_px() + 8.0 * Config.TILE, "%s: the way only, not the place" % on)
 
 

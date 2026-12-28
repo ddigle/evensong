@@ -1176,6 +1176,8 @@ func _check_relics_at_a_leave() -> void:
 	pal.action = null
 	_tick(r, 8)
 	check(not f.sim.alive() and r.host.world_progress().boss_defeated, "leave: the paladin's frame killed it, the flag set")
+	check(not Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return not x.call.is_empty()),
+		"leave: no row to call it back in a session")
 	var rel: Array = relics_by_slot(r)
 	var wrong: int = 0
 	for row: Array in rel:

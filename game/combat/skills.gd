@@ -50,6 +50,8 @@ const HEALING_MIST: StringName = &"healing_mist"
 ## The choice skills (slot 3, Config.CHOICE_SKILLS). Not in ALL, whose order is on the wire.
 const JUDGEMENT: StringName = &"judgement"
 const UPHEAVAL: StringName = &"upheaval"
+const SPIRIT_HERD: StringName = &"spirit_herd"
+const NIGHT_FOREST: StringName = &"night_forest"
 ## M9b: the skills aimed at a point (prepare() puts the cursor, pulled in by reach_point, into Prepared.throw_to).
 const POINT_SKILLS: Array[StringName] = [&"holy_burst", &"arrow_rain", &"rockfall", &"healing_mist"]
 ## M9c: every skill of the slice in a fixed order (its index names it on the wire: a skill's shot event, NetProtocol).
@@ -704,7 +706,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 				r.why = WHY_RESOURCE
 				return r
 			_land_signature(p, id, arena, party, r)
-		JUDGEMENT, UPHEAVAL:
+		JUDGEMENT, UPHEAVAL, SPIRIT_HERD, NIGHT_FOREST:
 			r.damage = Prayer.zeal_damage(class_damage(p, num_i(id, "damage")), p)
 			r.cast = arena.casts.begin(id, p, r.damage)
 			r.wore = wear_class_weapon(p)
