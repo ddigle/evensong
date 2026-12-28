@@ -62,6 +62,23 @@ const EASE_GPU_MS: float = 12.0
 ## machine that keeps up.
 const EASE_SKIP: int = 30
 const EASE_MOST: float = 2.0
+## R112: a new map's own steps (MapCam.share: the river village, the wide dungeons), whose look hangs on the glow and the blur: smaller first, then
+## without the blur (NEW_BARE), smaller once more, and only the last without the glow, which makes the lamps of the night. PROVISIONAL (reckoned from the Surface's numbers of 12-28, 2880x1920: the village's night took 21.6 ms at
+## 0.67 and plain, 9 of them whatever the size, and 4.6 for each million dots).
+const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
+const NEW_BARE: int = 4
+const NEW_LOW: float = 0.5
+## From here on the sun's shadows have a plain edge there, and the blur is a box, not a hexagon: in a picture so small it hardly shows.
+const NEW_PLAIN_SHADE: int = 2
+const NEW_PLAIN_BLUR: int = 3
+## Where they come much too late (EASE_FAR) it need not look on for 3 x 60 frames of a halting picture, but NEW_TIMES x NEW_FRAMES, and goes at once to the step
+## that will do by the card's own time, of which the share NEW_FIXED does not go by the size; down to the last one with the whole look at most.
+const NEW_FRAMES: int = 20
+const NEW_TIMES: int = 2
+const NEW_FIXED: float = 0.2
+const NEW_FILL: float = 0.92
+## So many ms are a hitch, not what the card needs.
+const NEW_HITCH_MS: float = 100.0
 ## PROVISIONAL (by eye): how long a map takes to come out of the dark.
 const DUSK_SEC: float = 0.45
 ## PROVISIONAL (by eye): how long a light takes to die down when it is put out (the altar's too, which comes up again as slowly).
@@ -69,6 +86,8 @@ const OUT_SEC: float = 0.3
 ## PROVISIONAL (by eye): how far past what a new map's camera sees of the ground someone still has his card (px): his head is higher than his feet.
 const CARD_SIDE_PX: float = 60.0
 const CARD_SOUTH_PX: float = 130.0
+## PROVISIONAL (by eye): so long (s) the dark needs no word.
+const WAIT_SEC: float = 0.4
 ## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
@@ -77,12 +96,16 @@ static var low: bool = false:
 	set(v):
 		if v != low:
 			eased = 0  # picked anew: seen anew
+			_eased_on.clear()
 			eased_when.clear()
 		low = v
 		if live != null:
 			live._set_low()  # at once, in a paused game too
 ## The step of EASE_SCALES it is on: kept over the maps, begun again with another window size.
 static var eased: int = 0
+## Where another new map stood when it was left; `eased` goes by the steps of the map that is shown.
+static var _eased_on: Dictionary[MapCam, int] = {}
+static var _eased_new: bool = false
 ## The window size it was seen in (one picked in the start menu, between two games, begins it again too).
 static var _eased_in: Vector2i = Vector2i.ZERO
 ## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms (a full frame at most)].
@@ -160,12 +183,15 @@ var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed firs
 var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
+var _waited: float = 0.0
+var _wait_label: Label
 var _curtain: CanvasLayer  # before the flat scene, which nobody is to see
 var _dusk: ColorRect  # over the picture, under the HUD: a map comes out of the dark
 var _ease_size: Vector2i = Vector2i.ZERO
 var _ease_n: int = 0
 var _ease_ms: float = 0.0
 var _ease_gpu: float = 0.0
+var _ease_card: float = 0.0  # as _ease_gpu, but whole
 var _ease_late: int = 0  # how many times in a row it was late
 var _ease_at: int = 0
 static var _sharp: int = 0  # how many hold the window sharp (hold_sharp)
@@ -215,6 +241,10 @@ func _process(delta: float) -> void:
 	if on and live == self and (world != now or _data != now.data or solids.stage != now.solids):
 		_stop()  # another map, or another world was loaded
 	if on != (live == self):
+		if on and _town_kept == null and not Town3D.is_read(now.data):
+			_curtain.visible = true  # its village comes from the disk, on another thread: the game goes on, the picture is dark
+			_say_waiting(delta)
+			return
 		if on:
 			_start()
 		else:
@@ -225,18 +255,38 @@ func _process(delta: float) -> void:
 		_ease()
 		if _data.map_id == Config.MAP_SURFACE:
 			_look_ahead()
-		if _dusk.visible:  # by short steps: the frame that builds a map is a long one
+		if town != null and town.unveil():
+			pass  # the dark stays until all of it is there
+		elif _dusk.visible:  # by short steps: the frame that builds a map is a long one
 			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
 			_dusk.visible = _dusk.color.a > 0.0
+
+
+## Says so when it takes long.
+func _say_waiting(delta: float) -> void:
+	_waited += delta
+	if _waited < WAIT_SEC or _wait_label != null:
+		return
+	_wait_label = MenuTheme.label("마을로 들어가는 중…", UiText.GOLD)
+	_wait_label.theme = MenuTheme.get_theme()
+	_wait_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_curtain.add_child(_wait_label)
 
 
 # --- on and off --------------------------------------------------------------------------------------------------------------------------
 
 func _start() -> void:
 	live = self
+	_waited = 0.0
+	if _wait_label != null:
+		_wait_label.queue_free()
+		_wait_label = null
 	world = main.current_world()
 	_data = world.data
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too
 	ground = Ground3D.new()
 	var below: bool = world.data.map_id != Config.MAP_SURFACE
@@ -490,6 +540,10 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
+	if _is_new():
+		_eased_on[MapCam.now] = eased
+	if MapCam.now.share > 0.0:
+		set_kinds()
 	MapCam.use(MapCam.OLD)
 	_set_middle(Vector3.ZERO)
 	_lamps.clear()
@@ -522,24 +576,71 @@ func _stop(for_good: bool = false) -> void:
 	town = null
 
 
+## The steps of the map that is shown.
+static func scales() -> PackedFloat32Array:
+	return NEW_SCALES if _is_new() else EASE_SCALES
+
+
+static func _is_new() -> bool:
+	return MapCam.now.share > 0.0 and not CliOptions.current().bench_without.has("steps")
+
+
+## A map begins on its own steps: an old one where the last old one was, a new one where it was itself, or a step over the other's.
+static func _take_steps() -> void:
+	var fresh: bool = _is_new()
+	if fresh != _eased_new:
+		eased = 0
+		eased_when.clear()
+	if fresh:
+		eased = _eased_on.get(MapCam.now, maxi(eased - 1, 0))
+	_eased_new = fresh
+
+
 ## Whether the picture is the cheap one: picked, or come down to.
 static func cheap() -> bool:
-	return low or eased >= EASE_SCALES.size() - 1
+	return low or eased >= scales().size() - 1
+
+
+## Whether a new map is without its blur.
+static func bare() -> bool:
+	return cheap() or _is_new() and eased >= NEW_BARE
 
 
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
-	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
+	get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
 	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
 	lens.visible = not cheap() and town == null and delve == null
 	if delve != null:
-		cam.attributes = null if cheap() else DeepLook.blur()
+		cam.attributes = null if bare() else DeepLook.blur()
 	altar_lamp.shadow_enabled = whole and town == null
+	if MapCam.now.share > 0.0:
+		set_ways()
 	if town != null:
 		env.ssao_enabled = false
-		town.set_cheap(cheap(), cam)
+		town.set_cheap(bare(), cam)
+
+
+## The engine's ways (set_kinds) by the step; without `shade` or `blur` that one is as the project has it (BenchTown weighs them).
+static func set_ways(shade: bool = true, blur: bool = true) -> void:
+	var without: PackedStringArray = CliOptions.current().bench_without
+	shade = shade and not without.has("shade")
+	blur = blur and not without.has("blur")
+	set_kinds(shade and _is_new() and (low or eased >= NEW_PLAIN_SHADE), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
+
+
+## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
+## to be told from the next one (no dot in a thousand differs by more than 8 of 255); `box`: its shape. Without a word: as the project has them.
+static func set_kinds(plain_shade: bool = false, quick_blur: bool = false, box: bool = false) -> void:
+	var soft: RenderingServer.ShadowQuality = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")
+	var blur: RenderingServer.DOFBlurQuality = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_quality")
+	var shape: RenderingServer.DOFBokehShape = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_shape")
+	var jitter: bool = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_use_jitter")
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if plain_shade else soft)
+	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_VERY_LOW if quick_blur else blur, jitter)
+	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_BOX if box else shape)
 
 
 ## The step after `step` for frames `ms` apart on average with the graphics card busy `gpu_ms` of it, where `due` ms are wanted.
@@ -547,13 +648,22 @@ static func eased_to(step: int, ms: float, gpu_ms: float, due: float) -> int:
 	var full: bool = gpu_ms > due * EASE_FULL and ms > due * EASE_OVER
 	if gpu_ms < EASE_GPU_MS or ms < due * EASE_LATE and not full:
 		return step
-	return mini(step + (2 if ms > due * EASE_FAR else 1), EASE_SCALES.size() - 1)
+	return mini(step + (2 if ms > due * EASE_FAR and not _is_new() else 1), scales().size() - 1)
+
+
+## A new map's step for a card that takes `card_ms` on step `step`, where `due` are wanted.
+static func step_for(step: int, card_ms: float, due: float) -> int:
+	var to: int = step
+	while to < NEW_BARE - 1 and card_ms * (NEW_FIXED + (1.0 - NEW_FIXED) * pow(NEW_SCALES[to] / NEW_SCALES[step], 2.0)) > due * NEW_FILL:
+		to += 1
+	return maxi(to, mini(step + 1, NEW_SCALES.size() - 1))
 
 
 func _ease_begin() -> void:
 	_ease_n = -EASE_SKIP
 	_ease_ms = 0.0
 	_ease_gpu = 0.0
+	_ease_card = 0.0
 	_ease_late = 0
 	_ease_at = Time.get_ticks_usec()
 
@@ -567,6 +677,8 @@ func _ease() -> void:
 			eased = 0
 			eased_when.clear()
 			_set_low()
+		if _ease_size != Vector2i.ZERO or _eased_in != size:
+			_eased_on.clear()
 		_ease_size = size
 		_eased_in = size
 		_ease_begin()
@@ -589,28 +701,33 @@ func _ease() -> void:
 ## A frame `ms` after the one before, the graphics card busy `gpu_ms` of it, where `due` ms are wanted: comes down a step when they have
 ## been late for EASE_TIMES * EASE_FRAMES frames. Never up by itself: it would go back and forth.
 func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
-	if low or held or eased >= EASE_SCALES.size() - 1:
+	if low or held or eased >= scales().size() - 1:
 		return
 	_ease_n += 1
 	if _ease_n <= 0:
 		return
 	_ease_ms += minf(ms, due * EASE_MOST)
 	_ease_gpu += minf(gpu_ms, due)  # a full frame at most: a hitch of the card is not a card that is full
-	if _ease_n < EASE_FRAMES:
+	_ease_card += minf(gpu_ms, NEW_HITCH_MS)
+	var far: bool = _ease_n == NEW_FRAMES and _is_new() and minf(_ease_ms, _ease_card) > _ease_n * due * EASE_FAR
+	if _ease_n < EASE_FRAMES and not far:
 		return
 	var mean: float = _ease_ms / _ease_n
 	var gpu: float = _ease_gpu / _ease_n
+	var step: int = eased_to(eased, mean, gpu, due)
+	if far or _is_new() and step > eased and mean > due * EASE_FAR:
+		step = step_for(eased, _ease_card / _ease_n, due)
 	_ease_n = 0
 	_ease_ms = 0.0
 	_ease_gpu = 0.0
-	var step: int = eased_to(eased, mean, gpu, due)
+	_ease_card = 0.0
 	_ease_late = _ease_late + 1 if step != eased else 0
-	if _ease_late < EASE_TIMES:
+	if _ease_late < (NEW_TIMES if far else EASE_TIMES):
 		return
 	eased = step
 	eased_when.append([Time.get_ticks_msec(), step, mean, gpu])
 	_set_low()
-	print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, EASE_SCALES[step], mean, gpu, get_window().size.x, get_window().size.y])
+	print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, scales()[step], mean, gpu, get_window().size.x, get_window().size.y])
 	_ease_begin()
 
 

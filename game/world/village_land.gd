@@ -83,12 +83,21 @@ static func of(d: Dictionary) -> VillageLand:
 func heights_into(g: Ground3D, r: Rect2) -> void:
 	var w: int = int(r.size.x) / STEP + 1
 	var h: int = int(r.size.y) / STEP + 1
-	if _feet.is_empty():  # a village has one size: worked out once
-		_feet.resize(w * h)
-		for y: int in h:
-			for x: int in w:
-				_feet[y * w + x] = feet_at(Vector2(x, y) * STEP) / Ground3D.PX
+	if _feet.is_empty():
+		work_out(r.size)
 	g.set_heights(_feet, w, h, STEP, r.size, r.position)
+
+
+## The heights of the feet in a village of `size` px, which has one size: once. It may be on another thread (Town3D.ask).
+func work_out(size: Vector2) -> void:
+	var w: int = int(size.x) / STEP + 1
+	var h: int = int(size.y) / STEP + 1
+	var all: PackedFloat32Array = []
+	all.resize(w * h)
+	for y: int in h:
+		for x: int in w:
+			all[y * w + x] = feet_at(Vector2(x, y) * STEP) / Ground3D.PX
+	_feet = all
 
 
 ## Height of whoever stands at village px `px`.
