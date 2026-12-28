@@ -18,6 +18,7 @@ func run() -> Array[String]:
 			_check_map(map, s)
 		_check_dug(map)
 		_check_crests(map)
+		_check_guest(map)
 	for map: int in MAPS:
 		await _check_shown(map)
 	await _check_ahead()
@@ -154,6 +155,20 @@ func _check_crests(map: int) -> void:
 					hidden += int(top.z > at.z and top.y - top.z * DeepLand.SLOPE > seen + DeepVeins.CREST_NEAR + 0.01)
 	check(n > 0, "map %d: there is ore on a crest" % map)
 	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
+
+
+## A session's guest knows the boss's room from the snapshot (BossFight.Site): its picture is the host's.
+func _check_guest(map: int) -> void:
+	var s: int = SEEDS[1]
+	var d: WorldData = _dungeon(map, s)
+	var mine: BossRoom.Layout = _lair(map, s)
+	var site: BossFight.Site = BossFight.Site.new()
+	site.room = mine.room
+	site.home = mine.home_tile
+	site.pillars = mine.pillars.duplicate()
+	var theirs: DeepWork = Deep3D.made(d, site.layout(), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	check(theirs.plan.boss_room >= 0, "map %d: a guest knows the boss's room" % map)
+	check_eq(_sum(theirs), _sum(_work(map, s, d)), "map %d: a guest's picture is the host's" % map)
 
 
 func _check_shown(map: int) -> void:

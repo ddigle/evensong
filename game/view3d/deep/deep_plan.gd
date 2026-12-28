@@ -65,7 +65,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
 	shrine = plan.shrine_rect
 	if lair != null:
 		pillars = lair.pillars
-		boss_room = lair.room_index
+		boss_room = rooms.find(lair.room)  # a session's guest has the room without its number (BossFight.Site)
 	var n: int = size.x * size.y
 	_rock.resize(n)
 	_made.resize(n)
