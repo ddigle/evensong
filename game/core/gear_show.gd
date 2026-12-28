@@ -12,12 +12,16 @@ extends Node
 ##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
+##   door     before the dungeon's entrance with the same two: its prompt counts them too
+##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
+## IMPL (first).
+const FIRST_AT: int = 140
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
 const AFTER: int = 5
 
@@ -66,9 +70,17 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
-		"hint":
+		"first":
+			p.inventory.add(&"ingot_silver", 10)
+			open_on(&"armor_t2")
+		"hint", "door":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
+			if what == "door":
+				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
+				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
+				p.test_aim = Vector2(0, -Config.TILE)
+				main.camera.follow()
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
@@ -109,7 +121,7 @@ func open_on(id: StringName) -> void:
 
 func _process(_delta: float) -> void:
 	_since += 1
-	if _since >= AFTER and Engine.get_process_frames() >= frames - BEFORE:
+	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what == "first" else frames - BEFORE):
 		set_process(false)
 		_moment()
 
@@ -122,6 +134,8 @@ func _moment() -> void:
 	elif what == "wear":
 		_hover(&"armor_t2")
 	var panel: CraftingPanel = main.hud.crafting
+	if what == "first" and panel.is_open():
+		main.craft_row(panel.selected)
 	if what.begins_with("hammer") and panel.is_open():
 		main.craft_row(panel.selected)
 		while panel.hammer != null and panel.hammer.ticks < Config.HAMMER_FROM_TICKS:

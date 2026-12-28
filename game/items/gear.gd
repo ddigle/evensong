@@ -261,6 +261,22 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	return best
 
 
+## Whether `item` is silver gear (with an element on it or not; the rare armour is not).
+static func is_silver(item: StringName) -> bool:
+	return Config.GEAR_REPAIR_SILVER.has(Element.plain(item))
+
+
+## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
+## looked at, and nothing is kept of it: Main.craft_row's moment).
+static func first_silver(inv: Inventory, item: StringName) -> bool:
+	if inv == null or not is_silver(item):
+		return false
+	for s: ItemStack in inv.slots + ([inv.armor] as Array[ItemStack]):
+		if s != null and is_silver(s.id):
+			return false
+	return true
+
+
 ## How many pieces of `inv` (the worn armour included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
 ## or under. A repair costs the same however little is gone, so a scratched one is not told of.
 static func to_repair(inv: Inventory) -> int:
