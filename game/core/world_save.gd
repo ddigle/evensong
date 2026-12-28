@@ -1440,6 +1440,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	a.rng.state = rec.rng_state
 	a.next_id = rec.next_id
 	a.spawn_timer = rec.spawn_timer
+	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS  # not in the file: a map read starts rested, or leaving and coming back would bring the next elite at once
 	a.shrine_hp = rec.shrine_hp if a.shrine_rect().has_area() else 0
 	a.heretics.clear()
 	for r: HereticRecord in rec.heretics:
