@@ -4084,13 +4084,27 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
 	hud.crafting.hammers = not _in_session()
+	hud.crafting.chests = _craft_chests(at)
+	if hud.pinned != null and hud.pinned.station == at.kind:
+		hud.pin_station = at
+		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
 	hud.set_open(true)
 	player.ui_locked = true
-	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
-		hud.crafting.recipes.size()])
+	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
+		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+
+
+## IMPL: how often the chests beside the kept recipe's station are looked up (what is in them is read live).
+const PIN_LOOK_TICKS: int = 30
+
+
+## The chests crafting at station `at` takes from (Crafting.chests_near). Offline only so far: a session's host takes from the bag alone.
+func _craft_chests(at: Crafting.StationAt) -> Array[WorldData.Chest]:
+	var w: GameWorld = worlds.get(at.map) if at != null and not _in_session() else null
+	return Crafting.chests_near(w.data if w != null else null, at)
 
 
 func close_crafting() -> void:
@@ -4125,6 +4139,8 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
+	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
+		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
 		return
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
@@ -4155,7 +4171,9 @@ func craft_row(i: int) -> void:
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
-	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
+	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
+	if o.ok() and r.is_repair() and o.stored >= r.inputs[0].count:
+		Sfx.ui(Sfx.bag_event({}, {}, r.station))  # nothing left the bag for the HUD to hear (Hud._sounds)
 	if o.ok() and piece != null:
 		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
@@ -4164,7 +4182,7 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT called recipe=%s" % r.id)
 		hud.note(NamesKo.boss_called(r.call), Config.NOTE_GOAL_MS)
 	elif o.ok():
-		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
+		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
 			_first_silver(o.item)
 	else:

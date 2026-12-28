@@ -474,6 +474,9 @@ const NET_ENEMY_WINDUP_FRESH: bool = true
 ## crafting panel while the feet tile is within this many tiles (Chebyshev) of a station's footprint
 ## (items/crafting.gd). Farther, Tab shows the inventory as before (M2a).
 const STATION_REACH_TILES: int = 2
+## PROVISIONAL (○ docs/design/gear.md "곁의 상자에서 꺼내 만들기"): crafting at a station takes what the bag lacks from the storage chests whose
+## footprint lies within this many tiles (Chebyshev) of the station's, no wall or door between (Crafting.chests_near). Offline only so far.
+const CRAFT_CHEST_TILES: int = 4
 ## PROVISIONAL (○ gameplay-design §3.5 "레시피는 재료를 처음 획득했을 때 해금 (그라운디드 분석기 방식)"): true = a
 ## recipe shows in the panel once its player has had every one of its input items (any grade) in the
 ## inventory; false = every recipe of the station shows from the start. Default true: it is the one rule the
