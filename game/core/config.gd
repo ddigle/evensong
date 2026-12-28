@@ -1699,8 +1699,8 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
-## Measured with a bot that never dodges and uses no skill or potion (five classes, four seeds each): alone with the iron gear it lived through 15 of
-## 20 in dungeon 1 (every class 3 of 4; the same with the basic gear) and 17 of 20 in dungeon 2 (the miner 1 of 4, the others all).
+## Measured with a bot that never dodges and uses no skill or potion (five classes, four seeds each): alone with the iron gear it lived through 16 of
+## 20 in dungeon 1 (no class fewer than 3 of 4; the same with the basic gear) and 17 of 20 in dungeon 2 (the miner 1 of 4, the others all).
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
