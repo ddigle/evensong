@@ -255,6 +255,14 @@ const STAMINA_REGEN_DELAY_TICKS: int = 30
 const ALTAR_REGEN_HP: int = 1
 const ALTAR_REGEN_TICKS: int = 60
 const ALTAR_REGEN_DELAY_TICKS: int = 5 * 60
+## PROVISIONAL (docs/design/life.md "주민, 낮밤, 건설"): in a shelter (Shelter) one HP comes back every SHELTER_REGEN_TICKS, after the same wait: half the
+## altar's pace. Its floor is SHELTER_MAX_TILES at the most and lies SHELTER_KEEP_TILES off a dungeon's stairs and a boss's room, on the surface
+## SHELTER_KEEP_SURFACE_TILES off a dungeon's way in (a wall and its face stand between); where a player rests is looked up every SHELTER_LOOK_TICKS.
+const SHELTER_REGEN_TICKS: int = 120
+const SHELTER_MAX_TILES: int = 25
+const SHELTER_KEEP_TILES: int = 8
+const SHELTER_KEEP_SURFACE_TILES: int = 3
+const SHELTER_LOOK_TICKS: int = 30
 ## PROVISIONAL (○ gameplay-design §2.5 "모두 대시 1회 (스태미나)"; cost, cooldown, distance, speed and
 ## invulnerability are not in the docs): Space dashes once: costs DASH_STAMINA, lasts DASH_TICKS at
 ## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /
@@ -707,10 +715,12 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
-## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), never below ARMOR_MIN_DAMAGE.
+## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), as far as ARMOR_MAX_CUT_PCT lets it.
 ## Poison is not lessened (M6a: poison ignores defence).
 const ARMOR_T1_DEFENCE: int = 4
-const ARMOR_MIN_DAMAGE: int = 1
+## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
+## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
+const ARMOR_MAX_CUT_PCT: int = 50
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
 ## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
