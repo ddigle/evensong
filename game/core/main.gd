@@ -2820,16 +2820,35 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
-## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
+## other. The one shown keeps it until another is NAME_KEPT_PX nearer. PROVISIONAL.
+const NAME_KEPT_PX: float = 16.0
+var _named_elite: int = -1
+
+
 func _update_trick_names() -> void:
 	var a: Arena = arenas.get(current_map, null)
 	var v: CombatView = _combat_view_of(current_map)
 	if a == null or v == null or not a.tricks_on or _in_session():
 		return
+	var best: int = -1
+	var least: float = INF
+	for h: HereticSim in a.heretics:
+		if not h.elite or not h.alive():
+			continue
+		var off: float = h.pos.distance_to(player.sim_position)
+		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
+			continue
+		if h.id == _named_elite:
+			off -= NAME_KEPT_PX
+		if off < least:
+			least = off
+			best = h.id
+	_named_elite = best
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
 		if node != null:
-			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
+			node.show_trick(NamesKo.trick(h), h.id == best)
 
 
 func _guide_tick() -> void:
