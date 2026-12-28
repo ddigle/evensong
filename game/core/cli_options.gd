@@ -91,12 +91,17 @@ extends RefCounted
 ##                                light, off the stairs), the local player in it
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --class=archer --time=<early tick>), of
 ##                                the kind lamp_fox, silver_stag or ash_owl
+##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
+##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
 ## M8b (offline and a host: the world's shop):
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
 ## M9b (offline screenshot / test flag):
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
+## combat.md §3 (offline only: a session keeps slot 3 locked):
+##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
+##                                down for a moment before the big blow lands (to compare)
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
@@ -114,6 +119,8 @@ extends RefCounted
 ##   --test-near-creature=<kind>:<pct>   one creature of that kind out of breath Config.CAPTURE_TEST_NEAR_PX east of the local player, at
 ##                                pct percent of its HP (a snare's reach)
 ##   --test-collection=<n>[,<kills>]     the first n entries of Config.COLLECTION_ENTRIES registered, that many kills counted
+##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
+##                                the player stands by the next place, by night the pilgrim comes)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -266,6 +273,9 @@ var test_crop_ticks: int = 0
 var test_shop_restock: int = 0
 ## M9b test flag: the local player's class meter at the start (-1 = as it is: empty).
 var test_resource: int = -1
+## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
+var test_choice: bool = false
+var test_choice_dark: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
 var test_start_resource: Dictionary[String, int] = {}
 ## M7a test flags: durability left per inventory slot ([slot 0-based, points]) after --give; the armour in that hotbar slot
@@ -281,11 +291,13 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
+var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
 var test_collection: int = -1
 var test_collection_kills: int = 0
+var test_road: int = -1
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -687,6 +699,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_tracks_of = StringName(value)
 				if not value.is_empty() and not RareTracks.ENTRIES.has(o.test_tracks_of):
 					o.errors.append("%s: expected --test-tracks[=lamp_fox|silver_stag|ash_owl]" % raw)
+			"test-greet":
+				o.test_greet = "come" if value.is_empty() else value
+				if not o.test_greet in ["come", "stroke"]:
+					o.errors.append("%s: expected --test-greet[=stroke]" % raw)
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-boss", "boss2":
@@ -744,6 +760,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_collection = col[0].to_int()
 					o.test_collection_kills = col[1].to_int() if col.size() == 2 else 0
+			"test-road":
+				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
+					o.errors.append("%s: expected --test-road=<0..20>" % raw)
+				else:
+					o.test_road = value.to_int()
 			"test-start-hp":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")
@@ -769,6 +790,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-resource=<0..100>" % raw)
 				else:
 					o.test_resource = value.to_int()
+			"test-choice":
+				if not value.is_empty() and value != "dark":
+					o.errors.append("%s: expected --test-choice[=dark]" % raw)
+				o.test_choice = true
+				o.test_choice_dark = value == "dark"
 			"test-start-resource":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")

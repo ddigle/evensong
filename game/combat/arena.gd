@@ -358,9 +358,15 @@ static var _place_terrain: PackedByteArray = PackedByteArray()
 ## M9a: threat on (the offline game's arenas; off: the M4 nearest rule, a session's host until M9c), and the skills' bursts
 ## being shown.
 var threat_on: bool = false
+## A paladin is up on this map (as of its last step): he holds the foes, so the miner's blows draw no more than another's (damage_threat).
+var paladin_stands: bool = false
+## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
+var foes_met: int = 0
 var bursts: Array[Burst] = []
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
+## The choice skills (slot 3) at work.
+var casts: ChoiceCasts = ChoiceCasts.new(self)
 var zones: Array[Zone] = []
 ## M9c (the host fills it each tick): each player's session slot by node instance id (events name players by slot).
 var slots: Dictionary[int, int] = {}
@@ -426,6 +432,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	splashes.clear()
 	bursts.clear()
 	strikes.clear()
+	casts.clear()
 	zones.clear()
 	bolts.clear()  # 2-3
 	bombs.clear()
@@ -755,6 +762,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
+	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
 	if shrine_flash > 0:
 		shrine_flash -= 1
 	_revive(players)
@@ -785,6 +793,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
+	casts.step()
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -947,6 +956,7 @@ func on_emptied() -> void:
 	splashes.clear()
 	bursts.clear()
 	strikes.clear()  # M9b: nobody is there to see them land
+	casts.clear()
 	zones.clear()
 	bolts.clear()  # 2-3: nobody is there for them to reach
 	bombs.clear()
@@ -1259,6 +1269,14 @@ func _threat_target(h: HereticSim, players: Array[Player]) -> Player:
 	return best
 
 
+## The threat of `amount` damage by the player with node instance id `by` (Config.THREAT_PER_DAMAGE, its class's THREAT_CLASS_PCT; the miner
+## holds them only where no paladin stands).
+func damage_threat(by: int, amount: int) -> int:
+	var cls: String = Creatures.class_of(by)
+	var pct: int = 100 if cls == "miner" and paladin_stands else Config.THREAT_CLASS_PCT.get(cls, 100)
+	return amount * Config.THREAT_PER_DAMAGE * pct / 100
+
+
 ## M9a: adds `amount` threat for the player with node instance id `by` on heretic `h` (threat_on, a live heretic, a known
 ## player only).
 func add_threat(h: HereticSim, by: int, amount: int) -> void:
@@ -1511,7 +1529,6 @@ func _walk_out_of_light(h: HereticSim) -> void:
 func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
-	add_threat(h, by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on)
 	if by != 0:
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
@@ -1520,6 +1537,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if amount <= 0:
 		h.flash_ticks = Config.HIT_FLASH_TICKS
 		return  # all of it: no damage, no stagger
+	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	count("heretic_hits")
@@ -1537,6 +1555,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 		h.walking = false
 		_end_poison(h)  # M6-fix: a heretic killed while poisoned is no longer poisoned
 		h.end_skill_effects()  # M9b
+		h.killer = by
 		count("killed")
 		_on_killed(h)  # 2-3
 		return
@@ -1588,10 +1607,10 @@ static func _end_poison(h: HereticSim) -> void:
 
 
 func _poison_damage(h: HereticSim, amount: int) -> void:
-	add_threat(h, h.poison_by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on): the thrower's
 	amount = _shielded(h, amount)  # 2-3
 	if amount <= 0:
 		return
+	add_threat(h, h.poison_by, damage_threat(h.poison_by, mini(amount, h.hp)))  # M9a (threat_on): the thrower's
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	count("poison_hits")
@@ -1609,6 +1628,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 		h.state_ticks = 0
 		h.walking = false
 		h.end_skill_effects()  # M9b
+		h.killer = h.poison_by
 		count("killed")
 		count("poison_kills")
 		_on_killed(h)  # 2-3
@@ -1875,22 +1895,21 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	var dir: Vector2 = Combat.aim_vector(aim)
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
-		var foes: int = 0
+		foes_met = 0
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
-				foes += 1
+				foes_met += 1
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
-				foes += 1
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 		if boss != null:
-			foes += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
+			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
 		if Gear.base(item) == Mining.PICKAXE:
-			p.skills.on_pick_hit(p.class_id(), foes)
+			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
 			for o: Player in players:
 				if o != p and Combat.melee_hits(data, p.sim_position, dir, o.sim_position, a.reach, a.arc_deg):
@@ -2027,11 +2046,7 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 			continue
 		if not Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(p.sim_position)):
 			continue
-		h.taunt_by = pid
-		h.taunt_ticks = ticks
-		h.look_now = true  # R85
-		if threat_on:
-			h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
+		pull(h, pid, ticks)
 		n += 1
 	if boss != null:
 		n += boss.taunt(p, radius, ticks)  # M12a: the boss too (the taunt works on it at full length)
@@ -2039,6 +2054,15 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 	count("taunts")
 	count("taunted", n)
 	return n
+
+
+## Heretic `h` goes for the player with node instance id `pid` for `ticks`, whose threat on it goes on top.
+func pull(h: HereticSim, pid: int, ticks: int) -> void:
+	h.taunt_by = pid
+	h.taunt_ticks = ticks
+	h.look_now = true  # R85
+	if threat_on:
+		h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
 
 
 ## The miner's ground slam (M9a): every live heretic within `radius` px of player `p`'s feet with nothing blocking between their
@@ -2204,13 +2228,20 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if not h.alive() or not Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg):
+		if not h.alive():
 			continue
-		hit_heretic(h, damage, p.get_instance_id())
-		n += 1
-		if h.alive():
+		var leaping: bool = kind == BurstKind.SWEEP and h.kind == HereticSim.HOUND and h.state == HereticSim.State.ATTACK \
+			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
+		var met: bool = Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg)
+		if met:
+			hit_heretic(h, damage, p.get_instance_id())
+			n += 1
+		if leaping and h.alive() and stun_heretic(h, Config.SWEEP_TRIPS_HOUND_TICKS):
+			count("hounds_tripped")
+		if met and h.alive():
 			stun_heretic(h, stun)
 			slow_heretic(h, slow_pct, slow_ticks)
+	foes_met = n
 	for c: CreatureSim in hunted():  # M11a: its stun and slow too (Creatures.stun, slow; a dead one takes neither)
 		if not c.alive() or not Combat.melee_hits(data, p.sim_position, dir, c.pos, reach, arc_deg):
 			continue
@@ -2223,6 +2254,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	if boss != null:
 		if boss.melee(p, dir, reach, arc_deg, damage, BossFight.miner_blow(p, &"")) > 0:
 			n += 1  # M12a: its stun and slow shortened (BossFight.stun, slow)
+			foes_met += 1
 			boss.stun(stun)
 			boss.slow(slow_pct, slow_ticks)
 		edits.append_array(boss.take_edits())
@@ -2268,6 +2300,7 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 		if in_circle(at, radius, h):
 			hit_heretic(h, damage, p.get_instance_id())
 			n += 1
+	foes_met = n
 	for c: CreatureSim in hunted():  # M11a
 		if creature_in_circle(at, radius, c) and creature_open(c, p.get_instance_id()):
 			hit_creature(c, damage, p.get_instance_id())
@@ -2275,6 +2308,7 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 	if boss != null and boss.in_circle(at, radius):
 		boss.hit(damage, p.get_instance_id())  # M12a
 		n += 1
+		foes_met += 1
 	add_burst(kind, at, radius, 0, p.get_instance_id())
 	count("area_hits", n)
 	return n
@@ -3298,7 +3332,8 @@ func _bolt_of(h: HereticSim, dir: Vector2) -> BossFight.Bolt:
 
 
 ## R75 (● §9): bloated `h`'s body bursts where it lies: its damage on every player up within burst_radius_px (outside the light, nothing
-## between; a dodging one is missed) and a corruption pool there (never in the light).
+## between; a dodging one is missed), on every heretic there (Config.BURST_HURTS_FOES; its killer's, nobody's when it burst by itself), and a
+## corruption pool there (never in the light).
 func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	count("bodies_burst")
 	h.burst_in = 0
@@ -3308,6 +3343,11 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	blast.radius = h.num("burst_radius_px")
 	blast.damage = h.num_i("damage")
 	_burn(blast, players, "burst_hits")
+	if Config.BURST_HURTS_FOES:
+		for o: HereticSim in heretics:
+			if o != h and in_circle(h.pos, blast.radius, o):
+				hit_heretic(o, blast.damage, h.killer)
+				count("burst_foes")
 	add_pool(h.pos, h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px"), h.num_i("pool_ticks"), h.num_i("pool_interval"),
 		h.num_i("pool_damage"), boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id))
 

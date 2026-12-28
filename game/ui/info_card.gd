@@ -246,6 +246,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 ## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
 ## the player (the archer's arrows with the collection's benefit, Collection.arrow_damage; null: without).
 static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: Player = null) -> Content:
+	if slot == Skills.Slot.CHOICE and who != null and not Skills.slot_skill(who, slot).is_empty():
+		return of_choice(Skills.slot_skill(who, slot), who)
 	if slot == Skills.Slot.CHOICE:
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
@@ -275,6 +277,15 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	var cool: int = Skills.cooldown_ticks(id)
 	if cool > 0:
 		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
+	return c
+
+
+## Choice skill `id` as player `who` would do it.
+static func of_choice(id: StringName, who: Player) -> Content:
+	var c: Content = Content.new(NamesKo.skill(id))
+	c.picture = SkillIcons.texture_for(id)
+	c.line(NamesKo.skill_does(id, Skills.class_damage(who, Skills.num_i(id, "damage"))))
+	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
 	return c
 
 
