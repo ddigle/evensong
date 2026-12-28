@@ -1108,7 +1108,7 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
-		"step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 90

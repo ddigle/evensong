@@ -2556,6 +2556,7 @@ func _collection_input(event: InputEvent) -> void:
 		hud.collection.move_selection(CollectionPanel.COLUMNS)
 	elif event.is_action_pressed(&"skill_3"):
 		choose_skill(hud.choice.next())
+		player.take_presses()  # else the key is refused too: the panel is open
 
 
 ## Choice skill `id` goes into the player's slot 3, or the panel says why not.

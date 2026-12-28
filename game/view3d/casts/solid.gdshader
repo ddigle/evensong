@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "res://view3d/zone.gdshaderinc"
-// Casts3D: solids of coloured px (swords, rocks, crystals). COLOR.a: how much of `glow` that part takes.
+// Casts3D: solids of coloured px (swords, rocks, crystals). COLOR.a: half of how much of `glow` that part takes (0 to 2).
 instance uniform vec3 tint = vec3(1.0);
 instance uniform float glow = 0.0;
 instance uniform float gone = 0.0;     // how much has crumbled to bits of light
@@ -29,6 +29,6 @@ void fragment() {
 	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));
 	ALBEDO = c;
 	float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
-	EMISSION = c * (glow * COLOR.a + zone_light(flat_px(w)) * 0.6) + rim * floor(edge * 4.0 + 0.5) / 4.0;
+	EMISSION = c * (glow * COLOR.a * 2.0 + zone_light(flat_px(w)) * 0.6) + rim * floor(edge * 4.0 + 0.5) / 4.0;
 	EMISSION += rim * 3.0 * (1.0 - smoothstep(0.0, 0.14, h - gone)) * step(0.001, gone);
 }

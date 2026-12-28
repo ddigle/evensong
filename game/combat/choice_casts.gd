@@ -103,6 +103,7 @@ func step() -> void:
 	list = going
 
 
+## It comes down though its caster is down by now, as an arrow in the air does (whoever is hit does not turn to one that is down).
 func _land(c: Cast, at: Vector2) -> void:
 	var a: Arena = _arena.get_ref()
 	var push: float = Skills.num_f(c.skill, "push_px")
@@ -117,7 +118,7 @@ func _land(c: Cast, at: Vector2) -> void:
 			a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
 			a.count("roots_dug")
 		var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
-		a.hit_heretic(h, h.num_i("dig_damage") if digs else c.damage, c.owner_id)
+		a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
 		c.hits += 1
 		if h.alive():
 			a._push(h, _away(c, at, h.pos), push)
@@ -126,7 +127,7 @@ func _land(c: Cast, at: Vector2) -> void:
 				a.pull(h, c.owner_id, pull)
 				a.count("taunted")
 	for q: CreatureSim in a.hunted():
-		if not a.creature_in_circle(at, c.radius, q) or not a.creature_open(q, c.owner_id) or not c.meets(q):
+		if not a.creature_in_circle(at, c.radius, q) or not c.meets(q) or not a.creature_open(q, c.owner_id):
 			continue
 		a.hit_creature(q, c.damage, c.owner_id)
 		c.hits += 1
@@ -142,7 +143,7 @@ func _land(c: Cast, at: Vector2) -> void:
 		if c.skill == Skills.UPHEAVAL:
 			for i: int in a.boss.pillars_in_circle(at, c.radius):
 				if c.meets(a.boss.pillars[i]):
-					a.boss.blow(i, c.owner_id, true)
+					a.boss.blow(i, c.owner_id, BossFight.miner_blow(Creatures._player_of(c.owner_id), &""))
 	a.count("cast_hits", c.hits - was)
 
 

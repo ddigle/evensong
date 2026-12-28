@@ -1249,6 +1249,20 @@ func _check_casts(main: Main, view: View3D) -> void:
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(view.casts._shows.is_empty(), "%s: over" % id)
+		var full: int = view.casts.get_child_count()
+		var cut: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		check(view.casts.get_child_count() == full + 1 and cut.spots.size() > 0, "%s: one node holds all of it" % id)
+		var its: Node3D = view.casts._shows[cut.id].root
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+	var key: InputEventAction = InputEventAction.new()
+	key.action = &"skill_3"
+	key.pressed = true
+	main._collection_input(key)
+	check_eq(p._keys_taken, Engine.get_physics_frames(), "key 3 on the panel is the panel's alone")
 	view._darken(0.3)
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)

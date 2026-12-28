@@ -20,15 +20,19 @@ const FALLS: float = 0.1
 const SHAKE_SWORD: float = 0.8
 const SHAKE_ROCK: float = 0.18
 const SHAKE_LAST: float = 0.4
-## PROVISIONAL (○ combat.md §3, to compare): how much of the sun's and the sky's light goes before the sword lands, and in how long (s). The
+## PROVISIONAL (○ combat.md §3 "30%까지", to compare): how much of the sun's and the sky's light goes before the sword lands (30% of it is
+## left), in how long and how long it stays so (s): the design's 0.3 s before the blow, and a little. The
 ## warnings on the ground have no light of their own to lose (signs.gdshader), so they stand out the more.
-const DARKEST: float = 0.3
-const DARK_SEC: float = 0.3
+const DARKEST: float = 0.7
+const DARK_SEC: float = 0.15
+const DARK_STAYS: float = 0.2
 const SPIRES: int = 6
 
 ## One cast's picture.
 class Show:
 	extends RefCounted
+	## Everything of it hangs on this, and goes with it.
+	var root: Node3D = Node3D.new()
 	var done: int = 0
 	var blade: MeshInstance3D
 	var ring: MeshInstance3D
@@ -76,6 +80,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_go(c)
 	for id: int in _shows.keys():
 		if not on.has(id):
+			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
 			_shows.erase(id)
 			_dark_to = 0.0
 
@@ -83,17 +88,21 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 func _go(c: ChoiceCasts.Cast) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
+		add_child(_shows[c.id].root)
+		home = _shows[c.id].root
 		if c.skill == Skills.JUDGEMENT:
 			_hang(c, _shows[c.id])
 	var s: Show = _shows[c.id]
+	home = s.root
 	while s.done < c.done:
 		s.done += 1
 		match c.skill:
 			Skills.JUDGEMENT: _fall(c, s)
 			Skills.UPHEAVAL: _rise(c, s)
+	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
-		if left <= DARK_SEC and CliOptions.current().test_choice_dark:
+		if left <= DARK_SEC + DARK_STAYS and CliOptions.current().test_choice_dark:
 			_dark_to = DARKEST
 		var down: float = clampf(1.0 - left / FALLS, 0.0, 1.0)
 		s.blade.position.y = over(c.spots[0]).y + lerpf(HANGS + 0.8 * minf(c.age / 12.0, 1.0), -DEEP * 0.5, down * down)
@@ -173,8 +182,10 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 		s.glow = lamp(over(at, 0.8), Color(1.0, 0.6, 0.25), 7.0, 5.0)
 	s.glow.position = over(at, 0.8)  # one light that runs with them
 	bits(over(at, 0.2), 14, EARTH, 0.7, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.5, "spread": 45.0, "g": -16.0, "size": 2.6, "solid": true})
-	bits(over(at, 0.2), 9, Color(3.0, 1.2, 0.3), 0.6, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.0, "spread": 40.0})
-	dust(over(at, 0.1), 8, Vector3(0.7, 0.05, 0.5))
+	if not View3D.cheap():
+		bits(over(at, 0.2), 9, Color(3.0, 1.2, 0.3), 0.6, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.0, "spread": 40.0})
+	if last:
+		dust(over(at, 0.1), 20, Vector3(1.0, 0.05, 0.7))
 	_shake(at, SHAKE_LAST if last else SHAKE_ROCK)
 	if not last:
 		return
