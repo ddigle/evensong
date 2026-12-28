@@ -276,6 +276,10 @@ var _steady_told: bool = false
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
+## The station it was kept at, or the last of its kind opened since, and the chests beside that one: they count wherever the player is, as they
+## will when it is made there (Main looks them up; none in a session).
+var pin_station: Crafting.StationAt = null
+var pin_chests: Array[WorldData.Chest] = []
 var _pin_told: bool = false
 var _pin_seen: Vector2i = Vector2i.ZERO
 ## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
@@ -724,6 +728,8 @@ func pin_row(i: int) -> void:
 func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
+	pin_station = crafting.station if r != null else null
+	pin_chests = Crafting.stores(r, crafting.chests)
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
 	_pin_seen = _pin_look()
 	crafting.queue_redraw()
@@ -738,13 +744,13 @@ func _pin_look() -> Vector2i:
 	if not pinned.is_upgrade():
 		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
-		out.y += Crafting.have_input(inventory, i)
+		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
 
 
 func _pin_full() -> bool:
 	return pinned != null and inventory != null and pinned.inputs.all(
-		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i) >= i.count)
+		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i, pin_chests) >= i.count)
 
 
 ## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
@@ -769,7 +775,7 @@ func pin_line() -> PackedStringArray:
 	if pinned == null or inventory == null or not _top_middle_free():
 		return PackedStringArray()
 	return PackedStringArray([NamesKo.recipe_label(pinned) + ":",
-		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.pin_where(pinned)])
+		NamesKo.pin_short(pinned, inventory, pin_chests) if not _pin_full() else NamesKo.pin_where(pinned)])
 
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.

@@ -2201,32 +2201,40 @@ func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void
 		return
 	hit_heretic(h, _wall_blow(blow), by)
 	stun_heretic(h, Config.WALL_HIT_STUN_TICKS)
-	_show_walled(h.pos, dir, by)
+	_show_walled(h.pos, dir, by, h.alive())
 
 
 ## shove for a creature.
 func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
 	if not _at_wall(c.pos, dir, dist, herd.push(c, dir, dist)):
 		return
-	hit_creature(c, arrow_on(c, _wall_blow(blow)), by)  # R91: only the archer throws a rare one, and what his snare could take lives
+	var more: int = arrow_on(c, _wall_blow(blow))  # R91: only the archer throws a rare one, and what his snare could take lives
+	if more > 0:
+		hit_creature(c, more, by)
 	herd.stun(c, Config.WALL_HIT_STUN_TICKS)
-	_show_walled(c.pos, dir, by)
+	_show_walled(c.pos, dir, by, c.alive())
 
 
-## Whether what was pushed `dist` px along `dir` from `from` and went only `gone` was held by something that stops a shot (not by water or the light).
+## Whether what was pushed `dist` px along `dir` from `from` and went only `gone` was held by something that stops a shot: a tile its feet would
+## have stepped into, or the map's edge. Water, the light and a beast's own ground are no wall, whatever stands behind them.
 func _at_wall(from: Vector2, dir: Vector2, dist: float, gone: float) -> bool:
-	var now: Vector2 = from + dir * gone
-	return Config.WALL_HIT_PCT > 0 and dist > 0.0 and gone < dist / 2.0 and not Combat.ground_clear(data, now, now + dir * float(Config.TILE))
+	if Config.WALL_HIT_PCT <= 0 or dist <= 0.0 or gone >= dist / 2.0:
+		return false
+	var box: Rect2 = Movement.feet_box(from + dir * (gone + minf(1.0, dist - gone)))  # the step it did not take (_push, Creatures.push)
+	if not Movement.move_bounds(data).encloses(box):
+		return true
+	return Movement.blocked_cells(data, box).any(func(c: Vector2i) -> bool: return Combat.blocks_line(data, c) and Movement.stands_in(data, c, box))
 
 
 static func _wall_blow(blow: int) -> int:
-	return maxi(roundi(blow * Config.WALL_HIT_PCT / 100.0), 1)
+	return maxi(blow * Config.WALL_HIT_PCT / 100, 1)
 
 
-## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over it.
-func _show_walled(at: Vector2, dir: Vector2, by: int) -> void:
+## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over one that lives.
+func _show_walled(at: Vector2, dir: Vector2, by: int, lives: bool) -> void:
 	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
-	add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
+	if lives:
+		add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
 	count("walled")
 
 
