@@ -183,5 +183,35 @@ func _check_main() -> void:
 	for i: int in 3:
 		main._physics_process(1.0 / 60.0)
 	check(main.hud._note_texts.has(NamesKo.AMBUSHED), "and says it when sprung")
+	# each falls as it comes: the gaps between them are not the end, the last one's fall is, once
+	var fell: int = 0
+	var early: int = 0
+	var many: int = Ambush.wave(Config.MAP_DUNGEON, 100).size()
+	a.heretics.clear()
+	for t: int in 20 * 60:
+		main.player.vitals.hp = Config.PLAYER_HP_MAX
+		main._physics_process(1.0 / 60.0)
+		if fell == many:
+			break
+		early += a.ambush.beaten
+		for h: HereticSim in a.heretics:
+			if h.alive() and a.ambush.came.has(h):
+				a.hit_heretic(h, 999, main.player.get_instance_id())
+				fell += 1
+	check(fell == many and early == 0, "no word of an end while more are to come (%d fell, %d ticks too early)" % [fell, early])
+	main._physics_process(1.0 / 60.0)  # the notes are looked at before the fight is stepped
+	check(a.ambush.beaten == 1 and main.hud._note_texts.count(NamesKo.AMBUSH_BEATEN) == 1, "the last one down: said (%d, %s)" % [a.ambush.beaten, main.hud._note_texts])
+	main.hud._note_texts.clear()
+	for i: int in 120:
+		main._physics_process(1.0 / 60.0)
+	check(a.ambush.beaten == 1 and not main.hud._note_texts.has(NamesKo.AMBUSH_BEATEN), "and not again")
+	a.ambush.came.append(a.spawn_heretic(main.player.sim_position + Vector2(40, 0), &"knife"))
+	main.travel(Config.MAP_SURFACE)
+	for i: int in 3:
+		main._physics_process(1.0 / 60.0)
+	main.travel(Config.MAP_DUNGEON)
+	for i: int in 3:
+		main._physics_process(1.0 / 60.0)
+	check(a.ambush.came.is_empty() and a.ambush.beaten == 1 and not main.hud._note_texts.has(NamesKo.AMBUSH_BEATEN), "left before the end: nothing is said")
 	main.get_parent().remove_child(main)
 	main.free()
