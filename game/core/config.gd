@@ -470,7 +470,7 @@ const NET_ENEMY_WINDUP_FRESH: bool = true
 ## (items/crafting.gd). Farther, Tab shows the inventory as before (M2a).
 const STATION_REACH_TILES: int = 2
 ## PROVISIONAL (○ docs/design/gear.md "곁의 상자에서 꺼내 만들기"): crafting at a station takes what the bag lacks from the storage chests whose
-## footprint lies within this many tiles (Chebyshev) of the station's, no wall between (Crafting.chests_near). Offline only so far.
+## footprint lies within this many tiles (Chebyshev) of the station's, no wall or door between (Crafting.chests_near). Offline only so far.
 const CRAFT_CHEST_TILES: int = 4
 ## PROVISIONAL (○ docs/design/gear.md "한 번에 여러 개"): a Shift+click makes a recipe this many times at most (Crafting.makes_many). Offline only so far.
 const CRAFT_MANY: int = 5
