@@ -49,6 +49,8 @@ extends CanvasLayer
 signal armor_clicked
 ## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
 signal slot_clicked(i: int)
+## A Shift+click (the controller's X) on armour in the open bag: put it on where it lies.
+signal wear_clicked(i: int)
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -220,6 +222,7 @@ var collection: CollectionPanel
 var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
+var worn: WornPanel
 var hover_point: Vector2 = NOWHERE
 ## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
 var bag_swaps: bool = true
@@ -324,6 +327,8 @@ func _init() -> void:
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
+	worn = WornPanel.new()
+	add_child(worn)
 	choice = ChoicePanel.new()
 	add_child(choice)
 	card = InfoCard.new()
@@ -525,6 +530,7 @@ func _process(_delta: float) -> void:
 		_dirty = false
 		canvas.queue_redraw()
 	_refresh_card()
+	_refresh_worn()
 
 
 ## R85 (perf [8]): the HUD's own revision (each change made through it: a note, a prompt, the bag, a player bound), read by _process.
@@ -657,9 +663,9 @@ static func _low(s: ItemStack) -> bool:
 	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
 
 
-## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair or an enchant.
+## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair, an enchant or a call.
 static func can_pin(r: Crafting.Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.allows(class_id)
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)
 
 
 ## Row `i` of the open crafting panel is kept on the screen, or no more if it was; one at a time.
@@ -1021,7 +1027,7 @@ func card_now() -> InfoCard.Content:
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():
-		return InfoCard.of_sale(stack)
+		return InfoCard.of_sale(stack, inventory, _who())
 	if chest.is_open():
 		var i: int = chest.chest_slot_at(hover_point)
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
@@ -1035,9 +1041,13 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
+		if Gear.is_armor(stack.id) and (bag_swaps or slot < inventory.hotbar_size):
+			c2.line(NamesKo.hint("wear"), UiText.DIM)
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
-		return InfoCard.of_armor(inventory.armor)
+		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
@@ -1076,6 +1086,26 @@ func skill_slot_at(point: Vector2) -> int:
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
+
+
+## The worn gear's panel: with the bag alone open, over the skill row and its line; under a skill's card it goes.
+func _refresh_worn() -> void:
+	if not open or inventory == null or _who() == null or not player.vitals.alive() or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+			or skill_slot_at(hover_point) >= 0:
+		worn.hide_panel()
+		return
+	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
+	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
+
+
+## Where the notes at the right end at the lowest, all Config.NOTES_SHOWN of them under a boss's bar (notes_at).
+static func notes_end() -> int:
+	return BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + Config.NOTES_SHOWN * (UiText.LINE + 1)
+
+
+## The bottom right of the worn gear's panel.
+static func worn_at(hotbar: int, view: Vector2i) -> Vector2i:
+	return Vector2i(view.x - InfoCard.MARGIN, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP)
 
 
 ## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
@@ -1732,7 +1762,8 @@ static func draw_tempered(ci: CanvasItem, o: Vector2i, s: ItemStack) -> void:
 		ci.draw_rect(Rect2(Vector2(o + DUR_AT), Vector2(ceili(float(DUR_SIZE.x) * s.tempered / Config.HAMMER_KEEPS), DUR_SIZE.y)), TEMPERED)
 
 
-## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
+## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them), the armour slot or
+## the worn gear's panel (read only: a click there is no use of what is in hand).
 func over_bag(point: Vector2) -> bool:
 	if not open or inventory == null:
 		return false
@@ -1740,7 +1771,7 @@ func over_bag(point: Vector2) -> bool:
 	var hb: int = inventory.hotbar_size
 	var top_left: Vector2i = Vector2i(slot_origin(0, hb, view).x, slot_origin(inventory.size() - 1, hb, view).y)
 	var bottom_right: Vector2i = slot_origin(hb - 1, hb, view) + Vector2i(SLOT, SLOT)
-	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point):
+	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point) or worn.visible and Rect2(worn.rect).has_point(point):
 		return true
 	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
 
@@ -1785,7 +1816,7 @@ func _input(event: InputEvent) -> void:
 		if i >= 0:
 			if mine:
 				player.take_use()
-			slot_clicked.emit(i)
+			_click_bag(i, mb.shift_pressed)
 			get_viewport().set_input_as_handled()
 			return
 	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
@@ -1962,7 +1993,15 @@ func pad_click(shift: bool) -> void:
 	if not open or inventory == null:
 		return
 	if slot_at(pad_at) >= 0:
-		slot_clicked.emit(slot_at(pad_at))
+		_click_bag(slot_at(pad_at), shift)
+
+
+func _click_bag(i: int, shift: bool) -> void:
+	var stack: ItemStack = inventory.stack_at(i)
+	if shift and stack != null and Gear.is_armor(stack.id):
+		wear_clicked.emit(i)
+	else:
+		slot_clicked.emit(i)
 
 
 ## The controller came to hand or was put down: every text is laid out again (Pad.words, GameSettings.action_label).
