@@ -116,6 +116,11 @@ func _initialize() -> void:
 				react = value.to_int()
 			"--max-seconds":
 				max_seconds = value.to_int()
+	for gear: String in gears:
+		if not Config.READY_GEAR.has(gear) and not (leader and gear == "basic"):
+			push_error("boss2_bot: --gears=%s is not one of %s" % [gear, ", ".join(Config.READY_GEAR.keys()) + (", basic" if leader else "")])
+			quit(2)
+			return
 	_run.call_deferred()
 
 
