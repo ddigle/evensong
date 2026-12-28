@@ -1880,6 +1880,8 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.mind(world_progress())
+	if visit != null:
+		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
