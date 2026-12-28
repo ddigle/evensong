@@ -1056,7 +1056,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## M9b, the signatures (key R: spend the class resource when they land, Config.SKILL_SIGNATURE_COST; not enough then = they fizzle,
 ## nothing spent, no cooldown):
 ## - guardian_oath (팔라딘 수호의 맹세, ● game-concept §3 "강공 억제·상쇄"): every player up within `radius_px` of the paladin's
-##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below).
+##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below). 8 s: BOSS2 hp_base.
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
 ##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
@@ -1089,7 +1089,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 18, "reach_px": 26.0, "arc_deg": 240.0,
 		"slow_pct": 40, "slow_ticks": 3 * 60},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
-		"ward_ticks": 5 * 60},
+		"ward_ticks": 8 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
 		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
@@ -1886,6 +1886,10 @@ const WALL_HITS_SILVER: int = 12
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
 ## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
+## The mark for a class alone: silver, 3 potions, thirty seeds: 21-27 won, none more than 6 under the classes' median. Archer 29, cleric 30, miner 27,
+## herbalist (6 herbs) 24, paladin 23 with the oath's 8 s (18 with 5 s).
+## Seconds to win / damage taken there (medians of the fights won; the quickest archer 83 s, cleric 75 s): archer 93 / 104, cleric 86 / 118, miner 112 / 123,
+## herbalist 130 / 176, paladin 114 / 159.
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
