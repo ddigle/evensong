@@ -9,7 +9,7 @@ extends "res://tests/base_test.gd"
 ##   - flows: two players fight one heretic and see the same HP at every batch; a client's arrows kill a
 ##     heretic (shot events); a client goes down and the host revives it, the reverse, and a cleric's
 ##     instant revive; death -> the bag -> another player takes it, the respawn at the altar predicted
-##     exactly; a client breaks the shrine and the dungeon spawns no more for anyone, a late joiner of the
+##     exactly; a client breaks the shrine and heretics still come to the dungeon, a late joiner of the
 ##     dungeon gets it broken; a surface player gets no dungeon enemy or shot message; a late joiner mid-
 ##     fight gets the heretic, its wind-up and the downed player; four players fight two heretics with a
 ##     delay and all agree
@@ -1081,7 +1081,7 @@ static func _find_bag(data: WorldData) -> Vector2i:
 	return Walls.NO_CELL
 
 
-## A client breaks the shrine: the dungeon spawns no more (for everyone: there is one host arena), every
+## A client breaks the shrine: heretics still come to the dungeon (docs/design/foes.md 5), every
 ## client below gets the broken shrine as edits, a late arrival gets it in its map snapshot. Meanwhile a
 ## surface player gets no enemy or shot message of the dungeon.
 func _check_shrine_and_maps() -> void:
