@@ -4,6 +4,7 @@ extends RefCounted
 ## start (Config.GATHER_ON_GRASS, GATHER_ON_ASH) grows again where something was taken, never more than there was at first, so nobody who comes late
 ## finds the fields bare and nobody gets rich on them. After a night that ended in rain the mushrooms come twice as thick.
 ## A morning of fog may bring a ring of mushrooms besides (`ring`), and one left whole till the next morning herbs in its middle (`kept`).
+## After an afternoon or a night of wind a sprout stands on a plot somebody tilled and left bare (`sown`).
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (alone: Main.step_day), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
 ## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
@@ -19,6 +20,11 @@ const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c",
 ## PROVISIONAL (by eye): the tiles in a ring where herbs come up, and what (one kind a ring).
 const RING_HEART: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const HEART_OF: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison"]
+
+## The crops the wind carries: those anybody may plant (the poison herb is the herbalist's, ● R37). How far a sprout keeps from who stands there (tiles).
+const SOWN_OF: Array[int] = [Farming.KIND_HEALING, Farming.KIND_BUFF]
+const SOWN_AWAY: float = 2.0
+const SPROUT_STAGE: int = 1
 
 
 ## The morning of day `day` (the one that begins): what grows. `rained`: the night before it ended in rain (rained_on). `bodies`: the feet (px) of who stands on `data`.
@@ -112,6 +118,45 @@ static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 					out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, herb))
 			return out
 	return out
+
+
+## The sprout the wind sowed (docs/design/life.md "발굴") on the morning of day `day`, if it blew before that (blew_on): one, on a bare plot where a crop would
+## live, of a kind that grows on the fields already, else the healing herb. None while a sprout nobody waters stands there: they never fill the fields.
+static func sown(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() or not blew_on(data.world_seed, day - 1):
+		return out
+	var kinds: Array[int] = []
+	for v: int in data.layers[WorldData.Layer.VEGETATION]:
+		var f: Farming.Field = Farming.Field.of(v) if v >= Config.FIELD_BASE else null
+		if f == null or f.kind == Farming.KIND_NONE:
+			continue
+		if f.stage <= SPROUT_STAGE and not f.wet:
+			return out
+		if SOWN_OF.has(f.kind) and not kinds.has(f.kind):
+			kinds.append(f.kind)
+	kinds.sort()
+	var zone: SafeZone = SafeZone.for_world(data)
+	var bare: Array[Vector2i] = _cells_of(data, Terrain.SOIL).filter(func(c: Vector2i) -> bool:
+		var f: Farming.Field = Farming.field_at(data, c)
+		return (data.get_value(WorldData.Layer.VEGETATION, c) == 0 or f != null and f.kind == Farming.KIND_NONE) \
+			and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE and not Movement.is_blocked(data, c) and not data.has_floor_piece(c) \
+			and Farming.withers_at(data, c, zone).is_empty() and data.drops_at(c).is_empty() \
+			and not bodies.any(func(b: Vector2) -> bool: return ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(b) < SOWN_AWAY * Config.TILE))
+	if bare.is_empty():
+		return out
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "wind"])
+	var at: Vector2i = bare[rng.randi_range(0, bare.size() - 1)]
+	var kind: int = kinds[rng.randi_range(0, kinds.size() - 1)] if not kinds.is_empty() else Farming.KIND_HEALING
+	var wet: bool = data.get_value(WorldData.Layer.VEGETATION, at) != 0
+	out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, at, Farming.Field.new(kind, SPROUT_STAGE, wet).value()))
+	return out
+
+
+## Whether the wind blew in the afternoon or the night of day `day` of world `world_seed`: its last two spells (about one day in three).
+static func blew_on(world_seed: int, day: int) -> bool:
+	return range(Weather.SLOTS / 2, Weather.SLOTS).any(func(slot: int) -> bool: return Weather.kind_of(world_seed, day, slot) == Weather.Kind.WIND)
 
 
 static func _ring_rng(data: WorldData, day: int) -> RandomNumberGenerator:

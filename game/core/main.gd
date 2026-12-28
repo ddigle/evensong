@@ -1769,8 +1769,13 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty(), kept.size()])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
+	for e: EditLog.WorldEdit in sown:
+		land.apply_edit(e)
+		if farms.has(Config.MAP_SURFACE):
+			farms[Config.MAP_SURFACE].sync_cell(e.cell)
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size(), sown.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
