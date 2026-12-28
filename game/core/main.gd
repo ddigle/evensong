@@ -646,6 +646,7 @@ func _physics_process(delta: float) -> void:
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
+	_update_trick_names()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1640,6 +1641,7 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	a.tricks_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -2821,6 +2823,18 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+func _update_trick_names() -> void:
+	var a: Arena = arenas.get(current_map, null)
+	var v: CombatView = _combat_view_of(current_map)
+	if a == null or v == null or not a.tricks_on or _in_session():
+		return
+	for h: HereticSim in a.heretics:
+		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
+		if node != null:
+			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
+
+
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
@@ -3992,6 +4006,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
+	hud.crafting.hammers = not _in_session()
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -4038,6 +4053,10 @@ func _check_crafting() -> void:
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
+	elif hud.crafting.hammer != null:
+		if not hud.crafting.hammer.step():
+			hud.crafting.hammer = null
+		hud.crafting.queue_redraw()
 
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
@@ -4053,7 +4072,14 @@ func craft_row(i: int) -> void:
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		return
+	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
+		_strike(hud.crafting.hammer)
+		return
+	hud.crafting.hammer = null  # another row pressed
+	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
+	if o.ok() and piece != null:
+		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok():
@@ -4062,6 +4088,24 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
+
+
+## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
+## refuses anything.
+func _strike(h: Hammer) -> void:
+	var blow: Hammer.Blow = h.strike()
+	if blow == Hammer.Blow.NONE:
+		return
+	print("EVENSONG_CRAFT hammer item=%s tick=%d %s" % [h.piece.id, h.ticks, Hammer.Blow.keys()[blow]])
+	hud.crafting.queue_redraw()
+	if blow != Hammer.Blow.HIT or not Gear.holds(player.inventory, h.piece):
+		Sfx.ui(&"hammer_miss")
+		return
+	h.piece.tempered = Config.HAMMER_KEEPS
+	player.inventory.changed.emit()
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, Vector2(hud.crafting.station.rect.position * Config.TILE) + Vector2(hud.crafting.station.rect.size * Config.TILE) * Vector2(0.5, 1.0))
+	hud.note(NamesKo.hammered(h.piece.id))
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's
@@ -4141,6 +4185,8 @@ func _crafting_input(event: InputEvent) -> void:
 	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the rows
+		hud.pin_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
@@ -5518,6 +5564,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if arenas.has(Config.MAP_DUNGEON2) and not options.test_dungeon2_heretics.is_empty():
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
+	if not options.test_gear.is_empty() and not _in_session():
+		GearShow.start(self, options.test_gear, options.frames)
 	marker.refresh()
 
 
