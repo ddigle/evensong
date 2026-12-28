@@ -720,6 +720,7 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 const ARMOR_T1_DEFENCE: int = 4
 ## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
 ## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
+## The paladin's oath is a skill, not defence: it comes off what is left, past the half (Skills.after_ward, "스킬은 따로").
 const ARMOR_MAX_CUT_PCT: int = 50
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
@@ -1808,7 +1809,8 @@ const WALL_HITS_SILVER: int = 12
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
-## hp_base (R79, tools/boss2_bot.gd, ten seeds, 8 potions): silver wins in 80-98 s (cleric) to 265 s (herbalist); iron wins 9-10 of 10, the herbalist 5 with herbs, 1 without.
+## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
+## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,

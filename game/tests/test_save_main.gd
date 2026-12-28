@@ -776,7 +776,8 @@ func _check_down_quit() -> void:
 	var p: Player = m.player
 	p.inventory.add(&"stone_a", 10)
 	var weapon_slot: int = Config.START_WEAPON_SLOT
-	var full: int = p.inventory.stack_at(weapon_slot).durability if p.inventory.stack_at(weapon_slot) != null else 0
+	p.inventory.slots[weapon_slot] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)  # the basic sword it starts with cannot wear
+	p.inventory.select(weapon_slot)
 	p.sim_position = m.world.spawn_point(0) + Vector2(0, 90)
 	check(not m.die_if_down(), "up: nothing happens")
 	p.take_hit(Config.PLAYER_HP_MAX * 4)
@@ -791,7 +792,7 @@ func _check_down_quit() -> void:
 	var bag_at: Vector2i = m._bag_cell
 	check(p.inventory.count_of(&"stone_a") < 10 and m.deaths == 1, "the bag took part of what it held")
 	var worn: ItemStack = p.inventory.stack_at(weapon_slot)
-	check(worn == null or worn.max_durability() == 0 or worn.durability < full, "its gear wore")
+	check_eq(Gear.describe(worn), "sword_t1 96/120", "its gear wore")
 	var held: int = p.inventory.count_of(&"stone_a")
 	_quit(m)
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
