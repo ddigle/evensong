@@ -139,7 +139,10 @@ func _check_upheaval() -> void:
 	var root: HereticSim = a.spawn_heretic(p.sim_position + Vector2(56, 0), HereticSim.ROOT)
 	var root_at: Vector2 = root.pos
 	var root_hp: int = root.hp
-	for h: HereticSim in [first, last] as Array[HereticSim]:
+	var ends: Array[HereticSim] = []
+	for px: float in [-1.0, 1.0] as Array[float]:  # its far end, to the px (off the others' way)
+		ends.append(a.spawn_heretic(p.sim_position + Vector2(Skills.num_f(Skills.UPHEAVAL, "reach_px") + Config.CHOICE_PAST_PX + px, 0)))
+	for h: HereticSim in [first, last] + ends:
 		h.stun_ticks = 60
 	var every: int = Skills.num_i(Skills.UPHEAVAL, "step_ticks")
 	cast(p, a, party, p.sim_position + Vector2(200, 0), every + 1)
@@ -148,6 +151,7 @@ func _check_upheaval() -> void:
 		a.step(party)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.UPHEAVAL, "damage"))
 	check(first.max_hp() - first.hp == dmg and last.max_hp() - last.hp == dmg, "each once, though the rocks' circles overlap")
+	check(ends[0].max_hp() - ends[0].hp == dmg and ends[1].hp == ends[1].max_hp(), "to its far end and no px past it")
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")

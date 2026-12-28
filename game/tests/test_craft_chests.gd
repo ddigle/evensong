@@ -151,7 +151,7 @@ func _check_plan() -> void:
 ## Every recipe an item comes out of: from a chest alone, from both, and refused with nothing touched.
 func _check_craft() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_upgrade() or r.is_repair() or r.enchants():
+		if r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty():
 			continue
 		var who: String = "paladin" if r.classes.is_empty() else r.classes[0]
 		var inv: Inventory = knowing(r)
@@ -179,7 +179,7 @@ func _check_craft() -> void:
 		check_eq(in_chest(store, first.item), 2, "%s: only what it takes left the chest" % r.id)
 
 
-## What a chest never gives: a piece of gear, and the relic of an altar's raise. A repair's material it does.
+## What a chest never gives: a piece of gear, the relic of an altar's raise, and the money of a boss's call. A repair's material it does.
 func _check_bag_only() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		var inv: Inventory = knowing(r)
@@ -187,7 +187,10 @@ func _check_bag_only() -> void:
 		for i: Crafting.Ingredient in r.inputs:
 			Storage.put_in(store.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		var before: String = store.describe()
-		if r.is_upgrade():
+		if not r.call.is_empty():
+			check(Crafting.stores(r, [store]).is_empty() and not str(InfoCard.of_recipe(r, "paladin", inv, null, null, null, [store]).blocks).contains("창고에서"),
+				"%s: its money is the bag's (the call: test_boss2)" % r.id)
+		elif r.is_upgrade():
 			check(not Crafting.craft(r, "paladin", inv, WorldProgress.new(), null, [store]).ok() and store.describe() == before, "%s: its relic is brought" % r.id)
 		elif r.enchants():
 			check(not Crafting.craft(r, "paladin", inv, null, null, [store]).ok() and store.describe() == before, "%s: not on a piece in a chest" % r.id)
@@ -337,7 +340,7 @@ func _check_main() -> void:
 ## What a Shift+click makes several of, and its card says so where there is room.
 func _check_many() -> void:
 	for one: StringName in [&"sword_t1", &"armor_t2", &"repair_sword_t1", &"workbench", &"anvil", &"storage_chest", &"axe", &"hoe", &"watering_can",
-			Config.ALTAR_UPGRADE] as Array[StringName]:
+			Config.ALTAR_UPGRADE, Config.CALL_LEADER, Config.CALL_SAINT] as Array[StringName]:
 		check(Crafting.recipe(one) != null and not Crafting.makes_many(Crafting.recipe(one)), "%s: one at a time" % one)
 	for several: StringName in [&"ingot_iron", &"ingot_silver", &"planks", &"torch"] as Array[StringName]:
 		check(Crafting.makes_many(Crafting.recipe(several)), "%s: several" % several)
