@@ -403,6 +403,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -2799,6 +2800,7 @@ func _guide_tick() -> void:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
 	_note_friends_down()
+	_note_shots()
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
@@ -3314,6 +3316,15 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
 	_lives_seen = now
+
+
+## The heretics about to shoot at the local player (ShotMarks shows those out of the picture).
+func _note_shots() -> void:
+	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
+	var none: Array[HereticSim] = []
+	hud.shot_marks.me = player.sim_position
+	hud.shot_marks.bar = Hud.bar_covers(player.inventory.hotbar_size, hud.view_size())
+	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position, player.data) if a != null and player.vitals.alive() else none
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's

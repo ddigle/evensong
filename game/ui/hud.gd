@@ -284,6 +284,7 @@ var _snd_had: bool = false
 
 ## R107: where a friend who is down lies, past the picture's edge.
 var friend_marks: FriendMarks
+var shot_marks: ShotMarks
 
 
 func _init() -> void:
@@ -296,6 +297,9 @@ func _init() -> void:
 	friend_marks = FriendMarks.new()
 	add_child(friend_marks)
 	move_child(friend_marks, 0)  # under every word
+	shot_marks = ShotMarks.new()
+	add_child(shot_marks)
+	move_child(shot_marks, 1)  # over a downed friend's lamp at the same place
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	chest = ChestPanel.new()
@@ -1328,6 +1332,13 @@ static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
 	var o: Vector2i = skill_slot_origin(0, hotbar, view)
 	var w: int = SkillState.SLOT_COUNT * SLOT + (SkillState.SLOT_COUNT - 1) * GAP
 	return Rect2i(Vector2i(o.x + 1, o.y - SKILL_BAR_GAP - 1 - SKILL_BAR_H), Vector2i(w - 2, SKILL_BAR_H))
+
+
+## What the slots at the picture's bottom cover, the hotbar's and the skills' with their bar: down to the edge (ShotMarks).
+static func bar_covers(hotbar: int, view: Vector2i) -> Rect2:
+	var from: Vector2i = slot_origin(0, hotbar, view)
+	var skills: Rect2i = skill_bar_rect(hotbar, view)
+	return Rect2(from.x, skills.position.y - 1, skills.end.x + 1 - from.x, view.y - skills.position.y + 1)
 
 
 ## M9a: how many herb pips fit the bar.
