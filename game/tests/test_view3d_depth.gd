@@ -203,6 +203,26 @@ func _check_picture(main: Main, view: View3D, what: String) -> void:
 		check(view.cards.near.has_point(px - middle), "and there are cards there (%s in %s)" % [px - middle, view.cards.near])
 		var up: Vector2 = view.cards.written(from + dir * ((from.y - view.cards.floor_at) / -dir.y))
 		check(above.has_point(up), "and names (%s in %s)" % [up, above])
+	# the field sparrows' edge of the picture: its four corners on the ground as this camera sees them, the far ones on ground that lies lower
+	var px_shown: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
+	var wider: Vector2 = Vector2(px_shown.aspect() / s.aspect(), 1.0)  # the test's zoom alone changes the shape, not the window
+	var seen: PackedVector2Array = []
+	for at: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2(0, 1)] as Array[Vector2]:
+		var from: Vector3 = view.cam.project_ray_origin(s * at)
+		var dir: Vector3 = view.cam.project_ray_normal(s * at)
+		seen.append(Ground3D.px_of(from + dir * ((from.y - view._high + (LOWER if at.y == 0.0 else 0.0)) / -dir.y)) - middle)
+		seen[-1] *= wider
+	var said: PackedVector2Array = MapCam.now.corners(px_shown)
+	view.wild._looked = -Wild3D.LOOK
+	view._follow(1.0 / 60.0)
+	var grown: PackedVector2Array = Geometry2D.offset_polygon(seen, Wild3D.UNSEEN, Geometry2D.JOIN_MITER)[0]
+	check(said.size() == 4 and grown.size() == 4 and view.wild.sight.size() == 4, "%s: four corners" % what)
+	for i: int in 4:
+		check(said[i].distance_to(seen[i]) < 2.0, "%s: corner %d of the ground it shows (%s, %s)" % [what, i, said[i], seen[i]])
+		var gap: float = INF
+		for c: Vector2 in view.wild.sight:
+			gap = minf(gap, c.distance_to(grown[i] + middle))
+		check(gap < 4.0, "%s: and the sparrows go by it (%.1f px off)" % [what, gap])
 	check_eq(view._floor_mat.get_shader_parameter(&"flat_size"), ground.size, "the floor knows its picture's size")
 	var sheet: AABB = view._over.transform * view._over.get_aabb()
 	check(absf(sheet.position.z - view.cards.written_z(above.position.y)) < 0.01 and absf(sheet.end.z - view.cards.written_z(above.end.y)) < 0.01,
