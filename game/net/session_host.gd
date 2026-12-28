@@ -195,7 +195,7 @@ extends RefCounted
 ## arenas: they read its night); the world message carries it after a welcome, a map entry and at each change of its phase, a client works out
 ## the hour between. `spread` takes its tiles on the game clock (_step_spread, after the prayer, before the farms) as the surface's edits, its
 ## small shrines and the second entrance put down before anyone can join (_setup_spread; --test-no-spread: none of it). The arenas play the
-## kinds (PROVISIONAL: the solo caps, HP and spread speed, not scaled by the players; gameplay-design §9 scales only the bosses): what a heretic
+## kinds (their caps and intervals by the players on the map: Arena.people_pct; PROVISIONAL: HP and spread speed are the solo ones): what a heretic
 ## does rides in its record of the batch, what it lets go or leaves is a shot event at its start and one at an early end
 ## (Arena.foe_snapshot_events for an arriving member, with the original starts). The world file gets the clock and the spread as they are.
 
@@ -1946,7 +1946,10 @@ func _step_arenas() -> void:
 		var players: Array[Player] = players_on(map)
 		var a: Arena = arenas[map]
 		if not players.is_empty():
+			var were: int = a.people
 			var edits: Array[EditLog.WorldEdit] = a.step(players)
+			if a.people != were:
+				s.log_event("people", "map=%d players=%d cap=%d interval=%d" % [map, a.people, a.cap(), a.spawn_interval()])
 			if a.attacks_started > 0:
 				for h: HereticSim in a.heretics:
 					if h.state == HereticSim.State.ATTACK and h.state_ticks == 0:
