@@ -3,14 +3,20 @@ extends Node
 ## --test-gear=<one of SHOWS> (offline, screenshots): the gear's own pictures, from --altar2's anvil in iron gear (Main.ready_kit). Each show is set up
 ## at the start; what lasts a moment waits for the last frames before the picture (`_moment`).
 ##   compare  the anvil's panel on the silver armour, its card beside the iron one worn
+##   low      the sword in hand is about to break
+##   broke    the sword in hand, fire on it, breaks
 
-const SHOWS: PackedStringArray = ["compare"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
+## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
+const AFTER: int = 5
 
 var main: Main
 var what: String = ""
 var frames: int = 0
+var _since: int = 0
+var _blade: ItemStack
 
 
 static func start(p_main: Main, p_what: String, p_frames: int) -> void:
@@ -33,6 +39,11 @@ func set_up() -> void:
 	match what:
 		"compare":
 			open_on(&"armor_t2")
+		"low", "broke":
+			_blade = p.inventory.stack_at(p.inventory.selected)
+			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
+			if what == "broke":
+				_blade.id = Element.variant(_blade.id, Element.FIRE)
 
 
 ## The anvil's panel, on the row of recipe `id`.
@@ -50,10 +61,12 @@ func open_on(id: StringName) -> void:
 
 
 func _process(_delta: float) -> void:
-	if Engine.get_process_frames() >= frames - BEFORE:
+	_since += 1
+	if _since >= AFTER and Engine.get_process_frames() >= frames - BEFORE:
 		set_process(false)
 		_moment()
 
 
 func _moment() -> void:
-	pass
+	if _blade != null:
+		Gear.wear(_blade, 1)

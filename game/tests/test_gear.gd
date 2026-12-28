@@ -1007,8 +1007,12 @@ func _check_shows() -> void:
 		add_node(main)
 		await await_frames(2)
 		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
-		await await_frames(3)
+		await await_frames(GearShow.AFTER + 3)
 		match what:
+			"low":
+				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
+			"broke":
+				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true)), "broke: the note is there (%s)" % main.hud._note_texts)
 			"compare":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
 				main.hud.hover_at(Hud.NOWHERE)
