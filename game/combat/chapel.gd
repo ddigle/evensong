@@ -90,7 +90,7 @@ func _wake() -> void:
 		h.look_now = true
 
 
-## They come out of nowhere only while nobody can see it (every place out of sight, as any spawn: Arena.spawn_ok).
+## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.spawn_ok) and out of every player's sight.
 func _gather(a: Arena, players: Array[Player]) -> void:
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
 	var kinds: Array[StringName] = Config.CHAPEL_FLOCK.duplicate()
@@ -100,7 +100,7 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 	for i: int in kinds.size():
 		at.append(middle + Vector2(0.0, Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
 	for feet: Vector2 in at:
-		if not a.spawn_ok(feet, players):
+		if not a.spawn_ok(feet, players) or Ambush._seen(a, players, feet):
 			return
 	var deep: bool = a.deep_cells().has(floor.get_center())
 	priest = a.spawn_heretic(middle, HereticSim.PRIEST, deep)

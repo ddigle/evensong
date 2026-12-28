@@ -1813,9 +1813,9 @@ const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
-## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion (five classes, three seeds each): alone it lived
-## through 13 of 15 with the iron gear (no class fewer than 2 of 3) and 6 of 15 with the basic; the prayer was done in 6 of the 30, else the
-## priest was dead after 4 to 9 seconds (at 30 s it was never done).
+## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 22 of 40 with the basic (the cleric none, the archer 2 of 8);
+## the prayer was done in 11 of the 80, else the priest was dead after 3 to 11 seconds.
 const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
 const CHAPEL_WAKE_PX: float = 3.0 * TILE
