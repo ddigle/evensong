@@ -53,10 +53,9 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 	var what: int = kind_of(world_seed, day, slot)
 	if what == Kind.CLEAR:
 		return w
-	var most: int = long - DRY_TICKS
-	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, chance(world_seed, day, slot, "long"))), most)
-	var from: int = int((most - lasts) * chance(world_seed, day, slot, "from"))
-	var t: int = ticks - slot * long - from
+	var when: Vector2i = span(world_seed, day, slot)
+	var lasts: int = when.y - when.x
+	var t: int = ticks - when.x
 	var much: float = clampf(minf(t, lasts - t) / float(RAMP_TICKS), 0.0, 1.0)
 	match what:
 		Kind.RAIN:
@@ -68,6 +67,25 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 		Kind.WIND:
 			w.wind = much
 	return w
+
+
+## From which tick of the day to which what spell `slot` has in it is there.
+static func span(world_seed: int, day: int, slot: int) -> Vector2i:
+	var long: int = DayClock.cycle() / SLOTS
+	var most: int = long - DRY_TICKS
+	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, chance(world_seed, day, slot, "long"))), most)
+	var from: int = slot * long + int((most - lasts) * chance(world_seed, day, slot, "from"))
+	return Vector2i(from, from + lasts)
+
+
+## From when to when people keep out of the rain on a day, one after the other: from its first drops till it is all but over.
+static func rains(world_seed: int, day: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for slot: int in SLOTS:
+		if kind_of(world_seed, day, slot) == Kind.RAIN:
+			var when: Vector2i = span(world_seed, day, slot)
+			out.append(Vector2i(when.x + RAMP_TICKS / 5, when.y - RAMP_TICKS / 5))
+	return out
 
 
 ## What spell `slot` of a day has in it.

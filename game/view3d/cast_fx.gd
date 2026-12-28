@@ -6,6 +6,7 @@ extends Node3D
 const PX: float = Ground3D.PX
 const BEAM: String = "res://view3d/casts/beam.gdshader"
 const MARK: String = "res://view3d/casts/mark.gdshader"
+const GHOST: String = "res://view3d/casts/ghost.gdshader"
 const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 
@@ -71,6 +72,7 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 	l.visible = not View3D.cheap()
 	l.position = at
 	put(l)
+	l.add_to_group(View3D.DEEDS)
 	if sec > 0.0:
 		ease_to(l, ^"light_energy", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
 		drop(l, sec)
@@ -352,6 +354,35 @@ static func spire(high: float, wide: float, low: Color, top: Color, seed_: int) 
 	return turned(p, [low, low.lerp(top, 0.35), low.lerp(top, 0.7), top, top.lightened(0.15)], 6, 0.2, seed_)
 
 
+## A vine through `pts`; the solid shader's `grown` runs along it.
+static func vine(pts: PackedVector3Array, thick: float, low: Color, tip: Color) -> ArrayMesh:
+	var m: Maker = Maker.new()
+	var n: int = pts.size()
+	for i: int in n - 1:
+		var k: float = float(i) / n
+		var way: Vector3 = (pts[i + 1] - pts[i]).normalized()
+		var side: Vector3 = way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+		var up: Vector3 = side.cross(way)
+		var a: float = thick * (1.0 - k * 0.8)
+		var b: float = thick * (1.0 - (k + 1.0 / n) * 0.8)
+		for s: int in 5:
+			var u: Vector3 = side * cos(TAU * s / 5.0) + up * sin(TAU * s / 5.0)
+			var v: Vector3 = side * cos(TAU * (s + 1) / 5.0) + up * sin(TAU * (s + 1) / 5.0)
+			m.quad(pts[i + 1] + v * b, pts[i + 1] + u * b, pts[i] + u * a, pts[i] + v * a, low.lerp(tip, k), Color(-1, 0, 0), k)
+	return m.done()
+
+
+## No more of them; what flies ends its way.
+func still(p: GPUParticles3D) -> void:
+	p.emitting = false
+	drop(p, p.lifetime + 0.1)
+
+
 ## Where the 3D view has world px `at`, `up` units over the ground.
 func over(at: Vector2, up: float = 0.0) -> Vector3:
 	return ground.at(at) + Vector3(0.0, up, 0.0)
+
+
+## World px that lie `off` units (x, z) from world px `from`.
+static func beside(from: Vector2, off: Vector2) -> Vector2:
+	return from + Vector2(off.x, off.y * Ground3D.A) / PX

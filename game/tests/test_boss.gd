@@ -760,6 +760,8 @@ func _check_stun_slow() -> void:
 	check_eq(a2.boss.sim.slow_pct, 20, "half the strength")
 	check_eq(a2.boss.sim.slow_ticks, 90, "half the time")
 	check_eq(a2.boss.sim.speed(), Config.BOSS["speed"] * float(100 - 20) / 100.0, "walking slower")
+	a2.boss.slow(70, 20)
+	check(a2.boss.sim.slow_pct == 35 and a2.boss.sim.slow_ticks == 10 and a2.boss.sim.slow_next == Vector2i(20, 90), "a stronger one for its own time, the other waits")
 	# Skills' stuns reach it shortened (the rocks): through the arena's strike.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())
@@ -1498,7 +1500,7 @@ func _check_pillar_ground() -> void:
 	a.heretics.clear()
 	a.boss.set_pillar_hits(0, 99)
 	a.boss.hit(a.boss.sim.hp_max, 1, true)
-	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
+	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) == WorldItems.WHY_NOT_OPEN, "the leader dead: its pillar's place stays free (it may be called back)")
 
 
 ## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
@@ -1586,9 +1588,17 @@ func _check_nothing_on_boss() -> void:
 	f.sim.pos = f.sim.home
 	f.hit(f.sim.hp_max, p.get_instance_id())
 	check(not f.sim.alive(), "on boss: dead")
-	var c2: Vector2i = Aim.feet_cell(f.sim.pos)
+	var c2: Vector2i = Aim.feet_cell(f.sim.home)
 	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
 	var inv2: Inventory = Inventory.new()
 	inv2.add(&"workbench", 1)
 	var o2: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2, none)
-	check(o2.ok(), "on boss: dead, the workbench goes down where it lies (%s)" % o2.why)
+	check_eq(o2.why, WorldItems.WHY_BOSS_HOME, "on boss: dead, its home stays free (it may be called back)")
+	for up: int in 2:  # on it, and north of it, whose face would cover it
+		p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1 - up)))
+		check_eq(Building.refusal(d, p.sim_position, Building.STONE_WALL, c2 - Vector2i(0, up), 9, none), WorldItems.WHY_BOSS_HOME, "on boss: dead, no wall %d up" % up)
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
+	f.sim.pos = Arena.spawn_feet(c2 + Vector2i(3, 1))
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(4, 2)))
+	var o3: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2 + Vector2i(3, 1), none)
+	check(o3.ok(), "on boss: where it lies away from home the workbench goes down (%s)" % o3.why)

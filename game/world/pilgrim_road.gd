@@ -10,7 +10,7 @@ extends RefCounted
 
 ## PROVISIONAL, all of these: how far apart the places are, how far from the altar's light and from an entrance the first and the last lie (tiles), how far
 ## off a place a lantern still lights it, how many tiles round it must take one, how many places are asked for at once (a stretch), and how far a lamp
-## keeps the night off (tiles).
+## keeps the night off (tiles). A road with fewer places left than SHORTEST (the altar set down near the entrance) is none: one lamp is no road.
 const APART: int = 7
 const FROM_LIGHT: float = 2.0
 const FROM_WAY: int = 3
@@ -18,6 +18,7 @@ const NEAR: int = 4
 const ROOM: int = 16
 const STRETCH: int = 3
 const GUARD: float = 6.0
+const SHORTEST: int = 2
 ## PROVISIONAL: a pilgrim is on the way every so many days, first on day FIRST_DAY.
 const COMES_EVERY: int = 4
 const FIRST_DAY: int = 3
@@ -49,6 +50,12 @@ static func comes(day: int) -> bool:
 static func posts(data: WorldData) -> Array[Post]:
 	var places: Array[Post] = _places(data)
 	return _with_lamps(places, _lanterns(data), data.size.x) if not places.is_empty() else places
+
+
+## Whether the altar stands so near the ways down that no road is left to come by.
+static func too_short(data: WorldData) -> bool:
+	return data != null and data.altar_rect.has_area() and data.altar_rect != Village.altar_home(data) and Village.grows(Village.kind_of(data)) \
+		and SurfaceGen.entrance_rect(data).has_area() and posts(data).is_empty()
 
 
 static func _with_lamps(places: Array[Post], lanterns: PackedInt32Array, wide: int) -> Array[Post]:
@@ -119,6 +126,7 @@ static func _places(data: WorldData) -> Array[Post]:
 			else:
 				off += 1
 		along.reverse()
+		var left: Array[Post] = []
 		for i: int in along.size():
 			if Vector2(along[i]).distance_to(stands) <= light:
 				continue
@@ -126,7 +134,9 @@ static func _places(data: WorldData) -> Array[Post]:
 			p.at = along[i]
 			p.road = road
 			p.stretch = i / STRETCH
-			_kept.append(p)
+			left.append(p)
+		if left.size() >= SHORTEST:
+			_kept.append_array(left)
 	return _kept
 
 
