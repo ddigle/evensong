@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	await _check_hearth_below()
 	_check_altar_first()
 	await _check_told()
+	await _check_flag()
 	return failures
 
 
@@ -267,5 +268,18 @@ func _check_told() -> void:
 		told.append(main.hud._note_texts.count(NamesKo.SHELTER_DARK))
 	check_eq(told, [1, 0] as Array[int], "shut in the dark twice: told of once")
 	main.player.data = home
+	main.queue_free()
+	await await_frames(1)
+
+
+## --test-shelter: on the surface and in a dungeon he stands in one.
+func _check_flag() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.put_test_shelter()
+	check(Shelter.holds(main.world.data, Aim.feet_cell(main.player.sim_position)), "a room on the surface, and he is in it")
+	check(not SafeZone.for_world(main.world.data).is_in_safe_zone(main.player.sim_position), "out of the altar's light")
 	main.queue_free()
 	await await_frames(1)

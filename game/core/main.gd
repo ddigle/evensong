@@ -5275,6 +5275,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
+	if options.test_shelter:
+		put_test_shelter()
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
@@ -5292,6 +5294,62 @@ func _apply_test_options(options: CliOptions) -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	marker.refresh()
+
+
+## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a
+## shelter outside the altar's light, and him in it. Free ground only; what rock stands where its walls go stays.
+func put_test_shelter() -> void:
+	var w: GameWorld = current_world()
+	var d: WorldData = w.data
+	var from: Vector2i = Aim.feet_cell(player.sim_position)
+	var corners: Array[Vector2i] = []
+	for y: int in range(1, d.size.y - 6):
+		for x: int in range(1, d.size.x - 6):
+			corners.append(Vector2i(x, y))
+	corners.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - from).length_squared() < (b - from).length_squared())
+	var zone: SafeZone = SafeZone.for_world(d)
+	for at: Vector2i in corners:
+		var room: Rect2i = Rect2i(at, Vector2i(5, 4))
+		var door: Vector2i = at + Vector2i(2, 4)
+		var feet: Vector2 = Arena.spawn_feet(at + Vector2i(2, 2))
+		if zone.radius > 0.0 and feet.distance_to(zone.center) < zone.radius + 6.0 * Config.TILE or not _takes_room(d, room, door):
+			continue
+		var before: Array[EditLog.WorldEdit] = []
+		var edits: Array[EditLog.WorldEdit] = []
+		for y: int in range(room.position.y - 1, room.end.y + 1):
+			for x: int in range(room.position.x - 1, room.end.x + 1):
+				var c: Vector2i = Vector2i(x, y)
+				if room.has_point(c):
+					edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+				elif not Walls.is_wall(d, c):
+					edits.append(Building.edit_for(&"door" if c == door else &"stone_wall", c))
+		edits.append(Building.edit_for(&"lantern", at + Vector2i(0, 1)))
+		for e: EditLog.WorldEdit in edits:
+			before.append(EditLog.WorldEdit.new(e.layer, e.cell, d.get_value(e.layer, e.cell)))
+			w.apply_edit(e)
+		if Shelter.holds(d, at + Vector2i(2, 2)):
+			player.teleport(feet)
+			camera.follow()
+			print("EVENSONG_TEST_SHELTER map=%d at=%s" % [d.map_id, at])
+			return
+		for e: EditLog.WorldEdit in before:  # by the stairs, or a boss's room
+			w.apply_edit(e)
+	print("EVENSONG_TEST_SHELTER map=%d no place" % d.map_id)
+
+
+## Whether `room` is free ground, and where its walls go free ground or rock; the tile of its door, and the two before it, free.
+static func _takes_room(d: WorldData, room: Rect2i, door: Vector2i) -> bool:
+	var blocked: PackedByteArray = d.blocked_grid()
+	for y: int in range(room.position.y - 1, room.end.y + 1):
+		for x: int in range(room.position.x - 1, room.end.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE \
+					or blocked[y * d.size.x + x] != 0 and (room.has_point(c) or c == door or not Walls.is_wall(d, c)):
+				return false
+	for i: int in [1, 2] as Array[int]:
+		if blocked[(door.y + i) * d.size.x + door.x] != 0:
+			return false
+	return true
 
 
 ## M7b: --test-build's pieces (entries [tile, piece item id or &"door_open"]) into world `w` without the building rules.
