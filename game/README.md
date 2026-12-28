@@ -140,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
-| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판). 가방에 모자란 재료는 그 제작대에서 4칸 안, 벽이나 문 너머가 아닌 창고에서 꺼내 쓴다(`Crafting.chests_near`·`plan`, 혼자 하는 판. 장비와 제단에 올릴 성유물은 꺼내지 않는다). 재료·물약·건설 조각은 Shift를 누르고 만들면 다섯 번까지 한꺼번에 만든다(`Main.craft_many`, 혼자 하는 판) |
+| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판). 가방에 모자란 재료는 그 제작대에서 4칸 안, 벽이나 문 너머가 아닌 창고에서 꺼내 쓴다(`Crafting.chests_near`·`plan`, 혼자 하는 판. 장비와 제단에 올릴 성유물은 꺼내지 않는다). 재료·물약·건설 조각은 Shift를 누르고 만들면 다섯 번까지 한꺼번에 만든다(`Main.craft_many`, 혼자 하는 판. 제 등급의 재료가 떨어지면 상급으로 넘어가기 전에 멈춘다) |
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김. 혼자 하는 판에서 `--test-choice`면 선택 스킬이고, 제단 빛 안에서 컬렉션 창(K)으로 바꾼다) |
 | F9 | 지금 저장 |
@@ -163,7 +163,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
-"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, `--gear=iron`)
+"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, `--gear=iron`, 스킬 하나를 쓰게 하려면 `--skill=ground_slam`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 

@@ -33,7 +33,7 @@ static func dry_plots(data: WorldData) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c: Vector2i in _garden(data):
 		var f: Farming.Field = Farming.field_at(data, c)
-		if out.size() < WATERS and _sown(f) and not f.wet and not f.withered and not f.ripe():
+		if out.size() < WATERS and f != null and not f.wet and not f.withered and not f.ripe():
 			out.append(c)
 	return out
 
