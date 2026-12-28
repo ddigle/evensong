@@ -176,6 +176,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 비 오는 날의 주민(`Villagers.keep_dry`): 비가 오면 밖에 있던 주민이 저마다 다른 때에 자기 문 앞으로 뛰어가 서 있고, 그치면 하던 하루로 걸어 돌아간다. 아침에 나오기 전부터 오던 비면 그칠 때까지 나오지 않는다. 문 앞에서도 말을 걸고 부탁을 건넬 수 있다. 비가 오는 때는 `Weather.rains`(시드와 날)에서 나오므로 저장·전송하는 것이 없다. 보기: `--weather=rain --time=day`
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
+- 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다. 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
 - 이름 붙은 정예(`Config.HERETIC_TRICKS`, `Arena.tricks_on`: 혼자 하는 판만): 정예의 절반은 종류의 첫 재주 대신 다른 재주를 쓴다. 번호에서 정해 저장하지 않는다(다시 열면 사제가 이미 일으켰는지와 뿌리가 숨은 횟수는 처음부터다: 저장 7에 칸이 생긴다). 이름은 `NamesKo.TRICKS`(임시), 바닥의 예고는 `Arena.trick_marks`
