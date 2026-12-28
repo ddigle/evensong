@@ -2034,16 +2034,20 @@ func _favour(id: StringName) -> String:
 			for e: EditLog.WorldEdit in r.edits:
 				world.apply_edit(e)
 			watered += 1 if r.ok() else 0
-	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
-	var text: String = VillageFavour.words(id, world.data, dw.data if dw != null else null, world_progress().day, player.sim_position, player.class_id(), watered)
+	var text: String = _favour_words(id, watered)
 	print("EVENSONG_VILLAGE favour id=%s watered=%d: %s" % [id, watered, text])
 	return text
+
+
+func _favour_words(id: StringName, watered: int = 0) -> String:
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	return VillageFavour.words(id, world.data, dw.data if dw != null else null, world_progress().day, player.sim_position, player.class_id(), watered)
 
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
 	if visit.tells_again(id, world_progress()):
-		folk.say(id, _favour(id))  # as it is now: the ore may be dug by now
+		folk.say(id, _favour_words(id))  # as it is now: the ore may be dug by now
 		if hud != null:
 			hud.clear_refusal()
 		return

@@ -133,11 +133,21 @@ func below(high: float) -> float:
 
 ## The ground a picture of `view` px shows round the player's place (px of the ground; as wide as at its far edge), `lower` units under it too.
 func reach(view: Vector2, lower: float = LOWER) -> Rect2:
+	var far: Vector2 = _corner(view, 1.0, lower)
+	return Rect2(-far.x, far.y, 2.0 * far.x, _corner(view, -1.0, lower).y - far.y)
+
+
+## The same ground as it is, narrow in front and wide at the far edge, round the player's place: its four corners, the far ones LOWER under him.
+func corners(view: Vector2) -> PackedVector2Array:
+	var far: Vector2 = _corner(view, 1.0, LOWER)
+	var near: Vector2 = _corner(view, -1.0, 0.0)
+	return [Vector2(-far.x, far.y), far, near, Vector2(-near.x, near.y)]
+
+
+## The ground in the picture's right corner, the far (`up` 1) or the near (-1) one, `lower` units under the player's place.
+func _corner(view: Vector2, up: float, lower: float) -> Vector2:
 	var from: Vector3 = lift(view.y) + back() * away(view.y)
 	var half: float = tan(deg_to_rad(fov / 2.0))
-	var out: Array[Vector2] = []
-	for up: float in [half, -half] as Array[float]:
-		var dir: Vector3 = Vector3(half * view.x / view.y, up * cos(angle) - sine, -cos(angle) - up * sine)
-		var at: Vector3 = from + dir * (from.y + lower) / -dir.y
-		out.append(Vector2(at.x, at.z * depth) / Ground3D.PX)
-	return Rect2(-out[0].x, out[0].y, 2.0 * out[0].x, out[1].y - out[0].y)
+	var dir: Vector3 = Vector3(half * view.x / view.y, up * half * cos(angle) - sine, -cos(angle) - up * half * sine)
+	var at: Vector3 = from + dir * (from.y + lower) / -dir.y
+	return Vector2(at.x, at.z * depth) / Ground3D.PX
