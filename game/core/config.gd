@@ -1802,7 +1802,7 @@ const AMBUSH_WAY_TILES: int = 900
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
 ## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion (five classes, three seeds each): alone it lived
-## through 13 of 15 with the iron gear (no class fewer than 2 of 3) and 5 of 15 with the basic; the prayer was done in 5 of the 30, else the
+## through 13 of 15 with the iron gear (no class fewer than 2 of 3) and 6 of 15 with the basic; the prayer was done in 6 of the 30, else the
 ## priest was dead after 4 to 9 seconds (at 30 s it was never done).
 const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
