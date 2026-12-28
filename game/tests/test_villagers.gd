@@ -615,7 +615,7 @@ func _check_save() -> void:
 	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
-	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V5, 5))
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 5), WorldSave.TAGS_V5, 5))  # format-29: this build's sections in format 5's shape
 	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
 	check(o != null and o.day == 1 and o.day_tier == 2 and o.served.is_empty(), "a format 5 file: the first day, its altar's tier, nobody served: %s" % old.error)
 	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2]), PackedByteArray([0, 1]), PackedByteArray([1, 0, 0, 0, 0, 0, 0]),

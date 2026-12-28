@@ -40,6 +40,11 @@ class Rig:
 	var prayers: int = 0
 	var deaths: int = 0
 	var ticks: int = 0
+	## format-29: what a file holds besides the sims of the two stepped maps, as it was read (loaded): the surface's clock, the spread's and the
+	## saint's records. A fresh rig has none: the clock of a new world, no spread, no saint's record.
+	var clock: int = Config.DAY_START_TICKS
+	var spread: WorldSave.SpreadRecord = null
+	var boss2: WorldSave.BossRecord = null
 
 	## Sims on `p_maps` as Main sets them up (ensure_combat, setup_farming, setup_forests, setup_shop): the collection and the progress
 	## one object on both maps (the surface's).
@@ -77,15 +82,43 @@ class Rig:
 			Config.MAP_DUNGEON: DungeonGen.generate(seed)}
 		return on_maps(p_maps, seed)
 
-	## The rig a file gives (Main.open_world's way: the loaded maps, the sims set up on them, then the saved state).
-	static func loaded(s: WorldSave.Saved, apply: bool = true) -> Rig:
+	## The second dungeon's sims on a rig whose maps hold it (tests/test_boss2.gd's way: its arena with the kinds on and the saint's fight, a
+	## farm, a forest). step() and quiesce() stay the two maps': nothing here steps it.
+	func add_dungeon2(seed: int) -> void:
+		var d: WorldData = maps[Config.MAP_DUNGEON2]
+		d.collection = maps[Config.MAP_SURFACE].collection
+		d.progress = maps[Config.MAP_SURFACE].progress
+		var a: Arena = Arena.new()
+		a.setup(d, seed)
+		a.threat_on = true
+		a.kinds_on = true
+		a.boss = BossFight.new()
+		a.boss.setup_saint(a, seed)
+		arenas[Config.MAP_DUNGEON2] = a
+		farms[Config.MAP_DUNGEON2] = Farm.new(d)
+		forests[Config.MAP_DUNGEON2] = Forest.new(d)
+		last_altar[Config.MAP_DUNGEON2] = d.altar_rect
+
+	## The rig a file gives (Main.open_world's way: the loaded maps, the sims set up on them, then the saved state). format-29: a file with a
+	## second dungeon too (add_dungeon2), and the file's clock, spread and saint's record ride along to the next capture. `kinds`: every arena
+	## keeps its heretics' kinds and elites as the file has them (a played world's; off, a bare arena takes each as a knife).
+	static func loaded(s: WorldSave.Saved, apply: bool = true, kinds: bool = false) -> Rig:
 		var r: Rig = on_maps(s.maps, s.world_seed)
+		if s.maps.has(Config.MAP_DUNGEON2):
+			r.add_dungeon2(s.world_seed)
+		for m: int in r.arenas:
+			r.arenas[m].kinds_on = r.arenas[m].kinds_on or kinds
+		r.clock = s.clock
+		r.spread = s.spread
+		r.boss2 = s.boss2
 		if not apply:
 			return r
 		for m: int in s.arenas:
 			WorldSave.apply_arena(r.arenas[m], s.arenas[m])
 		WorldSave.apply_herd(r.arenas[Config.MAP_SURFACE].herd, s.herd)
 		WorldSave.apply_boss(r.arenas[Config.MAP_DUNGEON].boss, s.boss)
+		if r.arenas.has(Config.MAP_DUNGEON2):
+			WorldSave.apply_boss(r.arenas[Config.MAP_DUNGEON2].boss, s.boss2)
 		for m: int in s.farms:
 			WorldSave.apply_farm(r.farms[m], s.farms[m])
 		for m: int in s.forests:
@@ -109,6 +142,9 @@ class Rig:
 		l.prayers = prayers
 		l.deaths = deaths
 		l.ticks = ticks
+		l.clock = clock
+		l.spread = spread
+		l.boss2 = boss2
 		return l
 
 	func capture() -> PackedByteArray:
@@ -171,9 +207,13 @@ func run() -> Array[String]:
 	_check_herd_under_altar()
 	_check_spawn_tiles_follow_terrain()
 	_check_fitting(bytes)
+	_check_marks(bytes)
 	_check_character_file()
+	_check_character_marks()
 	_check_fixture(bytes)
 	_check_r114()
+	_check_every_world_fixture()
+	_check_every_character_fixture()
 	_check_golden()
 	_check_clock_and_kinds()
 	_remove_dir(_dir)
@@ -1280,7 +1320,9 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 	var chests: int = raw.decode_u16(chests_at)
 	var old_chest: int = 4 + EditLog.STACK_BYTES * Config.CHEST_SLOTS
 	var wider: PackedByteArray = raw.slice(0, chests_at + 2)
-	var planks: PackedByteArray = PackedByteArray([ItemDB.index_of(&"planks") + 1, 3, ItemDB.Grade.NONE, 0, 0])
+	var planks: PackedByteArray = PackedByteArray([ItemDB.index_of(&"planks") + 1, 3, ItemDB.Grade.NONE, 0, 0, 0, 0])
+	var empty_slot: PackedByteArray = PackedByteArray()
+	empty_slot.resize(EditLog.STACK_BYTES)  # format-29: a chest slot is seven bytes (its last two an inscription and tempered uses)
 	for i: int in chests:
 		var chest: PackedByteArray = raw.slice(chests_at + 2 + old_chest * i, chests_at + 2 + old_chest * (i + 1))
 		for k: int in Config.CHEST_SLOTS:
@@ -1289,9 +1331,10 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 				chest[st + 1] = 255  # past the stone's stack
 			if chest[st] == ItemDB.index_of(&"sword_t1") + 1:
 				chest.encode_u16(st + 3, 9999)  # past the sword's full durability
+				chest[st + 6] = Config.HAMMER_KEEPS + 1  # format-29: and one tempered use more than the hammer gives
 		wider.append_array(chest)
 		wider.append_array(planks)  # two slots more: planks in the first, the second empty
-		wider.append_array(PackedByteArray([0, 0, 0, 0, 0]))
+		wider.append_array(empty_slot)
 	var shop_at: int = chests_at + 2 + old_chest * chests
 	var offers: int = raw.decode_u8(shop_at)
 	var stock: PackedByteArray = raw.slice(shop_at + 1, shop_at + 1 + offers)
@@ -1328,8 +1371,8 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 		return
 	var notes: String = " | ".join(s.fitted)
 	for want: String in ["2 stacks cut to their stack size", "chests had %d slots, now %d" % [Config.CHEST_SLOTS + 2, Config.CHEST_SLOTS], "shop's stock matched",
-			"collection entries past", "altar's tier", "durability cut to full", "pillar 0's hits",
-			"shrine's HP", "kind 'Z"]:
+			"collection entries past", "altar's tier", "durability cut to full", "1 stacks' tempered uses cut to this game's most (%d)" % Config.HAMMER_KEEPS,
+			"pillar 0's hits", "shrine's HP", "kind 'Z"]:
 		check(notes.contains(want), "fitted: %s (%s)" % [want, notes.left(300)])
 	var fs: WorldData = s.maps[Config.MAP_SURFACE]
 	var held: WorldData.Chest = fs.chests[fs.held_chests()[0]] if not fs.held_chests().is_empty() else null
@@ -1340,7 +1383,8 @@ func _check_fitting(bytes: PackedByteArray) -> void:
 				found[st.id] = st
 	check(found.has(&"planks") and found[&"planks"].count == 3, "the stack from the extra slot moved into a free slot")
 	check(found.has(&"stone_a") and found[&"stone_a"].count == ItemDB.get_def(&"stone_a").stack_max, "the stone stack cut to its size")
-	check(found.has(&"sword_t1") and found[&"sword_t1"].durability == ItemDB.get_def(&"sword_t1").durability, "the sword cut to full")
+	check(found.has(&"sword_t1") and found[&"sword_t1"].durability == ItemDB.get_def(&"sword_t1").durability and found[&"sword_t1"].tempered == Config.HAMMER_KEEPS,
+		"the sword cut to full, its tempered uses to the most")
 	check_eq(fs.shop.stock_bytes(), surface.shop.stock_bytes(), "the shop's stock as saved, by item (the gone offer left out)")
 	check_eq(fs.collection.count(), surface.collection.count(), "the collection's entries this game has")
 	check_eq(fs.progress.altar_tier, Config.ALTAR_TIER_MAX, "the tier at this game's top")
@@ -1391,6 +1435,494 @@ static func map_payload(parts: Dictionary) -> PackedByteArray:
 	w.u32(packed.size())
 	w.put(packed)
 	return w.bytes
+
+
+# --- format-29: the old shapes, every fixture, the new cells ----------------------------------------------------------------
+
+## The folder of the committed save files of every age (its README says which build wrote each).
+const FIXTURES: String = "res://tests/fixtures/saves"
+## The one fit note a committed world file reads with: the two worlds of the river village's first plan are laid out again (WorldSave._refit_village).
+const RIVER_NOTE: String = "surface: the river village laid out as it is now"
+
+
+## format-29: the snapshot bytes `raw` of one map as this build writes them, in the shape a file of `version` holds them (WorldSave.lift_raw's
+## way back): for a version up to WorldSave.FORMAT_OLD_MAPS every chest slot loses its two last bytes (EditLog.STACK_BYTES ->
+## STACK_BYTES_V6). Empty when the old shape cannot hold the map: a slot's inscription or tempered uses are not 0.
+static func lower_raw(raw: PackedByteArray, version: int) -> PackedByteArray:
+	if version > WorldSave.FORMAT_OLD_MAPS:
+		return raw
+	var size: Vector2i = Vector2i(raw.decode_u16(0), raw.decode_u16(2))
+	var at: int = WorldSnapshot.HEADER_SIZE + WorldData.LAYER_COUNT * size.x * size.y
+	at += 2 + WorldData.DROP_BYTES * raw.decode_u16(at)
+	var chests: int = raw.decode_u16(at)
+	at += 2
+	var out: PackedByteArray = raw.slice(0, at)
+	for i: int in chests:
+		var c: int = at + WorldSnapshot.CHEST_BYTES * i
+		out.append_array(raw.slice(c, c + 4))
+		for k: int in Config.CHEST_SLOTS:
+			var st: int = c + 4 + EditLog.STACK_BYTES * k
+			if raw[st + EditLog.STACK_BYTES_V6] != 0 or raw[st + EditLog.STACK_BYTES_V6 + 1] != 0:
+				return PackedByteArray()
+			out.append_array(raw.slice(st, st + EditLog.STACK_BYTES_V6))
+	out.append_array(raw.slice(at + WorldSnapshot.CHEST_BYTES * chests))
+	return out
+
+
+## format-29: the sections of a file this build wrote (`sections`: tag -> payload, sections_of) as a file of world format `version` holds them,
+## for tests that make an old file out of this build's own (rebuild(as_old(sections, 5), WorldSave.TAGS_V5, 5)): stamping an old number on this
+## build's sections is no old file any more. The one place that knows the old shapes; each commit that changes a section's shape lowers it here.
+## So far: MAP0..MAP2 (lower_raw: a chest's slots back to five bytes; the content hash in the section stays, WorldData.content_hash did not
+## change). A map that is not there (one byte) and every other section go as they are: good for the versions 2 to 6 (a version 1 file's
+## heretic record is older than this build's ARNn, and nothing here lowers that). Empty (rebuilt, it reads as no file) when the old shape
+## cannot hold what a section has.
+static func as_old(sections: Dictionary[String, PackedByteArray], version: int) -> Dictionary[String, PackedByteArray]:
+	var out: Dictionary[String, PackedByteArray] = {}
+	for tag: String in sections:
+		var payload: PackedByteArray = sections[tag]
+		if tag.begins_with("MAP") and payload.size() > 1:
+			var parts: Dictionary = map_parts(payload)
+			var now: PackedByteArray = parts["raw"]
+			var raw: PackedByteArray = lower_raw(now, version)
+			if raw.is_empty():
+				return {}
+			parts["raw"] = raw
+			payload = map_payload(parts)
+		out[tag] = payload
+	return out
+
+
+## Every file under FIXTURES (its folders too) whose name ends with `suffix`, sorted.
+static func fixture_files(suffix: String, dir: String = FIXTURES) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for f: String in DirAccess.get_files_at(dir):
+		if f.ends_with(suffix):
+			out.append(dir.path_join(f))
+	for d: String in DirAccess.get_directories_at(dir):
+		out.append_array(fixture_files(suffix, dir.path_join(d)))
+	out.sort()
+	return out
+
+
+## What a read world holds besides its tiles (those are its maps' content hashes), in words, for two reads that must be the same world: what
+## outlives "everyone left" (where a heretic or a creature stands is not here: a load may move one out of the light or off a wall; nor a
+## field's timer that has not started, which is what a crop without one gets). `saint`: with the saint's record (a file from before it has none,
+## and gets a sleeping one when it is written again).
+static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
+	var lines: PackedStringArray = ["seed=%d ticks=%d deaths=%d prayers=%d clock=%d shop=%s/%d/%d" % [s.world_seed, s.ticks, s.deaths, s.prayers, s.clock,
+		s.has_shop_clock, s.shop_clock, s.shop_restocks]]
+	var ids: Array[int] = s.maps.keys()
+	ids.sort()
+	for m: int in ids:
+		var d: WorldData = s.maps[m]
+		lines.append("map %d: hash=%s serial=%d last=%s drops=%d chests=%d" % [m, d.content_hash(), d.drop_serial, s.last_altar.get(m, Rect2i()), d.drops.size(),
+			d.held_chests().size()])
+		var a: WorldSave.ArenaRecord = s.arenas.get(m, null)
+		if a != null:
+			var folk: PackedStringArray = []
+			for h: WorldSave.HereticRecord in a.heretics:
+				folk.append("%d:%s%s:%d" % [h.id, h.kind, "+" if h.elite else "", h.hp])
+			lines.append("  arena rng=%d next=%d shrine=%d heretics=%s" % [a.rng_state, a.next_id, a.shrine_hp, ",".join(folk)])  # the spawn timer starts over
+		var farm: WorldSave.FarmRecord = s.farms.get(m, null)
+		var forest: WorldSave.ForestRecord = s.forests.get(m, null)
+		var plots: PackedStringArray = []
+		if farm != null:
+			for i: int in farm.plots:
+				if farm.plots[i] != Vector2i.ZERO:
+					plots.append("%d:%s" % [i, farm.plots[i]])
+		lines.append("  farm=%s forest=%s/%s" % [",".join(plots), forest.hits if forest != null else {}, forest.regrow if forest != null else {}])
+	var surface: WorldData = s.maps.get(Config.MAP_SURFACE, null)
+	if surface != null and surface.progress != null:
+		lines.append("progress %s day=%d/%d served=%s" % [surface.progress.describe(), surface.progress.day, surface.progress.day_tier, surface.progress.served])
+	if surface != null and surface.collection != null:
+		lines.append("collection %d rows, %d kills" % [surface.collection.count(), surface.collection.kills])
+	if s.herd != null:
+		var kinds: PackedStringArray = []
+		for c: WorldSave.CreatureRecord in s.herd.creatures:
+			kinds.append("%d:%s:%d" % [c.id, c.kind, c.hp])
+		lines.append("herd rng=%d clock=%d next=%d creatures=%s waiting=%s" % [s.herd.rng_state, s.herd.clock, s.herd.next_id, ",".join(kinds), s.herd.waiting])
+	for row: Array in [["boss", s.boss], ["boss2", s.boss2 if saint else null]]:
+		var b: WorldSave.BossRecord = row[1]
+		if b != null:
+			lines.append("%s rng=%d next=%d state=%d hits=%s fallen=%s" % [row[0], b.rng_state, b.next_id, b.state, b.hits, b.fallen])
+	if s.spread != null:
+		var sources: PackedStringArray = []
+		for src: WorldSave.SpreadSourceRecord in s.spread.sources:
+			sources.append("%d/%d@%s hp=%d rng=%d" % [src.kind, src.zone, src.cell, src.hp, src.rng_state])
+		lines.append("spread clock=%d %s" % [s.spread.clock, " ".join(sources)])
+	return "\n".join(lines)
+
+
+## Every stack of `slots` that carries an inscription or tempered uses, as "slot: stack".
+static func marked_in(slots: Array[ItemStack]) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for i: int in slots.size():
+		if slots[i] != null and slots[i].marked():
+			out.append("%d: %s" % [i, slots[i]])
+	return out
+
+
+## format-29 (docs/design/format.md "시험", the old files): every committed world file, of every format this build reads, opens with no fit
+## note (the river village's two aside: RIVER_NOTE), each of its maps lifted to this build's shape decodes strictly to the content hash its file
+## names, the new cells are all neutral, and written again by this build (through the sims of all its maps) it is a file of FORMAT_VERSION that
+## reads with nothing fitted as the same world, and saves a second time byte for byte.
+func _check_every_world_fixture() -> void:
+	var files: PackedStringArray = fixture_files(".evw")
+	var formats: Dictionary[int, int] = {}
+	for path: String in files:
+		var what: String = path.trim_prefix(FIXTURES + "/")
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+		var version: int = bytes.decode_u16(4)
+		formats[version] = formats.get(version, 0) + 1
+		var s: WorldSave.Saved = WorldSave.read(bytes)
+		if not check(s.ok(), "%s (format %d) reads: %s" % [what, version, s.error]):
+			continue
+		var listed: PackedStringArray = [RIVER_NOTE] if what.begins_with("r112_river_") else []
+		check_eq(s.fitted, listed, "%s: no fit note but its own" % what)
+		var sections: Dictionary[String, PackedByteArray] = sections_of(bytes)
+		for m: int in WorldSave.MAPS:
+			var payload: PackedByteArray = sections.get("MAP%d" % m, PackedByteArray())
+			if payload.size() <= 1:
+				check(not s.maps.has(m) and m == WorldSave.OPTIONAL_MAP, "%s: map %d is not in the file, nor in what it reads as" % [what, m])
+				continue
+			var parts: Dictionary = map_parts(payload)
+			var raw: PackedByteArray = parts["raw"]
+			var hash: PackedByteArray = parts["hash"]
+			var slots: int = parts["chest_slots"]
+			var lifted: PackedByteArray = WorldSave.lift_raw(raw, slots, version)
+			var d: WorldData = WorldSnapshot.decode_raw(lifted)
+			if not check(d != null, "%s: map %d lifted to this build's shape decodes as it is (nothing to fit)" % [what, m]):
+				continue
+			check_eq(d.content_hash(), hash.hex_encode(), "%s: map %d's content hash is the one its file names" % [what, m])
+			check_eq(lifted.size(), raw.size() + (EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6) * slots * d.held_chests().size(),
+				"%s: map %d: the lift added two bytes a chest slot and nothing else" % [what, m])
+			check(d.chests_marks().is_empty(), "%s: map %d: no chest slot has an inscription or tempered uses" % [what, m])
+			if not s.maps.has(m):
+				check(false, "%s: map %d is in the file, not in what it reads as" % [what, m])
+			elif m != Config.MAP_SURFACE or listed.is_empty():
+				check(s.hashes[m] == hash.hex_encode() and s.maps[m].content_hash() == hash.hex_encode(), "%s: map %d reads to that hash" % [what, m])
+		# Written again by this build, through the sims of every map it has.
+		var r: Rig = Rig.loaded(s, true, true)
+		var saint: bool = s.boss2 != null or not s.maps.has(Config.MAP_DUNGEON2)
+		var before: String = summary(s, saint)
+		var first: PackedByteArray = r.capture()
+		var s2: WorldSave.Saved = WorldSave.read(first)
+		if not check(first.decode_u16(4) == WorldSave.FORMAT_VERSION and s2.ok() and s2.fitted.is_empty(),
+				"%s: saved by this build it is format %d and reads with nothing fitted: %s %s" % [what, WorldSave.FORMAT_VERSION, s2.error, " ".join(s2.fitted)]):
+			continue
+		check_eq(summary(s2, saint), before, "%s: opened again it is the same world" % what)
+		if not saint:
+			check(s2.boss2 != null and s2.boss2.state == WorldSave.BOSS_ASLEEP and Array(s2.boss2.hits).all(func(hits: int) -> bool: return hits == 0)
+				and not s2.boss2.fallen.has(true) and not WorldProgress.boss2_dead(s2.maps[Config.MAP_SURFACE]),
+				"%s: a file from before the saint's section: written again the saint sleeps, its pillars whole, not defeated" % what)
+		var second: PackedByteArray = Rig.loaded(s2, true, true).capture()
+		check_eq(differing(second, first), PackedStringArray(), "%s: saved a second time the file is the same byte for byte" % what)
+	for v: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_OLD_MAPS + 1):
+		check(formats.has(v), "a committed world file of format %d" % v)
+	check(not formats.has(WorldSave.FORMAT_VERSION), "no file of format %d is committed while the branch still changes it (format-29's last commit adds them)" % WorldSave.FORMAT_VERSION)
+	note("format-29: %d world files of formats %s open, save as %d and save again the same" % [files.size(), formats.keys(), WorldSave.FORMAT_VERSION])
+
+
+## format-29: every committed character file (all version 1) reads with no fit note and no new cell set, is written as CharacterSave.VERSION,
+## reads back the same character, and written a second time is the same text (its "saved" line aside).
+func _check_every_character_fixture() -> void:
+	var files: PackedStringArray = fixture_files("_character.json")
+	for path: String in files:
+		var what: String = path.trim_prefix(FIXTURES + "/")
+		var text: String = FileAccess.get_file_as_string(path)
+		var json: Dictionary = JSON.parse_string(text)
+		var version: float = json.get("version", 0.0)
+		check_eq(roundi(version), 1, "%s is a character file of version 1" % what)
+		var c: CharacterSave.Result = CharacterSave.read(text.to_utf8_buffer())
+		if not check(c.ok() and c.fitted.is_empty(), "%s reads exactly: %s %s" % [what, c.error, " ".join(c.fitted)]):
+			continue
+		var sheet: CharacterSave.Sheet = c.character
+		check(marked_in(sheet.stacks).is_empty() and (sheet.armor == null or not sheet.armor.marked()), "%s: no stack has a rune, a second element or tempered uses" % what)
+		var first: PackedByteArray = CharacterSave.encode(sheet)
+		var written: Dictionary = JSON.parse_string(first.get_string_from_ascii())
+		var written_version: float = written.get("version", 0.0)
+		check_eq(roundi(written_version), CharacterSave.VERSION, "%s: written by this build it is version %d" % [what, CharacterSave.VERSION])
+		check(not first.get_string_from_ascii().contains(CharacterSave.KEY_RUNE) and not first.get_string_from_ascii().contains(CharacterSave.KEY_TEMPERED),
+			"%s: and has none of the new keys (nothing to say)" % what)
+		var back: CharacterSave.Result = CharacterSave.read(first)
+		if not check(back.ok() and back.fitted.is_empty(), "%s: and reads with nothing fitted: %s %s" % [what, back.error, " ".join(back.fitted)]):
+			continue
+		var b: CharacterSave.Sheet = back.character
+		check(b.describe() == sheet.describe() and str(b.stacks) == str(sheet.stacks) and str(b.armor) == str(sheet.armor) and b.seen == sheet.seen
+			and b.name == sheet.name and b.selected == sheet.selected and b.hair == sheet.hair and b.outfit == sheet.outfit and b.hp == sheet.hp
+			and b.bag_world == sheet.bag_world and b.bag_map == sheet.bag_map and b.bag_cell == sheet.bag_cell and b.place_world == sheet.place_world
+			and b.place_map == sheet.place_map, "%s: the same character" % what)
+		check_eq(unsaved(CharacterSave.encode(b)), unsaved(first), "%s: written a second time the same text" % what)
+	check(files.size() >= 10, "the committed character files are there (%d)" % files.size())
+
+
+## A JSON number as a whole number (-1: none or no number).
+static func _number(v: Variant) -> int:
+	if typeof(v) == TYPE_FLOAT:
+		var f: float = v
+		return roundi(f)
+	if typeof(v) == TYPE_INT:
+		var i: int = v
+		return i
+	return -1
+
+
+## Character file `bytes` as text without its "saved" line (the time it was written).
+static func unsaved(bytes: PackedByteArray) -> String:
+	var lines: PackedStringArray = []
+	for line: String in bytes.get_string_from_ascii().split("\n"):
+		if not line.strip_edges().begins_with("\"saved\""):
+			lines.append(line)
+	return "\n".join(lines)
+
+
+## Where slot `slot` of chest number `chest` (held_chests' order) starts in a map's snapshot bytes `raw` (this build's shape).
+static func chest_cell_at(raw: PackedByteArray, chest: int, slot: int) -> int:
+	var at: int = WorldSnapshot.HEADER_SIZE + WorldData.LAYER_COUNT * raw.decode_u16(0) * raw.decode_u16(2)
+	at += 2 + WorldData.DROP_BYTES * raw.decode_u16(at)
+	return at + 2 + WorldSnapshot.CHEST_BYTES * chest + 4 + EditLog.STACK_BYTES * slot
+
+
+## File `sections` (in `order`) with the surface's snapshot byte `at` set to `value` (`or_bits`: those bits set), rebuilt with a good checksum.
+static func _surface_patched(sections: Dictionary[String, PackedByteArray], order: PackedStringArray, at: int, value: int, or_bits: bool = false) \
+		-> PackedByteArray:
+	var copy: Dictionary[String, PackedByteArray] = sections.duplicate()
+	var parts: Dictionary = map_parts(copy["MAP0"])
+	var raw: PackedByteArray = parts["raw"]
+	raw[at] = (raw[at] | value) if or_bits else value
+	parts["raw"] = raw
+	copy["MAP0"] = map_payload(parts)
+	return rebuild(copy, order)
+
+
+## format-29 (docs/design/format.md "시험"): the old shapes of this build's own file (as_old: the three tests that make old files lean on it), the
+## lift of a format 6 map whose chests have another slot count, and the cells of a piece (a rune, a second element, tempered uses) in a chest:
+## saved and read back, in the content hash only when one is set, cut or refused when out of range. `bytes`: the rich world's file (its chest holds
+## stones, a fine herb and a worn sword).
+func _check_marks(bytes: PackedByteArray) -> void:
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+	var plain: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(plain.ok() and plain.maps[Config.MAP_SURFACE].held_chests().size() == 1, "the rich world reads, one chest in it"):
+		return
+	# This build's sections under an old number are no old file; lowered (as_old) they are one, for every version whose sections they fit.
+	check(not WorldSave.read(rebuild(sections, WorldSave.TAGS_V6, 6)).ok(), "this build's map under format 6's number is refused (its chest slots are 7 bytes)")
+	var old: Dictionary[String, PackedByteArray] = as_old(sections, 6)
+	var tags: Array[PackedStringArray] = [WorldSave.TAGS_V2, WorldSave.TAGS_V3, WorldSave.TAGS_V4, WorldSave.TAGS_V5, WorldSave.TAGS_V6]
+	for v: int in range(2, WorldSave.FORMAT_OLD_MAPS + 1):
+		var as_v: WorldSave.Saved = WorldSave.read(rebuild(as_old(sections, v), tags[v - 2], v))
+		if check(as_v.ok() and as_v.fitted.is_empty(), "lowered to format %d it reads with nothing fitted: %s %s" % [v, as_v.error, " ".join(as_v.fitted)]):
+			check(as_v.hashes == plain.hashes and as_v.maps[Config.MAP_SURFACE].chests_bytes() == plain.maps[Config.MAP_SURFACE].chests_bytes()
+				and as_v.maps[Config.MAP_SURFACE].content_hash() == plain.hashes[Config.MAP_SURFACE], "format %d: the same maps, hashes and chest" % v)
+	var old_parts: Dictionary = map_parts(old["MAP0"])
+	var old_raw: PackedByteArray = old_parts["raw"]
+	var now_parts: Dictionary = map_parts(sections["MAP0"])
+	var now_raw: PackedByteArray = now_parts["raw"]
+	check_eq(old_raw.size(), now_raw.size() - 2 * Config.CHEST_SLOTS, "the lowered surface is two bytes a chest slot shorter")
+	check_eq(WorldSave.lift_raw(old_raw, Config.CHEST_SLOTS, 6), now_raw, "lifted again it is this build's bytes")
+	check_eq(WorldSave.lift_raw(now_raw, Config.CHEST_SLOTS, WorldSave.FORMAT_VERSION), now_raw, "this build's own bytes are not lifted")
+	var short: WorldSave.Saved = WorldSave.read(rebuild(old, order))
+	check(not short.ok() and short.maps.is_empty(), "a format %d file whose chest slots are five bytes is refused whole (%s)" % [WorldSave.FORMAT_VERSION, short.error])
+	# A format 6 map whose chests have two slots more (another build's Config.CHEST_SLOTS): walked by the slot count its section names.
+	var chest_at: int = chest_cell_at(now_raw, 0, 0) - 4
+	var old_chest: int = 4 + EditLog.STACK_BYTES_V6 * Config.CHEST_SLOTS
+	var wider: PackedByteArray = old_raw.slice(0, chest_at + old_chest)
+	wider.append_array(PackedByteArray([ItemDB.index_of(&"planks") + 1, 3, ItemDB.Grade.NONE, 0, 0]))
+	wider.append_array(PackedByteArray([ItemDB.index_of(&"bow_t1") + 1, 1, ItemDB.Grade.NONE, 60, 0]))
+	wider.append_array(old_raw.slice(chest_at + old_chest))
+	var lifted: PackedByteArray = WorldSave.lift_raw(wider, Config.CHEST_SLOTS + 2, 6)
+	check_eq(lifted.size(), wider.size() + 2 * (Config.CHEST_SLOTS + 2), "the lift walks a chest of %d slots by that count" % (Config.CHEST_SLOTS + 2))
+	old_parts["raw"] = wider
+	old_parts["chest_slots"] = Config.CHEST_SLOTS + 2
+	var wide: Dictionary[String, PackedByteArray] = old.duplicate()
+	wide["MAP0"] = map_payload(old_parts)
+	var w: WorldSave.Saved = WorldSave.read(rebuild(wide, WorldSave.TAGS_V6, 6))
+	if check(w.ok(), "a format 6 file whose chests have %d slots reads: %s" % [Config.CHEST_SLOTS + 2, w.error]):
+		check_eq(w.fitted, PackedStringArray(["surface: chests had %d slots, now %d" % [Config.CHEST_SLOTS + 2, Config.CHEST_SLOTS]]),
+			"with the note of the slot count and no other (the lift itself leaves none)")
+		var held: Array[ItemStack] = w.maps[Config.MAP_SURFACE].chests[w.maps[Config.MAP_SURFACE].held_chests()[0]].slots
+		var found: Dictionary[StringName, ItemStack] = {}
+		for st: ItemStack in held:
+			if st != null:
+				found[st.id] = st
+		var kept: ItemStack = found.get(&"sword_t1", null)
+		var planks: ItemStack = found.get(&"planks", null)
+		var bow: ItemStack = found.get(&"bow_t1", null)
+		check(found.size() == 5 and stack_is(kept, &"sword_t1", 1, ItemDB.Grade.NONE, 17) and stack_is(planks, &"planks", 3, ItemDB.Grade.NONE, 0)
+			and stack_is(bow, &"bow_t1", 1, ItemDB.Grade.NONE, 60) and marked_in(held).is_empty(),
+			"its five stacks, the two of the extra slots moved in, durability kept, no new cell set (%s)" % [held])
+	# The cells of a piece, set: a chest holds them through a save, and the content hash tells.
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	var b: Rig = Rig.loaded(s)
+	var surface: WorldData = b.maps[Config.MAP_SURFACE]
+	var chest: WorldData.Chest = surface.chests[surface.held_chests()[0]]
+	var hash_plain: String = surface.content_hash()
+	check_eq(hash_plain, plain.hashes[Config.MAP_SURFACE], "before: the surface hashes as its file says")
+	var sword: ItemStack = chest.slots[5]
+	var hashes: Dictionary[String, bool] = {hash_plain: true}
+	for row: Array in [[1, 0, 0], [0, 1, 0], [0, 0, 1], [15, 3, Config.HAMMER_KEEPS]]:
+		sword.rune = row[0]
+		sword.element2 = row[1]
+		sword.tempered = row[2]
+		hashes[surface.content_hash()] = true
+	check_eq(hashes.size(), 5, "a rune, a second element, tempered uses in a chest: each changes the content hash")
+	chest.slots[6] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 40)
+	chest.slots[6].rune = 1
+	chest.slots[7] = ItemStack.new(&"bow_t1", 1, ItemDB.Grade.NONE)
+	chest.slots[7].element2 = 2
+	chest.slots[8] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE, 0)
+	chest.slots[8].tempered = 4  # a broken piece is still one that wears
+	var marked: PackedByteArray = b.capture()
+	var m: WorldSave.Saved = WorldSave.read(marked)
+	if not check(m.ok() and m.fitted.is_empty(), "a world with such pieces in a chest reads with nothing fitted: %s %s" % [m.error, " ".join(m.fitted)]):
+		return
+	var back: Array[ItemStack] = m.maps[Config.MAP_SURFACE].chests[m.maps[Config.MAP_SURFACE].held_chests()[0]].slots
+	var same: bool = back.size() == chest.slots.size()
+	for i: int in mini(back.size(), chest.slots.size()):
+		same = same and Storage.same_stack(back[i], chest.slots[i])
+	check(same and back[5].rune == 15 and back[5].element2 == 3 and back[5].tempered == Config.HAMMER_KEEPS and back[5].durability == 17 and back[6].rune == 1
+		and back[7].element2 == 2 and back[8].tempered == 4 and back[8].durability == 0 and not back[0].marked() and not back[3].marked(),
+		"rune 15, second element 3 and tempered uses come back, slot by slot (%s)" % [marked_in(back)])
+	check(m.hashes[Config.MAP_SURFACE] == surface.content_hash() and m.maps[Config.MAP_SURFACE].content_hash() == surface.content_hash()
+		and surface.content_hash() != hash_plain, "the saved hash is the live world's, and no longer the plain world's")
+	check_eq(differing(Rig.loaded(m).capture(), marked), PackedStringArray(), "saved again the same file")
+	var order2: PackedStringArray = []
+	var marked_sections: Dictionary[String, PackedByteArray] = sections_of(marked, order2)
+	check(as_old(marked_sections, 6).is_empty(), "no older format has room for them (as_old gives nothing)")
+	# Out of range in a file (a good checksum around it): more tempered uses than the most are cut, noted; a set bit 6 or 7 and either cell on an
+	# item that does not wear refuse the map.
+	var raw: PackedByteArray = map_parts(marked_sections["MAP0"])["raw"]
+	var sword_at: int = chest_cell_at(raw, 0, 5)
+	var stone_at: int = chest_cell_at(raw, 0, 0)
+	var empty_at: int = chest_cell_at(raw, 0, 1)
+	check(raw[sword_at] == ItemDB.index_of(&"sword_t1") + 1 and raw[sword_at + 5] == (15 | 3 << 4) and raw[sword_at + 6] == Config.HAMMER_KEEPS
+		and raw[stone_at] == ItemDB.index_of(&"stone_a") + 1 and raw[stone_at + 5] == 0 and raw[stone_at + 6] == 0 and raw[empty_at] == 0,
+		"the sword's cell ends with its inscription byte (rune | element << 4) and its tempered uses; the stone's two bytes are 0")
+	var over: WorldSave.Saved = WorldSave.read(_surface_patched(marked_sections, order2, sword_at + 6, 200))
+	if check(over.ok(), "a chest slot with 200 tempered uses loads: %s" % over.error):
+		var cut: ItemStack = over.maps[Config.MAP_SURFACE].chests[over.maps[Config.MAP_SURFACE].held_chests()[0]].slots[5]
+		check(over.fitted == PackedStringArray(["surface: 1 stacks' tempered uses cut to this game's most (%d)" % Config.HAMMER_KEEPS])
+			and cut.tempered == Config.HAMMER_KEEPS and cut.rune == 15, "cut to the most, noted, all else kept (%s)" % " ".join(over.fitted))
+	var hostile: Array[Array] = [["bit 6 of an inscription", sword_at + 5, 0x40, true], ["bit 7 of an inscription", sword_at + 5, 0x80, true],
+		["an inscription on stones", stone_at + 5, 1, false], ["tempered uses on stones", stone_at + 6, 1, false],
+		["an inscription in an empty slot", empty_at + 5, 1, false], ["tempered uses in an empty slot", empty_at + 6, 1, false]]
+	for row: Array in hostile:
+		var at: int = row[1]
+		var value: int = row[2]
+		var or_bits: bool = row[3]
+		var bad: WorldSave.Saved = WorldSave.read(_surface_patched(marked_sections, order2, at, value, or_bits))
+		check(not bad.ok() and bad.maps.is_empty(), "a world file with %s: refused whole (%s)" % [row[0], bad.error])
+	note("format-29: a chest's pieces keep rune 15, element 3 and %d tempered uses through a file; %d hostile cells refused, e.g. '%s'" % [Config.HAMMER_KEEPS,
+		hostile.size(), WorldSave.read(_surface_patched(marked_sections, order2, sword_at + 5, 0x40, true)).error])
+
+
+## format-29: a character file of version 2: a piece's rune, second element and tempered uses in a slot and on the worn armour are written,
+## read back and written the same again; what is out of range is refused or (tempered uses past the most) cut with a note; a version 1 file is
+## read without them; versions 0 and 3 are refused.
+func _check_character_marks() -> void:
+	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	c.name = "marks"
+	c.class_id = "paladin"
+	c.stacks[0] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 7)
+	c.stacks[0].rune = 15
+	c.stacks[0].element2 = 3
+	c.stacks[0].tempered = Config.HAMMER_KEEPS
+	c.stacks[1] = ItemStack.new(ItemDB.MONEY, 30, ItemDB.Grade.NONE)
+	c.stacks[2] = ItemStack.new(&"bow_t1", 1, ItemDB.Grade.NONE)
+	c.stacks[2].element2 = 1
+	c.stacks[3] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE, 0)
+	c.stacks[3].tempered = 1
+	c.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 12)
+	c.armor.rune = 3
+	c.armor.tempered = 2
+	var first: PackedByteArray = CharacterSave.encode(c)
+	var json: Dictionary = JSON.parse_string(first.get_string_from_ascii())
+	var slots: Array = json["slots"]
+	var sword: Dictionary = slots[0]
+	var money: Dictionary = slots[1]
+	var bow: Dictionary = slots[2]
+	var armor: Dictionary = json["armor"]
+	var version: float = json["version"]
+	check(roundi(version) == 2 and CharacterSave.VERSION == 2 and CharacterSave.VERSION_MIN == 1, "a character is written as version 2 (1 is still read)")
+	check(_number(sword.get("rune")) == 15 and str(sword.get("element2")) == "earth" and _number(sword.get("tempered")) == Config.HAMMER_KEEPS,
+		"the sword's \"rune\": 15, \"element2\": \"earth\", \"tempered\": %d (%s)" % [Config.HAMMER_KEEPS, JSON.stringify(sword)])
+	check(str(bow.get("element2")) == "fire" and not bow.has("rune") and not bow.has("tempered") and not money.has("rune") and not money.has("element2")
+		and not money.has("tempered") and not first.get_string_from_ascii().contains("\"element\""), "a key only where there is one; never \"element\"")
+	check(_number(armor.get("rune")) == 3 and _number(armor.get("tempered")) == 2 and not armor.has("element2"), "the worn armour's too")
+	var r: CharacterSave.Result = CharacterSave.read(first)
+	if not check(r.ok() and r.fitted.is_empty(), "it reads with nothing fitted: %s %s" % [r.error, " ".join(r.fitted)]):
+		return
+	var b: CharacterSave.Sheet = r.character
+	var same: bool = Storage.same_stack(b.armor, c.armor)
+	for i: int in Config.INVENTORY_SLOTS:
+		same = same and Storage.same_stack(b.stacks[i], c.stacks[i])
+	check(same and b.stacks[0].rune == 15 and b.stacks[0].element2 == 3 and b.stacks[0].tempered == Config.HAMMER_KEEPS and b.stacks[0].durability == 7
+		and b.stacks[2].element2 == 1 and b.stacks[3].tempered == 1 and b.armor.rune == 3 and b.armor.tempered == 2 and b.armor.durability == 12,
+		"every cell comes back, in the bag and on the worn piece (%s | %s)" % [marked_in(b.stacks), b.armor])
+	check_eq(unsaved(CharacterSave.encode(b)), unsaved(first), "written again the same text")
+	var inv: Inventory = Inventory.new()
+	b.to_inventory(inv)
+	var again: CharacterSave.Sheet = CharacterSave.from_inventory("marks", "paladin", inv)
+	check(Storage.same_stack(inv.stack_at(0), c.stacks[0]) and Storage.same_stack(inv.armor, c.armor) and Storage.same_stack(again.stacks[0], c.stacks[0])
+		and Storage.same_stack(again.armor, c.armor) and Storage.same_stack(again.stacks[3], c.stacks[3]), "into an inventory and out of it: kept")
+	# By hand: version 2 reads the keys, version 1 does not look at them.
+	var hand: Dictionary = {"format": "evensong-character", "version": 2, "class": "miner",
+		"slots": [{"item": "sword_t1", "count": 1, "durability": 7, "rune": 4, "element2": "ice", "tempered": 3}, {"item": "money", "count": 5, "rune": 0, "tempered": 0}],
+		"armor": {"item": "armor_t1", "count": 1, "tempered": Config.HAMMER_KEEPS}}
+	var h: CharacterSave.Result = CharacterSave.read(JSON.stringify(hand).to_ascii_buffer())
+	check(h.ok() and h.fitted.is_empty() and h.character.stacks[0].rune == 4 and h.character.stacks[0].element2 == 2 and h.character.stacks[0].tempered == 3
+		and not h.character.stacks[1].marked() and h.character.armor.tempered == Config.HAMMER_KEEPS and h.character.armor.rune == 0,
+		"a hand-written version 2 file reads (a 0 says none): %s" % h.error)
+	var one: Dictionary = hand.duplicate(true)
+	one["version"] = 1
+	var one_slots: Array = one["slots"]
+	var one_sword: Dictionary = one_slots[0]
+	var one_money: Dictionary = one_slots[1]
+	one_sword["rune"] = 99
+	one_sword["element"] = "fire"
+	one_sword["tempered"] = -4
+	one_money["element2"] = "water"
+	var v1: CharacterSave.Result = CharacterSave.read(JSON.stringify(one).to_ascii_buffer())
+	check(v1.ok() and v1.fitted.is_empty() and not v1.character.stacks[0].marked() and not v1.character.stacks[1].marked() and not v1.character.armor.marked()
+		and v1.character.stacks[0].durability == 7, "a version 1 file: none of the new keys is read, whatever they say (as the builds that wrote it): %s" % v1.error)
+	var refused: Array[Array] = []
+	for row: Array in [["rune", 16], ["rune", -1], ["rune", 1.5], ["rune", "3"], ["rune", null], ["element2", "water"], ["element2", 2], ["element2", ""],
+			["element2", null], ["tempered", -1], ["tempered", 1.5], ["tempered", "x"], ["element", "fire"], ["element", null]]:
+		var d: Dictionary = hand.duplicate(true)
+		var d_slots: Array = d["slots"]
+		var d_sword: Dictionary = d_slots[0]
+		d_sword[row[0]] = row[1]
+		refused.append(["the sword's %s = %s" % [row[0], JSON.stringify(row[1])], d])
+	for row: Array in [["rune", 1], ["element2", "fire"], ["tempered", 1], ["element", "ice"]]:
+		var d: Dictionary = hand.duplicate(true)
+		var d_slots: Array = d["slots"]
+		var d_money: Dictionary = d_slots[1]
+		d_money[row[0]] = row[1]
+		refused.append(["money's %s = %s (it does not wear)" % [row[0], JSON.stringify(row[1])], d])
+	var bad_armor: Dictionary = hand.duplicate(true)
+	var worn: Dictionary = bad_armor["armor"]
+	worn["rune"] = 16
+	refused.append(["the armour's rune = 16", bad_armor])
+	for v: Variant in [0, 3]:
+		var d: Dictionary = hand.duplicate(true)
+		d["version"] = v
+		refused.append(["version = %s" % v, d])
+	for row: Array in refused:
+		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(row[1]).to_ascii_buffer())
+		check(not got.ok() and got.character == null, "character file, %s: refused (%s)" % [row[0], got.error])
+	var newer: Dictionary = hand.duplicate(true)
+	newer["version"] = 3
+	check_eq(CharacterSave.read(JSON.stringify(newer).to_ascii_buffer()).error, "character file version 3, this game reads 1 to 2", "the reason names the versions it reads")
+	var over: Dictionary = hand.duplicate(true)
+	var over_slots: Array = over["slots"]
+	var over_sword: Dictionary = over_slots[0]
+	over_sword["tempered"] = Config.HAMMER_KEEPS + 5
+	var o: CharacterSave.Result = CharacterSave.read(JSON.stringify(over).to_ascii_buffer())
+	check(o.ok() and o.character.stacks[0].tempered == Config.HAMMER_KEEPS and o.character.stacks[0].rune == 4
+		and o.fitted == PackedStringArray(["slot 1: sword_t1 tempered %d cut to the most (%d)" % [Config.HAMMER_KEEPS + 5, Config.HAMMER_KEEPS]]),
+		"more tempered uses than the most: cut, noted (%s %s)" % [o.error, " ".join(o.fitted)])
+	check(o.ok() and CharacterSave.read(CharacterSave.encode(o.character)).fitted.is_empty(), "written again it reads exactly")
+	note("format-29: character version 2: %d refusals of a piece's keys and of versions 0 and 3" % refused.size())
 
 
 ## M13 review: the committed fixture files (FIXTURE_WORLD, FIXTURE_CHARACTER: what this build wrote) read exactly, nothing fitted. A change
@@ -1647,7 +2179,7 @@ func _check_character_file() -> void:
 	refused.append(["a list, not an object", "[1, 2]".to_ascii_buffer()])
 	refused.append(["nested too deep", ("[".repeat(5000) + "]".repeat(5000)).to_ascii_buffer()])
 	refused.append(["larger than the limit", (text.left(text.length() - 1) + "," + "\"pad\": \"%s\"}" % " ".repeat(Config.CHARACTER_FILE_MAX_BYTES)).to_ascii_buffer()])
-	for row: Array in [["format", "evensong-world"], ["format", 1], ["version", 2], ["version", "1"], ["version", 1.5], ["class", "wizard"],
+	for row: Array in [["format", "evensong-world"], ["format", 1], ["version", 0], ["version", 3], ["version", "1"], ["version", 1.5], ["class", "wizard"],
 			["class", null], ["selected", 8], ["selected", -1], ["selected", "2"], ["slots", {}], ["slots", "x"], ["seen", "x"], ["armor", 5],
 			["armor", {"item": "sword_t1", "count": 1}], ["armor", {"item": "armor_t1", "count": 1, "durability": -3}]]:
 		var key: String = row[0]

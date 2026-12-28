@@ -19,6 +19,9 @@ const NAME: String = "corpus"
 ## The world format that brought the second dungeon (world_save.gd, R75): a file before it gets the second entrance, one more spread
 ## source, when it opens.
 const DUNGEON2_FORMAT: int = 4
+## format-29: the world format and the character version the branch is making (see run()).
+const FORMAT_29_WORLD: int = 7
+const FORMAT_29_CHARACTER: int = 2
 
 var _dir: String = ""
 
@@ -60,10 +63,16 @@ func run() -> Array[String]:
 			last_version = v.to_int()
 		if not tags.is_empty():
 			versions.append(v.to_int())
-	for want: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_VERSION + 1):
+	# format-29 (docs/design/format.md "고른 것" 7): world format 7 and character version 2 are made over several commits of one branch, and their
+	# shape changes with each, so their corpus files come with the last of them (which puts the two checks back as they were: up to
+	# FORMAT_VERSION, and CharacterSave.VERSION itself). Until then: every format before them, and no file of theirs.
+	for want: int in range(WorldSave.FORMAT_VERSION_MIN, FORMAT_29_WORLD):
 		check(versions.has(want), "the corpus has a world of format %d (a new format adds its folder: tools/save-corpus)" % want)
-	check(characters.has(CharacterSave.VERSION),
-		"the corpus has a character of version %d (a new version adds a fixture: tools/save-corpus)" % CharacterSave.VERSION)
+	check(characters.has(FORMAT_29_CHARACTER - 1),
+		"the corpus has a character of version %d (a new version adds a fixture: tools/save-corpus)" % (FORMAT_29_CHARACTER - 1))
+	check(WorldSave.FORMAT_VERSION == FORMAT_29_WORLD and CharacterSave.VERSION == FORMAT_29_CHARACTER and not versions.has(FORMAT_29_WORLD)
+		and not characters.has(FORMAT_29_CHARACTER), "format-29: no world of format %d and no character of version %d in the corpus before the branch's last commit"
+		% [FORMAT_29_WORLD, FORMAT_29_CHARACTER])
 	if not last.is_empty():
 		await _check_fit_listed(last_version, last)
 	SaveWorldTest._remove_dir(_dir)
@@ -109,6 +118,9 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 		out.append("this build does not open the world and the character")
 		return out
 	var first: Dictionary = State.describe(a, cells)
+	var marked: Array = first.get("marked", [])
+	if version < FORMAT_29_WORLD and not marked.is_empty():
+		out.append("a file from before a piece's cells (format-29) opens with a rune, a second element or tempered uses: %s" % [marked])
 	var grow: Dictionary = {"/spread/sources": 1} if version < DUNGEON2_FORMAT else {}
 	for line: String in State.differences(want, first, "", PackedStringArray(["/made", "/fitted"]), grow):
 		out.append("keeps " + line)
@@ -125,9 +137,17 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 	if again.decode_u16(4) != WorldSave.FORMAT_VERSION or not s2.ok() or not s2.fitted.is_empty():
 		out.append("saved again it is this build's format %d, read with nothing fitted: format %d %s %s"
 			% [WorldSave.FORMAT_VERSION, again.decode_u16(4), s2.error, " ".join(s2.fitted)])
-	var c2: CharacterSave.Result = CharacterSave.read(FileAccess.get_file_as_bytes(store.character_path(NAME)))
+	var character_again: PackedByteArray = FileAccess.get_file_as_bytes(store.character_path(NAME))
+	var c2: CharacterSave.Result = CharacterSave.read(character_again)
 	if not c2.ok() or not c2.fitted.is_empty():
 		out.append("the character saved again reads with nothing fitted: %s %s" % [c2.error, " ".join(c2.fitted)])
+	var sheet_again: Dictionary = {}
+	var parsed: Variant = JSON.parse_string(character_again.get_string_from_utf8())
+	if typeof(parsed) == TYPE_DICTIONARY:
+		sheet_again = parsed
+	var sheet_version: float = sheet_again.get("version", 0.0)
+	if roundi(sheet_version) != CharacterSave.VERSION:
+		out.append("the character saved again is this build's version %d: version %d" % [CharacterSave.VERSION, roundi(sheet_version)])
 	# Saved by this build and opened again: the same.
 	var b: Main = await _open(dir)
 	if b.loaded == null or b.player == null:
@@ -143,6 +163,14 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 	if states2 != states:
 		out.append("the spread's random states after saving again: %s, was %s" % [states2, states])
 	_quit(b)
+	# format-29: this build's second save of it is its first, byte for byte (the world's sections, but for the time it was saved; the character's
+	# text, but for that line).
+	var third: PackedByteArray = FileAccess.get_file_as_bytes(store.world_path(NAME))
+	var changed: PackedStringArray = SaveWorldTest.differing(third, again)
+	if not changed.is_empty():
+		out.append("saved a second time by this build the world file differs in %s" % ", ".join(changed))
+	if SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(store.character_path(NAME))) != SaveWorldTest.unsaved(character_again):
+		out.append("saved a second time by this build the character file differs")
 	return out
 
 

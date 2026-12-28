@@ -60,6 +60,13 @@ extends RefCounted
 ## R92 (version 6): FOLK  the villagers' requests (WorldProgress day, day_tier, served): u8 1 (0 = none: a world without progress), u32 the day, u8 the
 ## altar tier at its start, u8 n + n x (u8 len + the id of a villager served that day). A file of version 1 to 5 (TAGS_V1 .. TAGS_V5) reads
 ## without it: the first day, its tier the altar's, nobody served.
+## format-29 (version 7, docs/design/format.md; made piece by piece on one branch, so "7" is whole only at its last commit): the maps' snapshot
+## bytes are the wider ones. So far: a chest's slot is EditLog.STACK_BYTES (7: the inscription and the tempered uses of an item that wears at its
+## end; 5 before). A file of version 1 to 6 (TAGS_V1 .. TAGS_V6) reads as before: its maps' bytes are lifted to this shape first (lift_raw: walked
+## by the slot count its MAP section names and by the file's version, never by guessing from a size; both new bytes 0), which is no fitting and
+## leaves no note, and the content hash is still checked against the file's (WorldData.content_hash takes the chests in their old shape). It is
+## written back as 7. A 7 file whose slot holds more tempered uses than this build's most is cut with a note; an inscription with bit 6 or 7 set,
+## or either on an item that does not wear, refuses the map (the snapshot decoder).
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -70,10 +77,12 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 6
+const FORMAT_VERSION: int = 7
 ## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD; version 3: TAGS_V3, no
-## second dungeon; version 4: TAGS_V4, no BOS2; version 5: TAGS_V5, no FOLK).
+## second dungeon; version 4: TAGS_V4, no BOS2; version 5: TAGS_V5, no FOLK; version 6: TAGS_V6, the maps' bytes before format-29).
 const FORMAT_VERSION_MIN: int = 1
+## format-29: the last version whose maps' snapshot bytes are the old shape (lift_raw).
+const FORMAT_OLD_MAPS: int = 6
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
 const TAGS_V1: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
@@ -85,6 +94,9 @@ const TAGS_V4: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2"]
 const TAGS_V5: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2"]
+const TAGS_V6: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
+## format-29: version 7's sections (the same as 6's until the branch's later commits add theirs).
 const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
@@ -746,7 +758,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS_V4, TAGS_V5, TAGS][version - 1]  # 2-3
+	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS_V4, TAGS_V5, TAGS_V6, TAGS][version - 1]  # 2-3
 	if flags != 0 or count != tags.size():
 		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
@@ -768,7 +780,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_items(sections["ITEM"])
 	for m: int in MAPS:
 		if why.is_empty() and sections.has("MAP%d" % m):
-			why = _read_map(sections["MAP%d" % m], m, s)
+			why = _read_map(sections["MAP%d" % m], m, s, version)
 	for m: int in MAPS:
 		if not s.maps.has(m):
 			continue  # 2-3: no second dungeon in this file (or a map refused: `why`)
@@ -933,7 +945,7 @@ static func _read_items(bytes: PackedByteArray) -> String:
 	return ""
 
 
-static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
+static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = FORMAT_VERSION) -> String:
 	if m == OPTIONAL_MAP and bytes.size() == 1 and bytes[0] == NO_MAP:
 		return ""  # 2-3: a world without a second dungeon
 	var r: Reader = Reader.new(bytes)
@@ -956,6 +968,9 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
 	var raw: PackedByteArray = packed.decompress(raw_size, WorldSnapshot.COMPRESSION)
 	if raw.size() != raw_size:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
+	# format-29: an older file's map in this build's shape, before anything is fitted: the bytes compared below (was anything fitted, is the
+	# hash the file's) are the lifted ones, and the lift itself is no fitting (no note).
+	raw = lift_raw(raw, chest_slots, version)
 	var notes: PackedStringArray = []
 	var fitted: PackedByteArray = fit_raw(raw, chest_slots, offer_ids, notes)
 	var data: WorldData = WorldSnapshot.decode_raw(fitted)
@@ -1002,7 +1017,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 	if raw.size() < at + 2:
 		return raw
 	var out: PackedByteArray = raw.slice(0, at)
-	var cut: Array[int] = [0, 0]  # counts cut, durability cut
+	var cut: Array[int] = [0, 0, 0]  # counts cut, durability cut, tempered uses cut
 	# The drops (u16 n + DROP_BYTES each, by id: the oldest first).
 	var drops: int = raw.decode_u16(at)
 	at += 2
@@ -1037,7 +1052,9 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		out.append_array(raw.slice(c, c + 4))
 		var slots: Array[PackedByteArray] = []
 		for k: int in Config.CHEST_SLOTS:
-			slots.append(PackedByteArray([0, 0, 0, 0, 0]))
+			var empty: PackedByteArray = PackedByteArray()
+			empty.resize(EditLog.STACK_BYTES)
+			slots.append(empty)
 		var extra: Array[PackedByteArray] = []
 		for k: int in chest_slots:
 			var st: PackedByteArray = _fit_stack(raw.slice(c + 4 + EditLog.STACK_BYTES * k, c + 4 + EditLog.STACK_BYTES * (k + 1)), cut)
@@ -1134,11 +1151,51 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		notes.append("%d stacks cut to their stack size" % cut[0])
 	if cut[1] > 0:
 		notes.append("%d stacks' durability cut to full" % cut[1])
+	if cut[2] > 0:
+		notes.append("%d stacks' tempered uses cut to this game's most (%d)" % [cut[2], Config.HAMMER_KEEPS])
 	return out
 
 
-## M13 review: one chest stack's bytes (EditLog.STACK_BYTES: item + 1, count, grade, durability) with its count and durability cut to this
-## build's (cut[0], cut[1] count them); an unknown item or an empty slot as it is.
+## format-29: the snapshot bytes `raw` of one map as a file of `version` holds them (`chest_slots` slots a chest, as its MAP section says), in
+## the shape of FORMAT_VERSION: for a version up to FORMAT_OLD_MAPS every chest slot gets its two new bytes (EditLog.STACK_BYTES_V6 ->
+## STACK_BYTES: no inscription, no tempered uses), all else as it is. Only the version says which shape `raw` has. Bytes that are not that
+## layout come back as they are (the strict snapshot decoder then refuses them), as do those of a newer version.
+static func lift_raw(raw: PackedByteArray, chest_slots: int, version: int) -> PackedByteArray:
+	if version > FORMAT_OLD_MAPS:
+		return raw
+	var hs: int = WorldSnapshot.HEADER_SIZE
+	if raw.size() < hs or raw.decode_u8(20) != WorldData.LAYER_COUNT or chest_slots < 1:
+		return raw
+	var size: Vector2i = Vector2i(raw.decode_u16(0), raw.decode_u16(2))
+	if size.x < 1 or size.y < 1 or size.x > WorldSnapshot.MAX_SIDE or size.y > WorldSnapshot.MAX_SIDE:
+		return raw
+	var at: int = hs + WorldData.LAYER_COUNT * size.x * size.y
+	if raw.size() < at + 2:
+		return raw
+	at += 2 + WorldData.DROP_BYTES * raw.decode_u16(at)
+	if raw.size() < at + 2:
+		return raw
+	var chests: int = raw.decode_u16(at)
+	at += 2
+	var old_chest: int = 4 + EditLog.STACK_BYTES_V6 * chest_slots
+	if raw.size() < at + old_chest * chests:
+		return raw
+	var out: PackedByteArray = raw.slice(0, at)
+	var none: PackedByteArray = PackedByteArray()
+	none.resize(EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6)
+	for i: int in chests:
+		var c: int = at + old_chest * i
+		out.append_array(raw.slice(c, c + 4))
+		for k: int in chest_slots:
+			var st: int = c + 4 + EditLog.STACK_BYTES_V6 * k
+			out.append_array(raw.slice(st, st + EditLog.STACK_BYTES_V6))
+			out.append_array(none)
+	out.append_array(raw.slice(at + old_chest * chests))
+	return out
+
+
+## M13 review: one chest stack's bytes (EditLog.STACK_BYTES: item + 1, count, grade, durability, format-29: inscription, tempered uses) with its
+## count, durability and tempered uses cut to this build's (cut[0], cut[1], cut[2] count them); an unknown item or an empty slot as it is.
 static func _fit_stack(st: PackedByteArray, cut: Array[int]) -> PackedByteArray:
 	if st.size() != EditLog.STACK_BYTES or st[0] == 0:
 		return st
@@ -1151,6 +1208,9 @@ static func _fit_stack(st: PackedByteArray, cut: Array[int]) -> PackedByteArray:
 	if st.decode_u16(3) > def.durability:
 		st.encode_u16(3, def.durability)
 		cut[1] += 1
+	if def.durability > 0 and st[6] > Config.HAMMER_KEEPS:
+		st[6] = Config.HAMMER_KEEPS  # format-29: a file from a build whose hammer kept more (an item that does not wear with any: refused)
+		cut[2] += 1
 	return st
 
 

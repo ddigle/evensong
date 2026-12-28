@@ -93,6 +93,15 @@ static func room_in(slots: Array[ItemStack], stack: ItemStack) -> int:
 	return n
 
 
+## `n` of `stack` as the stack a move into or out of a chest makes: all that is the piece's own (ItemStack.part: grade, durability,
+## inscription) but its tempered uses, which no chest move keeps (Hammer's rule as it was before format-29 gave a chest's cell the room;
+## tests/test_hammer.gd pins it, the gear design may change it here).
+static func moved(stack: ItemStack, n: int) -> ItemStack:
+	var out: ItemStack = stack.part(n)
+	out.tempered = 0
+	return out
+
+
 ## Puts `count` of `stack` into `slots` (merging first, durability kept). Returns how many went in.
 static func put_in(slots: Array[ItemStack], stack: ItemStack, count: int) -> int:
 	var left: int = count
@@ -109,7 +118,7 @@ static func put_in(slots: Array[ItemStack], stack: ItemStack, count: int) -> int
 			break
 		if slots[i] == null:
 			var n2: int = mini(left, stack.max_count())
-			slots[i] = ItemStack.new(stack.id, n2, stack.grade, stack.durability)
+			slots[i] = moved(stack, n2)
 			left -= n2
 	return count - left
 
@@ -182,11 +191,12 @@ static func slot_edits(key: Vector2i, before: Array[ItemStack], chest: WorldData
 	return out
 
 
-## M7c: both empty, or the same item, count, grade and durability.
+## M7c: both empty, or the same item, count, grade and durability (format-29: inscription and tempered uses).
 static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 	if a == null or b == null:
 		return a == b
-	return a.id == b.id and a.count == b.count and a.grade == b.grade and a.durability == b.durability
+	return a.id == b.id and a.count == b.count and a.grade == b.grade and a.durability == b.durability \
+		and a.rune == b.rune and a.element2 == b.element2 and a.tempered == b.tempered
 
 
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).
@@ -204,7 +214,7 @@ static func take(chest: WorldData.Chest, inv: Inventory, chest_slot: int, half: 
 	if n < 1:
 		m.why = WHY_FULL
 		return m
-	var part: ItemStack = ItemStack.new(s.id, n, s.grade, s.durability)
+	var part: ItemStack = moved(s, n)
 	var left: int = inv.add_stack(part)
 	assert(left == 0, "room_for_stack checked the room")
 	m.item = s.id

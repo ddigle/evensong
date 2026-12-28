@@ -108,8 +108,8 @@ func add(id: StringName, count: int, grade: int = -1) -> int:
 	return left
 
 
-## M7a: adds a copy of `stack` keeping its durability (and grade): onto stacks of the same item and grade first (items
-## with durability never stack), then the first empty slots. Returns how many did not fit.
+## M7a: adds a copy of `stack` keeping its durability (and grade; format-29: all that is a piece's own, ItemStack.part): onto stacks of the
+## same item and grade first (items with durability never stack), then the first empty slots. Returns how many did not fit.
 func add_stack(stack: ItemStack) -> int:
 	if stack == null or stack.def() == null or stack.count <= 0:
 		return 0 if stack == null else maxi(stack.count, 0)
@@ -127,7 +127,7 @@ func add_stack(stack: ItemStack) -> int:
 			break
 		if slots[i] == null:
 			var n2: int = mini(left, stack.max_count())
-			slots[i] = ItemStack.new(stack.id, n2, stack.grade, stack.durability)
+			slots[i] = stack.part(n2)
 			left -= n2
 	if left != stack.count:
 		seen[stack.id] = true

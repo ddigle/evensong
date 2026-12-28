@@ -410,13 +410,33 @@ func _check_sheet_codec() -> void:
 	_check_sheet_refused(_patched(good, 5, ItemDB.count() + 1), "unknown item", "an unknown item")
 	_check_sheet_refused(_patched(good, 5, 255), "unknown item", "item byte 255")
 	_check_sheet_refused(_patched(good, 6, 0), "count 0", "a count of 0")
-	var money_at: int = 5 + 5  # the bow's 5 bytes, then the money's 3
+	var money_at: int = 5 + NetProtocol.GEAR_SLOT_BYTES  # the bow's 7 bytes (format-29: its inscription and tempered uses after the durability), then the money's 3
 	_check_sheet_refused(_patched(good, money_at + 1, 251), "count 251", "money 251 (past the stack)")
 	_check_sheet_refused(_patched(good, money_at + 1, 255), "count 255", "a negative count written as a byte (255)")
 	_check_sheet_refused(_patched(good, 7, ItemDB.Grade.FINE), "grade", "a grade the bow cannot have")
 	var dur: PackedByteArray = good.duplicate()
 	dur.encode_u16(8, ItemDB.get_def(&"bow_t1").durability + 1)
 	_check_sheet_refused(dur, "durability", "durability past full")
+	# format-29: the bow's inscription (offset 10) and tempered uses (11): a round trip, and what no piece can have.
+	var cells: CharacterSave.Sheet = rich_sheet()
+	cells.stacks[0].rune = ItemStack.RUNE_MAX
+	cells.stacks[0].element2 = ItemStack.ELEMENT2_MAX
+	cells.stacks[0].tempered = Config.HAMMER_KEEPS
+	cells.stacks[23].tempered = 2
+	cells.armor.rune = 4
+	cells.armor.tempered = 1
+	var cells_bytes: PackedByteArray = NetProtocol.encode_sheet(cells)
+	var cells_msg: NetProtocol.SheetMsg = NetProtocol.decode_sheet(cells_bytes)
+	var cells_back: CharacterSave.Sheet = cells_msg.to_sheet() if cells_msg.ok else null
+	check(cells_bytes.size() == good.size() and cells_bytes[10] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4) and cells_bytes[11] == Config.HAMMER_KEEPS
+		and good[10] == 0 and good[11] == 0, "a piece's cells are two bytes after its durability, 0 when it has none")
+	check(cells_back != null and Storage.same_stack(cells_back.stacks[0], cells.stacks[0]) and Storage.same_stack(cells_back.stacks[23], cells.stacks[23])
+		and Storage.same_stack(cells_back.armor, cells.armor) and cells_back.stacks[0].rune == ItemStack.RUNE_MAX and cells_back.stacks[0].element2 == ItemStack.ELEMENT2_MAX
+		and cells_back.stacks[0].tempered == Config.HAMMER_KEEPS and cells_back.armor.rune == 4 and not cells_back.stacks[1].marked(),
+		"a sheet carries rune 15, second element 3 and tempered uses, in the bag and on the worn piece (%s)" % cells_msg.why)
+	_check_sheet_refused(_patched(good, 10, 0x40), "inscription", "an inscription with bit 6 set")
+	_check_sheet_refused(_patched(good, 10, 0x80), "inscription", "an inscription with bit 7 set")
+	_check_sheet_refused(_patched(good, 11, Config.HAMMER_KEEPS + 1), "tempered", "more tempered uses than the most")
 	_check_sheet_refused(_patched(good, money_at + 3 + 1, 5), "empty slot", "an empty slot with a count")
 	var sword_in_armour: CharacterSave.Sheet = rich_sheet()
 	sword_in_armour.armor = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 9)

@@ -178,7 +178,7 @@ func _check_hostile_characters() -> void:
 	var unknown: PackedByteArray = good.duplicate()
 	unknown[5] = ItemDB.count() + 7
 	var too_many: PackedByteArray = good.duplicate()
-	too_many[11] = 255  # the money slot's count: past its stack (a negative count written as a byte)
+	too_many[5 + NetProtocol.GEAR_SLOT_BYTES + 1] = 255  # the money slot's count (after the bow's slot): past its stack (a negative count written as a byte)
 	var older: PackedByteArray = NetProtocol.encode_sheet(TestNet.rich_sheet(ARCHER), NetProtocol.VERSION - 1)
 	var cases: Array = [
 		[huge, ARCHER, "bytes, at most"], [unknown, ARCHER, "unknown item"], [too_many, ARCHER, "count 255"],

@@ -916,7 +916,7 @@ func _check_file() -> void:
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(r.capture(), order)
 	check(order == WorldSave.TAGS, "its section is the last")
-	var v4: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V4, 4))
+	var v4: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 4), WorldSave.TAGS_V4, 4))  # format-29: this build's sections in format 4's shape
 	check(v4.ok() and v4.boss2 == null and not v4.maps[Config.MAP_SURFACE].progress.boss2_defeated and _reopened(v4).sim.state == BossSim.State.SLEEP,
 		"a format 4 file: asleep, not defeated: %s" % v4.error)
 	for path: String in [SaveWorldTest.FIXTURE_WORLD, D2.FIXTURE_V3, FIXTURE_V4]:

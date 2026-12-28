@@ -134,7 +134,8 @@ extends RefCounted
 ##               sent this), u8 selected hotbar slot, u8 slot count, per slot u8 item (0 = empty, else
 ##               index + 1), u8 count, u8 grade
 ##               M7c: an item with durability (ItemDB.ItemDef.durability > 0: the tier-1 gear) adds u16 durability left
-##               after its grade; after the slots the armour slot in the same form (u8 item 0 = none worn; armour only)
+##               after its grade (v29: then u8 inscription, u8 tempered uses); after the slots the armour slot in the same form (u8 item 0 =
+##               none worn; armour only)
 ##               M13b (v15): after the armour slot u8 seen bytes + the seen bits (the sheet's form): what the player has ever held as the
 ##               host has it, so the character a client writes is the host's (Inventory.seen unlocks recipes)
 ## Map entry     host -> the player who went to another map (M3b), after that map's world chunks:
@@ -335,6 +336,10 @@ extends RefCounted
 ## which left 127 items; now ITEMS_MAX 254, and 255 is refused), the carrier's flag is bit 7 of the state's map byte (bits 0-3 the map, bits
 ## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). No new RPC: a version 28 peer on either
 ## side hears `refused: version`.
+## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
+## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
+## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
+## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -537,6 +542,10 @@ const MAP_ENTRY_STATE_AT: int = MAP_ENTRY_SIZE - STATE_SIZE
 const INVENTORY_SLOT_BYTES: int = 3
 ## M7c: the durability an item that has it adds to its slot (u16).
 const DURABILITY_BYTES: int = 2
+## v29: what such an item adds after its durability: u8 inscription, u8 tempered uses (ItemStack.marks_refusal says what they may be).
+const MARKS_BYTES: int = 2
+## v29: the slot of an item with durability.
+const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYTES
 ## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
 const CODE_COUNT: int = 180
 const DIR_CODES: int = 9
@@ -2020,11 +2029,15 @@ static func slot_refusal(bytes: PackedByteArray, at: int) -> String:
 	if not ItemDB.valid_grade(id, grade):
 		return "%s cannot have grade %d" % [id, grade]
 	if def.durability > 0:
-		if bytes.size() < at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES:
+		if bytes.size() < at + GEAR_SLOT_BYTES:
 			return "cut short"
 		var left: int = bytes.decode_u16(at + INVENTORY_SLOT_BYTES)
 		if left > def.durability:
 			return "%s durability %d, at most %d" % [id, left, def.durability]
+		var marks: String = ItemStack.marks_refusal(def, bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES),
+			bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1))
+		if not marks.is_empty():
+			return marks
 	return "malformed"
 
 
@@ -2147,11 +2160,12 @@ static func encode_inventory(inv: Inventory, ack: int) -> PackedByteArray:
 	return out
 
 
-## M7c: one slot (u8 item + 1 or 0, u8 count, u8 grade; u16 durability for an item that has it) at the end of `out`.
+## M7c: one slot (u8 item + 1 or 0, u8 count, u8 grade; for an item with durability u16 durability, v29: u8 inscription, u8 tempered uses) at
+## the end of `out`: INVENTORY_SLOT_BYTES or GEAR_SLOT_BYTES.
 static func write_slot(out: PackedByteArray, st: ItemStack) -> void:
 	var at: int = out.size()
 	var with_durability: bool = st != null and st.max_durability() > 0
-	out.resize(at + INVENTORY_SLOT_BYTES + (DURABILITY_BYTES if with_durability else 0))
+	out.resize(at + (GEAR_SLOT_BYTES if with_durability else INVENTORY_SLOT_BYTES))
 	if st == null:
 		return
 	out.encode_u8(at, ItemDB.index_of(st.id) + 1)
@@ -2159,10 +2173,13 @@ static func write_slot(out: PackedByteArray, st: ItemStack) -> void:
 	out.encode_u8(at + 2, st.grade)
 	if with_durability:
 		out.encode_u16(at + INVENTORY_SLOT_BYTES, clampi(st.durability, 0, st.max_durability()))
+		out.encode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES, st.inscription())
+		out.encode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1, st.tempered_byte())
 
 
 ## M7c: the slot at `at`: [the stack (null = empty), its size in bytes], or [null, -1] for a malformed one (the item, a
-## count within its stack size, a grade the item can have, an empty slot with fields, durability above its full value).
+## count within its stack size, a grade the item can have, an empty slot with fields, durability above its full value; v29: an inscription
+## with bit 6 or 7 set, more tempered uses than Config.HAMMER_KEEPS).
 static func read_slot(bytes: PackedByteArray, at: int) -> Array:
 	if at < 0 or bytes.size() < at + INVENTORY_SLOT_BYTES:
 		return [null, -1]
@@ -2177,12 +2194,17 @@ static func read_slot(bytes: PackedByteArray, at: int) -> Array:
 		return [null, -1]
 	if def.durability <= 0:
 		return [ItemStack.new(id, count, grade), INVENTORY_SLOT_BYTES]
-	if bytes.size() < at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES:
+	if bytes.size() < at + GEAR_SLOT_BYTES:
 		return [null, -1]
 	var left: int = bytes.decode_u16(at + INVENTORY_SLOT_BYTES)
-	if left > def.durability:
+	var inscription: int = bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES)
+	var tempered: int = bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1)
+	if left > def.durability or not ItemStack.marks_refusal(def, inscription, tempered).is_empty():
 		return [null, -1]
-	return [ItemStack.new(id, count, grade, left), INVENTORY_SLOT_BYTES + DURABILITY_BYTES]
+	var st: ItemStack = ItemStack.new(id, count, grade, left)
+	st.inscribe(inscription)
+	st.tempered = tempered
+	return [st, GEAR_SLOT_BYTES]
 
 
 ## The inventory, or ok = false for a malformed one (slot count, selection, a malformed slot; M7c: an armour slot holding

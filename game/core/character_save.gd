@@ -17,20 +17,33 @@ extends RefCounted
 ## on which map (the world's altar), a carried altar (the world's: put back in the world file).
 ##
 ## File (README "M13a 파일 형식"), one JSON object, ASCII:
-##   {"format": "evensong-character", "version": 1, "name": "<name>", "class": "<class>", "saved": "<date time>",
+##   {"format": "evensong-character", "version": 2, "name": "<name>", "class": "<class>", "saved": "<date time>",
 ##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...],
 ##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
 ##   optional "bag": {"world": "<world name>", "map": <map id>, "x": <tile>, "y": <tile>}  (playtest2 menus-1b: a dropped bag no respawn
 ##   named yet; written only then, a bad one is dropped; version stays 1)
 ##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; version stays 1)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
+## format-29 (version 2, docs/design/format.md; made piece by piece on one branch: more keys come with its later commits): a stack of an item
+## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
+## one; missing = none; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of
+## the three is refused, as is a stack's "element" (the place of a first element: this build writes none). A version 1 file reads as before:
+## it is a version 2 file without the new keys, and none of them is read from it (the builds that wrote version 1 ignored them, so a file that
+## opened must not close). Every save writes version 2; a build before it refuses that with both numbers and leaves the file alone.
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty;
 ## other keys are ignored (the game writes only its own keys when it saves). An unknown id in "seen" is skipped.
 
 const FORMAT: String = "evensong-character"
-## The file format's version (an older or newer file is refused with both numbers).
-const VERSION: int = 1
+## The file format's version (an older or newer file is refused with the numbers this build reads).
+const VERSION: int = 2
+## format-29: the oldest version read (1: no key of version 2 is read from it).
+const VERSION_MIN: int = 1
+## format-29: a stack's keys that came with version 2, and the place kept for a first element (refused when there).
+const KEY_RUNE: String = "rune"
+const KEY_ELEMENT2: String = "element2"
+const KEY_TEMPERED: String = "tempered"
+const KEY_ELEMENT: String = "element"
 
 
 ## One character as the game holds it between the file and a Player (a sheet: `Character` is the rig, actors/character.gd).
@@ -154,6 +167,13 @@ static func _stack_json(st: ItemStack) -> Variant:
 		ItemDB.GRADE_NAMES.size() - 1)]}
 	if st.max_durability() > 0:
 		d["durability"] = clampi(st.durability, 0, st.max_durability())
+		# format-29: what is cut into the piece and its tempered uses, each only when it has one.
+		if st.rune > 0:
+			d[KEY_RUNE] = clampi(st.rune, 1, ItemStack.RUNE_MAX)
+		if not st.element2_name().is_empty():
+			d[KEY_ELEMENT2] = String(st.element2_name())
+		if st.tempered > 0:
+			d[KEY_TEMPERED] = st.tempered_byte()
 	return d
 
 
@@ -213,8 +233,9 @@ const FIT_MAX: int = 1 << 30
 
 ## [the stack in JSON value `v` (null = an empty slot), why it is none ("" = fine)]. M13 review: a count past its stack's size and durability
 ## past full are cut to this build's (noted in `fitted`: a tuned 임시값 must not lock the character out, and a hand edit cannot put more into
-## a world than a stack holds); a count below 1, a negative or broken number stays a refusal.
-static func _read_stack(v: Variant, where: String, fitted: PackedStringArray) -> Array:
+## a world than a stack holds); a count below 1, a negative or broken number stays a refusal. format-29: `version` is the file's: from 2 on the
+## stack's "rune", "element2" and "tempered" are read (_read_marks) and "element" refused.
+static func _read_stack(v: Variant, where: String, fitted: PackedStringArray, version: int = VERSION) -> Array:
 	if v == null:
 		return [null, ""]
 	if typeof(v) != TYPE_DICTIONARY:
@@ -252,7 +273,42 @@ static func _read_stack(v: Variant, where: String, fitted: PackedStringArray) ->
 			if st.durability > def.durability:
 				fitted.append("%s: %s durability %d cut to full (%d)" % [where, item_s, st.durability, def.durability])
 				st.durability = def.durability
+	if version >= 2:
+		var marks_why: String = _read_marks(d, st, "%s: %s" % [where, item_s], fitted)
+		if not marks_why.is_empty():
+			return [null, marks_why]
 	return [st, ""]
+
+
+## format-29: the version 2 keys of stack `d` into `st` (`what`: its slot and item, for the words). Returns "" or why the stack is none: a
+## rune that is no whole number 0..15, a second element that is none of Element.ALL, tempered uses that are no whole number from 0, any of
+## them (not 0) on an item that does not wear, an "element" key. More tempered uses than Config.HAMMER_KEEPS are cut, noted in `fitted`.
+static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: PackedStringArray) -> String:
+	if d.has(KEY_ELEMENT):
+		return "%s has \"%s\", which this game does not read (an element is part of the item's id)" % [what, KEY_ELEMENT]
+	if d.has(KEY_RUNE):
+		if not _whole(d[KEY_RUNE], 0, ItemStack.RUNE_MAX):
+			return "%s rune must be a whole number 1..%d" % [what, ItemStack.RUNE_MAX]
+		st.rune = _int(d[KEY_RUNE])
+	if d.has(KEY_ELEMENT2):
+		var element_v: Variant = d[KEY_ELEMENT2]
+		var at: int = Element.ALL.find(StringName(str(element_v))) if typeof(element_v) == TYPE_STRING else -1
+		if at < 0:
+			return "%s element2 must be one of %s" % [what, ", ".join(Element.ALL)]
+		st.element2 = at + 1
+	if d.has(KEY_TEMPERED):
+		if not _whole(d[KEY_TEMPERED], 0, FIT_MAX):
+			return "%s tempered must be a whole number 1..%d" % [what, Config.HAMMER_KEEPS]
+		st.tempered = _int(d[KEY_TEMPERED])
+	if st.max_durability() <= 0 and st.marked():
+		st.rune = 0
+		st.element2 = 0
+		st.tempered = 0
+		return "%s does not wear: it has no rune, no second element and no tempered uses" % what
+	if st.tempered > Config.HAMMER_KEEPS:
+		fitted.append("%s tempered %d cut to the most (%d)" % [what, st.tempered, Config.HAMMER_KEEPS])
+		st.tempered = Config.HAMMER_KEEPS
+	return ""
 
 
 ## Whether `bytes` are a whole character file, whatever its version and what it holds (a cut-off one is no JSON).
@@ -327,8 +383,9 @@ static func read(bytes: PackedByteArray) -> Result:
 	var version_v: Variant = root.get("version", null)
 	if not _whole(version_v, 0, 1 << 30):
 		return _refused("no version")
-	if _int(version_v) != VERSION:
-		return _refused("character file version %d, this game reads %d" % [_int(version_v), VERSION])
+	var version: int = _int(version_v)
+	if version < VERSION_MIN or version > VERSION:
+		return _refused("character file version %d, this game reads %d to %d" % [version, VERSION_MIN, VERSION])
 	var c: Sheet = Sheet.new()
 	var fitted: PackedStringArray = []
 	var class_v: Variant = root.get("class", null)
@@ -350,12 +407,12 @@ static func read(bytes: PackedByteArray) -> Result:
 	if slots.size() > Config.INVENTORY_SLOTS:
 		return _refused("%d slots, at most %d" % [slots.size(), Config.INVENTORY_SLOTS])
 	for i: int in slots.size():
-		var got: Array = _read_stack(slots[i], "slot %d" % (i + 1), fitted)
+		var got: Array = _read_stack(slots[i], "slot %d" % (i + 1), fitted, version)
 		var why: String = got[1]
 		if not why.is_empty():
 			return _refused(why)
 		c.stacks[i] = got[0]
-	var armor_got: Array = _read_stack(root.get("armor", null), "armor", fitted)
+	var armor_got: Array = _read_stack(root.get("armor", null), "armor", fitted, version)
 	var armor_why: String = armor_got[1]
 	if not armor_why.is_empty():
 		return _refused(armor_why)

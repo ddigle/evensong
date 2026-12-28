@@ -11,7 +11,8 @@ extends RefCounted
 ##          drops (M2b: WorldData.drops_bytes(), u16 count + 11 B each, by id; gatherables are the
 ##          VEGETATION layer) + (M7c) the storage chests that hold something: u16 count, then per chest
 ##          WorldData.chests_bytes()'s form (u16 x, u16 y of its footprint's top-left tile, Config.CHEST_SLOTS
-##          slots of EditLog.STACK_BYTES), row by row + (M8b, protocol v10) the shop: u8 offer count (0 = the world has
+##          slots of EditLog.STACK_BYTES; format-29, protocol v29 and world format 7: 7 B a slot, its inscription and tempered uses at the
+##          end, which a world file of format 1 to 6 does not have: WorldSave.lift_raw), row by row + (M8b, protocol v10) the shop: u8 offer count (0 = the world has
 ##          no shop, WorldData.shop null; else Shop.offers().size()), then one u8 per offer, its count left (Shop.stock_bytes)
 ##          + (M11c, protocol v13) the rare zone: u8 1 + u16 x, u16 y (its middle tile), u8 radius, or u8 0 (none: another map, or no
 ##          site) + the world's collection: u8 1 + u16 entries (bit per Config.COLLECTION_ENTRIES row), u32 kills, or u8 0 (only the
