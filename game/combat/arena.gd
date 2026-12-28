@@ -802,7 +802,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
-	casts.step()
+	casts.step(players)
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -817,7 +817,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if spawning and not players.is_empty():
 		spawn_timer += 1
 		elite_rest = maxi(elite_rest - 1, 0)
-		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
+		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
@@ -1545,6 +1545,7 @@ func _walk_out_of_light(h: HereticSim) -> void:
 func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
+	casts.note(by, h)
 	if by != 0:
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
@@ -1869,6 +1870,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	if not creature_open(c, by):
 		return false
 	count("creature_hits")
+	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
 	if logging:
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
@@ -2825,7 +2827,8 @@ func cap() -> int:
 	return base * people_pct() / 100
 
 
-## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
+## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often; oftener with more players:
+## people_pct).
 func spawn_interval() -> int:
 	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
 	if night_now():
@@ -4021,6 +4024,9 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 					b.pos = from
 				_stop_bolt(b, "wall")
 				return
+		if casts.stops(from, b.pos):
+			_stop_bolt(b, "bulwark")
+			return
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
 			return

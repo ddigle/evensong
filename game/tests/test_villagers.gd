@@ -890,6 +890,15 @@ func _check_requests() -> void:
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
+		NamesKo.FAVOUR_NO_ORE]
+	favours.append_array(NamesKo.FAVOUR_WEATHER)
+	for i: int in 8:
+		for text: String in [NamesKo.FAVOUR_SHRINE, NamesKo.FAVOUR_IRON, NamesKo.FAVOUR_COPPER] as Array[String]:
+			favours.append(NamesKo.favour_side(text, Vector2.RIGHT.rotated(i * PI / 4.0)))
+	for text: String in favours:
+		_finished(text, "a favour")
+		check(not text.contains("—") and not text.contains("–") and not text.contains(" - "), "no dash: %s" % text)
 	var counts: Dictionary[int, bool] = {}
 	var firsts: Dictionary[StringName, bool] = {}
 	for seed: int in 40:

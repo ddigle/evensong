@@ -70,6 +70,8 @@ class Visit:
 	var _news: Dictionary[StringName, Array] = {}
 	var _noticed: Dictionary[StringName, int] = {}
 	var _lines: Dictionary[String, int] = {}
+	## The day each told something in return for its request that it has not said again yet (VillageFavour).
+	var _tells: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
@@ -126,6 +128,18 @@ class Visit:
 			_ever[deed] = true
 		_seen = now
 		_looked = true
+
+	## `id` has told its favour today: the next talk with it that day has it once more.
+	func told_favour(id: StringName, p: WorldProgress) -> void:
+		_tells[id] = p.day
+
+
+	## Whether this talk with `id` is that one.
+	func tells_again(id: StringName, p: WorldProgress) -> bool:
+		var day: int = _tells.get(id, -1)
+		_tells.erase(id)
+		return p != null and day == p.day
+
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:

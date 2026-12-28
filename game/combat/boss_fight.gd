@@ -1282,6 +1282,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
+	arena().casts.note(by, sim)
 	if by != 0:
 		sim.alert_by = by
 		sim.alert_ticks = Config.BOSS_ALERT_TICKS
@@ -1868,6 +1869,9 @@ func _step_bolt(bolt: Bolt, players: Array[Player]) -> void:
 					bolt.pos = from
 				_stop_bolt(bolt, "wall")
 				return
+		if arena().casts.stops(from, bolt.pos):
+			_stop_bolt(bolt, "bulwark")
+			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
 			if not p.vitals.alive() or bolt.dodged.has(pid) or not Combat.shot_hits_body(bolt.pos, p.sim_position):
