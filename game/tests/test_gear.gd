@@ -359,7 +359,12 @@ func _check_defence() -> void:
 	check_eq(Gear.after_armor(3, null), 3, "no inventory: unchanged")
 	var inv: Inventory = Inventory.new()
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
-	check_eq(Gear.after_armor(3, inv), Config.ARMOR_MIN_DAMAGE, "never below ARMOR_MIN_DAMAGE")
+	check_eq(Gear.after_armor(3, inv), 2, "a small hit: half of it at most, rounded up")
+	# ● docs/design/spine.md 2: whatever is stacked, a hit keeps its half (rounded up)
+	for amount: int in range(1, 41):
+		check(Gear.after_armor(amount, inv, 100) == ceili(amount / 2.0), "%d with 104 defence: half of it lands" % amount)
+	check_eq([Gear.after_armor(8, inv), Gear.after_armor(9, inv), Gear.after_armor(7, inv)], [4, 5, 4], "4 defence: all of it from a hit of 8 on")
+	check_eq(Gear.after_armor(4, inv), 2, "a pool's pulse (4): 2")
 	check_eq(Gear.after_armor(0, inv), 0, "nothing stays nothing")
 	# The arena: a heretic next to an armoured player outside any light lands its knife for 8.
 	var d2: WorldData = open_world()
