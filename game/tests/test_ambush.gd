@@ -14,6 +14,7 @@ func run() -> Array[String]:
 		_check_sprung(map, DungeonSet.OLD.sizes[map])
 		_check_sprung(map, DungeonSet.WIDE.sizes[map])
 	_check_shut_in()
+	_check_corner()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -129,6 +130,42 @@ func _check_shut_in() -> void:
 	var ps: Array[Player] = [_player(d, Arena.spawn_feet(room.get_center()))]
 	K.ticks(a, ps, 5)
 	check(a.ambush.sprung == 0 and a.ambush.places[0].rest <= Config.NET_TICK_RATE, "walled in: none, and it is not spent")
+
+
+## At a corner that shows the player and hides him by turns one of the wave stepped to and fro for good, outside the room: now each gets in, from
+## wherever by the way in it lost him.
+func _check_corner() -> void:
+	var d: WorldData = DungeonGen.build(2, DungeonSet.OLD.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	var p: Player = _player(d, Vector2(16.0, 26.3) * Config.TILE)
+	check(room.has_point(Aim.feet_cell(p.sim_position)), "setup: he stands in seed 2's ambush room (%s)" % room)
+	var middle: Vector2i = room.get_center()
+	var whole: int = p.vitals.hp
+	var out: PackedStringArray = []
+	var n: int = 0
+	for i: int in 36:
+		var at: Vector2 = Vector2(17.6 + 0.3 * (i % 6), 33.4 + 0.3 * (i / 6)) * Config.TILE
+		if not Movement.can_stand(d, at):
+			continue
+		n += 1
+		a.heretics.clear()
+		var h: HereticSim = a.spawn_heretic(at, &"crossbow")
+		h.march = Movement.way_to(d, at, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == middle, Config.AMBUSH_WAY_TILES)
+		h.home = Arena.spawn_feet(middle)
+		h.alert_by = p.get_instance_id()
+		h.alert_ticks = Config.HERETIC_ALERT_TICKS
+		var near: bool = false
+		for t: int in 15 * Config.NET_TICK_RATE:
+			a.spawn_timer = 0
+			p.vitals.hp = whole
+			a.step([p] as Array[Player])
+			near = h.state == HereticSim.State.ATTACK
+			if near:
+				break
+		if not near:
+			out.append("%s" % (at / Config.TILE).snapped(Vector2(0.1, 0.1)))
+	check(n > 12 and out.is_empty(), "each of %d comes to where it shoots (stuck from: %s)" % [n, ", ".join(out)])
 
 
 func _check_main() -> void:

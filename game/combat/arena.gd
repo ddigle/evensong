@@ -1147,6 +1147,11 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_forget_threat(h)  # M9a
 		_go_home(h)
 		return
+	if h.blind_ticks > 0 and not h.look_now and not h.march.is_empty():
+		h.blind_ticks -= 1
+		_march(h)
+		return
+	var lost: bool = h.has_target
 	var t: Player = _target_now(h, players)
 	if t == null:
 		var watched: Player = _watched_in_light(h, players)
@@ -1170,6 +1175,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
 		if not h.march.is_empty():
+			if lost:
+				_march_on(h)
 			_march(h)
 			return
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
@@ -3347,6 +3354,15 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 		if p.get_instance_id() == h.target_id and can_target(h, p):
 			return p
 	return null
+
+
+## `h` lost whom it was after on its march: from where that took it, the way to the same end, for a while with no eyes for anybody.
+func _march_on(h: HereticSim) -> void:
+	var end: Vector2i = Aim.feet_cell(h.march[-1])
+	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
+	if not way.is_empty():
+		h.march = way
+	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
 
 
 ## One step of `h` along its march (Ambush): held up for HERETIC_HOME_STUCK_TICKS it gives it up.

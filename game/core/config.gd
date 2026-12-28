@@ -1772,6 +1772,8 @@ const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
+## One of the wave that lost sight of its prey walks on this long before it looks again: at a corner that hid and showed him by turns it stood for good.
+const AMBUSH_BLIND_TICKS: int = 60
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

@@ -108,6 +108,8 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
+var blind_ticks: int = 0
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
 var bearer: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
