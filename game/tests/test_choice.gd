@@ -15,6 +15,8 @@ func run() -> Array[String]:
 	_check_off_the_wire()
 	_check_judgement()
 	_check_upheaval()
+	_check_herd()
+	_check_forest()
 	_check_line()
 	_check_leader()
 	_check_panel()
@@ -149,6 +151,10 @@ func _check_leader() -> void:
 	var party: Array[Player] = [m, pal]
 	a.boss.wake(party)
 	a.boss.frozen = true
+	var herb: Player = player(d, "herbalist", a.boss.sim.pos + Vector2(-60, 40), Skills.NIGHT_FOREST)
+	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") + 2)
+	check(a.boss.sim.slow_ticks > 0 and a.boss.sim.slow_ticks < Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") and a.boss.sim.slow_pct < 70,
+		"the forest slows a leader by his own rule (%d%% for %d ticks)" % [a.boss.sim.slow_pct, a.boss.sim.slow_ticks])
 	cast(m, a, party, a.boss.pillars[0].centre(), 40)
 	check_eq(a.boss.pillars[0].hits, 1, "one blow on the pillar")
 	var hp: int = a.boss.sim.hp
@@ -179,3 +185,61 @@ func _check_panel() -> void:
 		check(c.picture != null and NamesKo.CHOICE_SKILLS.has(id) and not str(c.blocks).contains("{"), "%s: a name, a picture, every number" % id)
 		check(str(c.blocks).contains("피해 %d" % Skills.num_i(id, "damage")), "%s: its damage is told" % id)
 	check_eq(InfoCard.of_skill("paladin", Skills.Slot.CHOICE, null, p).title, "심판의 검", "slot 3's card is the skill's")
+
+
+## The archer's herd: everyone within its width out to its reach once, in the order it passes them, each thrown to its own side of the line.
+func _check_herd() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
+	var ps: Array[Player] = [p]
+	var half: float = Skills.num_f(Skills.SPIRIT_HERD, "radius_px")
+	var foes: Array[HereticSim] = []
+	for off: Vector2 in [Vector2(30, -12), Vector2(110, 12), Vector2(70, half + 8.0), Vector2(Skills.num_f(Skills.SPIRIT_HERD, "reach_px") + half + 6.0, 0)] as Array[Vector2]:
+		var h: HereticSim = a.spawn_heretic(p.sim_position + off)
+		h.stun_ticks = 200
+		foes.append(h)
+	var was: Array[Vector2] = [foes[0].pos, foes[1].pos]
+	var first: int = -1
+	var second: int = -1
+	cast(p, a, ps, p.sim_position + Vector2(100, -Config.BODY_HIT_HEIGHT_PX / 4.0), 0)
+	for t: int in 60:
+		if first < 0 and foes[0].hp < foes[0].max_hp():
+			first = t
+		if second < 0 and foes[1].hp < foes[1].max_hp():
+			second = t
+		a.step(ps)
+	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.SPIRIT_HERD, "damage"))
+	check_eq(foes.map(func(h: HereticSim) -> int: return h.max_hp() - h.hp), [dmg, dmg, 0, 0], "the two in its way, not beside nor past it")
+	check(first >= 0 and second > first + 10, "the near one before the far one (%d, %d)" % [first, second])
+	var near: Vector2 = foes[0].pos - was[0]
+	var far: Vector2 = foes[1].pos - was[1]
+	check(near.y < -12.0 and far.y > 12.0 and absf(near.x) < 6.0 and absf(far.x) < 6.0, "they part to both sides: %s, %s" % [near, far])
+
+
+## The herbalist's forest: whoever it met is cut off and walks slowly after it; a leader slower too, by his own shorter rule; an ally not at all.
+func _check_forest() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "herbalist", C.feet(Vector2i(10, 10)), Skills.NIGHT_FOREST)
+	var ally: Player = player(d, "paladin", p.sim_position + Vector2(84, 0))
+	var ps: Array[Player] = [p, ally]
+	var at: Vector2 = p.sim_position + Vector2(80, 0)
+	var h: HereticSim = a.spawn_heretic(at + Vector2(12, 0))
+	var out: HereticSim = a.spawn_heretic(at + Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") + 6.0, 0))
+	h.stun_ticks = 40
+	out.stun_ticks = 40
+	cast(p, a, ps, at, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") - 2)
+	check(h.hp == h.max_hp() and not h.slowed(), "nothing while its ring closes")
+	h.stun_ticks = 0
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 0
+	var free: float = Arena.heretic_speed(h)
+	a.step(ps)
+	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.NIGHT_FOREST, "damage")) and h.state != HereticSim.State.ATTACK, "then the blow, its wind-up cut off")
+	check(h.slowed() and h.slow_pct == 70 and is_equal_approx(Arena.heretic_speed(h), free * 0.3), "and roots on it (%.1f of %.1f px a second)" % [Arena.heretic_speed(h), free])
+	check(out.hp == out.max_hp() and not out.slowed(), "outside the ring: nothing")
+	check_eq(ally.vitals.hp, Config.PLAYER_HP_MAX, "an ally in it: nothing")
+	for i: int in Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") + 1:
+		a.step([] as Array[Player])
+	check(not h.slowed(), "the roots let go")

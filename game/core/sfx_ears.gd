@@ -24,7 +24,8 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.ROOT_DUG: &"root_dug",
 }
 ## A choice skill (ChoiceCasts) -> what is heard when it comes down.
-const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land"}
+const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
+	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist"}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## The archer's skill arrows -> what is heard over the bow's own shot when they leave it (a fan's arrows are one moment).

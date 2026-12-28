@@ -789,7 +789,8 @@ const SKILLS: Dictionary[StringName, String] = {
 }
 
 ## The choice skills' (slot 3, Config.CHOICE_ROWS; PROVISIONAL, docs/design/combat.md §3: every name is a working one).
-const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 검", &"upheaval": "대지 융기"}
+const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 검", &"upheaval": "대지 융기", &"spirit_herd": "숲의 영혼들",
+	&"night_forest": "하룻밤 숲"}
 
 ## 2-3: what the HUD says over the skill row when a skill key is refused (Skills.WHY_* and the throw's Potions.WHY_*; the two that
 ## share a string with a Skills one, full hp and no arena, are the Skills keys). Skills.WHY_RESOURCE names the class meter (RESOURCES:
@@ -1025,6 +1026,8 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 맞은 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다.",
 	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 땅에 박힌 뿌리는 뽑힙니다.",
+	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다.",
+	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.

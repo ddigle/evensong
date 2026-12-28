@@ -105,9 +105,11 @@ func step() -> void:
 
 func _land(c: Cast, at: Vector2) -> void:
 	var a: Arena = _arena.get_ref()
-	var push: float = Skills.num_f(c.skill, "push_px")
+	var push: float = Skills.num_f(c.skill, "push_px") + Skills.num_f(c.skill, "apart_px")
 	var stun: int = Skills.num_i(c.skill, "stun_ticks")
 	var pull: int = Skills.num_i(c.skill, "taunt_ticks")
+	var slow: int = Skills.num_i(c.skill, "slow_pct")
+	var slow_for: int = Skills.num_i(c.skill, "slow_ticks")
 	var was: int = c.hits
 	for h: HereticSim in a.heretics:
 		if not a.in_circle(at, c.radius, h) or not c.meets(h):
@@ -122,6 +124,7 @@ func _land(c: Cast, at: Vector2) -> void:
 		if h.alive():
 			a._push(h, _away(c, at, h.pos), push)
 			a.stun_heretic(h, stun)
+			a.slow_heretic(h, slow, slow_for)
 			if pull > 0 and not leaves:
 				a.pull(h, c.owner_id, pull)
 				a.count("taunted")
@@ -133,10 +136,12 @@ func _land(c: Cast, at: Vector2) -> void:
 		if q.alive():
 			a.herd.push(q, _away(c, at, q.pos), push)
 			a.herd.stun(q, stun)
+			a.herd.slow(q, slow, slow_for)
 	if a.boss != null:
 		if a.boss.in_circle(at, c.radius) and c.meets(a.boss.sim):
 			a.boss.hit(c.damage, c.owner_id)  # no push (● R61), and no stun: that is the crushing blow's, once an immunity
 			c.hits += 1
+			a.boss.slow(slow, slow_for)
 			if pull > 0 and a.boss.sim.alive():
 				a.boss.pull(c.owner_id, pull)
 		if c.skill == Skills.UPHEAVAL:
@@ -146,8 +151,11 @@ func _land(c: Cast, at: Vector2) -> void:
 	a.count("cast_hits", c.hits - was)
 
 
-## Which way it throws a foe at `pos`: on along a line, out from a point (straight down when it stands right on it).
+## Which way it throws a foe at `pos`: on along a line (a herd: to the side of the line it stood on), out from a point (straight down when it
+## stands right on it).
 static func _away(c: Cast, at: Vector2, pos: Vector2) -> Vector2:
+	if Skills.num_f(c.skill, "apart_px") > 0.0:
+		return c.dir.orthogonal() * (1.0 if (pos - at).dot(c.dir.orthogonal()) >= 0.0 else -1.0)
 	if c.dir != Vector2.ZERO:
 		return c.dir
 	return (pos - at).normalized() if pos.distance_squared_to(at) > 0.01 else Vector2.DOWN

@@ -1087,18 +1087,27 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
 ## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
 ## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
-const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "miner": [&"upheaval"]}
+const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "archer": [&"spirit_herd"], "miner": [&"upheaval"],
+	"herbalist": [&"night_forest"]}
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
 ## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
 ##   whoever it hits goes for the paladin (`taunt_ticks`).
 ## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
 ##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+## - spirit_herd (아처 숲의 영혼들): a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
+##   to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection).
+## - night_forest (약초사 하룻밤 숲): on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
+##   `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"judgement": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
 	&"upheaval": {"cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
 		"step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+	&"spirit_herd": {"cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
+		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
+	&"night_forest": {"cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
+		"radius_px": 40.0, "delay_ticks": 30, "stun_ticks": 20, "slow_pct": 70, "slow_ticks": 4 * 60},
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 90
