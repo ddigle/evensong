@@ -332,6 +332,8 @@ var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
+var _shelter: Shelter.State = Shelter.State.NONE
+var _shelter_said: Dictionary[Shelter.State, bool] = {}  # what was told of this session
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
 var _star_said: int = -1
@@ -630,6 +632,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	_look_for_shelter()
 	step_beasts()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
@@ -1760,6 +1763,34 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
+## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
+func _look_for_shelter() -> void:
+	if hud == null or _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
+		return
+	var now: Shelter.State = Shelter.State.NONE
+	if player != null and player.data != null and player.vitals.alive() and not SafeZone.for_world(player.data).is_in_safe_zone(player.sim_position):
+		now = Shelter.look(player.data, Aim.feet_cell(player.sim_position))
+	hud.show_shelter(now == Shelter.State.SHELTER)
+	if now == _shelter:
+		return
+	_shelter = now
+	if now == Shelter.State.SHELTER:
+		print("EVENSONG_SHELTER in map=%d" % player.data.map_id)
+	if now == Shelter.State.NONE or _shelter_said.has(now):
+		return
+	_shelter_said[now] = true
+	match now:
+		Shelter.State.SHELTER:
+			hud.note(NamesKo.SHELTER_FIRST, Config.NOTE_GOAL_MS)
+		Shelter.State.CLOSED_DARK:
+			hud.note(NamesKo.SHELTER_DARK)
+		Shelter.State.BY_WAY:
+			hud.note(NamesKo.SHELTER_BY_WAY)
+		Shelter.State.BY_BOSS:
+			hud.note(NamesKo.SHELTER_BY_BOSS)
 
 
 ## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
