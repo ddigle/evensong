@@ -233,8 +233,74 @@ func _check_silver_in_main() -> void:
 	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
 	await await_frames(2)
 	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
+	# Wear is told: the last quarter once, the break, the element gone with it; not a repair, a move, or a worn one put into the bag.
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1_fire", 1, 0, 31))
+	var blade: ItemStack = null
+	for s: ItemStack in q.inventory.slots:
+		if s != null and s.id == &"sword_t1_fire":
+			blade = s
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 0, "31 of 120: nothing yet")
+	Gear.wear(blade, 1)
+	await _hud_looks()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_low(&"sword_t1_fire")]), "30 of 120: the last quarter")
+	check(main.hud._wear_flash.has(&"sword_t1") and not main.hud._blinks(q.inventory.armor), "its slot blinks, the armour's does not")
+	for k: int in Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS + 1:  # the middle of each step
+		main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS - Hud.WEAR_BLINK_MS / 2 - k * Hud.WEAR_BLINK_MS
+		check_eq(main.hud._blinks(blade), k % 2 == 0 and k < Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS, "step %d: lit from the first, by turns, then dark" % k)
+	main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + 1000 * Hud.WEAR_BLINK_MS
+	await _hud_looks()
+	check(main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1).to_int() > 500, "the step is in what the HUD is redrawn by")
+	main.hud._wear_flash.clear()
+	Gear.wear(blade, 5)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 1, "said once")
+	Gear.wear(blade, 25)
+	await _hud_looks()
+	check_eq(main.hud._note_texts[0], NamesKo.gear_broke(&"sword_t1", true), "it broke, the fire with it")
+	blade.durability = 120
+	await _hud_looks()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1", 1, 0, 0))
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 2, "a repair, and a broken one that came into the bag: nothing said")
+	q.inventory.armor.durability = 1
+	await _hud_looks()
+	Gear.wear_armor(q.inventory)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	# Several at once, as a death leaves them: one line.
+	var before: int = main.hud._note_texts.size()
+	for row: Array in [[&"pickaxe_t1", 40], [&"bow_t1", 45], [&"sickle_t1", 20]]:
+		var id: StringName = row[0]
+		var left: int = row[1]
+		q.inventory.add_stack(ItemStack.new(id, 1, 0, left))
+	await _hud_looks()
+	var three: Array[ItemStack] = []
+	for s: ItemStack in q.inventory.slots:
+		if s != null and [&"pickaxe_t1", &"bow_t1", &"sickle_t1"].has(s.id):
+			three.append(s)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	for s: ItemStack in three:
+		Gear.wear(s, 24)
+	await _hud_looks()
+	check(before > 0 and three.size() == 3, "three more in the bag")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_worn(1, 2, false)]), "one broke and two are about to: one line")
+	for text: String in [NamesKo.gear_worn(9, 9, true), NamesKo.gear_worn(9, 0, true), NamesKo.gear_worn(0, 9, false)]:
+		check(UiText.width(text) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "'%s' is a short note" % text)
+	for id: StringName in Config.GEAR_DURABILITY:
+		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The HUD looks at the bag once a physics frame (Hud._process).
+func _hud_looks() -> void:
+	for i: int in 2:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)
 
 
 ## Each class with its tier-1 weapon in an arena: the heretic loses the tier-1 damage (melee at once, shots when they
@@ -969,8 +1035,12 @@ func _check_shows() -> void:
 		add_node(main)
 		await await_frames(2)
 		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
-		await await_frames(3)
+		await await_frames(GearShow.AFTER + 3)
 		match what:
+			"low":
+				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
+			"broke":
+				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true)), "broke: the note is there (%s)" % main.hud._note_texts)
 			"compare":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
 				main.hud.hover_at(Hud.NOWHERE)

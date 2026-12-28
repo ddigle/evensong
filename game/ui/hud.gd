@@ -266,6 +266,13 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
+## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
+var _wear_bag: Inventory = null
+var _wear_seen: Dictionary[StringName, PackedInt32Array] = {}
+## The plain items whose slots blink, until when (msec). PROVISIONAL (docs/design/gear.md "발굴"): three times lit, slower than three a second.
+var _wear_flash: Dictionary[StringName, int] = {}
+const WEAR_FLASH_MS: int = 1200
+const WEAR_BLINK_MS: int = 200
 ## Playtest 12-11 (_watch_relics): the relics already said for the bag shown (by id; a new bag starts it again).
 var _relic_told: Dictionary[StringName, bool] = {}
 ## The tier of the altar here (Main._guide_tick): a relic it is past is not told to raise it.
@@ -480,6 +487,8 @@ func _notification(what: int) -> void:
 		_r_flash_until += by
 		for kind: int in _effect_since:
 			_effect_since[kind] += by
+		for plain: StringName in _wear_flash:
+			_wear_flash[plain] += by
 
 
 func _process(_delta: float) -> void:
@@ -492,7 +501,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s" % [time_phase, effects_key(), sheltered]
+			+ "|%d|%s|%s|%d" % [time_phase, effects_key(), sheltered, _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -582,6 +591,72 @@ func _watch_armor() -> void:
 	_armor_worn = worn
 
 
+## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
+## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
+## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
+func _watch_wear() -> void:
+	var now: Dictionary[StringName, PackedInt32Array] = {}
+	var all: Array[ItemStack] = []
+	all.append_array(inventory.slots)
+	all.append(inventory.armor)
+	for s: ItemStack in all:
+		if s == null or s.max_durability() <= 0:
+			continue
+		var plain: StringName = Element.plain(s.id)
+		var n: PackedInt32Array = now.get(plain, PackedInt32Array([0, 0, 0, 0]))
+		n[0] += 1
+		n[1] += int(s.broken())
+		n[2] += int(_low(s))
+		n[3] += int(not Element.of(s.id).is_empty())
+		now[plain] = n
+	if _wear_bag == inventory:
+		var broke: int = 0
+		var low: int = 0
+		var lost: bool = false  # an element with it
+		var last: StringName = &""
+		for plain: StringName in now:
+			var n: PackedInt32Array = now[plain]
+			var was: PackedInt32Array = _wear_seen.get(plain, PackedInt32Array([0, 0, 0, 0]))
+			if n[0] != was[0] or (n[1] <= was[1] and n[2] <= was[2]):
+				continue
+			_wear_flash[plain] = Time.get_ticks_msec() + WEAR_FLASH_MS
+			var broken_now: int = maxi(n[1] - was[1], 0)
+			broke += broken_now
+			low += maxi(n[2] - was[2] - broken_now, 0)
+			lost = lost or (broken_now > 0 and n[3] < was[3])
+			last = plain
+		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
+			note(NamesKo.gear_worn(broke, low, lost) if broke + low > 1 else NamesKo.gear_broke(last, lost) if broke > 0 else NamesKo.gear_low(last))
+			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
+			if broke > 0:
+				Feel.gear_broke(player)
+	else:
+		_wear_flash.clear()
+	_wear_bag = inventory
+	_wear_seen = now
+
+
+## Whether `s` is at its last quarter or broken (draw_durability's rust).
+static func _low(s: ItemStack) -> bool:
+	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
+
+
+## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
+func _blinks(s: ItemStack) -> bool:
+	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
+
+
+## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key): down from an odd one, lit, to 0, over.
+func _blink_step(id: StringName = &"") -> int:
+	var now: int = Time.get_ticks_msec()
+	var sum: int = 0
+	for plain: StringName in _wear_flash:
+		if id.is_empty() or plain == id:
+			var left: int = _wear_flash[plain] - now
+			sum += (left - 1) / WEAR_BLINK_MS if left > 0 else 0
+	return sum
+
+
 ## Playtest 12-11 (dungeon1-2, dungeon2-3): a relic came into the bag (a boss's kill gives it straight there): says what it is for, the
 ## goal's time (offline and in a session: it watches the inventory). `before` and `now` = the bag's counts by id at the last look and now
 ## (_sounds reads the bag once a look for both, and calls this neither on the first look at a bag nor while it has held nothing yet: a
@@ -608,6 +683,7 @@ func _text_key() -> String:
 	var held: String = ""
 	if inventory != null:
 		_watch_armor()
+		_watch_wear()
 		var s: ItemStack = inventory.stack_at(inventory.selected)
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
@@ -1520,6 +1596,9 @@ func _draw_armor_slot(o: Vector2i) -> void:
 		canvas.draw_texture(worn, Vector2(o + Vector2i(1, 1)))
 	if inventory.armor.worn():
 		draw_durability(canvas, o, inventory.armor.durability, inventory.armor.max_durability())
+	if _blinks(inventory.armor):
+		_frame(r, DUR_LOW)
+		_frame(r.grow(-1), DUR_LOW)
 
 
 ## M7a: a durability bar on `ci` in the slot at `o` for `left` of `full` points (nothing when full or no durability):
@@ -1798,6 +1877,9 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 		_draw_number(stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
 	if stack.worn():
 		draw_durability(canvas, o, stack.durability, stack.max_durability())  # M7a
+	if _blinks(stack):
+		_frame(r, DUR_LOW)
+		_frame(r.grow(-1), DUR_LOW)
 
 
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.

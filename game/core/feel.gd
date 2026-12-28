@@ -116,6 +116,14 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	return Config.HITSTOP_TICKS
 
 
+## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
+static func gear_broke(p: Player) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p) or p != local_player():
+		return
+	_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_FOE, 1.0, p.sim_position)
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
+
+
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
 static func spark_of(item: StringName, stack: ItemStack, foe: Element.Foe) -> Color:
 	var element: StringName = Element.working(stack) if stack != null and stack.id == item else &""
