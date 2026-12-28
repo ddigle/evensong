@@ -428,7 +428,7 @@ static func recipe_does(r: Crafting.Recipe) -> String:
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]
-		return "제 방에 다시 섭니다. 잡으면 %s %d개와 원소 결정 1개를 얻습니다. 져도 잡을 때까지 기다립니다." % [item(ore), n]
+		return "잡을 때까지 제 방에서 기다립니다. 보상은 %s %d개와 결정 1개." % [item(ore), n]
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
 	if r.enchants():
