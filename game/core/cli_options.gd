@@ -110,6 +110,7 @@ extends RefCounted
 ##   --test-near-creature=<kind>:<pct>   one creature of that kind out of breath Config.CAPTURE_TEST_NEAR_PX east of the local player, at
 ##                                pct percent of its HP (a snare's reach)
 ##   --test-collection=<n>[,<kills>]     the first n entries of Config.COLLECTION_ENTRIES registered, that many kills counted
+##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -279,6 +280,7 @@ var test_at_zone: Variant = null
 var test_near_creature: Array = []
 var test_collection: int = -1
 var test_collection_kills: int = 0
+var test_road: int = -1
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -730,6 +732,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_collection = col[0].to_int()
 					o.test_collection_kills = col[1].to_int() if col.size() == 2 else 0
+			"test-road":
+				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
+					o.errors.append("%s: expected --test-road=<0..20>" % raw)
+				else:
+					o.test_road = value.to_int()
 			"test-start-hp":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")

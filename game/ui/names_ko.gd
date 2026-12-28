@@ -524,6 +524,25 @@ enum Grown { NONE, SOME, AFTER_RAIN }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 속 {way} 들에 버섯이 둥글게 돋았습니다"
+## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
+## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
+const PILGRIM: String = "순례자"
+const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세우면 찾아옵니다"
+const ROAD_MORE: String = "오늘 밤 순례자가 옵니다 · {way} 길에 등불 기둥 {n}개면 길이 더 밝아집니다"
+const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
+const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
+const ROAD_DARK: String = "길이 어두워 순례자가 지나쳐 갔습니다"
+const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
+const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
+## What he tells: a line of his night's own first, then these in turn.
+const PILGRIM_TALES: Array[String] = [
+	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
+	"지난번 그 길이군요. 이번에는 넘어지지 않았습니다.",
+	"불빛이 하나일 때는 별인 줄 알았습니다. 셋이 되니 길이더군요.",
+	"다른 마을에 들러 이곳 이야기를 했습니다. 믿지 않더군요.",
+	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
+]
+const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
@@ -556,6 +575,18 @@ static func plot_waits(ids: Array[StringName]) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+## The morning's word on the road: `n` lamps are wanted, the nearest `way` (px) from the player; `known`: some stretch is lit already.
+static func road_wants(way: Vector2, n: int, known: bool) -> String:
+	if n <= 0:
+		return ROAD_WHOLE
+	return (ROAD_MORE if known else ROAD_FIRST).format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## What the pilgrim says as his line number `said` on his visit number `visit`.
+static func pilgrim_line(visit: int, said: int) -> String:
+	return PILGRIM_TALES[visit % PILGRIM_TALES.size()] if said == 0 else PILGRIM_LINES[(visit + said) % PILGRIM_LINES.size()]
 
 
 static func ring_grew(way: Vector2) -> String:

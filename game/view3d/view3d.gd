@@ -136,6 +136,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
@@ -369,6 +370,9 @@ func _start() -> void:
 		star = Star3D.new()
 		add_child(star)
 		star.setup(ground, rite)
+		road = Road3D.new()
+		add_child(road)
+		road.setup(ground)
 		feast = Feast3D.new()
 		add_child(feast)
 		feast.setup(ground, rite)
@@ -1185,6 +1189,8 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+	if road != null:
+		road.follow(main.road_wanted)
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
