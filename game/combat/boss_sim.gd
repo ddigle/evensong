@@ -109,8 +109,9 @@ var empty_ticks: int = 0
 ## The heretics it called in phase 2 (their ids in the arena) and whether it called them this fight.
 var adds: Array[int] = []
 var adds_called: bool = false
-## The players on the map when it woke (its HP scaling).
+## The most players on its map this fight, at its waking or since (its HP scaling), and the ticks since it woke.
 var woke_with: int = 0
+var fight_ticks: int = 0
 ## 2-3, the saint: the crosses it made this fight (even: the next is a +, odd: an x) and the ticks its ward still shows after a blow it halved.
 var crosses: int = 0
 var ward_ticks: int = 0
