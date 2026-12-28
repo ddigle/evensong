@@ -14,6 +14,8 @@ class Cast:
 	var dir: Vector2 = Vector2.ZERO
 	var spots: PackedVector2Array = PackedVector2Array()
 	var radius: float = 0.0
+	## How far along `dir` it meets anyone (px from `from`; one on a point: everywhere).
+	var reach: float = INF
 	var damage: int = 0
 	## Ticks since it was cast, before the first spot and between two; how many have come down.
 	var age: int = 0
@@ -31,6 +33,10 @@ class Cast:
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
 		return delay + i * every
+
+	## Whether feet at `pos` are past its end.
+	func past(pos: Vector2) -> bool:
+		return (pos - from).dot(dir) > reach
 
 	func meets(what: Object) -> bool:
 		var it: int = what.get_instance_id()
@@ -80,32 +86,41 @@ func note(by: int, what: Object) -> void:
 ## where he stands. Null: there is nobody for it.
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
-	var c: Cast = Cast.new()
+	var c: Cast = plan(id, p, p.action_target)
+	if id == Skills.STAR_RAIN and c.marks.is_empty():
+		return null
 	c.id = a.next_id
 	a.next_id += 1
+	c.damage = damage
+	if id == Skills.STAR_RAIN:
+		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
+	list.append(c)
+	a.count("casts")
+	return c
+
+
+## Where it would come down with `target` for its point (Skills.point_for): nothing is spent or begun (the picture of its aim, Casts3D).
+func plan(id: StringName, p: Player, target: Vector2) -> Cast:
+	var c: Cast = Cast.new()
 	c.skill = id
 	c.owner_id = p.get_instance_id()
 	c.from = p.sim_position
 	c.radius = Skills.num_f(id, "radius_px")
-	c.damage = damage
 	c.delay = Skills.num_i(id, "delay_ticks")
 	c.every = Skills.num_i(id, "step_ticks")
 	if Skills.at_point(id):
-		c.spots.append(p.action_target)
+		c.spots.append(target)
 	elif id == Skills.STAR_RAIN:
 		_mark(c)
-		if c.marks.is_empty():
-			return null
 	elif Skills.num_f(id, "reach_px") <= 0.0:
 		for i: int in maxi(Skills.num_i(id, "tolls"), 1):
 			c.spots.append(c.from)
 	else:
 		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
-		var way: Vector2 = p.action_target - (c.from + Combat.body_point(c.from)) / 2.0
+		var way: Vector2 = target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
-		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
-	list.append(c)
-	a.count("casts")
+		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
+		c.spots = line(p.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	return c
 
 
@@ -125,25 +140,32 @@ static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, ste
 	return out
 
 
-## The last foes the caster hit, the latest first.
-func _mark(c: Cast) -> void:
+## Whether a star of player `p` had anybody to fall on now (`foe`: on that one).
+func marked(p: Player, foe: Object = null) -> bool:
+	return _marks(p.get_instance_id(), p.sim_position).any(func(row: Array) -> bool: return foe == null or row[2] == foe.get_instance_id())
+
+
+## The last foes player `by` hit, near enough to `from` and in sight, the latest first: rows of [-when, how far, instance id, where].
+func _marks(by: int, from: Vector2) -> Array[Array]:
 	var a: Arena = _arena.get_ref()
-	var hit: Dictionary = _hit.get(c.owner_id, {})
+	var hit: Dictionary = _hit.get(by, {})
 	var near: Array[Array] = []
 	for foe: int in hit:
 		var at: int = hit[foe]
 		var pos: Vector2 = _stands(foe)
-		if clock - at <= Skills.num_i(c.skill, "marks_ticks") and pos != Vector2.INF and pos.distance_to(c.from) <= Skills.num_f(c.skill, "range_px") \
-				and Combat.ground_clear(a.data, c.from, pos):
-			near.append([-at, pos.distance_squared_to(c.from), foe, pos])
+		if clock - at <= Skills.num_i(Skills.STAR_RAIN, "marks_ticks") and pos != Vector2.INF and pos.distance_to(from) <= Skills.num_f(Skills.STAR_RAIN, "range_px") \
+				and Combat.ground_clear(a.data, from, pos):
+			near.append([-at, pos.distance_squared_to(from), foe, pos])
 	near.sort()
-	for row: Array in near.slice(0, Skills.num_i(c.skill, "most")):
+	return near
+
+
+func _mark(c: Cast) -> void:
+	for row: Array in _marks(c.owner_id, c.from).slice(0, Skills.num_i(c.skill, "most")):
 		var foe: int = row[2]
 		var pos: Vector2 = row[3]
 		c.marks.append(foe)
 		c.spots.append(pos)
-	if not c.marks.is_empty():
-		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
 
 
 ## Where the live foe with instance id `foe` of this map stands (INF: it is dead or gone).
@@ -217,15 +239,15 @@ func _land(c: Cast, at: Vector2) -> void:
 		c.met.clear()  # each toll is a blow of its own
 	var was: int = c.hits
 	for h: HereticSim in a.heretics:
-		if h.alive() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h)) and c.meets(h):
+		if h.alive() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h) and not c.past(h.pos)) and c.meets(h):
 			_on_heretic(c, at, h)
 	var foes: int = c.hits - was
 	for q: CreatureSim in a.hunted():
-		if q.alive() and (q.get_instance_id() == only if only != 0 else a.creature_in_circle(at, c.radius, q)) \
+		if q.alive() and (q.get_instance_id() == only if only != 0 else a.creature_in_circle(at, c.radius, q) and not c.past(q.pos)) \
 				and c.meets(q) and a.creature_open(q, c.owner_id):
 			_on_creature(c, at, q)
 	if a.boss != null:
-		if a.boss.sim != null and (a.boss.sim.get_instance_id() == only and a.boss.sim.open_to_hits() if only != 0 else a.boss.in_circle(at, c.radius)) \
+		if a.boss.sim != null and (a.boss.sim.get_instance_id() == only and a.boss.sim.open_to_hits() if only != 0 else a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos)) \
 				and c.meets(a.boss.sim):
 			_on_leader(c)
 			foes += 1
@@ -237,7 +259,7 @@ func _land(c: Cast, at: Vector2) -> void:
 		a.douse_fires(at, c.radius, c.owner_id)
 		a.cleanse_pools(at, c.radius, c.owner_id)
 	var by: Player = Creatures.player_of(c.owner_id)
-	if by != null:
+	if by != null and by.vitals.alive():
 		by.skills.gain(by.class_id(), mini(foes * Skills.num_i(c.skill, "endurance"), Skills.num_i(c.skill, "endurance_max")))
 	a.count("cast_hits", c.hits - was)
 
@@ -274,7 +296,8 @@ func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
 	if Skills.num_i(c.skill, "poison_ticks") > 0:
 		a.herd.poison(q, c.damage, Skills.num_i(c.skill, "poison_ticks"), c.owner_id)
 		return
-	a.hit_creature(q, c.damage, c.owner_id)
+	# R91: the archer's own leave a rare one that a snare could take alive, as his arrows do
+	a.hit_creature(q, Arena.arrow_on(q, c.damage) if c.skill in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] else c.damage, c.owner_id)
 	if q.alive():
 		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
 		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))

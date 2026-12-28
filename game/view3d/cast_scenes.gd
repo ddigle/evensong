@@ -2,6 +2,8 @@ class_name CastScenes
 extends CastFx
 ## The pictures of the choice skills that stand or fall in many places (Casts3D plays them): the paladin's bulwark, the archer's stars, the
 ## cleric's bell and window, the miner's vein, the herbalist's moon caps. What a blow does shows when the rules' blow falls (Cast.done).
+## PROVISIONAL (by eye): every size, count, height and time in here but those the cast itself gives. The cheap picture (View3D.cheap) leaves out the
+## specks that come once a star, a crystal or a pane.
 
 const DOME: String = "res://view3d/casts/dome.gdshader"
 const ROSE: String = "res://view3d/casts/rose.gdshader"
@@ -234,7 +236,8 @@ func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
 	run(tail, &"there", 1.0, 0.0, 0.25)
 	drop(tail, 0.28)
 	shock(at, 1.1, SILVER * 1.4, 0.3)
-	bits(over(at, 0.4), 14, Color(1.0, 2.4, 1.9), 0.5, {"slow": 1.5, "fast": 5.0, "spread": 60.0})
+	if not View3D.cheap():
+		bits(over(at, 0.4), 14, Color(1.0, 2.4, 1.9), 0.5, {"slow": 1.5, "fast": 5.0, "spread": 60.0})
 	if s.glow == null:
 		s.glow = lamp(over(at, 1.0), Color(0.6, 1.0, 0.85), 0.0, 4.5)
 	s.glow.position = over(at, 1.0)  # one light that goes from star to star
@@ -369,7 +372,7 @@ func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	drop(s.blade, 0.55)
 	shock(at, c.radius * PX * 1.12, GOLD * 1.5, 0.45)
 	pillar(over(at), 1.8, 8.0, GOLD * 0.7, 0.35)
-	for hue: Color in GLASS:
+	for hue: Color in GLASS.slice(0, 1 if View3D.cheap() else GLASS.size()):
 		bits(mid, 24, Color(hue.r, hue.g, hue.b) * 2.2, 1.2, {"box": Vector3(1.6, 1.6, 0.2), "dir": Vector3(0.0, 0.2, 1.0), "slow": 0.6, "fast": 4.0, "spread": 60.0, "g": -5.0,
 			"size": 2.2})
 	for n: MeshInstance3D in [s.ring, s.sky] as Array[MeshInstance3D]:
@@ -392,7 +395,7 @@ func vein_runs(c: ChoiceCasts.Cast, s: Show) -> void:
 
 
 ## Crystals break out all round him, and a light comes to him out of each foe it met: his endurance.
-func vein_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
+func vein_breaks(c: ChoiceCasts.Cast, s: Show, a_: Arena) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_GREAT)
@@ -408,7 +411,7 @@ func vein_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 			look(n, 0.9, SILVER * 0.4)
 			ease_to(n, ^"position:y", foot.y - 0.06, 0.14, Tween.TRANS_BACK)
 			melt(n, 0.25, 0.4 + r * 0.05)
-		if i % 2 == 0:
+		if i % 2 == 0 and not View3D.cheap():
 			var hue: Color = STONES[i % STONES.size()]
 			bits(foot + Vector3(0.0, 0.3, 0.0), 8, Color(hue.r, hue.g, hue.b) * 2.4, 0.6, {"slow": 1.5, "fast": 5.0, "spread": 45.0})
 	s.glow.light_energy = 9.0
@@ -416,19 +419,18 @@ func vein_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	drop(s.glow, 0.85)
 	run(s.ring, &"there", 1.0, 0.0, 0.6, 0.2)
 	drop(s.ring, 0.85)
-	for foe: Vector2 in met_at(c):
+	for foe: Vector2 in met_at(c, a_):
 		_drawn_home(foe, c.owner_id, at)
 
 
-## Where the heretics stand that cast `c` met (the dying too).
-static func met_at(c: ChoiceCasts.Cast) -> PackedVector2Array:
+## Where the heretics and the leader stand that cast `c` met (the dying too).
+static func met_at(c: ChoiceCasts.Cast, a: Arena) -> PackedVector2Array:
 	var out: PackedVector2Array = []
-	var v: View3D = View3D.live
-	if v != null and v.main.arenas.has(v.main.current_map):
-		var a: Arena = v.main.arenas[v.main.current_map]
-		for h: HereticSim in a.heretics:
-			if c.met.has(h.get_instance_id()):
-				out.append(h.pos)
+	for h: HereticSim in a.heretics:
+		if c.met.has(h.get_instance_id()):
+			out.append(h.pos)
+	if a.boss != null and a.boss.sim != null and c.met.has(a.boss.sim.get_instance_id()):
+		out.append(a.boss.sim.pos)
 	return out
 
 

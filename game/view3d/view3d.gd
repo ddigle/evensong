@@ -38,6 +38,11 @@ const CAVE_SHADOWS: int = 3
 ## A wall's lamp shines from this far over the rock's top (px), so that the top catches some light and the next room none.
 const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
+## The most lamplight a player's card takes (light_on; 1: its own colours as painted); 0: all there is, as it was (--test-hero-light). A dungeon's
+## entrance has 5.9 where he comes in (his own light 2.5, the arch's 2.4, both within a tile of his chest), so that he was white there; a dark corridor
+## has 3.0, his own alone: not below that, or he would be darker in it.
+const HERO_MOST: float = 0.0
+const CHEST: float = 0.8  ## where it is measured, over his feet
 ## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
@@ -136,6 +141,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
@@ -375,6 +381,9 @@ func _start() -> void:
 		star = Star3D.new()
 		add_child(star)
 		star.setup(ground, rite)
+		road = Road3D.new()
+		add_child(road)
+		road.setup(ground)
 		feast = Feast3D.new()
 		add_child(feast)
 		feast.setup(ground, rite)
@@ -1119,6 +1128,7 @@ func _follow(delta: float) -> void:
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
 	casts.follow(main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.choice_on, delta)
+	casts.show_aim(main.player, main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
@@ -1194,6 +1204,8 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+	if road != null:
+		road.follow(main.road_wanted)
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
@@ -1202,6 +1214,7 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	_calm_folk()
 	_mark_lamps()
 
 
@@ -1336,6 +1349,44 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## Players take no more lamplight than HERO_MOST; the ground, the foes and the lamps themselves stay as they are. A wide dungeon's lamps are its own and
+## keep him even themselves (DeepLamps.own).
+func _calm_folk() -> void:
+	var asked: float = CliOptions.current().test_hero_light
+	var most: float = asked if asked >= 0.0 else HERO_MOST
+	if most <= 0.0 or delve != null:
+		return
+	for p: Player in cards.folk():
+		var c: Cards3D.Card = cards._of[p]
+		c.mesh.set_instance_shader_parameter(&"calm", calm(light_on(c.at), most))
+
+
+static func calm(light: float, most: float) -> float:
+	return most / light if light > most else 1.0
+
+
+## The lamplight on the chest of who stands at `p` (world px), as the renderer has it on a card (its fall, and diffuse_lambert_wrap on the card's
+## normal); a lamp behind a wall left out.
+func light_on(p: Vector2) -> float:
+	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
+	var facing: Vector3 = Vector3(0.0, 0.75, 0.66).normalized()  # card.gdshader's NORMAL
+	var all: Array[OmniLight3D] = [near_lamp, altar_lamp]
+	all.append_array(_lamps.values())
+	var sum: float = 0.0
+	for l: OmniLight3D in all:
+		var to: Vector3 = l.position - at
+		var d: float = maxf(to.length(), 0.01)
+		if not l.visible or d >= l.omni_range:
+			continue
+		var much: float = l.light_energy * pow(1.0 - pow(d / l.omni_range, 4.0), 2.0) * pow(d, -l.omni_attenuation) * (facing.dot(to / d) + 1.0) / 4.0
+		if much < 0.01:
+			continue
+		var from: Vector2 = Ground3D.px_of(l.position)
+		if d < 1.0 or Combat.line_clear(world.data, p, from, Rect2i(Aim.cell_of(from), Vector2i.ONE)):
+			sum += much
+	return sum
 
 
 ## In a dungeon the lamps nearest the player throw shadows, so that their light stays in its room.

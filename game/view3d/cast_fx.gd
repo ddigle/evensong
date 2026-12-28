@@ -10,7 +10,7 @@ const GHOST: String = "res://view3d/casts/ghost.gdshader"
 const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 
-enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL }
+enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
 
 ## One cast's picture.

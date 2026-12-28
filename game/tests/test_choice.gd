@@ -23,10 +23,15 @@ func run() -> Array[String]:
 	_check_bell()
 	_check_window()
 	_check_stars()
+	_check_no_mark()
+	_check_window_point()
+	_check_rare_at_wall()
 	_check_bulwark()
 	_check_line()
 	_check_leader()
 	_check_panel()
+	_check_taken_key()
+	_check_rounds()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -144,7 +149,10 @@ func _check_upheaval() -> void:
 	var root: HereticSim = a.spawn_heretic(p.sim_position + Vector2(56, 0), HereticSim.ROOT)
 	var root_at: Vector2 = root.pos
 	var root_hp: int = root.hp
-	for h: HereticSim in [first, last] as Array[HereticSim]:
+	var ends: Array[HereticSim] = []
+	for px: float in [-1.0, 1.0] as Array[float]:  # its far end, to the px (off the others' way)
+		ends.append(a.spawn_heretic(p.sim_position + Vector2(Skills.num_f(Skills.UPHEAVAL, "reach_px") + Config.CHOICE_PAST_PX + px, 0)))
+	for h: HereticSim in [first, last] + ends:
 		h.stun_ticks = 60
 	var every: int = Skills.num_i(Skills.UPHEAVAL, "step_ticks")
 	cast(p, a, party, p.sim_position + Vector2(200, 0), every + 1)
@@ -153,6 +161,7 @@ func _check_upheaval() -> void:
 		a.step(party)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.UPHEAVAL, "damage"))
 	check(first.max_hp() - first.hp == dmg and last.max_hp() - last.hp == dmg, "each once, though the rocks' circles overlap")
+	check(ends[0].max_hp() - ends[0].hp == dmg and ends[1].hp == ends[1].max_hp(), "to its far end and no px past it")
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")
@@ -182,7 +191,8 @@ func _check_leader() -> void:
 	a.boss.frozen = true
 	var herb: Player = player(d, "herbalist", a.boss.sim.pos + Vector2(-60, 40), Skills.NIGHT_FOREST)
 	cast(herb, a, party, a.boss.sim.pos, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") + 2)
-	check(a.boss.sim.slow_ticks > 0 and a.boss.sim.slow_ticks < Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") and a.boss.sim.slow_pct < 70,
+	# cast() goes on for two ticks after the blow's own
+	check(a.boss.sim.slow_pct == 35 and absi(a.boss.sim.slow_ticks - 120) <= 3,
 		"the forest slows a leader by his own rule (%d%% for %d ticks)" % [a.boss.sim.slow_pct, a.boss.sim.slow_ticks])
 	herb.skills.cooldowns.fill(0)
 	herb.skills.choice = Skills.MOON_CAPS
@@ -211,6 +221,34 @@ func _check_leader() -> void:
 	for i: int in 40:
 		a.boss._step_bolts([wall] as Array[Player])
 	check_eq(fire.stopped_by, "bulwark", "a leader's fire breaks on the bulwark")
+	a.boss.bolts.clear()
+	for row: Array in [["paladin", Skills.BULWARK, 1], ["cleric", Skills.EVENING_BELL, 3], ["cleric", Skills.ROSE_WINDOW, 1], ["miner", Skills.BRIGHT_VEIN, 1]]:
+		var class_id: String = row[0]
+		var id: StringName = row[1]
+		var blows: int = row[2]
+		var who: Player = player(d, class_id, at + Vector2(-30, 0), id)
+		who.action_target = at
+		who.skills.resource = 0
+		hp = a.boss.sim.hp
+		a.casts.clear()
+		var cast_now: Skills.Landed = Skills.land(who, id, a, party)
+		for i: int in cast_now.cast.lands_at(blows - 1) + 2:
+			a.casts.step(party)
+		check_eq(hp - a.boss.sim.hp, blows * cast_now.damage, "%s: %d on a leader" % [id, blows])
+		check_eq(who.skills.resource, Skills.num_i(id, "endurance"), "%s: and what he gives" % id)
+
+
+## A key the panel took (Player.take_presses) does nothing and is not refused aloud; one it did not take is.
+func _check_taken_key() -> void:
+	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
+	var said: Array[String] = []
+	p.skill_refused.connect(func(_slot: int, _id: StringName, why: String) -> void: said.append(why))
+	p.ui_locked = true
+	p.take_presses()
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(40, 0))
+	check(said.is_empty(), "key 3 on the panel: no refusal (%s)" % [said])
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(40, 0))
+	check_eq(said, [Skills.WHY_PANEL] as Array[String], "a key no window took: refused as before")
 
 
 ## The flag, the panel under the collection's and over the skill row, what key 3 and the words of a skill are.
@@ -237,6 +275,37 @@ func _check_panel() -> void:
 	check_eq(InfoCard.of_skill("paladin", Skills.Slot.CHOICE, null, p).title, "심판의 검", "slot 3's card is the skill's")
 
 
+## docs/design/combat.md §3.
+const RESTS_SEC: Dictionary[StringName, int] = {&"judgement": 25, &"upheaval": 25, &"spirit_herd": 20, &"night_forest": 25, &"bulwark": 25, &"star_rain": 20,
+	&"evening_bell": 25, &"rose_window": 25, &"bright_vein": 25, &"moon_caps": 30}
+
+
+## Every skill rests its row's time from the moment it is let go, and one that comes down on a circle meets feet a px inside it, not a px outside.
+func _check_rounds() -> void:
+	for class_id: String in Config.CHOICE_SKILLS:
+		for id: StringName in Skills.choices(class_id):
+			var d: WorldData = C.open_world(Vector2i(40, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = player(d, class_id, C.feet(Vector2i(10, 10)), id)
+			var ps: Array[Player] = [p]
+			var at: Vector2 = p.sim_position + (Vector2(60, 0) if Skills.at_point(id) else Vector2.ZERO)
+			var wide: float = Skills.num_f(id, "radius_px")
+			var inside: HereticSim = a.spawn_heretic(at + Vector2(0, wide - 1.0))
+			var outside: HereticSim = a.spawn_heretic(at + Vector2(0, -wide - 1.0))
+			for h: HereticSim in [inside, outside] as Array[HereticSim]:
+				h.stun_ticks = 600
+				if id == Skills.STAR_RAIN:
+					a.casts.note(p.get_instance_id(), h)
+			cast(p, a, ps, at, 0)
+			check_eq(p.skills.cooldown(Skills.Slot.CHOICE), RESTS_SEC[id] * 60, "%s: slot 3 rests the design's time from the moment it is let go" % id)
+			if Skills.num_f(id, "reach_px") > 0.0 or id == Skills.STAR_RAIN:
+				continue  # a line, a foe wherever it stands: _check_herd, _check_upheaval, _check_stars
+			for i: int in Skills.num_i(id, "delay_ticks") + 2:
+				a.step(ps)
+			check(a.casts.list[0].met.has(inside.get_instance_id()) and not a.casts.list[0].met.has(outside.get_instance_id()),
+				"%s: feet a px inside its circle, not a px outside" % id)
+
+
 ## The archer's herd: everyone within its width out to its reach once, in the order it passes them, each thrown to its own side of the line.
 func _check_herd() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
@@ -244,15 +313,17 @@ func _check_herd() -> void:
 	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
 	var ps: Array[Player] = [p]
 	var half: float = Skills.num_f(Skills.SPIRIT_HERD, "radius_px")
+	var reach: float = Skills.num_f(Skills.SPIRIT_HERD, "reach_px")
 	var foes: Array[HereticSim] = []
-	for off: Vector2 in [Vector2(30, -12), Vector2(110, 12), Vector2(70, half + 8.0), Vector2(Skills.num_f(Skills.SPIRIT_HERD, "reach_px") + half + 6.0, 0)] as Array[Vector2]:
+	for off: Vector2 in [Vector2(30, -12), Vector2(110, 12), Vector2(70, half + 1.0), Vector2(reach + Config.CHOICE_PAST_PX + 1.0, 0),
+			Vector2(64, half - 1.0), Vector2(reach + Config.CHOICE_PAST_PX - 1.0, 0)] as Array[Vector2]:
 		var h: HereticSim = a.spawn_heretic(p.sim_position + off)
 		h.stun_ticks = 200
 		foes.append(h)
 	var was: Array[Vector2] = [foes[0].pos, foes[1].pos]
 	var first: int = -1
 	var second: int = -1
-	cast(p, a, ps, p.sim_position + Vector2(100, -Config.BODY_HIT_HEIGHT_PX / 4.0), 0)
+	cast(p, a, ps, (p.sim_position + Combat.body_point(p.sim_position)) / 2.0 + Vector2(100, 0), 0)  # level
 	for t: int in 60:
 		if first < 0 and foes[0].hp < foes[0].max_hp():
 			first = t
@@ -260,7 +331,8 @@ func _check_herd() -> void:
 			second = t
 		a.step(ps)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.SPIRIT_HERD, "damage"))
-	check_eq(foes.map(func(h: HereticSim) -> int: return h.max_hp() - h.hp), [dmg, dmg, 0, 0], "the two in its way, not beside nor past it")
+	check_eq(foes.map(func(h: HereticSim) -> int: return h.max_hp() - h.hp), [dmg, dmg, 0, 0, dmg, dmg], "whoever is in its way, to the px beside it and past its end")
+	check_eq(p.skills.cooldown(Skills.Slot.CHOICE), Skills.num_i(Skills.SPIRIT_HERD, "cooldown"), "slot 3 rests from the moment it is let go")
 	check(first >= 0 and second > first + 10, "the near one before the far one (%d, %d)" % [first, second])
 	var near: Vector2 = foes[0].pos - was[0]
 	var far: Vector2 = foes[1].pos - was[1]
@@ -276,11 +348,14 @@ func _check_forest() -> void:
 	var ps: Array[Player] = [p, ally]
 	var at: Vector2 = p.sim_position + Vector2(80, 0)
 	var h: HereticSim = a.spawn_heretic(at + Vector2(12, 0))
-	var out: HereticSim = a.spawn_heretic(at + Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") + 6.0, 0))
+	var out: HereticSim = a.spawn_heretic(at + Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") + 1.0, 0))
+	var edge: HereticSim = a.spawn_heretic(at - Vector2(Skills.num_f(Skills.NIGHT_FOREST, "radius_px") - 1.0, 0))
+	edge.stun_ticks = 200
 	h.stun_ticks = 40
-	out.stun_ticks = 40
+	out.stun_ticks = 200
 	cast(p, a, ps, at, Skills.num_i(Skills.NIGHT_FOREST, "delay_ticks") - 2)
 	check(h.hp == h.max_hp() and not h.slowed(), "nothing while its ring closes")
+	check(p.skills.cooldown(Skills.Slot.CHOICE) > Skills.num_i(Skills.NIGHT_FOREST, "cooldown") - 60, "slot 3 cools down")
 	h.stun_ticks = 0
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
@@ -288,7 +363,7 @@ func _check_forest() -> void:
 	a.step(ps)
 	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.NIGHT_FOREST, "damage")) and h.state != HereticSim.State.ATTACK, "then the blow, its wind-up cut off")
 	check(h.slowed() and h.slow_pct == 70 and is_equal_approx(Arena.heretic_speed(h), free * 0.3), "and roots on it (%.1f of %.1f px a second)" % [Arena.heretic_speed(h), free])
-	check(out.hp == out.max_hp() and not out.slowed(), "outside the ring: nothing")
+	check(out.hp == out.max_hp() and not out.slowed() and edge.slowed(), "a px outside the ring: nothing, a px inside: roots")
 	check_eq(ally.vitals.hp, Config.PLAYER_HP_MAX, "an ally in it: nothing")
 	for i: int in Skills.num_i(Skills.NIGHT_FOREST, "slow_ticks") + 1:
 		a.step([] as Array[Player])
@@ -323,6 +398,13 @@ func _check_vein() -> void:
 	p.skills.cooldowns.fill(0)
 	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2)
 	check_eq(p.skills.resource, Skills.num_i(Skills.BRIGHT_VEIN, "endurance_max"), "never more than the most")
+	p.skills.resource = 0
+	p.skills.cooldowns.fill(0)
+	Skills.land(p, Skills.BRIGHT_VEIN, a, ps)
+	p.vitals.life = Vitals.Life.DOWN
+	for i: int in Skills.num_i(Skills.BRIGHT_VEIN, "delay_ticks") + 2:
+		a.casts.step(ps)
+	check_eq(p.skills.resource, 0, "none for a miner who is down by then")
 
 
 ## The herbalist's moon caps: the bottle's poison without a bottle, on foes only; a priest at his prayer stops.
@@ -350,6 +432,9 @@ func _check_caps() -> void:
 	check_eq([h.poison_damage, h.poison_ticks >= Skills.num_i(Skills.MOON_CAPS, "poison_ticks") - 1], [Skills.num_i(Skills.MOON_CAPS, "damage"), true],
 		"the bottle's poison: silver adds nothing to it")
 	check(h.hp == h.max_hp() and not h.stunned(), "no blow of its own")
+	p.skills.zeal_ticks = 600
+	p.skills.zeal_pct = 25
+	check(p.skills.zealous() and Skills.land(p, Skills.MOON_CAPS, a, ps).damage == Skills.num_i(Skills.MOON_CAPS, "damage"), "nor does zeal, as to a bottle's")
 	check(priest.stunned() and priest.state != HereticSim.State.ATTACK, "the priest's prayer is cut off")
 	check(ally.vitals.hp == Config.PLAYER_HP_MAX and ally.vitals.poison_ticks == 0, "an ally in it: nothing")
 	check_eq(p.inventory.stack_at(Skills.best_slot(p.inventory, "herbalist")).durability, whole, "and the sickle does not wear")
@@ -380,6 +465,11 @@ func _check_bell() -> void:
 		a.step(ps)
 	check_eq(h.max_hp() - h.hp, one * 3, "and no fourth")
 	check(h.pos.x - was > 16.0, "pushed at each (%.0f px)" % (h.pos.x - was))
+	a._lay_fire(p.sim_position + Vector2(60, 0), 5)
+	a._lay_fire(p.sim_position + Vector2(150, 0), 5)
+	p.skills.cooldowns.fill(0)
+	cast(p, a, ps, p.sim_position, Skills.num_i(Skills.EVENING_BELL, "delay_ticks") + 1)
+	check(a.fires.size() == 1 and a.fires[0].pos.x > p.sim_position.x + 100.0, "the fire near it is out, not the far one (%s)" % [a.fires.map(func(f: Arena.Fire) -> Vector2: return f.pos - p.sim_position)])
 
 
 ## The cleric's window: heals who stands in its light for its time without giving faith, then strikes the foes in it.
@@ -471,8 +561,75 @@ func _check_stars() -> void:
 	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
 		a.casts.step(ps)
 	check(second.cast.marks.has(deer.get_instance_id()) and deer.hp == 29 - second.damage, "a beast he hit has one too (%d)" % deer.hp)
+	check(foes[1].stunned() and deer.stunned(), "a star makes who it hits flinch")
+	var behind: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, -48))
+	for x: int in range(-2, 3):
+		C.wall(d, Vector2i(20 + x, 8))
+	p.skills.cooldowns.fill(0)
+	a.casts._hit.clear()  # whom the stars struck he hit himself
+	a.hit_heretic(behind, 1, p.get_instance_id())
+	check(not a.casts.marked(p) and Skills.land(p, Skills.STAR_RAIN, a, ps).why == Skills.WHY_NO_MARK, "nor for one behind a wall")
 	check(stale.hp == stale.max_hp() - 1 and others.hp == others.max_hp() - 1 and off.hp == off.max_hp() - 1,
 		"none for one hit too long ago, by another, or too far off")
+
+
+## Key 3 with nobody for a star: no bow drawn, and the HUD says why. A rare one a snare could take is left alive by both of the archer's.
+func _check_no_mark() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.STAR_RAIN)
+	p.mark_provider = a.casts.marked.bind(p)
+	var hud: Hud = Hud.new()
+	_nodes.append(hud)
+	hud.bind(p.inventory)
+	hud.bind_player(p)
+	P.press(p, Skills.Slot.CHOICE, p.sim_position + Vector2(60, 0))
+	check(p.action_anim < 0 and hud._skill_text == "먼저 적을 맞히세요" and hud._skill_text_refused, "nobody hit: he does not draw, and is told (%s)" % hud._skill_text)
+	for id: StringName in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] as Array[StringName]:
+		var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 0))
+		rare.hp = 5
+		check(rare.can_be_taken(), "setup: weak enough for the snare")
+		a.casts.note(p.get_instance_id(), rare)
+		p.skills.choice = id
+		p.skills.cooldowns.fill(0)
+		P.press(p, Skills.Slot.CHOICE, rare.pos)
+		check(p.action_anim >= 0, "%s: now he draws" % id)
+		p.action_target = rare.pos
+		var landed: Skills.Landed = Skills.land(p, id, a, [p] as Array[Player])
+		for i: int in 60:
+			a.casts.step([p] as Array[Player])
+		check(landed.cast.met.has(rare.get_instance_id()) and rare.hp == 1, "%s: it is hit and lives (%d)" % [id, rare.hp])
+		a.herd.list.clear()
+		p.action_anim = -1
+
+
+## The herd throws a rare one it left alive against a wall: that does not kill it either.
+func _check_rare_at_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(8, 20):
+		C.wall(d, Vector2i(x, 11))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
+	var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 2))
+	rare.hp = 5
+	p.action_target = p.sim_position + Vector2(80, 0)
+	Skills.land(p, Skills.SPIRIT_HERD, a, [p] as Array[Player])
+	for i: int in 60:
+		a.casts.step([p] as Array[Player])
+	check(a.stat("walled") == 1 and rare.alive() and rare.hp == 1, "thrown at the wall, alive (%d, %d)" % [a.stat("walled"), rare.hp])
+
+
+## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.
+func _check_window_point() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var p: Player = player(d, "cleric", a.boss.sim.pos + Vector2(-60, 0), Skills.ROSE_WINDOW)
+	var mouse: Vector2 = a.boss.sim.pos + Vector2(0, -20)
+	check_eq(Skills.prepare(p, Skills.Slot.CHOICE, mouse, [p] as Array[Player]).throw_to, mouse.round(), "behind him, not at his feet")
 
 
 ## The paladin's bulwark: what flies in from outside breaks on it, what is let go inside does not; at its end the foes in it are thrown out.

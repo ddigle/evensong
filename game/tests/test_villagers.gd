@@ -26,15 +26,20 @@ func run() -> Array[String]:
 		_layout = JSON.parse_string(FileAccess.get_file_as_string(OTHERS[kind]))
 		_check_day()
 		_check_away()
+		_check_rain()
 	_kind = Village.Kind.OAK
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_away()
+	_check_rain()
+	_check_rain_shown()
 	_check_hold()
 	_check_pictures()
 	await _check_view()
 	_check_eased()
 	_check_lines()
 	_check_true_lines()
+	_check_deeds()
+	_check_notices()
 	_check_requests()
 	_check_no_profit()
 	_check_hand_over()
@@ -123,6 +128,122 @@ func _check_day() -> void:
 	var one: Dictionary = _layout["villagers"][0]
 	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
 	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")
+
+
+## In the rain each runs to its door and waits there out of doors, in sight, then goes back into its day, never with a jump, on its own ways.
+func _check_rain() -> void:
+	var doors: Dictionary[Vector2i, bool] = {}
+	var d: WorldData = _oak(2)
+	var ran: Array[int] = []
+	var left: Array[int] = []
+	for e: Variant in _layout["villagers"]:
+		var entry: Dictionary = e
+		var door: Vector2i = Villagers._cell(entry["door"])
+		doors[door] = true
+		check(not Village.layout(_kind).covered.has(door), "%s's door is in sight" % entry["id"])
+		check(Movement.can_stand(d, Villagers.feet(door) + Vector2(Village.origin_for(d.size, _kind) * Config.TILE)), "%s's door is open ground" % entry["id"])
+		var ground: Dictionary[Vector2i, bool] = {}
+		for way: Variant in entry["day"] + [entry["evening"], entry["home"]]:
+			for c: Variant in way:
+				ground[Villagers._cell(c)] = true
+		for rain: Vector2i in [Vector2i(200, 6000), Vector2i(15000, 23000), Vector2i(32500, 39000), Vector2i(36500, 41000), Vector2i(41000, 48000)] as Array[Vector2i]:
+			var dry: Villagers.Plan = Villagers.plan(entry, _altar())
+			var p: Villagers.Plan = Villagers.plan(entry, _altar())
+			Villagers.keep_dry(p, entry, [rain], doors.size())
+			var on: String = "%s, rain from %d" % [p.id, rain.x]
+			var most: float = 0.0
+			var off: int = 0
+			var wet: int = 0
+			var last: Villagers.Spot = p.at(0)
+			for t: int in DayClock.cycle():
+				var s: Villagers.Spot = p.at(t)
+				most = maxf(most, last.pos.distance_to(s.pos))
+				last = s
+				off += 0 if ground.has(Vector2i((s.pos + Vector2(0, Config.ARRIVAL_FEET_INSET_PX - 0.01)) / Config.TILE)) else 1
+				if t >= rain.x + Villagers.LOOK_UP_TICKS + 900 and t < rain.y and s.outdoors and (s.walking or s.pos != Villagers.feet(door)):
+					wet += 1
+			check(most <= p.speed * Villagers.RUN_PACE + 0.001 and off == 0, "%s: no jump (%.2f px a tick), on its ways (%d off)" % [on, most, off])
+			check(wet == 0 or rain.x > dry.home_at - Villagers.LOOK_UP_TICKS, "%s: at its door while it rains (%d ticks not)" % [on, wet])
+			for t: int in [rain.x - 1, mini(rain.y + 3000, DayClock.cycle() - 1), DayClock.cycle() - 1] as Array[int]:
+				check(p.at(t).pos == dry.at(t).pos and p.at(t).outdoors == dry.at(t).outdoors, "%s: as on a dry day at %d" % [on, t])
+		# by day: it runs there within the time they look up, stands till the rain is over, and walks back
+		var q: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(q, entry, [Vector2i(15000, 23000)], doors.size())
+		var at_door: Vector2 = Villagers.feet(door)
+		var runs: int = 0
+		var early: int = 0
+		var fast: int = 0
+		var goes: int = -1
+		for t: int in range(15000, 26000):
+			var s: Villagers.Spot = q.at(t)
+			if s.walking and s.pace == Villagers.RUN_PACE:
+				runs += 1
+				if runs == 1:
+					ran.append(t)
+			early += 1 if t >= 17000 and t < 23000 and s.pos != at_door else 0
+			fast += 1 if t >= 23000 and s.pace != 1.0 else 0
+			if t >= 23000 and goes < 0 and s.pos != at_door:
+				goes = t
+				left.append(t)
+		check(early == 0 and fast == 0, "%s: at the door to the last drop, back at a walk (%d, %d)" % [q.id, early, fast])
+		check(goes < 0 or goes >= 23000 and goes <= 23001 + Villagers.LOOK_UP_TICKS, "%s: off within the time they look up: %d" % [q.id, goes])
+		# somebody stands before the door: it runs in all the same
+		if runs > 0:
+			var hold: Villagers.Hold = Villagers.Hold.new()
+			for t: int in range(14990, 17000):
+				hold.step(q, t, at_door + Vector2(0, 10))
+			check(q.at(17000).pos == at_door and hold.step(q, 17000, at_door + Vector2(0, 10)).pos == at_door, "%s: nobody is held up in the rain" % q.id)
+		# rain as it would come out, and all day
+		var m: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(m, entry, [Vector2i(0, 6000)], doors.size())
+		var out: int = 0
+		for t: int in 6000:
+			out += 1 if m.at(t).outdoors else 0
+		check(out == 0 and m.at(9000).pos == Villagers.plan(entry, _altar()).at(9000).pos and m.at(9000).shown == 1.0, "%s: in till the morning's rain is over (%d ticks out)" % [m.id, out])
+		var n: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(n, entry, [Vector2i(0, DayClock.cycle())], doors.size())
+		check(range(0, DayClock.cycle(), 50).all(func(t: int) -> bool: return not n.at(t).outdoors), "%s: rain all day: it stays in" % n.id)
+	check_eq(doors.size(), 4, "each at a door of its own")
+	for times: Array[int] in [ran, left] as Array[Array]:
+		times.sort()
+		for i: int in range(1, times.size()):
+			check(times[i] - times[i - 1] >= Villagers.LOOK_UP_TICKS / 8 - 1, "one after the other, not together: %s" % [times])
+	check(ran.size() >= 2 and left.size() >= 2, "some run and some go back: %s, %s" % [ran, left])
+
+
+## The people of a village are told of the rain, and it is that of the sky.
+func _check_rain_shown() -> void:
+	var days: int = 0
+	for day: int in range(1, 30):
+		var rains: Array[Vector2i] = Weather.rains(3, day)
+		days += 1 if not rains.is_empty() else 0
+		for t: int in range(0, DayClock.cycle(), 97):
+			var rain: float = Weather.at(3, day, t).rain
+			var told: bool = rains.any(func(r: Vector2i) -> bool: return t >= r.x and t < r.y)
+			if told != (rain >= 0.2) and absf(rain - 0.2) > 0.01:
+				check(false, "day %d tick %d: rain %.2f, told %s" % [day, t, rain, told])
+	check(days > 5, "it rains now and then (%d of 29 days)" % days)
+	var parent: Node2D = Node2D.new()
+	add_node(parent)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var people: Array = _layout["villagers"]
+	folk.setup(parent, people, Vector2i.ZERO, _altar())
+	folk.rain_at([Vector2i(10000, 18000)])
+	for i: int in folk.plans.size():
+		var by_number: Villagers.Plan = Villagers.plan(folk._entries[i], folk._home.position)
+		Villagers.keep_dry(by_number, folk._entries[i], [Vector2i(10000, 18000)], i)
+		check(range(10000, 10600, 5).all(func(t: int) -> bool: return folk.plans[i].at(t).pos == by_number.at(t).pos), "%s looks up in its turn" % folk.plans[i].id)
+	for i: int in folk.plans.size():
+		var door: Vector2 = Villagers.feet(Villagers._cell(folk._entries[i]["door"]))
+		check(folk.plans[i].at(15000).pos == door and folk.plans[i].at(15000).outdoors, "%s knows of the rain" % folk.plans[i].id)
+	folk.altar_at(Rect2i())
+	for i: int in folk.plans.size():
+		var door: Vector2 = Villagers.feet(Villagers._cell(folk._entries[i]["door"]))
+		check(folk.plans[i].at(15000).pos == door and folk.plans[i].at(17000).pos == door, "%s: with the altar carried too" % folk.plans[i].id)
+	folk.rain_at([])
+	check(folk.plans.any(func(p: Villagers.Plan) -> bool: return p.at(15000).pos != Villagers.feet(Villagers._cell(folk._entries[folk.plans.find(p)]["door"]))), "and that it is over")
+	folk.clear()
+	parent.queue_free()
 
 
 func _oak(tier: int = 0) -> WorldData:
@@ -376,6 +497,248 @@ func _check_true_lines() -> void:
 		check(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DUSK, _progress(1), d).size() >= 4, "and always has something to say")
 
 
+## What the people can see of the players' deeds, each by itself, and gone again.
+func _check_deeds() -> void:
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	check(VillageDeeds.seen(d, true).is_empty(), "a new world: nothing yet: %s" % [VillageDeeds.seen(d, true)])
+	d.collection.register(&"take_ash_owl")
+	check_eq(VillageDeeds.seen(d, true), [&"ash_owl"] as Array[StringName], "a creature lives here")
+	d.collection = Collection.new()
+	for i: int in 3:
+		d.set_value(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.wanted(PilgrimRoad.posts(d))[0]), WorldData.PLACEABLE_LANTERN)
+		check_eq(VillageDeeds.seen(d, true).has(VillageDeeds.ROAD), i == 2, "%d lamps of a stretch" % (i + 1))
+	check(not VillageDeeds.seen(d, false).has(VillageDeeds.ROAD), "in a session no pilgrim comes: no word of the road")
+	d = _oak(0)
+	d.progress = _progress()
+	var at: Vector2i = Vector2i((SafeZone.for_world(d).center + Vector2(SafeZone.for_world(d).radius, 0.0)) / Config.TILE) + Vector2i(10, 0)
+	for y: int in range(-1, 4):
+		for x: int in range(-1, 5):
+			var c: Vector2i = at + Vector2i(x, y)
+			d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if c == at else WorldData.PLACEABLE_NONE)
+			if x < 0 or y < 0 or x == 4 or y == 3:
+				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	check(VillageDeeds.seen(d, true).is_empty(), "no door: a pocket")
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(2, 3), Walls.pack(Walls.KIND_DOOR, 0))
+	check(Shelter.holds(d, at + Vector2i(2, 1)) and VillageDeeds.seen(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "a closed, lit room out there: %s" % [VillageDeeds.seen(d, true)])
+	var altar: Rect2i = d.altar_rect
+	d.altar_rect = Rect2i(at + Vector2i(6, 0), altar.size)
+	check(not VillageDeeds.has_shelter(d), "in the altar's light it is nothing to speak of")
+	d.altar_rect = altar
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(1, -1), 0)
+	check(VillageDeeds.seen(d, true).is_empty(), "a gap in its wall: none")
+	var value: int = WorldItems.value_of(WildGrowth.RING_OF[1])
+	for off: Vector2i in WildGrowth.RING:
+		check(not VillageDeeds.has_ring(d), "not yet a ring")
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, value)
+	check(VillageDeeds.has_ring(d), "a ring of mushrooms")
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + WildGrowth.RING[3], 0)
+	check(not VillageDeeds.has_ring(d), "one picked: no more")
+	for i: int in 4:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(30 + i, 80), Farming.Field.new(1, Farming.RIPE_STAGE, i == 1, false, i == 0).value())
+	check(VillageDeeds.ripe(d) == 3 and VillageDeeds.seen(d, true).has(VillageDeeds.RIPE), "three ripe plots; the withered one does not count: %d" % VillageDeeds.ripe(d))
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(33, 80), 0)
+	check(not VillageDeeds.seen(d, true).has(VillageDeeds.RIPE), "two are not worth a word")
+	# kept till something changes, and only so many doors looked at, the near ones
+	d = _oak(0)
+	d.progress = _progress()
+	d.collection = Collection.new()
+	var eyes: VillageDeeds = VillageDeeds.new()
+	var mid: Vector2i = Vector2i(SafeZone.for_world(d).center) / Config.TILE
+	var r: int = int(SafeZone.for_world(d).radius) / Config.TILE
+	eyes.mind(d)
+	check(eyes.knows(d) and eyes.look(d, true).is_empty(), "nothing")
+	_room(d, mid + Vector2i(r + 6, 0))
+	for i: int in 3:
+		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i * 3, r + 1), Walls.pack(Walls.KIND_DOOR, 0))
+	check(not eyes.knows(d) and eyes.look(d, true).is_empty() and not eyes.knows(d), "a room built since: not known of, and asking does not go round")
+	eyes.mind(d)
+	check_eq(eyes._doors.size(), 4, "four doors to try")
+	for i: int in 3:
+		eyes.step(d)
+		eyes.mind(d)  # nothing changed: it goes on where it was
+		check(not eyes.knows(d) and eyes.look(d, true).is_empty(), "a door a tick: %d" % i)
+	eyes.step(d)
+	check(eyes.knows(d) and eyes.look(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "the fourth leads into it")
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(3, 3), 1 - mini(d.get_value(WorldData.Layer.VEGETATION, Vector2i(3, 3)), 1))
+	eyes.mind(d)
+	check(eyes.knows(d), "a plant more: the rooms are as they were")
+	d.collection.register(&"take_ash_owl")
+	check_eq(eyes.look(d, true), [&"ash_owl", VillageDeeds.SHELTER] as Array[StringName], "a creature more: seen at once")
+	d.altar_rect.position.x += 1
+	check(not eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "the altar moved: not known")
+	eyes.mind(d)
+	check(not eyes._doors.is_empty(), "all are tried anew")
+	for i: int in VillageDeeds.DOORS:
+		eyes.step(d)
+	check(eyes.look(d, true).has(VillageDeeds.SHELTER), "and it is found again")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_NONE)
+	eyes.mind(d)
+	for i: int in VillageDeeds.DOORS:
+		eyes.step(d)
+	check(eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "its lamp taken: no more")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_LANTERN)
+	for i: int in VillageDeeds.DOORS:
+		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i, r + 1), Walls.pack(Walls.KIND_DOOR, 0))
+	check(not VillageDeeds.has_shelter(d), "%d nearer doors: no more than that are looked at" % VillageDeeds.DOORS)
+	d = _oak(0)
+	d.progress = _progress()
+	_room(d, mid - Vector2i(r + VillageDeeds.NEAR_TILES + 6, 0))
+	check(not VillageDeeds.has_shelter(d), "far out nobody comes by")
+
+
+## What Main does over the ticks: `v`'s people have gone round all there is.
+func _go_round(v: VillagerTalk.Visit, p: WorldProgress) -> void:
+	v.mind(p)
+	for i: int in VillageDeeds.DOORS:
+		v.step()
+
+
+## A closed, lit room of 4 x 3 tiles, its upper left floor tile `at`.
+func _room(d: WorldData, at: Vector2i) -> void:
+	for y: int in range(-1, 4):
+		for x: int in range(-1, 5):
+			var c: Vector2i = at + Vector2i(x, y)
+			d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if c == at else WorldData.PLACEABLE_NONE)
+			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0) if x < 0 or y < 0 or x == 4 or y == 3 else 0)
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(2, 3), Walls.pack(Walls.KIND_DOOR, 0))
+
+
+## They speak of the new at once, of the old once a day, never the same twice a day; requests and remarks go on as they were.
+func _check_notices() -> void:
+	var deeds: Array[StringName] = VillageBeasts.KINDS + ([VillageDeeds.ROAD, VillageDeeds.SHELTER, VillageDeeds.RING, VillageDeeds.RIPE] as Array[StringName])
+	var spoken: Dictionary[StringName, bool] = {}
+	var texts: Dictionary[String, StringName] = {}
+	for id: StringName in VillagerTalk.IDS:
+		for row: Array in NamesKo.VILLAGER_NOTICES[id]:
+			var text: String = row[0]
+			var deed: StringName = row[1]
+			_finished(text, String(id))
+			check(deeds.has(deed) and not texts.has(text), "a deed there is, a line of its own: %s" % text)
+			texts[text] = deed
+			spoken[deed] = true
+	check_eq(spoken.size(), deeds.size(), "somebody speaks of each")
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	d.collection.register(&"take_lamp_fox")
+	d.collection.register(&"take_silver_stag")
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	var p: WorldProgress = d.progress
+	var talks: Callable = func(n: int) -> Array[StringName]:
+		var out: Array[StringName] = []
+		for i: int in n:
+			var text: String = v.talk(&"farmer", p, null, DayClock.Phase.DAY).text
+			check(not text.is_empty(), "he says something")
+			if texts.has(text):
+				out.append(texts[text])
+		return out
+	var first: Array[StringName] = talks.call(12)
+	check(first.is_empty(), "what was there before is no news: %s" % [first])
+	p.day = 3
+	first = talks.call(12)
+	check(first.size() == 1, "of what was there before, one: %s" % [first])
+	p.day = 4
+	check_eq(talks.call(12), [] as Array[StringName], "and no more of it on the next day")
+	p.day = 6
+	var second: Array[StringName] = talks.call(12)
+	check(second.size() == 1 and second != first, "the other, three days on: %s" % [second])
+	p.day = 9
+	check_eq(talks.call(12), first, "and the first again")
+	d.collection.register(&"take_ash_owl")
+	for off: Vector2i in WildGrowth.RING:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, WorldItems.value_of(WildGrowth.RING_OF[0]))
+	check_eq(talks.call(1), [VillageDeeds.RING] as Array[StringName], "news at once")
+	check_eq(talks.call(12), [] as Array[StringName], "and once")
+	var one: Vector2i = Vector2i(20, 80) + WildGrowth.RING[0]
+	var grew: int = d.get_value(WorldData.Layer.VEGETATION, one)
+	d.set_value(WorldData.Layer.VEGETATION, one, 0)
+	talks.call(1)
+	d.set_value(WorldData.Layer.VEGETATION, one, grew)
+	check_eq(talks.call(12), [] as Array[StringName], "gone and there again on the same day: not the same words")
+	var hers: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+	check(not texts.has(hers), "the owl was taken only today: %s" % hers)
+	p.day = 10
+	hers = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+	check(texts.has(hers) and texts[hers] == &"ash_owl", "the day after each tells of the news it has a word for")
+	check_eq(talks.call(12), [VillageDeeds.RING] as Array[StringName], "the ring that came again is news of its own")
+	p.day = 11
+	check_eq(talks.call(12), [] as Array[StringName], "news no longer")
+	# four rings one after the other, and nobody asked: one word, on one day; who has none for it keeps none
+	for i: int in 4:
+		d.set_value(WorldData.Layer.VEGETATION, one, 0)
+		v.talk(&"smith", p, null, DayClock.Phase.DAY)
+		d.set_value(WorldData.Layer.VEGETATION, one, grew)
+		v.talk(&"smith", p, null, DayClock.Phase.DAY)
+	p.day = 13
+	check_eq(talks.call(12), [VillageDeeds.RING] as Array[StringName], "of all four once")
+	p.day = 14
+	check_eq(talks.call(12), [] as Array[StringName], "and not again the next day")
+	var kept: Array = v._news.get(&"smith", [])
+	check(not kept.has(VillageDeeds.RING), "the smith has no word for a ring: %s" % [kept])
+	# carried: no word of what lives by its light; set down again: no news
+	var stood: Rect2i = d.altar_rect
+	p.day = 15
+	d.altar_rect = Rect2i()
+	check_eq(talks.call(12), [] as Array[StringName], "the altar carried: nothing")
+	check(VillageDeeds.seen(d, true).is_empty(), "nor is there anything to see")
+	d.altar_rect = stood
+	p.day = 16
+	check_eq(talks.call(12), [] as Array[StringName], "set down again: all as it was")
+	# a room of theirs goes into the altar's light and out of it: news once
+	var rooms: Array[StringName] = []
+	var out_at: Vector2i = Vector2i((SafeZone.for_world(d).center + Vector2(SafeZone.for_world(d).radius, 0.0)) / Config.TILE) + Vector2i(8, 0)
+	for i: int in 2:
+		if i == 0:
+			_room(d, out_at)
+			check_ne(texts.get(v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text, &""), VillageDeeds.SHELTER, "nobody went round yet")
+		else:
+			d.altar_rect = stood
+		_go_round(v, p)
+		var says: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+		rooms.append(texts.get(says, &""))
+		d.altar_rect = Rect2i(out_at + Vector2i(6, 0), stood.size)
+		check(not VillageDeeds.seen(d, false).has(VillageDeeds.SHELTER), "in the light")
+		v.talk(&"innkeeper", p, null, DayClock.Phase.DAY)
+		p.day = 19
+	check(rooms[0] == VillageDeeds.SHELTER and rooms[1] != VillageDeeds.SHELTER, "a room is news once: %s" % [rooms])
+	# a world opened with the altar carried: what is there as it is set down is no news
+	d.altar_rect = Rect2i()
+	var opened: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	d.altar_rect = stood
+	p.day = 18  # no day of hers for the old
+	check(not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened while it was carried: no news either")
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "nor the room, once gone round")
+	opened = VillagerTalk.Visit.new(1, false, d)
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened with the room there: no news")
+	# in a session the progress's day stands still: the sky's counts
+	v.today = 18
+	var his: Array[StringName] = talks.call(12)
+	check_eq(his.size(), 1, "the sky's day")
+	v.today = 21
+	his = talks.call(12)
+	check_eq(his.size(), 1, "and the next that is his")
+	v.today = -1
+	p.day = 24
+	v.feast = true
+	check_eq(talks.call(6), [] as Array[StringName], "an evening to dance: of that")
+	v.feast = false
+	p.day = 27
+	# beside a request: asked first, then the notice, then a remark, then the request again
+	var solo: VillagerTalk.Visit = VillagerTalk.Visit.new(1, true, d)
+	var said: PackedStringArray = []
+	for i: int in 4:
+		said.append(solo.talk(&"farmer", p, Inventory.new(), DayClock.Phase.DAY).text)
+	check(said[0] == said[3] and texts.has(said[1]) and not texts.has(said[2]) and said[2] != said[0], "asked, noticed, remarked, asked: %s" % [said])
+	# the rain's own line still comes first of the remarks
+	check_eq(solo.talk(&"smith", null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text.is_empty(), false, "without progress too")
+
+
 func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: int = 1) -> WorldProgress:
 	var p: WorldProgress = WorldProgress.new()
 	p.altar_tier = tier
@@ -437,6 +800,15 @@ func _check_lines() -> void:
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
 	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])
+	var by_altar: int = 0
+	for id: StringName in VillagerTalk.IDS:
+		for row: Array in NamesKo.VILLAGER_LINES[id]:
+			var when: Dictionary = row[1]
+			if when.has("home"):
+				var text: String = row[0]
+				by_altar += 1 if VillagerTalk.lines_for(id, DayClock.Phase.NIGHT, _progress(3)).has(text) else 0
+				check(not VillagerTalk.lines_for(id, DayClock.Phase.NIGHT, _progress(3), null, Weather.Kind.RAIN).has(text), "%s: at its door in the rain, no word of the altar's light" % id)
+	check(by_altar > 0, "under a clear sky it has one")
 	for text: String in VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, _progress(1)):
 		check(not text.contains("해 지면") and not text.contains("쓰러뜨린"), "by day, the saint alive: no line of the night or its fall")
 
@@ -675,6 +1047,31 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(9000)
 	main.step_folk()
 	check(_view(main, &"farmer").visible and not _view(main, &"smith").visible, "tier 0: the farmer alone")
+	CliOptions.current().weather = Weather.Kind.RAIN
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.folk.plans[0].at(9000).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])) and main.folk.plans[0].at(9000).outdoors, "in the rain he is at his door, in sight")
+	CliOptions.current().weather = -1
+	# the world's own rain
+	var was_day: int = main.world_progress().day
+	var wet: Vector2i = Vector2i.ZERO
+	while wet == Vector2i.ZERO and main.world_progress().day < 200:
+		main.world_progress().day += 1
+		for rain: Vector2i in Weather.rains(data.world_seed, main.world_progress().day):
+			wet = rain if rain.x > 6000 and rain.y < 30000 and rain.y - rain.x > 2000 else wet
+	main._feast_wait = 0
+	main.step_folk()
+	check(wet != Vector2i.ZERO and main.folk.plans[0].at(wet.y - 1).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])), "a day it rains by itself: at his door then")
+	main.world_progress().day = was_day
+	while not Weather.rains(data.world_seed, main.world_progress().day).is_empty():
+		main.world_progress().day += 1
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.folk.plans[0].at(9000).pos == Villagers.plan(main.folk._entries[0], main.folk._home.position).at(9000).pos, "and about his day under a clear sky")
+	main.day_clock.set_ticks(8000)
+	main.step_folk()  # a jump of the clock: nobody is halfway faded over
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
 	var east: int = Aim.Sector.EAST
 	var west: int = Aim.Sector.WEST
 	_stand_by(main, &"farmer", Vector2(-20, 0), east)
@@ -718,9 +1115,32 @@ func _check_main() -> void:
 	var ally: Player = main.add_ally("cleric", true)
 	ally.teleport(p.sim_position + Vector2(-6, 0))
 	check(main.revive_wins(p, FKey.Does.VILLAGER) and main.prompt_for(p)[1] == "소생", "beside a downed player F revives")
+	check(main.revive_wins(p, FKey.Does.BEAST), "beside a beast too")
 	main.allies.erase(ally)
 	ally.get_parent().remove_child(ally)
 	ally.free()
+	# a creature taken: F on him speaks of it, from the next day on
+	var word: String = NamesKo.villager_line(NamesKo.VILLAGER_NOTICES[&"farmer"][1][0])
+	data.collection.register(VillageBeasts.ENTRIES[&"silver_stag"])
+	main._feast_wait = 0
+	main.step_folk()
+	progress.day = 2
+	main._feast_wait = 0
+	main.step_folk()
+	_tap(main)
+	check_eq(said.bubble.lines, SpeechBubble.lines_of(word), "the day after F has him speak of the stag, though nobody was asked on the day itself")
+	progress.day = 1
+	data.collection = Collection.new()
+	# a door set up out there: gone round to by the ticks, not by F
+	var out_there: Vector2i = Vector2i((SafeZone.for_world(data).center + Vector2(0.0, SafeZone.for_world(data).radius)) / Config.TILE) + Vector2i(0, 4)
+	var wall: int = data.get_value(WorldData.Layer.WALL, out_there)
+	data.set_value(WorldData.Layer.WALL, out_there, Walls.pack(Walls.KIND_DOOR, 0))
+	_tap(main)
+	check(not main.visit._eyes.knows(data), "F does not go round")
+	for i: int in 32:
+		main.step_folk()
+	check(main.visit._eyes.knows(data), "within half a second they have been round")
+	data.set_value(WorldData.Layer.WALL, out_there, wall)
 	# a day goes by only as the clock runs over its end
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	check(progress.day == 1, "a set clock is no day gone by")

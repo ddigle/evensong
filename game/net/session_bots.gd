@@ -82,7 +82,7 @@ func local_action() -> NetBot.Action:
 			a.dash = Input.is_action_just_pressed(&"dash")  # M4b: Space and F held in sessions too
 			a.interact = Input.is_action_pressed(&"interact")
 			a.skill = Input.is_action_just_pressed(&"skill_1")  # M6b: the potion throw in sessions too
-			a.skill_slot = Player.pressed_skill_slot()  # M9c: the keys 2 3 R
+			a.skill_slot = p.aim.read(p)  # M9c: the keys 2 3 R
 	if p != null and p.ui_locked:
 		if a.skill or a.skill_slot >= 0:
 			p.refuse_skill_key(a.skill_slot if a.skill_slot >= 0 else Skills.Slot.IDENTITY)  # M9c: the HUD's mark, as offline
@@ -159,11 +159,16 @@ func _boss_for_bot() -> void:
 
 ## M12c: the boss fight of the local player's map as this machine has it (null: none there).
 func boss_here() -> BossFight:
+	var a: Arena = arena_here()
+	return a.boss if a != null else null
+
+
+## The local player's map as this machine fights or draws it: the host's arena, a client's mirror (null: none yet).
+func arena_here() -> Arena:
 	if s.host != null:
-		var a: Arena = s.host.arenas.get(s.local_map(), null)
-		return a.boss if a != null else null
-	if s.client != null and s.client.combat != null and s.client.combat.arena != null and s.client.combat.map == s.local_map():
-		return s.client.combat.arena.boss
+		return s.host.arenas.get(s.local_map(), null)
+	if s.client != null and s.client.combat != null and s.client.combat.map == s.local_map():
+		return s.client.combat.arena
 	return null
 
 
