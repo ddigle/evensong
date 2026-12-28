@@ -143,9 +143,9 @@ func stamp(side: Facing, plane: float, r: Rect2, s: float, up: float, out: float
 
 
 ## An upright picture, its foot at `p`.
-func card(r: Rect2, p: Vector3, tint: Color) -> void:
+func card(r: Rect2, p: Vector3, tint: Color, way: Vector3 = Vector3(0, 0.45, 0.9).normalized()) -> void:
 	var a: float = roundi(p.x / DOT - r.size.x / 2.0) * DOT
 	var b: float = a + r.size.x * DOT
 	var top: float = p.y + r.size.y * DOT
-	cards.quad(Vector3(a, p.y, p.z), Vector3(b, p.y, p.z), Vector3(b, top, p.z), Vector3(a, top, p.z), Vector3(0, 0.45, 0.9).normalized(),
+	cards.quad(Vector3(a, p.y, p.z), Vector3(b, p.y, p.z), Vector3(b, top, p.z), Vector3(a, top, p.z), way,
 		uv(r.position.x, r.end.y), uv(r.end.x, r.end.y), uv(r.end.x, r.position.y), uv(r.position.x, r.position.y), tint, tint, tint, tint, false)

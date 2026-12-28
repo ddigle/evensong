@@ -9,6 +9,13 @@ const LUMP_OUT: float = 0.07  ## IMPL: how far (units) the lumps, the vein and t
 const VEIN_OUT: float = 0.075
 const CRACK_OUT: float = 0.105
 const SPARKLES: float = 0.28
+## IMPL: lumps on the far edge of rock that has a floor to its north alone, and how many tiles of rock before it may hide that edge: then they
+## stand where that rock ends for the eye. The nearest such place, if it is lower by no more than this.
+const CREST_LUMPS: int = 3
+const CREST_BEFORE: int = 4
+const CREST_NEAR: float = 0.08
+const CREST_TINT: Color = Color(1.5, 1.5, 1.5)  ## the lamps stand behind them
+const RIM_HIGH: float = 0.25  ## of the stones along a hewn wall's upper edge (DeepMason)
 const CRACKS: int = 3  ## three looks of cracks, three stages each
 const CRACK_ROWS: int = 60
 
@@ -38,7 +45,8 @@ func in_face(x: int, y: int, side: DeepCut.Facing, plane: float, s0: int, top: f
 				cut.glints.append([DeepCut.on(side, plane, s, v + 0.05, 0.22), ore, DeepPlan.hash01(x * 11 + i * 3 + k, y + side), DeepPlan.hash01(x * 11 + i * 3 + k + 1, y + side)])
 
 
-## The vein that comes up from a face on to the top.
+## The vein that comes up from a face on to the top. Rock whose only floor lies to its north turns its top away from the camera: there the lumps stand on the
+## edge one sees, or nobody would know of the ore.
 func on_top(x: int, y: int, tall: Vector2) -> void:
 	var plan: DeepPlan = cut.plan
 	if plan.rock(x - 1, y) and plan.rock(x + 1, y) and plan.rock(x, y - 1) and plan.rock(x, y + 1):
@@ -51,10 +59,43 @@ func on_top(x: int, y: int, tall: Vector2) -> void:
 	var a: Vector2 = r.position
 	var c: Color = Color(0.75, 0.75, 0.75)
 	cut.cards.quad(p[0], p[1], p[2], p[3], Vector3.UP, DeepCut.uv(a.x, a.y), DeepCut.uv(a.x + VEIN, a.y), DeepCut.uv(a.x + VEIN, a.y + VEIN), DeepCut.uv(a.x, a.y + VEIN), c, c, c, c, true)
+	if on_crest(plan, x, y):
+		_on_crest(x, y, ore)
+		return
 	for k: int in 2:
 		var i: int = 1 + int(DeepPlan.hash01(x + 5, y + 3) * 2) + k
 		var j: int = 2 + int(DeepPlan.hash01(x + k, y + 9) * 2)
 		cut.card(DeepCut.lump(ore, x + k, y * 3 + k), cut.shape.top(tall, x, y, i, j) + Vector3((DeepPlan.hash01(x, y + k) - 0.5) * 0.2, -0.06, 0), Color.WHITE)
+
+
+static func on_crest(plan: DeepPlan, x: int, y: int) -> bool:
+	return plan.rock(x, y) and not plan.rock(x, y - 1) and plan.rock(x, y + 1)
+
+
+func _on_crest(x: int, y: int, ore: int) -> void:
+	for k: int in CREST_LUMPS:
+		var at: Vector3 = _crest(x, y, k + 1) + Vector3((DeepPlan.hash01(x, y + k) - 0.5) * 0.15, -0.05, 0.0)
+		cut.card(DeepCut.lump(ore, x + k * 3, y * 3 + k), at, CREST_TINT, Vector3.UP)
+		if k == 1 or DeepPlan.hash01(x + k, y + k) < SPARKLES:
+			cut.glints.append([at + Vector3(0.0, 0.18, 0.1), ore, DeepPlan.hash01(x * 11 + k, y), DeepPlan.hash01(x * 11 + k + 1, y)])
+
+
+## Where the rock south of the floor before rock (x, y) ends for the eye, at point `i` of the net across: the nearest place that nothing before it hides.
+func _crest(x: int, y: int, i: int) -> Vector3:
+	var out: Vector3 = Vector3.ZERO
+	var most: float = -INF
+	for v: int in CREST_BEFORE + 1:
+		if not cut.plan.rock(x, y + v) or not cut.plan.inside(x, y + v):
+			break
+		var tall: Vector2 = cut.shape.high(x, y + v)
+		var rim: float = 0.0 if cut.plan.rock(x, y + v + 1) else RIM_HIGH
+		for j: int in range(1, DeepShape.NET + 1):
+			var at: Vector3 = cut.shape.top(tall, x, y + v, i, j) + Vector3(0.0, rim if j == DeepShape.NET else 0.0, 0.0)
+			var seen: float = at.y - (at.z - y) * DeepLand.SLOPE
+			if seen > most + CREST_NEAR:
+				most = seen
+				out = at
+	return out
 
 
 ## Cracks of `stage` (1 to 3) over rock (x, y).

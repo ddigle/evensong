@@ -12,7 +12,9 @@ enum Step {IDLE, GROUND, LOTS, AIR}
 ## IMPL: how far (tiles) from a changed one the picture may be another: to the west and north, and how many tiles in all. A rock's height goes by the floors
 ## north of it, a long wall by its neighbours.
 const SHAPE: Rect2i = Rect2i(-6, -6, 13, 17)
-const ROCK: Rect2i = Rect2i(-6, -5, 13, 15)
+const ROCK: Rect2i = Rect2i(-7, -6, 15, 17)  # SHAPE and the tiles beside it, whose sides end on it
+## Where ore stands on a crest goes by the rock before it (DeepVeins): it alone reaches farther north.
+const CREST: Rect2i = Rect2i(-7, -6 - DeepVeins.CREST_BEFORE, 15, DeepVeins.CREST_BEFORE + 1)
 const FLOOR: Rect2i = Rect2i(-DeepGround.NEAR, -DeepGround.NEAR, 2 * DeepGround.NEAR + 1, 2 * DeepGround.NEAR + 1)
 const THINGS: Rect2i = Rect2i(-6, -1, 13, 12)
 const LITTLE: Rect2i = Rect2i(-2, -4, 5, 7)
@@ -104,6 +106,7 @@ func begin(cells: Array[Vector2i]) -> void:
 				_shapes.append(Rect2i(SHAPE.position + c, SHAPE.size))
 				_grounds.append(Rect2i(FLOOR.position + c, FLOOR.size))
 				_dirty(parts, Rect2i(ROCK.position + c, ROCK.size), DeepLot.ROCK)
+				_dirty_crests(parts, Rect2i(CREST.position + c, CREST.size))
 				_dirty(parts, Rect2i(FLOOR.position + c, FLOOR.size), DeepLot.FLOOR)
 				_dirty(parts, Rect2i(THINGS.position + c, THINGS.size), DeepLot.THINGS)
 			DeepPlan.News.LITTLE:
@@ -126,6 +129,13 @@ static func _dirty(parts: Dictionary[Vector2i, int], area: Rect2i, part: int) ->
 		for x: int in range(from.x, to.x + 1):
 			var had: int = parts.get(Vector2i(x, y), 0)
 			parts[Vector2i(x, y)] = had | part
+
+
+func _dirty_crests(parts: Dictionary[Vector2i, int], area: Rect2i) -> void:
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			if plan.ore(x, y) > 0 and DeepVeins.on_crest(plan, x, y):
+				_dirty(parts, Rect2i(x, y, 1, 1), DeepLot.ROCK)
 
 
 func _ground() -> void:

@@ -17,6 +17,7 @@ func run() -> Array[String]:
 		for s: int in SEEDS:
 			_check_map(map, s)
 		_check_dug(map)
+		_check_crests(map)
 	for map: int in MAPS:
 		await _check_shown(map)
 	await _check_ahead()
@@ -129,6 +130,30 @@ func _check_dug(map: int) -> void:
 	check(other.is_empty(), "map %d: dug piece by piece is dug at once (%d of %d squares differ: %s)" % [map, other.size(), want.size(), other.slice(0, 5)])
 	check(w.ask.get_data() == again.ask.get_data() and w.more.get_data() == again.more.get_data(), "map %d: its floor too" % map)
 	check(w.land.picture.get_data() == again.land.picture.get_data(), "map %d: and the light over the rock" % map)
+
+
+## Ore in rock with a floor to its north alone is still to be seen: on the edge the eye finds, never under the rock before it.
+func _check_crests(map: int) -> void:
+	var d: WorldData = _dungeon(map, SEEDS[0])
+	var w: DeepWork = _work(map, SEEDS[0], d)
+	var veins: DeepVeins = DeepVeins.new(DeepCut.new(w.plan, w.shape))
+	var n: int = 0
+	var hidden: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if w.plan.ore(x, y) == 0 or not DeepVeins.on_crest(w.plan, x, y):
+				continue
+			n += 1
+			for i: int in range(1, DeepVeins.CREST_LUMPS + 1):
+				var at: Vector3 = veins._crest(x, y, i)
+				var seen: float = at.y - at.z * DeepLand.SLOPE
+				for v: int in DeepVeins.CREST_BEFORE + 1:
+					if not w.plan.rock(x, y + v):
+						break
+					var top: Vector3 = w.shape.top(w.shape.high(x, y + v), x, y + v, i, DeepShape.NET)
+					hidden += int(top.z > at.z and top.y - top.z * DeepLand.SLOPE > seen + DeepVeins.CREST_NEAR + 0.01)
+	check(n > 0, "map %d: there is ore on a crest" % map)
+	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
 
 
 func _check_shown(map: int) -> void:
