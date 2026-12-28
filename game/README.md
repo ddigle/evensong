@@ -44,7 +44,7 @@ timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.g
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
 - 통과하는 실행에도 테스트가 `allow_error()`로 미리 알리고 일부러 낸 오류 묶음 8개가 찍힌다(모르는 클래스, 걷기를 몸 동작으로, 경고를 오류로 5종, 같은 포트의 ENet 호스트). 그 밖의 `ERROR`는 문제이고 러너가 실패로 센다
 - 파일당 제한 시간은 기본 120초(`-- --timeout=300`)
-- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, lag·stall은 `net_link`, fight4·fightlag는 `net_fight4`, silent는 `net_silent`, `net_herd`의 herd는 `net_crowd`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
+- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물)·`net_grow`(혼자 깨운 성자가 친구가 내려오면 커진다) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, lag·stall은 `net_link`, fight4·fightlag는 `net_fight4`, silent는 `net_silent`, `net_herd`의 herd는 `net_crowd`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
 - 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로(폴링 한 번 뒤) 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`는 돌릴 파일을 고르고(이름은 `run_all.gd`와 같다) 일꾼마다 제 몫의 `--only=`를 준다. `--timeout=`·`--net-exe=`·`--net-keep`·`--net-sessions=`는 일꾼에 그대로 넘긴다
@@ -204,7 +204,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 2-4c부터 세션에 혼자 판의 것이 다 있다(둘째 던전과 타락한 성자까지). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전·성자가 이어진다(`--host`도 같다). 성자의 HP는 깰 때 그 맵에 있는 사람 수로 정하고, 성유물은 죽을 때 그 맵에 있는 사람마다 하나다. 호스트의 `--boss2`는 입구 2를 열고 호스트를 성자 방 옆에 두며 들어오는 모두를 준비시킨다(참가자는 입구 2로 내려온다)
+- 2-4c부터 세션에 혼자 판의 것이 다 있다(둘째 던전과 타락한 성자까지). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전·성자가 이어진다(`--host`도 같다). 보스의 HP는 깰 때 그 맵에 있는 사람 수로 정하고 싸우는 동안 사람이 늘면 같은 비율로 커진다(줄지는 않는다). 적의 상한과 간격도 그 맵의 사람 수를 따른다(`Arena.people_pct`, 다섯까지). 성유물은 죽을 때 그 맵에 있는 사람마다 하나다. 호스트의 `--boss2`는 입구 2를 열고 호스트를 성자 방 옆에 두며 들어오는 모두를 준비시킨다(참가자는 입구 2로 내려온다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -308,7 +308,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, 개 세 마리와 싸우는 `hound_bot.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙

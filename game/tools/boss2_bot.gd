@@ -97,6 +97,10 @@ func _initialize() -> void:
 				for s: String in value.split(",", false):
 					seeds.append(s.to_int())
 			"--boss":
+				if value not in ["leader", "saint"]:
+					push_error("boss2_bot: --boss=<leader|saint>, not %s" % value)
+					quit(2)
+					return
 				leader = value == "leader"
 			"--hp":
 				boss_hp = value.to_int()
@@ -400,7 +404,7 @@ class Brain:
 			var line: BossFight.Beam = BossFight.Beam.new()  # the leader's bolts: the way each still flies
 			line.from = q.pos
 			line.dir = q.dir
-			line.length = 224.0
+			line.length = float(Config.BOSS_ATTACKS[&"volley"]["range_px"])
 			line.half_width = 5.0
 			var t5: Threat = Threat.new()
 			t5.key = -500000 - q.id

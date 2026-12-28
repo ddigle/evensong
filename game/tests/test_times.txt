@@ -59,6 +59,7 @@ test_net_farm.gd 50011
 test_net_fields.gd 10226
 test_net_fight.gd 43690
 test_net_fight4.gd 38194
+test_net_grow.gd 22144
 test_net_herd.gd 55117
 test_net_house.gd 39648
 test_net_hunt.gd 55321
