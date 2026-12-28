@@ -443,7 +443,7 @@ const TORCH_LIGHT_IS_SAFE: bool = false
 ## alive at once per map (surface, dungeon), ticks between spawn tries on a map with a player on it (the
 ## first one interval after the map is entered), the least distance (px) from every player, how far
 ## around the corruption zones the surface spawns reach (tiles), and how far (walking tiles from the
-## arrival point) the dungeon spawns stay from the arrival room.
+## arrival point) the dungeon spawns stay from the arrival room. The caps and the interval are a lone player's (HERETIC_PER_PLAYER_PCT).
 const HERETIC_CAP_SURFACE: int = 4
 ## (● docs/design/spine.md 7): each player after the first on a map raises its cap, and shortens its interval, by HERETIC_PER_PLAYER_PCT percent of
 ## the lone player's, up to HERETIC_PLAYERS_MAX players (twice as many, twice as often). On top of the night's factor.
@@ -494,6 +494,8 @@ const STATION_REACH_TILES: int = 2
 ## PROVISIONAL (○ docs/design/gear.md "곁의 상자에서 꺼내 만들기"): crafting at a station takes what the bag lacks from the storage chests whose
 ## footprint lies within this many tiles (Chebyshev) of the station's, no wall or door between (Crafting.chests_near). Offline only so far.
 const CRAFT_CHEST_TILES: int = 4
+## PROVISIONAL (○ docs/design/gear.md "한 번에 여러 개"): a Shift+click makes a recipe this many times at most (Crafting.makes_many). Offline only so far.
+const CRAFT_MANY: int = 5
 ## PROVISIONAL (○ gameplay-design §3.5 "레시피는 재료를 처음 획득했을 때 해금 (그라운디드 분석기 방식)"): true = a
 ## recipe shows in the panel once its player has had every one of its input items (any grade) in the
 ## inventory; false = every recipe of the station shows from the start. Default true: it is the one rule the
@@ -1800,7 +1802,8 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 ## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
 ## the income ceilings of docs/design/spine.md (alone, money an hour: dungeon 1 ~650, dungeon 2 ~1,580; without it ~1,020 and ~3,480; were
 ## every spawn tile a deep one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
-## tick's spawn try (Arena.step): change either and count again.
+## tick's spawn try (Arena.step): change either and count again. By HERETIC_PER_PLAYER_PCT with 1, 2, 3, 5, 9 players, the whole party's: the night's
+## surface 316, 324, 336, 372, 372; dungeon 1 624, 684, 768, 864, 900; dungeon 2 1,400, 1,500, 1,680, 1,820, 1,840 (each one's share falls).
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is

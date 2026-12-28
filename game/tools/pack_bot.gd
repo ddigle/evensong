@@ -30,6 +30,7 @@ var gear: String = "silver"
 var third: bool = true
 var poison: int = 0
 var skill: StringName = &""
+var _failed: bool = false
 var _shut: Rect2i = Rect2i()  # the walled room's floor in tiles
 var _paths: AStarGrid2D
 var _draws_off: bool = false
@@ -63,10 +64,31 @@ func _initialize() -> void:
 			"--third": third = value != "0"
 			"--poison": poison = value.to_int()
 			"--skill": skill = StringName(value)
+	var wrong: String = _wrong(classes)
+	if not wrong.is_empty():
+		push_error("pack_bot: " + wrong)
+		quit(1)
+		return
 	for c: String in classes:
 		for s: String in seeds:
 			await _fight(c, s.to_int())
-	quit(0)
+	quit(int(_failed))
+
+
+## What is wrong with the values given; "" nothing. A skill is one the bot can press for each class: of its choices, or key 1's.
+func _wrong(classes: PackedStringArray) -> String:
+	if where != "night" and where != "room" and (where.get_slice_count("x") != 2 or _room_size().x < 1 or _room_size().y < 1):
+		return "--where=%s: night, room or <tiles wide>x<tiles high>" % where
+	for c: String in classes:
+		if not skill.is_empty() and not Skills.choices(c).has(skill) and Skills.kit_skill(c, Skills.Slot.IDENTITY) != skill:
+			return "--skill=%s is none of the %s's" % [skill, c]
+	return ""
+
+
+func _room_size() -> Vector2i:
+	var wide: String = where.get_slice("x", 0)
+	var high: String = where.get_slice("x", 1)
+	return Vector2i(wide.to_int(), high.to_int()) if wide.is_valid_int() and high.is_valid_int() else Vector2i.ZERO
 
 
 func _fight(class_id: String, world_seed: int) -> void:
@@ -104,8 +126,13 @@ func _fight(class_id: String, world_seed: int) -> void:
 	_off_ticks = 0
 	_rng.seed = world_seed
 	_shut = _wall_in(a) if where.contains("x") else Rect2i()
+	if where.contains("x") and not _shut.has_area():
+		push_error("pack_bot: no room for %s in the dungeon of seed %d" % [where, world_seed])
+		_failed = true
+		return
 	if not _place(a, p, rng):
 		push_error("pack_bot: no ground on seed %d" % world_seed)
+		_failed = true
 		return
 	var hurts: Array[int] = [0]
 	p.hurt.connect(func(amount: int, _down: bool) -> void:
@@ -132,7 +159,7 @@ func _fight(class_id: String, world_seed: int) -> void:
 
 ## Walls in a floor of `where`'s size, clear of the leader's room.
 func _wall_in(a: Arena) -> Rect2i:
-	var size: Vector2i = Vector2i(where.get_slice("x", 0).to_int(), where.get_slice("x", 1).to_int())
+	var size: Vector2i = _room_size()
 	for y: int in range(4, a.data.size.y - size.y - 4):
 		for x: int in range(4, a.data.size.x - size.x - 4):
 			var floor_: Rect2i = Rect2i(x, y, size.x, size.y)

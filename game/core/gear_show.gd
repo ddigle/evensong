@@ -14,11 +14,12 @@ extends Node
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
+##   many     the silver ingot's row after a Shift+click: five made at once
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -71,6 +72,10 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"many":
+			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
+				p.inventory.add(i.item, i.count * (Config.CRAFT_MANY + 2))
+			open_on(&"ingot_silver")
 		"chest":
 			_chest_by_the_anvil()
 			open_on(&"armor_t2")
@@ -166,6 +171,8 @@ func _moment() -> void:
 	elif what == "wear":
 		_hover(&"armor_t2")
 	var panel: CraftingPanel = main.hud.crafting
+	if what == "many" and panel.is_open():
+		main.craft_many(panel.selected)
 	if what == "first" and panel.is_open():
 		main.craft_row(panel.selected)
 	if what.begins_with("hammer") and panel.is_open():
