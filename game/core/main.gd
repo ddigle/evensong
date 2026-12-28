@@ -1605,6 +1605,9 @@ func ensure_combat(id: int) -> bool:
 	if QuietRooms.AMBUSHES.has(id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
+		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
+			a.chapel = Chapel.new()
+			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -2604,6 +2607,15 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The chapel's prayer as this player first sees it, broken off and done: said.
+func _note_chapel() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.chapel == null:
+		return
+	for e: StringName in a.chapel.take_events():
+		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
+
+
 ## An ambush sprung on this map: said, with a sound (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -2620,6 +2632,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_ambush()
+	_note_chapel()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

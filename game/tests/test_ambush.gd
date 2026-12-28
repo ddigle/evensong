@@ -45,7 +45,7 @@ func _check_rooms() -> void:
 				var gen: DungeonGen.Layout = built[1]
 				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
-				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map)
+				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map).ambushes
 				for r: Rect2i in rooms:
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
 						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())

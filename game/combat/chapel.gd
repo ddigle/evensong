@@ -1,0 +1,127 @@
+class_name Chapel
+extends RefCounted
+## The first dungeon's chapel (docs/design/foes.md, 발굴 4; QuietRooms.chapel; Config.CHAPEL_*): an elite priest and his flock at prayer, their
+## backs turned, who see nobody until one is hit or someone comes close, so that this time the players strike first. The prayer runs from the
+## moment it is first seen, woken or not. Stepped by its arena while someone is on the map; nothing of it is saved (a world read: those who
+## were there are ordinary ones, and new ones gather once the elites have rested).
+
+var floor: Rect2i = Rect2i()
+var priest: HereticSim = null
+var flock: Array[HereticSim] = []
+## Ticks of the prayer so far (0: not seen yet; -1: over, broken off or done).
+var prayed: int = 0
+var rest: int = 0
+var _hp: Dictionary[int, int] = {}
+var _events: Array[StringName] = []
+
+
+func gathered() -> bool:
+	return priest != null
+
+
+## How far the prayer has come (0..1; 0: none under way): the circle under the priest.
+func fill() -> float:
+	return float(prayed) / Config.CHAPEL_PRAYER_TICKS if gathered() and prayed > 0 and priest.alive() else 0.0
+
+
+func take_events() -> Array[StringName]:
+	var out: Array[StringName] = _events
+	_events = []
+	return out
+
+
+func step(a: Arena, players: Array[Player]) -> void:
+	if not gathered():
+		rest = maxi(rest - 1, 0)
+		if rest == 0 and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
+			_gather(a, players)
+		return
+	if _praying() and _disturbed(a, players):
+		_wake()
+	if prayed == 0 and _seen(a, players):
+		prayed = 1
+		_events.append(&"seen")
+	elif prayed > 0:
+		prayed += 1
+		if not priest.alive():
+			prayed = -1
+			_wake()
+			_events.append(&"broken")
+			for h: HereticSim in flock:
+				a.stun_heretic(h, Config.CHAPEL_LOST_TICKS)
+		elif prayed >= Config.CHAPEL_PRAYER_TICKS:
+			prayed = -1
+			_wake()
+			_events.append(&"done")
+			for h: HereticSim in _all():
+				if h.alive():
+					h.shield = priest.num_i("shield_hp")
+					h.shield_ticks = priest.num_i("shield_ticks")
+	elif prayed == 0 and not priest.alive():
+		prayed = -1
+		_wake()
+	if _all().all(func(h: HereticSim) -> bool: return not h.alive()):
+		priest = null
+		flock.clear()
+		rest = Config.CHAPEL_REST_TICKS
+
+
+func _all() -> Array[HereticSim]:
+	var out: Array[HereticSim] = [priest]
+	out.append_array(flock)
+	return out
+
+
+func _praying() -> bool:
+	return _all().any(func(h: HereticSim) -> bool: return h.praying)
+
+
+func _wake() -> void:
+	for h: HereticSim in _all():
+		h.praying = false
+		h.look_now = true
+
+
+## They come out of nowhere only while nobody can see it (every place out of sight, as any spawn: Arena.spawn_ok).
+func _gather(a: Arena, players: Array[Player]) -> void:
+	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
+	var kinds: Array[StringName] = Config.CHAPEL_FLOCK.duplicate()
+	for i: int in (mini(a.people, Config.HERETIC_PLAYERS_MAX) - 1) / 2:
+		kinds.append(Config.CHAPEL_FLOCK[i % Config.CHAPEL_FLOCK.size()])
+	var at: Array[Vector2] = [middle]
+	for i: int in kinds.size():
+		at.append(middle + Vector2(0.0, Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
+	for feet: Vector2 in at:
+		if not a.spawn_ok(feet, players):
+			return
+	priest = a.spawn_heretic(middle, HereticSim.PRIEST, true)
+	flock.clear()
+	for i: int in kinds.size():
+		flock.append(a.spawn_heretic(at[i + 1], kinds[i]))
+	for h: HereticSim in _all():
+		h.praying = true
+		h.facing = RigData.facing_toward(h.pos, middle) if h != priest else RigData.Dir.NORTH
+		_hp[h.id] = h.hp
+	prayed = 0
+	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	a.count("chapels")
+
+
+## One of them was hit since they gathered (or is dead, stunned, poisoned: anything that cost it HP), or someone up is close to one.
+func _disturbed(a: Arena, players: Array[Player]) -> bool:
+	for h: HereticSim in _all():
+		if h.hp < _hp.get(h.id, h.hp) or h.stunned():
+			return true
+		for p: Player in players:
+			if p.vitals.alive() and p.sim_position.distance_to(h.pos) <= Config.CHAPEL_WAKE_PX and _clear(a, p, h):
+				return true
+	return false
+
+
+func _seen(a: Arena, players: Array[Player]) -> bool:
+	return players.any(func(p: Player) -> bool:
+		return p.vitals.alive() and p.sim_position.distance_to(priest.pos) <= Config.CHAPEL_SEEN_PX and _clear(a, p, priest))
+
+
+static func _clear(a: Arena, p: Player, h: HereticSim) -> bool:
+	return Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos))

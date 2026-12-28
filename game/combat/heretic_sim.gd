@@ -106,6 +106,8 @@ var slow_ticks: int = 0
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+var praying: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0

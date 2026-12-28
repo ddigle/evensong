@@ -1682,6 +1682,17 @@ const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
+## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
+## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
+const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
+const CHAPEL_RING_PX: float = 26.0
+const CHAPEL_WAKE_PX: float = 3.0 * TILE
+const CHAPEL_SEEN_PX: float = 12.0 * TILE
+const CHAPEL_PRAYER_TICKS: int = 30 * 60
+const CHAPEL_LOST_TICKS: int = 3 * 60
+const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of

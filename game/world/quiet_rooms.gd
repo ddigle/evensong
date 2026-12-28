@@ -7,21 +7,34 @@ extends RefCounted
 ## How many ambush rooms a dungeon has.
 const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2}
 
-static var _known: Dictionary[Vector4i, Array] = {}
+class Picks:
+	extends RefCounted
+	var ambushes: Array[Rect2i] = []
+	## The first dungeon's room farthest from its boss (no area: none).
+	var chapel: Rect2i = Rect2i()
+
+static var _known: Dictionary[Vector4i, Picks] = {}
 
 
 ## The floors of dungeon `map`'s ambush rooms (`size`: DungeonGen.build's).
 static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
+	return _of(world_seed, size, map).ambushes
+
+
+## The floor of dungeon `map`'s chapel (Chapel).
+static func chapel(world_seed: int, size: Vector2i, map: int) -> Rect2i:
+	return _of(world_seed, size, map).chapel
+
+
+static func _of(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var key: Vector4i = Vector4i(world_seed, size.x, size.y, map)
 	if not _known.has(key):
 		_known.clear()  # one world at a time
 		_known[key] = _pick(world_seed, size, map)
-	var out: Array[Rect2i] = []
-	out.assign(_known[key])
-	return out
+	return _known[key]
 
 
-static func _pick(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
+static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var built: Array = DungeonGen.build(world_seed, size, map)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
@@ -39,13 +52,14 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 		var dead_end: bool = _is_dead_end(data, gen, i, start)
 		rows.append([0 if dead_end else 1, posmod(hash([world_seed, map, i]), 1000) if dead_end else -way, i])
 	rows.sort()
+	var out: Picks = Picks.new()
 	if map == Config.MAP_DUNGEON and rows.size() > 1:
-		rows = rows.filter(func(row: Array) -> bool: return row[2] != far)  # kept for the chapel (발굴 4)
-	var out: Array[Rect2i] = []
+		rows = rows.filter(func(row: Array) -> bool: return row[2] != far)
+		out.chapel = BossRoom.walk_of(gen.rooms[far])
 	var most: int = AMBUSHES.get(map, 0)
 	for row: Array in rows.slice(0, most):
 		var at: int = row[2]
-		out.append(BossRoom.walk_of(gen.rooms[at]))
+		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
 	return out
 
 
