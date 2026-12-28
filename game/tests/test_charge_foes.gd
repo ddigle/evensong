@@ -20,12 +20,16 @@ func run() -> Array[String]:
 		var weak: HereticSim = a.spawn_heretic(h.pos + Vector2(50, 0), HereticSim.ROOT)
 		var beside: HereticSim = a.spawn_heretic(h.pos + Vector2(24, -20), HereticSim.ROOT)
 		weak.hp = 1
+		weak.elite = true
+		var id_was: int = d.new_drop_id()
 		p.sim_position = h.pos + Vector2(70, 60)  # he steps out of its way
 		var from: Vector2 = h.pos
 		K.ticks(a, ps, h.telegraph() + 60)
 		var runs: bool = kind == HereticSim.FLAGELLANT
 		check_eq(hit.max_hp() - hit.hp, h.num_i("damage") if runs else 0, "in its way: once (%s)" % kind)
 		check_eq(weak.alive(), not runs, "a weak one falls (%s)" % kind)
+		check_eq(a.stat("elite_kills"), 1 if runs else 0, "an elite that falls to it is one elite killed (%s)" % kind)
+		check_eq(d.new_drop_id() - id_was - 1, Config.CORRUPTED_ELITE_DROPS.size() if runs else 0, "with its own reward, once (%s)" % kind)
 		check_eq(beside.hp, beside.max_hp(), "beside its way: nothing (%s)" % kind)
 		check(not runs or h.pos.x - from.x > 80.0, "and it ran on (%.0f px)" % (h.pos.x - from.x))
 		check_eq(hit.threat_of(p.get_instance_id()) > 0, runs, "it counts for him it ran at (%s)" % kind)
