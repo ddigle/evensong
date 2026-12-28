@@ -2394,6 +2394,14 @@ func _start_altar2(options: CliOptions) -> void:
 	_sync_surface_arena()
 	for id: StringName in Config.ALTAR2_TEST_KIT:
 		player.inventory.add(id, Config.ALTAR2_TEST_KIT[id])
+	if options.altar2_call:
+		world_progress().defeat_boss()
+		world_progress().defeat_boss2()
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			if ensure_combat(map) and arenas[map].boss != null:
+				arenas[map].boss.sim.hp = 0
+				arenas[map].boss.sim.state = BossSim.State.DEAD
+		player.inventory.add(&"money", 100)
 	if at.x >= 0:
 		player.teleport(Arena.spawn_feet(at))
 		camera.follow()

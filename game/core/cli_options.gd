@@ -166,8 +166,9 @@ extends RefCounted
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
-##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
-##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+##   --altar2[=call]              R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
+##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd); =call: both bosses killed, and the
+##                                money to call one of them back
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
@@ -332,6 +333,7 @@ var boss2: bool = false
 ## R79: --boss2-gear (Config.READY_GEAR) and --altar2 (Main._start_altar2).
 var boss2_gear: String = "iron"
 var altar2: bool = false
+var altar2_call: bool = false
 ## perf-1211: --bench's scene ("" = off), its measured seconds, warm-up seconds (-1 = the scene's own) and frame cap.
 var bench: String = ""
 var bench_seconds: int = Bench.DEFAULT_SECONDS
@@ -624,6 +626,9 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dungeon2 = true
 			"altar2":
 				o.altar2 = true
+				o.altar2_call = value == "call"
+				if value not in ["", "call"]:
+					o.errors.append("%s: expected --altar2[=call]" % raw)
 			"boss2-gear":
 				if not Config.READY_GEAR.has(value):
 					o.errors.append("%s: expected --boss2-gear=<%s>" % [raw, "|".join(Config.READY_GEAR.keys())])

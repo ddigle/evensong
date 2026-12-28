@@ -52,6 +52,7 @@ func run() -> Array[String]:
 	_check_session()
 	await _check_main()
 	await _check_called_back()
+	await _check_call_start()
 	await _check_kill_saved()
 	await _check_old_world()
 	_check_view()
@@ -1083,6 +1084,17 @@ func _check_main() -> void:
 
 ## docs/design/foes.md 3: a dead boss called back at the relic bench for its money: whole again in its room, the world and the call kept over a
 ## save, a loss leaves it called, its kill gives the ore and a crystal and no relic, and what its first death stopped stays stopped.
+## --altar2=call: by the relic bench, both bosses dead, the money for one.
+func _check_call_start() -> void:
+	var main: Main = await _open(["--world=CallStart", "--test-no-spawns"])
+	main._start_altar2(CliOptions.parse(PackedStringArray(["--altar2=call"])))
+	var p: WorldProgress = main.world_progress()
+	var rows: Array = Crafting.shown_recipes(&"relic", main.player.inventory, p).filter(func(r: Crafting.Recipe) -> bool: return not r.call.is_empty())
+	check(rows.size() == 2 and rows.all(func(r: Crafting.Recipe) -> bool: return p.fight_for(r.call) != null and p.fight_for(r.call).call_refusal().is_empty()),
+		"--altar2=call: both can be called back")
+	_quit(main)
+
+
 func _check_called_back() -> void:
 	for id: StringName in [Config.CALL_LEADER, Config.CALL_SAINT]:
 		var saint: bool = id == Config.CALL_SAINT
