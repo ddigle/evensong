@@ -87,7 +87,7 @@ func note(by: int, what: Object) -> void:
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
 	var c: Cast = plan(id, p, p.action_target)
-	if c.spots.is_empty():
+	if id == Skills.STAR_RAIN and c.marks.is_empty():
 		return null
 	c.id = a.next_id
 	a.next_id += 1
@@ -101,7 +101,6 @@ func begin(id: StringName, p: Player, damage: int) -> Cast:
 
 ## Where it would come down with `target` for its point (Skills.point_for): nothing is spent or begun (the picture of its aim, Casts3D).
 func plan(id: StringName, p: Player, target: Vector2) -> Cast:
-	var a: Arena = _arena.get_ref()
 	var c: Cast = Cast.new()
 	c.skill = id
 	c.owner_id = p.get_instance_id()
@@ -121,7 +120,7 @@ func plan(id: StringName, p: Player, target: Vector2) -> Cast:
 		var way: Vector2 = target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
 		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
-		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
+		c.spots = line(p.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	return c
 
 

@@ -66,6 +66,7 @@ var _coils: Array[Coil] = []
 var _of: Arena  # the arena `_coils` are in
 var _warm: bool = false
 var _aims: Array[MeshInstance3D] = []
+var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
 static var _coil: ArrayMesh
@@ -121,10 +122,11 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_dark_to = 0.0
 
 
-## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none.
+## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
+## (null in a session).
 func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
-	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and a != null and p.data == a.data else &""
-	var c: ChoiceCasts.Cast = null if id.is_empty() else a.casts.plan(id, p, Skills.point_for(p, id, mouse))
+	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
+	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))
 	var ends: PackedVector2Array = [] if c == null else c.spots
 	var strip: bool = c != null and c.dir != Vector2.ZERO
 	var many: int = mini(ends.size(), 1) if strip or c != null and c.marks.is_empty() else ends.size()  # the bell tolls thrice in one place

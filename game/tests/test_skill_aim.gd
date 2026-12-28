@@ -73,7 +73,9 @@ func _check_called_off() -> void:
 		"the altar is on his back": func(p: Player) -> void: p.carrying_altar = true,
 		"he prays": func(p: Player) -> void: p.prayer_role = Prayer.Role.PRAYING,
 		"the window of the game loses the hand": func(p: Player) -> void: p.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT),
-		"another map": func(p: Player) -> void: p.setup(p.data, "paladin", p.sim_position),
+		"a blow staggers him": func(p: Player) -> void: p.vitals.hurt_ticks = 10,
+		"another map": func(p: Player) -> void: p.set_world(C.open_world(), p.sim_position),
+		"another character": func(p: Player) -> void: p.setup(p.data, "paladin", p.sim_position),
 	}
 	for what: String in ways:
 		var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
@@ -110,3 +112,36 @@ func _check_place() -> void:
 				check(prep.ok() and c != null and c.spots == shown.spots and c.radius == shown.radius and c.reach == shown.reach and c.marks == shown.marks,
 					"%s toward %s: it comes down where it was shown" % [id, off])
 				check(SkillAim.has_place(id), "%s has a place" % id)
+	_check_old_skills()
+
+
+## The keys 2 and R: only these come down on a place, on the point the press would take or round his feet.
+func _check_old_skills() -> void:
+	var held: Dictionary[StringName, bool] = {}
+	for class_id: String in Config.SKILL_KITS:
+		for slot: int in [Skills.Slot.WEAPON, Skills.Slot.SIGNATURE] as Array[int]:
+			var id: StringName = Skills.kit_skill(class_id, slot)
+			if not SkillAim.has_place(id):
+				continue
+			held[id] = Skills.at_point(id)
+			var d: WorldData = C.open_world(Vector2i(40, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = _player(d, class_id)
+			for off: Vector2 in [Vector2(60, 0), Vector2(400, 90)] as Array[Vector2]:
+				var mouse: Vector2 = p.sim_position + off
+				var c: ChoiceCasts.Cast = a.casts.plan(id, p, Skills.point_for(p, id, mouse))
+				var at: Vector2 = Skills.reach_point(d, p.sim_position, mouse, Skills.num_f(id, "range_px"), id != Skills.HEALING_MIST) if held[id] else p.sim_position
+				check(c.spots == PackedVector2Array([at]) and c.radius == Skills.num_f(id, "radius_px") and c.dir == Vector2.ZERO, "%s: one circle, where it lands" % id)
+	check_eq(held, {Skills.GUARDIAN_OATH: false, Skills.ARROW_RAIN: true, Skills.HOLY_BURST: true, Skills.BLESSING: false, Skills.ROCKFALL: true,
+		Skills.HEALING_MIST: true} as Dictionary[StringName, bool], "a swing, an arrow, a heal: at the press")
+	# Flat against a wall a line has no ground: it is cast all the same, as before.
+	var w: WorldData = C.open_world(Vector2i(40, 20))
+	for y: int in 5:
+		C.wall(w, Vector2i(11, 8 + y))
+	var b: Arena = K.kind_arena(w)
+	var m: Player = _player(w, "miner", Skills.UPHEAVAL)
+	for x: int in 16:
+		if Movement.can_stand(w, m.sim_position + Vector2(1, 0)):
+			m.teleport(m.sim_position + Vector2(1, 0))
+	m.action_target = m.sim_position + Vector2(50, 0)
+	check(b.casts.begin(Skills.UPHEAVAL, m, 1) != null and b.casts.begin(Skills.STAR_RAIN, m, 1) == null, "against a wall: cast; stars with nobody marked: not")

@@ -47,8 +47,8 @@ void fragment() {
 	vec2 px = floor(flat_px(at)) + 0.5;
 	vec2 p = (px - flat_px(mid)) / 16.0;
 	float len = length(along);
-	float far = len > 0.0 ? dot(p, along) / len : 0.0;
-	float r = length(p - (len > 0.0 ? along / len * clamp(far, -len * 0.5, len * 0.5) : vec2(0.0))) / reach;
+	float ahead = len > 0.0 ? dot(p, along) / len : 0.0;
+	float r = length(p - (len > 0.0 ? along / len * clamp(ahead, -len * 0.5, len * 0.5) : vec2(0.0))) / reach;
 	float ang = atan(p.y, p.x);
 	float one = 0.045 / reach;
 	float a = 0.0;
@@ -92,8 +92,8 @@ void fragment() {
 		a = step(f2 - f1, 0.085 * (1.15 - r)) * step(r, far) * (1.25 - r);
 		a += 0.10 * smoothstep(far, 0.0, r);
 	} else if (kind == 5) {
-		a = max(line(r - 0.97, one * 1.3), 0.7 * line(far - cut + 0.04, 0.045) * step(r, 0.97));
-		a = max(a, 0.2 * step(r, 0.97)) * step(far, cut);
+		a = max(line(r - 0.97, one * 1.3), 0.7 * line(ahead - cut + 0.04, 0.045) * step(r, 0.97));
+		a = max(a, 0.2 * step(r, 0.97)) * step(ahead, cut);
 	} else {
 		a = pow(max(1.0 - r, 0.0), 1.6) * grow;
 	}

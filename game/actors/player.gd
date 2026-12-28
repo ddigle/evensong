@@ -1158,6 +1158,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
+	aim.slot = -1
 	teleport(feet)
 
 
