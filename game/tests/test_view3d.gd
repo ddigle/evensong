@@ -1467,7 +1467,7 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	check_eq(View3D.step_for(0, 42.0, DUE), LAST_WHOLE, "the Surface's full screen in the village's night: at once to the last step with the whole look")
 	check_eq(View3D.step_for(0, 30.0, DUE), 2, "in a wide dungeon: the third")
 	check_eq(View3D.step_for(LAST_WHOLE, 40.0, DUE), LAST_WHOLE + 1, "from there one at a time")
-	check_eq(View3D.step_for(5, 40.0, DUE), 5, "and no further than the last")
+	check_eq(View3D.step_for(View3D.NEW_SCALES.size() - 1, 40.0, DUE), View3D.NEW_SCALES.size() - 1, "and no further than the last")
 	check_eq(View3D.eased_to(LAST_WHOLE, 33.4, 32.0, DUE), LAST_WHOLE + 1, "nor by two")
 	view._set_low()
 	view._ease_begin()
@@ -1488,10 +1488,10 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	for i: int in 1200:
 		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 200.0 if i % 20 == 7 else 9.0, DUE)
 	check_eq(View3D.eased, 0, "hitches do not bring it down")
-	for step: int in [View3D.NEW_BARE, View3D.NEW_SCALES.size() - 1] as Array[int]:
+	for step: int in range(View3D.NEW_BARE, View3D.NEW_SCALES.size()):
 		View3D.eased = step
 		view._set_low()
-		check(View3D.bare() and view.env.glow_enabled == (step == View3D.NEW_BARE), "step %d: without the blur, and the last without the glow" % step)
+		check(View3D.bare() and view.env.glow_enabled == (step < View3D.NEW_SCALES.size() - 1), "step %d: without the blur, and the last without the glow" % step)
 	View3D.eased = LAST_WHOLE
 	View3D._eased_on[MapCam.LAND] = LAST_WHOLE
 	MapCam.use(MapCam.CAVE)
