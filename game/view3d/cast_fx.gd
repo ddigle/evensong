@@ -13,6 +13,21 @@ const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
 
+## One cast's picture.
+class Show:
+	extends RefCounted
+	## Everything of it hangs on this, and goes with it.
+	var root: Node3D = Node3D.new()
+	var done: int = 0
+	var blade: MeshInstance3D
+	var ring: MeshInstance3D
+	var sky: MeshInstance3D
+	var glow: OmniLight3D
+	var rocks: Array[MeshInstance3D] = []
+	var yoke: Node3D
+	## What has struck it and was shown.
+	var seen: int = 0
+
 var ground: Ground3D
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## What everything made now hangs on: one node a cast, gone with it (null: this).
@@ -102,13 +117,18 @@ func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55) -> void:
 	drop(n, sec + 0.05)
 
 
-## One unit across: "ground" lies, "foot" stands on its place, "middle" stands round it.
+## One unit across: "ground" lies, "foot" stands on its place, "middle" stands round it, "ball" is a unit in radius.
 static func _sheet(which: String) -> Mesh:
 	if not _sheets.has(which):
 		if which == "ground":
 			var flat: PlaneMesh = PlaneMesh.new()
 			flat.size = Vector2.ONE
 			_sheets[which] = flat
+		elif which == "ball":
+			var ball: SphereMesh = SphereMesh.new()
+			ball.radius = 1.0
+			ball.height = 2.0
+			_sheets[which] = ball
 		else:
 			var q: QuadMesh = QuadMesh.new()
 			q.size = Vector2.ONE
@@ -250,6 +270,15 @@ func look(n: GeometryInstance3D, glow: float, rim: Vector3 = Vector3.ZERO, tint:
 func melt(n: GeometryInstance3D, sec: float, after: float = 0.0) -> void:
 	run(n, &"gone", 0.0, 1.0, sec, after, Tween.EASE_IN)
 	drop(n, sec + after + 0.05)
+
+
+## Less of it for one who stands far off (Feel's rule).
+static func _shake(at: Vector2, much: float) -> void:
+	var v: View3D = View3D.live
+	if v == null or v.main.player == null:
+		return
+	var off: float = v.main.player.position.distance_to(at)
+	PlayerCamera.add_trauma(much * clampf(1.0 - off / Config.SHAKE_NEAR_PX, 0.0, 1.0))
 
 
 class Maker:

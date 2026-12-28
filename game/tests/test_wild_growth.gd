@@ -334,7 +334,9 @@ func _check_kept_told() -> void:
 	main.farms[Config.MAP_SURFACE].plots.clear()
 	main._grow_wild(blown)
 	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
+	main.hud._note_texts.clear()
 	main.put_test_ring()
+	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
 	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")
 	main.queue_free()
 	Village.new_kind = Village.Kind.NONE
