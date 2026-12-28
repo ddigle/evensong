@@ -54,6 +54,9 @@ const ALL: Array[StringName] = [&"taunt", &"piercing_arrow", &"heal", &"ground_s
 	&"fan_shot", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain", &"blessing", &"rockfall",
 	&"healing_mist"]
 
+## The damaging identity skills and signatures: they take the class's best weapon in the bag (class_damage).
+const CLASS_GEAR_SKILLS: Array[StringName] = [&"piercing_arrow", &"ground_slam", &"arrow_rain", &"rockfall"]
+
 ## Why a skill key was refused (logs, tests; the HUD shows a mark, it has no font).
 const WHY_LOCKED: String = "the choice slot is not in the slice"
 const WHY_LATER: String = "not built yet"
@@ -325,6 +328,35 @@ static func weapon_damage(p: Player, base: int) -> int:
 	return Gear.attack_damage(weapon_stack(p), base)
 
 
+## The damage a skill that is not swung or shot with the weapon in hand (CLASS_GEAR_SKILLS) lands for player `p`, of base damage `base`:
+## that of the best unbroken weapon of his class in his bag (docs/design/combat.md §2; with `gear_on`), else `base`. wear_class_weapon: its wear.
+static func class_damage(p: Player, base: int) -> int:
+	return best_damage(p.inventory, p.class_id(), base) if p.gear_on else base
+
+
+static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
+	var i: int = best_slot(inv, class_id)
+	return Gear.attack_damage(inv.stack_at(i), base) if i >= 0 else base
+
+
+## The slot of `inv` with the class's best unbroken weapon (-1: none is better than bare damage).
+static func best_slot(inv: Inventory, class_id: String) -> int:
+	var at: int = -1
+	var best: int = 100
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.attack_damage(s, 100) > best:
+			best = Gear.attack_damage(s, 100)
+			at = i
+	return at
+
+
+## The weapon class_damage took its damage from wears as by one attack. Returns whether it wore.
+static func wear_class_weapon(p: Player) -> bool:
+	var i: int = best_slot(p.inventory, p.class_id()) if p.gear_on else -1
+	return i >= 0 and Gear.wear_weapon(p.inventory, i, p.inventory.stack_at(i).id) != null
+
+
 ## M9b: a weapon skill's use wear (like an attack: Gear.wear_weapon once, with `gear_on`). Returns whether it wore.
 static func wear_weapon(p: Player) -> bool:
 	var s: ItemStack = weapon_stack(p)
@@ -559,10 +591,12 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			# 2-3 R73: with the heretic kinds (offline) the taunt reaches the ones that keep their distance (pull_radius_px)
 			var reach: float = num_f(TAUNT, "pull_radius_px") if arena.kinds_on else num_f(TAUNT, "radius_px")
 			r.taunted = arena.taunt(p, reach, num_i(TAUNT, "taunt_ticks"))
+			p.skills.on_taunted(p.class_id(), r.taunted)
 		PIERCING_ARROW:
 			r.shot = arena.skill_shot(p, PIERCING_ARROW, p.action_aim,
-				Prayer.zeal_damage(Collection.arrow_damage(num_i(PIERCING_ARROW, "damage"), p), p),
+				Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(PIERCING_ARROW, "damage")), p), p),
 				num_f(PIERCING_ARROW, "reach_px"), num_f(PIERCING_ARROW, "speed"), true, owner_slot)
+			r.wore = wear_class_weapon(p)
 		HEAL:
 			var t: Player = null
 			for q: Player in party:
@@ -581,8 +615,9 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			arena.add_burst(Arena.BurstKind.HEAL, t.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, t.get_instance_id(),
 				p.get_instance_id())
 		GROUND_SLAM:
-			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(num_i(GROUND_SLAM, "damage"), p),
+			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(class_damage(p, num_i(GROUND_SLAM, "damage")), p),
 				num_f(GROUND_SLAM, "push_px"))
+			r.wore = wear_class_weapon(p)
 		CRUSHING_BLOW, HEAVY_STRIKE, SWEEP:
 			# M9b: a melee arc along the aim the action started with (the sword, the pickaxe, the sickle); never mines or harvests.
 			var kinds: Dictionary[StringName, int] = {CRUSHING_BLOW: Arena.BurstKind.CRUSH, HEAVY_STRIKE: Arena.BurstKind.HEAVY,
@@ -590,6 +625,8 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(id, "damage")), p)  # M10a: the zeal on top
 			r.hits = arena.melee_skill(p, p.action_aim, r.damage, num_f(id, "reach_px"), num_f(id, "arc_deg"),
 				num_i(id, "stun_ticks"), num_i(id, "slow_pct"), num_i(id, "slow_ticks"), kinds[id], r.edits)
+			if id == HEAVY_STRIKE:
+				p.skills.on_pick_hit(p.class_id(), arena.foes_met)
 			r.wore = wear_weapon(p)
 		FAN_SHOT:
 			r.damage = Prayer.zeal_damage(Collection.arrow_damage(weapon_damage(p, num_i(FAN_SHOT, "damage")), p), p)
@@ -599,6 +636,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		HOLY_BURST:
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(HOLY_BURST, "damage")), p)
 			r.hits = arena.area_hit(p, p.action_target, num_f(HOLY_BURST, "radius_px"), r.damage, Arena.BurstKind.HOLY)
+			p.skills.on_burst_hit(p.class_id(), arena.foes_met)
 			r.doused = arena.douse_fires(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # 2-3 R73
 			r.cleansed = arena.cleanse_pools(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # R75
 			r.wore = wear_weapon(p)
@@ -637,14 +675,16 @@ static func _land_signature(p: Player, id: StringName, arena: Arena, party: Arra
 			arena.add_burst(Arena.BurstKind.OATH, p.sim_position, radius, pid, pid)
 			arena.note_ward(warded)  # M9c: a session's clients draw the shield over each of them
 		ARROW_RAIN:
-			r.damage = Prayer.zeal_damage(Collection.arrow_damage(num_i(ARROW_RAIN, "damage")
-				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100, p), p)
+			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(ARROW_RAIN, "damage")
+				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100), p), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ARROWS, p.action_target, num_f(ARROW_RAIN, "radius_px"),
 				num_i(ARROW_RAIN, "delay_ticks"), r.damage, 0, pid)
+			r.wore = wear_class_weapon(p)
 		ROCKFALL:
-			r.damage = Prayer.zeal_damage(num_i(ROCKFALL, "damage"), p)
+			r.damage = Prayer.zeal_damage(class_damage(p, num_i(ROCKFALL, "damage")), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ROCKS, p.action_target, num_f(ROCKFALL, "radius_px"),
 				num_i(ROCKFALL, "delay_ticks"), r.damage, num_i(ROCKFALL, "stun_ticks"), pid)
+			r.wore = wear_class_weapon(p)
 		BLESSING:
 			r.zone = arena.add_zone(Arena.ZoneKind.BLESSING, p.sim_position, num_f(BLESSING, "radius_px"),
 				num_i(BLESSING, "duration_ticks"), num_i(BLESSING, "interval_ticks"), num_i(BLESSING, "heal_hp"), pid, pid)

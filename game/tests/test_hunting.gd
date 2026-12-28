@@ -208,7 +208,7 @@ func _check_basic_attacks() -> void:
 	a2.player_attack(q, &"sword", Combat.aim_code(Vector2.RIGHT), [q] as Array[Player])
 	check_eq(h.hp, Config.HERETIC_HP - Combat.attack_for(&"sword").damage, "the swing hits the heretic")
 	check(c2.hp < c2.hp_max(), "and the creature beside it")
-	check_eq(h.threat_of(q.get_instance_id()), Combat.attack_for(&"sword").damage, "threat from the heretic's damage alone")
+	check_eq(h.threat_of(q.get_instance_id()), a2.damage_threat(q.get_instance_id(), Combat.attack_for(&"sword").damage), "threat from the heretic's damage alone")
 	# A shot hits what it meets first: a creature in front of a heretic takes it.
 	var d3: WorldData = open_world()
 	var a3: Arena = arena_for(d3)
@@ -314,7 +314,7 @@ func _check_skills() -> void:
 		["cleric", Skills.Slot.WEAPON, Skills.HOLY_BURST, &"holy_light", Vector2(60, 0), Skills.num_i(Skills.HOLY_BURST, "damage")],
 		["miner", Skills.Slot.WEAPON, Skills.HEAVY_STRIKE, &"pickaxe", Vector2(18, 0), Skills.num_i(Skills.HEAVY_STRIKE, "damage")],
 		["herbalist", Skills.Slot.WEAPON, Skills.SWEEP, &"sickle", Vector2(18, 0), Skills.num_i(Skills.SWEEP, "damage")],
-		["archer", Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, &"", Vector2(60, 0), 26],
+		["archer", Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, &"", Vector2(60, 0), 22],
 		["miner", Skills.Slot.SIGNATURE, Skills.ROCKFALL, &"", Vector2(60, 0), Skills.num_i(Skills.ROCKFALL, "damage")],
 	]
 	var seen: Array[StringName] = []

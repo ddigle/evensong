@@ -206,6 +206,7 @@ var open: bool = false
 var canvas: Node2D
 ## M4a: the local player whose vitals the bars show (null: no bars).
 var player: Player
+var sheltered: bool = false  # show_shelter
 ## M6a: the crafting panel (ui/crafting_panel.gd), drawn over the rest.
 var crafting: CraftingPanel
 ## M7a: the storage chest panel (ui/chest_panel.gd).
@@ -483,7 +484,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s" % [time_phase, effects_key()]
+			+ "|%d|%s|%s" % [time_phase, effects_key(), sheltered]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -626,6 +627,11 @@ func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
 
 
+## The player rests in a shelter (Main._look_for_shelter): a gold word under the effects.
+func show_shelter(on: bool) -> void:
+	sheltered = on
+
+
 ## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
@@ -636,7 +642,7 @@ func notes_at() -> Vector2i:
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
-	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
+	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size() + (1 if sheltered else 0)).y)
 	var rows: PackedStringArray = note_rows()[0]
 	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
@@ -1783,6 +1789,8 @@ func _draw_vitals() -> void:
 		UiText.draw(canvas, at + Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP, (EffectMarks.FABLE_SIZE - 9) / 2), effect_words(player, kinds[i]))
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(EffectMarks.FABLE_SIZE, 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
+	if sheltered:
+		UiText.draw(canvas, effect_icon_at(kinds.size()) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2), NamesKo.SHELTER, UiText.GOLD)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.

@@ -201,6 +201,27 @@ func on_mined(class_id: String, blocks: int) -> int:
 	return gain(class_id, blocks * Config.MINER_ENDURANCE_PER_BLOCK)
 
 
+## The player of `class_id` taunted `foes` foes: the paladin's conviction grows (Config.PALADIN_CONVICTION_PER_TAUNTED, _TAUNT_MAX).
+func on_taunted(class_id: String, foes: int) -> int:
+	if class_id != "paladin" or foes <= 0:
+		return 0
+	return gain(class_id, mini(foes * Config.PALADIN_CONVICTION_PER_TAUNTED, Config.PALADIN_CONVICTION_TAUNT_MAX))
+
+
+## A holy burst of the player of `class_id` hit `foes` foes: the cleric's faith grows (Config.CLERIC_FAITH_PER_BURST_HIT, _BURST_MAX).
+func on_burst_hit(class_id: String, foes: int) -> int:
+	if class_id != "cleric" or foes <= 0:
+		return 0
+	return gain(class_id, mini(foes * Config.CLERIC_FAITH_PER_BURST_HIT, Config.CLERIC_FAITH_BURST_MAX))
+
+
+## A swing of the pickaxe of the player of `class_id` hit `foes` foes: the miner's endurance grows once (Config.MINER_ENDURANCE_PER_BLOW).
+func on_pick_hit(class_id: String, foes: int) -> int:
+	if class_id != "miner" or foes <= 0:
+		return 0
+	return gain(class_id, Config.MINER_ENDURANCE_PER_BLOW)
+
+
 ## Death (Config.SKILL_RESOURCE_LOST_ON_DEATH): the meter is lost; the cooldowns run on (the game clock). M9b: a ward ends.
 func on_death() -> void:
 	if Config.SKILL_RESOURCE_LOST_ON_DEATH:

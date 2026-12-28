@@ -324,6 +324,51 @@ func _check_tier1_and_wear() -> void:
 		var id: StringName = WEAPON_SKILLS[c]
 		check_eq(Skills.weapon_damage(q, Skills.num_i(id, "damage")), Skills.num_i(id, "damage") * Config.GEAR_T1_DAMAGE_PCT / 100,
 			"%s: %s with the tier-1 weapon" % [c, id])
+	_check_class_damage()
+
+
+## docs/design/combat.md §2: the four damaging skills of keys 1 and R take the class's best unbroken weapon in the bag, held or not.
+func _check_class_damage() -> void:
+	for row: Array in [["archer", Skills.PIERCING_ARROW, 0], ["miner", Skills.GROUND_SLAM, 0], ["archer", Skills.ARROW_RAIN, 40], ["miner", Skills.ROCKFALL, 40]]:
+		var d: WorldData = open_world()
+		var a: Arena = arena_for(d)
+		var cls: String = row[0]
+		var meter: int = row[2]
+		var p: Player = player(d, cls, Vector2(200, 200))
+		var id: StringName = row[1]
+		var weapon: String = String(Combat.class_weapon(cls))
+		p.gear_on = true
+		var base: int = _class_blow(a, p, id, meter)
+		p.inventory.add(StringName(weapon + "_t1"), 1)
+		check_eq(_class_blow(a, p, id, meter), base * Config.GEAR_T1_DAMAGE_PCT / 100, "%s: iron in the bag" % id)
+		p.inventory.add(StringName(weapon + "_t2"), 1)
+		p.inventory.add(&"sword_t2", 1)
+		var at: int = slot_of(p.inventory, StringName(weapon + "_t2"))
+		var silver: ItemStack = p.inventory.stack_at(at)
+		var whole: int = silver.durability
+		check_eq(_class_blow(a, p, id, meter), base * 2, "%s: the silver one, not the first" % id)
+		check_eq(silver.durability, whole - Config.GEAR_WEAR_PER_ATTACK, "%s wears it as an attack would" % id)
+		silver.durability = 0
+		check_eq(_class_blow(a, p, id, meter), base * Config.GEAR_T1_DAMAGE_PCT / 100, "%s: a broken one counts for nothing" % id)
+		p.gear_on = false
+		check_eq(_class_blow(a, p, id, meter), base, "%s: gear_on off" % id)
+
+
+## The damage skill `id` of `p` lands on a fresh heretic beside him.
+func _class_blow(a: Arena, p: Player, id: StringName, meter: int) -> int:
+	a.heretics.clear()
+	a.strikes.clear()
+	var h: HereticSim = a.spawn_heretic(Vector2(216, 200))
+	p.skills.resource = meter
+	p.action_aim = Combat.aim_code(Vector2.RIGHT)
+	p.action_target = h.pos
+	p.action_skill_slot = Skills.slot_of(p.class_id(), id)
+	var hp: int = h.hp
+	var r: Skills.Landed = Skills.land(p, id, a, [p] as Array[Player])
+	check(r.ok(), "%s lands (%s)" % [id, r.why])
+	if r.shot != null:
+		return r.shot.damage
+	return r.strike.damage if r.strike != null else hp - h.hp
 
 
 # --- cooldowns -------------------------------------------------------------------------------------------
@@ -445,7 +490,7 @@ func _check_crushing_blow() -> void:
 	check_eq(ahead.hp, Config.HERETIC_HP - dmg, "the one ahead takes %d on frame %d" % [dmg, Skills.num_i(Skills.CRUSHING_BLOW, "impact")])
 	check(side.hp == Config.HERETIC_HP and far.hp == Config.HERETIC_HP, "outside the 120 degree arc and beyond 28 px: untouched")
 	check(ahead.stunned() and ahead.stun_ticks == stun and not side.stunned(), "stunned for %d ticks" % stun)
-	check_eq(ahead.threat_of(pal.get_instance_id()), dmg, "threat for the paladin")
+	check_eq(ahead.threat_of(pal.get_instance_id()), a.damage_threat(pal.get_instance_id(), dmg), "threat for the paladin")
 	var b: Arena.Burst = burst_of(a, Arena.BurstKind.CRUSH)
 	check(b != null and b.aim == 0 and b.arc_deg == 120.0 and b.radius == 28.0, "an arc burst along the aim")
 	check_eq(pal.skills.cooldown(Skills.Slot.WEAPON), Skills.cooldown_ticks(Skills.CRUSHING_BLOW), "its cooldown")
@@ -1047,7 +1092,7 @@ func _check_rockfall() -> void:
 	check(inside.stunned() and inside.stun_ticks == stun and edge.stunned() and not out.stunned(), "and stunned %d ticks" % stun)
 	check(burst_of(a, Arena.BurstKind.ROCKS) != null, "the rocks' ring where they fell")
 	check_eq(d.content_hash(), hash_before, "no world edit (no rubble, no wall)")
-	check_eq(inside.threat_of(m.get_instance_id()), dmg, "threat for the miner")
+	check_eq(inside.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
 	# A kill does not stun the corpse.
 	var weak: HereticSim = a.spawn_heretic(point)
 	weak.hp = 5
@@ -1193,7 +1238,7 @@ func _check_threat() -> void:
 	m.action_target = foe.pos
 	Skills.land(m, Skills.ROCKFALL, a, ms)
 	steps(a, ms, Skills.num_i(Skills.ROCKFALL, "delay_ticks"))
-	check_eq(foe.threat_of(m.get_instance_id()), Skills.num_i(Skills.ROCKFALL, "damage"), "the rockfall's threat for the miner")
+	check_eq(foe.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), Skills.num_i(Skills.ROCKFALL, "damage")), "the rockfall's threat for the miner")
 	var cle: Player = player(d, "cleric", Vector2(350, 400))
 	cle.action_slot = hold(cle, &"holy_light")
 	cle.action_target = foe.pos

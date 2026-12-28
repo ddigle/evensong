@@ -503,6 +503,7 @@ func _check_resources() -> void:
 	check_eq(mnr.skills.on_mined("miner", 9), 9 * Config.MINER_ENDURANCE_PER_BLOCK, "miner: per block broken")
 	check_eq(mnr.skills.on_mined("miner", 100), 100 - 9 * Config.MINER_ENDURANCE_PER_BLOCK, "up to the cap")
 	check_eq(SkillState.new().on_mined("paladin", 9), 0, "nobody else's mining counts")
+	_check_fight_resources()
 	# Herbalist: no meter, the healing herbs carried.
 	var herb: Player = player(d, "herbalist", feet)
 	check_eq(Skills.resource_of(herb), 0, "herbalist: no herbs")
@@ -530,6 +531,59 @@ func _check_resources() -> void:
 
 
 # --- the near-cursor ally pick (● §2.1 R42) -------------------------------------------------------------
+
+## docs/design/combat.md §2: the meters fill in a fight too (a taunt, a holy burst, the pickaxe on a foe), each through its own blow.
+func _check_fight_resources() -> void:
+	var s: SkillState = SkillState.new()
+	check_eq([s.on_taunted("paladin", 2), s.on_taunted("paladin", 50), s.on_taunted("paladin", 0), s.on_taunted("miner", 2)],
+		[2 * Config.PALADIN_CONVICTION_PER_TAUNTED, Config.PALADIN_CONVICTION_TAUNT_MAX, 0, 0], "conviction per foe taunted, up to a most")
+	s = SkillState.new()
+	check_eq([s.on_burst_hit("cleric", 2), s.on_burst_hit("cleric", 50), s.on_burst_hit("cleric", 0), s.on_burst_hit("archer", 2)],
+		[2 * Config.CLERIC_FAITH_PER_BURST_HIT, Config.CLERIC_FAITH_BURST_MAX, 0, 0], "faith per foe a burst hits, up to a most")
+	var d: WorldData = open_world()
+	var a: Arena = arena_for(d)
+	var east: int = Combat.aim_code(Vector2.RIGHT)
+	for row: Array in [["miner", &"pickaxe", Config.MINER_ENDURANCE_PER_BLOW], ["paladin", &"pickaxe", 0], ["miner", &"sword", 0]]:
+		var who: String = row[0]
+		var item: StringName = row[1]
+		var p: Player = player(d, who, Vector2(200, 200))
+		a.heretics.clear()
+		a.player_attack(p, item, east, [p] as Array[Player])
+		check_eq(p.skills.resource, 0, "a %s's %s in the air fills nothing" % [who, item])
+		a.spawn_heretic(Vector2(216, 198))
+		a.spawn_heretic(Vector2(216, 204))
+		a.player_attack(p, item, east, [p] as Array[Player])
+		check_eq(p.skills.resource, row[2], "a %s's %s on two foes: once a swing" % [who, item])
+	for row2: Array in [["paladin", Skills.TAUNT, 2 * Config.PALADIN_CONVICTION_PER_TAUNTED], ["cleric", Skills.HOLY_BURST, 2 * Config.CLERIC_FAITH_PER_BURST_HIT],
+			["miner", Skills.HEAVY_STRIKE, Config.MINER_ENDURANCE_PER_BLOW]]:
+		var cls: String = row2[0]
+		var id: StringName = row2[1]
+		var q: Player = player(d, cls, Vector2(200, 200))
+		a.heretics.clear()
+		a.spawn_heretic(Vector2(216, 198))
+		a.spawn_heretic(Vector2(216, 204))
+		q.skills.resource = 0
+		q.action_aim = east
+		q.action_target = Vector2(216, 200)
+		q.action_slot = 0
+		q.action_skill_slot = Skills.slot_of(cls, id)
+		check(Skills.land(q, id, a, [q] as Array[Player]).ok(), "%s lands" % id)
+		check_eq(q.skills.resource, row2[2], "%s on two foes" % id)
+	# What is no foe fills nothing: a deer under the burst and under the pick.
+	a.heretics.clear()
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var deer: CreatureSim = a.herd.spawn(&"deer", Vector2(216, 200))
+	var c: Player = player(d, "cleric", Vector2(200, 200))
+	c.action_target = deer.pos
+	c.skills.resource = 0
+	c.action_skill_slot = Skills.Slot.WEAPON
+	var burst: Skills.Landed = Skills.land(c, Skills.HOLY_BURST, a, [c] as Array[Player])
+	check_eq([burst.hits, c.skills.resource], [1, 0], "a burst on a deer: no faith")
+	var m: Player = player(d, "miner", Vector2(200, 200))
+	a.player_attack(m, &"pickaxe", east, [m] as Array[Player])
+	check(deer.hp < deer.hp_max() and m.skills.resource == 0, "nor endurance for the pick on it")
+
 
 func _check_pick() -> void:
 	var d: WorldData = open_world()
@@ -680,12 +734,22 @@ func _check_threat() -> void:
 	a.hit_heretic(h, 12, id2)
 	check_eq(h.threat_of(id2), 12 * Config.THREAT_PER_DAMAGE, "damage adds threat for its dealer")
 	check(a.pick_target(h, players) == p2, "the highest threat, though farther")
-	a.hit_heretic(h, 12, id1)
+	a.hit_heretic(h, 6, id1)
+	check_eq(h.threat_of(id1), 12, "the paladin's damage counts twice (Config.THREAT_CLASS_PCT)")
 	check(a.pick_target(h, players) == p1, "equal threat: the nearer")
 	a.hit_heretic(h, 1, id1)
-	check(a.pick_target(h, players) == p1, "13 > 12")
+	check(a.pick_target(h, players) == p1, "14 > 12")
 	a.add_threat(h, id2, 5)
-	check(a.pick_target(h, players) == p2, "17 > 13: damage order decides")
+	check(a.pick_target(h, players) == p2, "17 > 14: the highest decides")
+	var digger: Player = player(d, "miner", Vector2(100, 200))
+	var did: int = digger.get_instance_id()
+	check_eq([a.damage_threat(did, 10), a.damage_threat(did, 1), a.damage_threat(did, 2), a.damage_threat(id2, 10), a.damage_threat(0, 10)],
+		[15, 1, 3, 10, 10], "the miner's a half more (rounded down), another's as it is")
+	var held: HereticSim = a.spawn_heretic(Vector2(120, 140))
+	held.shield = 10
+	a.hit_heretic(held, 14, id2)
+	check_eq(held.threat_of(id2), 4, "what it loses counts, not what a shield takes")
+	a.heretics.erase(held)
 	a.hit_heretic(h, 3, 0)
 	check(not h.threat.has(0), "an unknown dealer adds nothing")
 	# Threat off (a session's host until M9c): the M4 rule, and nothing is kept.
@@ -813,6 +877,31 @@ func _check_taunt() -> void:
 	check(not out.taunted() and not homebound.taunted() and not dead.taunted() and not walled.taunted(),
 		"the others are not")
 	check(a.pick_target(h, players) == pal, "forced onto the paladin")
+	# docs/design/combat.md §5: an ordinary one looks at him until it dies, whatever one other deals to it.
+	var held: Arena = arena_for(open_world())
+	for kind: StringName in Config.HERETIC_KINDS:
+		var one: HereticSim = held.spawn_heretic(Vector2(215, 150), kind)
+		held.taunt(pal, radius, 1)
+		held.hit_heretic(one, one.max_hp() - 1, aid)
+		check(one.alive() and one.threat_of(pid) > one.threat_of(aid), "%s stays on him to its last HP" % kind)
+		held.heretics.clear()
+	# The miner is one of those others while the paladin stands; when he is down the miner holds them (gameplay-design §3.0).
+	var digger: Player = player(held.data, "miner", Vector2(230, 200))
+	var team: Array[Player] = [pal, digger, arc]
+	step_all(team, held, 1)
+	for kind: StringName in Config.HERETIC_KINDS:
+		var one: HereticSim = held.spawn_heretic(Vector2(215, 150), kind)
+		held.taunt(pal, radius, 1)
+		held.hit_heretic(one, one.max_hp() - 1, digger.get_instance_id())
+		check(one.alive() and one.threat_of(pid) > one.threat_of(digger.get_instance_id()), "%s stays on him, not on the miner" % kind)
+		held.heretics.clear()
+	pal.vitals.life = Vitals.Life.DOWN
+	step_all(team, held, 1)
+	var last: HereticSim = held.spawn_heretic(Vector2(215, 150))
+	held.hit_heretic(last, 9, digger.get_instance_id())
+	held.hit_heretic(last, 12, aid)
+	check(held.pick_target(last, team) == digger, "the paladin down: the miner holds it (%d > %d)" % [last.threat_of(digger.get_instance_id()), last.threat_of(aid)])
+	pal.vitals.life = Vitals.Life.ALIVE
 	a.add_threat(h, aid, 100)
 	check(a.pick_target(h, players) == pal, "forced for its time, whatever the threat")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.TAUNT and a.bursts[0].radius == radius,
@@ -1017,7 +1106,7 @@ func _check_ground_slam() -> void:
 	check(h1.state == HereticSim.State.HURT and h2.state == HereticSim.State.HURT, "staggered (the M4 rule)")
 	check(h5.state == HereticSim.State.ATTACK and h5.pos.distance_to(m.sim_position) > 21.3 + push - 0.5,
 		"one mid-swing keeps its swing (Config.HERETIC_HURT_INTERRUPTS_ATTACK off) but is pushed")
-	check_eq(h1.threat_of(m.get_instance_id()), dmg, "threat for the miner")
+	check_eq(h1.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
 	check_eq(d.content_hash(), hash_before, "no world edit")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.SLAM and a.bursts[0].radius == radius, "a slam burst")
 	# A wall behind stops the push.

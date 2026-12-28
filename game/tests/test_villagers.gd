@@ -724,8 +724,16 @@ func _check_main() -> void:
 	# a day goes by only as the clock runs over its end
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	check(progress.day == 1, "a set clock is no day gone by")
+	main._show_daylight()  # the dawn was seen
+	for wild: Vector2i in WorldItems.gatherable_cells(data):
+		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, wild, 0))
 	main.step_day()
 	check(progress.day == 2 and progress.served.is_empty(), "the next morning a new day: asked again")
+	# WildGrowth: and what was picked grows again, a part of it, and the morning's note says so
+	var ring: int = WildGrowth.RING.size() if "\n".join(main.hud._note_texts).contains("둥글게") else 0
+	check_eq(ring > 0, Weather.kind_of(data.world_seed, 2, 0) == Weather.Kind.FOG, "a morning in fog: a ring of mushrooms, and a note of it")
+	check_between(WorldItems.gatherable_cells(data).size() - ring, 15, 25, "the morning's herbs, mushrooms and stones")
+	check("\n".join(main.hud._note_texts).contains(NamesKo.DAWN + " · "), "told of: %s" % [main.hud._note_texts])
 	# the houses' people come with the houses
 	progress.altar_tier = 2
 	main.raise_village(true)
@@ -772,7 +780,16 @@ func _check_main() -> void:
 		var sig: Signal = pair[0]
 		var to: Callable = pair[1]
 		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	# He was down as the host went (what he had on is not known from a mirror's copies): dying of it wears it.
+	var bag: Array[ItemStack] = p.inventory.slots.duplicate()
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	p.inventory.select(0)
+	p.down_gear = []
+	p.vitals.life = Vitals.Life.DOWN
 	main._go_offline_combat()  # the host went and he plays on alone
+	check_eq(p.down_gear, [p.inventory.stack_at(0)] as Array[ItemStack], "down as the host went: the sword in hand is what a death wears")
+	p.vitals.life = Vitals.Life.ALIVE
+	p.inventory.slots.assign(bag)
 	check(main.visit.requests, "alone again they ask as in any solo game")
 	# The same surface received anew (a guest comes up from a dungeon): what was told stays told, the talk goes on.
 	var talk: VillagerTalk.Visit = main.visit

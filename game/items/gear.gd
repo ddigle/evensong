@@ -10,11 +10,11 @@ extends RefCounted
 ## new looks) all read the base. What differs: attack_damage() (Config.GEAR_T1_DAMAGE_PCT while not broken) and durability.
 ## Armour (one piece, armor_t1): worn in the inventory's armour slot (Inventory.armor), put on with a click while it is
 ## selected (equip_refusal / equip); while worn and not broken it takes Config.ARMOR_T1_DEFENCE off every heretic knife
-## hit (after_armor), never below Config.ARMOR_MIN_DAMAGE.
+## hit (after_armor), at most Config.ARMOR_MAX_CUT_PCT of it.
 ## Durability (ItemStack.durability; only the tier-1 gear has it, Config.GEAR_DURABILITY): a weapon loses
 ## Config.GEAR_WEAR_PER_ATTACK on each attack it lands (wear_weapon: offline Main on the hit frame), the worn armour
-## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), every such item the player carries
-## Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
+## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), and what the player had on when it went
+## down (the armour, the weapon in hand) Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
 ## (Config.GEAR_BROKEN_UNUSABLE off) or not at all (on). Repair: an anvil recipe per item (Crafting, Config.GEAR_REPAIR_MATERIAL;
 ## M7-rf, the human's decision: anyone, Config.GEAR_REPAIR_COST_ANYONE of the material, the higher common cost).
 ## M11b: the rare armour (armor_rare): the same slot and rules, its own defence (Config.ARMOR_DEFENCE) and durability, repaired with
@@ -82,13 +82,13 @@ static func steady(inv: Inventory) -> bool:
 	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
 
 
-## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, never below Config.ARMOR_MIN_DAMAGE
+## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
 ## (an unarmoured hit is unchanged). M11b: `extra` = defence the world adds (Collection.defence_bonus), with or without armour.
 static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:
 	var d: int = defence(inv) + extra
-	if d <= 0:
+	if d <= 0 or amount <= 0:
 		return amount
-	return maxi(amount - d, mini(Config.ARMOR_MIN_DAMAGE, amount))
+	return amount - mini(d, amount * Config.ARMOR_MAX_CUT_PCT / 100)
 
 
 ## Takes `points` of durability off `stack` (none below 0; items without durability are untouched). Returns whether it
@@ -130,14 +130,46 @@ static func wear_armor(inv: Inventory) -> bool:
 	return true
 
 
-## The death wear (● §2.6): every item with durability `inv` holds (the worn armour too) loses Config.GEAR_DEATH_WEAR_PCT
-## of its full durability (rounded up) and stays where it is. Returns how many items wore.
-static func wear_on_death(inv: Inventory) -> int:
+## What a player of `class_id` with `inv` has on now (what a death wears, ● §2.6 "장착 장비"): the worn armour and the weapon or tool in hand. With
+## anything else in hand (a torch, a potion, a broken piece) the weapon it fights with instead (_weapon_by): a change of slot at the last moment
+## saves nothing.
+static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand == null or hand.durability <= 0 or is_armor(hand.id):
+		hand = _weapon_by(inv, class_id)
+	if hand != null:
+		out.append(hand)
+	if inv.armor != null:
+		out.append(inv.armor)
+	return out
+
+
+## The weapon a player of `class_id` fights with, as Main.weapon_slot finds it (the hotbar's: its class's first, else the first), of those that
+## can still wear: the basic weapon every class starts with does not stand in for a better one. None in the hotbar: the same in the bag, whose
+## weapons the skills use too (put away it is no safer). Null: none.
+static func _weapon_by(inv: Inventory, class_id: String) -> ItemStack:
+	var own: StringName = Combat.class_weapon(class_id)
+	for part: Array[ItemStack] in [inv.slots.slice(0, inv.hotbar_size), inv.slots.slice(inv.hotbar_size)] as Array[Array]:
+		var first: ItemStack = null
+		for s: ItemStack in part:
+			if s == null or s.durability <= 0 or Combat.attack_for(s.id) == null:
+				continue
+			if base(s.id) == own:
+				return s
+			if first == null:
+				first = s
+		if first != null:
+			return first
+	return null
+
+
+## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): each of `gear`, what the player had on when it went down (Player.down_gear), loses
+## Config.GEAR_DEATH_WEAR_PCT of its full durability (rounded up) and stays where it is in `inv`; spares in the bag do not wear. Returns how
+## many items wore.
+static func wear_on_death(inv: Inventory, gear: Array[ItemStack]) -> int:
 	var n: int = 0
-	var all: Array[ItemStack] = []
-	all.append_array(inv.slots)
-	all.append(inv.armor)
-	for s: ItemStack in all:
+	for s: ItemStack in gear:
 		if s == null or s.max_durability() <= 0 or s.durability <= 0:
 			continue
 		wear(s, death_wear_points(s.id))

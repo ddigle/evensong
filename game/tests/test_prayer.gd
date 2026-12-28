@@ -1000,8 +1000,8 @@ func _check_meditation() -> void:
 	check(not pr.is_meditating(p.get_instance_id()), "done after MEDITATE_TICKS")
 	check_eq(p.skills.zeal_pct, Config.MEDITATE_ZEAL_PCT, "the small zeal")
 	check_eq(p.skills.zeal_ticks, Config.MEDITATE_ZEAL_TICKS, "for MEDITATE_ZEAL_TICKS")
-	check(Config.MEDITATE_ZEAL_PCT <= Prayer.zeal_pct(0, 1) and Config.MEDITATE_ZEAL_TICKS < Config.PRAYER_ZEAL_TICKS,
-		"smaller than any prayer's (● R45 작은 버프)")
+	check(Config.MEDITATE_ZEAL_PCT <= Prayer.zeal_pct(0, 1) and Config.MEDITATE_ZEAL_TICKS <= Config.PRAYER_ZEAL_TICKS,
+		"smaller than any prayer's and no longer (● R45 작은 버프)")
 	check_eq(p.prayer_role, Prayer.Role.NONE, "free again")
 	check_eq(pr.meditate_refusal(p, ps, none), Prayer.WHY_ZEAL, "no second one while the zeal lasts")
 	# Broken: moving, a dash, an action, a hit; and a prayer starting. Nothing given.
@@ -1182,10 +1182,10 @@ func _check_zeal_skills() -> void:
 	var east: int = Combat.aim_code(Vector2.RIGHT)
 	# [class, skill, resource, damage at 0%, damage at 20%] for the nine damaging skills (base numbers: Config.SKILLS).
 	var rows: Array[Array] = [
-		["archer", Skills.PIERCING_ARROW, 0, 16, 19], ["miner", Skills.GROUND_SLAM, 0, 6, 7],
+		["archer", Skills.PIERCING_ARROW, 0, 13, 16], ["miner", Skills.GROUND_SLAM, 0, 6, 7],
 		["paladin", Skills.CRUSHING_BLOW, 0, 20, 24], ["archer", Skills.FAN_SHOT, 0, 8, 10],
 		["cleric", Skills.HOLY_BURST, 0, 14, 17], ["miner", Skills.HEAVY_STRIKE, 0, 22, 26],
-		["herbalist", Skills.SWEEP, 0, 8, 10], ["archer", Skills.ARROW_RAIN, 30, 12, 14], ["miner", Skills.ROCKFALL, 40, 24, 29],
+		["herbalist", Skills.SWEEP, 0, 18, 22], ["archer", Skills.ARROW_RAIN, 30, 10, 12], ["miner", Skills.ROCKFALL, 40, 24, 29],
 	]
 	for row: Array in rows:
 		var cls: String = row[0]

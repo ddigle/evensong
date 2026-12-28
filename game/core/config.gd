@@ -122,6 +122,11 @@ const GATHER_ON_ASH: Dictionary[StringName, int] = {&"mushroom_ash": 6, &"stone_
 ## PROVISIONAL (not in docs; the stage-4 mockups put the gatherables outside the light, the fields
 ## inside): gatherables lie at least this many tiles beyond the safe radius (cell centres).
 const GATHER_CLEARANCE_TILES: int = 1
+## PROVISIONAL (docs/design/life.md "채집과 농사"): a field picked bare is full again after about this many mornings (WildGrowth: 1 of WILD_DAYS each);
+## what grows keeps this far off whoever is there (tiles: past the picture's edge); its own random stream.
+const WILD_DAYS: int = 4
+const WILD_AWAY_TILES: int = 20
+const WILD_SALT: int = 0x3117D
 ## PROVISIONAL (not in docs): gatherables lie at least this many tiles inside the map edge
 ## (SurfaceGen.gatherable_spot_ok).
 const GATHER_EDGE_TILES: int = 2
@@ -250,6 +255,14 @@ const STAMINA_REGEN_DELAY_TICKS: int = 30
 const ALTAR_REGEN_HP: int = 1
 const ALTAR_REGEN_TICKS: int = 60
 const ALTAR_REGEN_DELAY_TICKS: int = 5 * 60
+## PROVISIONAL (docs/design/life.md "주민, 낮밤, 건설"): in a shelter (Shelter) one HP comes back every SHELTER_REGEN_TICKS, after the same wait: half the
+## altar's pace. Its floor is SHELTER_MAX_TILES at the most and lies SHELTER_KEEP_TILES off a dungeon's stairs and a boss's room, on the surface
+## SHELTER_KEEP_SURFACE_TILES off a dungeon's way in (a wall and its face stand between); where a player rests is looked up every SHELTER_LOOK_TICKS.
+const SHELTER_REGEN_TICKS: int = 120
+const SHELTER_MAX_TILES: int = 25
+const SHELTER_KEEP_TILES: int = 8
+const SHELTER_KEEP_SURFACE_TILES: int = 3
+const SHELTER_LOOK_TICKS: int = 30
 ## PROVISIONAL (○ gameplay-design §2.5 "모두 대시 1회 (스태미나)"; cost, cooldown, distance, speed and
 ## invulnerability are not in the docs): Space dashes once: costs DASH_STAMINA, lasts DASH_TICKS at
 ## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /
@@ -488,6 +501,9 @@ const BUFF_TICKS: PackedInt32Array = [0, 20 * 60, 30 * 60]
 const POISON_DAMAGE: PackedInt32Array = [0, 2, 3]
 const POISON_INTERVAL_TICKS: int = 30
 const POISON_TICKS: PackedInt32Array = [0, 300, 300]
+## PROVISIONAL (docs/design/combat.md §2): on a dungeon's leader the same poison lasts twice as long. Not on the others: 40 damage a bottle
+## would clear a whole pack of them, and it would double the time a priest cannot cast.
+const POISON_BOSS_TICKS: PackedInt32Array = [0, 600, 600]
 ## PROVISIONAL (not in docs): a buff or poison on someone who already has one: the time left becomes the
 ## longer of the two and the strength the larger (no stacking).
 const EFFECT_REFRESH_KEEPS_STRONGER: bool = true
@@ -705,10 +721,13 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
-## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), never below ARMOR_MIN_DAMAGE.
+## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), as far as ARMOR_MAX_CUT_PCT lets it.
 ## Poison is not lessened (M6a: poison ignores defence).
 const ARMOR_T1_DEFENCE: int = 4
-const ARMOR_MIN_DAMAGE: int = 1
+## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
+## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
+## The paladin's oath is a skill, not defence: it comes off what is left, past the half (Skills.after_ward, "스킬은 따로").
+const ARMOR_MAX_CUT_PCT: int = 50
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
 ## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
@@ -722,9 +741,9 @@ const GEAR_DURABILITY: Dictionary[StringName, int] = {
 ## the base tool's); the worn armour loses GEAR_WEAR_PER_HIT on every knife hit it takes.
 const GEAR_WEAR_PER_ATTACK: int = 1
 const GEAR_WEAR_PER_HIT: int = 1
-## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death every item with
-## durability the player carries (the worn armour and every tier-1 weapon in the inventory) keeps its place and loses this
-## percent of its full durability (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
+## PROVISIONAL (● §2.6 "장착 장비는 유지하되 내구도 손상"; the amount is not in the docs): on death what the player had on when it
+## went down (the worn armour and the weapon in hand; not the spares it carries) keeps its place and loses this percent of its full durability
+## (rounded up). The death bag rule (M4a) is unchanged: gear never goes into the bag.
 const GEAR_DEATH_WEAR_PCT: int = 20
 ## PROVISIONAL (not in docs): what a broken item (durability 0) does. False = it still works as its base item (a broken
 ## sword_t1 hits like the basic sword, broken armour takes nothing off); true = it cannot be used at all.
@@ -1040,7 +1059,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below).
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
-##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 12, 100 -> 26).
+##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
 ## - blessing (성직자 축복): a ring of `radius_px` around the cleric that follows him for `duration_ticks` and heals every player
 ##   up inside it `heal_hp` every `interval_ticks` (the first an interval after it lands; 8 x 5 = 40). It ends when he is down,
 ##   dead or gone. Its heals are threat for him (the M9a heal rule) but grow no faith (they would refill what it spent).
@@ -1053,7 +1072,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "pull_radius_px": 112.0,
 		"taunt_ticks": 4 * 60},
-	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 16, "reach_px": 240.0,
+	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 13, "reach_px": 240.0,
 		"speed": 260.0},
 	&"heal": {"cooldown": 5 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "heal_hp": 25, "range_px": 112.0},
 	&"ground_slam": {"cooldown": 8 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "radius_px": 40.0, "damage": 6,
@@ -1067,12 +1086,12 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"radius_px": 24.0},
 	&"heavy_strike": {"cooldown": 6 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 22, "reach_px": 24.0,
 		"arc_deg": 90.0},
-	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 8, "reach_px": 26.0, "arc_deg": 240.0,
+	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 18, "reach_px": 26.0, "arc_deg": 240.0,
 		"slow_pct": 40, "slow_ticks": 3 * 60},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 5 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
-		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 20},
+		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
 		"interval_ticks": 30, "heal_hp": 5},
 	&"rockfall": {"cooldown": 15 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "range_px": 128.0, "radius_px": 28.0,
@@ -1120,6 +1139,10 @@ const SKILL_RESOURCE_LOST_ON_DEATH: bool = true
 ## built): conviction gained per HP of damage the paladin takes (a knife hit after armour, a poison tick), and once he has taken
 ## none for PALADIN_CONVICTION_DECAY_DELAY_TICKS it fades 1 every PALADIN_CONVICTION_DECAY_TICKS ("out of combat").
 const PALADIN_CONVICTION_PER_HP: int = 1
+## PROVISIONAL (docs/design/combat.md §2, the meters fill in a fight too): conviction per foe a taunt pulls, and the most one taunt gives.
+## With nobody hitting him it is gone again before the next taunt (the fading below): a taunt pays for a fight, not for standing about.
+const PALADIN_CONVICTION_PER_TAUNTED: int = 3
+const PALADIN_CONVICTION_TAUNT_MAX: int = 15
 const PALADIN_CONVICTION_DECAY_DELAY_TICKS: int = 5 * 60
 const PALADIN_CONVICTION_DECAY_TICKS: int = 30
 ## PROVISIONAL (○ §2.2 "아처: 집중 (정지 상태에서 쌓임)", §2.5 "정지 시 집중이 쌓이고 이동하면 빠진다"): focus +1 every
@@ -1132,17 +1155,23 @@ const ARCHER_FOCUS_DRAIN_TICKS: int = 2
 ## (Config.PRAYER_FAITH_COST, ● R45 "성직자의 신앙을 쓴다", game-concept §9.4 "기도에 소모") and adds none (○ gameplay-design §2.2 lists
 ## prayer among what grows it: the two read differently, README "M10a 신앙" asks the human).
 const CLERIC_FAITH_PER_HP: int = 1
+## PROVISIONAL (docs/design/combat.md §2): faith per foe a holy burst hits, and the most one burst gives.
+const CLERIC_FAITH_PER_BURST_HIT: int = 3
+const CLERIC_FAITH_BURST_MAX: int = 9
 ## PROVISIONAL (R83, the human picked the 12-11 report's together-4): a cleric starts (Player.setup: a game, a join) with this much faith, one
 ## prayer's worth, so the first party can pray at once. Death still empties it (SKILL_RESOURCE_LOST_ON_DEATH).
 const CLERIC_START_FAITH: int = 30
 ## PROVISIONAL (○ §2.2 "광부: 지구력 (채굴로 쌓임 → 전투에서 지형 스킬로 씀)"): endurance per block the miner breaks mining (a 3x3 swing that
 ## breaks nine gives nine times this). No fading.
 const MINER_ENDURANCE_PER_BLOCK: int = 4
+## PROVISIONAL (docs/design/combat.md §2): endurance per swing of the pickaxe (its basic attack, the heavy strike) that hits a foe, however
+## many it hits. Without it a miner who fights without mining never has a rockfall.
+const MINER_ENDURANCE_PER_BLOW: int = 2
 ## PROVISIONAL (○ §2.2 "약초사: 재료 (채집한 약초·독을 소모)"): the herbalist's material is the healing herb in his inventory (wild or
 ## harvested: the same item, any grade); the HUD shows it as pips, his signature spends SKILL_SIGNATURE_COST of them.
 const HERBALIST_MATERIAL_ITEM: StringName = &"wild_healing"
 ## PROVISIONAL (○ gameplay-design §2.3 "위협 수치가 가장 높은 대상을 공격 … 피해량에 비례 … 힐은 위협을 넓게 조금씩"; README "M9a 위협"): a
-## heretic keeps a threat per player (Arena, host-only state: offline in M9a, the host's arenas since M9c). Damage dealt to it adds THREAT_PER_DAMAGE per HP
+## heretic keeps a threat per player (Arena, host-only state: offline in M9a, the host's arenas since M9c). Damage adds THREAT_PER_DAMAGE per HP it loses
 ## (weapon hits, skills, poison ticks: the thrower's); a heal adds THREAT_HEAL_PCT percent of the HP healed (at least 1) to
 ## every heretic engaged with (has a target) a player within THREAT_HEAL_REACH_PX of the healed ally; the taunt puts the
 ## paladin TAUNT_THREAT_MARGIN above the top. It goes after the valid target (the M4 rules: up, in sight, outside the light)
@@ -1152,7 +1181,13 @@ const HERBALIST_MATERIAL_ITEM: StringName = &"wild_healing"
 const THREAT_PER_DAMAGE: int = 1
 const THREAT_HEAL_PCT: int = 50
 const THREAT_HEAL_REACH_PX: float = 96.0
-const TAUNT_THREAT_MARGIN: int = 1
+## PROVISIONAL (docs/design/combat.md §5): 60 = the largest HP of an ordinary kind up to dungeon 2, so a taunted one looks at the paladin until it
+## dies; an elite or a leader may turn away and is taunted again.
+const TAUNT_THREAT_MARGIN: int = 60
+## PROVISIONAL (docs/design/combat.md §5; ● gameplay-design §3.0 "팔라딘 부재 시 광부·시프가 어그로를 잡되 약하게"): the threat of a point of damage by
+## its dealer's class, in percent of THREAT_PER_DAMAGE (a class left out: 100; the miner's too while a paladin stands on the map). A pillar's debris is no threat (BossFight.hit `whole`): 12% of
+## the leader's HP at once would keep it on the miner for half a minute.
+const THREAT_CLASS_PCT: Dictionary[String, int] = {"paladin": 200, "miner": 150}
 const THREAT_FORGOTTEN_WITH_TARGET: bool = true
 
 # --- PROVISIONAL, M10a (the group prayer at the altar, meditation, zeal; offline first) -----------------------------------
@@ -1220,7 +1255,7 @@ const PRAYER_ZEAL_BLOCKS: bool = true
 ## MEDITATE_ZEAL_TICKS. No faith, no turns. A prayer starting at the altar breaks every meditation there.
 const MEDITATE_TICKS: int = 3 * 60
 const MEDITATE_ZEAL_PCT: int = 5
-const MEDITATE_ZEAL_TICKS: int = 2 * 60 * 60
+const MEDITATE_ZEAL_TICKS: int = 5 * 60 * 60  # docs/design/combat.md §4: 2 minutes ran out in the middle of a boss fought alone
 ## PROVISIONAL (● R45 "참여자는 피해가 늘어난다"; which damage counts is ○, README "M10a 열정이 세는 피해"): zeal raises every hit a player's
 ## weapon (basic attacks: melee arcs, arrows, holy light; on heretics and the heretic shrine) and damaging skill lands (the piercing
 ## arrow, the ground slam, the crushing blow, the fan shot, the holy burst, the heavy strike, the sweep, the arrow rain, the
@@ -1387,10 +1422,11 @@ const COLLECTION_RECIPES: Array = [
 	["anvil", &"armor_rare", 1, [[&"rare_essence", 3], [&"hide_fine", 2]], []],
 ]
 ## PROVISIONAL (○ §2.4 "방어력"; the numbers are not in the docs; ● game-concept §12 R21 no new looks): the armour pieces' defence by item
-## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair material is apart from GEAR_REPAIR_MATERIAL so that
-## a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES).
+## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
+## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
+## only the archer gets whole hides, so with those alone a party without one could not repair it).
 const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
-const GEAR_REPAIR_RARE: Dictionary[StringName, StringName] = {&"armor_rare": &"hide_fine"}
+const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
 # Offline first (M12a, like M5a-M11a): a session's arenas never make the boss fight and a session's crafting refuses the altar upgrade (no
@@ -1581,7 +1617,7 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
 ##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
 ##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice
-##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up within burst_radius_px, and a
+##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up and every other heretic within burst_radius_px, and a
 ##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
 ##              its body swells death_swell ticks and bursts the same
 ##   root       stands on corrupted floor and never moves; spits along its aim (locked when the telegraph starts): bolt_speed, bolt_range_px;
@@ -1630,6 +1666,14 @@ const HOLY_DOUSES_FIRE: bool = true
 const ROCKS_DAZE_CHARGE: bool = true
 const ROCKS_DAZE_IN_CROUCH: bool = true
 const POISON_BLOCKS_PRIEST: bool = true
+## PROVISIONAL (docs/design/combat.md §6, the answers to dungeon 2's kinds; sessions too, the host decides):
+## - SWEEP_TRIPS_HOUND_TICKS (herbalist → hound): a hound in its crouch or its leap in the sweep's arc, up to SWEEP_TRIPS_HOUND_PX off (it crouches
+##   within charge_range_px: farther than the blade hurts), drops it and lies stunned this long (0 = off).
+## - BURST_HURTS_FOES (bloated → its own pack): a bloated one's burst hurts the heretics and corrupted in its circle as it does the players
+##   (credited to who killed it; one that bursts by itself, to nobody); another bloated one it kills swells in turn. Not a leader.
+const SWEEP_TRIPS_HOUND_TICKS: int = 45
+const SWEEP_TRIPS_HOUND_PX: float = 48.0
+const BURST_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).
@@ -1793,7 +1837,8 @@ const WALL_HITS_SILVER: int = 12
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
-## hp_base (R79, tools/boss2_bot.gd, ten seeds, 8 potions): silver wins in 80-98 s (cleric) to 265 s (herbalist); iron wins 9-10 of 10, the herbalist 5 with herbs, 1 without.
+## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
+## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,

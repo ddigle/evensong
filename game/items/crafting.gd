@@ -247,7 +247,12 @@ static func _build_chain() -> void:
 	_add_rows(Config.BUILD_RECIPES)  # M7b
 	_add_rows(Config.COLLECTION_RECIPES)  # M11b
 	for rare_item: StringName in Config.GEAR_REPAIR_RARE:
-		_add_repair(rare_item, Config.GEAR_REPAIR_RARE[rare_item])
+		var hides: Array = Config.GEAR_REPAIR_RARE[rare_item]
+		var first: StringName = hides[0]
+		_add_repair(rare_item, first)
+		for k: int in range(1, hides.size()):
+			var other: StringName = hides[k]
+			_recipes[_recipes.size() - 1].inputs[0].others.append(other)
 	_add_upgrades(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier
 	_add_rows(Config.SILVER_RECIPES)  # 2-3
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
@@ -589,6 +594,18 @@ static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
 		if _have_for(inv, id, i) > 0:
 			return id
 	return i.item
+
+
+## What input `i` would take from `inv`, [item, count] by item (_take_inputs' order); short of it: the whole count of the one a panel shows.
+static func parts(inv: Inventory, i: Ingredient) -> Array[Array]:
+	var out: Array[Array] = []
+	var need: int = i.count
+	for id: StringName in i.items():
+		var n: int = mini(_have_for(inv, id, i), need)
+		if n > 0:
+			out.append([id, n])
+			need -= n
+	return out if need == 0 else [[shown_input(inv, i), i.count]] as Array[Array]
 
 
 ## Why a player of `class_id` with `inv` may not craft `r` now ("" = it may). Checks the class, the inputs
