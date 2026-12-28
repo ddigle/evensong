@@ -590,6 +590,7 @@ func _check_main() -> void:
 	check_eq([p.inventory.count_of(&"ingot_iron"), p.inventory.count_of(&"ingot_copper")], [4, 4], "smelted at the anvil")
 	main.craft_row(_ids(main.hud.crafting.recipes).find(&"sword_t1"))
 	check_eq(p.inventory.count_of(&"sword_t1"), 1, "a tier-1 sword at the anvil (any class: a paladin here)")
+	await _check_pin(main, p)
 	main.craft_row(_ids(main.hud.crafting.recipes).find(&"relic_bench"))
 	check_eq(p.inventory.count_of(&"relic_bench"), 1, "the relic bench at the anvil")
 	main.toggle_tab()
@@ -601,6 +602,76 @@ func _check_main() -> void:
 		check_eq(p.inventory.count_of(&"torch"), 4 + Config.START_TORCHES, "four torches at the relic bench (and R82's start torches)")
 	main.toggle_tab()
 	check_eq(main.world.fixtures.verify()["mismatches"], 0, "the stations drawn = data")
+
+
+## A recipe kept on the screen (Hud.pin_row) at the open anvil: one at a time, what is short in the top middle once the panel is closed, told once
+## when the last of it came, gone when it is made. Two iron ingots and copper are held.
+func _check_pin(main: Main, p: Player) -> void:
+	var hud: Hud = main.hud
+	var drop: InputEventAction = InputEventAction.new()
+	drop.action = &"drop"
+	drop.pressed = true
+	hud.crafting.selected = _ids(hud.crafting.recipes).find(&"sword_t1")
+	check_eq(hud.crafting.pin_hint(), NamesKo.hint("pin"), "the header says how")
+	main._crafting_input(drop)
+	check_eq(hud.pinned, Crafting.recipe(&"sword_t1"), "the put-down key keeps the selected row")
+	for words: String in ["pin", "unpin"]:
+		check(hud.crafting.panel_rect().end.x - CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(NamesKo.hint(words))
+			> hud.crafting.header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(Crafting.ANVIL)) + Hud.GAP, "'%s' fits the anvil's header" % words)
+	hud.crafting.pin_requested.emit(_ids(hud.crafting.recipes).find(&"armor_t1"))
+	check(hud.pinned == Crafting.recipe(&"armor_t1") and hud.crafting.pinned == hud.pinned, "a right click another: one at a time")
+	check(not Hud.can_pin(Crafting.recipe(&"repair_sword_t1"), "paladin") and not Hud.can_pin(null, "paladin")
+		and not Hud.can_pin(Crafting.recipe(&"snare"), "paladin") and Hud.can_pin(Crafting.recipe(&"snare"), "archer"),
+		"not a repair, nor what the class cannot make")
+	check(hud.pin_line().is_empty(), "not over the panel")
+	main.toggle_tab()
+	check_eq(hud.pin_line(), PackedStringArray([NamesKo.item(&"armor_t1") + ":", "%s 2/3" % NamesKo.item(&"ingot_iron")]), "closed: only what is short")
+	var w: int = 120
+	check(not hud.next_step_shown() or hud.pin_at(w).y >= hud.next_step_at(w).y + UiText.LINE, "under the next step")
+	p.inventory.add(&"ingot_iron", 2)
+	for i: int in 2:
+		hud._watch_pin()
+	var told: int = 0
+	for text: String in hud._note_texts:
+		told += int(text == NamesKo.pin_ready(hud.pinned))
+	check_eq(told, 1, "the last of it came: said once")
+	check_eq(hud.pin_line()[1], "모루에서 만들 수 있음", "then where it is made")
+	p.inventory.remove(p.inventory.slots.find_custom(func(st: ItemStack) -> bool: return st != null and st.id == &"ingot_iron"), 2)
+	hud._watch_pin()
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	p.inventory.add(&"ingot_iron", 2)
+	hud._watch_pin()
+	check(hud._note_texts.has(NamesKo.pin_ready(hud.pinned)), "some used and come again: said again")
+	# One of its kind had elsewhere, or taken off at the panel, is not made; made is seen with the panel closed too (a session's late answer).
+	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0))
+	hud._watch_pin()
+	main.toggle_tab()
+	Gear.unequip(p.inventory)
+	hud._watch_pin()
+	check(hud.pinned != null, "an armour taken off at the open panel: still kept")
+	main.close_crafting()
+	Crafting.craft(hud.pinned, "paladin", p.inventory)
+	hud._watch_pin()
+	check(p.inventory.count_of(&"armor_t1") == 2 and hud.pinned == null and hud.crafting.pinned == null, "made: kept no more")
+	main.toggle_tab()
+	# The header's words fit at every station.
+	var c: CraftingPanel = CraftingPanel.new()
+	add_node(c)
+	for kind: StringName in NamesKo.STATIONS:
+		c.station = Crafting.StationAt.new()
+		c.station.kind = kind
+		for words: String in ["pin", "unpin"]:
+			check(c.panel_rect().end.x - CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(NamesKo.hint(words))
+				> c.header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(kind)) + Hud.GAP, "'%s' fits %s's header" % [words, kind])
+	c.free()
+	# Every line fits the middle, whatever is short.
+	var none: Inventory = Inventory.new()
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.is_repair() or r.enchants():
+			continue
+		var long: int = UiText.width(NamesKo.recipe_label(r) + ":") + Config.PROMPT_KEY_GAP + maxi(UiText.width(NamesKo.pin_short(r, none)), UiText.width(NamesKo.pin_where(r)))
+		check(long + 2 * Hud.NEXT_STEP_PAD <= 300, "%s's line fits between the bars and the clock: %d px" % [r.id, long])
 
 
 ## Selects `id` in the hotbar, walks the player to the tile south of `target` and clicks on `target`.

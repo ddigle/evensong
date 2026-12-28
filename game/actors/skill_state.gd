@@ -23,6 +23,8 @@ extends RefCounted
 const SLOT_COUNT: int = 4
 
 var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill).
+var choice: StringName = &""
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0
 ## Paladin: ticks since he last took damage (counts up to the decay delay) and the decay rhythm.
@@ -52,6 +54,7 @@ var zeal_from_prayer: bool = false
 func copy() -> SkillState:
 	var c: SkillState = SkillState.new()
 	c.cooldowns = cooldowns.duplicate()
+	c.choice = choice
 	c.resource = resource
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick

@@ -1462,6 +1462,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		if a.kinds_on:
 			h.kind = r.kind  # 2-3
 			h.elite = r.elite
+			h.trick = a.has_trick(h)
 			h.hp = mini(h.hp, h.max_hp())  # 2-4a: never past its kind's (the reader fits a file's; a session's wire refuses more)
 		else:
 			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a bare arena): a knife, not an elite

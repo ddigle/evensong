@@ -1247,13 +1247,17 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 		return 0
 	if not Combat.line_clear(data, Combat.body_point(sim.pos), Combat.body_point(p.sim_position)):
 		return 0
-	var pid: int = p.get_instance_id()
+	pull(p.get_instance_id(), ticks)
+	return 1
+
+
+## It goes for the player with node instance id `pid` for `ticks`, whose threat on it goes on top.
+func pull(pid: int, ticks: int) -> void:
 	sim.taunt_by = pid
 	sim.taunt_ticks = ticks
 	if arena().threat_on:
 		sim.threat[pid] = sim.top_threat() + Config.TAUNT_THREAT_MARGIN
 	count("taunted")
-	return 1
 
 
 # --- blows on the boss -----------------------------------------------------------------------------------------------
