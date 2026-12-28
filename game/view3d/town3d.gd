@@ -26,7 +26,7 @@ const NEAR: Vector2 = Vector2(4.40, 2.94)
 const AWAY: Vector2 = Vector2(-13.5, -17.5)
 const AWAY_PAST: float = 2.0
 ## PROVISIONAL (by eye): the open land's yellow greens under the village's colours, so that it is one land with it.
-const LEAF: Vector3 = Vector3(0.34, 0.80, 0.75)
+const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
 ## The things of their own way (metadata "of").
 const ALTAR: String = "altar_altar"
@@ -306,6 +306,7 @@ func lay(ground: Ground3D, flat: Flat3D) -> void:
 	if not known:
 		laid = ShaderMaterial.new()
 		laid.shader = load("res://view3d/town/laid.gdshader") as Shader
+		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	laid.set_shader_parameter(&"signs", flat.signs.get_texture())
 	if known:

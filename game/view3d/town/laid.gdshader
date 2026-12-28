@@ -7,6 +7,8 @@ uniform sampler2D flat_view : filter_linear, repeat_disable;
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;
 uniform vec2 flat_at;    // world px of the picture's corner
 uniform vec2 flat_size;
+uniform vec2 rim_lies;    // how high the feet are at the lower and the upper water's rim (VillageLand): no zone's edge is drawn there, on the waves it is only noise
+varying float high;
 global uniform float shine;
 global uniform float wet;
 const float LINE_SHADE = 0.75;    // ground.gdshader's
@@ -16,6 +18,7 @@ const float EDGE_PX = 40.0;
 const float NEARER = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
 
 void vertex() {
+	high = VERTEX.y;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + NEARER, 1.0);
@@ -42,6 +45,7 @@ void fragment() {
 	float left = 1.0 - s.a;
 	vec2 cell = floor(UV);
 	vec3 rim = zone_dots(cell + 0.5, cell) * smoothstep(zone.z - EDGE_PX, zone.z, distance(cell + 0.5, zone.xy)) * EDGE * vec3(0.10, 0.09, 0.05);
+	rim *= step(0.02, min(abs(high - rim_lies.x), abs(high - rim_lies.y)));
 	float rain = RAIN_SHADE * wet * (1.0 - there);
 	if (max(max(there, s.a), max(rain, rim.r)) < 0.004) {
 		discard;

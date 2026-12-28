@@ -1092,8 +1092,7 @@ func _mark_lamps() -> void:
 		if _marks[i].visible:
 			var p: Vector3 = a.lamp_at(i)
 			_marks[i].position = town.lamp_at(i) if in_town else ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / MapCam.OLD.sine) * Ground3D.PX  # within its model (Solids3D.lifts)
-			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
-				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
+			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
 
@@ -1138,6 +1137,17 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4
 	l.light_energy = from.energy * (CAVE_LAMP_GAIN if cave != null else LAMP_GAIN) * minf(_hour * 2.0, 1.0)
+
+
+static func _mark_color(look: int) -> Color:
+	match look:
+		Altar.Look.LIT:
+			return Config.ALTAR_LIGHT_COLOR
+		Altar.Look.EMBER:
+			return Altar.EMBER
+		Altar.Look.SOOT:
+			return Altar.SOOT
+	return Altar.GUTTER_TIP
 
 
 ## 0 day, 0.5 the dusk, 1 night (DayClock.darkness).

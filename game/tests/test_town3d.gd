@@ -9,7 +9,7 @@ const NEAR: float = 0.002
 
 
 func run() -> Array[String]:
-	_check_floor_cut()
+	_check_only_here()
 	_check_feet()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
@@ -46,6 +46,8 @@ func _near(got: PackedFloat64Array, want: PackedFloat64Array, what: String) -> v
 func _check_camera() -> void:
 	var cam: MapCam = MapCam.LAND
 	_near(_numbers("cam.gdshaderinc", "LOOK_FROM"), [0.0, sin(cam.angle), cos(cam.angle)], "the way to the camera")
+	var deep: float = MapCam.FIGURE_PX * Ground3D.PX * cos(cam.angle) / (cam.share * 2.0 * tan(deg_to_rad(cam.fov / 2.0)))
+	_near(_numbers("cam.gdshaderinc", "PLAY_DEEP"), [deep], "how far before the camera the player stands")
 	var l: Village.Layout = Village.layout(KIND)
 	var from: Vector2 = -l.land.middle - Vector2(0.5, 0.5)
 	_near(_numbers("cam.gdshaderinc", "LAND"), [from.x, from.y, from.x + l.size.x, from.y + l.size.y], "the village's land")
@@ -100,8 +102,7 @@ func _check_feet() -> void:
 	check(not land.is_wet(dry) and land.feet_at(dry) == land.height_at(dry), "on the ground elsewhere")
 
 
-## Under the village the flat picture keeps no grass and none of the garden's own soil, but soil tilled elsewhere (VillageFloor).
-func _check_floor_cut() -> void:
+func _check_only_here() -> void:
 	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
 
 
@@ -128,6 +129,7 @@ func _check_shown() -> void:
 			plots.append(p.plot)
 	plots.sort()
 	check(plots.has(&"inn") and plots.has(&"smithy") and plots.has(&"mill") and plots.has(&"house_w") and plots.has(&"house_e"), "the houses go by their plots (%s)" % [plots])
+	_check_floor_cut(main.world)
 	_check_standing(town, main.world.data, "at the start")
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()
@@ -157,6 +159,20 @@ func _check_shown() -> void:
 	await await_frames(2)
 	check(not is_instance_valid(town), "gone with the view")
 	Village.new_kind = Village.Kind.NONE
+
+
+## Under the village the flat picture keeps no grass and none of the garden's own soil, but soil tilled elsewhere (VillageFloor).
+func _check_floor_cut(w: GameWorld) -> void:
+	var l: Village.Layout = Village.layout(KIND)
+	var garden: Vector2i = l.soil[0]
+	check(w.village_floor._shade_of(garden).r > 0.5, "the garden's own soil is cut out")
+	var tilled: Vector2i = Vector2i(l.altar.x + 1, l.altar.y + 6)
+	var c: Vector2i = Village.origin_of(w.data) + tilled
+	check(w.village_floor._shade_of(tilled).r > 0.5, "grass is cut out")
+	var was: int = w.data.get_value(WorldData.Layer.FLOOR, c)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.SOIL))
+	check(w.village_floor._shade_of(tilled).r < 0.5, "soil elsewhere is kept")
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, was))
 
 
 ## What stands on a plot is seen when the plot has gone up, and only then.
