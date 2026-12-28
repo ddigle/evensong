@@ -273,9 +273,10 @@ func row_at(point: Vector2) -> int:
 ## What the header says of keeping the selected recipe on the screen ("" where it cannot be: Hud.can_pin).
 func pin_hint() -> String:
 	var r: Crafting.Recipe = selected_recipe()
-	if Pad.on or not Hud.can_pin(r, class_id):  # no button of a pad is free for it here
+	if not Hud.can_pin(r, class_id) or (Pad.on and not Pad.can_pin()):
 		return ""
-	return NamesKo.hint("unpin" if r == pinned else "pin")
+	var what: String = "unpin" if r == pinned else "pin"
+	return NamesKo.hint("pad_" + what if Pad.on else what)
 
 
 ## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet). Returns the row or -1.
