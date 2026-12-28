@@ -71,6 +71,43 @@ func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray
 			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
 
 
+## --test-hero-light: among many lamps a player takes no more than so much; with 0, and where there is less, all there is.
+func _check_calm(main: Main, view: View3D) -> void:
+	var options: CliOptions = CliOptions.current()
+	var was: float = options.test_hero_light
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var before: float = view.light_on(card.at)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 4.0
+	lamp.light_energy = 4.0
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, 1.0, 0.6)
+	view._lamps[-1] = lamp  # only within this function: _light() would put it out
+	var bright: float = view.light_on(card.at)
+	check(bright > before + 2.0, "setup: a lamp before him (%.2f, %.2f without)" % [bright, before])
+	options.test_hero_light = 0.0
+	view._calm_folk()
+	check(_calm_of(card) == 1.0, "0: he takes all of it")
+	options.test_hero_light = bright / 2.0
+	view._calm_folk()
+	check(is_equal_approx(_calm_of(card), 0.5) and lamp.light_energy == 4.0, "half as much as there is: he takes half, the lamp stays")
+	options.test_hero_light = bright + 0.1
+	view._calm_folk()
+	check(_calm_of(card) == 1.0, "less than the bound: all of it")
+	view._lamps.erase(-1)
+	lamp.free()
+	options.test_hero_light = was
+	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
+	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
+
+
+static func _calm_of(c: Cards3D.Card) -> float:
+	var v: Variant = c.mesh.get_instance_shader_parameter(&"calm")
+	if v == null:
+		return 1.0
+	var much: float = v
+	return much
+
+
 func _check_meshes() -> void:
 	var without: PackedStringArray = []
 	var keys: Array[StringName] = [&"stump"]
@@ -973,6 +1010,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_glints(main, view)
 	_check_casts(main, view)
 	_check_takes(main, view)
+	_check_calm(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
