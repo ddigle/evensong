@@ -831,6 +831,18 @@ func _check_lines() -> void:
 						if sky != Weather.Kind.CLEAR:
 							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])
 		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
+		for row: Array in rows:
+			var when: Dictionary = row[1]
+			if when.has("alone"):
+				var sky: int = when.sky[0]
+				var line: String = row[0]
+				check(VillagerTalk.lines_for(id, DayClock.Phase.DAY, null, null, sky).has(line) and not VillagerTalk.lines_for(id, DayClock.Phase.DAY, null, null, sky, false, false).has(line),
+					"no word in a session of what grows only alone: %s" % line)
+				var room: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
+				var said: PackedStringArray = []
+				for talks: int in 20:
+					said.append(room.talk(id, null, null, DayClock.Phase.DAY, sky).text)
+				check(not said.has(NamesKo.villager_line(line)), "nor said there")
 		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
 		for talks: int in 3:
 			visit.talk(id, null, null, DayClock.Phase.DAY)

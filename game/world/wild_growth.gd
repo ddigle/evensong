@@ -101,7 +101,7 @@ static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 
 ## The herbs in the middle of yesterday's ring, if it stood the day and the night. Nothing is stored for it: a ring comes up only on a morning in fog,
 ## and yesterday's is of the kind and on one of the places `ring` tried then. So an older one still left there has them anew now and then, the day after
-## another fog: by count 47 times on 30 rings nobody ever picked, in 3000 days. Before the day's `edits` are put down. Whoever waits by it sees them come.
+## another fog: by count 17 times again on 30 rings nobody ever picked, in 3000 days. Before the day's `edits` are put down. Whoever waits by it sees them come.
 static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \
@@ -122,7 +122,8 @@ static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 
 
 ## The sprout the wind sowed (docs/design/life.md "발굴") on the morning of day `day`, if it blew before that (blew_on): one, on a bare plot where a crop would
-## live, of a kind that grows on the fields already, else the healing herb. None while a sprout nobody waters stands there: they never fill the fields.
+## live, of a kind that grows on the fields already, else the healing herb. None while a crop just planted or sprung stands dry there, or a ripe one nobody
+## reaps: fields nobody looks after never fill (the rain waters them, by and by it is ripe). A withered one, which nobody can take away, hinders none.
 static func sown(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() or not blew_on(data.world_seed, day - 1):
@@ -132,18 +133,22 @@ static func sown(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 		var f: Farming.Field = Farming.Field.of(v) if v >= Config.FIELD_BASE else null
 		if f == null or f.kind == Farming.KIND_NONE:
 			continue
-		if f.stage <= SPROUT_STAGE and not f.wet:
+		if not f.withered and (f.ripe() or f.stage <= SPROUT_STAGE and not f.wet):
 			return out
 		if SOWN_OF.has(f.kind) and not kinds.has(f.kind):
 			kinds.append(f.kind)
 	kinds.sort()
 	var zone: SafeZone = SafeZone.for_world(data)
+	var lies: Dictionary[Vector2i, bool] = {}
+	for id: int in data.drops:
+		lies[data.drops[id].cell()] = true
 	var bare: Array[Vector2i] = _cells_of(data, Terrain.SOIL).filter(func(c: Vector2i) -> bool:
 		var f: Farming.Field = Farming.field_at(data, c)
 		return (data.get_value(WorldData.Layer.VEGETATION, c) == 0 or f != null and f.kind == Farming.KIND_NONE) \
 			and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE and not Movement.is_blocked(data, c) and not data.has_floor_piece(c) \
-			and Farming.withers_at(data, c, zone).is_empty() and data.drops_at(c).is_empty() \
-			and not bodies.any(func(b: Vector2) -> bool: return ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(b) < SOWN_AWAY * Config.TILE))
+			and not lies.has(c) \
+			and not bodies.any(func(b: Vector2) -> bool: return ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(b) < SOWN_AWAY * Config.TILE) \
+			and Farming.withers_at(data, c, zone).is_empty())
 	if bare.is_empty():
 		return out
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
