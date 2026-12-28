@@ -48,7 +48,7 @@ func _check_wear() -> void:
 	s.tempered = 3
 	inv.select(0)
 	inv.armor.durability = 0
-	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 1, "a death")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 1, "a death")
 	check(s.durability == 119 - Gear.death_wear_points(&"sword_t1") and s.tempered == 3, "is no use of it: it wears")
 	check_eq(s.copy().tempered, 3, "a copy is the same")
 	# A chest and a save make the stack anew: gone.
