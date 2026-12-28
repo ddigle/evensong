@@ -3132,7 +3132,7 @@ func _note_friends_down() -> void:
 func _note_shots() -> void:
 	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
 	var none: Array[HereticSim] = []
-	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position) if a != null and player.vitals.alive() else none
+	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position, player.data) if a != null and player.vitals.alive() else none
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's

@@ -644,27 +644,48 @@ func _check_friend_down(main: Main) -> void:
 
 ## docs/design/foes.md 2: a crossbow or a root winding up a shot at the player is told to the picture's edge marks, nothing else is.
 func _check_shot_marks(main: Main) -> void:
+	var d: WorldData = preload("res://tests/test_combat.gd").open_world(Vector2i(60, 20))
+	var feet: Vector2 = Vector2(400.0, 160.0)
+	var wall: Vector2i = Vector2i(30, 9)
+	# [kind, elite, how far off, how far beside the player it aims, ticks into its attack, a wall between, warned of]
+	for row: Array in [[HereticSim.ROOT, false, 150.0, 0.0, 1, false, true], [HereticSim.CROSSBOW, false, 110.0, 0.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 112.0, 24.0, 1, false, false], [HereticSim.CROSSBOW, false, 112.0, 0.0, 1, true, false],
+			[HereticSim.ROOT, false, 300.0, 0.0, 1, false, false], [HereticSim.KNIFE, false, 20.0, 0.0, 1, false, false],
+			[HereticSim.ROOT, false, 150.0, 43.0, 1, false, false], [HereticSim.ROOT, true, 150.0, 43.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 110.0, 0.0, -1, false, false], [HereticSim.CROSSBOW, true, 110.0, 0.0, -1, false, true],
+			[HereticSim.CROSSBOW, true, 110.0, 0.0, -21, false, false]]:
+		var kind: StringName = row[0]
+		var elite: bool = row[1]
+		var off: float = row[2]
+		var beside: float = row[3]
+		var into: int = row[4]
+		var walled: bool = row[5]
+		var h: HereticSim = HereticSim.new()
+		h.make(kind, elite)
+		h.pos = feet + Vector2(off, 0.0)
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = into if into > 0 else h.telegraph() - into  # below 0: ticks after its first shot
+		h.attack_dir = (feet + Vector2(0.0, beside) - h.pos).normalized()
+		for y: int in 3:
+			d.set_value(WorldData.Layer.WALL, wall + Vector2i(0, y), Walls.pack(Walls.KIND_STONE if walled else Walls.KIND_NONE, 0))
+		check_eq(not ShotMarks.aiming_at([h] as Array[HereticSim], feet, d).is_empty(), row[6], "an ember: %s" % str(row))
+	var view: Vector2 = Vector2(480.0, 270.0)
+	check_eq(ShotMarks.mark_at(Vector2(240.0, 60.0), view), Vector2.INF, "seen in the picture: none")
+	for row: Array in [[Vector2(-200.0, 135.0), Vector2(16.0, 135.0)], [Vector2(900.0, 135.0), Vector2(464.0, 135.0)],
+			[Vector2(240.0, -90.0), Vector2(240.0, 54.0)], [Vector2(240.0, 400.0), Vector2(240.0, 216.0)]]:
+		var at: Vector2 = row[0]
+		check_eq(ShotMarks.mark_at(at, view), row[1], "a foe at %s of the picture: at the edge on its side" % at)
+	check(main.hud.shot_marks.get_index() > main.hud.friend_marks.get_index(), "over a downed friend's lamp")
 	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
 	PM.step_main(main, 1)
 	var a: Arena = main.arenas[main.current_map]
-	var feet: Vector2 = main.player.sim_position
-	var made: Array[int] = []
-	for row: Array in [[HereticSim.ROOT, 150.0, 0.0, true], [HereticSim.CROSSBOW, 110.0, 0.0, true], [HereticSim.ROOT, 150.0, 1.0, false],
-			[HereticSim.ROOT, 300.0, 0.0, false], [HereticSim.KNIFE, 20.0, 0.0, false]]:
-		var kind: StringName = row[0]
-		var off: float = row[1]
-		var turn: float = row[2]
-		var h: HereticSim = a.spawn_heretic(feet + Vector2(off, 0.0), kind)
-		made.append(h.id)
-		h.state = HereticSim.State.ATTACK
-		h.state_ticks = 1
-		h.attack_dir = Vector2.LEFT.rotated(turn)
-		main._note_shots()
-		check_eq(main.hud.shot_marks.foes.has(h), row[3], "a %s at %.0f px aiming %.0f rad off" % [kind, off, turn])
-		h.state_ticks = h.telegraph()
-		main._note_shots()
-		check(not main.hud.shot_marks.foes.has(h), "its shot away: no mark")
-	a.remove_heretics(made)
+	var near: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(20.0, 0.0), HereticSim.CROSSBOW)
+	near.state = HereticSim.State.ATTACK
+	near.state_ticks = 1
+	near.attack_dir = Vector2.LEFT
+	main._note_shots()
+	check(main.hud.shot_marks.foes.has(near), "Main hands the HUD who aims at the player")
+	a.remove_heretics([near.id] as Array[int])
 
 
 ## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going

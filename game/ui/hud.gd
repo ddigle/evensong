@@ -298,7 +298,7 @@ func _init() -> void:
 	move_child(friend_marks, 0)  # under every word
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
-	move_child(shot_marks, 0)
+	move_child(shot_marks, 1)  # over a downed friend's lamp at the same place
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	chest = ChestPanel.new()
