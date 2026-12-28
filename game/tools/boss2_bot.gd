@@ -581,7 +581,12 @@ class Brain:
 			var id: StringName = Skills.slot_skill(p, slot)
 			var near: float = f.sim.pos.distance_to(p.sim_position)
 			if slot == Skills.Slot.CHOICE:
-				if near > Skills.num_f(id, "range_px" if Skills.at_point(id) else "reach_px") or f.warded():
+				var reach: float = Skills.num_f(id, "range_px")
+				if reach <= 0.0:
+					reach = Skills.num_f(id, "reach_px")
+				if reach <= 0.0:
+					reach = Skills.num_f(id, "radius_px") - 4.0  # round him
+				if near > reach or f.warded() or id == Skills.STAR_RAIN and not a.casts.marked(p, f.sim):
 					continue
 				return slot
 			match id:

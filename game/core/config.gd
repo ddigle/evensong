@@ -1112,45 +1112,44 @@ const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judg
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
-## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
-##   whoever it hits goes for the paladin (`taunt_ticks`).
-## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
-##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
-## - spirit_herd (아처 숲의 영혼들): a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
-##   to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection).
-## - night_forest (약초사 하룻밤 숲): on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
-##   `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
-##   The archer's herd against the saint (tools/boss2_bot.gd --choice=spirit_herd, 30 seeds, potions 8), damage a second: iron 16.3 (16.1 without),
-##   silver 23.1 (22.9); the band's top is 16.8 / 24.
-## - bulwark (팔라딘 빛의 성벽): a ring of shields where he stood: for `delay_ticks` no arrow, spit or fire bolt from outside comes in (a flask
-##   does, from above); then it is flung out at the foes in it. No blow, breath or charge is stopped by it.
-## - star_rain (아처 별비): a star for each of the last `most` foes his own hits met in `marks_ticks`, within `range_px` and in sight, `step_ticks`
-##   apart; each falls on its foe wherever that walked, and on nobody else. With none marked nothing is spent.
-## - evening_bell (인도자 저녁 종): `tolls` blows where he stood, `step_ticks` apart, each on everyone; fires and pools in it go out.
-## - rose_window (인도자 장미창): light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
-##   it), then strikes the foes in it.
-## - bright_vein (광부 빛나는 광맥): around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
-## - moon_caps (약초사 달버섯): no blow: the poison bottle's poison (`damage` a tick, no weapon's share) on whoever stands in it, and a praying
-##   priest is hushed (`hush_ticks`).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
+	## PROVISIONAL (○ combat.md §3), 팔라딘 심판의 검: on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
+	## whoever it hits goes for the paladin (`taunt_ticks`).
 	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
+	## PROVISIONAL (○ combat.md §3), 광부 대지 융기: rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
+	## line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
 		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
+	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
+	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
 	&"spirit_herd": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
 		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
+	## PROVISIONAL (○ combat.md §3), 약초사 하룻밤 숲: on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
+	## `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
 	&"night_forest": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
 		"radius_px": 40.0, "delay_ticks": 30, "stun_ticks": 20, "slow_pct": 70, "slow_ticks": 4 * 60},
+	## PROVISIONAL (○ combat.md §3), 팔라딘 빛의 성벽: a ring of shields where he stood: for `delay_ticks` no arrow, spit or fire bolt from outside comes in (a flask
+	## does, from above); then it is flung out at the foes in it. No blow, breath or charge is stopped by it.
 	&"bulwark": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "radius_px": 48.0, "delay_ticks": 3 * 60,
 		"push_px": 24.0},
+	## PROVISIONAL (○ combat.md §3), 아처 별비: a star for each of the last `most` foes his own hits met in `marks_ticks`, within `range_px` and in sight, `step_ticks`
+	## apart; each falls on its foe wherever that walked, and on nobody else. With none marked nothing is spent.
 	&"star_rain": {"number": 2, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
-		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5},
+		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 인도자 저녁 종: `tolls` blows where he stood, `step_ticks` apart, each on everyone; fires and pools in it go out.
 	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
 		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
+	## PROVISIONAL (○ combat.md §3), 인도자 장미창: light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
+	## it), then strikes the foes in it.
 	&"rose_window": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
 		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 광부 빛나는 광맥: around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
 	&"bright_vein": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
 		"endurance": 6, "endurance_max": 30},
+	## PROVISIONAL (○ combat.md §3), 약초사 달버섯: no blow: the poison bottle's poison (`damage` a tick, no weapon's share) on whoever stands in it, and a praying
+	## priest is hushed (`hush_ticks`).
 	&"moon_caps": {"number": 1, "cooldown": 30 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 2, "range_px": 96.0,
 		"radius_px": 48.0, "delay_ticks": 24, "poison_ticks": 5 * 60, "poison_boss_ticks": 10 * 60, "hush_ticks": 20},
 }
