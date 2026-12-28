@@ -12,6 +12,8 @@ const UP_TICKS: int = 50
 const OUT_TICKS: int = 20
 const BREATH_TICKS: int = 260
 const BREATH: float = 0.07
+## Set on a light whose colour the 3D view keeps on the surface too, where the lamps have one of theirs (View3D._lamp).
+const OWN_COLOUR: StringName = &"own_colour"
 
 var light: PointLight2D
 ## How far it is up (0..1).
@@ -23,11 +25,11 @@ var _clock: int = 0
 ## (DayClock.torch_scale_at; 1 below ground), kept to as Lighting.show_daylight does with the others.
 func step(parent: Node, at: Vector2, share: float = 1.0) -> void:
 	_clock += 1
-	if light != null and (not is_instance_valid(light) or light.get_parent() != parent):
+	if not is_instance_valid(light) or light.get_parent() != parent:
 		if is_instance_valid(light):
 			light.queue_free()
 		light = null
-		lit = 0.0
+		lit = 0.0  # gone with its map too: the next comes up from nothing
 	var here: bool = at.is_finite() and (light == null or light.position == at)
 	lit = move_toward(lit, 1.0 if here else 0.0, 1.0 / (UP_TICKS if here else OUT_TICKS))
 	if light != null and lit <= 0.0:
@@ -40,6 +42,7 @@ func step(parent: Node, at: Vector2, share: float = 1.0) -> void:
 		light = TorchLight.make(RADIUS_PX, 0.0, at)
 		light.name = &"HearthLight"
 		light.color = COLOUR
+		light.set_meta(OWN_COLOUR, true)
 		light.texture = TorchLight.soft_texture_for(RADIUS_PX)
 		parent.add_child(light)
 	var own: float = ENERGY * smoothstep(0.0, 1.0, lit) * (1.0 + BREATH * sin(TAU * _clock / BREATH_TICKS))

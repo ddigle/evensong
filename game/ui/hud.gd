@@ -82,7 +82,6 @@ const HOLD_BAR_W: int = 60
 const EFFECT_ICON_GAP: int = 3
 ## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
 const EFFECT_ROW: int = 13
-var sheltered: bool = false
 const EFFECT_WORDS_MS: int = 5000
 ## 2-3 (IMPL): the refused key's line (refuse): how long it shows (the same words again start over) and how far over the prompt it stands
 ## (clear of the skill row's own line).
@@ -207,6 +206,7 @@ var open: bool = false
 var canvas: Node2D
 ## M4a: the local player whose vitals the bars show (null: no bars).
 var player: Player
+var sheltered: bool = false  # show_shelter
 ## M6a: the crafting panel (ui/crafting_panel.gd), drawn over the rest.
 var crafting: CraftingPanel
 ## M7a: the storage chest panel (ui/chest_panel.gd).
@@ -1790,7 +1790,7 @@ func _draw_vitals() -> void:
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(EffectMarks.FABLE_SIZE, 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if sheltered:
-		UiText.draw(canvas, effect_icon_at(kinds.size()) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2), NamesKo.SHELTER, SKILL_SWEEP)
+		UiText.draw(canvas, effect_icon_at(kinds.size()) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2), NamesKo.SHELTER, UiText.GOLD)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.
