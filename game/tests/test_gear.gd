@@ -1055,6 +1055,23 @@ func _check_first_silver() -> void:
 	inv.slots[20] = null
 	inv.armor = ItemStack.new(&"armor_t2", 1, 0)
 	check(not Gear.first_silver(inv, &"sword_t2"), "one on: not the first")
+	# Its sparks: two at a time, small, from round the anvil's body (bare itself) outward, no two the same way.
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var at: Vector2 = Vector2(400, 400)
+	var body: Rect2 = Rect2(at.x - Config.ANVIL_FOOTPRINT.x * Config.TILE / 2.0, at.y - Config.TILE, Config.ANVIL_FOOTPRINT.x * Config.TILE, Config.TILE)
+	var ways: Array[Vector2] = []
+	for i: int in Feel.FIRST_ORDER.size():
+		feel._frame = -1
+		feel._first_pair(i, at)
+	for n: Node in feel.get_children():
+		var spark: Feel.Spark = n as Feel.Spark
+		var out: Vector2 = spark.start - (at - Vector2(0, Feel.FIRST_UP))
+		check(is_equal_approx(spark.scale.x, Feel.BURN_SCALE) and not body.has_point(spark.start) and out.dot(spark.fly) > 0.0, "a spark at %s flies %s" % [spark.start, spark.fly])
+		check(not ways.has(spark.fly), "%s: not the way of another" % spark.fly)
+		ways.append(spark.fly)
+	check_eq(ways.size(), 2 * Feel.FIRST_ORDER.size(), "all of them")
+	feel.get_parent().remove_child(feel)
+	feel.free()
 
 
 func _check_to_repair() -> void:
