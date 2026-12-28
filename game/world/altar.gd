@@ -198,6 +198,11 @@ func halo_shift() -> Vector2:
 	return Vector2(0.0, -HALO_HIGHER)
 
 
+## Whether `e` is its body or one of its flames.
+func holds(e: SolidStage.Seen) -> bool:
+	return e == seen or fires.has(e)
+
+
 ## R93: the lamps' fires as the prayer has them (the candles always burn).
 func _show_fires() -> void:
 	for i: int in _lamps_at.size():

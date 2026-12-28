@@ -19,8 +19,6 @@ const WHY_LIGHT: String = "outside the light"
 ## loop 12-23: the same with a start village on the map (its free grass takes a chest too), and a chest on the village's own ground.
 const WHY_HOME: String = "outside the light and the village"
 const WHY_PAVED: String = "a village path or house"
-## R110: either of the two in a village without such grass (Village.Layout.full): only the light of an altar carried out of it takes a chest.
-const WHY_NO_GRASS: String = "no grass in this village"
 const WHY_CHEST_FULL: String = "chest full"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
@@ -61,12 +59,7 @@ static func place_ok(data: WorldData, rect: Rect2i) -> bool:
 static func place_refusal(data: WorldData, rect: Rect2i) -> String:
 	if place_ok(data, rect):
 		return ""
-	return why_there(data, WHY_HOME) if Village.present(data) else WHY_LIGHT
-
-
-## `why` (WHY_HOME, WHY_PAVED: both name the village's grass), or what is said where the village has none.
-static func why_there(data: WorldData, why: String) -> String:
-	return WHY_NO_GRASS if Village.layout_of(data).full else why
+	return WHY_HOME if Village.present(data) else WHY_LIGHT
 
 
 ## The chest footprint F on tile `c` opens for feet at `feet` (an empty rect when `c` is no chest tile or not in reach).

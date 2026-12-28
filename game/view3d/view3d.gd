@@ -116,7 +116,9 @@ var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var takes: Takes3D
-var ice: Ice3D  # null where no water lies in the ground
+var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
+var town: Town3D  # null but in the river village
+var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -180,7 +182,10 @@ func _init(p_main: Main) -> void:
 
 
 func _exit_tree() -> void:
-	_stop()
+	_stop(true)
+	if _town_kept != null:
+		_town_kept.free()
+		_town_kept = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -226,6 +231,10 @@ func _start() -> void:
 	var oak: bool = not below and Village.is_modelled(village)
 	if oak:
 		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE), village)
+	elif not below and Town3D.is_drawn(village):
+		var at: Rect2i = Village.rect(world.data)
+		Village.layout(village).land.heights_into(ground, Rect2(at.position * Config.TILE, at.size * Config.TILE))
+	_set_middle(Town3D.middle_of(world.data) if not below and Town3D.is_drawn(village) else Vector3.ZERO)
 	flat = Flat3D.new()
 	add_child(flat)
 	flat.look_at_canvas(get_viewport().world_2d)
@@ -264,6 +273,10 @@ func _start() -> void:
 	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
 	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
+	if not below and Town3D.is_drawn(village):
+		town = _kept_town()
+		town.lay(ground, flat)
+		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
 	if not below:
 		decor = Decor3D.new()
 		add_child(decor)
@@ -313,6 +326,8 @@ func _start() -> void:
 	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dusk.visible = CliOptions.current().screenshot.is_empty()  # as _ease(): a screenshot is of the whole picture
 	_lens_layer.add_child(_dusk)
+	if town != null:
+		town.finish(_lens_layer, env)
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -320,6 +335,28 @@ func _start() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ease_begin()
 	_set_low()
+
+
+## The village of the world that is shown: the one from before, if it lies in the same place.
+func _kept_town() -> Town3D:
+	var t: Town3D = _town_kept
+	_town_kept = null
+	if t != null and not t.take(world.data):
+		t.free()
+		t = null
+	if t == null:
+		t = Town3D.new()
+		t.setup(world.data)
+	add_child(t)
+	t.come()
+	return t
+
+
+## Which place of the map lies in the middle of the 3D world: its corner, or in the river village the altar, for whose shaders every place is told from there.
+## All that is drawn is a child of this node and goes by places from the map's corner; only a ray and `hero` are the world's own.
+func _set_middle(at: Vector3) -> void:
+	position = -at
+	RenderingServer.global_shader_parameter_set(&"flat_origin", Ground3D.px_of(at))
 
 
 ## The window drawn at its own size while anything holds it so (this view, TitleBack), in the project's 480x270 when none does. Counted, for one
@@ -338,10 +375,14 @@ static func _show_sharp() -> void:
 	(Engine.get_main_loop() as SceneTree).root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp > 0 else Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
-func _stop() -> void:
+## `for_good`: this view goes too, and nothing is kept.
+func _stop(for_good: bool = false) -> void:
 	if live != self:
 		return
 	live = null
+	if town != null and not for_good:
+		remove_child(town)
+		_town_kept = town
 	let_sharp_go()
 	cards.leave()
 	walls.leave()
@@ -380,6 +421,7 @@ func _stop() -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	MapCam.use(MapCam.OLD)
+	_set_middle(Vector3.ZERO)
 	_lamps.clear()
 	_altar_lit = -1.0
 	_smoke.clear()
@@ -406,6 +448,7 @@ func _stop() -> void:
 	star = null
 	feast = null
 	wild = null
+	town = null
 
 
 ## Whether the picture is the cheap one: picked, or come down to.
@@ -418,9 +461,12 @@ func _set_low() -> void:
 	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
 	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole
-	env.glow_enabled = not cheap()
-	lens.visible = not cheap()
-	altar_lamp.shadow_enabled = whole
+	env.glow_enabled = not cheap() and (town == null or town.glows())
+	lens.visible = not cheap() and town == null
+	altar_lamp.shadow_enabled = whole and town == null
+	if town != null:
+		env.ssao_enabled = false
+		town.set_cheap(cheap(), cam)
 
 
 ## The step after `step` for frames `ms` apart on average with the graphics card busy `gpu_ms` of it, where `due` ms are wanted.
@@ -591,6 +637,10 @@ func _build_floor(oak: bool, below: bool) -> void:
 		for y: int in range(0, map.size.y, 256):
 			for x: int in range(0, map.size.x, 256):
 				_mesh(ground.floor_mesh(Rect2i(x, y, 256, 256).intersection(map), 16, Rect2i()))
+	elif Town3D.is_drawn(Village.kind_of(world.data)):  # the village has its own land; the open land's runs under its rim
+		var r: Rect2i = Village.rect(world.data)
+		for m: ArrayMesh in _floor_of(map.grow(1024), Rect2i(), Rect2i(r.position * Config.TILE, r.size * Config.TILE)):
+			_mesh(m).position.y = -Town3D.OVER
 	else:
 		for m: ArrayMesh in _floor_of(map.grow(1024), fine):
 			_mesh(m)
@@ -639,13 +689,13 @@ func _sign_sheet(r: Rect2, high: float) -> void:
 
 
 ## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
-## renderer gives a mesh the light of eight lamps at most.
-func _floor_of(all: Rect2i, fine: Rect2i) -> Array[ArrayMesh]:
-	var key: Array = [all, fine, ground.origin, Village.kind_of(world.data), Ground3D.A]  # the two growing villages lie alike, their hills do not
+## renderer gives a mesh the light of eight lamps at most. `fine`: in small squares, for its heights; `bare`: without a floor.
+func _floor_of(all: Rect2i, fine: Rect2i, bare: Rect2i = Rect2i()) -> Array[ArrayMesh]:
+	var key: Array = [all, fine, bare, ground.origin, Village.kind_of(world.data), Ground3D.A]  # the two growing villages lie alike, their hills do not
 	if key != _floor_key:
 		_floor_key = key
 		_floor_kept.clear()
-		for part: Array in [[all, 32, fine, 512], [fine, 4, Rect2i(), 256]]:
+		for part: Array in [[all, 32, fine if fine.has_area() else bare, 512], [fine, 4, Rect2i(), 256]]:
 			var r: Rect2i = part[0]
 			var d: int = part[1]
 			var hole: Rect2i = part[2]
@@ -658,12 +708,13 @@ func _floor_of(all: Rect2i, fine: Rect2i) -> Array[ArrayMesh]:
 	return _floor_kept
 
 
-func _mesh(m: ArrayMesh) -> void:
+func _mesh(m: ArrayMesh) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = m
 	n.material_override = _floor_mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+	return n
 
 
 ## Trees past the map's edge, where the camera sees over it: only a picture, nobody gets there.
@@ -894,6 +945,9 @@ func _follow(delta: float) -> void:
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
+	if town != null:
+		town.laid.set_shader_parameter(&"flat_at", flat.corner)
+		town.laid.set_shader_parameter(&"flat_size", Vector2(flat.size))
 	while _decked < ground.decks.size():  # the jetty comes with the solids
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
@@ -915,11 +969,16 @@ func _follow(delta: float) -> void:
 		_blow(_sky.wind)
 	env.fog_depth_begin = dist + lerpf(14.0, -1.0, _mist)
 	env.fog_depth_end = dist + lerpf(75.0, 34.0, _mist)
+	if town != null:
+		town.follow(delta)
+		town.depth_into(env, cam, dist, _mist)
+		town.seen_from(foot)
 	var at: Vector3 = ground.at(hero, 10.0)
-	RenderingServer.global_shader_parameter_set(&"hero", at)
+	RenderingServer.global_shader_parameter_set(&"hero", at + position)
 	near_lamp.position = at + Vector3(0, 0.6, 0.6)
 	if _leaves != null:
 		_leaves.position = foot + Vector3(0, 9.0, 0)
+		_leaves.visible = town == null or not town.has_in_it(foot)
 	_flies.position = foot + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
@@ -951,7 +1010,9 @@ func _light(_delta: float) -> void:
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()
 	_altar_lit = float(lit) if _altar_lit < 0.0 else move_toward(_altar_lit, float(lit), get_process_delta_time() / OUT_SEC)
-	altar_lamp.visible = _altar_lit > 0.0
+	altar_lamp.visible = _altar_lit > 0.0 and (town == null or not town.altar_here)  # there it has its own
+	if town != null:
+		town.set_altar_light(_altar_lit)
 	if lit:
 		altar_lamp.position = ground.at(zone.center, 0.0) + Vector3(0, 3.3, 0.4)
 		_altar_energy = lerpf(0.25, 3.2, hour) * (1.0 + 0.05 * sin(t * 7.0) + 0.03 * sin(t * 17.0))
@@ -1012,6 +1073,7 @@ func _light(_delta: float) -> void:
 func _mark_lamps() -> void:
 	var a: Altar = world.altar
 	var n: int = a.looks.size() if a != null and a.seen != null else 0
+	var in_town: bool = town != null and town.altar_here  # its flames are no nine: a mark for a lit one too
 	for i: int in n:
 		if i >= _marks.size():
 			var q: QuadMesh = QuadMesh.new()
@@ -1026,12 +1088,11 @@ func _mark_lamps() -> void:
 			add_child(made)
 			_marks.append(made)
 		var look: int = a.looks[i]
-		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER
+		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER or in_town and look == Altar.Look.LIT
 		if _marks[i].visible:
 			var p: Vector3 = a.lamp_at(i)
-			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / MapCam.OLD.sine) * Ground3D.PX  # within its model (Solids3D.lifts)
-			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
-				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
+			_marks[i].position = town.lamp_at(i) if in_town else ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / MapCam.OLD.sine) * Ground3D.PX  # within its model (Solids3D.lifts)
+			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
 
@@ -1078,6 +1139,17 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 	l.light_energy = from.energy * (CAVE_LAMP_GAIN if cave != null else LAMP_GAIN) * minf(_hour * 2.0, 1.0)
 
 
+static func _mark_color(look: int) -> Color:
+	match look:
+		Altar.Look.LIT:
+			return Config.ALTAR_LIGHT_COLOR
+		Altar.Look.EMBER:
+			return Altar.EMBER
+		Altar.Look.SOOT:
+			return Altar.SOOT
+	return Altar.GUTTER_TIP
+
+
 ## 0 day, 0.5 the dusk, 1 night (DayClock.darkness).
 ## R107 (화면 갈래): the dawn is not the dusk run back: a pale rose sun from the other side, blue shade, mist over the far fields; the dusk's sun is
 ## gold and its shade violet, so that the grass keeps its green.
@@ -1086,7 +1158,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
-	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
+	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null or town != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
 	if cave != null:
 		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
 		env.ambient_light_energy = 1.0
@@ -1110,6 +1182,10 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 		_mist = minf(k, 1.0 - m)
 	env.background_color = far
 	env.fog_light_color = far
+	if town != null:
+		town.set_hour(v)
+		town.air_into(env, sun, dawn)
+		env.glow_enabled = not cheap() and town.glows()
 	_flies.visible = v > 0.55
 
 
@@ -1128,7 +1204,7 @@ func _set_sky() -> void:
 	env.background_color = env.background_color.lerp(far, dull)
 	env.fog_light_color = env.background_color
 	_mist = maxf(_mist, maxf(_haze, _grey * 0.35))
-	RenderingServer.global_shader_parameter_set(&"clouds", lerpf(CLOUDS, 0.0, minf(_hour * 1.6, 1.0)) * (1.0 - dull))  # one grey sky, no shade that drifts
+	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if town != null else lerpf(CLOUDS, 0.0, minf(_hour * 1.6, 1.0)) * (1.0 - dull))  # one grey sky, no shade that drifts
 	_flies.visible = _flies.visible and _grey < 0.3
 
 
@@ -1149,8 +1225,13 @@ func meant_at(screen: Vector2) -> Vector2:
 	var at: Vector2 = ground_under(screen)
 	if at == Vector2.INF or MapCam.now.share == 0.0:
 		return at
-	var who: Vector2 = cards.pointed_at(cam.project_ray_origin(screen) - _shake(), cam.project_ray_normal(screen), at)
+	var who: Vector2 = cards.pointed_at(_eye(screen) - _shake(), cam.project_ray_normal(screen), at)
 	return who if who != Vector2.INF else at
+
+
+## Where the ray through `screen` begins, told from the map's corner as all here.
+func _eye(screen: Vector2) -> Vector3:
+	return cam.project_ray_origin(screen) - position
 
 
 ## 2-1a: the camera's shake never moves the aim.
@@ -1161,7 +1242,7 @@ func _shake() -> Vector3:
 func ground_under(screen: Vector2) -> Vector2:
 	if cam == null or not cam.is_inside_tree():
 		return Vector2.INF
-	var from: Vector3 = cam.project_ray_origin(screen) - _shake()
+	var from: Vector3 = _eye(screen) - _shake()
 	var dir: Vector3 = cam.project_ray_normal(screen)
 	var at: Vector2 = cave.hit(from, dir) if cave != null else ground.hit(from, dir)
 	if at == Vector2.INF:
@@ -1199,8 +1280,8 @@ func on_screen(p: Vector2) -> Vector2:
 	var middle: Vector2 = get_viewport().get_visible_rect().size / 2.0
 	if cam != null and cam.is_inside_tree() and ground != null:
 		var at: Vector3 = ground.at(p, 8.0)
-		if (cam.global_transform.affine_inverse() * at).z < -1.0:
-			return cam.unproject_position(at)
+		if (cam.transform.affine_inverse() * at).z < -1.0:
+			return cam.unproject_position(at + position)
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
@@ -1213,7 +1294,7 @@ func seen_px(row: float) -> Rect2:
 		var dir: Vector3 = cam.project_ray_normal(at) if cam != null and cam.is_inside_tree() else Vector3.ZERO
 		if dir.y >= -0.01:
 			return Rect2(flat.above_corner, Vector2(flat.size))
-		var from: Vector3 = cam.project_ray_origin(at)
+		var from: Vector3 = _eye(at)
 		edge.append(cards.written(from + dir * (from.y - cards.floor_at) / -dir.y))
 	var down: float = clampf(inverse_lerp(edge[0].y, edge[1].y, row), 0.0, 1.0)
 	var left: float = lerpf(edge[0].x, edge[1].x, down)

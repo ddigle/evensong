@@ -17,6 +17,7 @@ void vertex() {
 
 void fragment() {
 	vec4 c = crisp(atlas, UV);
+	c.rgb = leafy(c.rgb);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w));
 	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r);

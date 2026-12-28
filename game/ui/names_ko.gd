@@ -902,7 +902,6 @@ const REFUSALS: Dictionary[String, String] = {
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
-	Storage.WHY_NO_GRASS: "이 마을에는 놓을 자리가 없습니다 · 마을 밖에 내린 제단의 빛 안에 놓으세요",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",

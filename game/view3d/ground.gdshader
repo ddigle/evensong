@@ -54,6 +54,7 @@ void fragment() {
 	vec4 v = textureLod(flat_view, q, 0.0);
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
+	c = leafy(c);
 	vec4 s = textureLod(signs, (floor(px) + 0.5 - flat_at) / flat_size, 0.0) * drawn;
 	vec2 one = 1.0 / flat_size;    // a dark px round every line drawn on the floor: a boss's warnings stay readable in the red light he stands in
 	vec2 at = (floor(px) + 0.5 - flat_at) / flat_size;

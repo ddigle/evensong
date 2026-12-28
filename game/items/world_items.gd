@@ -636,7 +636,7 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 			var tile_why: String = tile_refusal(data, Vector2i(x1, y1), rect.size != Vector2i.ONE)
 			if not tile_why.is_empty():
 				# A chest told to go outside the village would only be refused there: its place is the grass in between.
-				return Storage.why_there(data, Storage.WHY_PAVED) if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
+				return Storage.WHY_PAVED if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
 	if WorldData.placeable_blocks(value):
 		for y2: int in range(rect.position.y, rect.end.y):
 			for x2: int in range(rect.position.x, rect.end.x):

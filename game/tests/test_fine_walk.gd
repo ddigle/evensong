@@ -23,6 +23,7 @@ func run() -> Array[String]:
 		_check_notches(kind)
 		_check_out_of_light(kind)
 		_check_seals(kind)
+	_check_village(Village.Kind.RIVER, 15, 5)  # R112: a few carts, tubs and the dock's end
 	return failures
 
 
@@ -130,14 +131,14 @@ func _check_lines() -> void:
 
 ## The oak village itself with everything up: whoever walks at random never gets into anything and never sticks; a client, who has the world from the
 ## host's snapshot, walks the very same steps ahead of it.
-func _check_village(kind: int) -> void:
+func _check_village(kind: int, cells: int = 100, stood: int = 10) -> void:
 	var host: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, kind)
 	for e: EditLog.WorldEdit in Village.raise_edits(host, 2):
 		host.set_value(e.layer, e.cell, e.value)
 	var client: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host))
 	host.blocked_grid()
 	client.blocked_grid()
-	check(host.fine.size() > 100 and host.fine == client.fine, "the village's %d half-filled cells, the same at the client" % host.fine.size())
+	check(host.fine.size() > cells and host.fine == client.fine, "the village's %d half-filled cells, the same at the client" % host.fine.size())
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 11
 	var o: Vector2i = Village.origin_of(host)
@@ -164,7 +165,7 @@ func _check_village(kind: int) -> void:
 			if not out:
 				fail("in the village: stuck at %s" % p)
 				return
-	check(near.size() > 10, "they stood in %d of the half-filled cells" % near.size())
+	check(near.size() > stood, "they stood in %d of the half-filled cells" % near.size())
 
 
 ## What the review of 12-24 found: a foe in the free part of a half-filled cell shows the line its bolt flies and the way it charges; a throw at clear

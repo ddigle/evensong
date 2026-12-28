@@ -191,6 +191,14 @@ clouds={
 "type": "float",
 "value": 0.0
 }
+flat_origin={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+leaf_tint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
 gale={
 "type": "float",
 "value": 0.0
@@ -206,6 +214,14 @@ hero={
 look_sine={
 "type": "float",
 "value": 0.62
+}
+town_clock={
+"type": "float",
+"value": 0.0
+}
+town_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
 }
 shine={
 "type": "float",

@@ -20,7 +20,8 @@ extends RefCounted
 ## The cells of a kind never change once worlds were made with it (tests/test_oak_village.gd): another layout is another kind.
 
 ## R110: a fourth, RIVER, on trial (--map=new): laid out anew, on a hill and by a stream (layout.json by tools/village/river.py). It grows by the same
-## plots with the same people (`grows`), but nothing of it is drawn yet, all its open ground is village floor and its trees are cells that block.
+## plots with the same people (`grows`), but nothing of it is drawn yet, all its open ground but the store yard by the market is village floor and its
+## trees are cells that block. While it is on trial its cells may change: a world made before is laid out anew when it is read (refit).
 
 enum Kind { NONE, FRONT, OAK, NEAR, RIVER }
 
@@ -64,8 +65,6 @@ class Layout:
 	var floor_cells: Array[Vector2i] = []
 	## The start soil: the village's garden (the person's choice, R69: the altar's light holds no other open ground).
 	var soil: Array[Vector2i] = []
-	## Whether every cell of it is taken by those four and the altar (RIVER): no grass in it that takes a chest (Storage).
-	var full: bool = false
 	## R92: the wood round the oak village, real trees (WorldData.PLACEABLE_TREE).
 	var trees: Array[Vector2i] = []
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
@@ -73,6 +72,8 @@ class Layout:
 	var covered: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
+	## The cells of `solid` (false) and `water` (true).
+	var solid_at: Dictionary[Vector2i, bool] = {}
 	## R92: the plots in the file's order, and which one a cell is of.
 	var plots: Array[Plot] = []
 	var plot_at: Dictionary[Vector2i, Plot] = {}
@@ -139,7 +140,10 @@ static func layout(kind: int) -> Layout:
 	l.water = _vecs(d["water"])
 	l.floor_cells = _vecs(d["floor"])
 	l.soil = _vecs(d["soil"])
-	l.full = l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + Config.ALTAR_FOOTPRINT.x * Config.ALTAR_FOOTPRINT.y == l.size.x * l.size.y
+	for c: Vector2i in l.solid:
+		l.solid_at[c] = false
+	for c: Vector2i in l.water:
+		l.solid_at[c] = true
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
@@ -237,7 +241,7 @@ static func is_modelled(kind: int) -> bool:
 	return kind == Kind.OAK or kind == Kind.NEAR
 
 
-## Whether `kind` has open grass of its own to build on and trees to fell (R92): what the next step's words ask (Main).
+## Whether `kind` has open grass of its own to build on, more than a yard for a chest, and trees to fell (R92): what the next step's words ask (Main).
 static func has_open_ground(kind: int) -> bool:
 	return kind == Kind.OAK or kind == Kind.NEAR
 
@@ -356,6 +360,94 @@ static func stamp(data: WorldData, kind: int) -> void:
 	for c: Vector2i in l.soil:
 		data.set_terrain(o + c, Terrain.SOIL)
 	data.layers_changed()  # R93: its fine cells
+
+
+## R112: `data` holds the river village as an earlier plan had it (a world made with --map=new while it is on trial): its cells become those of now.
+## A plot stands if all its cells do (raise_edits brings back what the altar's tier has); an altar set down elsewhere in the village comes home; a bag
+## and what lies on the ground go from a cell that is shut now to the nearest open one, the merchant looks for his place again, a crop stays where it
+## grows. False: its cells are those of now, and nothing is touched.
+static func refit(data: WorldData) -> bool:
+	if kind_of(data) != Kind.RIVER or not _is_stale(data):
+		return false
+	var l: Layout = layout(Kind.RIVER)
+	var o: Vector2i = origin_for(data.size, Kind.RIVER)
+	var home: Rect2i = altar_home(data)
+	var want: Dictionary[Vector2i, int] = {}
+	for y: int in l.size.y:
+		for x: int in l.size.x:
+			want[o + Vector2i(x, y)] = WorldData.PLACEABLE_NONE
+	for c: Vector2i in l.under:
+		want[o + c] = WorldData.PLACEABLE_VILLAGE_FLOOR
+	for c: Vector2i in l.solid:
+		want[o + c] = WorldData.PLACEABLE_VILLAGE
+	for c: Vector2i in l.water:
+		want[o + c] = WorldData.PLACEABLE_VILLAGE_WATER
+	for p: Plot in l.plots:
+		if raised(data, p.id):
+			for c: Vector2i in p.cells:
+				want[o + c] = WorldData.PLACEABLE_VILLAGE
+	var here: bool = data.altar_rect.has_area() and rect(data).encloses(data.altar_rect)
+	if here:
+		for i: int in home.size.x * home.size.y:
+			want[home.position + Vector2i(i % home.size.x, i / home.size.x)] = WorldData.PLACEABLE_ALTAR
+	var bags: Array[Vector2i] = []
+	for c: Vector2i in want:
+		var now: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+		var open: bool = open_for(want[c])
+		var thing: bool = not open_for(now) and now != WorldData.PLACEABLE_VILLAGE and not _is_water(now)
+		if now == want[c] or _is_water(now) and _is_water(want[c]) or open and (thing and now != WorldData.PLACEABLE_ALTAR
+				or data.get_value(WorldData.Layer.VEGETATION, c) != 0):
+			continue
+		if now == WorldData.PLACEABLE_BAG:
+			bags.append(c)
+		data.set_value(WorldData.Layer.PLACEABLE, c, want[c])
+		data.set_value(WorldData.Layer.VEGETATION, c, 0)
+		data.set_terrain(c, Terrain.SOIL if l.soil.has(c - o) else Terrain.GRASS)
+	data.refresh_altar_rect()
+	data.layers_changed()
+	var gone_to: Dictionary[Vector2i, Vector2i] = {}
+	for c: Vector2i in bags:
+		gone_to[c] = open_by(data, c)
+		data.set_value(WorldData.Layer.PLACEABLE, gone_to[c], WorldData.PLACEABLE_BAG)
+	for id: int in data.drops:
+		var d: WorldData.Drop = data.drops[id]
+		var c: Vector2i = d.cell()
+		if not gone_to.has(c):
+			gone_to[c] = open_by(data, c) if want.has(c) and not open_for(want[c]) else c
+		if gone_to[c] != c:
+			d.pos = gone_to[c] * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2
+	return true
+
+
+## Whether a cell of the river village in `data` is what its layout does not have there: nothing in play changes its walls, its water or its floor (but for the plots).
+static func _is_stale(data: WorldData) -> bool:
+	var l: Layout = layout(Kind.RIVER)
+	var o: Vector2i = origin_for(data.size, Kind.RIVER)
+	for y: int in l.size.y:
+		for x: int in l.size.x:
+			var v: Vector2i = Vector2i(x, y)
+			var now: int = data.get_value(WorldData.Layer.PLACEABLE, o + v)
+			if l.solid_at.has(v):
+				if now != WorldData.PLACEABLE_VILLAGE and not l.solid_at[v] or not _is_water(now) and l.solid_at[v]:
+					return true
+			elif _is_water(now) or now == WorldData.PLACEABLE_VILLAGE and not l.plot_at.has(v) or now == WorldData.PLACEABLE_VILLAGE_FLOOR and not l.under.has(v):
+				return true
+	return false
+
+
+## The open cell nearest to `c` where nothing stands and no plot will (`c` itself when there is none).
+static func open_by(data: WorldData, c: Vector2i) -> Vector2i:
+	for r: int in range(1, 16):
+		var best: Vector2i = c
+		for y: int in range(-r, r + 1):
+			for x: int in range(-r, r + 1):
+				var n: Vector2i = c + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and open_for(data.get_value(WorldData.Layer.PLACEABLE, n)) and not Movement.is_blocked(data, n) \
+						and plot_at(data, n) == null and (best == c or (n - c).length_squared() < (best - c).length_squared()):
+					best = n
+		if best != c:
+			return best
+	return c
 
 
 # --- R92: the oak village's plots ---------------------------------------------------------------------------------------------------

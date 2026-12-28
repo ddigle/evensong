@@ -32,6 +32,8 @@ var shown: Dictionary[SolidStage.Seen, MeshInstance3D] = {}
 var lifts: Dictionary[Node2D, Vector3] = {}
 ## Tells where the players on this map are (world px; Cards3D.players).
 var players: Callable = Callable()
+## Tells whether something else draws a solid now (Town3D the altar in its place).
+var aside: Callable = Callable()
 var falling: Array[Falling] = []
 var burning: Array[Burning] = []
 ## A plot's pieces while the village grows (VillageView._rise): out of the ground, by where each will stand.
@@ -224,7 +226,7 @@ func _look(e: SolidStage.Seen) -> void:
 	var n: MeshInstance3D = shown.get(e, null)
 	if n == null or not is_instance_valid(e.sprite):
 		return
-	var on: bool = e.sprite.is_visible_in_tree()
+	var on: bool = e.sprite.is_visible_in_tree() and not (aside.is_valid() and aside.call(e))
 	if n.visible != on:
 		n.visible = on
 	if e.sprite.modulate.a != n.get_meta(&"thin", 1.0):

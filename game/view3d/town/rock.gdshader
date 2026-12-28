@@ -1,0 +1,48 @@
+shader_type spatial;
+render_mode ambient_light_disabled, cull_back, specular_disabled;
+uniform vec3 sky_a = vec3(0.0);
+uniform vec3 sky_b = vec3(0.0);
+uniform vec3 sky_c = vec3(0.0);
+uniform vec3 sky_d = vec3(0.0);
+
+// Painted stone: crisp paint, a wet dark foot. UV2.x = height over the water (units).
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform float wet = 0.07;    // units above the water that stay wet
+uniform vec3 wet_tint : source_color = vec3(0.50, 0.60, 0.68);
+uniform vec3 own = vec3(0.0);
+uniform float roof = 0.08;    // how far a face looking up takes the deep blue of the sky (1 = all of it)
+uniform vec3 warm = vec3(0.0);    // low sun: red light thrown back into the shade
+uniform vec3 rim = vec3(0.0);    // low sun: what the last light leaves on the stones at the lip, although trees shade the fall
+uniform vec3 moon = vec3(0.0);    // night: the thin cool light on edges and tops turned to the moon
+uniform vec3 sun_way = vec3(0.0, 1.0, 0.0);
+uniform float dusk = 1.0;    // how light the paint stays in this hour
+varying vec3 wp;
+varying vec3 wn;
+vec4 crisp(sampler2D tex, vec2 uv) {
+	vec2 size = vec2(textureSize(tex, 0));
+	vec2 px = uv * size;
+	vec2 w = fwidth(px);
+	vec2 seam = floor(px + 0.5);
+	px = seam + clamp((px - seam) / max(w, vec2(1e-5)), -0.5, 0.5);
+	return textureLod(tex, px / size, max(log2(max(w.x, w.y)), 0.0));
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+void fragment() {
+	vec3 c = crisp(atlas, UV).rgb;
+	float line = wet * (0.75 + 0.18 * sin(wp.x * 17.0 + wp.z * 9.0) + 0.12 * sin(wp.x * 47.0 + 1.0));
+	c *= mix(wet_tint, vec3(1.0), smoothstep(line - 0.012, line + 0.012, UV2.x));
+	ALBEDO = c * COLOR.rgb * 2.0 * dusk;    // tint is stored halved: mesh colours stop at 1
+	float high = smoothstep(-0.1, 0.5, sin(wp.x * 5.1 + wp.z * 7.3) + 0.6 * sin(wp.x * 12.7 - wp.z * 4.1) + 0.55);    // in patches; `rim` says for which stones
+	float edge = smoothstep(0.36, 0.60, dot(normalize(wn), sun_way));
+	EMISSION = ALBEDO * (own * UV2.y + warm + rim * high * edge) + sqrt(ALBEDO) * moon * edge * (0.35 + 0.65 * high);
+	NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(wn.x, wn.y * roof, wn.z + 0.55 * max(wn.y, 0.0)));    // only for the light of the sky; the sun uses the true way of the face
+	{ float y_ = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y; EMISSION += ALBEDO * (sky_a + y_ * (sky_b + y_ * (sky_c + y_ * sky_d))); }
+}
+// as scene/light/light.gdshaderinc, but with the true way of the face
+void light() {
+	float d = dot(normalize(mat3(VIEW_MATRIX) * wn), LIGHT);
+	DIFFUSE_LIGHT += (d + 1.0) * 0.25 * smoothstep(-0.10, 0.05, d) * ATTENUATION * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? vec3(0.97, 1.0, 2.5) : vec3(1.3, 1.0, 1.0)) / PI;    // the day's sun is very yellow; without this the paint has to be blue, and turns violet wherever a shadow falls
+}

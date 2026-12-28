@@ -794,7 +794,26 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_folk(sections["FOLK"] if version >= 6 else PackedByteArray([0]), s)  # R92 (a file before it: the first day)
 	if not why.is_empty():
 		return _refused(why)
+	_refit_village(s)
 	return s
+
+
+## R112: a world of the river village's earlier plan gets the one of now (Village.refit), and who stood where a wall is now stands beside it.
+static func _refit_village(s: Saved) -> void:
+	var d: WorldData = s.maps[Config.MAP_SURFACE]
+	if not Village.refit(d):
+		return
+	s.fitted.append("%s: the river village laid out as it is now" % Config.MAP_NAMES[Config.MAP_SURFACE])
+	s.hashes[Config.MAP_SURFACE] = d.content_hash()
+	var out: Callable = func(feet: Vector2) -> Vector2:
+		return feet if Movement.can_stand(d, feet) or not Village.near(d, Aim.feet_cell(feet)) else Arena.spawn_feet(Village.open_by(d, Aim.feet_cell(feet)))
+	for h: HereticRecord in s.arenas[Config.MAP_SURFACE].heretics:
+		h.pos = out.call(h.pos)
+		h.home = out.call(h.home)
+	if s.herd != null:
+		for c: CreatureRecord in s.herd.creatures:
+			c.pos = out.call(c.pos)
+			c.home = out.call(c.home)
 
 
 ## R92: the day and who was served on it, into the surface's progress. A villager this build does not know is left out.

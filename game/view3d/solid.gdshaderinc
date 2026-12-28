@@ -1,4 +1,5 @@
 // What the solids' shaders share (solid, burning; after zone.gdshaderinc): pixel textures kept crisp at any size, the wind, and the holes for whoever stands behind.
+#include "window.gdshaderinc"
 global uniform vec3 hero;
 global uniform float gale;    // the wind over the ordinary (Weather)
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
@@ -29,11 +30,5 @@ bool holed(vec3 w, vec3 cam, float grain) {
 	if (veils < 0.5) {
 		return false;
 	}
-	vec3 ray = hero - cam;
-	float far = length(ray);
-	ray /= far;
-	vec3 q = w - cam;
-	float along = dot(q, ray);
-	float off = length(q - ray * along);
-	return smoothstep(1.9, 1.05, off) * step(along, far - 0.9) * step(hero.y - 0.2, w.y) * 0.82 > grain;  // nothing lower than his waist
+	return window_at(w, cam, hero) > grain;
 }
