@@ -831,7 +831,7 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## An ambush was sprung (Ambush; 임시 글).
-const AMBUSHED: String = "뒤에서 발소리가 다가옵니다"
+const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}

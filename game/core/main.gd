@@ -2560,8 +2560,11 @@ func put_test_room(options: CliOptions) -> void:
 		travel(map)
 	if not ensure_combat(map):
 		return
-	ready_kit(player)
 	var a: Arena = arenas[map]
+	if a.ambush == null or a.ambush.places.is_empty():
+		push_warning("--test-room: this world's dungeon has no such room")
+		return
+	ready_kit(player)
 	a.elite_rest = 0
 	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
