@@ -311,6 +311,7 @@ static func of_armor(worn: ItemStack) -> Content:
 		var c: Content = Content.new("갑옷 칸")
 		c.line("입은 갑옷이 없습니다.")
 		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
+		c.line("가방의 갑옷에 " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)

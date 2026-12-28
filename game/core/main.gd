@@ -3998,6 +3998,7 @@ func _connect_gear(p: Player) -> void:
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
 		hud.slot_clicked.connect(click_slot)
+		hud.wear_clicked.connect(wear_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -4005,20 +4006,35 @@ func _connect_gear(p: Player) -> void:
 
 ## A click with armour selected in hotbar slot `slot`: put it on (Gear.equip; the piece worn before goes to that slot).
 ## M7c: in a session an ARMOR request (the host puts it on; its inventory comes back).
-func equip_armor(slot: int) -> void:
+func equip_armor(slot: int, bag: bool = false) -> void:
 	if player == null or not player.gear_on:
 		return
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.ARMOR, slot))
 		print("EVENSONG_GEAR equip request slot=%d" % slot)
 		return
-	var why: String = Gear.equip(player.inventory, slot)
+	var why: String = Gear.equip(player.inventory, slot, bag)
 	if why.is_empty():
 		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [player.inventory.armor.id, player.inventory.armor.durability,
 			player.inventory.armor.max_durability()])
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
 		say_refused(why)
+
+
+## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
+## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
+func wear_slot(i: int) -> void:
+	if player == null or not player.vitals.alive():
+		return
+	if player.carrying_altar:
+		say_refused(AltarMove.WHY_CARRYING)
+	elif player.to_sim().busy_next():
+		say_refused(SessionHost.WHY_BUSY)
+	elif _in_session() and i >= player.inventory.hotbar_size:
+		hud.refuse(NamesKo.WEAR_SESSION)
+	else:
+		equip_armor(i, true)
 
 
 ## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
