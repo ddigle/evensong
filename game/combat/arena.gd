@@ -318,6 +318,9 @@ var _regen_hp: Dictionary[int, int] = {}
 ## R81: the light heals at all (--test-no-regen: off, for tests that count HP in the light).
 var regen_on: bool = true
 var _regen_wait: Dictionary[int, int] = {}
+## Per player: whether it was in a shelter when last looked, and the ticks until the next look (_rests).
+var _rest_in: Dictionary[int, bool] = {}
+var _rest_left: Dictionary[int, int] = {}
 ## M4b: the host tick (the session sets it), recording on, the records since the session last took them,
 ## and how many heretics started an attack in the last step (the host sends that map's batch at once; 2-4a: or ended a charge).
 var now: int = 0
@@ -821,6 +824,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 ## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
 ## Config.ALTAR_REGEN_HP every Config.ALTAR_REGEN_TICKS (Player.heal_hp: never past the maximum), once Config.ALTAR_REGEN_DELAY_TICKS
 ## passed since it last lost HP (any loss: a hit, poison, a fall). A player down, dead or outside the light starts the wait over.
+## Outside the light a closed shelter (_rests) does it too, a point every Config.SHELTER_REGEN_TICKS.
 func _altar_regen(players: Array[Player]) -> void:
 	if not regen_on:
 		return
@@ -828,15 +832,28 @@ func _altar_regen(players: Array[Player]) -> void:
 		var pid: int = p.get_instance_id()
 		var hp: int = p.vitals.hp
 		var wait: int = _regen_wait.get(pid, Config.ALTAR_REGEN_DELAY_TICKS)
-		if not p.vitals.alive() or safe == null or not safe.is_in_safe_zone(p.sim_position) or hp < _regen_hp.get(pid, hp):
+		var lit: bool = safe != null and safe.is_in_safe_zone(p.sim_position)
+		if not p.vitals.alive() or hp < _regen_hp.get(pid, hp) or not lit and not _rests(pid, p):
 			wait = Config.ALTAR_REGEN_DELAY_TICKS
 		elif wait > 0:
 			wait -= 1
 		elif hp < Config.PLAYER_HP_MAX:
-			wait = Config.ALTAR_REGEN_TICKS - 1
-			count("altar_regen", p.heal_hp(Config.ALTAR_REGEN_HP))
+			wait = (Config.ALTAR_REGEN_TICKS if lit else Config.SHELTER_REGEN_TICKS) - 1
+			count("altar_regen" if lit else "shelter_regen", p.heal_hp(Config.ALTAR_REGEN_HP))
 		_regen_wait[pid] = wait
 		_regen_hp[pid] = p.vitals.hp
+
+
+## Whether player `p` (node instance id `pid`), hurt, is in a closed shelter (Shelter): looked up every Config.SHELTER_LOOK_TICKS.
+func _rests(pid: int, p: Player) -> bool:
+	if p.vitals.hp >= Config.PLAYER_HP_MAX:
+		return false
+	var left: int = _rest_left.get(pid, 0)
+	if left <= 0:
+		left = Config.SHELTER_LOOK_TICKS
+		_rest_in[pid] = Shelter.holds(data, Aim.feet_cell(p.sim_position))
+	_rest_left[pid] = left - 1
+	return _rest_in[pid]
 
 
 ## R81 (사람이 정함 "오래된 것부터 지움"): once `edits` are applied, the map holds no more than Config.DROPS_SWEEP_AT drops: the oldest
