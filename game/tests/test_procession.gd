@@ -180,5 +180,10 @@ func _check_main() -> void:
 	a.procession._events.append(&"prays")
 	main._note_procession()
 	check(Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("남쪽에서 기도")), "and where he prays: %s" % main.hud._note_texts)
+	a.heretics.clear()
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=procession"])))
+	var priest: HereticSim = a.procession.priest
+	check(priest != null and a.procession.guards.size() == Config.PROCESSION_GUARDS.size() and not priest.march.is_empty()
+		and main.player.sim_position.distance_to(a.procession.place) < 9.0 * Config.TILE, "--test-room=procession: they come by")
 	main.get_parent().remove_child(main)
 	main.free()

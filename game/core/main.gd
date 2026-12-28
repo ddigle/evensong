@@ -2291,7 +2291,7 @@ func put_test_boss(options: CliOptions) -> void:
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
@@ -2299,7 +2299,11 @@ func put_test_room(options: CliOptions) -> void:
 	ready_kit(player)
 	var a: Arena = arenas[map]
 	a.elite_rest = 0
-	if options.test_room == "chapel":
+	if options.test_room == "procession":
+		var by: Vector2 = a.procession.march_for_test(a, world_seed())
+		if by != Vector2.ZERO:
+			player.teleport(by)
+	elif options.test_room == "chapel":
 		player.teleport(a.chapel.gather_for_test(a))
 	else:
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))

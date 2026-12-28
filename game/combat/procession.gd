@@ -139,6 +139,32 @@ static func _by_home(feet: Vector2, zone: SafeZone, village: Rect2i, tiles: int)
 		or (village.has_area() and village.grow(tiles).has_point(Vector2i((feet / Config.TILE).floor())))
 
 
+## --test-room=procession: all of tonight's are on the way at once, a little before the place; where to stand to see them pass.
+func march_for_test(a: Arena, world_seed: int) -> Vector2:
+	for day: int in range(Config.PROCESSION_FROM_DAY, Config.PROCESSION_FROM_DAY + Config.PROCESSION_EVERY_DAYS):
+		if call_up(a.spread, world_seed, day) != Vector2.ZERO:
+			break
+	if source < 0:
+		return Vector2.ZERO
+	_set_out(a, [] as Array[Player])
+	if way.is_empty():
+		return Vector2.ZERO
+	var along: PackedVector2Array = way
+	var i: int = maxi(along.size() - 12, 0)
+	while not waiting.is_empty():
+		_from = along[i]
+		way = along.slice(i)
+		_send(a)
+		i = maxi(i - 2, 0)
+	way = along
+	for far: int in [6, 5, 7, 4, 8]:
+		for t: int in 16:
+			var feet: Vector2 = place + Vector2(far * Config.TILE, 0.0).rotated(TAU * t / 16.0)
+			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(place)):
+				return feet
+	return place
+
+
 func _send(a: Arena) -> void:
 	next_in = Config.PROCESSION_GAP_TICKS
 	var kind: StringName = waiting.pop_front()
