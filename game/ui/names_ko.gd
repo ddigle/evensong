@@ -141,6 +141,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const STROKE: String = "쓰다듬기"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -353,6 +354,11 @@ const WEAR_FROM_BAG: String = "가방 갑옷에"
 const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
+## Elite `h`'s trick.
+static func trick(h: HereticSim) -> String:
+	return TRICKS[h.kind][1 if h.trick else 0]
+
+
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
@@ -542,6 +548,27 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 	" · 들에 돌이 다시 드러났습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
+## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
+## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
+const PILGRIM: String = "순례자"
+const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세워 새벽까지 두면 찾아옵니다"
+const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
+const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
+const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
+const ROAD_BARRED: String = "등불은 밝지만 제단까지 걸어올 길이 막혀 있습니다"
+const ROAD_LATE: String = "길이 늦게 밝아져 오늘 밤 순례자는 지나갔습니다"
+const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니다"
+const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
+const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
+## What he tells: a line of his night's own first, then these in turn.
+const PILGRIM_TALES: Array[String] = [
+	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
+	"발밑이 보이니 걸음이 빨라지더군요.",
+	"불빛이 하나일 때는 별인 줄 알았습니다. 셋이 되니 길이더군요.",
+	"등불 하나를 지나면 다음 등불이 보였습니다. 그래서 멈추지 않았습니다.",
+	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
+]
+const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
@@ -588,6 +615,23 @@ static func beast_came(kind: StringName) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+## What the pilgrim left, crystal `id`.
+static func road_gift(id: StringName) -> String:
+	return ROAD_GIFT.format({"item": josa(item(id), "을", "를")})
+
+
+## The morning's word on the road: `n` lamps are wanted, the nearest `way` (px) from the player; `known`: some stretch is lit already.
+static func road_wants(way: Vector2, n: int, known: bool) -> String:
+	if n <= 0 or known:
+		return ROAD_WHOLE
+	return ROAD_FIRST.format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## What the pilgrim says as his line number `said` on his visit number `visit`.
+static func pilgrim_line(visit: int, said: int) -> String:
+	return PILGRIM_TALES[visit % PILGRIM_TALES.size()] if said == 0 else PILGRIM_LINES[(visit + said) % PILGRIM_LINES.size()]
 
 
 static func ring_grew(way: Vector2) -> String:
@@ -730,6 +774,11 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 ## would run over the effects' words at the left).
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 그곳에 있습니다"
+## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
+const TRICKS: Dictionary[StringName, Array] = {
+	&"knife": ["두 번 베는 칼", "물러서는 칼"], &"crossbow": ["세 발 쏘는 활", "넓은 활"], &"firebomb": ["두 개의 불", "불의 고리"],
+	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
+	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
 const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
@@ -825,11 +874,14 @@ const SKILLS: Dictionary[StringName, String] = {
 	&"guardian_oath": "수호의 맹세", &"arrow_rain": "화살비", &"blessing": "축복", &"rockfall": "낙석", &"healing_mist": "회복 안개",
 }
 
+## The choice skills' (slot 3, Config.CHOICE_ROWS; PROVISIONAL, docs/design/combat.md §3: every name is a working one).
+const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 검", &"upheaval": "대지 융기"}
+
 ## 2-3: what the HUD says over the skill row when a skill key is refused (Skills.WHY_* and the throw's Potions.WHY_*; the two that
 ## share a string with a Skills one, full hp and no arena, are the Skills keys). Skills.WHY_RESOURCE names the class meter (RESOURCES:
 ## the meters' ○ names in gameplay-design §2.2 R42, the herbalist's herbs).
 const SKILL_REFUSALS: Dictionary[String, String] = {
-	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
+	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
 	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
 	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
@@ -845,7 +897,7 @@ const SKILL_REFUSED_ANY: String = "쓸 수 없음"
 
 
 static func skill(id: StringName) -> String:
-	return SKILLS.get(id, String(id))
+	return SKILLS.get(id, CHOICE_SKILLS.get(id, String(id)))
 
 
 ## The HUD's words for a skill key of class `class_id` refused for `why` (never the English log string).
@@ -1124,6 +1176,11 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 회복 안개를 남깁니다.",
 }
+## The same for the choice skills.
+const CHOICE_INFO: Dictionary[StringName, String] = {
+	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 맞은 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다.",
+	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 땅에 박힌 뿌리는 뽑힙니다.",
+}
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
@@ -1140,12 +1197,14 @@ const SKILL_COOLDOWN: String = "재사용 %s"
 const SKILL_NEEDS_WEAPON: String = "%s 손에 들면 씁니다"
 const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
+## The panel that chooses it: a row with nothing in it yet, and where it is changed.
+const CHOICE_ROW_NONE: String = "아직 없음"
 
 
 ## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried.
 static func skill_does(id: StringName, damage: int = -1) -> String:
-	var text: String = SKILL_INFO.get(id, "")
-	var row: Dictionary = Config.SKILLS.get(id, {})
+	var text: String = SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))
+	var row: Dictionary = Skills.row_of(id)
 	var f: Dictionary = {}
 	for key: String in row:
 		if key.ends_with("_ticks"):

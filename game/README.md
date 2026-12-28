@@ -142,7 +142,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
 | Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고·상인 앞에서는 옮기기·팔기) |
 | C / K | 손 제작 / 컬렉션 |
-| 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
+| 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김. 혼자 하는 판에서 `--test-choice`면 선택 스킬이고, 제단 빛 안에서 컬렉션 창(K)으로 바꾼다) |
 | F9 | 지금 저장 |
 | Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F6 | (디버그) 도구 묶음 받기 / 몸 동작 차례로 |
@@ -168,13 +168,15 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
 - 날씨(12-26): 지상에 비·안개·바람이 왔다 간다. 월드의 시드와 날, 시각에서 계산하므로 저장도 전송도 하지 않는다(`world/weather.gd`. 세션은 호스트가 알린 시각과 틱에서 날을 센다). 비가 오는 동안 심은 작물이 젖는다(`Farm.rain`). `--weather=clear|rain|fog|wind`는 그 날씨로 고정한다. `--time`으로 시계를 멈추거나 `--screenshot`, `--bench`이면 맑다. 소리는 `tools/sfx/weather.py`가 만든다. 얼마나 자주·오래 오는지와 그림의 값은 모두 임시값이다
+- 순례길의 등불(`world/pilgrim_road.gd`, `world/pilgrim.gd`, 임시 이름): 제단 빛 밖에서 두 던전 입구까지 정해진 자리가 있고, 곁(4칸)에 등불 기둥이 서면 밝은 자리다(등불 하나는 가장 가까운 자리 하나만 밝힌다). 나흘마다(3일부터) 밤에 순례자가 셋씩 다 밝힌 구간을 따라 제단까지 걸어와 새벽에 그 구간이 아직 켜져 있으면 결정 하나를 두고 간다(던전에 있어도). 구간은 제단 빛이 가장 작을 때의 자리로 나누고, 빛이 커지거나 제단을 옮겨 빛 안에 든 자리는 빠진다. 자리와 등불은 지도에서 읽으므로 저장·전송하는 것이 없다. 혼자 하는 판에서만. 적이 생기지 않게 할 때 쓸 함수는 `PilgrimRoad.guards(data, feet)`(안쪽부터 이어서 다 켠 구간의 등불만). 보기: `--test-road=3 --time=42000`(밤, 제단 곁의 순례자), `--test-road=1 --time=9000`(낮의 자리 표시)
 - 쉼터(`items/shelter.gd`): 벽·바위와 닫힌 문으로 막히고 등불이나 횃불이 있는 바닥 25칸까지의 방에서 2초에 1씩 회복한다(제단 빛의 절반, 맞은 뒤 5초 멈춤은 같다). 벽 횃불도 불로 센다. 보스 방과 계단 곁 8칸, 지상의 던전 입구 곁 3칸은 안 된다. 쉬는 동안 방 가운데에 금빛 불빛이 켜진다(`light/hearth_light.gd`, 그림일 뿐). 등불처럼 낮밤을 따르므로 낮의 지상에서는 보이지 않는다. 맵만 읽으므로 저장·전송이 없고 세션에서도 된다. 칸이 쉼터 안인지는 `Shelter.holds(data, cell)`로 묻는다
-- 마을에 사는 생물(`world/village_beasts.gd`): 이 월드에서 포획한 희귀 생물이 제단 빛 안에 종류마다 한 마리 산다. 그림일 뿐이라 때리거나 잡을 수 없고, 저장·전송하는 것이 없다(컬렉션, 시드, 날, 시계, 맵에서 나온다). 세션에서도 보인다. 보기: `--test-collection=5`
+- 마을에 사는 생물(`world/village_beasts.gd`): 이 월드에서 포획한 희귀 생물이 제단 빛 안에 종류마다 한 마리 산다. 그림일 뿐이라 때리거나 잡을 수 없고, 저장·전송하는 것이 없다(컬렉션, 시드, 날, 시계, 맵에서 나온다). 세션에서도 보인다. F로 쓰다듬고, 밤에 돌아오면 여우가 빛의 가장자리까지 마중 나온다(이 기기의 플레이어에게만). 보기: `--test-collection=5`
 - 들의 채집물(`world/wild_growth.gd`): 아침(날이 넘어가는 틱)마다 약초·버섯·돌이 갈래의 4분의 1까지 다시 난다. 처음 수를 넘지 않고, 밤 끝에 비가 온 아침은 버섯이 두 배다. 안개 낀 아침에는 버섯 여덟이 둥글게 돋는다(들의 버섯이 처음 수보다 많으면 없다). 제단을 들고 있는 아침에는 아무것도 나지 않는다. 자리는 시드와 날에서 나오므로 저장·전송되는 것은 칸의 값뿐이다. 지금은 혼자 하는 판에서만(세션에는 날이 없다)
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
+- 이름 붙은 정예(`Config.HERETIC_TRICKS`, `Arena.tricks_on`: 혼자 하는 판만): 정예의 절반은 종류의 첫 재주 대신 다른 재주를 쓴다. 번호에서 정해 저장하지 않는다(다시 열면 사제가 이미 일으켰는지와 뿌리가 숨은 횟수는 처음부터다: 저장 7에 칸이 생긴다). 이름은 `NamesKo.TRICKS`(임시), 바닥의 예고는 `Arena.trick_marks`
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 화살·화염병·불바닥·치유·방패는 fx_* 그림. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
 - 인챈트(R89): 규칙은 `items/element.gd`, 숫자는 config.gd의 `ELEMENT_*`·`CRYSTAL_*`·`CIRCLE_RECIPES`. 원소 입힌 장비는 `<장비>_<fire|ice|earth>`라는 아이템이고(표의 끝, 아이콘은 `item_icons.gd`가 얹음) 장비의 규칙을 물을 때는 `Element.plain(id)`로 원래 장비를 본다. 아이템은 127종을 넘을 수 없다(손에 든 것이 7비트, `test_element`). 해 보기: `--give=magic_circle:1,sword_t1:1,crystal_fire:4`
 - 원소-지형(R89): 규칙과 시간은 `items/dust.gd`(지도마다 하나, 오프라인 Main과 호스트가 돌림), 그림은 `world/dust_view.gd`, 숫자는 config.gd의 `DUST_*`·`ICE_TICKS`·`BURNT_TICKS`·`SENSE_*`. 언 냇물과 탄 자리(`PLACEABLE_ICE`·`PLACEABLE_BURNT`)는 저장하지 않는다(`Dust.thawed`). 해 보기: `--give=dust_ice:5,dust_fire:5,dust_earth:5`
