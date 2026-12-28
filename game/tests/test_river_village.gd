@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_heights()
 	_check_seeds()
 	_check_saves()
+	await _check_trial_worlds()
 	await _check_kept_kind()
 	await _check_kept_below()
 	await _check_shows()
@@ -333,6 +334,71 @@ func _check_seeds() -> void:
 		var d: WorldData = NewWorldsTest.new_world(s, kind)
 		var bad: PackedStringArray = NewWorldsTest.problems(d, s)
 		check(bad == PackedStringArray(["no chest in sight"]) and d.rare_zone != null and Village.kind_of(d) == kind, "seed %d: %s" % [s, ", ".join(bad)])
+
+
+## Worlds made with --map=new while it is on trial (tests/fixtures/saves/r112_river_<tier>.evw, written by the build of PR #288 with the village's first
+## plan) open whole, in the village as it is laid out now: its cells, nobody and nothing in a wall, what lay there still there; and again from their own file.
+func _check_trial_worlds() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_trial_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	for tier: int in [0, 2] as Array[int]:
+		var world: String = "Trial%d" % tier
+		var what: String = "trial world, tier %d" % tier
+		SaveWorldTest._write(SaveStore.new(dir).world_path(world), FileAccess.get_file_as_bytes("res://tests/fixtures/saves/r112_river_%d.evw" % tier))
+		var want: WorldData = oak()
+		NewWorldsTest.put(want, Village.raise_edits(want, tier))
+		var first: String = ""
+		for turn: int in 2:
+			var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+			main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns"]))
+			add_node(main)
+			main.set_physics_process(false)
+			await await_frames(1)
+			var d: WorldData = main.world.data
+			var o: Vector2i = Village.origin_of(d)
+			check(main.loaded != null and Village.kind_of(d) == kind and MapCam.of(d) == MapCam.LAND, "%s opens, with its camera" % what)
+			check_eq(main.worlds[Config.MAP_DUNGEON].data.size, Config.WIDE_DUNGEON_SIZE, "%s: its dungeon is a wide one" % what)
+			var wrong: PackedStringArray = []
+			for i: int in l_cells().size():
+				var c: Vector2i = o + l_cells()[i]
+				var got: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+				if got != want.get_value(WorldData.Layer.PLACEABLE, c) and got != WorldData.PLACEABLE_MERCHANT and got != WorldData.PLACEABLE_BAG:
+					wrong.append("%s %d" % [c - o, got])
+			check(wrong.is_empty(), "%s: its cells are the village's of now (%d not: %s)" % [what, wrong.size(), ", ".join(wrong.slice(0, 5))])
+			check_eq(standing(d), TIER_PLOTS[tier], "%s: its houses" % what)
+			for f: Vector2 in AltarMove.slot_feet(d.altar_rect, d):
+				check(Movement.can_stand(d, f), "%s: a place to start on at %s" % [what, f])
+			check(Merchant.tile_of(d) != Walls.NO_CELL and Merchant.reachable(d, Merchant.tile_of(d)), "%s: the merchant is reached" % what)
+			for h: HereticSim in main.arenas[Config.MAP_SURFACE].heretics:
+				check(Movement.can_stand(d, h.pos), "%s: a heretic stands free" % what)
+			var logs: int = 0
+			for id: int in d.drops:
+				var drop: WorldData.Drop = d.drops[id]
+				logs += drop.count
+				check(not Movement.is_blocked(d, drop.cell()), "%s: %s lies on open ground" % [what, drop.describe()])
+			var bags: Array[Rect2i] = d.footprints(WorldData.PLACEABLE_BAG)
+			check_eq(logs, 5 if tier == 2 else 0, "%s: what lay there" % what)
+			check(bags.size() == (1 if tier == 2 else 0) and (bags.is_empty() or d.drops_at(bags[0].position).size() == 1), "%s: and the bag, with what is in it" % what)
+			var crops: int = 0
+			for y: int in l_size().y:
+				for x: int in l_size().x:
+					crops += 1 if Farming.field_at(d, o + Vector2i(x, y)) != null else 0
+			check_eq(crops, 2 if tier == 2 else 0, "%s: its crops" % what)
+			if turn == 0:
+				first = d.content_hash()
+			else:
+				check_eq(d.content_hash(), first, "%s: from its new file the same" % what)
+			main.get_parent().remove_child(main)
+			main.free()
+	SaveWorldTest._remove_dir(dir)
+
+
+func l_size() -> Vector2i:
+	return Village.layout(kind).size
+
+
+func l_cells() -> Array[Vector2i]:
+	var l: Village.Layout = Village.layout(kind)
+	return l.solid + l.water + l.floor_cells
 
 
 ## The option is a new world's: the game started with it opens a saved oak world as it was, and gives a world it makes the river.
