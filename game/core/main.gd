@@ -359,6 +359,8 @@ var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
+var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
+var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -658,6 +660,7 @@ func _physics_process(delta: float) -> void:
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
+	step_tracks()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1200,7 +1203,9 @@ func pick_up() -> bool:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
 		return true
 	if does == FKey.Does.BEAST:
-		beasts.stroke(FKey.beast(player, cell, beasts))
+		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+		beasts.stroke(stroked)
+		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1350,7 +1355,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -1888,11 +1893,32 @@ func step_folk() -> void:
 	if _feast_wait < 0:
 		_feast_wait = 29
 		_look_for_feast(stand)
+		folk.rain_at(_rains_today())
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
 
 
+## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
+func step_tracks() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE or world.visible and _ticks_run % 30 != 0:
+		return
+	var day: int = maxi(sky_day(), 0)
+	var plain: float = RareTracks.plain(day_clock.ticks)
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		plain = 0.0  # hidden: put away, not to be seen for a moment on another day
+	if plain <= 0.0:
+		_tracks_for = []
+		world.show_tracks(&"", [], 0.0)
+		return
+	var kind: StringName = RareTracks.kind_of(world.data, day)
+	var asked: Array = [world.data.get_instance_id(), day, kind, world.data.altar_rect, WorldProgress.radius_px(world.data)]
+	if asked != _tracks_for:  # not again as things are built: they were there first
+		_tracks_for = asked
+		_tracks = RareTracks.prints(world.data, day)
+		if not _tracks.is_empty():
+			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
+	world.show_tracks(kind, _tracks, plain)
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
 ## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
@@ -1941,6 +1967,7 @@ func step_beasts() -> void:
 		_beasts_met = false
 	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		beasts.rest()
 		return
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
@@ -1950,6 +1977,17 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## When it rains on the surface today: the whole day while --weather=rain holds it.
+func _rains_today() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var o: CliOptions = CliOptions.current()
+	if o.weather == Weather.Kind.RAIN:
+		out.append(Vector2i(Config.VILLAGER_STAGGER_TICKS, DayClock.cycle()))  # since they are out: else nobody would be seen
+	elif o.weather < 0 and sky_day() >= 0:
+		out = Weather.rains(world.data.world_seed, sky_day())
+	return out
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
@@ -5531,6 +5569,28 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
+## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already.
+func put_test_tracks(kind: StringName) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data.collection == null:
+		return
+	for k: StringName in RareTracks.ENTRIES:
+		if not kind.is_empty() and k != kind:
+			land.data.collection.register(RareTracks.ENTRIES[k])
+	var prints: Array[RareTracks.Print] = RareTracks.prints(land.data, maxi(sky_day(), 0))
+	if prints.is_empty():
+		print("EVENSONG_TEST_TRACKS none")
+		return
+	var by: RareTracks.Print = prints[prints.size() / 2]
+	for off: float in [1.5, -1.5, 2.5, -2.5, 0.0] as Array[float]:
+		var feet: Vector2 = by.at + by.way.orthogonal() * off * Config.TILE
+		if land.data.blocked_grid()[int(feet.y / Config.TILE) * land.data.size.x + int(feet.x / Config.TILE)] == 0:
+			player.teleport(feet)
+			camera.follow()
+			break
+	print("EVENSONG_TEST_TRACKS kind=%s prints=%d at=%s" % [RareTracks.kind_of(land.data, maxi(sky_day(), 0)), prints.size(), Aim.feet_cell(by.at)])
+
+
 ## --test-greet: the lamp fox lives here and the local player is put where it comes out to meet him, long away (`by_it`: beside its seat).
 func put_test_greet(by_it: bool) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -5668,6 +5728,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if options.test_tracks:
+		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
 	for d: Vector2i in options.test_durability:

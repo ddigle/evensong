@@ -1088,6 +1088,7 @@ func _check_to_repair() -> void:
 	for kind: StringName in Crafting.STATION_OF.values():
 		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
 	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
+	check(NamesKo.way_prompt(Config.MAP_DUNGEON2, 3) == "타락한 던전으로 · 고칠 것 3" and NamesKo.way_prompt(Config.MAP_SURFACE, 3) == "지상으로", "told on the way down, not on the way up")
 	Gear.repair_on = false
 	check_eq(Gear.to_repair(inv), 0, "no repairs in this game: none")
 	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL
@@ -1140,6 +1141,13 @@ func _check_shows() -> void:
 				mine.stack_at(mine.selected).durability = mine.stack_at(mine.selected).max_durability()
 				await _hud_looks()
 				check(main.hud.prompt[1] == "제작 · 모루 · 고칠 것 1", "hint: one mended: %s" % main.hud.prompt)
+			"door":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 고칠 것 2", "door: the way down counts both: %s" % main.hud.prompt)
+				var worn_down: Inventory = main.player.inventory
+				worn_down.stack_at(worn_down.selected).durability = worn_down.stack_at(worn_down.selected).max_durability()
+				worn_down.armor.durability = worn_down.armor.max_durability()
+				await _hud_looks()
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로", "door: all mended, as before: %s" % main.hud.prompt)
 			"worn":
 				check(main.hud.worn.visible and main.hud.worn._lines.size() >= 3, "worn: the panel is there")
 			"wear":
