@@ -43,8 +43,8 @@ const ELEMENT_WEAPON: Dictionary[StringName, String] = {
 	Element.EARTH: "기본 공격이 우두머리, 이단의 제단, 사당에 +{earth}%.",
 }
 const ELEMENT_ARMOR: Dictionary[StringName, String] = {
-	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격의 피해가 {ice_guard} 더 줄어듭니다.",
-	Element.EARTH: "몸으로 하는 공격의 피해가 {earth_guard} 더 줄어듭니다.",
+	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격이 {ice_guard} 덜 아픕니다(합쳐서 절반까지).",
+	Element.EARTH: "몸으로 하는 공격이 {earth_guard} 덜 아픕니다(합쳐서 절반까지).",
 }
 const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
 
@@ -64,8 +64,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_first}. 모루에서 고칩니다."],
 	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
-	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
@@ -101,7 +101,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"storage_chest": ["모두가 함께 쓰는 {chest}칸 창고입니다.", "제단 빛이나 마을 안에 놓고 {f} 키로 엽니다."],
 	&"potion_healing": ["마시면 체력이 {heal} 찹니다.", "{herbalist}는 {skill_1} 키로 동료에게 던집니다."],
 	&"potion_buff": ["마시면 {buff_time} 동안 {speed}% 빨리 걷습니다.", "{herbalist}는 {skill_1} 키로 동료에게 던집니다."],
-	&"potion_poison": ["맞은 적이 {poison_time}(지도자는 {poison_boss}) 체력을 잃습니다.", "{herbalist}만 만들고 {skill_1} 키로 던집니다.", "클릭하면 마셔 독에 걸립니다."],
+	&"potion_poison": ["맞은 적이 {poison_time}(우두머리는 {poison_boss}) 체력을 잃습니다.", "{herbalist}만 만들고 {skill_1} 키로 던집니다.", "클릭하면 마셔 독에 걸립니다."],
 	&"seed_healing": ["갈아 둔 밭에 심고 물을 주면 회복 약초가 됩니다.", "누구나 심습니다."],
 	&"seed_buff": ["갈아 둔 밭에 심고 물을 주면 기운 약초가 됩니다.", "누구나 심습니다."],
 	&"seed_poison": ["갈아 둔 밭에 심고 물을 주면 독초가 됩니다.", "{herbalist}만 심습니다."],
@@ -121,7 +121,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_first}. 모루에서 고칩니다."],
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
-	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고, 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
@@ -139,6 +139,9 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
 	&"first_rare_essence": "첫 희귀 정수", &"hunted_ten": "사냥 열 마리",
 }
+## The captured creatures that live in the altar's light (VillageBeasts).
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -523,9 +526,17 @@ const DAWN: String = "날이 밝았습니다"
 enum Grown { NONE, SOME, AFTER_RAIN, STONES }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
 	" · 들에 돌이 다시 드러났습니다"]
+## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
+const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
+const SHELTER: String = "쉼터"
+const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
+const SHELTER_DARK: String = "막힌 방입니다 · 등불이나 횃불을 놓으면 쉼터가 됩니다"
+const SHELTER_BY_WAY: String = "계단이나 입구 곁은 쉼터가 될 수 없습니다"
+const SHELTER_BY_BOSS: String = "우두머리의 방 곁은 쉼터가 될 수 없습니다"
 ## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
@@ -553,8 +564,20 @@ static func plot_waits(ids: Array[StringName]) -> String:
 	return PLOT_WAITS.format({"what": " · ".join(names)})
 
 
+static func beast(kind: StringName) -> String:
+	return BEASTS.get(kind, "")
+
+
+static func beast_came(kind: StringName) -> String:
+	return BEAST_CAME.format({"beast": josa(beast(kind), "이", "가")})
+
+
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+static func ring_grew(way: Vector2) -> String:
+	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
@@ -855,7 +878,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Prayer.WHY_REVIVE: "쓰러진 동료가 먼저입니다 · {f} 키를 길게", Prayer.WHY_RUNNING: "이미 기도가 시작되었습니다",
 	Prayer.WHY_NO_PRAYER: "참여할 기도가 없습니다", Prayer.WHY_JOINED: "이미 기도하고 있습니다",
 	Prayer.WHY_CLOSED: "차례가 시작되어 끼어들 수 없습니다", Prayer.WHY_FULL: "기도할 자리가 다 찼습니다",
-	Prayer.WHY_ZEAL: "열정이 남아 있습니다 · 끝나면 다시 하세요", Prayer.WHY_FAITH: "신앙이 모자랍니다 · {faith} 필요 · 동료를 치유하면 찹니다",
+	Prayer.WHY_ZEAL: "열정이 남아 있습니다 · 끝나면 다시 하세요", Prayer.WHY_FAITH: "신앙이 모자랍니다 · {faith} 필요 · 치유나 성광 폭발로 찹니다",
 	Prayer.WHY_COMBAT: "싸우는 중이거나 방금 다쳤습니다 · 잠시 뒤에 하세요", Prayer.WHY_MEDITATING: "이미 묵상하고 있습니다",
 	Prayer.WHY_MEDITATED_AT: "누가 묵상하고 있습니다 · 끝나면 드세요",
 	Prayer.WHY_NOBODY: "아무도 참여하지 않았습니다", Prayer.WHY_NOT_PRAYING: "기도 중이 아닙니다",
@@ -1011,7 +1034,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 둘레의 적에게 피해 {damage}.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
-	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
+	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
 	&"guardian_oath": "둘레의 동료와 내가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
 	&"arrow_rain": "마우스 자리에 화살비를 내립니다. 쓴 집중이 많을수록 셉니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 빛 안의 동료를 조금씩 치유합니다.",
@@ -1021,8 +1044,8 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 받은 피해만큼, 도발하면 하나에 {pull}씩 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 체력만큼, 성광 폭발로도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 적을 치면 {blow} 찹니다",
+	"paladin": "신념 · 받은 피해만큼, 도발하면 하나에 {pull}({most}까지) 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"cleric": "신앙 · 치유한 체력만큼, 성광 폭발로도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
@@ -1059,7 +1082,7 @@ static func skill_does(id: StringName, damage: int = -1) -> String:
 static func resource_how(class_id: String) -> String:
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK, "blow": Config.MINER_ENDURANCE_PER_BLOW,
-		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED})
+		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX})
 
 
 
