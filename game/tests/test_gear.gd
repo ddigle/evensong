@@ -1078,6 +1078,16 @@ func _check_shows() -> void:
 				var card: InfoCard.Content = main.hud.card_now()
 				check(main.shop_open() and card != null and card.says(NamesKo.COMPARE_HAND), "%s: the merchant's card compares" % what)
 				check(card != null and card.says(NamesKo.hint("sell_one")) == (what == "sell"), "%s: the right card" % what)
+				check_eq(main.hud.shop.class_id, main.player.class_id(), "%s: the shop knows whose" % what)
+				if what == "shop":
+					check(main.hud.shop.better(main.hud.shop.selected), "shop: the offer picked is marked")
+					main.player.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+					for i: int in Shop.offers().size():
+						check(not main.hud.shop.better(i) or not Gear.is_armor(Shop.offers()[i].item), "shop: under silver no armour of his is")
+				# The empty armour slot: no word of a Shift+click, which sells here.
+				main.player.inventory.armor = null
+				_hover_armor(main)
+				check(not main.hud.card_now().says(NamesKo.hint("wear")), "%s: the armour slot does not tell of wearing" % what)
 			"low":
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":
@@ -1144,6 +1154,10 @@ func _click_slot(main: Main, i: int) -> void:
 	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
 
 
+func _hover_armor(main: Main) -> void:
+	main.hud.hover_at(Vector2(Hud.armor_slot_origin(main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+
+
 ## A Shift+click on armour in the open bag puts it on where it lies (Main.wear_slot), with anything in hand.
 func _check_wear_click(main: Main) -> void:
 	var p: Player = main.player
@@ -1174,8 +1188,22 @@ func _check_wear_click(main: Main) -> void:
 	check(inv.armor.id == &"armor_t2" and inv.stack_at(14).id == &"armor_t1", "another, broken as it is: they change places")
 	await _mouse_click(hand, true)
 	check(inv.selected == 0 and inv.armor.id == &"armor_t2", "a Shift+click on anything else is a click")
+	inv.armor = null
+	for bag: bool in [true, false]:
+		main.hud.bag_swaps = bag
+		_hover_armor(main)
+		var from: String = (NamesKo.WEAR_FROM_BAG if bag else NamesKo.WEAR_FROM_HOTBAR) + " " + NamesKo.hint("wear")
+		check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
+	main.hud.bag_swaps = true
+	main.hud.chest.visible = true
+	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
+	main.hud.chest.visible = false
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 0)
+	p.prayer_role = Prayer.Role.PRAYING
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(Skills.WHY_PRAYING), "praying: refused, as the host does")
+	p.prayer_role = Prayer.Role.NONE
 	p.carrying_altar = true
-	main.hud.refused_now()
 	main.wear_slot(14)
 	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(AltarMove.WHY_CARRYING), "carrying the altar: refused, and why")
 	p.carrying_altar = false

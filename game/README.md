@@ -140,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
-| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다 |
+| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고·상인 앞에서는 옮기기·팔기) |
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
 | F9 | 지금 저장 |
@@ -302,7 +302,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `combat/` | 아레나(이단·생물·보스·날아가는 것), 스킬, 보스 시뮬레이션과 그림 |
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
-| `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
+| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |

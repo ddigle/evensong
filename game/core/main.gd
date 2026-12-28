@@ -4090,6 +4090,8 @@ func equip_armor(slot: int, bag: bool = false) -> void:
 func wear_slot(i: int) -> void:
 	if player == null or not player.vitals.alive():
 		return
+	if _praying_refuses("wear"):
+		return
 	if player.carrying_altar:
 		say_refused(AltarMove.WHY_CARRYING)
 	elif player.to_sim().busy_next():

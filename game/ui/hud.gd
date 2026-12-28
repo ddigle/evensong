@@ -1031,7 +1031,9 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("wear"), UiText.DIM)
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
-		return InfoCard.of_armor(inventory.armor)
+		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():

@@ -348,6 +348,9 @@ const HINTS: Dictionary[String, String] = {
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 ## And on armour in the bag to put it on at once (Main.wear_slot).
 const WEAR_SESSION: String = "같이 할 때는 아직 아래 줄의 갑옷만 바로 입습니다"
+## Where that click works, before its hint on the empty armour slot's card (InfoCard.of_armor): the whole bag, or in a session the hotbar.
+const WEAR_FROM_BAG: String = "가방 갑옷에"
+const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").

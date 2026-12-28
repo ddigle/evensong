@@ -305,13 +305,14 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 	return compare(_against(inv, mine), mine, made, who)
 
 
-## The armour slot: the worn piece, or what goes there.
-static func of_armor(worn: ItemStack) -> Content:
+## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
+static func of_armor(worn: ItemStack, from: String = "") -> Content:
 	if worn == null:
 		var c: Content = Content.new("갑옷 칸")
 		c.line("입은 갑옷이 없습니다.")
 		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
-		c.line("가방의 갑옷에 " + NamesKo.hint("wear"), UiText.DIM)
+		if not from.is_empty():
+			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
