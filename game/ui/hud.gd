@@ -274,7 +274,7 @@ var _steady_told: bool = false
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
 ## The station it was kept at, or the last of its kind opened since, and the chests beside that one: they count wherever the player is, as they
-## will when it is made there (Main looks them up each tick; none in a session).
+## will when it is made there (Main looks them up; none in a session).
 var pin_station: Crafting.StationAt = null
 var pin_chests: Array[WorldData.Chest] = []
 var _pin_told: bool = false

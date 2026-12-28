@@ -200,6 +200,24 @@ func _check_cards() -> void:
 						check(x + UiText.width(text) + InfoCard.RIM <= inside, "%s: '%s' fits" % [r.id, text])
 
 
+	# Two items for one input, one in the bag and the other in a chest: the whole line, with nothing left hanging at a row's end.
+	for r: Crafting.Recipe in Crafting.recipes():
+		for i: Crafting.Ingredient in r.inputs:
+			if i.others.is_empty() or i.stays or i.count < 2:
+				continue
+			var inv: Inventory = knowing(r)
+			if r.is_repair():
+				inv.slots[0] = ItemStack.new(r.repair, 1, 0, 5)
+			inv.add(i.others[0], 1, maxi(i.grade, 0))
+			var store: WorldData.Chest = box([ItemStack.new(i.item, 100, maxi(i.grade, 0))])
+			var c: InfoCard.Content = InfoCard.of_recipe(r, "paladin", inv, null, null, null, [store])
+			var rows: Array[Array] = InfoCard.rows_of(c)
+			check(InfoCard.height_of(c, rows.size()) <= InfoCard.BESIDE_MAX_H, "%s, both kinds: %d px" % [r.id, InfoCard.height_of(c, rows.size())])
+			for row: Array in rows:
+				var last: String = row[row.size() - 1][1]
+				check(not last.ends_with("·"), "%s, both kinds: '%s'" % [r.id, last])
+
+
 func _check_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
@@ -242,6 +260,31 @@ func _check_main() -> void:
 	check_eq(inv.count_of(r.output), had + 1, "made")
 	check(inv.count_of(i.item) == 0 and in_chest(store, i.item) == stored - (i.count - held), "the bag's first, then the chest's")
 	check(main.hud.pinned == null, "and no longer kept")
+	# A sword mended with the chest's iron alone, by the panel's row: it leaves the chest, and the metal is hot.
+	var mend: Crafting.Recipe = Crafting.recipe(&"repair_sword_t1")
+	var iron: Crafting.Ingredient = mend.inputs[0]
+	var blade: ItemStack = null
+	for s: int in inv.size():
+		var held_there: ItemStack = inv.stack_at(s)
+		if held_there != null and held_there.id == iron.item:
+			inv.slots[s] = null
+		elif held_there != null and held_there.id == &"sword_t1":
+			blade = held_there
+	inv.seen[iron.item] = true
+	inv.seen[&"sword_t1"] = true
+	if check(blade != null, "an iron sword in the bag"):
+		blade.durability = 5
+		store.slots.fill(null)
+		Storage.put_in(store.slots, ItemStack.new(iron.item, 3, maxi(iron.grade, 0)), 3)
+		panel.refresh()
+		main.craft_row(panel.recipes.find(mend))
+		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
+	# In a session (either side) the bag alone.
+	check(main._craft_chests(at).has(store), "alone: the chest")
+	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
+		main.net.role = role
+		check(main._craft_chests(at).is_empty(), "in a session: none")
+	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()
 	check(panel.chests.is_empty(), "closed: no chest held on to")
 	main.queue_free()

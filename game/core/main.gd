@@ -4027,6 +4027,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
+		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -4034,6 +4035,10 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
 		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+
+
+## IMPL: how often the chests beside the kept recipe's station are looked up (what is in them is read live).
+const PIN_LOOK_TICKS: int = 30
 
 
 ## The chests crafting at station `at` takes from (Crafting.chests_near). Offline only so far: a session's host takes from the bag alone.
@@ -4074,7 +4079,7 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
-	if hud.pinned != null:
+	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
 		return

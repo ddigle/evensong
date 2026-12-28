@@ -13,13 +13,15 @@ extends Node
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
-##   first    the first silver gear made at the anvil, its sparks
+##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
+## IMPL (first).
+const FIRST_AT: int = 140
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
 const AFTER: int = 5
 
@@ -145,7 +147,7 @@ func open_on(id: StringName) -> void:
 
 func _process(_delta: float) -> void:
 	_since += 1
-	if _since >= AFTER and Engine.get_process_frames() >= frames - BEFORE:
+	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what == "first" else frames - BEFORE):
 		set_process(false)
 		_moment()
 
