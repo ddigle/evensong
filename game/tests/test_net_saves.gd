@@ -89,13 +89,9 @@ func _holds(inv: Inventory, c: CharacterSave.Sheet) -> bool:
 	for i: int in Config.INVENTORY_SLOTS:
 		var a: ItemStack = inv.stack_at(i)
 		var b: ItemStack = c.stacks[i]
-		if (a == null) != (b == null):
+		if not Storage.same_stack(a, b):  # format-29 (review): every field of a piece, its inscription and tempered uses too
 			return false
-		if a != null and (a.id != b.id or a.count != b.count or a.grade != b.grade or a.durability != b.durability):
-			return false
-	if (inv.armor == null) != (c.armor == null):
-		return false
-	return inv.armor == null or (inv.armor.id == c.armor.id and inv.armor.durability == c.armor.durability)
+	return Storage.same_stack(inv.armor, c.armor)
 
 
 func _check_join_with_character() -> void:

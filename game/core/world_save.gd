@@ -1009,6 +1009,15 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = F
 	return ""
 
 
+## format-29 (review): whether a map's bytes name more chests than a map may hold (WorldSnapshot.MAX_CHESTS: the strict decoder refuses such
+## a map). lift_raw and fit_raw both ask here before they walk the chests and hand such bytes back as they are: a hostile file of a few KB
+## can name 65535 chests of one slot each over megabytes of zeros, and walking them cost over a second before the refusal. The two gates
+## must stay equal: were lift_raw alone to hand the bytes back, fit_raw would walk a format 1 to 6 map's cells in this build's shape, and a
+## map that fit_raw changed is not checked against the file's hash (_read_map), so wrong bytes could open without a refusal.
+static func too_many_chests(n: int) -> bool:
+	return n > WorldSnapshot.MAX_CHESTS
+
+
 ## M13 review: the saved snapshot bytes `raw` of one map, as the build that wrote them shaped them (`chest_slots` slots a chest, `offer_ids`
 ## the shop's offers in their order: the MAP section says), in this build's shape, so that tuning a PROVISIONAL value (README 임시값: a
 ## stack's size, an item's durability, the chest's slots, the shop's offers and caps, the most drops, the altar's top tier, a pillar's
@@ -1052,6 +1061,8 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 	# The chests (u16 n + per chest u16 x, u16 y, chest_slots stacks).
 	var chests: int = raw.decode_u16(at)
 	at += 2
+	if too_many_chests(chests):
+		return raw  # unwalked. This gate and lift_raw's must stay equal (too_many_chests says why)
 	var chest_bytes: int = 4 + EditLog.STACK_BYTES * chest_slots
 	if raw.size() < at + chest_bytes * chests + 1:
 		return raw
@@ -1211,6 +1222,8 @@ static func lift_raw(raw: PackedByteArray, chest_slots: int, version: int) -> Pa
 		return raw
 	var chests: int = raw.decode_u16(at)
 	at += 2
+	if too_many_chests(chests):
+		return raw  # unwalked. This gate and fit_raw's must stay equal (too_many_chests says why)
 	var old_chest: int = 4 + EditLog.STACK_BYTES_V6 * chest_slots
 	if raw.size() < at + old_chest * chests:
 		return raw

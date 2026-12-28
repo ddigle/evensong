@@ -19,15 +19,16 @@ extends RefCounted
 ## File (README "M13a 파일 형식"), one JSON object, ASCII:
 ##   {"format": "evensong-character", "version": 2, "name": "<name>", "class": "<class>", "saved": "<date time>",
 ##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...],
-##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
+##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; no version step)
 ##   optional "bag": {"world": "<world name>", "map": <map id>, "x": <tile>, "y": <tile>}  (playtest2 menus-1b: a dropped bag no respawn
-##   named yet; written only then, a bad one is dropped; version stays 1)
-##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; version stays 1)
+##   named yet; written only then, a bad one is dropped; no version step)
+##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; no version step)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
 ## format-29 (version 2, docs/design/format.md; made piece by piece on one branch: more keys come with its later commits): a stack of an item
 ## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
-## one; missing = none; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of
-## the three is refused, as is a stack's "element" (the place of a first element: this build writes none). A version 1 file reads as before:
+## one; missing = none, and so is a written 0 for "rune" or "tempered", on any item; "element2" has no word for none: an empty or null one
+## is refused; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of
+## the three (other than a 0) is refused, as is a stack's "element" (the place of a first element: this build writes none). A version 1 file reads as before:
 ## it is a version 2 file without the new keys, and none of them is read from it (the builds that wrote version 1 ignored them, so a file that
 ## opened must not close). Every save writes version 2; a build before it refuses that with both numbers and leaves the file alone.
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
@@ -288,7 +289,7 @@ static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: Pack
 		return "%s has \"%s\", which this game does not read (an element is part of the item's id)" % [what, KEY_ELEMENT]
 	if d.has(KEY_RUNE):
 		if not _whole(d[KEY_RUNE], 0, ItemStack.RUNE_MAX):
-			return "%s rune must be a whole number 1..%d" % [what, ItemStack.RUNE_MAX]
+			return "%s rune must be a whole number 0..%d" % [what, ItemStack.RUNE_MAX]
 		st.rune = _int(d[KEY_RUNE])
 	if d.has(KEY_ELEMENT2):
 		var element_v: Variant = d[KEY_ELEMENT2]
@@ -298,7 +299,7 @@ static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: Pack
 		st.element2 = at + 1
 	if d.has(KEY_TEMPERED):
 		if not _whole(d[KEY_TEMPERED], 0, FIT_MAX):
-			return "%s tempered must be a whole number 1..%d" % [what, Config.HAMMER_KEEPS]
+			return "%s tempered must be a whole number 0..%d" % [what, Config.HAMMER_KEEPS]
 		st.tempered = _int(d[KEY_TEMPERED])
 	if st.max_durability() <= 0 and st.marked():
 		st.rune = 0

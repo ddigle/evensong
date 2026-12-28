@@ -1741,11 +1741,61 @@ static func _surface_patched(sections: Dictionary[String, PackedByteArray], orde
 	return rebuild(copy, order)
 
 
+## format-29 (review): a world made by hand for the content hash's goldens (no generator, no table's size in it): 4 x 3 tiles of the outside
+## terrain, seed 29, nothing on it.
+static func blank_world() -> WorldData:
+	var d: WorldData = WorldData.new(Vector2i(4, 3))
+	d.world_seed = 29
+	return d
+
+
+## format-29 (review): a collection whose registered rows are the bytes it is given: the table has eight rows, so no world can register a
+## row from the 65th on, and the hash rule for those rows (WorldData.COLLECTION_ROWS_HASH_TAG) is fed them here.
+class RowsFed:
+	extends Collection
+	var fed: PackedByteArray = Collection.no_bits()
+
+	func bits() -> PackedByteArray:
+		return fed
+
+
+## format-29 (review): the content hash's two new rules, each as a literal (worked out by hand from the bytes the comments name, not copied
+## from a run alone: an md5 over the same bytes outside the game gives them). Tag 104: after the chests in their old five-byte cells come
+## the int64s [104, the length of what follows] and two bytes a slot (inscription, then tempered uses), slot by slot. Tag 105: after the
+## collection's int64s [102, rows 1-64, kills] come [105, rows 65-128] as int64s when one of those rows is registered.
+func _check_hash_goldens() -> void:
+	var d: WorldData = blank_world()
+	d.chests[Vector2i(1, 2)] = WorldData.Chest.new(4)
+	var sword: ItemStack = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 17)
+	d.chests[Vector2i(1, 2)].slots[2] = sword
+	check_eq(ItemDB.index_of(&"sword_t1"), 42, "the goldens' piece is item 42 (the item table's order is the files')")
+	check_eq(d.content_hash(), "bc9caa66e78ae60b2a5d22bae621fccb", "golden: a 4 x 3 world with a plain sword in a chest of four slots (as before format 7)")
+	sword.rune = 15
+	sword.element2 = 3
+	sword.tempered = 10
+	check_eq(d.chests_marks(), PackedByteArray([0, 0, 0, 0, 0x3f, 10, 0, 0]), "its marks: two bytes a slot, the inscription (rune | element << 4) before the tempered uses")
+	check_eq(d.content_hash(), "580c110ed0e359ac908abe6ac1fce0a8",
+		"golden: the same with rune 15, second element 3, 10 tempered uses on it: [104, 8] and those eight bytes after the chests")
+	var e: WorldData = blank_world()
+	var rows: RowsFed = RowsFed.new()
+	rows.kills = 5
+	rows.fed[0] = 0x04  # the third row
+	e.collection = rows
+	check_eq(e.content_hash(), "99457a115208ab0565981a2340cfe77f", "golden: a 4 x 3 world whose collection has the third row and five kills ([102, 4, 5], as before format 7)")
+	rows.fed[8] = 0x01  # the 65th row
+	rows.fed[15] = 0x80  # the 128th
+	check_eq(e.content_hash(), "7f07094bacc70e558d7c134844e85f87",
+		"golden: the same with the 65th and the 128th row registered: [105, those rows as one integer] right after the collection's own")
+	rows.fed[0] = 0x05
+	check(e.content_hash() != "7f07094bacc70e558d7c134844e85f87", "and a row of the first 64 still tells beside them")
+
+
 ## format-29 (docs/design/format.md "시험"): the old shapes of this build's own file (as_old: the three tests that make old files lean on it), the
 ## lift of a format 6 map whose chests have another slot count, and the cells of a piece (a rune, a second element, tempered uses) in a chest:
 ## saved and read back, in the content hash only when one is set, cut or refused when out of range. `bytes`: the rich world's file (its chest holds
 ## stones, a fine herb and a worn sword).
 func _check_marks(bytes: PackedByteArray) -> void:
+	_check_hash_goldens()
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
 	var plain: WorldSave.Saved = WorldSave.read(bytes)
@@ -1803,6 +1853,36 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		check(found.size() == 5 and stack_is(kept, &"sword_t1", 1, ItemDB.Grade.NONE, 17) and stack_is(planks, &"planks", 3, ItemDB.Grade.NONE, 0)
 			and stack_is(bow, &"bow_t1", 1, ItemDB.Grade.NONE, 60) and marked_in(held).is_empty(),
 			"its five stacks, the two of the extra slots moved in, durability kept, no new cell set (%s)" % [held])
+	# review: a map that names more chests than a map may hold (65535 of one slot each, zeros behind: a small file when packed) is handed
+	# back unwalked by the lift and by the fitting alike, and refused by the decoder.
+	var before_chests: int = chest_at - 2
+	var offers: Array[StringName] = now_parts["offers"]
+	for old_shape: bool in [false, true]:
+		var from: PackedByteArray = old_raw if old_shape else now_raw
+		var many: PackedByteArray = from.slice(0, before_chests)
+		var cells: PackedByteArray = PackedByteArray()
+		cells.resize(2 + 0xFFFF * (4 + (EditLog.STACK_BYTES_V6 if old_shape else EditLog.STACK_BYTES)) + 16)
+		cells.fill(0)
+		cells.encode_u16(0, 0xFFFF)
+		many.append_array(cells)
+		var notes: PackedStringArray = []
+		var began: int = Time.get_ticks_msec()
+		if old_shape:
+			check(WorldSave.lift_raw(many, 1, 6) == many, "65535 chests in a format 6 map: the lift hands the bytes back as they are")
+		check(WorldSave.fit_raw(many, 1, offers, notes) == many and notes.is_empty(),
+			"65535 chests in a %s map: the fitting hands the bytes back as they are, no note (%s)" % ["format 6" if old_shape else "format 7", " ".join(notes)])
+		var hostile_parts: Dictionary = (old_parts if old_shape else now_parts).duplicate()
+		hostile_parts["raw"] = many
+		hostile_parts["chest_slots"] = 1
+		var hostile_file: Dictionary[String, PackedByteArray] = (old if old_shape else sections).duplicate()
+		hostile_file["MAP0"] = map_payload(hostile_parts)
+		var file_bytes: PackedByteArray = rebuild(hostile_file, WorldSave.TAGS_V6, 6) if old_shape else rebuild(hostile_file, order)
+		var refused: WorldSave.Saved = WorldSave.read(file_bytes)
+		check(not refused.ok() and refused.maps.is_empty() and refused.error == "map surface does not decode",
+			"a format %d file whose surface names 65535 chests is refused whole (%s)" % [6 if old_shape else WorldSave.FORMAT_VERSION, refused.error])
+		note("format-29: a %d B file naming 65535 chests (%d B of map) refused in %d ms" % [file_bytes.size(), many.size(), Time.get_ticks_msec() - began])
+	check(WorldSave.too_many_chests(WorldSnapshot.MAX_CHESTS + 1) and not WorldSave.too_many_chests(WorldSnapshot.MAX_CHESTS),
+		"the gate of both is the decoder's: more than %d chests" % WorldSnapshot.MAX_CHESTS)
 	# The cells of a piece, set: a chest holds them through a save, and the content hash tells.
 	var s: WorldSave.Saved = WorldSave.read(bytes)
 	var b: Rig = Rig.loaded(s)
@@ -1864,6 +1944,9 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		var or_bits: bool = row[3]
 		var bad: WorldSave.Saved = WorldSave.read(_surface_patched(marked_sections, order2, at, value, or_bits))
 		check(not bad.ok() and bad.maps.is_empty(), "a world file with %s: refused whole (%s)" % [row[0], bad.error])
+		# review: for the cell itself (the strict decoder: ItemStack.marks_refusal), not because the file's hash no longer fits the patched
+		# bytes: the helper mends the checksum and leaves the map's stored hash, which would refuse a map that decoded too.
+		check_eq(bad.error, "map surface does not decode", "%s: the map does not decode (the cell is refused, not the hash)" % row[0])
 	note("format-29: a chest's pieces keep rune 15, element 3 and %d tempered uses through a file; %d hostile cells refused, e.g. '%s'" % [Config.HAMMER_KEEPS,
 		hostile.size(), WorldSave.read(_surface_patched(marked_sections, order2, sword_at + 5, 0x40, true)).error])
 
@@ -2054,6 +2137,29 @@ func _check_character_marks() -> void:
 	check(h.ok() and h.fitted.is_empty() and h.character.stacks[0].rune == 4 and h.character.stacks[0].element2 == 2 and h.character.stacks[0].tempered == 3
 		and not h.character.stacks[1].marked() and h.character.armor.tempered == Config.HAMMER_KEEPS and h.character.armor.rune == 0,
 		"a hand-written version 2 file reads (a 0 says none): %s" % h.error)
+	# review: a written 0 is "none" on a piece that wears too (the money above has both), and the next save writes no key for it.
+	var zero: Dictionary = hand.duplicate(true)
+	var zero_slots: Array = zero["slots"]
+	var zero_sword: Dictionary = zero_slots[0]
+	zero_sword["rune"] = 0
+	zero_sword["tempered"] = 0
+	zero_sword.erase("element2")
+	var z: CharacterSave.Result = CharacterSave.read(JSON.stringify(zero).to_ascii_buffer())
+	if check(z.ok() and z.fitted.is_empty() and not z.character.stacks[0].marked() and z.character.stacks[0].durability == 7,
+			"\"rune\": 0 and \"tempered\": 0 on the sword read as none, nothing fitted: %s" % z.error):
+		var z_json: Dictionary = JSON.parse_string(CharacterSave.encode(z.character).get_string_from_ascii())
+		var z_slots: Array = z_json["slots"]
+		var z_sword: Dictionary = z_slots[0]
+		check(not z_sword.has("rune") and not z_sword.has("tempered") and not z_sword.has("element2"), "and are not written again (%s)" % JSON.stringify(z_sword))
+	for row: Array in [["rune", 16, "slot 1: sword_t1 rune must be a whole number 0..15"], ["rune", -1, "slot 1: sword_t1 rune must be a whole number 0..15"],
+			["tempered", -1, "slot 1: sword_t1 tempered must be a whole number 0..%d" % Config.HAMMER_KEEPS],
+			["element2", "", "slot 1: sword_t1 element2 must be one of fire, ice, earth"], ["element2", null, "slot 1: sword_t1 element2 must be one of fire, ice, earth"]]:
+		var worded: Dictionary = hand.duplicate(true)
+		var worded_slots: Array = worded["slots"]
+		var worded_sword: Dictionary = worded_slots[0]
+		worded_sword[row[0]] = row[1]
+		check_eq(CharacterSave.read(JSON.stringify(worded).to_ascii_buffer()).error, row[2], "the sword's %s = %s: the refusal says what may stand there (a 0 may)" % [
+			row[0], JSON.stringify(row[1])])
 	var one: Dictionary = hand.duplicate(true)
 	one["version"] = 1
 	var one_slots: Array = one["slots"]

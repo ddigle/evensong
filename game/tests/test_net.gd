@@ -354,6 +354,8 @@ static func rich_sheet(class_id: String = "archer") -> CharacterSave.Sheet:
 	c.class_id = class_id
 	c.selected = 3
 	c.stacks[0] = ItemStack.new(&"bow_t1", 1, ItemDB.Grade.NONE, 17)
+	c.stacks[0].rune = 6  # format-29 (review): a marked piece goes through every join that brings this character
+	c.stacks[0].tempered = 4
 	c.stacks[1] = ItemStack.new(&"money", 250, ItemDB.Grade.NONE)
 	c.stacks[3] = ItemStack.new(&"wild_healing", 7, ItemDB.Grade.FINE)
 	c.stacks[23] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 0)
@@ -375,11 +377,9 @@ func _check_sheet_codec() -> void:
 		var same: bool = back != null and back.class_id == class_id and back.name == "bob-2" and back.selected == 3
 		if back != null:
 			for i: int in Config.INVENTORY_SLOTS:
-				var a: ItemStack = c.stacks[i]
-				var b: ItemStack = back.stacks[i]
-				same = same and ((a == null and b == null) or (a != null and b != null and a.id == b.id and a.count == b.count
-					and a.grade == b.grade and a.durability == b.durability))
-			same = same and back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 33
+				same = same and Storage.same_stack(c.stacks[i], back.stacks[i])  # format-29 (review): the bow's rune and tempered uses too
+			same = same and back.stacks[0] != null and back.stacks[0].rune == 6 and back.stacks[0].tempered == 4
+			same = same and back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 33 and Storage.same_stack(back.armor, c.armor)
 			same = same and back.seen.size() == c.seen.size()
 			for id: StringName in c.seen:
 				same = same and back.seen.has(id)
@@ -394,6 +394,12 @@ func _check_sheet_codec() -> void:
 	var big: PackedByteArray = NetProtocol.encode_sheet(biggest)
 	check(big.size() <= Config.NET_SHEET_MAX_BYTES and NetProtocol.decode_sheet(big).ok,
 		"the largest character (24 worn items, armour, every item seen, a 32-letter name) fits: %d B" % big.size())
+	biggest.name = "가".repeat(Config.SAVE_NAME_MAX)  # R83: three bytes a syllable
+	var big_ko: PackedByteArray = NetProtocol.encode_sheet(biggest)
+	check(big_ko.size() <= Config.NET_SHEET_MAX_BYTES and NetProtocol.decode_sheet(big_ko).ok and big_ko.size() == big.size() + 2 * Config.SAVE_NAME_MAX,
+		"the same with a Hangul name of %d syllables fits too: %d B" % [Config.SAVE_NAME_MAX, big_ko.size()])
+	note("the largest character on the wire: %d B with a %d-letter name, %d B with a Hangul one (at most %d)" % [big.size(), Config.SAVE_NAME_MAX,
+		big_ko.size(), Config.NET_SHEET_MAX_BYTES])
 	var cut_ok: bool = true
 	for n: int in good.size():
 		var m2: NetProtocol.SheetMsg = NetProtocol.decode_sheet(good.slice(0, n))
@@ -435,8 +441,13 @@ func _check_sheet_codec() -> void:
 	var cells_bytes: PackedByteArray = NetProtocol.encode_sheet(cells)
 	var cells_msg: NetProtocol.SheetMsg = NetProtocol.decode_sheet(cells_bytes)
 	var cells_back: CharacterSave.Sheet = cells_msg.to_sheet() if cells_msg.ok else null
+	var bare: CharacterSave.Sheet = rich_sheet()
+	bare.stacks[0].rune = 0
+	bare.stacks[0].tempered = 0
+	var bare_bytes: PackedByteArray = NetProtocol.encode_sheet(bare)
 	check(cells_bytes.size() == good.size() and cells_bytes[10] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4) and cells_bytes[11] == Config.HAMMER_KEEPS
-		and good[10] == 0 and good[11] == 0, "a piece's cells are two bytes after its durability, 0 when it has none")
+		and good[10] == 6 and good[11] == 4 and bare_bytes.size() == good.size() and bare_bytes[10] == 0 and bare_bytes[11] == 0,
+		"a piece's cells are two bytes after its durability (the rich character's bow: rune 6, 4 uses), 0 when it has none")
 	check(cells_back != null and Storage.same_stack(cells_back.stacks[0], cells.stacks[0]) and Storage.same_stack(cells_back.stacks[23], cells.stacks[23])
 		and Storage.same_stack(cells_back.armor, cells.armor) and cells_back.stacks[0].rune == ItemStack.RUNE_MAX and cells_back.stacks[0].element2 == ItemStack.ELEMENT2_MAX
 		and cells_back.stacks[0].tempered == Config.HAMMER_KEEPS and cells_back.armor.rune == 4 and not cells_back.stacks[1].marked(),

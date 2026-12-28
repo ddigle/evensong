@@ -189,7 +189,7 @@ func split(slot: int, amount: int) -> int:
 	if to < 0:
 		return -1
 	s.count -= amount
-	slots[to] = ItemStack.new(s.id, amount, s.grade)
+	slots[to] = s.part(amount)  # all that is the stack's own (durability, inscription, tempered uses), not a new one's
 	changed.emit()
 	return to
 

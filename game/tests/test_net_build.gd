@@ -1286,18 +1286,39 @@ func _check_chest_flow() -> void:
 	ma.player.inventory.add(&"sword_t1", 1)
 	var sword: int = slot_of(ma.player.inventory, &"sword_t1")
 	ma.player.inventory.stack_at(sword).durability = 55
+	# format-29 (review): the piece is a marked one (nothing in the game cuts a rune yet): its cells go with it through the inventory message,
+	# the CHEST request, the chest slot edit, a late joiner's snapshot and back out of the chest.
+	ma.player.inventory.stack_at(sword).rune = 9
+	ma.player.inventory.stack_at(sword).element2 = 2
+	ma.player.inventory.stack_at(sword).tempered = 7
+	var piece: ItemStack = ma.player.inventory.stack_at(sword).copy()
 	ma.inventory_dirty = true
 	_tick(r, 3)
+	check(Storage.same_stack(a.s.local.player.inventory.stack_at(sword), piece) and a.s.local.player.inventory.stack_at(sword).rune == 9,
+		"format-29: the client holds the piece with its rune, second element and tempered uses (%s)" % a.s.local.player.inventory.stack_at(sword))
 	press(r, null, a, chest_click(key, false, sword))
 	press(r, null, b, chest_click(key, false, slot_of(b.s.local.player.inventory, &"stone_a")))
 	_tick(r, 4)
 	var held: String = data.chests[key].describe()
 	check(held.contains("sword_t1 x1 [55/120]") and held.contains("stone_a x69"), "the chest holds the worn sword and the stones (%s)" % held)
 	check(worlds_agree(r), "the clients' chests = the host's (%s)" % _chest_text(a.surface.data, key))
+	var lies: int = -1
+	for i: int in data.chests[key].slots.size():
+		if data.chests[key].slots[i] != null and data.chests[key].slots[i].id == &"sword_t1":
+			lies = i
+	if check(lies >= 0 and ma.player.inventory.stack_at(sword) == null, "format-29: the piece left the bag for a chest slot (%d)" % lies):
+		var on_host: ItemStack = data.chests[key].slots[lies]
+		check(Storage.same_stack(on_host, piece) and on_host.rune == 9 and on_host.element2 == 2 and on_host.tempered == 7 and on_host.durability == 55,
+			"format-29: stored through a CHEST request it lies in the host's chest with rune 9, element 2, 7 tempered uses (%s)" % on_host)
+		check(Storage.same_stack(a.surface.data.chest_at(key).slots[lies], piece) and Storage.same_stack(b.surface.data.chest_at(key).slots[lies], piece)
+			and a.surface.data.content_hash() == data.content_hash() and b.surface.data.content_hash() == data.content_hash(),
+			"format-29: and in both clients' chests (the chest slot edit carries the cells); the three worlds hash the same (%s)" % a.surface.data.chest_at(key).slots[lies])
 	# A late joiner: the chest's contents in its snapshot.
 	var late: Client = _join(r, 103, "cleric", feet_in(Vector2i(58, 50)), false)
 	check(late.s.active and late.surface.data.content_hash() == data.content_hash(), "the late joiner has the host's world")
 	check_eq(_chest_text(late.surface.data, key), held, "with the chest's contents")
+	check(lies >= 0 and Storage.same_stack(late.surface.data.chest_at(key).slots[maxi(lies, 0)], piece),
+		"format-29: the late joiner's snapshot has the piece with its cells (%s)" % _chest_text(late.surface.data, key))
 	# Quality 12-11 (review): at the chest beside a downed friend Main sends no PICKUP (test_storage), so the client's F held there is only the
 	# revive: the host gets up in Config.REVIVE_TICKS, the client's chest panel is never wanted and the chest is as it was. The same client's
 	# PICKUP at the chest (no one down) does want it.
@@ -1340,6 +1361,16 @@ func _check_chest_flow() -> void:
 	a.action = null
 	_tick(r, 2)
 	check_eq(wanted[0], 1, "a PICKUP at the chest with no one down wants its panel")
+	# format-29 (review): taken back out, it is the one piece with its cells, in the host's copy of the bag and in the client's.
+	press(r, null, a, chest_click(key, true, maxi(lies, 0)))
+	_tick(r, 4)
+	var got: int = slot_of(ma.player.inventory, &"sword_t1")
+	check(got >= 0 and Storage.same_stack(ma.player.inventory.stack_at(got), piece) and Storage.same_stack(a.s.local.player.inventory.stack_at(got), piece)
+		and ma.player.inventory.count_of(&"sword_t1") == 1 and data.chests[key].slots[maxi(lies, 0)] == null,
+		"format-29: taken back it is the one piece with its cells on both sides (%s | %s)" % [ma.player.inventory.stack_at(maxi(got, 0)),
+		a.s.local.player.inventory.stack_at(maxi(got, 0))])
+	check(worlds_agree(r) and late.surface.data.content_hash() == data.content_hash() and data.chests[key].describe().contains("stone_a x69"),
+		"format-29: and every world hashes as the host's again, the stones still in the chest")
 	_free_rig(r)
 
 
@@ -1791,8 +1822,8 @@ func _measure_build_traffic() -> void:
 	check(r.host.chest_moves >= moves - 2 and own_rate < 800.0 and chest_rate < 3000.0,
 		"a chest session: %.0f B/s to two clients for %d moves, of which the chest's own (edits + inventories) %.0f B/s" % [
 		chest_rate, r.host.chest_moves, own_rate])
-	note("one chest slot edit = 16 B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % (
-		NetProtocol.encode_inventory(hm(r, a).player.inventory, 0).size()))
+	note("one chest slot edit = %d B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % [
+		EditLog.HEADER_SIZE + 1 + EditLog.CHEST_EDIT_SIZE, NetProtocol.encode_inventory(hm(r, a).player.inventory, 0).size()])
 	check(worlds_agree(r), "traffic: worlds agree")
 	note("M7c traffic, one process, ENet payload bytes host -> two clients: %s" % "; ".join(lines))
 	_free_rig(r)
