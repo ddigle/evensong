@@ -65,7 +65,7 @@ const EASE_MOST: float = 2.0
 ## R112: a new map's own steps (MapCam.share: the river village, the wide dungeons), whose look hangs on the glow and the blur: smaller first, then
 ## without the blur (NEW_BARE), and plain only on the last. PROVISIONAL (reckoned from the Surface's numbers of 12-28, 2880x1920: the village's night took 21.6 ms at
 ## 0.67 and plain, 9 of them whatever the size, and 4.6 for each million dots).
-const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.5]
+const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
 ## From here on the sun's shadows have a plain edge there, and the blur is a box, not a hexagon: in a picture so small it hardly shows.
