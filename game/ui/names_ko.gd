@@ -139,6 +139,9 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
 	&"first_rare_essence": "첫 희귀 정수", &"hunted_ten": "사냥 열 마리",
 }
+## The captured creatures that live in the altar's light (VillageBeasts).
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -524,7 +527,7 @@ enum Grown { NONE, SOME, AFTER_RAIN, STONES }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
 	" · 들에 돌이 다시 드러났습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
-const RING_GREW: String = "안개 속 {way} 들에 버섯이 둥글게 돋았습니다"
+const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
@@ -532,15 +535,15 @@ const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길
 const ROAD_MORE: String = "오늘 밤 순례자가 옵니다 · {way} 길에 등불 기둥 {n}개면 길이 더 밝아집니다"
 const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
 const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
-const ROAD_DARK: String = "길이 어두워 순례자가 지나쳐 갔습니다"
+const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
 const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
 const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
 ## What he tells: a line of his night's own first, then these in turn.
 const PILGRIM_TALES: Array[String] = [
 	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
-	"지난번 그 길이군요. 이번에는 넘어지지 않았습니다.",
+	"발밑이 보이니 걸음이 빨라지더군요.",
 	"불빛이 하나일 때는 별인 줄 알았습니다. 셋이 되니 길이더군요.",
-	"다른 마을에 들러 이곳 이야기를 했습니다. 믿지 않더군요.",
+	"등불 하나를 지나면 다음 등불이 보였습니다. 그래서 멈추지 않았습니다.",
 	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
@@ -572,6 +575,14 @@ static func plot_waits(ids: Array[StringName]) -> String:
 		if not called.is_empty() and not names.has(called):
 			names.append(called)
 	return PLOT_WAITS.format({"what": " · ".join(names)})
+
+
+static func beast(kind: StringName) -> String:
+	return BEASTS.get(kind, "")
+
+
+static func beast_came(kind: StringName) -> String:
+	return BEAST_CAME.format({"beast": josa(beast(kind), "이", "가")})
 
 
 static func dawn(grown: Grown) -> String:

@@ -1,17 +1,21 @@
 class_name PilgrimRoad
 extends RefCounted
-## The lamps of the pilgrims' road (docs/design/life.md "발굴", ○): from the altar's place in the village to the way down, and once that opens
-## (Config.ENTRANCE2_TIER) to the second one, there are places where a lamp is wanted. A lantern anybody built by such a place lights it. They lie a set
-## way apart and end at the entrances, so the road has an end and the night outside it stays. Every COMES_EVERY days a pilgrim comes in by the lamps
-## that stand (Pilgrim). Round a lamp of the road nobody of the night is to rise: `guards` answers that for the arena's spawns.
-## Pure: from the map as it is, the altar's tier and the day; nothing is stored or sent. The lamps are lanterns like any other.
+## The lamps of the pilgrims' road (docs/design/life.md "발굴", ○): from the altar's light to the way down, and once that opens (Config.ENTRANCE2_TIER) to
+## the second one, there are places where a lamp is wanted. A lantern anybody built by such a place lights it, each the place it is nearest to. They lie a
+## set way apart from the entrance inwards, over ground that takes a lantern (a village's paving takes none), and end at the altar's light: a light grown
+## larger takes the inner ones in, the others stay where they are. Every COMES_EVERY days a pilgrim comes in by the lamps that stand (Pilgrim). Round the
+## lamps of a stretch lit whole nobody of the night is to rise: `guards` answers that for the arena's spawns.
+## Pure: from the map as it is, the altar's tier and the day; nothing is stored or sent (what is kept here is looked up again as soon as it may differ).
+## The lamps are lanterns like any other.
 
-## PROVISIONAL, all of these: how far apart the places are and how far from the altar's place and an entrance the first and the last lie (tiles), how far
-## off a place a lantern still lights it, how many places are asked for at once (a stretch), and how far a lamp keeps the night off (tiles).
-const APART: float = 7.0
-const FROM_ALTAR: float = 10.0
-const FROM_WAY: float = 3.0
+## PROVISIONAL, all of these: how far apart the places are, how far from the altar's light and from an entrance the first and the last lie (tiles), how far
+## off a place a lantern still lights it, how many tiles round it must take one, how many places are asked for at once (a stretch), and how far a lamp
+## keeps the night off (tiles).
+const APART: int = 7
+const FROM_LIGHT: float = 2.0
+const FROM_WAY: int = 3
 const NEAR: int = 4
+const ROOM: int = 16
 const STRETCH: int = 3
 const GUARD: float = 6.0
 ## PROVISIONAL: a pilgrim is on the way every so many days, first on day FIRST_DAY.
@@ -19,6 +23,12 @@ const COMES_EVERY: int = 4
 const FIRST_DAY: int = 3
 
 static var _nearest_first: Array[Vector2i] = []
+## The places of the map asked for last (_places), and what they are for: the map, the altar's tier and whether the second way is open.
+static var _kept: Array[Post] = []
+static var _kept_for: Array = []
+## The lamps that keep the night off (guards), and the lanterns and places they were found by.
+static var _guarding: PackedVector2Array = []
+static var _guarding_for: Array = []
 
 
 ## One place for a lamp: about which tile, on which road (0: to the first way down, 1: to the second), and which stretch of it.
@@ -35,19 +45,59 @@ static func comes(day: int) -> bool:
 	return day >= FIRST_DAY and (day - FIRST_DAY) % COMES_EVERY == 0
 
 
-## Every place of `data`'s roads, from the altar outward, the first road first, with the lanterns that stand by them.
+## Every place of `data`'s roads, from the altar outward, the first road first, with the lanterns that light them.
 static func posts(data: WorldData) -> Array[Post]:
-	var out: Array[Post] = _places(data)
-	for p: Post in out:
-		p.lamp = _lamp_by(data, p.at)
+	var places: Array[Post] = _places(data)
+	return _with_lamps(places, _lanterns(data), data.size.x) if not places.is_empty() else places
+
+
+static func _with_lamps(places: Array[Post], lanterns: PackedInt32Array, wide: int) -> Array[Post]:
+	var out: Array[Post] = []
+	for at: Post in places:
+		var p: Post = Post.new()
+		p.at = at.at
+		p.road = at.road
+		p.stretch = at.stretch
+		out.append(p)
+	for i: int in lanterns:
+		var c: Vector2i = Vector2i(i % wide, i / wide)
+		var p: Post = _nearest(out, c)
+		if p != null and (p.lamp.x < 0 or (c - p.at).length_squared() < (p.lamp - p.at).length_squared()):
+			p.lamp = c
 	return out
 
 
+## Every lantern of `data` (cell indices).
+static func _lanterns(data: WorldData) -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	if data != null:
+		var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
+		var i: int = grid.find(WorldData.PLACEABLE_LANTERN)
+		while i >= 0:
+			out.append(i)
+			i = grid.find(WorldData.PLACEABLE_LANTERN, i + 1)
+	return out
+
+
+## Which of `all` a lantern on `c` lights: the nearest, if within NEAR (null: none).
+static func _nearest(all: Array[Post], c: Vector2i) -> Post:
+	var best: Post = null
+	for p: Post in all:
+		if maxi(absi(p.at.x - c.x), absi(p.at.y - c.y)) <= NEAR and (best == null or (p.at - c).length_squared() < (best.at - c).length_squared()):
+			best = p
+	return best
+
+
 static func _places(data: WorldData) -> Array[Post]:
-	var out: Array[Post] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not Village.grows(Village.kind_of(data)):
-		return out
+		return []
+	var asked: Array = [data.get_instance_id(), data.size, WorldProgress.radius_px(data), data.entrance2_open()]
+	if asked == _kept_for:
+		return _kept
+	_kept_for = asked
+	_kept = []
 	var from: Vector2 = Vector2(Village.altar_home(data).get_center())
+	var light: float = WorldProgress.radius_px(data) / Config.TILE + FROM_LIGHT
 	var ways: Array[Rect2i] = [SurfaceGen.entrance_rect(data)]
 	if data.entrance2_open():
 		ways.append(SurfaceGen.entrance2_rect(data))
@@ -56,26 +106,37 @@ static func _places(data: WorldData) -> Array[Post]:
 			continue
 		var to: Vector2 = Vector2(ways[road].position) + Vector2(ways[road].size.x / 2.0, 1.0)
 		var long: float = from.distance_to(to)
-		var n: int = floori((long - FROM_ALTAR - FROM_WAY) / APART) + 1
-		for i: int in n:
+		var along: Array[Vector2i] = []
+		var off: int = FROM_WAY
+		while off < long - light:
+			var c: Vector2i = Vector2i(to.lerp(from, off / long).round())
+			if _takes_lamps(data, c):
+				along.append(c)
+				off += APART
+			else:
+				off += 1
+		along.reverse()
+		for i: int in along.size():
 			var p: Post = Post.new()
-			p.at = Vector2i(to.lerp(from, (FROM_WAY + APART * (n - 1 - i)) / long).round())
+			p.at = along[i]
 			p.road = road
 			p.stretch = i / STRETCH
-			out.append(p)
-	return out
+			_kept.append(p)
+	return _kept
 
 
-## The lantern nearest to `c` within NEAR ((-1, -1): none).
-static func _lamp_by(data: WorldData, c: Vector2i) -> Vector2i:
-	var best: Vector2i = Vector2i(-1, -1)
+## Whether the ground round `c` takes a lantern on ROOM tiles at the least, whatever grows or was built there: no water, no village's paving, houses or
+## ground kept for them.
+static func _takes_lamps(data: WorldData, c: Vector2i) -> bool:
+	var blocked: PackedByteArray = data.blocked_grid()
+	var n: int = 0
 	for y: int in range(c.y - NEAR, c.y + NEAR + 1):
 		for x: int in range(c.x - NEAR, c.x + NEAR + 1):
 			var t: Vector2i = Vector2i(x, y)
-			if data.in_bounds(t) and data.get_value(WorldData.Layer.PLACEABLE, t) == WorldData.PLACEABLE_LANTERN \
-					and (best.x < 0 or (t - c).length_squared() < (best - c).length_squared()):
-				best = t
-	return best
+			if data.in_bounds(t) and blocked[y * data.size.x + x] & WorldData.BLOCK_WATER == 0 and not Building.is_village(data, t) \
+					and not Village.covered(data, t) and not Village.keeps_clear(data, t) and Village.plot_at(data, t) == null:
+				n += 1
+	return n >= ROOM
 
 
 ## The first stretch with a place still dark, those places only (empty: every road is lit). `all`: posts().
@@ -107,7 +168,7 @@ static func followed(all: Array[Post], day: int) -> Array[Post]:
 	return out if not out.is_empty() else lit(all, 1 - turn)
 
 
-## Where a lantern for `p` may be built: the free tile nearest to its place ((-1, -1): none, something fills it all).
+## Where a lantern for `p` may be built: the free tile nearest to its place that lights it and no other ((-1, -1): none, something fills it all).
 static func spot(data: WorldData, p: Post) -> Vector2i:
 	if _nearest_first.is_empty():
 		for y: int in range(-NEAR, NEAR + 1):
@@ -115,28 +176,41 @@ static func spot(data: WorldData, p: Post) -> Vector2i:
 				_nearest_first.append(Vector2i(x, y))
 		_nearest_first.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return a.length_squared() < b.length_squared() or a.length_squared() == b.length_squared() and a < b)
+	var all: Array[Post] = _places(data)
 	for off: Vector2i in _nearest_first:
 		var c: Vector2i = p.at + off
+		var lights: Post = _nearest(all, c)
+		if lights == null or lights.at != p.at:
+			continue
 		var stands: Vector2 = Villagers.feet(c + Vector2i(0, 1))
 		if not Village.covered(data, c) and Movement.can_stand(data, stands) and Building.refusal(data, stands, Building.LANTERN, c, 1).is_empty():
 			return c
 	return Vector2i(-1, -1)
 
 
-## For the arena's spawns (the surface's night): whether feet `feet` (px) lie in the light of a lamp of the road. Cheap: it looks for lanterns only by
-## the places near `feet`.
+## For the arena's spawns (the surface's night): whether feet `feet` (px) lie in the light of a lamp of a stretch lit whole. Cheap: the lamps are looked up
+## anew only when a lantern came or went, or the places are others.
 static func guards(data: WorldData, feet: Vector2) -> bool:
-	for p: Post in _places(data):
-		if Villagers.feet(p.at).distance_to(feet) > (GUARD + 1.5 * NEAR) * Config.TILE:
-			continue
-		p.lamp = _lamp_by(data, p.at)
-		if p.lamp.x >= 0 and Villagers.feet(p.lamp).distance_to(feet) <= GUARD * Config.TILE:
+	var places: Array[Post] = _places(data)
+	if places.is_empty():
+		return false
+	var lanterns: PackedInt32Array = _lanterns(data)
+	var by: Array = [lanterns, _kept_for]
+	if by != _guarding_for:
+		_guarding_for = by
+		_guarding = []
+		var all: Array[Post] = _with_lamps(places, lanterns, data.size.x)
+		for p: Post in all:
+			if all.all(func(o: Post) -> bool: return o.lamp.x >= 0 or o.road != p.road or o.stretch != p.stretch):
+				_guarding.append(Villagers.feet(p.lamp))
+	for lamp: Vector2 in _guarding:
+		if lamp.distance_to(feet) <= GUARD * Config.TILE:
 			return true
 	return false
 
 
 ## The way on foot from the last of `lamps` (from the altar outward) along them all to a place before the altar, out of the prayer's circle; empty if
-## something bars it. Straight where the ground is open.
+## nothing leads there. A lamp one cannot get to is passed by, as near as may be. Straight where the ground is open.
 static func way(data: WorldData, lamps: Array[Post]) -> PackedVector2Array:
 	var out: PackedVector2Array = []
 	if lamps.is_empty() or not data.altar_rect.has_area():
@@ -147,35 +221,45 @@ static func way(data: WorldData, lamps: Array[Post]) -> PackedVector2Array:
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.update()
-	var solid: PackedByteArray = data.blocked_grid()
-	for i: int in solid.size():
-		if solid[i] != 0:
-			grid.set_point_solid(Vector2i(i % data.size.x, i / data.size.x))
-	var stops: Array[Vector2i] = []
-	for i: int in range(lamps.size() - 1, -1, -1):
-		stops.append(_open_by(data, solid, lamps[i].lamp))
-	stops.append(_open_by(data, solid, Vector2i(data.altar_rect.get_center().x, data.altar_rect.end.y)))
-	var cells: Array[Vector2i] = [stops[0]]
-	for i: int in range(1, stops.size()):
-		if stops[i - 1].x < 0 or stops[i].x < 0:
-			return out
-		var part: Array[Vector2i] = grid.get_id_path(stops[i - 1], stops[i])
-		if part.is_empty():
-			return out
-		cells.append_array(part.slice(1))
-	for c: Vector2i in cells:
-		var at: Vector2 = Villagers.feet(c)
+	var blocked: PackedByteArray = data.blocked_grid()
+	for i: int in blocked.size():
+		if blocked[i] != 0:
+			var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+			if blocked[i] & WorldData.BLOCK_FINE == 0 or not _has_room(data, c):
+				grid.set_point_solid(c)
+	var cells: Array[Vector2i] = [_open_by(data, grid, Vector2i(data.altar_rect.get_center().x, data.altar_rect.end.y))]
+	if cells[0].x < 0:
+		return out
+	for p: Post in lamps:
+		var to: Vector2i = _open_by(data, grid, p.lamp)
+		if to.x < 0:
+			continue
+		var part: Array[Vector2i] = grid.get_id_path(cells[-1], to, true)
+		if not part.is_empty() and (part[-1] - p.lamp).length() <= NEAR + 1.0:
+			cells.append_array(part.slice(1))
+	for i: int in range(cells.size() - 1, -1, -1):
+		var at: Vector2 = Villagers.feet(cells[i])
 		out.append(at)
 		if at.distance_to(data.altar_center_px()) <= Config.PRAYER_CIRCLE_RADIUS_PX + Config.TILE:
 			break
-	return out
+	return out if out.size() > 1 else PackedVector2Array()
+
+
+## Whether his feet have room on tile `c`, which a village's house or fence fills in part, and half way to the tiles beside it that are open too.
+static func _has_room(data: WorldData, c: Vector2i) -> bool:
+	var feet: Vector2 = Villagers.feet(c)
+	if not Movement.can_stand(data, feet):
+		return false
+	for d: Vector2i in DungeonGen.STEPS:
+		if Movement.can_stand(data, feet + Vector2(d) * Config.TILE) and not Movement.can_stand(data, feet + Vector2(d) * Config.TILE / 2.0):
+			return false
+	return true
 
 
 ## The open tile nearest below or beside `c`.
-static func _open_by(data: WorldData, solid: PackedByteArray, c: Vector2i) -> Vector2i:
+static func _open_by(data: WorldData, grid: AStarGrid2D, c: Vector2i) -> Vector2i:
 	for r: int in range(1, 4):
 		for off: Vector2i in [Vector2i(0, r), Vector2i(-r, 0), Vector2i(r, 0), Vector2i(0, -r), Vector2i(-r, r), Vector2i(r, r)] as Array[Vector2i]:
-			var t: Vector2i = c + off
-			if data.in_bounds(t) and solid[t.y * data.size.x + t.x] == 0:
-				return t
+			if data.in_bounds(c + off) and not grid.is_point_solid(c + off):
+				return c + off
 	return Vector2i(-1, -1)

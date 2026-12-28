@@ -110,7 +110,8 @@ extends RefCounted
 ##   --test-near-creature=<kind>:<pct>   one creature of that kind out of breath Config.CAPTURE_TEST_NEAR_PX east of the local player, at
 ##                                pct percent of its HP (a snare's reach)
 ##   --test-collection=<n>[,<kills>]     the first n entries of Config.COLLECTION_ENTRIES registered, that many kills counted
-##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>)
+##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
+##                                the player stands by the next place, by night the pilgrim comes)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);

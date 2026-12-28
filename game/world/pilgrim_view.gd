@@ -2,13 +2,16 @@ class_name PilgrimView
 extends VillagerView
 ## How the pilgrim looks (Pilgrim): a PLACEHOLDER till he has sheets of his own: the miller's, in a dusky cloth, with a small lamp he carries.
 
-## PROVISIONAL (by eye): the cloth's tint, the lamp's reach (px), strength and place from his feet.
+## PROVISIONAL (by eye): the cloth's tint; the lamp in his hand: its colours (rim, flame) and its place from his feet. A picture that glows, no light: the
+## road's lamps are lights enough.
 const CLOTH: Color = Color(0.66, 0.68, 0.86)
-const LAMP_PX: int = 48
-const LAMP: float = 0.7
-const LAMP_AT: Vector2 = Vector2(0.0, -14.0)
+const LAMP_RIM: Color = Color(0.93, 0.6, 0.24)
+const LAMP_FLAME: Color = Color(1.0, 0.9, 0.62)
+const LAMP_AT: Vector2 = Vector2(6.0, -11.0)
 
-var lamp: PointLight2D
+static var _lamp_picture: ImageTexture
+
+var lamp: Sprite2D
 
 
 func _init() -> void:
@@ -16,7 +19,16 @@ func _init() -> void:
 	id = &"pilgrim"
 	name = &"Pilgrim"
 	body.modulate = CLOTH
-	lamp = TorchLight.small(LAMP_PX, LAMP, LAMP_AT)
+	if _lamp_picture == null:
+		var img: Image = Image.create(4, 5, false, Image.FORMAT_RGBA8)
+		img.fill(LAMP_RIM)
+		img.fill_rect(Rect2i(1, 1, 2, 3), LAMP_FLAME)
+		_lamp_picture = ImageTexture.create_from_image(img)
+	lamp = Sprite2D.new()
+	lamp.name = &"Lamp"
+	lamp.texture = _lamp_picture
+	lamp.material = FixtureView.unshaded_material()
+	lamp.position = LAMP_AT
 	add_child(lamp)
 
 
