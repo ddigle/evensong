@@ -1087,8 +1087,8 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
 ## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
 ## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
-const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "archer": [&"spirit_herd"], "miner": [&"upheaval"],
-	"herbalist": [&"night_forest"]}
+const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
+	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
 ## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
@@ -1099,6 +1099,16 @@ const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "ar
 ##   to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection).
 ## - night_forest (약초사 하룻밤 숲): on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
 ##   `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
+## - bulwark (팔라딘 빛의 성벽): a ring of shields where he stood: for `delay_ticks` no arrow, spit or fire bolt from outside comes in (a flask
+##   does, from above); then it is flung out at the foes in it. No blow, breath or charge is stopped by it.
+## - star_rain (아처 별비): a star for each of the last `most` foes his own hits met in `marks_ticks`, within `range_px` and in sight, `step_ticks`
+##   apart; each falls on its foe wherever that walked, and on nobody else. With none marked nothing is spent.
+## - evening_bell (인도자 저녁 종): `tolls` blows where he stood, `step_ticks` apart, each on everyone; fires and pools in it go out.
+## - rose_window (인도자 장미창): light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
+##   it), then strikes the foes in it.
+## - bright_vein (광부 빛나는 광맥): around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
+## - moon_caps (약초사 달버섯): no blow: the poison bottle's poison (`damage` a tick, no weapon's share) on whoever stands in it, and a praying
+##   priest is hushed (`hush_ticks`).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"judgement": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
@@ -1108,6 +1118,18 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
 	&"night_forest": {"cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
 		"radius_px": 40.0, "delay_ticks": 30, "stun_ticks": 20, "slow_pct": 70, "slow_ticks": 4 * 60},
+	&"bulwark": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "radius_px": 48.0, "delay_ticks": 3 * 60,
+		"push_px": 24.0},
+	&"star_rain": {"cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
+		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5},
+	&"evening_bell": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
+		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
+	&"rose_window": {"cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
+		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
+	&"bright_vein": {"cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
+		"endurance": 6, "endurance_max": 30},
+	&"moon_caps": {"cooldown": 30 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 2, "range_px": 96.0,
+		"radius_px": 48.0, "delay_ticks": 24, "poison_ticks": 5 * 60, "poison_boss_ticks": 10 * 60, "hush_ticks": 20},
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 90

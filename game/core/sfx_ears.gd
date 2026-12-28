@@ -25,7 +25,9 @@ const BURSTS: Dictionary[int, StringName] = {
 }
 ## A choice skill (ChoiceCasts) -> what is heard when it comes down.
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
-	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist"}
+	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist",
+	Skills.BULWARK: &"oath", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"oath", Skills.ROSE_WINDOW: &"holy_burst",
+	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"mist"}
 ## The last blow of one that comes down on many spots -> what is heard over it.
 const CAST_ENDS: Dictionary[StringName, StringName] = {Skills.UPHEAVAL: &"last_rock"}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
