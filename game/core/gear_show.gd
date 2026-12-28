@@ -5,8 +5,10 @@ extends Node
 ##   compare  the anvil's panel on the silver armour, its card beside the iron one worn
 ##   low      the sword in hand is about to break
 ##   broke    the sword in hand, fire on it, breaks
+##   pin      the silver armour kept, the panel closed: what it is short of
+##   pinned   the same with the panel open: its header and its row
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
@@ -39,6 +41,11 @@ func set_up() -> void:
 	match what:
 		"compare":
 			open_on(&"armor_t2")
+		"pin", "pinned":
+			open_on(&"armor_t2")
+			main.hud.pin_row(main.hud.crafting.selected)
+			if what == "pin":
+				main.close_crafting()
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
