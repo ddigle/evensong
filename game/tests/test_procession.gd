@@ -28,10 +28,15 @@ func run() -> Array[String]:
 func _check_nights() -> void:
 	for s: int in 5:
 		var days: Array[int] = []
-		for day: int in range(-1, 13):
+		for day: int in range(-1, 12 * 4 + Config.PROCESSION_FROM_DAY):
 			if Procession.comes(s, day):
 				days.append(day)
-		check(days.size() >= 3 and days[0] >= Config.PROCESSION_FROM_DAY and days[1] - days[0] == Config.PROCESSION_EVERY_DAYS, "seed %d: its nights %s" % [s, days])
+				check(not PilgrimRoad.comes(day), "seed %d: day %d is not the pilgrims' too" % [s, day])
+		var apart: Array[int] = []
+		for i: int in range(1, days.size()):
+			apart.append(absi(days[i] - days[i - 1] - Config.PROCESSION_EVERY_DAYS))
+		check(absi(days.size() - 12 * 4 / Config.PROCESSION_EVERY_DAYS) <= 1 and days[0] >= Config.PROCESSION_FROM_DAY
+			and apart.all(func(n: int) -> bool: return n <= 1) and apart.has(0), "seed %d: its nights %s, none of them lost" % [s, days])
 
 
 ## From every shrine there is a way, whose end is open land by the light or the village, and none of it goes through either.

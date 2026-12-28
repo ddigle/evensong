@@ -27,7 +27,12 @@ var _look_in: int = 0
 var _events: Array[StringName] = []
 
 
+## The night of `day` is a procession's. One that falls on the pilgrims' night (PilgrimRoad.comes) sets out the night after.
 static func comes(world_seed: int, day: int) -> bool:
+	return not PilgrimRoad.comes(day) and (_due(world_seed, day) or PilgrimRoad.comes(day - 1) and _due(world_seed, day - 1))
+
+
+static func _due(world_seed: int, day: int) -> bool:
 	return day >= Config.PROCESSION_FROM_DAY and posmod(day + hash([world_seed, SALT]), Config.PROCESSION_EVERY_DAYS) == 0
 
 
@@ -141,7 +146,7 @@ static func _by_home(feet: Vector2, zone: SafeZone, village: Rect2i, tiles: int)
 
 ## --test-room=procession: all of tonight's are on the way at once, a little before the place; where to stand to see them pass.
 func march_for_test(a: Arena, world_seed: int) -> Vector2:
-	for day: int in range(Config.PROCESSION_FROM_DAY, Config.PROCESSION_FROM_DAY + Config.PROCESSION_EVERY_DAYS):
+	for day: int in range(Config.PROCESSION_FROM_DAY, Config.PROCESSION_FROM_DAY + Config.PROCESSION_EVERY_DAYS + 1):
 		if call_up(a.spread, world_seed, day) != Vector2.ZERO:
 			break
 	if source < 0:

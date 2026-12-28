@@ -85,7 +85,7 @@ static func reach_alone(class_id: String, shop: bool) -> Dictionary[StringName, 
 	while grew:
 		grew = false
 		for r: Crafting.Recipe in Crafting.recipes():
-			if r.is_repair() or r.is_upgrade() or have.has(r.output):
+			if r.is_repair() or r.is_upgrade() or not r.call.is_empty() or have.has(r.output):
 				continue
 			if not r.classes.is_empty() and not r.classes.has(class_id):
 				continue
