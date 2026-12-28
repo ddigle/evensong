@@ -97,6 +97,8 @@ class Shot:
 	## creature's id negated, the two count from 1 apart).
 	var pierce: bool = false
 	var pierced: Dictionary[int, bool] = {}
+	## ThirdHit: the foe it flew on through (its instance id; 0: none).
+	var through: int = 0
 	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
 	var element: StringName = &""
 
@@ -283,6 +285,7 @@ var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
 ## starts with the whole rest (WorldSave.apply_arena).
 var elite_rest: int = 0
+var third: ThirdHit = ThirdHit.new(self)
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
@@ -801,6 +804,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
 	casts.step()
+	third.clock += 1
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -1829,9 +1833,9 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 
 ## The heretic a shot at ground point `point` hits (Combat.shot_hits_body: the drawn shot inside its
 ## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null.
-func heretic_at(point: Vector2) -> HereticSim:
+func heretic_at(point: Vector2, but: int = 0) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos):
+		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but:
 			return h
 	return null
 
@@ -1843,9 +1847,9 @@ func hunted() -> Array[CreatureSim]:
 
 ## M11a: the creature a shot at ground point `point` hits (Creatures.shot_hits: inside its kind's drawn box), the first in the list,
 ## or null.
-func creature_at(point: Vector2) -> CreatureSim:
+func creature_at(point: Vector2, but: int = 0) -> CreatureSim:
 	for c: CreatureSim in hunted():
-		if c.alive() and Creatures.shot_hits(point, c):
+		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but:
 			return c
 	return null
 
@@ -1913,18 +1917,24 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		var struck: Array[HereticSim] = []
+		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
+				struck.append(h)
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
+				beasts.append(c)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
+		if (foes_met > 0 or not beasts.is_empty()) and third.landed(p.get_instance_id()):
+			third.swing(p, item, dir, struck, beasts)
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
@@ -2583,6 +2593,14 @@ func ward_events(players: Array[Player], tick: int) -> Array[NetProtocol.ShotEve
 	return out
 
 
+## A weapon's shot `s` struck foe `foe` at `at`: whether it flies on (ThirdHit; what it meets behind is no blow of its own).
+func _third(s: Shot, foe: int, at: Vector2) -> bool:
+	if s.through != 0 or not third.landed(s.owner_id) or not third.shot(s, foe, at):
+		return false
+	s.through = foe
+	return true
+
+
 func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	if s.done:
@@ -2647,23 +2665,29 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				boss.hit(s.damage, s.owner_id)
 				count("pierce_hits")
 			continue
-		var h: HereticSim = heretic_at(s.pos)
+		var h: HereticSim = heretic_at(s.pos, s.through)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
+				if _third(s, h.get_instance_id(), h.pos):
+					continue
 			_stop(s, "heretic")
 			return edits
-		var cr: CreatureSim = creature_at(s.pos)  # M11a
+		var cr: CreatureSim = creature_at(s.pos, s.through)  # M11a
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
+				if not cr.rare() and _third(s, cr.get_instance_id(), cr.pos):
+					continue
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
 			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
+			if not Skills.ALL.has(s.item) and s.through == 0:
+				third.landed(s.owner_id)
 			_stop(s, "boss")
 			return edits
 		if Config.FRIENDLY_FIRE:
