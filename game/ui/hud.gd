@@ -222,6 +222,7 @@ var collection: CollectionPanel
 var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
+var worn: WornPanel
 var hover_point: Vector2 = NOWHERE
 ## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
 var bag_swaps: bool = true
@@ -326,6 +327,8 @@ func _init() -> void:
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
+	worn = WornPanel.new()
+	add_child(worn)
 	choice = ChoicePanel.new()
 	add_child(choice)
 	card = InfoCard.new()
@@ -527,6 +530,7 @@ func _process(_delta: float) -> void:
 		_dirty = false
 		canvas.queue_redraw()
 	_refresh_card()
+	_refresh_worn()
 
 
 ## R85 (perf [8]): the HUD's own revision (each change made through it: a note, a prompt, the bag, a player bound), read by _process.
@@ -1082,6 +1086,26 @@ func skill_slot_at(point: Vector2) -> int:
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
+
+
+## The worn gear's panel: with the bag alone open, over the skill row and its line; under a skill's card it goes.
+func _refresh_worn() -> void:
+	if not open or inventory == null or _who() == null or not player.vitals.alive() or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+			or skill_slot_at(hover_point) >= 0:
+		worn.hide_panel()
+		return
+	var at: Vector2i = worn_at(inventory.hotbar_size, view_size())
+	worn.show_for(player, at, at.y - notes_end())
+
+
+## Where the notes at the right end at the lowest, all Config.NOTES_SHOWN of them under a boss's bar (notes_at).
+static func notes_end() -> int:
+	return BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + Config.NOTES_SHOWN * (UiText.LINE + 1)
+
+
+## The bottom right of the worn gear's panel.
+static func worn_at(hotbar: int, view: Vector2i) -> Vector2i:
+	return Vector2i(view.x - InfoCard.MARGIN, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP)
 
 
 ## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
@@ -1738,7 +1762,8 @@ static func draw_tempered(ci: CanvasItem, o: Vector2i, s: ItemStack) -> void:
 		ci.draw_rect(Rect2(Vector2(o + DUR_AT), Vector2(ceili(float(DUR_SIZE.x) * s.tempered / Config.HAMMER_KEEPS), DUR_SIZE.y)), TEMPERED)
 
 
-## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
+## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them), the armour slot or
+## the worn gear's panel (read only: a click there is no use of what is in hand).
 func over_bag(point: Vector2) -> bool:
 	if not open or inventory == null:
 		return false
@@ -1746,7 +1771,7 @@ func over_bag(point: Vector2) -> bool:
 	var hb: int = inventory.hotbar_size
 	var top_left: Vector2i = Vector2i(slot_origin(0, hb, view).x, slot_origin(inventory.size() - 1, hb, view).y)
 	var bottom_right: Vector2i = slot_origin(hb - 1, hb, view) + Vector2i(SLOT, SLOT)
-	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point):
+	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point) or worn.visible and Rect2(worn.rect).has_point(point):
 		return true
 	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
 

@@ -1081,6 +1081,35 @@ static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
+## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
+const WORN_TITLE: String = "입은 것"
+const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
+const WORN_NO_WEAPON: String = "든 무기가 없습니다"
+const WORN_KNIFE: String = "이단의 칼"
+const WORN_SHOT: String = "석궁"
+const WORN_HALF: String = "절반"
+
+
+static func worn_defence(armor: int, shared: int) -> String:
+	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
+
+
+## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
+static func worn_hit(of: String, amount: int, left: int, element: StringName, more: int, half: bool) -> String:
+	var why: PackedStringArray = []
+	if more > 0:
+		why.append("%s +%d" % [ELEMENTS[element], more])
+	if half:
+		why.append(WORN_HALF)
+	return "%s %d→%d%s" % [of, amount, left, "" if why.is_empty() else " (%s)" % ", ".join(why)]
+
+
+## `other`: the first of `names` is not the weapon the panel shows (it is carried, not in use).
+static func worn_death(names: PackedStringArray, other: bool = false) -> String:
+	var all: String = names[0] if names.size() == 1 else josa(names[0], "과", "와") + " " + names[1]
+	return "쓰러지면 " + ("지닌 " if other else "") + "%s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
+
+
 ## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
 const COMPARE_WORN: String = "입은 것보다"
 const COMPARE_HAND: String = "든 것보다"

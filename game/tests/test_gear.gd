@@ -921,6 +921,7 @@ func _check_main() -> void:
 	main.hud.set_open(false)
 	await _check_bag_clicks(main)
 	await _check_wear_click(main)
+	await _check_worn_panel(main)
 	_check_repair_twice(main)
 	_check_cards_shown(main)
 	# A death: the gear wears, the bag takes none of it.
@@ -1072,6 +1073,8 @@ func _check_shows() -> void:
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"worn":
+				check(main.hud.worn.visible and main.hud.worn._lines.size() >= 3, "worn: the panel is there")
 			"wear":
 				check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.COMPARE_WORN), "wear: the bag's armour, its card")
 			"shop", "sell":
@@ -1152,6 +1155,158 @@ func _check_cards_shown(main: Main) -> void:
 
 func _click_slot(main: Main, i: int) -> void:
 	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
+
+
+## The worn gear's panel beside the open bag (ui/worn_panel.gd): what it says, when it is there, and that it fits whatever is on.
+func _check_worn_panel(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var hud: Hud = main.hud
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var armor_was: ItemStack = inv.armor
+	inv.clear()
+	var own: StringName = Combat.class_weapon(p.class_id())
+	var better: StringName = StringName(String(own) + "_t1")
+	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
+	inv.slots[1] = ItemStack.new(better, 1, 0, 43)
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
+	inv.select(0)
+	var shared: int = Collection.defence_bonus(p.data)
+	hud.hover_at(Hud.NOWHERE)
+	hud.set_open(true)
+	await _hud_looks()
+	check(hud.worn.visible and hud.worn._pieces[0] == inv.stack_at(1) and hud.worn._pieces[1] == inv.armor, "with a torch in hand: the weapon X takes, and the armour")
+	check(hud.worn._lines.size() > WornPanel.rows(p).size(), "with the usual keys what a death wears is there")
+	check(WornPanel.said(p, inv.stack_at(1)).ends_with("내구 43/120"), "the weapon's line: %s" % WornPanel.said(p, inv.stack_at(1)))
+	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0])).map(func(row: Array) -> String: return row[0]))
+	var text: String = said.call()
+	check(text.contains("이단의 칼 12→%d" % (8 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	check(text.replace("\n", " ").contains("쓰러지면 %s" % NamesKo.item(better)), "a death wears the weapon that fights: %s" % text)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	text = said.call()
+	check(text.contains("석궁 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
+	# The numbers add up with the collection lit too: 4 of iron, 1 of the collection, 2 of earth on the knife's line.
+	var col_was: Collection = p.data.collection
+	p.data.collection = Collection.new()
+	p.data.collection.put_test(Config.COLLECTION_BENEFITS[&"all"], 0)
+	inv.armor = ItemStack.new(&"armor_t1_earth", 1, 0)
+	text = said.call()
+	check(text.contains("방어 5 = 갑옷 4 + 컬렉션 1") and text.contains("이단의 칼 12→6 (땅 +2, 절반)") and text.contains("석궁 10→5"), "iron, earth, the collection: %s" % text)
+	p.data.collection = col_was
+	# The iron sword in the bag alone, a torch in hand: the panel shows what a death wears; the first sword in hand beside it, the death's line says which.
+	inv.armor = null
+	inv.move(1, 15)
+	check(WornPanel.pieces(p)[0] == inv.stack_at(15), "the bag's weapon, for want of another")
+	text = said.call()
+	check(not text.contains("지닌") and text.contains("쓰러지면"), "the one shown wears: %s" % text)
+	inv.slots[0] = ItemStack.new(own, 1, 0)
+	check(WornPanel.pieces(p)[0] == inv.stack_at(0), "the first weapon in hand")
+	text = said.call()
+	check(text.replace("\n", " ").contains("지닌 " + NamesKo.item(better)), "another wears: %s" % text)
+	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
+	inv.move(15, 1)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	inv.armor.durability = 0
+	text = said.call()
+	check(text.contains("이단의 칼 12→%d" % (12 - shared)), "broken it takes nothing off: %s" % text)
+	# Its lines are the hit's own numbers.
+	inv.armor = ItemStack.new(&"armor_t2_earth", 1, 0)
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.vitals.invuln_ticks = 0
+	var hp: int = p.vitals.hp
+	var whole: PlayerSim = p.to_sim()
+	p.take_hit(Config.HERETIC_DAMAGE, true, false, Element.Hit.BLOW)
+	text = said.call()
+	check(text.contains("이단의 칼 12→%d" % (hp - p.vitals.hp)), "as a real knife lands: %s" % text)
+	p.load_sim(whole)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	var bolt: int = Config.HERETIC_KINDS[&"crossbow"]["damage"]
+	p.take_hit(bolt, true, false, Element.Hit.SHOT)
+	text = said.call()
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and text.contains("석궁 %d→%d" % [bolt, Config.PLAYER_HP_MAX - p.vitals.hp]), "and a real bolt: %s" % text)
+	p.load_sim(whole)
+	# Not beside another window or under a skill's card.
+	for panel: CanvasItem in [hud.shop, hud.chest, hud.collection] as Array[CanvasItem]:
+		panel.visible = true
+		hud._refresh_worn()
+		check(not hud.worn.visible, "%s open: gone" % panel.name)
+		panel.visible = false
+	hud.hover_at(Vector2(Hud.skill_slot_origin(0, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	hud._refresh_worn()
+	check(not hud.worn.visible, "under a skill's card: gone")
+	hud.hover_at(Hud.NOWHERE)
+	p.vitals.life = Vitals.Life.DOWN
+	hud._refresh_worn()
+	check(not hud.worn.visible, "down: gone")
+	p.vitals.life = Vitals.Life.ALIVE
+	hud.crafting.visible = true
+	hud._refresh_worn()
+	check(not hud.worn.visible, "a crafting window open: gone")
+	hud.crafting.visible = false
+	# Key 3's choice (ui/choice_panel.gd) opens under the collection's panel, which the worn gear's gives way to; closed, it is back.
+	var choice_was: bool = main.choice_on
+	main.choice_on = true
+	main.toggle_collection()
+	await _hud_looks()
+	check(hud.choice.visible and hud.collection.is_open() and not hud.worn.visible, "the collection and key 3's choice open: gone")
+	main.toggle_collection()
+	hud.set_open(true)
+	await _hud_looks()
+	check(not hud.choice.visible and hud.worn.visible, "both closed: back, and the choice is not under it")
+	main.choice_on = choice_was
+	hud._refresh_worn()
+	var over: Vector2 = Vector2(hud.worn.rect.get_center())
+	check(hud.over_bag(over), "a click on it is no use of what is in hand")
+	hud.set_open(false)
+	hud._refresh_worn()
+	check(not hud.worn.visible and not hud.over_bag(over), "the bag closed: gone")
+	# Whatever is on, it stands under all the notes (a boss's bar over them too), clear of the bag, its lines inside: with the usual keys and with
+	# the widest names, which lift it the most.
+	var view: Vector2i = Config.VIEW_SIZE
+	var inside: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
+	var ids: Array[StringName] = ItemDB.ids()
+	var at: Vector2i = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+	for wide: bool in [false, true]:
+		if wide:
+			var rebound: GameSettings = GameSettings.new()
+			for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]:
+				var action: StringName = row[0]
+				var code: Key = row[1]
+				var key_ev: InputEventKey = InputEventKey.new()
+				key_ev.physical_keycode = code
+				rebound.bind(action, key_ev)
+			rebound.apply()
+			check(Hud.worn_at(Config.HOTBAR_SLOTS, view).y < at.y, "setup: wide key names lift it")
+			at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+		var tallest: int = 0
+		for a: StringName in ids:
+			if not Gear.is_armor(a):
+				continue
+			for w: StringName in ids:
+				if not Config.WEAPON_ATTACKS.has(Gear.base(w)):
+					continue
+				inv.armor = ItemStack.new(a, 1, 0)
+				inv.slots[0] = ItemStack.new(w, 1, 0)
+				hud.worn.show_for(p, at, at.y - Hud.notes_end())
+				tallest = maxi(tallest, maxi(hud.worn.rect.size.y, WornPanel.height(WornPanel.rows(p).size() + int(shared == 0), 2)))
+				for row: Array in WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0]):
+					var line: String = row[0]
+					check(UiText.width(line) <= inside, "'%s' fits" % line)
+				for s: ItemStack in WornPanel.pieces(p):
+					check(maxi(UiText.width(NamesKo.item(s.id)), UiText.width(WornPanel.said(p, s))) <= inside - Hud.SLOT - 4, "%s's lines fit" % s.id)
+		note("the worn gear's panel: %d px at the most of %d (wide key names: %s)" % [tallest, at.y - Hud.notes_end(), wide])
+		check(at.y - tallest >= Hud.notes_end(), "it leaves the notes their place (wide key names: %s)" % wide)
+	GameSettings.new().apply()
+	at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+	check(UiText.width(NamesKo.worn_defence(5, 1)) <= inside, "and the defence's")
+	check(at.x - WornPanel.WIDTH > Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT, "right of the bag")
+	inv.clear()
+	inv.armor = armor_was
+	inv.load_state(kept, was)
 
 
 func _hover_armor(main: Main) -> void:
