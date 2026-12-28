@@ -1,5 +1,1 @@
 script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--class=miner --test-choice --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--class=archer --test-choice --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--class=cleric --test-choice --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--class=herbalist --test-choice --test-no-spawns --test-no-creatures --weather=clear

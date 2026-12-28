@@ -1119,12 +1119,6 @@ func _check_ground_slam() -> void:
 	a2.slam(m2, radius, dmg, push)
 	check(h6.pos.x < float(stop_cell.x * Config.TILE) and Movement.can_stand(d2, h6.pos) and h6.pos.x > 218.0,
 		"a wall behind stops the push (%.1f)" % h6.pos.x)
-	var thrown: int = a2.stats.get("walled", 0)
-	check(h6.hp == 40 - dmg - Arena._wall_blow(dmg) and h6.stun_ticks == Config.WALL_HIT_STUN_TICKS and thrown == 1,
-		"thrown against it: hurt again, and it reels (hp %d)" % h6.hp)
-	var crack: Array[Arena.Burst] = a2.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.HEAVY)
-	check(crack.size() == 1 and Combat.aim_vector(crack[0].aim).x > 0.9 and crack[0].pos == h6.pos, "the stone cracks where it struck, on the wall's side")
-	_check_walled(dmg, radius, push)
 	# Never into the light.
 	var sd: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var sa: Arena = arena_for(sd)
@@ -1134,7 +1128,6 @@ func _check_ground_slam() -> void:
 	var sm: Player = player(sd, "miner", c + Vector2(0, rad + 28.0))
 	sa.slam(sm, radius, dmg, push)
 	check(Combat.box_outside_light(sd, sa.safe, edge_h.pos), "never pushed into the light")
-	check(edge_h.hp == edge_h.max_hp() - dmg and edge_h.stun_ticks == 0, "the light is no wall")
 	# Through the key: the pickaxe action, no mining even aimed at a wall.
 	var d3: WorldData = open_world()
 	var a3: Arena = arena_for(d3)
@@ -1152,43 +1145,6 @@ func _check_ground_slam() -> void:
 	check(h7.hp == 40 - dmg, "it slams on frame %d" % Skills.num_i(Skills.GROUND_SLAM, "impact"))
 	check(Walls.is_wall(d3, wall) and Walls.hits_at(d3, wall) == hits_before, "and mines nothing")
 	check_eq(m3.skills.cooldown(Skills.Slot.IDENTITY), Skills.cooldown_ticks(Skills.GROUND_SLAM), "its cooldown")
-
-
-## Config.WALL_HIT_*: which foes a push throws against a wall.
-func _check_walled(dmg: int, radius: float, push: float) -> void:
-	var d: WorldData = open_world()
-	var a: Arena = arena_for(d)
-	var m: Player = player(d, "miner", Vector2(200, 200))
-	for y: int in range(9, 15):
-		d.set_value(WorldData.Layer.WALL, Vector2i(15, y), Walls.pack(Walls.KIND_ROCK, 0))
-	var edge: float = 15.0 * Config.TILE
-	var far: HereticSim = a.spawn_heretic(Vector2(edge - Movement.feet_box(Vector2.ZERO).end.x - push * 0.6, 200))
-	a.slam(m, radius, dmg, push)
-	check(far.hp == 40 - dmg and far.stun_ticks == 0, "one that went more than half of the way is only held")
-	a.slam(m, radius, dmg, push)
-	check(far.hp == 40 - 2 * dmg - Arena._wall_blow(dmg) and far.stun_ticks > 0, "the next one throws it against the wall")
-	var big: HereticSim = a.spawn_heretic(far.pos + Vector2(0, -4), HereticSim.KNIFE, true)
-	var big_hp: int = big.hp
-	a.slam(m, radius, dmg, push)
-	check(big.hp == big_hp - dmg - Arena._wall_blow(dmg) and big.stun_ticks > 0, "an elite as well")
-	a.heretics.erase(big)
-	var weak: HereticSim = a.spawn_heretic(far.pos + Vector2(0, 12))
-	weak.hp = dmg + 1
-	a.herd = Creatures.new()
-	a.herd.setup(d, 1, false)
-	var deer: CreatureSim = a.herd.spawn(&"deer", far.pos + Vector2(0, -12))
-	var had: int = deer.hp
-	a.slam(m, radius, dmg, push)
-	check(not weak.alive() and weak.stun_ticks == 0, "the wall can end one")
-	check(deer.hp == maxi(had - dmg - Arena._wall_blow(dmg), 0), "a beast too (%d of %d)" % [deer.hp, had])
-	check_eq(Arena._wall_blow(1), 1, "never nothing")
-	var basic: HereticSim = a.spawn_heretic(Vector2(200, 160))
-	d.set_value(WorldData.Layer.WALL, Vector2i(12, 8), Walls.pack(Walls.KIND_ROCK, 0))
-	basic.pos = Vector2(200, 9 * Config.TILE + Config.FEET_HEIGHT)
-	var walled: int = a.stats.get("walled", 0)
-	a.knock_heretic(basic, Vector2.UP, Vector2.UP)
-	var after: int = a.stats.get("walled", 0)
-	check(basic.stun_ticks == 0 and after == walled, "a basic hit's small push never does")
 
 
 # --- the herbalist's throw (● R42 retarget) ----------------------------------------------------------------

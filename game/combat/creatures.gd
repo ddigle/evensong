@@ -679,11 +679,6 @@ static func _player_of(by: int) -> Player:
 	return instance_from_id(by) as Player
 
 
-## The player whose node has instance id `by` (null: gone, or none).
-static func player_of(by: int) -> Player:
-	return _player_of(by)
-
-
 ## `amount` of damage on live creature `c` by the player with node instance id `by` (Arena's every attack path). It flashes, and
 ## bolts from its attacker, or dies. A stun holds it (the bolt waits for the stun to end). Returns whether it died.
 func hit(c: CreatureSim, amount: int, by: int) -> bool:
@@ -723,7 +718,7 @@ func slow(c: CreatureSim, pct: int, ticks: int) -> void:
 
 ## The ground slam's push: `dist` px along unit vector `dir`, a px at a time, stopping where it could not stand or walk (M11b: out of
 ## its zone either).
-func push(c: CreatureSim, dir: Vector2, dist: float) -> float:
+func push(c: CreatureSim, dir: Vector2, dist: float) -> void:
 	var gone: float = 0.0
 	while c.alive() and gone < dist:
 		var step: float = minf(1.0, dist - gone)
@@ -732,7 +727,6 @@ func push(c: CreatureSim, dir: Vector2, dist: float) -> float:
 			break
 		c.pos = next
 		gone += step
-	return gone
 
 
 ## A splash of poison on `c` (Arena._splash, Config.POISON_*: M6's rule on a heretic): `damage` every Config.POISON_INTERVAL_TICKS for
