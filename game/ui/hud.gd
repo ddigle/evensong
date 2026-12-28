@@ -106,6 +106,7 @@ const DUR_SIZE: Vector2i = Vector2i(14, 2)
 const DUR_HIGH: Color = Color8(0xf4, 0xc9, 0x5d)
 const DUR_MID: Color = Color8(0xe0, 0x86, 0x1a)
 const DUR_LOW: Color = Color8(0xb8, 0x43, 0x2f)
+const TEMPERED: Color = Color8(0xff, 0xf1, 0xc9)
 const ARMOR_GAP: int = 6
 const ARMOR_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.28)
 ## M9a (IMPL): the skill row's gap from the hotbar, the icon's place in a slot, the resource bar's height and its gap above the
@@ -1656,6 +1657,8 @@ func _draw_armor_slot(o: Vector2i) -> void:
 		canvas.draw_texture(worn, Vector2(o + Vector2i(1, 1)))
 	if inventory.armor.worn():
 		draw_durability(canvas, o, inventory.armor.durability, inventory.armor.max_durability())
+	else:
+		draw_tempered(canvas, o, inventory.armor)
 	if _blinks(inventory.armor):
 		_frame(r, DUR_LOW)
 		_frame(r.grow(-1), DUR_LOW)
@@ -1675,6 +1678,12 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	var w: int = clampi(ceili(ratio * DUR_SIZE.x), 1, DUR_SIZE.x)
 	var c: Color = DUR_HIGH if ratio > 0.5 else (DUR_MID if ratio > 0.25 else DUR_LOW)
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
+
+
+## The uses a whole piece does not wear for (ItemStack.tempered), where its durability bar will be: near white, shorter with each.
+static func draw_tempered(ci: CanvasItem, o: Vector2i, s: ItemStack) -> void:
+	if s.tempered > 0:
+		ci.draw_rect(Rect2(Vector2(o + DUR_AT), Vector2(ceili(float(DUR_SIZE.x) * s.tempered / Config.HAMMER_KEEPS), DUR_SIZE.y)), TEMPERED)
 
 
 ## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
@@ -1931,6 +1940,8 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 		_draw_number(stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
 	if stack.worn():
 		draw_durability(canvas, o, stack.durability, stack.max_durability())  # M7a
+	else:
+		draw_tempered(canvas, o, stack)
 	if _blinks(stack):
 		_frame(r, DUR_LOW)
 		_frame(r.grow(-1), DUR_LOW)

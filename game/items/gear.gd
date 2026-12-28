@@ -113,6 +113,19 @@ static func wear(stack: ItemStack, points: int) -> bool:
 	return true
 
 
+## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer). A death's wear is not a use.
+static func use_wear(stack: ItemStack, points: int) -> void:
+	if stack.tempered > 0 and stack.durability > 0:
+		stack.tempered -= 1
+	else:
+		wear(stack, points)
+
+
+## Whether `inv` holds the very stack `piece` (the worn armour too).
+static func holds(inv: Inventory, piece: ItemStack) -> bool:
+	return piece != null and (inv.armor == piece or inv.slots.has(piece))
+
+
 ## M7c: the stack an action played with `item` from hotbar slot `slot` of `inv` plays (null when the slot no longer holds
 ## that item): its tier-1 damage and its wear (offline Main._attack and the host's SessionHost._attack).
 static func playing_stack(inv: Inventory, slot: int, item: StringName) -> ItemStack:
@@ -126,7 +139,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null or s.id != item or s.max_durability() <= 0:
 		return null
-	wear(s, Config.GEAR_WEAR_PER_ATTACK)
+	use_wear(s, Config.GEAR_WEAR_PER_ATTACK)
 	inv.changed.emit()
 	return s
 
@@ -135,7 +148,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 static func wear_armor(inv: Inventory) -> bool:
 	if inv == null or inv.armor == null or inv.armor.max_durability() <= 0 or inv.armor.durability <= 0:
 		return false
-	wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
+	use_wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
 	inv.changed.emit()
 	return true
 

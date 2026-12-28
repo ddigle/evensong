@@ -155,6 +155,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"craft_wood": [-25.0, 2, 1, "tiny_handsaw", "만들기: 작업대"],
 	&"craft_alchemy": [-24.0, 2, 1, "rsp_bubble,rsp_bubble2,rsp_bubble3", "만들기: 조제대"],
 	&"craft_anvil": [-23.0, 2, 1, "anvil", "만들기: 모루"],
+	&"hammer_hit": [-18.0, 1, 2, "anvil", "망치질: 때가 맞음", 5.0],
+	&"hammer_miss": [-26.0, 1, 1, "wm_hammer_02", "망치질: 빗나감", -5.0],
 	&"craft_relic": [-23.0, 2, 1, "bell_ding3", "만들기: 성물 제작대"],
 	&"chest_open": [-26.0, 1, 1, "creak2", "상자 열기"],
 	&"chest_close": [-26.0, 1, 1, "tiny_drawer_close_01", "상자 닫기"],
