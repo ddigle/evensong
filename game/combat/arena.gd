@@ -287,6 +287,8 @@ var elite_rest: int = 0
 var ambush: Ambush = null
 ## The first dungeon's chapel (as ambush; null: none).
 var chapel: Chapel = null
+## The surface's procession (as ambush; null: none).
+var procession: Procession = null
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
@@ -737,7 +739,7 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive() and not h.praying:
+		if h.alive() and not (h.praying and chapel != null):
 			n += 1  # those at prayer in their room leave the rest of the dungeon as it was
 	return n
 
@@ -806,6 +808,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			ambush.step(self, players)
 		if chapel != null:
 			chapel.step(self, players)
+		if procession != null:
+			edits.append_array(procession.step(self, players))
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
@@ -1065,7 +1069,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if h.watch_ticks > 0:
 			h.watch_ticks += 1
 		return
-	if h.praying and h.alive():
+	if h.praying and h.alive() and h.state != HereticSim.State.HURT:
 		h.walking = false
 		return
 	match h.state:
@@ -1103,6 +1107,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.walking = false
 	if h.lit_out:
 		_walk_out_of_light(h)  # M12b: the altar's wider light reached it
+		return
+	if h.devout:
+		h.has_target = false
+		_march(h)
 		return
 	if h.state == HereticSim.State.RETURN:
 		_go_home(h)

@@ -1696,6 +1696,26 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 30 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
+## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
+## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
+## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
+## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together. A strayed one looks for the way every PROCESSION_LOOK_TICKS, over PROCESSION_WAY_TILES at most.
+## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion, alone at the place: it stopped 20 of 20 with
+## the iron gear and 10 of 20 with the basic.
+const PROCESSION_FROM_DAY: int = 3
+const PROCESSION_EVERY_DAYS: int = 3
+const PROCESSION_GUARDS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"knife"]
+const PROCESSION_GAP_TICKS: int = 36
+const PROCESSION_PRAYER_TICKS: int = 40 * 60
+const PROCESSION_BLOW_TICKS: int = 60
+const PROCESSION_NEAR_TILES: int = 3
+const PROCESSION_THERE_PX: float = 20.0
+const PROCESSION_ASH_TILES: int = 3
+const PROCESSION_ASH_MOST: int = 60
+const PROCESSION_LOOK_TICKS: int = 3 * 60
+const PROCESSION_WAY_TILES: int = 20000
+const PROCESSION_TORCH_RADIUS_PX: int = 40
+const PROCESSION_TORCH_ENERGY: float = 0.8
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

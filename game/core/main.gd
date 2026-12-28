@@ -1608,6 +1608,8 @@ func ensure_combat(id: int) -> bool:
 		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+	if id == Config.MAP_SURFACE:
+		a.procession = Procession.new()
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -1875,6 +1877,7 @@ func _note_daylight(was: int, now: int) -> void:
 		else:
 			hud.note(NamesKo.DUSK)
 		_first_dusk_said = true
+		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
 		_grown = NamesKo.Grown.NONE
@@ -2607,6 +2610,25 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## Dusk: whether a procession sets out tonight, and from where (Procession; alone only so far).
+func _call_procession() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a == null or a.procession == null:
+		return
+	var from: Vector2 = a.procession.call_up(a.spread, world_seed(), sky_day())
+	if from != Vector2.ZERO:
+		hud.note(NamesKo.procession_comes(from), Config.NOTE_GOAL_MS)
+
+
+## What a procession came to: said on any map.
+func _note_procession() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a == null or a.procession == null:
+		return
+	for e: StringName in a.procession.take_events():
+		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
+
+
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -2633,6 +2655,7 @@ func _guide_tick() -> void:
 		return
 	_note_ambush()
 	_note_chapel()
+	_note_procession()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

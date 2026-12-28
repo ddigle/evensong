@@ -557,6 +557,14 @@ static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
 
 
+static func procession_comes(way: Vector2) -> String:
+	return PROCESSION_COMES.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func procession_said(event: StringName, way: Vector2) -> String:
+	return PROCESSION[event].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func star_falls(way: Vector2) -> String:
 	return STAR_FALLS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
@@ -705,6 +713,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
+const PROCESSION_COMES: String = "제단의 {way} 사당에서 불빛이 움직입니다 · 밤에 행렬이 옵니다"
+const PROCESSION: Dictionary[StringName, String] = {&"prays": "행렬의 사제가 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다",
+	&"stopped": "행렬이 멈췄습니다 · 땅은 무사합니다", &"done": "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"}
 const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
 	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
 const AMBUSHED: String = "뒤에서 발소리가 다가옵니다"

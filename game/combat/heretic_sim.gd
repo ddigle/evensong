@@ -106,8 +106,12 @@ var slow_ticks: int = 0
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
-## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
+## It minds nobody and goes its march (Procession's priest; not saved).
+var devout: bool = false
+## It carries a torch (Procession; not saved).
+var torch: bool = false
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
 var bearer: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.

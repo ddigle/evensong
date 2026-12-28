@@ -62,6 +62,8 @@ var shield_fx: Node2D
 var heal_fx: Node2D
 ## 2-3 R73: the stars looping round a stunned heretic's head (SkillVfx stun_stars, unshaded).
 var stun_stars: Sprite2D
+## The torch of one in a procession (HereticSim.torch), made when first lit.
+var torch: PointLight2D = null
 var bar: Node2D
 ## 2-3: the weapon sign of a kind without sheets (code-drawn, unshaded), and what is shown.
 var kind_sign: Node2D
@@ -152,6 +154,7 @@ func show_sim(h: HereticSim) -> void:
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost))
 	elif _snd_id != h.id:
 		_hitstop = 0
+	_show_torch(h.torch and h.alive())
 	_snd_id = h.id
 	_snd_hp = h.hp
 	_snd_alive = h.alive()
@@ -238,6 +241,17 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		glow.position = body.position
 		glow.modulate = body.modulate
 	_show_effects(h)
+
+
+func _show_torch(on: bool) -> void:
+	if on == (torch != null):
+		return
+	if on:
+		torch = TorchLight.small(Config.PROCESSION_TORCH_RADIUS_PX, Config.PROCESSION_TORCH_ENERGY, Vector2(0.0, -Config.SHOT_DRAW_LIFT_PX))
+		add_child(torch)
+	else:
+		torch.queue_free()
+		torch = null
 
 
 ## 2-3: a priest's shield and heal on `h`.
