@@ -13,11 +13,12 @@ extends Node
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
+##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -70,6 +71,9 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"chest":
+			_chest_by_the_anvil()
+			open_on(&"armor_t2")
 		"first":
 			p.inventory.add(&"ingot_silver", 10)
 			open_on(&"armor_t2")
@@ -86,6 +90,34 @@ func set_up() -> void:
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
 			if what == "broke":
 				_blade.id = Element.variant(_blade.id, Element.FIRE)
+
+
+## A chest with silver and hide in it, where the placing rules take one: as near the anvil as they do.
+func _chest_by_the_anvil() -> void:
+	var d: WorldData = main.current_world().data
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(d, main.player.sim_position, Crafting.ANVIL)
+	if at == null:
+		return
+	var spots: Array[Vector2i] = []
+	for y: int in range(at.rect.position.y - Config.CRAFT_CHEST_TILES, at.rect.end.y + Config.CRAFT_CHEST_TILES):
+		for x: int in range(at.rect.position.x - Config.CRAFT_CHEST_TILES, at.rect.end.x + Config.CRAFT_CHEST_TILES):
+			spots.append(Vector2i(x, y))
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - at.rect.position).length_squared() < (b - at.rect.position).length_squared())
+	for c: Vector2i in spots:
+		var hand: Inventory = Inventory.new()
+		hand.add(&"storage_chest", 1)
+		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, Arena.spawn_feet(c + Vector2i(0, 1)), hand, 0, c).edits
+		if edits.is_empty():
+			continue
+		for e: EditLog.WorldEdit in edits:
+			main.current_world().apply_edit(e)
+		var chest: WorldData.Chest = d.chest_at(c)
+		if chest == null:
+			continue
+		for i: Crafting.Ingredient in Crafting.recipe(&"armor_t2").inputs:
+			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
+		if Crafting.chests_near(d, at).has(chest):
+			return
 
 
 func _at_the_merchant() -> void:

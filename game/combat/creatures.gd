@@ -676,6 +676,11 @@ static func _player_of(by: int) -> Player:
 	return instance_from_id(by) as Player
 
 
+## The player whose node has instance id `by` (null: gone, or none).
+static func player_of(by: int) -> Player:
+	return _player_of(by)
+
+
 ## `amount` of damage on live creature `c` by the player with node instance id `by` (Arena's every attack path). It flashes, and
 ## bolts from its attacker, or dies. A stun holds it (the bolt waits for the stun to end). Returns whether it died.
 func hit(c: CreatureSim, amount: int, by: int) -> bool:

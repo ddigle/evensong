@@ -237,8 +237,9 @@ func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet
 	if _clock % LOOK_TICKS == 0 and not b.to_him and b.stands == 0 and not _is_open_way(data, b.run):
 		b.run.clear()  # something was built in its way
 		if not b.homeward:
-			_called = false  # another way may lead to him
+			_called = false  # another way may lead to him: looked for at once
 			_away = AWAY_TICKS
+			_ways_for.clear()
 		return
 	var here: bool = feet.is_finite() and zone.is_in_safe_zone(feet)
 	if b.stands > 0:
