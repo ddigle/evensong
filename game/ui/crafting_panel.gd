@@ -395,8 +395,8 @@ func _draw() -> void:
 				var id: StringName = taken[j][0]
 				var n: int = taken[j][1]
 				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
-			if Crafting.from_chests(inventory, r.inputs[0], chests) > 0:
-				_chest_mark(input_slot(i, taken.size()))  # what comes out of a chest is the last taken
+				if Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id):
+					_chest_mark(input_slot(i, 1 + j))
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]

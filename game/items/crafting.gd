@@ -539,7 +539,7 @@ class Take:
 
 
 ## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
-## Config.CRAFT_CHEST_TILES of its footprint with no wall between, the nearest first, then row by row (an empty one too: it may be filled
+## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
 ## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on (Main, offline); a
 ## session's host and its clients pass none.
 static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
@@ -547,22 +547,19 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
 			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
 		return out
-	var far: Array[int] = []
-	var keys: Array[Vector2i] = []
-	keys.assign(data.chests.keys())  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
-	keys.sort_custom(_before)
-	for key: Vector2i in keys:
+	var far: Dictionary[Vector2i, int] = {}
+	for key: Vector2i in data.chests:  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
 		if data.get_value(WorldData.Layer.PLACEABLE, key) != WorldData.PLACEABLE_CHEST:
 			continue
 		var rect: Rect2i = data.footprint_at(key)
 		var d: int = _gap(rect, at.rect)
 		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, at.rect, rect):
 			continue
-		var i: int = far.size()
-		while i > 0 and far[i - 1] > d:
-			i -= 1
-		far.insert(i, d)
-		out.insert(i, data.chests[key])
+		far[key] = d
+	var keys: Array[Vector2i] = far.keys()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return far[a] < far[b] or (far[a] == far[b] and _before(a, b)))
+	for key: Vector2i in keys:
+		out.append(data.chests[key])
 	return out
 
 
@@ -573,12 +570,13 @@ static func _gap(a: Rect2i, b: Rect2i) -> int:
 	return maxi(dx, dy)
 
 
-## Whether a wall, a shut door or something of the village (a house, its walls) stands between the middles of footprints `a` and `b`.
+## Whether a wall, a door (open too: what can be made does not change with it) or something of the village (a house, its walls) stands between
+## the middles of footprints `a` and `b`.
 ## Furniture does not count: the station and the chests block a line themselves (Combat.blocks_line).
 static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
 	var t: float = float(Config.TILE)
 	for c: Vector2i in Combat.cells_on_line((Vector2(a.position) + Vector2(a.size) / 2.0) * t, (Vector2(b.position) + Vector2(b.size) / 2.0) * t):
-		if Walls.blocks(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		if Walls.blocks(data, c) or Walls.is_open_door(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
 			return true
 	return false
 
@@ -619,42 +617,48 @@ static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
 
 ## Whether stack `s` of a chest does for input `i`.
 static func _does(s: ItemStack, i: Ingredient) -> bool:
-	return s != null and s.max_durability() <= 0 and i.items().has(s.id) and (_grade_fits(i, s.grade, false) or i.or_finer and _grade_fits(i, s.grade, true))
+	return s != null and (s.id == i.item or i.others.has(s.id)) and s.max_durability() <= 0 \
+		and (_grade_fits(i, s.grade, false) or i.or_finer and _grade_fits(i, s.grade, true))
 
 
-## Which stacks input `i` is taken from: the bag gives all it can, in its own order (the input's items in turn, the exact grade before a finer
-## one, the last slot first), and `chests` only what is still short, in the same order, the nearest first. Short of it all: what there is.
+## Which stacks input `i` is taken from: those of the exact grade in the bag, then in `chests`, then the finer ones (R83: Ingredient.or_finer) in
+## the bag, then in `chests`. In each the input's items in turn, the nearest chest first, the last slot first. Short of it all: what there is.
 ## Counts, refusals, pictures and the taking itself all go by this.
 static func plan(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] = []) -> Array[Take]:
 	var out: Array[Take] = []
 	if i.stays:
 		return out
-	var need: int = _plan_from(out, [null] as Array[WorldData.Chest], inv, i, i.count)
-	if need > 0 and not chests.is_empty():
-		_plan_from(out, chests, inv, i, need)
+	var bag: Array[WorldData.Chest] = [null]
+	var need: int = i.count
+	for finer: bool in [false, true]:
+		if finer and not i.or_finer:
+			break
+		need = _plan_from(out, bag, inv, i, need, finer)
+		need = _plan_from(out, chests, inv, i, need, finer)
 	return out
 
 
-## plan's one pass over `from` (null: the bag `inv`) for `need`; returns what is still short.
-static func _plan_from(out: Array[Take], from: Array[WorldData.Chest], inv: Inventory, i: Ingredient, need: int) -> int:
+## plan's one pass over `from` (null: the bag `inv`) for `need`, of the exact grade or the `finer`; returns what is still short.
+static func _plan_from(out: Array[Take], from: Array[WorldData.Chest], inv: Inventory, i: Ingredient, need: int, finer: bool) -> int:
+	if need == 0:
+		return 0
 	for id: StringName in i.items():
-		for finer: bool in [false, true]:  # R83: the exact grade first, then a finer one (Ingredient.or_finer)
-			if finer and not i.or_finer:
-				continue
-			for chest: WorldData.Chest in from:
-				var slots: Array[ItemStack] = chest.slots if chest != null else inv.slots
-				for slot: int in range(slots.size() - 1, -1, -1):
-					var s: ItemStack = slots[slot]
-					if need == 0 or s == null or s.id != id or not _grade_fits(i, s.grade, finer) or (chest != null and not _does(s, i)):
-						continue
-					var t: Take = Take.new()
-					t.chest = chest
-					t.slot = slot
-					t.item = id
-					t.grade = s.grade
-					t.count = mini(need, s.count)
-					out.append(t)
-					need -= t.count
+		for chest: WorldData.Chest in from:
+			var slots: Array[ItemStack] = chest.slots if chest != null else inv.slots
+			for slot: int in range(slots.size() - 1, -1, -1):
+				var s: ItemStack = slots[slot]
+				if s == null or s.id != id or not _grade_fits(i, s.grade, finer) or (chest != null and not _does(s, i)):
+					continue
+				var t: Take = Take.new()
+				t.chest = chest
+				t.slot = slot
+				t.item = id
+				t.grade = s.grade
+				t.count = mini(need, s.count)
+				out.append(t)
+				need -= t.count
+				if need == 0:
+					return 0
 	return need
 
 
@@ -757,7 +761,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)
-	_take_inputs(r, trial)  # the bag's share alone: what comes from a chest frees no room
+	_take_inputs(r, trial, chests, true)  # the bag's share of the same plan: what comes from a chest frees no room
 	if trial.room_for(r.output, r.out_grade) < r.out_count:
 		return WHY_NO_ROOM
 	return ""
@@ -827,19 +831,25 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	return o
 
 
-## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`.
-static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> int:
+## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`. `trial`: what
+## `inv` gives goes, the chests stay as they are.
+static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = [], trial: bool = false) -> int:
 	var stored: int = 0
 	for i: Ingredient in r.inputs:
+		var short: int = 0 if i.stays else i.count
 		for t: Take in plan(inv, i, chests):
+			short -= t.count
 			if t.chest == null:
 				inv.remove(t.slot, t.count)
+				continue
+			if trial:
 				continue
 			var s: ItemStack = t.chest.slots[t.slot]
 			s.count -= t.count
 			if s.count <= 0:
 				t.chest.slots[t.slot] = null
 			stored += t.count
+		assert(short == 0, "refusal() checked the inputs")
 	if stored > 0:
 		inv.changed.emit()  # the panels count the chests too
 	return stored
