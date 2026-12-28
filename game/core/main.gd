@@ -646,6 +646,7 @@ func _physics_process(delta: float) -> void:
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
+	_update_trick_names()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1638,6 +1639,7 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	a.tricks_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -2816,6 +2818,18 @@ func _update_head_names() -> void:
 		var near: bool = m.map_id == net.local.map_id and m.player.vitals.life != Vitals.Life.DEAD and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
 		var name_text: String = net.names.get(slot, "")
 		m.player.show_head_name(name_text, near)
+
+
+## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+func _update_trick_names() -> void:
+	var a: Arena = arenas.get(current_map, null)
+	var v: CombatView = _combat_view_of(current_map)
+	if a == null or v == null or not a.tricks_on or _in_session():
+		return
+	for h: HereticSim in a.heretics:
+		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
+		if node != null:
+			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
 
 
 func _guide_tick() -> void:
