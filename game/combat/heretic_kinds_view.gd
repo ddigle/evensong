@@ -399,21 +399,16 @@ func _draw_ground() -> void:
 			ground.draw_circle(h.pos, r * h.swell(), BURST_FILL)
 			BossFightView._ring(ground, h.pos, r, BossFightView.ORANGE, 2.0)
 			BossFightView._ring(ground, h.pos, r - 1.0, BossFightView.SCARLET, 2.0)
-		for m: Vector3 in arena.trick_marks(h):
-			ground.draw_circle(Vector2(m.x, m.y), m.z * h.trick_fill(), BURST_FILL)
-			_dot_ring(Vector2(m.x, m.y), m.z, RING)
 		if not h.telegraphing():
 			continue
 		match h.kind:
 			HereticSim.CROSSBOW:
-				for dir: Vector2 in Arena.shot_dirs(h):
-					_aim_line(h, dir)
+				_aim_line(h, h.attack_dir)
 			HereticSim.ROOT:
 				for dir: Vector2 in Arena.spit_dirs(h):
 					_aim_line(h, dir)
 			HereticSim.FIREBOMB:
-				if not h.ring:
-					_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
+				_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
 			HereticSim.FLAGELLANT, HereticSim.HOUND:
 				var c: Color = AIM_HOT if _hot(h) else CHARGE
 				var length: float = reach(arena, h.pos, h.attack_dir, h.num("charge_px"), true)

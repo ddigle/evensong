@@ -1239,17 +1239,26 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		p.action_target = p.sim_position + Vector2(48, 0)
 		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target) if id == Skills.STAR_RAIN else null
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.casts.follow(a, true, 0.01)
+		if id == Skills.BULWARK:
+			c.broken.append(p.sim_position + Vector2(c.radius, 0))
 		check(c.spots.size() > 0 and (c.every > 0 or view.casts.get_child_count() > had), "%s: it shows before it lands" % id)
 		for i: int in c.lands_at(c.spots.size() - 1) + 2:
 			a.casts.step()
 			view.casts.follow(a, true, 0.016)
 		check(view.casts._shows[c.id].done == c.spots.size(), "%s: every blow of it was seen" % id)
+		check(view.casts._shows[c.id].seen == c.broken.size(), "%s: and what broke on it" % id)
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(view.casts._shows.is_empty(), "%s: over" % id)
 		var full: int = view.casts.get_child_count()
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
 		var cut: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		a.casts.step()
 		view.casts.follow(a, true, 0.016)
@@ -1258,6 +1267,8 @@ func _check_casts(main: Main, view: View3D) -> void:
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+		a.heretics.erase(struck)
+	p.skills.choice = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true

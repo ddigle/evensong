@@ -613,15 +613,32 @@ func _check_skills() -> void:
 		forget()
 		_sfx.clock_ms += 3000
 		p.action_target = p.sim_position + Vector2(60, 0)
+		p.skills.choice = id
+		if id == Skills.STAR_RAIN:
+			a.casts.note(p.get_instance_id(), a.spawn_heretic(p.action_target))
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.sync(none)
-		check(heard().is_empty(), "%s: nothing before its blow" % id)
+		var up: Array[StringName] = []
+		if SfxEars.CAST_STARTS.has(id):
+			up.append(SfxEars.CAST_STARTS[id])
+		check(heard() == up, "%s: before its blow only what goes up: %s" % [id, heard()])
 		for i: int in c.lands_at(c.spots.size() - 1) + 1:
 			a.casts.step()
+			_sfx.clock_ms += 17
 			view.sync(none)
 		var last: StringName = SfxEars.CAST_ENDS.get(id, SfxEars.CASTS[id])
-		check(count(SfxEars.CASTS[id]) == 1 and count(last) == 1, "%s: heard once, and its last blow: %s" % [id, _sfx.played])
+		check(count(SfxEars.CASTS[id]) == maxi(Skills.num_i(id, "tolls"), 1) and (last == SfxEars.CASTS[id] or count(last) == 1), "%s: heard once (a bell at each toll), and its last blow: %s" % [id, _sfx.played])
 		a.casts.clear()
+	forget()
+	_sfx.clock_ms += 3000
+	var healed: Player = player(d, "miner", p.action_target)
+	healed.vitals.hp = 20
+	a.casts.begin(Skills.ROSE_WINDOW, p, 1)
+	for i: int in Skills.num_i(Skills.ROSE_WINDOW, "heal_every"):
+		a.casts.step([healed] as Array[Player])
+	view.sync(none)
+	check(healed.vitals.hp > 20 and count(&"heal") == 0, "a window's heal is a soft beat, not the cleric's chime: %s" % [heard()])
+	a.casts.clear()
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
 	for kind: int in Arena.ZoneKind.values():

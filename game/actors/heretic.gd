@@ -67,9 +67,6 @@ var bar: Node2D
 var kind_sign: Node2D
 var kind: StringName = HereticSim.KNIFE
 var elite: bool = false
-## Named elites: its trick's name over its head (show_trick), and the priest's glow out once it has raised one.
-var trick_name: HeadName = null
-var spent: bool = false
 var shielded: bool = false
 ## 2-3: the picture shown (tests read it): the manifest's anim and the sheet's column.
 var fable_anim: String = ""
@@ -141,18 +138,6 @@ func _init() -> void:
 	add_child(stun_stars)
 
 
-## Named elites: `name_text` over its head while `near` (Main).
-func show_trick(name_text: String, near: bool) -> void:
-	if trick_name == null:
-		if not near:
-			return
-		trick_name = HeadName.new()
-		add_child(trick_name)
-	var bottom: int = bar_y() - 2 - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
-	trick_name.position.y = float(bottom - UiText.LINE - HeadName.TOP_Y)
-	trick_name.show_name(name_text, near)
-
-
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
 	ash = h.ashen(ASH_TICKS)
@@ -184,7 +169,7 @@ func show_sim(h: HereticSim) -> void:
 	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
 	var pose: Array = HereticArt.pose(h)
 	var key: int = row | (1 if RigData.is_mirrored(h.facing) else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
-		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11
+		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10
 	if not fx_on and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
 			and h.swell() == _shown_swell:
 		return
@@ -246,8 +231,7 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 	body.position = Vector2(HereticArt.cell_offset(cell))
 	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else (Color.WHITE if own else KIND_TINT.get(h.kind, Color.WHITE))
 	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
-	spent = h.spent
-	glow.visible = g != null and not spent
+	glow.visible = g != null
 	if g != null:
 		glow.texture = g
 		glow.region_rect = body.region_rect

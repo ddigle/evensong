@@ -16,8 +16,6 @@ const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_
 ## PROVISIONAL (playtest 12-11, craft-7): the tallest a recipe's card grows with its item's own lines (beside the crafting panel it ends over the
 ## player's head in the view's middle at 480x270: tests/test_text.gd HEAD_Y 107, less MARGIN).
 const BESIDE_MAX_H: int = 103
-## IMPL: the most a card over the bag's left may take and still start under the effects' row with a refusal's line (tests/test_gear.gd).
-const BAG_MAX_H: int = 166
 
 
 ## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
@@ -43,15 +41,6 @@ class Content:
 			var first: Array = blocks[i][0]
 			if blocks[i].size() == 1 and texts.has(str(first[0])):
 				blocks.remove_at(i)
-
-	## The line `text` says `by` now ("": it goes).
-	func reword(text: String, by: String) -> void:
-		if by.is_empty():
-			leave_out([text])
-			return
-		for block: Array in blocks:
-			if block.size() == 1 and block[0][0] == text:
-				block[0] = [by, block[0][1]]
 
 	func says(text: String) -> bool:
 		for block: Array in blocks:
@@ -183,126 +172,13 @@ static func of_stack(s: ItemStack) -> Content:
 		c.line(NamesKo.item_does(s.id, s.grade))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
-	c.line(_used_line(s), UiText.DIM)
-	if s.max_durability() > 0:
-		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
-		if s.tempered > 0 and not s.broken():
-			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
-	return c
-
-
-## Beside the panel while the metal of a repair is hot (Hammer).
-static func of_hammer(h: Hammer) -> Content:
-	var c: Content = Content.new(NamesKo.recipe(h.recipe), h.piece.id)
-	c.line(NamesKo.hammer_how())
-	return c
-
-
-static func _used_line(s: ItemStack) -> String:
 	var at: String = NamesKo.used_at(s.id)
-	return "재료로 쓰는 곳: " + at if not at.is_empty() else ""
-
-
-static func _left_line(s: ItemStack) -> String:
-	return "내구 %d/%d%s" % [s.durability, s.max_durability(), " · 부서짐" if s.broken() else ""]
-
-
-## The rows that set gear `next` beside `mine`, the piece it takes the place of (`label` says which): the damage or the defence, the durability
-## left, and of the rest (the pool's flinch, the element) what changes. Better gold, worse rust, the same dim. `who`: as of_skill's. Empty
-## without both or when nothing would change.
-static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player = null) -> Array:
-	var out: Array = []
-	if mine == null or next == null:
-		return out
-	var armor: bool = Gear.is_armor(next.id)
-	var was: int = Gear.defence_of(mine) if armor else _damage(mine, who)
-	var now: int = Gear.defence_of(next) if armor else _damage(next, who)
-	var left: int = mine.durability if mine.max_durability() > 0 else -1
-	var left_now: int = next.durability if next.max_durability() > 0 else -1
-	var had: StringName = Element.working(mine)
-	var has: StringName = Element.working(next)
-	var held_firm: bool = armor and Gear.steady_piece(mine)
-	var holds_firm: bool = armor and Gear.steady_piece(next)
-	if was == now and left == left_now and had == has and held_firm == holds_firm:
-		return out
-	out.append([label, UiText.DIM])
-	if was != now or Element.plain(mine.id) != Element.plain(next.id):  # the same piece repaired or enchanted: only what changes
-		out.append(["%s %d→%d" % ["방어" if armor else "피해", was, now], _better(now - was)])
-	if left < 0 or left_now < 0:
-		if left != left_now:
-			out.append(["내구 %d" % left_now if left < 0 else NamesKo.NEVER_WEARS, UiText.INK])
-	elif left != left_now:
-		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
-	if held_firm != holds_firm:
-		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
-	if had != has:
-		out.append(["%s→%s" % [NamesKo.ELEMENTS.get(had, NamesKo.NO_ELEMENT), NamesKo.ELEMENTS.get(has, NamesKo.NO_ELEMENT)],
-			_better(-1 if has.is_empty() else 1 if had.is_empty() else 0)])
-	return out
-
-
-## At its last quarter (its durability line's rust).
-static func _low(s: ItemStack) -> bool:
-	return s.durability * 4 <= s.max_durability()
-
-
-## Leaves lines of `texts` out of `c` in turn until it is no taller than `most`.
-static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
-	for text: String in texts:
-		if height_of(c, rows_of(c).size()) <= most:
-			return
-		c.leave_out([text])
-
-
-static func _better(by: int) -> Color:
-	return UiText.GOLD if by > 0 else BAD if by < 0 else UiText.DIM
-
-
-## What a basic attack with weapon `s` does before the foe's side of it (the archer's with the collection's benefit).
-static func _damage(s: ItemStack, who: Player) -> int:
-	var amount: int = Gear.attack_damage(s, Combat.attack_for(Gear.base(s.id)).damage)
-	return Collection.arrow_damage(amount, who) if Combat.attack_for(Gear.base(s.id)).kind == Combat.Kind.ARROW else amount
-
-
-## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
-## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: who
-## uses it goes first, then the item's own words.
-static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
-	var c: Content = of_stack(s)
-	var mine: ItemStack = Gear.rival(inv, s)
-	var rows: Array = compare(_against(inv, mine), mine, s, who)
-	if mine != null and mine.max_durability() <= 0:
-		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
-	if rows.size() > 1:
-		c.leave_out([_used_line(s)])
-		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
-			c.leave_out([_left_line(s)])
-		c.blocks.append(rows)
-		_fit(c, BAG_MAX_H - 2 * UiText.LINE, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	c.line("재료로 쓰는 곳: " + at if not at.is_empty() else "", UiText.DIM)
+	var full: int = s.max_durability()
+	if full > 0:
+		var low: bool = s.durability * 4 <= full
+		c.line("내구 %d/%d%s" % [s.durability, full, " · 부서짐" if s.broken() else ""], BAD if low else UiText.INK)
 	return c
-
-
-static func _against(inv: Inventory, mine: ItemStack) -> String:
-	if mine == null:
-		return ""
-	return NamesKo.COMPARE_WORN if mine == inv.armor else NamesKo.COMPARE_HAND if mine == inv.stack_at(inv.selected) else NamesKo.COMPARE_BAG
-
-
-## What making `r` would change (compare): a new piece beside the one it takes the place of, the piece it repairs or enchants before and after.
-static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> Array:
-	if r.is_upgrade() or inv == null or Gear.max_durability(r.output) <= 0:
-		return []
-	if r.is_repair():
-		var worn: ItemStack = Gear.most_worn(inv, r.repair)
-		return compare(NamesKo.COMPARE_REPAIR, worn, ItemStack.new(worn.id, 1, worn.grade), who) if worn != null else []
-	if r.enchants():
-		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
-		if piece == null or Element.working(piece).is_empty():  # nothing lost: the card's name says what it gets
-			return []
-		return compare(NamesKo.COMPARE_ENCHANT, piece, ItemStack.new(r.output, 1, piece.grade, piece.durability), who)
-	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
-	var mine: ItemStack = Gear.rival(inv, made)
-	return compare(_against(inv, mine), mine, made, who)
 
 
 ## The armour slot: the worn piece, or what goes there.
@@ -318,9 +194,8 @@ static func of_armor(worn: ItemStack) -> Content:
 
 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
-## it may not be made now or which keys make it. Gear: what it would change (compare; `who`: as of_skill's).
-static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null) -> Content:
+## it may not be made now or which keys make it.
+static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -332,9 +207,6 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 					c.blocks.pop_back()
 				break
 		return c
-	var change: Array = _recipe_change(r, inv, who)
-	if not change.is_empty():
-		c.blocks.append(change)
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
 		var have: int = Crafting.have_input(inv, i)
@@ -349,13 +221,6 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
-	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
-		# Of its words what the numbers do not say stays (the sickle reaps, what the new element does).
-		var rest: String = NamesKo.element_does(r.output) if r.enchants() else "" if r.is_repair() else NamesKo.item_does_too(r.output, r.out_grade)
-		c.reword(NamesKo.recipe_does(r), rest)
-		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
-			change.remove_at(0)  # what it is set beside
-		_fit(c, BESIDE_MAX_H, [rest])
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
@@ -419,7 +284,7 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id, Skills.class_damage(who, Skills.num_i(id, "damage"))))
+	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
 	return c
 
@@ -432,20 +297,14 @@ static func of_empty_station(kind: StringName) -> Content:
 	return c
 
 
-## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks. Gear: what
-## it would change (compare; `who`: as of_skill's).
-static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null) -> Content:
+## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks.
+static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int) -> Content:
 	var o: Shop.Offer = Shop.offer_at(index)
 	if o == null:
 		return null
 	var c: Content = Content.new(NamesKo.item(o.item, o.grade), o.item)
 	c.line(NamesKo.item_does(o.item, o.grade))
 	c.line(NamesKo.item_note(o.item), UiText.DIM)
-	var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
-	var mine: ItemStack = Gear.rival(inv, piece)
-	var change: Array = compare(_against(inv, mine), mine, piece, who)
-	if not change.is_empty():
-		c.blocks.append(change)
 	var left: int = shop.left_of(o.item)
 	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
@@ -455,7 +314,6 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 		c.line(NamesKo.hint("buy"), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why), BAD)
-	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item)])
 	return c
 
 

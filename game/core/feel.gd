@@ -30,7 +30,7 @@ const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.
 const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
-const HAMMER_SPARKS: int = 4
+const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -117,23 +117,6 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	return Config.HITSTOP_TICKS
 
 
-## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
-static func gear_broke(p: Player) -> void:
-	if p == null or not is_instance_valid(p) or not shown(p) or p != local_player():
-		return
-	_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_FOE, 1.0, p.sim_position)
-	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
-
-
-## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them.
-static func hammered(p: Player, at: Vector2) -> void:
-	if p == null or not is_instance_valid(p) or not shown(p):
-		return
-	for i: int in HAMMER_SPARKS:
-		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
-	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
-
-
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
 static func spark_of(item: StringName, stack: ItemStack, foe: Element.Foe) -> Color:
 	var element: StringName = Element.working(stack) if stack != null and stack.id == item else &""
@@ -169,6 +152,15 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE, p.sim_position)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
+
+
+## Player `p` dashed through a blow (Player.near_miss): a pale spark where they were, and a word.
+static func near_miss(p: Player) -> void:
+	if not shown(p):
+		return
+	_live._count(&"near_miss")
+	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_NEAR_MISS, 1.0, p.sim_position)
+	_live._number(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken

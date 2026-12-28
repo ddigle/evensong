@@ -9,8 +9,6 @@ var id: StringName
 var count: int
 var grade: int
 var durability: int = 0
-## The uses it does not wear for after a good blow at the anvil (Hammer, Gear.use_wear). In memory only: no message, chest, drop or save has it.
-var tempered: int = 0
 
 
 ## `p_durability` -1 = full (the item's ItemDef.durability).
@@ -57,9 +55,7 @@ func room() -> int:
 
 
 func copy() -> ItemStack:
-	var c: ItemStack = ItemStack.new(id, count, grade, durability)
-	c.tempered = tempered
-	return c
+	return ItemStack.new(id, count, grade, durability)
 
 
 func _to_string() -> String:

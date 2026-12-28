@@ -912,6 +912,11 @@ func _check_view() -> void:
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
 	hurts = feel.played.get(&"player_hurt", 0)
 	check(hurts == 2, "hurt elsewhere: the hurt mark as before")
+	feel._frame = -1
+	Feel.near_miss(p)
+	var word: Feel.Number = feel.get_child(-1) as Feel.Number
+	var passed: int = feel.played.get(&"near_miss", 0)
+	check(passed == 1 and word != null and word.text == NamesKo.NEAR_MISS, "a blow dashed through: a spark and a word")
 	# Quality 12-11 (art review 9): the spark half size beside the body, not over it.
 	feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
 	p.vitals.hp -= 1

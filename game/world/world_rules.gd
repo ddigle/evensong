@@ -95,10 +95,4 @@ static func put_test_heretics(a: Arena, cells: Array[Vector2i], o: CliOptions) -
 		var row: Array = o.test_heretic_kind(i)
 		var kind: StringName = row[0]
 		var elite: bool = row[1]
-		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(cells[i]), kind, elite)
-		if row.size() > 2:
-			h.trick = row[2]
-			if row[3]:
-				h.poison_damage = 1
-				h.poison_ticks = 60 * 60
-				h.poison_timer = Config.POISON_INTERVAL_TICKS
+		a.spawn_heretic(Arena.spawn_feet(cells[i]), kind, elite)
