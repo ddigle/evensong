@@ -71,15 +71,25 @@ static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 
 ## The defence of the armour `inv` wears (0 without, or when it is broken).
 static func defence(inv: Inventory) -> int:
-	if inv == null or inv.armor == null or inv.armor.broken():
+	return defence_of(inv.armor) if inv != null else 0
+
+
+## The defence armour `worn` gives (0 for none, or when it is broken).
+static func defence_of(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
 		return 0
-	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(inv.armor.id), 0)
+	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(worn.id), 0)
 	return d
 
 
 ## 2-3 (● R79): whether who wears `inv`'s armour does not flinch from a corruption pool's pulse (Config.STEADY_ARMOR, not broken).
 static func steady(inv: Inventory) -> bool:
-	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
+	return inv != null and steady_piece(inv.armor)
+
+
+## Whether armour `worn` is one of those (and not broken).
+static func steady_piece(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
@@ -103,6 +113,19 @@ static func wear(stack: ItemStack, points: int) -> bool:
 	return true
 
 
+## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer). A death's wear is not a use.
+static func use_wear(stack: ItemStack, points: int) -> void:
+	if stack.tempered > 0 and stack.durability > 0:
+		stack.tempered -= 1
+	else:
+		wear(stack, points)
+
+
+## Whether `inv` holds the very stack `piece` (the worn armour too).
+static func holds(inv: Inventory, piece: ItemStack) -> bool:
+	return piece != null and (inv.armor == piece or inv.slots.has(piece))
+
+
 ## M7c: the stack an action played with `item` from hotbar slot `slot` of `inv` plays (null when the slot no longer holds
 ## that item): its tier-1 damage and its wear (offline Main._attack and the host's SessionHost._attack).
 static func playing_stack(inv: Inventory, slot: int, item: StringName) -> ItemStack:
@@ -116,7 +139,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null or s.id != item or s.max_durability() <= 0:
 		return null
-	wear(s, Config.GEAR_WEAR_PER_ATTACK)
+	use_wear(s, Config.GEAR_WEAR_PER_ATTACK)
 	inv.changed.emit()
 	return s
 
@@ -125,7 +148,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 static func wear_armor(inv: Inventory) -> bool:
 	if inv == null or inv.armor == null or inv.armor.max_durability() <= 0 or inv.armor.durability <= 0:
 		return false
-	wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
+	use_wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
 	inv.changed.emit()
 	return true
 
@@ -190,9 +213,10 @@ static func unusable(stack: ItemStack) -> bool:
 
 
 ## Why hotbar slot `slot` of `inv` cannot be put on ("" = it can): armour, in the hotbar.
-static func equip_refusal(inv: Inventory, slot: int) -> String:
+## `bag`: any slot of the bag does (Main.wear_slot).
+static func equip_refusal(inv: Inventory, slot: int, bag: bool = false) -> String:
 	var s: ItemStack = inv.stack_at(slot)
-	if slot < 0 or slot >= inv.hotbar_size or s == null:
+	if slot < 0 or slot >= (inv.size() if bag else inv.hotbar_size) or s == null:
 		return WHY_EMPTY
 	if not is_armor(s.id):
 		return WHY_NOT_ARMOR
@@ -200,8 +224,8 @@ static func equip_refusal(inv: Inventory, slot: int) -> String:
 
 
 ## Puts on the armour in `slot` (the piece worn before, if any, takes its place in that slot). Returns why not ("" = done).
-static func equip(inv: Inventory, slot: int) -> String:
-	var why: String = equip_refusal(inv, slot)
+static func equip(inv: Inventory, slot: int, bag: bool = false) -> String:
+	var why: String = equip_refusal(inv, slot, bag)
 	if not why.is_empty():
 		return why
 	var s: ItemStack = inv.stack_at(slot)
@@ -233,6 +257,42 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 		if s != null and Element.plain(s.id) == item and s.worn() and (best == null or s.durability < best.durability):
 			best = s
 	return best
+
+
+## What `stack` would take the place of for the holder of `inv`: for an armour the worn piece; for a weapon the one of its kind in hand, else the
+## best of the others carried (damage, then what is left of it). Null: nothing does, or `stack` is that piece itself.
+static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
+	if inv == null or stack == null:
+		return null
+	if is_armor(stack.id):
+		return inv.armor if inv.armor != stack else null
+	var kind: StringName = base(stack.id)
+	if not Config.WEAPON_ATTACKS.has(kind):
+		return null
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand == stack:
+		return null
+	if hand != null and base(hand.id) == kind:
+		return hand
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s == null or s == stack or base(s.id) != kind:
+			continue
+		if best == null or attack_damage(s, 100) > attack_damage(best, 100) \
+				or attack_damage(s, 100) == attack_damage(best, 100) and s.durability > best.durability:
+			best = s
+	return best
+
+
+## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
+## armour, or a weapon of their class. No matter of durability left.
+static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
+	if inv == null or stack == null or (not is_armor(stack.id) and base(stack.id) != Combat.class_weapon(class_id)):
+		return false
+	var mine: ItemStack = rival(inv, stack)
+	if is_armor(stack.id):
+		return inv.armor != stack and defence_of(stack) > (defence_of(mine) if mine != null else 0)
+	return inv.stack_at(inv.selected) != stack and attack_damage(stack, 100) > (attack_damage(mine, 100) if mine != null else 0)
 
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
