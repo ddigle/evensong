@@ -35,6 +35,8 @@ func run() -> Array[String]:
 	_check_eased()
 	_check_lines()
 	_check_true_lines()
+	_check_deeds()
+	_check_notices()
 	_check_requests()
 	_check_no_profit()
 	_check_hand_over()
@@ -374,6 +376,116 @@ func _check_true_lines() -> void:
 				said = said or text.contains(by_altar[id])
 			check(said != moved, "%s speaks of the altar's light at dusk only while it is there (moved: %s)" % [id, moved])
 		check(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DUSK, _progress(1), d).size() >= 4, "and always has something to say")
+
+
+## What the people can see of the players' deeds, each by itself, and gone again.
+func _check_deeds() -> void:
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	check(VillageDeeds.seen(d, true).is_empty(), "a new world: nothing yet: %s" % [VillageDeeds.seen(d, true)])
+	d.collection.register(&"take_ash_owl")
+	check_eq(VillageDeeds.seen(d, true), [&"ash_owl"] as Array[StringName], "a creature lives here")
+	d.collection = Collection.new()
+	for i: int in 3:
+		d.set_value(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.wanted(PilgrimRoad.posts(d))[0]), WorldData.PLACEABLE_LANTERN)
+		check_eq(VillageDeeds.seen(d, true).has(VillageDeeds.ROAD), i == 2, "%d lamps of a stretch" % (i + 1))
+	check(not VillageDeeds.seen(d, false).has(VillageDeeds.ROAD), "in a session no pilgrim comes: no word of the road")
+	d = _oak(0)
+	d.progress = _progress()
+	var at: Vector2i = Vector2i(100, 80)
+	for y: int in range(-1, 4):
+		for x: int in range(-1, 5):
+			var c: Vector2i = at + Vector2i(x, y)
+			d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if c == at else WorldData.PLACEABLE_NONE)
+			if x < 0 or y < 0 or x == 4 or y == 3:
+				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	check(VillageDeeds.seen(d, true).is_empty(), "no door: a pocket")
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(2, 3), Walls.pack(Walls.KIND_DOOR, 0))
+	check(Shelter.holds(d, at + Vector2i(2, 1)) and VillageDeeds.seen(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "a closed, lit room out there: %s" % [VillageDeeds.seen(d, true)])
+	var altar: Rect2i = d.altar_rect
+	d.altar_rect = Rect2i(at + Vector2i(6, 0), altar.size)
+	check(not VillageDeeds.has_shelter(d), "in the altar's light it is nothing to speak of")
+	d.altar_rect = altar
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(1, -1), 0)
+	check(VillageDeeds.seen(d, true).is_empty(), "a gap in its wall: none")
+	var value: int = WorldItems.value_of(WildGrowth.RING_OF[1])
+	for off: Vector2i in WildGrowth.RING:
+		check(not VillageDeeds.has_ring(d), "not yet a ring")
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, value)
+	check(VillageDeeds.has_ring(d), "a ring of mushrooms")
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + WildGrowth.RING[3], 0)
+	check(not VillageDeeds.has_ring(d), "one picked: no more")
+	for i: int in 4:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(30 + i, 80), Farming.Field.new(1, Farming.RIPE_STAGE, i == 1, false, i == 0).value())
+	check(VillageDeeds.ripe(d) == 3 and VillageDeeds.seen(d, true).has(VillageDeeds.RIPE), "three ripe plots; the withered one does not count: %d" % VillageDeeds.ripe(d))
+
+
+## They speak of the new at once, of the old once a day, never the same twice a day; requests and remarks go on as they were.
+func _check_notices() -> void:
+	var deeds: Array[StringName] = VillageBeasts.KINDS + ([VillageDeeds.ROAD, VillageDeeds.SHELTER, VillageDeeds.RING, VillageDeeds.RIPE] as Array[StringName])
+	var spoken: Dictionary[StringName, bool] = {}
+	var texts: Dictionary[String, StringName] = {}
+	for id: StringName in VillagerTalk.IDS:
+		for row: Array in NamesKo.VILLAGER_NOTICES[id]:
+			var text: String = row[0]
+			var deed: StringName = row[1]
+			_finished(text, String(id))
+			check(deeds.has(deed) and not texts.has(text), "a deed there is, a line of its own: %s" % text)
+			texts[text] = deed
+			spoken[deed] = true
+	check_eq(spoken.size(), deeds.size(), "somebody speaks of each")
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	d.collection.register(&"take_lamp_fox")
+	d.collection.register(&"take_silver_stag")
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	var p: WorldProgress = d.progress
+	var talks: Callable = func(n: int) -> Array[StringName]:
+		var out: Array[StringName] = []
+		for i: int in n:
+			var text: String = v.talk(&"farmer", p, null, DayClock.Phase.DAY).text
+			check(not text.is_empty(), "he says something")
+			if texts.has(text):
+				out.append(texts[text])
+		return out
+	var first: Array[StringName] = talks.call(12)
+	check(first.size() == 1, "of what was there before, one a day: %s" % [first])
+	p.day = 2
+	var second: Array[StringName] = talks.call(12)
+	check(second.size() == 1 and second != first, "the other on the next day: %s" % [second])
+	d.collection.register(&"take_ash_owl")
+	for off: Vector2i in WildGrowth.RING:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, WorldItems.value_of(WildGrowth.RING_OF[0]))
+	check_eq(talks.call(1), [VillageDeeds.RING] as Array[StringName], "news at once")
+	check_eq(talks.call(12), [] as Array[StringName], "and once")
+	var one: Vector2i = Vector2i(20, 80) + WildGrowth.RING[0]
+	var grew: int = d.get_value(WorldData.Layer.VEGETATION, one)
+	d.set_value(WorldData.Layer.VEGETATION, one, 0)
+	talks.call(1)
+	d.set_value(WorldData.Layer.VEGETATION, one, grew)
+	check_eq(talks.call(12), [] as Array[StringName], "gone and there again on the same day: not the same words")
+	var hers: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+	check(texts.has(hers) and texts[hers] == &"ash_owl", "each tells of the news it has a word for")
+	p.day = 3
+	talks.call(12)  # the ring that came again is news of its own
+	p.day = 4
+	var later: Array[StringName] = talks.call(12)
+	check(later.size() == 1, "news no longer: one a day again: %s" % [later])
+	p.day = 5
+	v.feast = true
+	check_eq(talks.call(6), [] as Array[StringName], "an evening to dance: of that")
+	v.feast = false
+	# beside a request: asked first, then the notice, then a remark, then the request again
+	var solo: VillagerTalk.Visit = VillagerTalk.Visit.new(1, true, d)
+	var said: PackedStringArray = []
+	for i: int in 4:
+		said.append(solo.talk(&"farmer", p, Inventory.new(), DayClock.Phase.DAY).text)
+	check(said[0] == said[3] and texts.has(said[1]) and not texts.has(said[2]) and said[2] != said[0], "asked, noticed, remarked, asked: %s" % [said])
+	# the rain's own line still comes first of the remarks
+	check_eq(solo.talk(&"smith", null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text.is_empty(), false, "without progress too")
 
 
 func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: int = 1) -> WorldProgress:

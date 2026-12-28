@@ -1156,6 +1156,32 @@ const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 �
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then).
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
+## [the line, the deed of the players it is of (VillageDeeds; a creature by its kind)]. PROVISIONAL words, all of them.
+const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
+	&"farmer": [
+		["저녁이면 등불 여우가 제단 빛 안에 와 앉던데요. 꼬리가 등불처럼 환해요.", &"lamp_fox"],
+		["아침에 은빛 사슴이 빛 끝에 서 있는 걸 봤어요. 일하던 손이 멈추더군요.", &"silver_stag"],
+		["순례길에 등불이 섰던데요. 멀리서도 길이 보이니 마음이 놓입니다.", &"road"],
+		["풀밭에 버섯이 둥글게 돋았더군요. 안개 낀 아침에나 보는 거예요.", &"ring"],
+		["익은 작물이 밭에 남아 있던데요. 이제 거두셔도 됩니다.", &"ripe"],
+	],
+	&"innkeeper": [
+		["등불 여우가 밤새 꼬리를 밝히고 있어요. 등불 하나는 덜 걸어도 되겠어요.", &"lamp_fox"],
+		["재 올빼미는 낮에 졸고 밤에만 눈을 떠요. 밤 손님이 하나 늘었네요.", &"ash_owl"],
+		["순례자가 등불을 보고 찾아온다지요. 따뜻한 물이라도 데워 둘까 봐요.", &"road"],
+		["바깥에 벽을 두르고 불을 켠 방이 생겼다면서요? 그 정도면 여관이지요.", &"shelter"],
+	],
+	&"smith": [
+		["등불 기둥을 여럿 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],
+		["밖에 지은 방 말입니다. 문을 꼭 닫아야 쉴 수 있습니다. 문단속부터 하세요.", &"shelter"],
+		["재 올빼미가 낮에는 옆에 가도 졸고 있더군요. 배짱이 좋습니다.", &"ash_owl"],
+	],
+	&"miller": [
+		["은빛 사슴이 저를 가만히 바라보더라고요. 저도 한참 서 있었어요.", &"silver_stag"],
+		["순례길 등불이 줄지어 켜져 있으니 땅에도 별자리가 생긴 것 같아요.", &"road"],
+		["둥글게 돋은 버섯 보셨어요? 어릴 때는 그 안에 들어가면 안 된다고 들었어요.", &"ring"],
+	],
+}
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["마을 텃밭은 빛이 없어도 되지만, 다른 밭은 제단 빛이 떠나면 시들어요.", {}],

@@ -5,6 +5,8 @@ extends RefCounted
 ##
 ## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
 ## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
+## A notice (Visit._notice): a line of NamesKo.VILLAGER_NOTICES on something the players did (VillageDeeds), before the remarks: what is new since the last
+## talk with anybody, and else one a day, each in its turn. No line twice a day, none while they gather to dance.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
@@ -51,11 +53,18 @@ class Visit:
 	const FEAST: int = 100
 	var _skies: Dictionary[StringName, int] = {}
 	var _since: Dictionary[StringName, int] = {}
+	## What was to be seen at the last talk (VillageDeeds), what of it each has not spoken of since it was new, and the day each last spoke of an old
+	## thing and said each line.
+	var _seen: Array[StringName] = []
+	var _news: Dictionary[StringName, Array] = {}
+	var _noticed: Dictionary[StringName, int] = {}
+	var _lines: Dictionary[String, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
 		requests = p_requests
 		data = p_data
+		_seen = VillageDeeds.seen(data, requests)  # there before: no news
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
@@ -99,6 +108,10 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
+		out.text = _notice(id, p.day if p != null else 1)
+		if not out.text.is_empty():
+			_turns[id] = turn  # it takes no remark's turn
+			return out
 		var said: int = turn / 2 if r != null else turn
 		var under: int = sky + (FEAST if feast else 0)
 		if under != _skies.get(id, Weather.Kind.CLEAR):
@@ -107,6 +120,34 @@ class Visit:
 		var from: int = _since.get(id, 0)
 		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
 		return out
+
+
+	## What `id` says on day `day` of something the players did ("": nothing now).
+	func _notice(id: StringName, day: int) -> String:
+		if data == null or feast:
+			return ""
+		var now: Array[StringName] = VillageDeeds.seen(data, requests)
+		for deed: StringName in now:
+			if not _seen.has(deed):
+				for who: StringName in IDS:
+					var heard: Array = _news.get_or_add(who, [])
+					heard.append(deed)
+		_seen = now
+		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
+		var rows: Array = all.filter(func(row: Array) -> bool: return now.has(row[1]) and _lines.get(row[0], 0) != day)
+		var news: Array = _news.get(id, [])
+		var fresh: Array = rows.filter(func(row: Array) -> bool: return news.has(row[1]))
+		var row: Array = []
+		if not fresh.is_empty():
+			row = fresh[0]
+			news.erase(row[1])
+		elif not rows.is_empty() and _noticed.get(id, 0) != day:
+			row = rows[posmod(VillagerTalk._mix(String(id)) + day, rows.size())]
+			_noticed[id] = day
+		if row.is_empty():
+			return ""
+		_lines[row[0]] = day
+		return NamesKo.villager_line(str(row[0]))
 
 
 static func knows(id: StringName) -> bool:
