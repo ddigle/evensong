@@ -925,6 +925,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	await _check_drips(main, view, map)
 	_check_fall(main, view, map)
 	_check_glints(main, view)
+	_check_casts(main, view)
 	_check_takes(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
@@ -1229,6 +1230,45 @@ func _check_takes(main: Main, view: View3D) -> void:
 
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
+## A choice skill's picture begins with its cast, comes down with its blow and leaves nothing behind it; the light it took comes back.
+func _check_casts(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var p: Player = main.player
+	var was: Vector2 = Vector2(view.sun.light_energy, view.env.ambient_light_energy)
+	var had: int = view.casts.get_child_count()
+	for id: StringName in Config.CHOICE_ROWS:
+		p.action_target = p.sim_position + Vector2(48, 0)
+		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		view.casts.follow(a, true, 0.01)
+		check(c.spots.size() > 0 and (c.every > 0 or view.casts.get_child_count() > had), "%s: it shows before it lands" % id)
+		for i: int in c.lands_at(c.spots.size() - 1) + 2:
+			a.casts.step()
+			view.casts.follow(a, true, 0.016)
+		check(view.casts._shows[c.id].done == c.spots.size(), "%s: every blow of it was seen" % id)
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._shows.is_empty(), "%s: over" % id)
+		var full: int = view.casts.get_child_count()
+		var cut: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		check(view.casts.get_child_count() == full + 1 and cut.spots.size() > 0, "%s: one node holds all of it" % id)
+		var its: Node3D = view.casts._shows[cut.id].root
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+	var key: InputEventAction = InputEventAction.new()
+	key.action = &"skill_3"
+	key.pressed = true
+	main._collection_input(key)
+	check_eq(p._keys_taken, Engine.get_physics_frames(), "key 3 on the panel is the panel's alone")
+	view._darken(0.3)
+	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
+	view._darken(0.0)
+	check(Vector2(view.sun.light_energy, view.env.ambient_light_energy).is_equal_approx(was), "and comes back as it was")
+
+
 func _check_glints(main: Main, view: View3D) -> void:
 	var feet: Vector2 = main.player.position
 	check_eq(view.glints.lit(), 0, "no hit, no light")
