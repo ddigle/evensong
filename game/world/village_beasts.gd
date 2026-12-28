@@ -161,6 +161,11 @@ func mind_away(data: WorldData, feet: Vector2) -> void:
 	_away = 0 if feet.is_finite() and SafeZone.for_world(data).is_in_safe_zone(feet) else mini(_away + 1, AWAY_TICKS)
 
 
+## --test-greet: this machine's player counts as long away.
+func put_test_away() -> void:
+	_away = AWAY_TICKS
+
+
 ## Which beast F from feet `from` strokes, looking `toward` (ZERO: all round): the nearest one shown that stands within STROKE_PX (null: none).
 func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> Beast:
 	var best: Beast = null

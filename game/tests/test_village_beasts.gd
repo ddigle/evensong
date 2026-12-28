@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_pinned()
 	await _check_shown()
 	await _check_told()
+	await _check_flag()
 	return failures
 
 
@@ -369,4 +370,34 @@ func _check_told() -> void:
 	main.player.data = main.world.data
 	main.queue_free()
 	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
+## --test-greet: by night, as the picture is taken, the fox waits at the light's edge for him who stands outside; =stroke: he stands by it and it glows.
+func _check_flag() -> void:
+	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER, Village.Kind.FRONT] as Array[Village.Kind]:
+		Village.new_kind = kind
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		add_node(main)
+		await await_frames(2)
+		main.set_physics_process(false)
+		main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2
+		main.day_clock.pinned = true
+		main.put_test_greet(false)
+		var zone: SafeZone = SafeZone.for_world(main.world.data)
+		check(not zone.is_in_safe_zone(main.player.sim_position), "village %d: he is outside the light" % kind)
+		for i: int in 130:
+			main.step_beasts()
+		var fox: VillageBeasts.Beast = main.beasts.beasts[0]
+		check(not fox.run.is_empty() and not fox.homeward and fox.sim.pos.distance_to(zone.center) > zone.radius * 0.5, "village %d: it has come out to him" % kind)
+		main.put_test_greet(true)
+		CliOptions.current().test_greet = "stroke"
+		main.beasts.clear()
+		for i: int in 90:
+			main.step_beasts()
+		CliOptions.current().test_greet = ""
+		fox = main.beasts.beasts[0]
+		check(main.beasts.near(main.player.sim_position) == fox and fox.flare.energy > VillageBeasts.FLARE * 0.9, "village %d: he is by it and it glows" % kind)
+		main.queue_free()
+		await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
