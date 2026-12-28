@@ -186,6 +186,15 @@ static func of_stack(s: ItemStack) -> Content:
 	c.line(_used_line(s), UiText.DIM)
 	if s.max_durability() > 0:
 		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
+		if s.tempered > 0 and not s.broken():
+			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
+	return c
+
+
+## Beside the panel while the metal of a repair is hot (Hammer).
+static func of_hammer(h: Hammer) -> Content:
+	var c: Content = Content.new(NamesKo.recipe(h.recipe), h.piece.id)
+	c.line(NamesKo.hammer_how())
 	return c
 
 

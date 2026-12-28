@@ -3989,6 +3989,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
+	hud.crafting.hammers = not _in_session()
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -4035,6 +4036,10 @@ func _check_crafting() -> void:
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
+	elif hud.crafting.hammer != null:
+		if not hud.crafting.hammer.step():
+			hud.crafting.hammer = null
+		hud.crafting.queue_redraw()
 
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
@@ -4050,7 +4055,14 @@ func craft_row(i: int) -> void:
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		return
+	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
+		_strike(hud.crafting.hammer)
+		return
+	hud.crafting.hammer = null  # another row pressed
+	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
+	if o.ok() and piece != null:
+		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok():
@@ -4059,6 +4071,24 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
+
+
+## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
+## refuses anything.
+func _strike(h: Hammer) -> void:
+	var blow: Hammer.Blow = h.strike()
+	if blow == Hammer.Blow.NONE:
+		return
+	print("EVENSONG_CRAFT hammer item=%s tick=%d %s" % [h.piece.id, h.ticks, Hammer.Blow.keys()[blow]])
+	hud.crafting.queue_redraw()
+	if blow != Hammer.Blow.HIT or not Gear.holds(player.inventory, h.piece):
+		Sfx.ui(&"hammer_miss")
+		return
+	h.piece.tempered = Config.HAMMER_KEEPS
+	player.inventory.changed.emit()
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, Vector2(hud.crafting.station.rect.position * Config.TILE) + Vector2(hud.crafting.station.rect.size * Config.TILE) * Vector2(0.5, 1.0))
+	hud.note(NamesKo.hammered(h.piece.id))
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's

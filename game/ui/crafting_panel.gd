@@ -38,6 +38,10 @@ const INPUT_GAP: int = 1
 ## The width with one input a row (M6a's panel).
 const WIDTH: int = PAD + Hud.SLOT + ARROW_GAP + ARROW_W + ARROW_GAP + Hud.SLOT + 2 + MARK_W + PAD
 const MARGIN: int = 4
+## IMPL (_draw_hammer).
+const HOT: Color = Color8(0xff, 0xf1, 0xc9)
+const HAMMER_BAR_H: int = 3
+const HAMMER_SPECKS: int = 14
 ## 2-3 (IMPL): between the class mark and a recipe's name.
 const NAME_GAP: int = 3
 const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) over a row that cannot be crafted
@@ -66,6 +70,10 @@ var surface: WorldData = null
 var station: Crafting.StationAt
 ## The recipe kept on the screen (Hud.pinned): its row's name is gold.
 var pinned: Crafting.Recipe = null
+## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
+var hammer: Hammer = null
+## Whether a repair here has that blow (Main.open_crafting: not in a session), so its card tells of it.
+var hammers: bool = false
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -99,6 +107,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 
 func close() -> void:
 	visible = false
+	hammer = null
 	station = null
 
 
@@ -193,7 +202,15 @@ func card(who: Player = null) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	return InfoCard.of_recipe(r, class_id, inventory, progress, surface, who) if r != null else InfoCard.of_empty_station(station.kind)
+	if hammer != null and hammer.recipe == r:
+		return InfoCard.of_hammer(hammer)
+	if r == null:
+		return InfoCard.of_empty_station(station.kind)
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who)
+	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface).is_empty():
+		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
+		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
+	return c
 
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
@@ -352,10 +369,10 @@ func _draw() -> void:
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
-	var pin: String = pin_hint()
+	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
 	var pin_x: int = p.end.x - PAD - NAME_PAD_RIGHT - UiText.width(pin)
 	if pin_x > header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP:
-		UiText.draw(self, Vector2i(pin_x, header_icon_at().y + 2), pin, UiText.DIM)
+		UiText.draw(self, Vector2i(pin_x, header_icon_at().y + 2), pin, UiText.DIM if hammer == null or hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -383,12 +400,14 @@ func _draw() -> void:
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
 		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface).is_empty()
-		if refused:
+		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
 		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),
 			UiText.GOLD if r == pinned else Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
+		if hammer != null and r == hammer.recipe:
+			_draw_hammer(i)
 	# M7a: more rows above / below the view (playtest 12-11: counted on a line under the rows, at its left / right).
 	var past: Vector2i = rows_past()
 	var line_y: int = p.end.y - PAD - MORE_H + 1
@@ -397,6 +416,35 @@ func _draw() -> void:
 	if past.y > 0:
 		var down: String = MORE_DOWN % past.y
 		UiText.draw(self, Vector2i(p.end.x - PAD - 1 - UiText.width(down), line_y), down, UiText.GOLD)
+
+
+## The hot row `i` (Hammer): light over the piece as bright as the metal, and under the row a mark running to the bright stretch where the blow
+## counts. After a good blow the light goes out in sparks, after a poor one at once.
+func _draw_hammer(i: int) -> void:
+	var row: Rect2i = row_rect(i)
+	var o: Vector2i = output_slot(i)
+	var c: Vector2 = Vector2(o) + Vector2(Hud.SLOT, Hud.SLOT) / 2.0
+	if hammer.blow == Hammer.Blow.NONE:
+		var hot: bool = Hammer.judge(hammer.ticks) == Hammer.Blow.HIT
+		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.55 * hammer.glow()))
+		_frame(row.grow(1), HOT if hot else MARK_NO.lerp(MARK_OK, hammer.glow()))
+		var px: float = float(row.size.x) / Config.HAMMER_TICKS
+		var bar: Rect2 = Rect2(row.position.x, row.end.y - HAMMER_BAR_H, row.size.x, HAMMER_BAR_H)
+		draw_rect(bar, Hud.FRAME_DARK)
+		draw_rect(Rect2(bar.position.x + roundf(px * Config.HAMMER_FROM_TICKS), bar.position.y,
+			roundf(px * (Config.HAMMER_UNTIL_TICKS - Config.HAMMER_FROM_TICKS)), HAMMER_BAR_H), HOT if hot else MARK_OK)
+		draw_rect(Rect2(bar.position.x + minf(roundf(px * hammer.ticks), bar.size.x - 2.0), bar.position.y - 1.0, 2, HAMMER_BAR_H + 2), Hud.DIGIT)
+		return
+	if hammer.blow != Hammer.Blow.HIT:
+		return
+	var left: float = 1.0 - float(hammer.since) / Config.HAMMER_REST_TICKS
+	draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.8 * left))
+	_frame(row.grow(1), Color(HOT, left))
+	for k: int in HAMMER_SPECKS:
+		var way: Vector2 = Vector2.from_angle(TAU * k / HAMMER_SPECKS + 0.2)
+		var far: float = (10.0 + 8.0 * (k % 3)) * (1.0 - left * left)
+		draw_rect(Rect2((c + way * far + Vector2(0, 14.0 * (1.0 - left) * (1.0 - left))).round(), Vector2(2, 2) if k % 2 == 0 else Vector2.ONE),
+			Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
 
 
 ## A slot at `o` with `item`, its count and grade dot; M7a: `durability` >= 0 draws its bar (Hud.draw_durability) when less

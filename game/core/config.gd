@@ -1930,6 +1930,15 @@ const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
 	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 const GEAR_REPAIR_SILVER_COST: int = 1
+## PROVISIONAL (○ docs/design/gear.md "망치질", items/hammer.gd): physics ticks from the repair. The moment is 26 of the 62 that count, so even a
+## press at any time meets it about two times in five; a press in the first GRACE is a double click. HAMMER_KEEPS uses are 6 to 10 % of a piece.
+const HAMMER_KEEPS: int = 10
+const HAMMER_GRACE_TICKS: int = 10
+const HAMMER_FROM_TICKS: int = 30
+const HAMMER_UNTIL_TICKS: int = 56
+const HAMMER_TICKS: int = 72
+## How long the end of it shows; presses on the row do nothing meanwhile (the next worn piece is not repaired by a press too many).
+const HAMMER_REST_TICKS: int = 24
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

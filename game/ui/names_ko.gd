@@ -1078,6 +1078,27 @@ const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
 
 
+## The one more blow after a repair (Hammer): the header's word while the metal brightens and after, the card's, the note, what a card says of it.
+## (Short calls in the plain form on purpose, the smith's own voice; the card and the note speak as every other does.)
+const HAMMER_NOW: String = "한 번 더!"
+const HAMMER_THEN: String = "고친 뒤 때를 맞춰 한 번 더 누릅니다."
+const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
+	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
+}
+
+
+static func hammer_how() -> String:
+	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
+
+
+static func hammered(id: StringName) -> String:
+	return "%s: 앞으로 %d번은 닳지 않습니다." % [item(id), Config.HAMMER_KEEPS]
+
+
+static func tempered(left: int) -> String:
+	return "앞으로 %d번은 안 닳음" % left
+
+
 ## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
 static func pin_short(r: Crafting.Recipe, inv: Inventory) -> String:
 	var parts: PackedStringArray = []

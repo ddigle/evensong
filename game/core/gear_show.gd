@@ -7,8 +7,10 @@ extends Node
 ##   broke    the sword in hand, fire on it, breaks
 ##   pin      the silver armour kept, the panel closed: what it is short of
 ##   pinned   the same with the panel open: its header and its row
+##   hammer   the sword just mended, its metal at its brightest (Hammer)
+##   hammered the second press, in time
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
@@ -46,6 +48,9 @@ func set_up() -> void:
 			main.hud.pin_row(main.hud.crafting.selected)
 			if what == "pin":
 				main.close_crafting()
+		"hammer", "hammered":
+			p.inventory.stack_at(p.inventory.selected).durability = 40
+			open_on(&"repair_sword_t1")
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
@@ -77,3 +82,10 @@ func _process(_delta: float) -> void:
 func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
+	var panel: CraftingPanel = main.hud.crafting
+	if what.begins_with("hammer") and panel.is_open():
+		main.craft_row(panel.selected)
+		while panel.hammer != null and panel.hammer.ticks < Config.HAMMER_FROM_TICKS:
+			panel.hammer.step()
+		if what == "hammered":
+			main.craft_row(panel.selected)
