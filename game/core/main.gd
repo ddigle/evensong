@@ -333,6 +333,9 @@ var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
 var _star_said: int = -1
+## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
+var beasts: VillageBeasts
+var _beasts_data: WorldData
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -624,6 +627,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	step_beasts()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1728,6 +1732,25 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
+## told of.
+func step_beasts() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	var first: bool = world.data != _beasts_data
+	if first:
+		if beasts != null:
+			beasts.clear()
+		beasts = VillageBeasts.new()
+		_beasts_data = world.data
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	var here: bool = player.data == world.data and player.vitals.alive()
+	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF):
+		if not first and hud != null:
+			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
