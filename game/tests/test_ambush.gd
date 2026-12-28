@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## The ambush rooms (docs/design/foes.md, 발굴 2): where they are, what springs one, that its wave gets to the room, one after the other and the
-## last an elite, its size by the players, its rest, and that it keeps the elites' rest.
+## last an elite (deep in; nearer the arrival one that bears a crystal), its size by the players, its rest, and that it keeps the elites' rest.
 
 const K := preload("res://tests/test_kinds.gd")
 
@@ -63,6 +63,7 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, size, map)[0]
 	var a: Arena = _arena(d)
 	var room: Rect2i = a.ambush.places[0].floor
+	var deep: bool = a.deep_cells().has(room.get_center())
 	var p: Player = _player(d, Arena.spawn_feet(room.position))
 	var ps: Array[Player] = [p]
 	K.ticks(a, ps, 5)
@@ -75,6 +76,7 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	check(a.ambush.sprung == 1 and a.heretics.is_empty(), "%s: sprung on its middle, nobody there yet" % where)
 	var came: Array[int] = []
 	var elites: int = 0
+	var last: HereticSim = null
 	var reached: Dictionary[int, bool] = {}
 	for t: int in 25 * 60:
 		p.vitals.hp = Config.PLAYER_HP_MAX
@@ -85,18 +87,32 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 				elites += 1 if h.elite else 0
 				check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
 				if came.size() == 3:
-					check(h.elite, "%s: the last is the elite" % where)
+					check(h.elite == deep and h.bearer == not deep, "%s: the last is the elite, or bears a crystal (deep: %s)" % [where, deep])
+					last = h
 			if h.has_target or room.has_point(Aim.feet_cell(h.pos)):
 				reached[h.id] = true
 		if came.size() >= 3 and reached.size() >= 3:
 			break
-	check(came.size() == 3 and elites == 1 and reached.size() == 3, "%s: three come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
+	check(came.size() == 3 and elites == (1 if deep else 0) and reached.size() == 3, "%s: three come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
 	check(a.elite_rest > 0, "%s: the elites rest after it" % where)
+	if last != null:
+		_check_drop(a, last, where)
 	a.heretics.clear()
 	a.elite_rest = 0
 	a.spawning = true
 	K.ticks(a, ps, 5)
 	check(a.ambush.sprung == 1 and a.ambush.places[0].rest > 0, "%s: the room rests" % where)
+
+
+## What the last one leaves: a crystal, and an elite its money with it.
+func _check_drop(a: Arena, last: HereticSim, where: String) -> void:
+	var before: int = a.drops_due.size()
+	a._drop_elite_reward(last)
+	var rows: Array = Config.BEARER_DROPS
+	if last.elite:
+		rows = Config.CORRUPTED_ELITE_DROPS if last.corrupted() else Config.HERETIC_ELITE_DROPS
+	check_eq(a.drops_due.size() - before, rows.size(), "%s: the last leaves its reward" % where)
+	a.drops_due.resize(before)
 
 
 ## No way in (walled up): nothing happens, and it is not spent.
@@ -125,6 +141,7 @@ func _check_main() -> void:
 	main._physics_process(1.0 / 60.0)
 	var a: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(a.ambush != null and a.ambush.places.size() == 1 and main.arenas[Config.MAP_SURFACE].ambush == null, "the solo game's dungeon has its room")
+	a.elite_rest = 0  # the chapel's priest has just come
 	main.player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	for i: int in 3:
 		main._physics_process(1.0 / 60.0)

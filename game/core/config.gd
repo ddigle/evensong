@@ -1671,9 +1671,10 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
-## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time (a bot that never dodges, uses no skill and no potion, five classes, three seeds:
-## 19 of 30 held in dungeon 1 with the basic or the iron gear, 23 of 30 in dungeon 2 with iron or silver); from AMBUSH_FROM_TILES
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
+## Measured with a bot that never dodges and uses no skill or potion (five classes, three seeds): it held 6 of 15 with the basic and 8 of 15
+## with the iron gear in dungeon 1, 7 of 15 with iron and 9 of 15 with a silver weapon and iron armour in dungeon 2 (miner and herbalist: none).
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
@@ -1686,13 +1687,17 @@ const AMBUSH_WAY_TILES: int = 900
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
-const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
+## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion: alone it lived through 9 of 20 with the basic
+## or the iron gear (archer 4 of 4, cleric 3, paladin 2, miner and herbalist none).
+const CHAPEL_FLOCK: Array[StringName] = [&"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
 const CHAPEL_WAKE_PX: float = 3.0 * TILE
 const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 30 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
+## PROVISIONAL: what the last of an ambush leaves where no elite may come.
+const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of

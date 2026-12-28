@@ -1,6 +1,7 @@
 class_name Chapel
 extends RefCounted
-## The first dungeon's chapel (docs/design/foes.md, 발굴 4; QuietRooms.chapel; Config.CHAPEL_*): an elite priest and his flock at prayer, their
+## The first dungeon's chapel (docs/design/foes.md, 발굴 4; QuietRooms.chapel; Config.CHAPEL_*): an elite priest (● R70: in a room
+## nearer the arrival than elites come, an ordinary one with a crystal on him) and his flock at prayer, their
 ## backs turned, who see nobody until one is hit or someone comes close, so that this time the players strike first. The prayer runs from the
 ## moment it is first seen, woken or not. Stepped by its arena while someone is on the map; nothing of it is saved (a world read: those who
 ## were there are ordinary ones, and new ones gather once the elites have rested).
@@ -31,6 +32,8 @@ func take_events() -> Array[StringName]:
 
 
 func step(a: Arena, players: Array[Player]) -> void:
+	if gathered() and not a.heretics.has(priest) and flock.all(func(h: HereticSim) -> bool: return not a.heretics.has(h)):
+		_over()  # taken off the map whole
 	if not gathered():
 		rest = maxi(rest - 1, 0)
 		if rest == 0 and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
@@ -61,9 +64,14 @@ func step(a: Arena, players: Array[Player]) -> void:
 		prayed = -1
 		_wake()
 	if _all().all(func(h: HereticSim) -> bool: return not h.alive()):
-		priest = null
-		flock.clear()
-		rest = Config.CHAPEL_REST_TICKS
+		_over()
+
+
+func _over() -> void:
+	priest = null
+	flock.clear()
+	_hp.clear()
+	rest = Config.CHAPEL_REST_TICKS
 
 
 func _all() -> Array[HereticSim]:
@@ -94,7 +102,9 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 	for feet: Vector2 in at:
 		if not a.spawn_ok(feet, players):
 			return
-	priest = a.spawn_heretic(middle, HereticSim.PRIEST, true)
+	var deep: bool = a.deep_cells().has(floor.get_center())
+	priest = a.spawn_heretic(middle, HereticSim.PRIEST, deep)
+	priest.bearer = not deep
 	flock.clear()
 	for i: int in kinds.size():
 		flock.append(a.spawn_heretic(at[i + 1], kinds[i]))

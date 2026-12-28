@@ -3870,14 +3870,14 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
-	if not kinds_on or not h.elite:
+	if not kinds_on or not (h.elite or h.bearer):
 		return
-	count("elite_kills")
+	count("elite_kills" if h.elite else "bearer_kills")
 	var c: Vector2i = WorldItems.bag_cell(data, h.pos)
 	if c == Walls.NO_CELL:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var rows: Array = Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS  # R75
+	var rows: Array = Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
 	var n: int = rows.size()
 	for i: int in n:
 		if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:

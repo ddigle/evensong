@@ -1,7 +1,8 @@
 class_name Ambush
 extends RefCounted
 ## The ambush rooms of a dungeon (docs/design/foes.md, 발굴 2; QuietRooms; Config.AMBUSH): whoever steps on the middle of one hears steps behind,
-## and a wave comes in from the way they came, one after the other, the last an elite. No door closes (a world saved with it shut would hold
+## and a wave comes in from the way they came, one after the other, the last an
+## elite (● R70: only deep in; in a room nearer the arrival an ordinary one with a crystal on it). No door closes (a world saved with it shut would hold
 ## them). Stepped by its arena (Arena.step) while someone is on the map; nothing of it is saved.
 
 class Place:
@@ -94,12 +95,14 @@ func _send(a: Arena, players: Array[Player]) -> void:
 	var kind: StringName = waiting.pop_front()
 	var last: bool = waiting.is_empty()
 	var at: Vector2 = Arena.spawn_feet(ways[posmod(hash([a.next_id, 7]), mini(ways.size(), Config.AMBUSH_ABREAST))])
-	var h: HereticSim = a.spawn_heretic(at, kind, last)
+	var deep: bool = a.deep_cells().has(room.get_center())
+	var h: HereticSim = a.spawn_heretic(at, kind, last and deep)
+	h.bearer = last and not deep
 	h.march = Movement.way_to(a.data, at, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == middle, Config.AMBUSH_WAY_TILES)
 	h.home = Arena.spawn_feet(middle)
 	h.alert_by = after
 	h.alert_ticks = Config.HERETIC_ALERT_TICKS
-	if last:
+	if last:  # the bearer too: its crystal counts against the same ceiling
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 
 

@@ -108,6 +108,8 @@ var lit_out: bool = false
 var march: PackedVector2Array = []
 ## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
 var praying: bool = false
+## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
+var bearer: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
