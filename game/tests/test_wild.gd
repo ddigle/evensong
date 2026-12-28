@@ -278,6 +278,7 @@ func _check_many_fields() -> void:
 	check_eq(came, 0, "driven off: not back at once on what is left of it")
 	w.free()
 	# how near somebody may stand
+	check(Wild3D.CLEAR_OF > Wild3D.SHY[Wild3D.Kind.BIRD] + 11.0, "who keeps them off stands farther than who scares them, wherever on a plot they sit")
 	for off: float in [Wild3D.CLEAR_OF - 2.0, Wild3D.CLEAR_OF + 2.0] as Array[float]:
 		w = Wild3D.new()
 		w._rng.seed = 7
