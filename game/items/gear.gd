@@ -35,6 +35,8 @@ static var broken_unusable: bool = Config.GEAR_BROKEN_UNUSABLE
 ## M7-fix: Config.GEAR_REPAIR_AT_ANVIL as Crafting reads it (M7-rf: on by default, the human's decision; tests turn it off
 ## to check the refusal, and put it back).
 static var repair_on: bool = Config.GEAR_REPAIR_AT_ANVIL
+## PROVISIONAL (docs/design/gear.md, the anvil's hint; the number is not in the docs): see to_repair.
+const REPAIR_WORTH_PCT: int = 50
 
 
 ## The basic item `item` stands for (a tier-1 or silver weapon's base weapon; any other item itself).
@@ -213,9 +215,10 @@ static func unusable(stack: ItemStack) -> bool:
 
 
 ## Why hotbar slot `slot` of `inv` cannot be put on ("" = it can): armour, in the hotbar.
-static func equip_refusal(inv: Inventory, slot: int) -> String:
+## `bag`: any slot of the bag does (Main.wear_slot).
+static func equip_refusal(inv: Inventory, slot: int, bag: bool = false) -> String:
 	var s: ItemStack = inv.stack_at(slot)
-	if slot < 0 or slot >= inv.hotbar_size or s == null:
+	if slot < 0 or slot >= (inv.size() if bag else inv.hotbar_size) or s == null:
 		return WHY_EMPTY
 	if not is_armor(s.id):
 		return WHY_NOT_ARMOR
@@ -223,8 +226,8 @@ static func equip_refusal(inv: Inventory, slot: int) -> String:
 
 
 ## Puts on the armour in `slot` (the piece worn before, if any, takes its place in that slot). Returns why not ("" = done).
-static func equip(inv: Inventory, slot: int) -> String:
-	var why: String = equip_refusal(inv, slot)
+static func equip(inv: Inventory, slot: int, bag: bool = false) -> String:
+	var why: String = equip_refusal(inv, slot, bag)
 	if not why.is_empty():
 		return why
 	var s: ItemStack = inv.stack_at(slot)
@@ -258,6 +261,34 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	return best
 
 
+## Whether `item` is silver gear (with an element on it or not; the rare armour is not).
+static func is_silver(item: StringName) -> bool:
+	return Config.GEAR_REPAIR_SILVER.has(Element.plain(item))
+
+
+## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
+## looked at, and nothing is kept of it: Main.craft_row's moment).
+static func first_silver(inv: Inventory, item: StringName) -> bool:
+	if inv == null or not is_silver(item):
+		return false
+	for s: ItemStack in inv.slots + ([inv.armor] as Array[ItemStack]):
+		if s != null and is_silver(s.id):
+			return false
+	return true
+
+
+## How many pieces of `inv` (the worn armour included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
+## or under. A repair costs the same however little is gone, so a scratched one is not told of.
+static func to_repair(inv: Inventory) -> int:
+	var n: int = 0
+	if inv == null or not repair_on:
+		return n
+	for s: ItemStack in inv.slots + ([inv.armor] as Array[ItemStack]):
+		if s != null and s.worn() and s.durability * 100 <= s.max_durability() * REPAIR_WORTH_PCT:
+			n += 1
+	return n
+
+
 ## What `stack` would take the place of for the holder of `inv`: for an armour the worn piece; for a weapon the one of its kind in hand, else the
 ## best of the others carried (damage, then what is left of it). Null: nothing does, or `stack` is that piece itself.
 static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
@@ -281,6 +312,17 @@ static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
 				or attack_damage(s, 100) == attack_damage(best, 100) and s.durability > best.durability:
 			best = s
 	return best
+
+
+## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
+## armour, or a weapon of their class. No matter of durability left.
+static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
+	if inv == null or stack == null or (not is_armor(stack.id) and base(stack.id) != Combat.class_weapon(class_id)):
+		return false
+	var mine: ItemStack = rival(inv, stack)
+	if is_armor(stack.id):
+		return inv.armor != stack and defence_of(stack) > (defence_of(mine) if mine != null else 0)
+	return inv.stack_at(inv.selected) != stack and attack_damage(stack, 100) > (attack_damage(mine, 100) if mine != null else 0)
 
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
