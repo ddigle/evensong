@@ -655,6 +655,8 @@ static func boss_record(f: BossFight) -> BossRecord:
 	rec.rng_state = f.rng.state
 	rec.next_id = f.next_id
 	rec.state = BOSS_DEAD if f.sim.state == BossSim.State.DEAD else (BOSS_AWAKE if f.sim.awake() else BOSS_ASLEEP)
+	if f.called and rec.state == BOSS_DEAD:
+		rec.state = BOSS_ASLEEP  # a session's: called back offline, waiting
 	rec.clock = f.sim.clock
 	rec.state_ticks = f.sim.state_ticks
 	for i: int in mini(f.pillars.size(), NetProtocol.PILLARS_MAX):
@@ -1460,6 +1462,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		if a.kinds_on:
 			h.kind = r.kind  # 2-3
 			h.elite = r.elite
+			h.trick = a.has_trick(h)
 			h.hp = mini(h.hp, h.max_hp())  # 2-4a: never past its kind's (the reader fits a file's; a session's wire refuses more)
 		else:
 			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a bare arena): a knife, not an elite
@@ -1543,6 +1546,8 @@ static func apply_boss(f: BossFight, rec: BossRecord) -> void:
 		return
 	f.rng.state = rec.rng_state
 	f.next_id = rec.next_id
+	if rec.state != BOSS_DEAD and f.defeated():
+		f.call_back()  # killed, yet not lying dead: it was called back and not killed since
 	if rec.state == BOSS_AWAKE:
 		return
 	f.sim.clock = rec.clock
