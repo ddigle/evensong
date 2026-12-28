@@ -276,7 +276,7 @@ static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i]) -> void
 					p.legs.append(l)  # it stayed at its door till it goes in
 					break
 				continue
-			if l.path.size() > 1 or l.dances or ends <= until:
+			if l.path.size() > 1 or l.dances:
 				continue
 			var out_way: Leg = _along(_way(ground, feet(door), l.path[0]))
 			var back: int = until + _ticks(out_way, p.speed)
