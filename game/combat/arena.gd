@@ -3530,9 +3530,21 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				return
 			count("player_hits_dodged")
 			h.charge_passed[pid] = true
+		if Config.CHARGE_HURTS_FOES and h.kind == HereticSim.FLAGELLANT:
+			_run_down(h)
 		if h.charge_px >= h.num("charge_px"):
 			_end_charge(h, true, players)
 			return
+
+
+## Config.CHARGE_HURTS_FOES: those `h` runs through where it is now.
+func _run_down(h: HereticSim) -> void:
+	for o: HereticSim in heretics:
+		if o == h or not o.alive() or h.charge_passed.has(-o.id) or o.pos.distance_to(h.pos) > h.num("hit_radius_px") or not Combat.ground_clear(data, h.pos, o.pos):
+			continue
+		h.charge_passed[-o.id] = true
+		hit_heretic(o, h.num_i("damage"), h.target_id if h.has_target else 0)
+		count("charge_foes")
 
 
 ## 2-3: a flagellant's charge ends: an elite with a charge left (`again`: not into a wall) crouches again, shorter (elite_gap ticks),
