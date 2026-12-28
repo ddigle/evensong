@@ -616,19 +616,26 @@ func _watch_wear() -> void:
 		n[3] += int(not Element.of(s.id).is_empty())
 		now[plain] = n
 	if _wear_bag == inventory:
+		var broke: int = 0
+		var low: int = 0
+		var lost: bool = false  # an element with it
+		var last: StringName = &""
 		for plain: StringName in now:
 			var n: PackedInt32Array = now[plain]
 			var was: PackedInt32Array = _wear_seen.get(plain, PackedInt32Array([0, 0, 0, 0]))
 			if n[0] != was[0] or (n[1] <= was[1] and n[2] <= was[2]):
 				continue
 			_wear_flash[plain] = Time.get_ticks_msec() + WEAR_FLASH_MS
-			if n[1] > was[1]:
-				note(NamesKo.gear_broke(plain, n[3] < was[3]))
-				Sfx.ui(&"gear_break")
+			var broken_now: int = maxi(n[1] - was[1], 0)
+			broke += broken_now
+			low += maxi(n[2] - was[2] - broken_now, 0)
+			lost = lost or (broken_now > 0 and n[3] < was[3])
+			last = plain
+		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
+			note(NamesKo.gear_worn(broke, low, lost) if broke + low > 1 else NamesKo.gear_broke(last, lost) if broke > 0 else NamesKo.gear_low(last))
+			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
+			if broke > 0:
 				Feel.gear_broke(player)
-			else:
-				note(NamesKo.gear_low(plain))
-				Sfx.ui(&"gear_low")
 	else:
 		_wear_flash.clear()
 	_wear_bag = inventory
@@ -716,17 +723,17 @@ func _draw_pin() -> void:
 
 ## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
 func _blinks(s: ItemStack) -> bool:
-	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 0
+	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
 
 
-## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key); 1 = none.
+## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key): down from an odd one, lit, to 0, over.
 func _blink_step(id: StringName = &"") -> int:
 	var now: int = Time.get_ticks_msec()
 	var sum: int = 0
 	for plain: StringName in _wear_flash:
 		if id.is_empty() or plain == id:
 			var left: int = _wear_flash[plain] - now
-			sum += left / WEAR_BLINK_MS if left > 0 else 1
+			sum += (left - 1) / WEAR_BLINK_MS if left > 0 else 0
 	return sum
 
 
@@ -988,12 +995,12 @@ func card_now() -> InfoCard.Content:
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
-			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
+			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
 		if bag_swaps and slot >= inventory.hotbar_size:
-			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		return c2
@@ -1002,7 +1009,7 @@ func card_now() -> InfoCard.Content:
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
-		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock), slot, ["buy"]) if shop.shop != null else null
+		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
 	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
 

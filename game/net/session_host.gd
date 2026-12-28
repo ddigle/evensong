@@ -1013,7 +1013,7 @@ func _died(m: NetMember) -> void:
 		s.send_stash(m.peer_id, NetProtocol.encode_stash(bag_map, bag_cell))
 	if p.gear_on:
 		# M7c: ● gameplay-design §2.6 R12 the gear stays and wears (Gear.wear_on_death, offline Main._on_died's rule).
-		var worn: int = Gear.wear_on_death(p.inventory)
+		var worn: int = Gear.wear_on_death(p.inventory, p.down_gear)
 		if worn > 0:
 			m.inventory_dirty = true
 			s.log_event("gear", "slot=%d death wear items=%d %s" % [m.slot, worn, _gear_line(p.inventory)])

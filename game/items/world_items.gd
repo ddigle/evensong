@@ -6,7 +6,7 @@ extends RefCounted
 ## net/session_host.gd; offline: core/main.gd), so the same rules run on the host and alone.
 ##
 ## Gatherables live in the VEGETATION layer: value = 1 + index in GATHERABLES (0 = nothing). Picking
-## one up clears the cell (an ordinary layer edit). There is no regrowth (not in the docs).
+## one up clears the cell (an ordinary layer edit). They grow back in the mornings (WildGrowth).
 ## M5a: a field's crop or wet soil is a VEGETATION value from Config.FIELD_BASE on (items/farming.gd): no gatherable
 ## (gatherable_for gives &""), but "something grows here" for every rule below that reads VEGETATION != 0.
 ## Drops are WorldData.drops: any player may pick up any drop and it is theirs (PROVISIONAL, ○
