@@ -100,6 +100,17 @@ func _check_played() -> void:
 	check_eq(wet.call(), VillageFavour.WATERS, "once a request")
 	for id: StringName in [&"smith", &"innkeeper", &"miller"] as Array[StringName]:
 		check(not main._favour(id).is_empty(), "%s has something to tell in a new world" % id)
+	# --test-favour: the same for a picture, each where the clock has it
+	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
+	main.day_clock.set_ticks(20000)
+	for id: StringName in VillagerTalk.IDS:
+		if main.world_progress().served.has(id):
+			main.world_progress().served.erase(id)
+		main.player.inventory.clear()
+		main.put_test_favour(id)
+		var its: Array[VillagerView] = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == id)
+		check(main.world_progress().served.has(id) and its[0].position.distance_to(main.player.sim_position) <= 24.0, "--test-favour=%s: beside it, handed over" % id)
+	check_eq(wet.call(), VillageFavour.WATERS, "sown anew, and his four are wet")
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE

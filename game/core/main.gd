@@ -5579,6 +5579,32 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
+## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
+func put_test_favour(id: StringName) -> void:
+	raise_village(true)
+	step_folk()
+	var its: Array[VillagerView] = []
+	if folk != null and world.visible:
+		its.assign(folk.views.filter(func(v: VillagerView) -> bool: return v.id == id and v.visible))
+	var r: VillagerTalk.Request = visit.open_request(id, world_progress()) if not its.is_empty() else null
+	if r == null:
+		print("EVENSONG_TEST_FAVOUR none")
+		return
+	var d: WorldData = world.data
+	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" else [] as Array[Vector2i]:
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, Village.kind_of(d)), Farming.Field.new(1, 1).value()))
+	for off: Vector2 in [Vector2(20, 0), Vector2(-20, 0), Vector2(0, 20), Vector2(0, -20)] as Array[Vector2]:
+		var c: Vector2i = Aim.feet_cell(its[0].position + off)
+		if d.in_bounds(c) and d.blocked_grid()[c.y * d.size.x + c.x] == 0:
+			player.teleport(its[0].position + off)
+			camera.follow()
+			break
+	player.inventory.add(r.item, r.count)
+	talk_to(id)
+	talk_to(id)
+	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
+
+
 ## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
 ## lamp if none is), by night where he is: the pilgrim comes to the altar.
 func put_test_road(n: int) -> void:
@@ -5685,6 +5711,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_favour.is_empty():
+		put_test_favour(options.test_favour)
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:

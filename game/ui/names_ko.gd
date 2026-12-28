@@ -1473,7 +1473,6 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
 
 
-## `id`'s thanks (another one the next day).
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.
 const FAVOUR_WATERED: String = "고맙습니다. 답례로 텃밭의 마른 밭 {n}칸에 물을 줘 두었어요."
 const FAVOUR_WET: String = "고맙습니다. 물이라도 주려고 했는데 텃밭에 마른 데가 없네요."
@@ -1494,6 +1493,7 @@ static func favour_side(text: String, way: Vector2) -> String:
 	return text.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
+## `id`'s thanks (another one the next day).
 static func villager_thanks(id: StringName, day: int) -> String:
 	var all: Array = VILLAGER_THANKS.get(id, [""])
 	return all[posmod(day, all.size())]
