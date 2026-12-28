@@ -279,12 +279,12 @@ var splashes: Array[Splash] = []
 var next_id: int = 1
 var spawn_timer: int = 0
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
-## starts at 0.
+## starts with the whole rest (WorldSave.apply_arena).
+var elite_rest: int = 0
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
-var elite_rest: int = 0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
@@ -3121,6 +3121,11 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 	match h.kind:
 		HereticSim.CROSSBOW, HereticSim.FIREBOMB:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			if h.trick and h.kind == HereticSim.FIREBOMB and h.cooldown == 0 and dist <= h.trick_num("near_px"):
+				_start_attack(h, d)  # it stands and burns the ground round it instead of backing off
+				h.attack_at = t.sim_position
+				h.ring = true
+				return
 			if dist > h.num("keep_max_px") and not pulled:
 				_move_toward(h, t.sim_position)
 				return
@@ -3132,7 +3137,6 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 				if at.distance_to(h.pos) > Config.THROW_RANGE_PX:
 					at = h.pos + d.normalized() * Config.THROW_RANGE_PX
 				h.attack_at = at  # the firebomb's landing spot (its ring)
-				h.ring = h.trick and h.kind == HereticSim.FIREBOMB and dist <= h.trick_num("near_px")
 		HereticSim.FLAGELLANT:
 			if dist <= h.num("charge_range_px") and h.cooldown == 0:
 				_start_attack(h, d)
@@ -3140,6 +3144,8 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			_move_toward(h, t.sim_position)
 		HereticSim.PRIEST:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			if h.cooldown > 0 and h.trick and not h.spent and _fallen_near(h) != null:
+				h.cooldown = 0  # the fallen do not lie there for long
 			if dist < h.num("keep_px") and not pulled and _move_away(h, t.sim_position):
 				return
 			if h.cooldown == 0:
@@ -3210,7 +3216,7 @@ func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
 		HereticSim.FIREBOMB:
 			if t == tel and h.ring:
 				for at: Vector2 in fire_spots(h):
-					_lay_fire(at, h.num_i("damage"))
+					_lay_fire(at, h.num_i("damage"), roundi(h.trick_num("burn")))
 				count("fire_rings")
 			elif t == tel:
 				_throw_bomb(h, h.attack_at)
@@ -3263,7 +3269,7 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 
 ## Named elites: one tick of the knife's leap back from its slash (it faces on; a wall and the light stop it).
 func _leap_back(h: HereticSim) -> void:
-	var next: Vector2 = h.pos - h.attack_dir * h.trick_num("leap_px") / maxf(h.trick_num("leap"), 1.0)
+	var next: Vector2 = h.pos - h.attack_dir * h.trick_num("leap_px") / maxf(h.trick_num("leap"), 1.0) * heretic_speed(h) / maxf(h.base_speed(), 1.0)
 	if Movement.can_stand(data, next) and Combat.ground_clear(data, h.pos, next) and (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, next)):
 		h.pos = next
 
@@ -3286,6 +3292,14 @@ func fire_spots(h: HereticSim) -> Array[Vector2]:
 		return (Config.HERETIC_ENTERS_LIGHT or not in_light(at)) and Combat.ground_clear(data, h.pos, at))
 
 
+## Where the pools of a bloated `h`'s scattered body will lie: on ground one can stand on, out of the light, nothing between; nowhere: under it.
+func pool_spots(h: HereticSim) -> Array[Vector2]:
+	var out: Array[Vector2] = fire_spots(h).filter(func(at: Vector2) -> bool: return Movement.can_stand(data, at))
+	if out.is_empty():
+		out.append(h.pos)
+	return out
+
+
 ## Where `h`'s trick is about to come down, as circles (x, y, radius; the warnings draw them): fires, pools, who is raised, where a root comes up.
 func trick_marks(h: HereticSim) -> Array[Vector3]:
 	var out: Array[Vector3] = []
@@ -3296,7 +3310,7 @@ func trick_marks(h: HereticSim) -> Array[Vector3]:
 			for at: Vector2 in fire_spots(h):
 				out.append(Vector3(at.x, at.y, h.num("fire_radius_px")))
 		HereticSim.BLOATED:
-			for at: Vector2 in h.ring_spots():
+			for at: Vector2 in pool_spots(h):
 				out.append(Vector3(at.x, at.y, h.trick_num("pool_px")))
 		HereticSim.PRIEST:
 			var fallen: HereticSim = _fallen_near(h, h.cast_on)
@@ -3414,7 +3428,7 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	var called: bool = boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id)
 	var at: Array[Vector2] = [h.pos]
 	if h.trick:
-		at = h.ring_spots()
+		at = pool_spots(h)
 	for spot: Vector2 in at:
 		add_pool(spot, h.trick_num("pool_px") if h.trick else h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px"), h.num_i("pool_ticks"),
 			h.num_i("pool_interval"), h.num_i("pool_damage"), called)
@@ -3539,7 +3553,8 @@ func _on_killed(h: HereticSim) -> void:
 	_drop_elite_reward(h)
 	if h.trick and h.kind == HereticSim.HOUND:
 		for o: HereticSim in heretics:
-			if o != h and o.kind == HereticSim.HOUND and o.alive() and o.pos.distance_to(h.pos) <= h.trick_num("calm_px"):
+			if o != h and o.kind == HereticSim.HOUND and o.alive() and o.pos.distance_to(h.pos) <= h.trick_num("calm_px") \
+					and Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(o.pos)):  # those that see it fall
 				stun_heretic(o, roundi(h.trick_num("calm")))
 	if h.kind == HereticSim.BLOATED:
 		h.burst_in = maxi(h.num_i("death_swell"), 1)
@@ -3966,14 +3981,14 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 
 
 ## A firebomb's burning ground at `feet`.
-func _lay_fire(feet: Vector2, damage: int) -> void:
+func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
 	var k: StringName = HereticSim.FIREBOMB
 	var fire: Fire = Fire.new()
 	fire.id = _fx_id
 	_fx_id += 1
 	fire.pos = feet
 	fire.radius = HereticSim.kind_num(k, "fire_radius_px")
-	fire.ticks = roundi(HereticSim.kind_num(k, "fire_ticks"))
+	fire.ticks = ticks if ticks > 0 else roundi(HereticSim.kind_num(k, "fire_ticks"))
 	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
 	fire.damage = damage
 	fire.born = now

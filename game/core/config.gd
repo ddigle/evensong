@@ -1623,17 +1623,18 @@ const ANY_CRYSTAL: StringName = &"any_crystal"
 ## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
 ##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
 ##   crossbow   `shots` bolts at once, spread_deg apart
-##   firebomb   a player nearer than near_px: `spots` fires round itself, ring_px away
+##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
+##              before the next ones
 ##   flagellant once at hp_pct of its HP: its crouch is `telegraph` long, and a wall stuns it stun_pct percent as long
 ##   priest     raises one fallen ordinary heretic in its cast range at hp_pct of its HP, once in its life; then its glow is out
-##   hound      killed, the hounds within calm_px cower for calm ticks
+##   hound      killed, the hounds within calm_px that see it cower for calm ticks
 ##   bloated    `spots` small pools of pool_px, ring_px away, in place of the one
 ##   root       brought down to two thirds and to one third of its HP it sinks for `sink` ticks and comes up on corrupted ground reach_from to
 ##              reach_to tiles away; purified (or built on) meanwhile, or none there: it stays
 const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
 	&"knife": {"leap_px": 32.0, "leap": 12, "cooldown": 24},
 	&"crossbow": {"shots": 3, "spread_deg": 16.0},
-	&"firebomb": {"near_px": 72.0, "spots": 6, "ring_px": 34.0},
+	&"firebomb": {"near_px": 46.0, "spots": 8, "ring_px": 34.0, "burn": 140},
 	&"flagellant": {"hp_pct": 50, "telegraph": 24, "stun_pct": 200},
 	&"priest": {"hp_pct": 50},
 	&"hound": {"calm_px": 128.0, "calm": 3 * 60},

@@ -153,7 +153,7 @@ extends RefCounted
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
 ##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather), on this machine: give it to host and guests alike. Without it: the world's own while the clock runs, clear while --time
 ##                                pins it, for a screenshot and in a --bench
-##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
+##   --test-heretic-kind=<kind>[:elite[:0|1[:poison]]][,...]   (0|1: which of an elite's two tricks; poison: already poisoned) the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
 ##                                order (the last one for the rest; default knife), :elite = an elite
 ##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
 ##                                it creep; world/corruption_spread.gd)
@@ -378,10 +378,15 @@ static func _parse_heretic_kinds(value: String, raw: String, errors: PackedStrin
 	var out: Array[Array] = []
 	for part: String in value.split(",", false):
 		var kv: PackedStringArray = part.split(":")
-		if not Config.HERETIC_KINDS.has(StringName(kv[0])) or kv.size() > 2 or (kv.size() == 2 and kv[1] != "elite"):
-			errors.append("%s: expected --test-heretic-kind=<%s>[:elite][,...]" % [raw, "|".join(Config.HERETIC_KINDS.keys())])
+		var more: String = ":".join(kv.slice(1))
+		if not Config.HERETIC_KINDS.has(StringName(kv[0])) or more not in ["", "elite", "elite:0", "elite:1", "elite:0:poison", "elite:1:poison"]:
+			errors.append("%s: expected --test-heretic-kind=<%s>[:elite[:0|1[:poison]]][,...]" % [raw, "|".join(Config.HERETIC_KINDS.keys())])
 			return []
-		out.append([StringName(kv[0]), kv.size() == 2])
+		var row: Array = [StringName(kv[0]), kv.size() > 1]
+		if kv.size() > 2:
+			row.append(kv[2] == "1")  # the trick: NamesKo.TRICKS' first or second
+			row.append(kv.size() > 3)
+		out.append(row)
 	if out.is_empty():
 		errors.append("%s: expected --test-heretic-kind=<kind>[:elite][,...]" % raw)
 	return out

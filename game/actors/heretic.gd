@@ -148,8 +148,8 @@ func show_trick(name_text: String, near: bool) -> void:
 			return
 		trick_name = HeadName.new()
 		add_child(trick_name)
-	trick_name.rest_on(not marks.shown.is_empty(), false)
-	trick_name.position.y = minf(trick_name.position.y, float(bar_y() - 2 - UiText.LINE - HeadName.TOP_Y))
+	var bottom: int = bar_y() - 2 - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
+	trick_name.position.y = float(bottom - UiText.LINE - HeadName.TOP_Y)
 	trick_name.show_name(name_text, near)
 
 

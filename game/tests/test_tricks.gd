@@ -16,7 +16,10 @@ func run() -> Array[String]:
 	_check_priest()
 	_check_hound()
 	_check_bloated()
+	_check_bloated_by_wall()
 	_check_root()
+	_check_saved()
+	_check_flag()
 	await _check_name()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -76,6 +79,13 @@ func _check_knife() -> void:
 	var hurt: int = p.vitals.hp
 	check(hurt < Config.PLAYER_HP_MAX, "it slashes")
 	K.ticks(a, ps, 14)
+	var slow: Arena = K.kind_arena(d)
+	var dragged: HereticSim = _elite(slow, Vector2i(12, 10), HereticSim.KNIFE)
+	var by: Array[Player] = [_player(d, dragged.pos + Vector2(14, 0))]
+	K.ticks(slow, by, dragged.telegraph() + 1)
+	slow.slow_heretic(dragged, 50, 600)
+	K.ticks(slow, by, 14)
+	check(from.x - h.pos.x > 24.0 and from.x - dragged.pos.x < 20.0, "slowed it leaps half as far (%.0f px)" % (from.x - dragged.pos.x))
 	check(from.x - h.pos.x > 24.0 and p.vitals.hp == hurt, "then leaps back, without a second slash (%.0f px)" % (from.x - h.pos.x))
 	K.ticks(a, ps, 90)
 	check(p.vitals.hp < hurt, "and comes in again")
@@ -101,13 +111,31 @@ func _check_firebomb() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = K.kind_arena(d)
 	var h: HereticSim = _elite(a, Vector2i(12, 10), HereticSim.FIREBOMB)
-	var ps: Array[Player] = [_player(d, h.pos + Vector2(60, 0))]
+	var ps: Array[Player] = [_player(d, h.pos + Vector2(44, 0))]
+	var spots: int = roundi(h.trick_num("spots"))
 	K.ticks(a, ps, 10)
-	check(h.ring and h.telegraphing() and _warned(a, h) == 6, "someone near: six circles round it first (%d)" % _warned(a, h))
+	check(h.ring and h.telegraphing() and _warned(a, h) == spots, "someone near: its circles round it first (%d)" % _warned(a, h))
 	K.ticks(a, ps, h.telegraph())
-	check(a.fires.size() == 6 and a.bombs.is_empty(), "then it burns there (%d)" % a.fires.size())
+	check(a.fires.size() == spots and a.bombs.is_empty(), "then it burns there (%d)" % a.fires.size())
 	for f: Arena.Fire in a.fires:
 		check(absf(f.pos.distance_to(h.pos) - h.trick_num("ring_px")) < 20.0, "round itself")
+	K.ticks(a, ps, 60)
+	check(ps[0].vitals.hp < Config.PLAYER_HP_MAX, "who stands where it lights its ring burns")
+	var out_for: int = 0
+	var most: int = 0
+	for i: int in 600:
+		ps[0].vitals.hp = Config.PLAYER_HP_MAX
+		ps[0].sim_position = h.pos + Vector2(40, 0)  # he keeps at it
+		K.ticks(a, ps, 1)
+		out_for = out_for + 1 if a.fires.is_empty() else 0
+		most = maxi(most, out_for)
+	check(most >= 60 and K.stat(a, "fire_rings") >= 3, "between its rings the fires are out for a second (%d ticks, %d rings)" % [most, K.stat(a, "fire_rings")])
+	for angle: int in 24:
+		var b: Arena = K.kind_arena(d)
+		var by: HereticSim = _elite(b, Vector2i(12, 10), HereticSim.FIREBOMB)
+		var ps1: Array[Player] = [_player(d, by.pos + Vector2(by.trick_num("near_px") - 0.5, 0).rotated(TAU * angle / 24.0))]
+		K.ticks(b, ps1, by.telegraph() + 40)
+		check(K.stat(b, "fire_rings") == 1 and ps1[0].vitals.hp < Config.PLAYER_HP_MAX, "all of near_px burns, at %d degrees" % (angle * 15))
 	var far: Arena = K.kind_arena(d)
 	var h2: HereticSim = _elite(far, Vector2i(12, 10), HereticSim.FIREBOMB)
 	var ps2: Array[Player] = [_player(d, h2.pos + Vector2(90, 0))]
@@ -140,6 +168,7 @@ func _check_priest() -> void:
 	var fallen: HereticSim = a.spawn_heretic(C.feet(Vector2i(14, 10)))
 	var elite: HereticSim = _elite(a, Vector2i(13, 11), HereticSim.KNIFE)
 	var ps: Array[Player] = [_player(d, h.pos + Vector2(90, 40))]
+	h.cooldown = 200  # it has just cast
 	a.hit_heretic(fallen, 999)
 	a.hit_heretic(elite, 999)
 	K.ticks(a, ps, 10)
@@ -163,7 +192,14 @@ func _check_hound() -> void:
 	var lead: HereticSim = _elite(a, Vector2i(12, 10), HereticSim.HOUND)
 	var near: HereticSim = a.spawn_heretic(C.feet(Vector2i(14, 10)), HereticSim.HOUND)
 	var far: HereticSim = a.spawn_heretic(C.feet(Vector2i(32, 10)), HereticSim.HOUND)
+	for y: int in range(4, 9):
+		C.wall(d, Vector2i(12, y))
+		C.wall(d, Vector2i(13, y))
+	for x: int in range(6, 20):
+		C.wall(d, Vector2i(x, 8))
+	var hidden: HereticSim = a.spawn_heretic(C.feet(Vector2i(14, 6)), HereticSim.HOUND)
 	a.hit_heretic(lead, 999)
+	check_eq(hidden.stun_ticks, 0, "one behind a wall does not see it")
 	check(near.stun_ticks == 180 and far.stun_ticks == 0, "the leader killed, those near cower for three seconds")
 
 
@@ -177,6 +213,54 @@ func _check_bloated() -> void:
 	check_eq(_warned(a, h), 3, "three circles while it swells")
 	K.ticks(a, ps, 30)
 	check(a.pools.size() == 3 and a.pools[0].radius == h.trick_num("pool_px"), "three small pools (%d)" % a.pools.size())
+
+
+## By a wall: only where one can stand, warned of as they lie.
+func _check_bloated_by_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for y: int in range(5, 15):
+		C.wall(d, Vector2i(13, y))
+		C.wall(d, Vector2i(14, y))
+	for i: int in 5:
+		var a: Arena = K.kind_arena(d)
+		a.next_id = i + 1
+		var h: HereticSim = _elite(a, Vector2i(12, 10), HereticSim.BLOATED)
+		var ps: Array[Player] = [_player(d, h.pos + Vector2(-120, 0))]
+		a.hit_heretic(h, 999)
+		K.ticks(a, ps, 10)
+		var warned: int = _warned(a, h)
+		K.ticks(a, ps, 30)
+		check(a.pools.size() == warned and not a.pools.is_empty() and a.pools.all(func(p: Arena.Fire) -> bool: return Movement.can_stand(d, p.pos)), "by a wall: %d pools, all on ground" % a.pools.size())
+
+
+## Written and read again (the world file's own bytes): each elite has the trick it had.
+func _check_saved() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = K.game_arena(d, K.pinned("day"))
+	a.tricks_on = true
+	var at: Vector2 = DungeonGen.arrival_point(d)
+	var had: Dictionary[int, bool] = {}
+	for i: int in 24:
+		var kinds: Array[StringName] = Config.HERETIC_KINDS.keys()
+		var h: HereticSim = a.spawn_heretic(at, kinds[i % kinds.size()], true)
+		had[h.id] = h.trick
+	var saved: WorldSave.Saved = WorldSave.Saved.new()
+	saved.maps[Config.MAP_DUNGEON] = d
+	check_eq(WorldSave._read_arena(WorldSave._arena_bytes(a), Config.MAP_DUNGEON, saved), "", "the arena's bytes read again")
+	var b: Arena = K.game_arena(d, K.pinned("day"))
+	b.tricks_on = true
+	WorldSave.apply_arena(b, saved.arenas[Config.MAP_DUNGEON])
+	check(b.heretics.size() == had.size() and had.values().has(true) and had.values().has(false), "all of them back, some with the other trick")
+	for h: HereticSim in b.heretics:
+		check(h.trick == had[h.id], "elite %d has the trick it had" % h.id)
+
+
+func _check_flag() -> void:
+	var o: CliOptions = CliOptions.parse(PackedStringArray(["--test-heretic-kind=knife:elite:1,priest:elite:0:poison"]))
+	var a: Arena = K.kind_arena(C.open_world(Vector2i(20, 20)))
+	WorldRules.put_test_heretics(a, [Vector2i(5, 5), Vector2i(7, 5)] as Array[Vector2i], o)
+	check(o.errors.is_empty() and a.heretics[0].trick and not a.heretics[1].trick and a.heretics[1].poisoned(), "--test-heretic-kind picks the trick")
+	check(not CliOptions.parse(PackedStringArray(["--test-heretic-kind=knife:elite:2"])).errors.is_empty(), "there is no third")
 
 
 func _check_root() -> void:
@@ -220,6 +304,16 @@ func _check_name() -> void:
 	main._physics_process(1.0 / 60.0)
 	var node: Heretic = main._combat_view_of(main.current_map).heretics[h.id]
 	check(node.trick_name != null and node.trick_name.visible and node.trick_name.text == NamesKo.trick(h), "near, its trick's name is over its head")
+	h.poison_damage = 1
+	h.poison_ticks = 600
+	h.poison_timer = 60
+	main._physics_process(1.0 / 60.0)
+	main._physics_process(1.0 / 60.0)
+	var name_bottom: float = node.trick_name.position.y + HeadName.TOP_Y + UiText.LINE
+	check(not node.marks.shown.is_empty() and name_bottom <= node.bar_y() - 2 - EffectMarks.FABLE_SIZE, "poisoned: the name over the marks, not in them")
+	main.player.teleport(h.pos + Vector2(0, 126))
+	main._physics_process(1.0 / 60.0)
+	check(node.trick_name.visible, "a crossbow's is there before it can shoot")
 	main.player.teleport(main.player.sim_position + Vector2(0, 160))
 	main._physics_process(1.0 / 60.0)
 	check(not node.trick_name.visible, "farther off it is not")

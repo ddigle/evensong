@@ -207,6 +207,20 @@ func make(k: StringName, is_elite: bool) -> void:
 	hp = max_hp()
 
 
+## Named elites: how near a player is when it first strikes (px): its trick's name shows a little before (Main).
+func first_strike_px() -> float:
+	match kind:
+		CROSSBOW, FIREBOMB:
+			return num("keep_max_px")
+		FLAGELLANT, HOUND:
+			return num("charge_range_px")
+		PRIEST:
+			return num("cast_range_px")
+		ROOT:
+			return num("bolt_range_px")
+	return 0.0
+
+
 ## 2-3: its walking speed unslowed (the knife's = Config.HERETIC_SPEED), its sight (Config.HERETIC_SIGHT_PX), its telegraph and its
 ## cooldown after an attack (Config.HERETIC_TELEGRAPH_TICKS, HERETIC_ATTACK_COOLDOWN_TICKS).
 func base_speed() -> float:

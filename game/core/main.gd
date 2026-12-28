@@ -2635,7 +2635,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
 		if node != null:
-			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX)
+			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
 
 
 func _guide_tick() -> void:
