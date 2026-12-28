@@ -3,9 +3,11 @@ extends Node3D
 ## View only: the small wild animals of the surface (12-26, an agent's idea: ○). Sparrows that fly up, rabbits that hop off, deer that graze far from the
 ## village and run. Every machine has its own: nothing hits them, they hit nobody, no rule sees them. Where they are at home follows from the
 ## world's seed; whoever walks near (players, heretics, beasts) scares them off, and they are back when nobody has been there for a while.
+## Sparrows come down on ripe fields too (docs/design/life.md "발굴", ○): one sees from afar what is ready. They take nothing; whoever comes near, or
+## picks the last of it, sends them up.
 
 enum Kind { DEER, RABBIT, BIRD }
-enum Doing { REST, STROLL, FLEE }
+enum Doing { REST, STROLL, FLEE, LAND }
 
 ## PROVISIONAL, all of these (by eye). The surface is cut into squares of so many tiles; so many of 100 have a herd.
 const SQUARE: int = 13
@@ -24,6 +26,26 @@ const AGAIN: float = 30.0
 ## Scared off, a herd stays away this long (s); one that flees is gone after so long at most.
 const AWAY: float = 100.0
 const FLEE_SEC: float = 3.6
+## The sparrows of the fields: a field (plots side by side) has a flock from so many ripe plots on; how often the fields are looked at (s), how near anybody may be for them to
+## come (px), how long they stay away (s), how long they take to come down, and from how far off and how high (px).
+const PLOTS: int = 3
+## So many flocks on the fields at once, however many fields there are: the nearest ones have them, and one that is out of the picture gives way.
+const FLOCKS: int = 2
+const LOOK: float = 1.0
+const CLEAR_OF: float = 88.0
+const FIELD_AWAY: float = 40.0
+const LAND_SEC: float = 2.2
+const LANDS_FROM: Vector2 = Vector2(130.0, 78.0)
+## On a field that is seen they come in from beyond the picture, so many times as fast till they begin to come down.
+const COMES_IN: float = 2.5
+## So far beyond what the picture shows nobody sees them come or go (px).
+const UNSEEN: float = 40.0
+## IMPL: what is out of the picture is farther than all that is in it, by this (px; more than a map is long).
+const OUT: float = 100000.0
+## One whose own plot is picked flutters over to another in this part of LAND_SEC.
+const FLIT: float = 0.2
+## IMPL: a field's flock has the number of a plot (the first, as it came) and this in `_near`; so has every plot of a field it left in `_away`.
+const FIELD_KEY: Vector2i = Vector2i(4096, 4096)
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
 
@@ -41,16 +63,20 @@ class Beast:
 	var t: float = 0.0  # its own clock
 	var there: float = 0.0
 	var mesh: MeshInstance3D
+	var on_field: bool = false
 
 
 var beasts: Array[Beast] = []
 var fled: int = 0  # tests
+var sight: PackedVector2Array = []  # the ground nobody may see them come or go on, as last looked (_sight)
 var _ground: Ground3D
 var _data: WorldData
 var _mat: ShaderMaterial
 var _near: Dictionary[Vector2i, int] = {}  # the squares whose herd is out, and how many of it
 var _away: Dictionary[Vector2i, float] = {}  # square -> when its herd comes back
 var _now: float = 0.0
+var _held: Dictionary[Vector2i, Array] = {}  # a field's flock -> the ripe plots it has, as last looked
+var _looked: float = -LOOK
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -84,8 +110,36 @@ static func herd(data: WorldData, zone: SafeZone, q: Vector2i) -> Array[Variant]
 	return []
 
 
-## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky.
-func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float) -> void:
+## The fields of `data` with something ripe on them, each its ripe plots that are not withered; plots that touch, by a corner too, are one field.
+static func ripe_fields(data: WorldData) -> Array[Array]:
+	var ripe: Dictionary[Vector2i, bool] = {}
+	var grid: PackedByteArray = data.layers[WorldData.Layer.VEGETATION]
+	for kind: int in range(Farming.KIND_NONE + 1, Farming.KIND_COUNT):
+		for flags: int in 4:
+			var v: int = Farming.Field.new(kind, Farming.RIPE_STAGE, flags & 1 != 0, flags & 2 != 0).value()
+			var i: int = grid.find(v)
+			while i >= 0:
+				ripe[Vector2i(i % data.size.x, i / data.size.x)] = true
+				i = grid.find(v, i + 1)
+	var out: Array[Array] = []
+	for c: Vector2i in ripe.keys():
+		if not ripe.erase(c):
+			continue
+		var plots: Array[Vector2i] = [c]
+		var at: int = 0
+		while at < plots.size():
+			for n: int in 9:
+				var by: Vector2i = plots[at] + Vector2i(n % 3 - 1, n / 3 - 1)
+				if ripe.erase(by):
+					plots.append(by)
+			at += 1
+		out.append(plots)
+	return out
+
+
+## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky;
+## `shown`: the ground it shows round `middle` (MapCam.corners of the picture's own px, which `view` is not on every map).
+func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float, shown: PackedVector2Array) -> void:
 	_now += delta
 	var seen: float = view.length() * 0.5 * SHOWS
 	var r: Vector2 = Vector2.ONE * (seen + BEYOND)
@@ -98,6 +152,7 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
 				_come(q, middle, seen, asleep)
 	var who: Array[Vector2] = walkers.values()
+	_to_fields(middle, seen, shown, who, asleep)
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
@@ -128,26 +183,186 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 		return
 	var home: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, 8.0)
 	var far: float = home.distance_to(middle)
-	if far > seen + BEYOND or far < seen + 40.0 and _now > 3.0:
+	if far > seen + BEYOND or far < seen + UNSEEN and _now > 3.0:
 		_away[q] = _now + 0.12
 		return
 	_near[q] = many
 	for i: int in many:
-		var b: Beast = Beast.new()
-		b.kind = kind
-		b.herd = q
-		b.home = home
+		var b: Beast = _new_beast(kind, q, home)
 		b.at = home + (Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(6.0, 34.0 if kind == Kind.DEER else 22.0) if i > 0 else Vector2.ZERO)
 		if not _free(b.at):
 			b.at = home
-		b.left = _rng.randf() < 0.5
-		b.wait = _rng.randf_range(0.2, 3.0)
-		b.t = _rng.randf() * 10.0
-		b.mesh = MeshInstance3D.new()
-		b.mesh.mesh = Cards3D.unit()
-		b.mesh.material_override = _mat
-		add_child(b.mesh)
-		beasts.append(b)
+
+
+## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
+## nothing is left. A flock out of the picture leaves for a field in it, or a nearer one, unseen.
+## `shown`: follow.
+func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Array[Vector2], asleep: bool) -> void:
+	if _now - _looked < LOOK:
+		return
+	_looked = _now
+	sight = _sight(middle, shown)
+	var fields: Array[Array] = ripe_fields(_data)
+	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
+	for key: Vector2i in _held.keys():
+		if not _near.has(key):
+			_held.erase(key)
+			continue
+		var had: Array = _held[key]
+		var has: Array[Vector2i] = []
+		for i: int in fields.size():
+			if fields[i].any(func(c: Vector2i) -> bool: return had.has(c)):
+				has.append_array(fields[i])
+				held[i] = true
+		var mine: Array[Beast] = beasts.filter(func(b: Beast) -> bool: return b.herd == key and b.doing != Doing.FLEE)
+		if mine.is_empty():
+			continue
+		if has.is_empty():
+			_scare(mine[0], mine[0].at - Vector2.from_angle(_rng.randf() * TAU) * 10.0)
+			continue
+		_held[key] = has
+		for b: Beast in mine:
+			if not has.has(Vector2i(((b.home if b.doing == Doing.LAND else b.at) / Config.TILE).floor())):
+				_flit(b, has)
+	if asleep:
+		return
+	var off: Dictionary[Vector2i, float] = {}  # how far each flock out of the picture is, its field and its birds
+	for key: Vector2i in _held:
+		var field: Array[Vector2i] = _held[key]
+		var least: float = _far(field, middle, sight)
+		for b: Beast in beasts:
+			if b.herd == key:
+				least = minf(least, b.at.distance_to(middle) + (0.0 if Geometry2D.is_point_in_polygon(_behind(b), sight) else OUT))
+		if least >= OUT:
+			off[key] = least
+	var give_way: Array[Vector2i] = off.keys()
+	give_way.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return off[a] > off[b])
+	var free: Array[Array] = []
+	var far: Dictionary[Vector2i, float] = {}  # by its first plot: how far each lies from the middle
+	for i: int in fields.size():
+		if not held.has(i) and fields[i].size() >= PLOTS:
+			var field: Array[Vector2i] = fields[i]
+			far[field[0]] = _far(field, middle, sight)
+			free.append(fields[i])
+	free.sort_custom(func(a: Array, b: Array) -> bool: return far[a[0]] < far[b[0]])
+	for plots: Array[Vector2i] in free:
+		if _held.size() >= FLOCKS and (give_way.is_empty() or off[give_way[0]] <= far[plots[0]]):
+			return
+		var key: Vector2i = plots[0] + FIELD_KEY
+		if _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
+			continue
+		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
+		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):
+			continue
+		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return Geometry2D.is_point_in_polygon(_perch(c), sight))
+		if _held.size() >= FLOCKS:
+			var goes: Vector2i = give_way.pop_front()
+			_drop(goes)
+		var many: int = _rng.randi_range(FLOCK[Kind.BIRD].x, FLOCK[Kind.BIRD].y)
+		_near[key] = many
+		_held[key] = plots
+		var from: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * LANDS_FROM.x
+		for i: int in many:
+			var c: Vector2i = there[_rng.randi() % there.size()]
+			var b: Beast = _new_beast(Kind.BIRD, key, _perch(c) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0))
+			b.on_field = true
+			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
+				b.doing = Doing.LAND
+				b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
+				b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, sight) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
+				b.left = b.way.x > 0.0
+				_glide(b)
+
+
+## How far a field is that is seen, its nearest plot; one that is not lies OUT farther than any.
+static func _far(plots: Array[Vector2i], middle: Vector2, sight: PackedVector2Array) -> float:
+	var least: float = INF
+	for c: Vector2i in plots:
+		least = minf(least, _perch(c).distance_to(middle) + (0.0 if Geometry2D.is_point_in_polygon(_perch(c), sight) else OUT))
+	return least
+
+
+## The place on the ground that `b` hides in the picture: high up, one farther north. As if it flew in the middle of the picture: lower down in it, where
+## one from the south comes in, the camera looks down more steeply and the way is shorter, so this errs on the safe side (_ways_off too).
+static func _behind(b: Beast) -> Vector2:
+	return b.at - Vector2(0.0, b.up * MapCam.now.along / MapCam.now.rise)
+
+
+## The ground nobody may see them come or go on: what `shown` says round `middle`, and UNSEEN more (it bulges everywhere, so grown it is one piece).
+static func _sight(middle: Vector2, shown: PackedVector2Array) -> PackedVector2Array:
+	return Transform2D(0.0, middle) * Geometry2D.offset_polygon(shown, UNSEEN, Geometry2D.JOIN_MITER)[0]
+
+
+## How many times its way `b` starts from its place, to come in from beyond `sight`, as high as it flies then.
+static func _ways_off(b: Beast, sight: PackedVector2Array) -> float:
+	var from: Vector2 = b.home - Vector2(0.0, LANDS_FROM.y * MapCam.now.along / MapCam.now.rise)
+	var out: float = 0.0
+	for i: int in sight.size():
+		var at: Variant = Geometry2D.segment_intersects_segment(from, from + b.way.normalized() * OUT, sight[i], sight[(i + 1) % sight.size()])
+		if at is Vector2:
+			var edge: Vector2 = at
+			out = maxf(out, from.distance_to(edge) / b.way.length())
+	return out
+
+
+## Flock `key` is no more: nobody saw it.
+func _drop(key: Vector2i) -> void:
+	for i: int in range(beasts.size() - 1, -1, -1):
+		if beasts[i].herd == key:
+			beasts[i].mesh.queue_free()
+			beasts.remove_at(i)
+	_near.erase(key)
+	_held.erase(key)
+
+
+## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground.
+func _flit(b: Beast, plots: Array[Vector2i]) -> void:
+	var to: Vector2i = plots[0]
+	for c: Vector2i in plots:
+		if _perch(c).distance_squared_to(b.at) < _perch(to).distance_squared_to(b.at):
+			to = c
+	b.home = _perch(to) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0)
+	b.wait = maxf(b.wait, LAND_SEC * FLIT) if b.doing == Doing.LAND else LAND_SEC * FLIT
+	b.doing = Doing.LAND
+	b.way = (b.at - b.home) / _still(b)
+	b.left = b.way.x > 0.0
+	_glide(b)
+
+
+## Where a bird sits on plot `c`: at the foot of what grows there.
+static func _perch(c: Vector2i) -> Vector2:
+	return Vector2(c * Config.TILE) + Vector2(8.0, 13.0)
+
+
+## Where one that comes down is: the way it still has to go, `way` px long, lies behind it, the steeper the nearer the ground; before that it comes
+## in at that height.
+func _glide(b: Beast) -> void:
+	var k: float = clampf(b.wait / LAND_SEC, 0.0, 1.0)
+	b.at = b.home + b.way * _still(b)
+	b.up = LANDS_FROM.y * k * k
+
+
+## How many times its `way` one that comes in still has to go.
+static func _still(b: Beast) -> float:
+	var k: float = maxf(b.wait / LAND_SEC, 0.0)
+	return minf(k, 1.0) + maxf(k - 1.0, 0.0) * COMES_IN
+
+
+func _new_beast(kind: int, key: Vector2i, home: Vector2) -> Beast:
+	var b: Beast = Beast.new()
+	b.kind = kind
+	b.herd = key
+	b.home = home
+	b.at = home
+	b.left = _rng.randf() < 0.5
+	b.wait = _rng.randf_range(0.2, 3.0)
+	b.t = _rng.randf() * 10.0
+	b.mesh = MeshInstance3D.new()
+	b.mesh.mesh = Cards3D.unit()
+	b.mesh.material_override = _mat
+	add_child(b.mesh)
+	beasts.append(b)
+	return b
 
 
 func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
@@ -158,12 +373,18 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		return
 	b.there = minf(b.there + delta * FADE, 1.0)
 	for w: Vector2 in walkers:
-		if w.distance_to(b.at) < SHY[b.kind]:
+		if w.distance_to(b.home if b.doing == Doing.LAND else b.at) < SHY[b.kind]:
 			_scare(b, w)
 			return
-	if b.doing == Doing.STROLL:
+	if b.doing == Doing.LAND:
+		_glide(b)
+		if b.wait <= 0.0:
+			b.doing = Doing.REST
+			b.wait = _rng.randf_range(0.4, 2.5)
+	elif b.doing == Doing.STROLL:
 		var next: Vector2 = b.at + b.way * PACE[b.kind].x * delta
-		if b.wait <= 0.0 or not _free(next) or Purify.is_corrupted(_data, Vector2i((next / Config.TILE).floor())):
+		if b.wait <= 0.0 or not _free(next) or Purify.is_corrupted(_data, Vector2i((next / Config.TILE).floor())) \
+				or b.on_field and not _on_ripe(b, next):
 			b.doing = Doing.REST
 			b.wait = _rng.randf_range(1.5, 6.0)
 		else:
@@ -176,11 +397,21 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		b.left = b.way.x < 0.0
 
 
+## Whether `at` lies on a ripe plot of the field `b` sits in.
+func _on_ripe(b: Beast, at: Vector2) -> bool:
+	var plots: Array = _held.get(b.herd, [])
+	return plots.has(Vector2i((at / Config.TILE).floor()))
+
+
 ## One that takes fright takes its herd with it.
 func _scare(b: Beast, of: Vector2, quiet: bool = false) -> void:
 	if b.kind == Kind.BIRD and not quiet:
 		Sfx.play(&"birds_up", b.at)
-	_away[b.herd] = _now + AWAY
+	if b.on_field:
+		for c: Vector2i in _held.get(b.herd, []):
+			_away[c + FIELD_KEY] = _now + FIELD_AWAY
+	else:
+		_away[b.herd] = _now + AWAY
 	for o: Beast in beasts:
 		if o.herd != b.herd or o.doing == Doing.FLEE:
 			continue
@@ -238,7 +469,7 @@ func _show(b: Beast) -> void:
 				frame = 2 if beat < 0.6 else 1
 				hop = roundf(5.0 * sin(PI * minf(beat / 0.6, 1.0)))
 		Kind.BIRD:
-			if b.doing == Doing.FLEE:
+			if b.doing == Doing.FLEE or b.doing == Doing.LAND:
 				frame = 2 + int(b.t * 14.0) % 2
 			elif b.doing == Doing.REST:
 				frame = 1 if fmod(b.t, 1.7) < 0.5 else 0
@@ -249,3 +480,5 @@ func _show(b: Beast) -> void:
 	b.mesh.scale = Vector3(CELL.x * Ground3D.PX * (-1.0 if b.left else 1.0), tall, 1.0)
 	b.mesh.set_instance_shader_parameter(&"cell", Vector4(frame * CELL.x, b.kind * CELL.y, CELL.x, CELL.y))
 	b.mesh.set_instance_shader_parameter(&"there", b.there)
+	# in the air it has no shadow: under a low sun that falls far off, into the picture before the bird is in it
+	b.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if b.kind == Kind.BIRD and b.up > 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

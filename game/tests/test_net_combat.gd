@@ -9,7 +9,7 @@ extends "res://tests/base_test.gd"
 ##   - flows: two players fight one heretic and see the same HP at every batch; a client's arrows kill a
 ##     heretic (shot events); a client goes down and the host revives it, the reverse, and a cleric's
 ##     instant revive; death -> the bag -> another player takes it, the respawn at the altar predicted
-##     exactly; a client breaks the shrine and the dungeon spawns no more for anyone, a late joiner of the
+##     exactly; a client breaks the shrine and heretics still come to the dungeon, a late joiner of the
 ##     dungeon gets it broken; a surface player gets no dungeon enemy or shot message; a late joiner mid-
 ##     fight gets the heretic, its wind-up and the downed player; four players fight two heretics with a
 ##     delay and all agree
@@ -1081,7 +1081,7 @@ static func _find_bag(data: WorldData) -> Vector2i:
 	return Walls.NO_CELL
 
 
-## A client breaks the shrine: the dungeon spawns no more (for everyone: there is one host arena), every
+## A client breaks the shrine: heretics still come to the dungeon (docs/design/foes.md 5), every
 ## client below gets the broken shrine as edits, a late arrival gets it in its map snapshot. Meanwhile a
 ## surface player gets no enemy or shot message of the dungeon.
 func _check_shrine_and_maps() -> void:
@@ -1125,9 +1125,9 @@ func _check_shrine_and_maps() -> void:
 			and c.dungeon.data.content_hash() == d.content_hash(), "peer %d: the broken shrine came as edits (dungeon = host's)" % c.peer)
 		check_eq(c.s.client.combat.shrine_hp_at(float(r.s.tick)), 0, "peer %d: its shrine HP is 0" % c.peer)
 	var after: int = da.stat("spawned")
-	_tick(r, 3 * Config.HERETIC_SPAWN_INTERVAL_TICKS)
-	check(not da.spawns_now() and da.stat("spawned") == after,
-		"three spawn intervals later: no new heretic in the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
+	_tick(r, 3 * da.spawn_interval())  # twice as long once the shrine is broken
+	check(da.spawns_now() and da.stat("spawned") > after,
+		"three spawn intervals later: heretics still come to the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
 	# The surface player got nothing of the dungeon's combat; the two below did.
 	var upr: SessionClient = up.s.client
 	check(upr.enemy_msgs_on(Config.MAP_DUNGEON) == 0 and upr.shot_msgs_on(Config.MAP_DUNGEON) == 0

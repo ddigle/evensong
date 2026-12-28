@@ -185,6 +185,8 @@ var farming_on: bool = false
 var purify_on: bool = false
 ## M7a: armour, its defence and its wear on knife hits (Main turns it on offline; M7c: the session's players too).
 var gear_on: bool = false
+## What it had on when it last went down (Gear.in_use): what a death wears, whatever it takes off or picks in the hotbar while down.
+var down_gear: Array[ItemStack] = []
 var channel_tick: int = 0
 var channel_cell: Vector2i = Vector2i.ZERO
 var carrying_altar: bool = false
@@ -228,6 +230,8 @@ var skills_clock_external: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()
+## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
+var mark_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -414,9 +418,9 @@ func mouse_aiming() -> bool:
 func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, delta: float,
 		dash: bool = false, interact: bool = false, skill: bool = false, skill_slot: int = -1) -> void:
 	if ui_locked:
-		if skills_on and (skill or skill_slot >= 0):
+		if skills_on and (skill or skill_slot >= 0) and not _presses_gone():
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PANEL)
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
 		aiming = false
 		use_pressed = false
@@ -472,6 +476,10 @@ func herd_here() -> Creatures:
 	return null
 
 
+func has_mark() -> bool:
+	return not mark_provider.is_valid() or mark_provider.call()
+
+
 ## M9a: the players the near-cursor pick may choose from (party_provider; unset: this player alone).
 func party() -> Array[Player]:
 	if party_provider.is_valid():
@@ -522,8 +530,8 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
-	if skills_on and slot >= 0:
-		_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PANEL)
+	if skills_on and slot >= 0 and not _presses_gone():
+		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
 ## M9c: a session client shows a ward of `pct` percent with `ticks` left over this player (the host's ward events; 0 = none).
@@ -584,7 +592,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if Engine.get_physics_frames() <= _keys_taken + 1:
+		if _presses_gone():
 			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
@@ -652,7 +660,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill_aim_target = null
 		skill_aim_refused = false
 		if skills_on and slot >= 0:
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.WHY_PRAYING)
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PRAYING)
 		elif use_pressed or skill or dash:
 			prayer_refused.emit("use" if use_pressed else ("throw" if skill else "dash"))
 		_aim_input = false
@@ -678,7 +686,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if f.altar_place:
 			f.op = NetProtocol.Op.ALTAR_PLACE
 		if skills_on and slot >= 0:
-			_refuse_skill(slot, Skills.kit_skill(class_id(), slot), Skills.refusal(self, slot))  # M9a: carrying the altar
+			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.refusal(self, slot))  # M9a: carrying the altar
 	elif skills_on and slot >= 0:
 		_skill_frame(f, slot, f.cursor)  # M9a: the skill kit (the herbalist's key 1 = M6's throw through it; M9c: whole px)
 	elif free and potions_on and skill:
@@ -912,6 +920,8 @@ func load_sim(st: PlayerSim) -> void:
 	action_tick = st.action_tick
 	action_cell = st.action_cell
 	action_aim = st.action_aim
+	if st.vit.life == Vitals.Life.DOWN and vitals.life != Vitals.Life.DOWN:
+		down_gear = Gear.in_use(inventory, class_id())
 	vitals = st.vit
 	channel_tick = st.channel_tick
 	channel_cell = st.channel_cell
@@ -1050,6 +1060,11 @@ func take_use() -> void:
 ## just pressed in the next tick is nobody's. A button held since before is no press: it goes on.
 func take_presses() -> void:
 	_keys_taken = Engine.get_physics_frames()
+
+
+## A window took the presses this tick would see (take_presses): they do nothing here, and nothing is said about them.
+func _presses_gone() -> bool:
+	return _keys_taken >= 0 and Engine.get_physics_frames() <= _keys_taken + 1
 
 
 ## The panel that held this player closed: its keys and the button still down on it (a click on a slot, Tab before letting go) start nothing here.

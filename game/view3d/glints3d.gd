@@ -36,6 +36,7 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 		l.omni_attenuation = 1.2
 		l.shadow_enabled = false
 		l.visible = false
+		l.add_to_group(View3D.DEEDS)
 		add_child(l)
 		_lamps.append(l)
 		_left.append(0.0)

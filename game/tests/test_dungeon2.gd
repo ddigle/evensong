@@ -28,8 +28,10 @@ func run() -> Array[String]:
 	_check_source()
 	_check_spawns()
 	_check_hound()
+	_check_hound_corner()
 	_check_bloated()
 	_check_bloated_south_wall()
+	_check_burst_foes()
 	_check_pool_clearing()
 	_check_pool_clearing_south_wall()
 	_check_root()
@@ -386,6 +388,74 @@ func _check_hound() -> void:
 	for i: int in h3.telegraph() + 4:
 		a3.step(none)
 	check(a3.stat("charge_walls") == 1 and not h3.stunned(), "into a wall: stopped, not stunned")
+	_check_hound_tripped()
+
+
+## A hound under a wall's face, a hair too high to pass its end though it sees the player beyond: it walks out from there and bites (it leapt
+## into the corner for good).
+func _check_hound_corner() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	for x: int in range(18, 23):
+		C.wall(d, Vector2i(x, 19))
+	var a: Arena = K.kind_arena(d)
+	a.next_id = 3  # its side of him is past him, in the open
+	var h: HereticSim = a.spawn_heretic(Vector2(377.0, 338.0), HereticSim.HOUND)
+	var p: Player = player(d, "paladin", Vector2(279.0, 338.0))
+	var ps: Array[Player] = [p]
+	var hp: int = p.vitals.hp
+	for i: int in 300:
+		if p.vitals.hp < hp:
+			break
+		K.ticks(a, ps, 1)
+	check(p.vitals.hp < hp, "a hound hung on a wall's corner comes out and bites (%s from him)" % (h.pos - p.sim_position))
+	p.free()
+
+
+## docs/design/combat.md §6: the herbalist's sweep drops a hound in its crouch or its leap; walking, or by another's blow, it only takes the blow.
+## The hound picks its own distance (an elite: the iron sickle kills an ordinary one outright): of the sweeps begun in its crouch two in three
+## drop it before it bites.
+func _check_hound_tripped() -> void:
+	for row: Array in [["miner", 5], ["herbalist", -1]]:
+		var cls: String = row[0]
+		var into: int = row[1]
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND, true)
+		var p: Player = player(a.data, cls, h.pos + Vector2(18, 0))
+		if into >= 0:
+			a._start_attack(h, Vector2.LEFT)
+			h.state_ticks = into
+		check(_swept(a, p, h).hits == 1 and h.alive() and not h.stunned() and h.slowed() == (cls == "herbalist"), "%s: only the blow" % cls)
+	var dropped: int = 0
+	var crouch: int = 0
+	var far: int = 0
+	for pressed: int in roundi(float(Config.HERETIC_KINDS[HereticSim.HOUND]["telegraph"])):
+		crouch += 1
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+		var p: Player = player(a.data, "herbalist", C.feet(Vector2i(20, 10)))
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-100, 6), HereticSim.HOUND, true)
+		var ps: Array[Player] = [p]
+		for i: int in 400:
+			K.ticks(a, ps, 1)
+			if h.state == HereticSim.State.ATTACK:
+				break
+		far = maxi(far, roundi(h.pos.distance_to(p.sim_position)))
+		K.ticks(a, ps, pressed + Skills.impact_tick(Skills.SWEEP))
+		if p.vitals.hp < Config.PLAYER_HP_MAX:
+			continue  # bitten first: the sweep is cut off
+		_swept(a, p, h)
+		if h.stunned():
+			dropped += 1
+			K.ticks(a, ps, 5)
+			check(h.state != HereticSim.State.ATTACK and p.vitals.hp == Config.PLAYER_HP_MAX, "pressed %d ticks into the crouch: it lies, no bite" % pressed)
+	check(far > Skills.num_i(Skills.SWEEP, "reach_px") and dropped * 3 >= crouch * 2 - 2, "it crouches %d px off; %d of %d dropped" % [far, dropped, crouch])
+
+
+## `p`'s weapon skill (the sweep, the heavy strike) lands toward `h`.
+func _swept(a: Arena, p: Player, h: HereticSim) -> Skills.Landed:
+	p.action_aim = Combat.aim_code(h.pos - p.sim_position)
+	p.action_slot = 0
+	p.action_skill_slot = Skills.Slot.WEAPON
+	return Skills.land(p, Skills.SWEEP if p.class_id() == "herbalist" else Skills.HEAVY_STRIKE, a, [p] as Array[Player])
 
 
 func _check_bloated() -> void:
@@ -427,6 +497,42 @@ func _check_bloated() -> void:
 	a._start_attack(h3, Vector2.RIGHT)
 	a.stun_heretic(h3, 30)
 	check(h3.state != HereticSim.State.ATTACK and h3.swell() == 0.0, "a stun breaks its swell")
+
+
+## docs/design/combat.md §6: a burst hurts its own pack in its circle too, for who killed the body; not past a wall, not a far one.
+func _check_burst_foes() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.BLOATED)
+	var p: Player = player(d, "archer", h.pos + Vector2(-100, 0))
+	var near: HereticSim = a.spawn_heretic(h.pos + Vector2(0, 20), HereticSim.ROOT)
+	var next: HereticSim = a.spawn_heretic(h.pos + Vector2(-24, 0), HereticSim.BLOATED)
+	var far: HereticSim = a.spawn_heretic(h.pos + Vector2(0, h.num("burst_radius_px") + 4.0), HereticSim.ROOT)
+	var walled: HereticSim = a.spawn_heretic(h.pos + Vector2(28, 0), HereticSim.ROOT)
+	for y: int in range(7, 14):
+		C.wall(d, Vector2i(13, y))
+	next.hp = h.num_i("damage")
+	a.hit_heretic(h, 999, p.get_instance_id())
+	a._burst_body(h, [p] as Array[Player])
+	check_eq([near.max_hp() - near.hp, far.max_hp() - far.hp, walled.max_hp() - walled.hp], [h.num_i("damage"), 0, 0], "beside it, past its circle, past a wall")
+	check(near.threat_of(p.get_instance_id()) == h.num_i("damage"), "it counts for the one who killed the body")
+	check(not next.alive() and next.burst_in > 0, "a weak bloated one beside it dies and swells in turn")
+	# Whose it is: the poisoner's when the poison killed it, whoever shot it before; nobody's when it burst by itself.
+	var other: Player = player(d, "herbalist", h.pos + Vector2(-100, 0))
+	for by_itself: bool in [false, true]:
+		a.heretics.clear()
+		var body: HereticSim = a.spawn_heretic(C.feet(Vector2i(24, 10)), HereticSim.BLOATED)
+		var hurt: HereticSim = a.spawn_heretic(body.pos + Vector2(0, 20), HereticSim.ROOT)
+		a.hit_heretic(body, 1, p.get_instance_id())
+		if by_itself:
+			a._start_attack(body, Vector2.RIGHT)
+			K.ticks(a, [other] as Array[Player], body.telegraph() + 1)
+		else:
+			a.poison_heretic(body, 999, 600, other.get_instance_id())
+			K.ticks(a, [other] as Array[Player], Config.POISON_INTERVAL_TICKS + body.num_i("death_swell") + 2)
+		check(not body.alive() and hurt.hp < hurt.max_hp(), "setup: it burst beside the root (by itself: %s)" % by_itself)
+		check_eq([hurt.threat_of(p.get_instance_id()), hurt.threat_of(other.get_instance_id())], [0, 0 if by_itself else body.num_i("damage")],
+			"by itself %s: whose burst it is" % by_itself)
 
 
 ## Audit 1211 #3, #23: against blocking tiles to the south (walked flush: the feet on their tile line). A bloated one's burst hurts the player

@@ -38,6 +38,13 @@ const CAVE_SHADOWS: int = 3
 ## A wall's lamp shines from this far over the rock's top (px), so that the top catches some light and the next room none.
 const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
+## The most lamplight a player's card takes (light_on; 1: its own colours as painted; 0: all there is; --test-hero-light). Without it a dungeon's entrance has
+## 5.9 (his own light 2.5, the arch's 2.4, both within a tile of his chest) and a dark corridor 3.0: his face was white or yellow. PROVISIONAL: chosen
+## blind from 90 pairs, 12-29.
+const HERO_MOST: float = 1.5
+## The lights of what somebody does (a skill's flash, a burst, a star's fall) are in this group: they shine on him whole.
+const DEEDS: StringName = &"deed_lights"
+const CHEST: float = 0.8  ## where it is measured, over his feet
 ## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
@@ -136,12 +143,14 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var takes: Takes3D
+var casts: Casts3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
 var town: Town3D  # null but in the river village
 var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
@@ -161,6 +170,7 @@ var _altar_lit: float = -1.0  # how much of the altar's light is there (0..1); b
 var _zone: Vector4 = Vector4.ZERO
 var _altar_energy: float = 0.0
 var _lamps: Dictionary[int, OmniLight3D] = {}  # by the flat light's instance id: it may be freed first
+var _deeds: Dictionary[int, bool] = {}  # which of _lamps are no lamps: a boss's fire, what flies, what burns on the ground (light_on)
 var _dimmed: Dictionary[int, int] = {}  # what flat lamps carried by someone lit (their item mask): here it is the 3D ones' work
 var _smoke: Dictionary[Node2D, GPUParticles3D] = {}
 var _leaves: GPUParticles3D
@@ -173,6 +183,8 @@ var _signs_mat: ShaderMaterial  # signs.gdshader's: the warnings over what cover
 var _decked: int = 0  # of Ground3D.decks, those that have theirs
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
+var _dark: float = 0.0  # what a cast has taken off the light now, and the sun's and the sky's without that
+var _plain: Vector2 = Vector2.ZERO
 ## The surface's weather this frame, and the rain and the fog the light was last set for.
 var _sky: Weather = Weather.new()
 var _grey: float = 0.0
@@ -362,6 +374,9 @@ func _start() -> void:
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
+	casts = Casts3D.new()
+	add_child(casts)
+	casts.setup(ground)
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
@@ -369,6 +384,9 @@ func _start() -> void:
 		star = Star3D.new()
 		add_child(star)
 		star.setup(ground, rite)
+		road = Road3D.new()
+		add_child(road)
+		road.setup(ground)
 		feast = Feast3D.new()
 		add_child(feast)
 		feast.setup(ground, rite)
@@ -406,6 +424,7 @@ func _start() -> void:
 	world.lighting.visible = false
 	_off = Vector2.INF
 	_hour = -1.0
+	_dark = 0.0
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ease_begin()
 	_set_low()
@@ -560,6 +579,7 @@ func _stop(for_good: bool = false) -> void:
 	fall = null
 	glints = null
 	takes = null
+	casts = null
 	cards = null
 	walls = null
 	ghost = null
@@ -1110,6 +1130,7 @@ func _follow(delta: float) -> void:
 	rite.follow()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	casts.follow(main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.choice_on, delta)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
@@ -1182,9 +1203,11 @@ func _follow(delta: float) -> void:
 	_flies.position = foot + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
-		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta)
+		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+	if road != null:
+		road.follow(main.road_wanted)
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
@@ -1193,6 +1216,7 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	_calm_folk()
 	_mark_lamps()
 
 
@@ -1211,6 +1235,15 @@ func _shine(feet: Vector3, delta: float) -> void:
 	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF)
 
 
+## Takes `share` of the sun's and the sky's light away for a moment (Casts3D.dark), or gives it back.
+func _darken(share: float) -> void:
+	if _dark == 0.0:
+		_plain = Vector2(sun.light_energy, env.ambient_light_energy)
+	_dark = share
+	sun.light_energy = _plain.x * (1.0 - share)
+	env.ambient_light_energy = _plain.y * (1.0 - share)
+
+
 ## The hour and every lamp as the flat game's Lighting has them.
 func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
@@ -1221,8 +1254,12 @@ func _light(_delta: float) -> void:
 	if hour != _hour or dawn != _dawn or _grey != _sky.rain or _haze != _sky.fog:
 		_hour = hour
 		_dawn = dawn
+		if _dark > 0.0:
+			_darken(0.0)
 		_set_hour(hour, dawn)
 		_set_sky()
+	if casts.dark != _dark:
+		_darken(casts.dark)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()
@@ -1263,6 +1300,8 @@ func _light(_delta: float) -> void:
 			_dimmed[flat_lamp.get_instance_id()] = flat_lamp.range_item_cull_mask
 			flat_lamp.range_item_cull_mask = 0
 		var holder: Node2D = carried[flat_lamp].node
+		if not (holder is Player or holder.has_meta(&"shrine_rect")):
+			_deeds[flat_lamp.get_instance_id()] = true
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
@@ -1276,6 +1315,7 @@ func _light(_delta: float) -> void:
 		if not seen.has(id) and not _dies(_lamps[id]):
 			_lamps[id].queue_free()
 			_lamps.erase(id)
+			_deeds.erase(id)
 	for v: Variant in solids.lifts.keys():
 		if is_instance_valid(v) and v is VillageSmoke:
 			var n: Node2D = v
@@ -1316,6 +1356,56 @@ func _mark_lamps() -> void:
 		_marks[i].visible = false
 
 
+## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
+## DEEDS, the bosses' fire, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. Not in a wide dungeon's own
+## picture (Deep3D): its lamps give him less than that.
+func _calm_folk() -> void:
+	var asked: float = CliOptions.current().test_hero_light
+	var most: float = asked if asked >= 0.0 else HERO_MOST
+	if most <= 0.0 or delve != null:
+		return
+	for p: Player in cards.folk():
+		var c: Cards3D.Card = cards._of[p]
+		var light: Vector2 = light_on(c.at)
+		c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
+
+
+## What is left of a card's colours so that of `lamps` it shows `most`, and of `deeds` all.
+static func calm(lamps: float, deeds: float, most: float) -> float:
+	return (most + deeds) / (lamps + deeds) if lamps > most else 1.0
+
+
+## The light on the chest of who stands at `p` (world px), as the renderer has it on a card (its fall, and diffuse_lambert_wrap on the card's normal):
+## x of the lamps, one behind a wall left out, y of the rest.
+func light_on(p: Vector2) -> Vector2:
+	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
+	var sum: Vector2 = Vector2(_falls(near_lamp, near_lamp.position, at) + _falls(altar_lamp, altar_lamp.position, at), 0.0)
+	for id: int in _lamps:
+		var l: OmniLight3D = _lamps[id]
+		var much: float = _falls(l, l.position, at)
+		if much < 0.01:
+			continue
+		if _deeds.has(id):
+			sum.y += much
+			continue
+		var from: Vector2 = Ground3D.px_of(l.position)
+		if l.position.distance_to(at) < 1.0 or Combat.line_clear(world.data, p, from, Rect2i(Aim.cell_of(from), Vector2i.ONE)):
+			sum.x += much
+	for n: Node in get_tree().get_nodes_in_group(DEEDS):
+		var l: OmniLight3D = n as OmniLight3D
+		sum.y += _falls(l, to_local(l.global_position), at)
+	return sum
+
+
+static func _falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:
+	var to: Vector3 = from - at
+	var d: float = maxf(to.length(), 0.01)
+	if not l.visible or d >= l.omni_range:
+		return 0.0
+	var facing: Vector3 = Vector3(0.0, 0.75, 0.66).normalized()  # card.gdshader's NORMAL
+	return l.light_energy * pow(1.0 - pow(d / l.omni_range, 4.0), 2.0) * pow(d, -l.omni_attenuation) * (facing.dot(to / d) + 1.0) / 4.0
+
+
 ## In a dungeon the lamps nearest the player throw shadows, so that their light stays in its room.
 func _shadows(at: Vector3) -> void:
 	var near: Array[OmniLight3D] = []
@@ -1351,7 +1441,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		return
 	l.visible = true
 	l.remove_meta(&"most")
-	if cave != null:
+	if cave != null or from.has_meta(HearthLight.OWN_COLOUR):
 		l.light_color = from.color
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4

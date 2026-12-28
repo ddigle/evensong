@@ -212,10 +212,7 @@ func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 		_tick_poison(c)
 		if not c.alive():
 			return
-	if c.slow_ticks > 0:
-		c.slow_ticks -= 1
-		if c.slow_ticks == 0:
-			c.slow_pct = 0
+	c.slow_tick()
 	if c.hold_ticks > 0:
 		c.hold_ticks -= 1  # M11b: a snare holds it until its throw lands or runs out
 		return
@@ -679,6 +676,11 @@ static func _player_of(by: int) -> Player:
 	return instance_from_id(by) as Player
 
 
+## The player whose node has instance id `by` (null: gone, or none).
+static func player_of(by: int) -> Player:
+	return _player_of(by)
+
+
 ## `amount` of damage on live creature `c` by the player with node instance id `by` (Arena's every attack path). It flashes, and
 ## bolts from its attacker, or dies. A stun holds it (the bolt waits for the stun to end). Returns whether it died.
 func hit(c: CreatureSim, amount: int, by: int) -> bool:
@@ -703,22 +705,17 @@ func stun(c: CreatureSim, ticks: int) -> void:
 		count("stunned")
 
 
-## A hit's slow (the sweep; Config.EFFECT_REFRESH_KEEPS_STRONGER like a heretic's).
+## A hit's slow (the sweep; with one that runs: Slow.add).
 func slow(c: CreatureSim, pct: int, ticks: int) -> void:
 	if not c.alive() or pct <= 0 or ticks <= 0:
 		return
-	if c.slow_ticks > 0 and Config.EFFECT_REFRESH_KEEPS_STRONGER:
-		c.slow_pct = maxi(c.slow_pct, pct)
-		c.slow_ticks = maxi(c.slow_ticks, ticks)
-	else:
-		c.slow_pct = clampi(pct, 0, 100)
-		c.slow_ticks = ticks
+	c.slow_more(pct, ticks)
 	count("slowed")
 
 
 ## The ground slam's push: `dist` px along unit vector `dir`, a px at a time, stopping where it could not stand or walk (M11b: out of
 ## its zone either).
-func push(c: CreatureSim, dir: Vector2, dist: float) -> void:
+func push(c: CreatureSim, dir: Vector2, dist: float) -> float:
 	var gone: float = 0.0
 	while c.alive() and gone < dist:
 		var step: float = minf(1.0, dist - gone)
@@ -727,6 +724,7 @@ func push(c: CreatureSim, dir: Vector2, dist: float) -> void:
 			break
 		c.pos = next
 		gone += step
+	return gone
 
 
 ## A splash of poison on `c` (Arena._splash, Config.POISON_*: M6's rule on a heretic): `damage` every Config.POISON_INTERVAL_TICKS for

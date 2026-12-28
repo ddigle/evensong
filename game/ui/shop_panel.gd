@@ -7,11 +7,12 @@ extends Node2D
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
+##     A gold arrow up at the top left: better than the gear the player fights with or wears, and for their class.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
 ##     struck bag = no room; "sold out" is the rust 0, "not bought" / "worn out" the struck slot) for FLASH_FRAMES.
-## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack
+## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack (armour: nothing)
 ## (sell_requested); Main does the deal (Shop.buy / sell). Keys (Main): the move keys pick an entry, Enter buys it; Tab, Esc or F
 ## close it.
 
@@ -43,6 +44,10 @@ const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "
 const BAG: Array = [".kk.", "kwwk", "kwwk", ".kk."]
 const BAG_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0x8c, 0x58, 0x30)}
 
+## The mark (top left) of gear better than the player's own: an arrow up.
+const BETTER: Array = ["..k..", ".kgk.", "kgggk", "kkgkk", ".kgk.", ".kkk."]
+const BETTER_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "g": Color8(0xf4, 0xc9, 0x5d)}
+
 var shop: Shop
 var inventory: Inventory
 ## The merchant's tile and map (Main closes the panel when he is gone or out of reach: Merchant.still_at).
@@ -52,6 +57,8 @@ var map: int = Config.MAP_SURFACE
 var selected: int = 0
 ## 2-3: his restock period in ticks (Main: shorter with the collection's world benefit), for the card.
 var restock: int = Config.SHOP_RESTOCK_TICKS
+## The player's class (Main), for the mark of an offer better than their own gear (Gear.betters).
+var class_id: String = ""
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
 var refused_why: String = ""
 var flash_entry: int = -1
@@ -163,6 +170,9 @@ func click_at(point: Vector2, shift: bool = false) -> bool:
 		return true
 	var s: int = inventory_slot_at(point)
 	if s >= 0:
+		var stack: ItemStack = inventory.stack_at(s)
+		if shift and stack != null and Gear.is_armor(stack.id):
+			return true  # that click puts it on in the bag alone (Hud.wear_clicked): here by habit it would sell what was just bought
 		sell_requested.emit(s, shift)
 		return true
 	return false
@@ -242,6 +252,12 @@ func _draw() -> void:
 	_sell_marks()
 
 
+## Whether entry `i` is in stock and better than the player's own (BETTER marks it).
+func better(i: int) -> bool:
+	var o: Shop.Offer = Shop.offers()[i]
+	return shop.left_of(o.item) > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id)
+
+
 ## Entry `i` (offer `o`), for a player holding `money`.
 func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var r: Rect2i = entry_rect(i)
@@ -257,6 +273,8 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var left: int = shop.left_of(o.item)
 	if left <= 0:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
+	if better(i):
+		_map(BETTER, o_slot + Vector2i(2, 2), BETTER_COLORS)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
 	_map(COIN, coin, COIN_COLORS)

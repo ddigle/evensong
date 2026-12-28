@@ -2,7 +2,8 @@ class_name Weather
 extends RefCounted
 ## The surface's weather (12-26, an agent's idea on the person's word to go on inventing content: ○, not ●): rain, fog and wind that come and go.
 ## Pure, like Villagers: worked out from the world's seed, the day and the hour (DayClock.ticks), so nothing is stored or sent, and every machine
-## of a session has the same sky. The one rule in it: rain waters the crops (Farm.rain). The rest is seen (Weather3D, View3D) and heard (SfxScene).
+## of a session has the same sky. The rules in it: rain waters the crops (Farm.rain), and at a night's end it brings more mushrooms (WildGrowth). The
+## rest is seen (Weather3D, View3D) and heard (SfxScene).
 ##
 ## A day and night are SLOTS spells long; each is clear or has one kind in it, which comes up and is gone again before the spell ends, so no
 ## spell needs to know the one before. The first morning of a world is clear.
@@ -52,10 +53,9 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 	var what: int = kind_of(world_seed, day, slot)
 	if what == Kind.CLEAR:
 		return w
-	var most: int = long - DRY_TICKS
-	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, chance(world_seed, day, slot, "long"))), most)
-	var from: int = int((most - lasts) * chance(world_seed, day, slot, "from"))
-	var t: int = ticks - slot * long - from
+	var when: Vector2i = span(world_seed, day, slot)
+	var lasts: int = when.y - when.x
+	var t: int = ticks - when.x
 	var much: float = clampf(minf(t, lasts - t) / float(RAMP_TICKS), 0.0, 1.0)
 	match what:
 		Kind.RAIN:
@@ -67,6 +67,25 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 		Kind.WIND:
 			w.wind = much
 	return w
+
+
+## From which tick of the day to which what spell `slot` has in it is there.
+static func span(world_seed: int, day: int, slot: int) -> Vector2i:
+	var long: int = DayClock.cycle() / SLOTS
+	var most: int = long - DRY_TICKS
+	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, chance(world_seed, day, slot, "long"))), most)
+	var from: int = slot * long + int((most - lasts) * chance(world_seed, day, slot, "from"))
+	return Vector2i(from, from + lasts)
+
+
+## From when to when people keep out of the rain on a day, one after the other: from its first drops till it is all but over.
+static func rains(world_seed: int, day: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for slot: int in SLOTS:
+		if kind_of(world_seed, day, slot) == Kind.RAIN:
+			var when: Vector2i = span(world_seed, day, slot)
+			out.append(Vector2i(when.x + RAMP_TICKS / 5, when.y - RAMP_TICKS / 5))
+	return out
 
 
 ## What spell `slot` of a day has in it.
