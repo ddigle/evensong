@@ -279,9 +279,8 @@ static func _ghost(kind: StringName) -> ShaderMaterial:
 func _pass(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[s.done - 1]
 	shock(at, c.radius * PX, SILVER * 0.8, 0.35)
-	for side: float in [-1.0, 1.0] as Array[float]:
-		var out: Vector2 = c.dir.orthogonal() * side
-		bits(over(at + out * c.radius * 0.4, 0.4), 8, Color(1.0, 2.4, 1.9), 0.5, {"dir": Vector3(out.x, 0.6, out.y), "slow": 1.5, "fast": 5.0, "spread": 35.0})
+	var out: Vector2 = c.dir.orthogonal() * (1.0 if s.done % 2 == 0 else -1.0)  # one side after the other: half the specks to fly
+	bits(over(at + out * c.radius * 0.4, 0.4), 12, Color(1.0, 2.4, 1.9), 0.5, {"dir": Vector3(out.x, 0.6, out.y), "slow": 1.5, "fast": 5.0, "spread": 35.0})
 	_shake(at, SHAKE_ROCK * 0.7)
 
 
