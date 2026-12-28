@@ -995,6 +995,15 @@ const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
 
 
+## A piece of gear (`id`, with its element or not) is down to its last quarter, or broke just now (Hud._watch_wear).
+static func gear_low(id: StringName) -> String:
+	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
+
+
+static func gear_broke(id: StringName, lost_element: bool) -> String:
+	return josa(item(Element.plain(id)), "이", "가") + (" 부서졌습니다 · 원소도 사라짐" if lost_element else " 부서졌습니다")
+
+
 ## What a broken weapon or armour still does (Gear.attack_damage, defence).
 static func gear_broken(id: StringName) -> String:
 	if Gear.is_armor(id):

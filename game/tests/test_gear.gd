@@ -232,8 +232,53 @@ func _check_silver_in_main() -> void:
 	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
 	await await_frames(2)
 	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
+	# Wear is told: the last quarter once, the break, the element gone with it; not a repair, a move, or a worn one put into the bag.
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1_fire", 1, 0, 31))
+	var blade: ItemStack = null
+	for s: ItemStack in q.inventory.slots:
+		if s != null and s.id == &"sword_t1_fire":
+			blade = s
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 0, "31 of 120: nothing yet")
+	Gear.wear(blade, 1)
+	await _hud_looks()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_low(&"sword_t1_fire")]), "30 of 120: the last quarter")
+	check(main.hud._wear_flash.has(&"sword_t1") and not main.hud._blinks(q.inventory.armor), "its slot blinks, the armour's does not")
+	var shown: Dictionary[String, bool] = {}
+	var until: int = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS + 100
+	while Time.get_ticks_msec() < until:
+		shown["%s %s" % [main.hud._blinks(blade), main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1)]] = true
+		await _hud_looks()
+	check(shown.size() >= 6 and not main.hud._blinks(blade), "the slot lit and dark by turns, redrawn at each step, then dark: %s" % [shown.keys()])
+	Gear.wear(blade, 5)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 1, "said once")
+	Gear.wear(blade, 25)
+	await _hud_looks()
+	check_eq(main.hud._note_texts[0], NamesKo.gear_broke(&"sword_t1", true), "it broke, the fire with it")
+	blade.durability = 120
+	await _hud_looks()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1", 1, 0, 0))
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 2, "a repair, and a broken one that came into the bag: nothing said")
+	q.inventory.armor.durability = 1
+	await _hud_looks()
+	Gear.wear_armor(q.inventory)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	for id: StringName in Config.GEAR_DURABILITY:
+		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The HUD looks at the bag once a physics frame (Hud._process).
+func _hud_looks() -> void:
+	for i: int in 2:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)
 
 
 ## Each class with its tier-1 weapon in an arena: the heretic loses the tier-1 damage (melee at once, shots when they
