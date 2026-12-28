@@ -16,8 +16,11 @@ var waiting: Array[StringName] = []
 var next_in: int = 0
 var middle: Vector2i = Vector2i.ZERO
 var after: int = 0
-## Times one was sprung (Main says it).
+## Who of it came and is still to fall; empty once all have (or once the map's last player left).
+var came: Array[HereticSim] = []
+## Times one was sprung, and times all of one fell (Main says both).
 var sprung: int = 0
+var beaten: int = 0
 
 
 func setup(rooms: Array[Rect2i]) -> void:
@@ -53,6 +56,9 @@ func step(a: Arena, players: Array[Player]) -> void:
 		if next_in <= 0:
 			_send(a, players)
 		return
+	if not came.is_empty() and not came.any(func(h: HereticSim) -> bool: return h.alive()):
+		came.clear()
+		beaten += 1
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		return
 	for p: Place in places:
@@ -102,6 +108,7 @@ func _send(a: Arena, players: Array[Player]) -> void:
 	h.home = Arena.spawn_feet(middle)
 	h.alert_by = after
 	h.alert_ticks = Config.HERETIC_ALERT_TICKS
+	came.append(h)
 	if last:  # the bearer too: its crystal counts against the same ceiling
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 
@@ -135,6 +142,7 @@ static func _ways_in(a: Arena, players: Array[Player], room: Rect2i, from: Vecto
 	return out
 
 
-## The map's last player left: who had not come yet does not.
+## The map's last player left: who had not come yet does not, and nobody hears the end of it.
 func emptied() -> void:
 	waiting.clear()
+	came.clear()

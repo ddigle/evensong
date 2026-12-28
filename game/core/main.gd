@@ -2886,8 +2886,8 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
-## The ambushes sprung on arena `_ambush_seen_on` at the last look (_note_ambush).
-var _ambushes_seen: int = 0
+## The ambushes sprung (x) and beaten (y) on arena `_ambush_seen_on` at the last look (_note_ambush).
+var _ambushes_seen: Vector2i = Vector2i.ZERO
 var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
@@ -2917,13 +2917,15 @@ func _note_chapel() -> void:
 		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
 
 
-## An ambush sprung on this map: said, with a sound (none at the first look at a map's).
+## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
-	var n: int = a.ambush.sprung if a != null and a.ambush != null else 0
+	var n: Vector2i = Vector2i(a.ambush.sprung, a.ambush.beaten) if a != null and a.ambush != null else Vector2i.ZERO
 	if a != _ambush_seen_on:
 		_ambush_seen_on = a
-	elif n > _ambushes_seen:
+	elif n.y > _ambushes_seen.y:
+		hud.note(NamesKo.AMBUSH_BEATEN, Config.NOTE_GOAL_MS)
+	elif n.x > _ambushes_seen.x:
 		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
 		Sfx.play(&"knife_ready", player.sim_position)
 	_ambushes_seen = n
