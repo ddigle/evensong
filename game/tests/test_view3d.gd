@@ -71,28 +71,45 @@ func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray
 			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
 
 
-## --test-hero-light: among many lamps a player takes no more than so much; with 0, and where there is less, all there is.
+## A player takes no more lamplight than so much, but all of a flash; with 0, and where there is less, all there is. So does a friend; no foe.
 func _check_calm(main: Main, view: View3D) -> void:
 	var options: CliOptions = CliOptions.current()
 	var was: float = options.test_hero_light
 	var card: Cards3D.Card = view.cards._of[main.player]
-	var before: float = view.light_on(card.at)
+	var before: Vector2 = view.light_on(card.at)
 	var lamp: OmniLight3D = OmniLight3D.new()
 	lamp.omni_range = 4.0
 	lamp.light_energy = 4.0
 	lamp.position = view.ground.at(card.at) + Vector3(0.0, 1.0, 0.6)
 	view._lamps[-1] = lamp  # only within this function: _light() would put it out
-	var bright: float = view.light_on(card.at)
-	check(bright > before + 2.0, "setup: a lamp before him (%.2f, %.2f without)" % [bright, before])
+	var bright: Vector2 = view.light_on(card.at)
+	check(bright.x > before.x + 2.0 and bright.y == before.y, "setup: a lamp before him (%s, %s without)" % [bright, before])
+	card.mesh.set_instance_shader_parameter(&"calm", 1.0)
 	options.test_hero_light = 0.0
 	view._calm_folk()
 	check(_calm_of(card) == 1.0, "0: he takes all of it")
-	options.test_hero_light = bright / 2.0
+	options.test_hero_light = -1.0
+	var friend: Player = Player.new()
+	friend.process_mode = Node.PROCESS_MODE_DISABLED
+	view.world.entities.add_child(friend)
+	friend.setup(view.world.data, "miner", main.player.position)
+	view.cards._dress(friend)
+	view.cards._of[friend].at = card.at  # as View3D._follow has it
 	view._calm_folk()
-	check(is_equal_approx(_calm_of(card), 0.5) and lamp.light_energy == 4.0, "half as much as there is: he takes half, the lamp stays")
-	options.test_hero_light = bright + 0.1
-	view._calm_folk()
-	check(_calm_of(card) == 1.0, "less than the bound: all of it")
+	check(absf(_calm_of(card) * (bright.x + bright.y) - View3D.HERO_MOST - bright.y) < 0.02 and lamp.light_energy == 4.0,
+		"he takes HERO_MOST (%.2f of %s), the lamp stays" % [_calm_of(card), bright])
+	check(_calm_of(view.cards._of[friend]) < 0.9, "and so does a friend (%.2f)" % _calm_of(view.cards._of[friend]))
+	friend.free()
+	view._deeds[-1] = true
+	var deed: Vector2 = view.light_on(card.at)
+	check(is_equal_approx(deed.x, before.x) and deed.y > before.y + 2.0, "a boss's fire is no lamp (%s)" % deed)
+	view._deeds.erase(-1)
+	var flash: OmniLight3D = view.casts.lamp(lamp.position, Color.WHITE, 3.0, 4.0)
+	flash.visible = true  # the cheap picture has none
+	check(view.light_on(card.at).y > before.y + 1.0, "nor is a skill's flash (%s)" % view.light_on(card.at))
+	flash.free()
+	check(is_equal_approx(View3D.calm(3.0, 0.0, 1.5), 0.5) and is_equal_approx(View3D.calm(3.0, 5.0, 1.5) * 8.0, 6.5) and View3D.calm(1.4, 9.0, 1.5) == 1.0,
+		"of the lamps the bound, of the flash all")
 	view._lamps.erase(-1)
 	lamp.free()
 	options.test_hero_light = was
@@ -1392,6 +1409,33 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
+	# a skill held back shows its place, one strip for a line, and nothing once it is let go
+	SkillAim.on = true
+	for id: StringName in [Skills.JUDGEMENT, Skills.SPIRIT_HERD, Skills.EVENING_BELL] as Array[StringName]:
+		p.skills.choice = id
+		p.aim.slot = Skills.Slot.CHOICE
+		view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+		var lit: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+		check(lit.size() == 1 and view.casts._shows.is_empty(), "%s: its place is shown (%d)" % [id, lit.size()])
+		p.aim.slot = -1
+		view.casts.show_aim(p, a, p.sim_position)
+		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(view.casts._aims[0].visible, "setup: held")
+	view.casts.show_aim(p, Arena.new(), p.sim_position)
+	check(view.casts._aims.all(func(n: MeshInstance3D) -> bool: return not n.visible), "gone to another map with the key down: nothing left of it on this one")
+	p.aim.slot = Skills.Slot.SIGNATURE
+	view.casts.show_aim(p, null, p.sim_position)
+	check(view.casts._aims[0].visible == SkillAim.has_place(p.aim.skill(p)), "in a session too, where Main has no arena")
+	p.skills.choice = Skills.STAR_RAIN
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	p.aim.slot = -1
+	SkillAim.on = false
+	p.skills.choice = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true

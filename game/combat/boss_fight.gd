@@ -224,6 +224,8 @@ var whole_room: bool = false
 ## Null when the dungeon has no boss room.
 var sim: BossSim = null
 var pillars: Array[Pillar] = []
+## The fight that is on, or the last one won (null: none, or it went home). Offline and on the host.
+var record: FightRecord = null
 var bolts: Array[Bolt] = []
 var circles: Array[Circle] = []
 var debris: Array[Debris] = []
@@ -626,6 +628,13 @@ static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## Whether tile `c` is the rubble of a boss that was called back and still lies there (a session keeps the call: call_back): its pillar stands up again
+## with no more asking when the world is next played alone, so not even a torch goes down on it.
+static func awaited_ground(data: WorldData, c: Vector2i) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.called and f.defeated() and pillar_ground(data, c)
+
+
 ## `feet`, or when a standing pillar is on them (it was rubble a moment ago, or when the world was saved) the nearest free tile around: from
 ## inside it there is no way out and nothing hits.
 static func off_pillars(d: WorldData, feet: Vector2) -> Vector2:
@@ -721,6 +730,7 @@ func wake(players: Array[Player]) -> void:
 	sim.state_ticks = 0
 	sim.recover = sim.own_i("recover_ticks") / 2
 	sim.empty_ticks = 0
+	record = FightRecord.new()
 	count("woke")
 	note("woke players=%d hp=%d" % [sim.woke_with, sim.hp_max])
 
@@ -741,6 +751,8 @@ func _grow(players: int) -> void:
 func _step_awake(players: Array[Player]) -> void:
 	var b: BossSim = sim
 	_grow(players.size())
+	if record != null:
+		record.step(players)
 	b.state_ticks += 1
 	b.fight_ticks += 1
 	if b.flash_ticks > 0:
@@ -1149,6 +1161,7 @@ func _hurt_player(p: Player, amount: int, what: String) -> bool:
 			count("downed")
 		return true
 	count("player_dodged")
+	arena().near_miss(p)
 	count("player_dodged_" + what)
 	return false
 
@@ -1297,12 +1310,20 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
 	count("boss_hits")
 	count("boss_damage", dealt)
+	_did(by, FightRecord.Did.HITS)
+	_did(by, FightRecord.Did.DEBRIS if whole else FightRecord.Did.DAMAGE, dealt)
 	if sim.hp == 0:
 		_die(by)
 		return dealt
 	if sim.phase == 1 and sim.hp * 100 <= sim.hp_max * sim.own_i("phase2_hp_pct"):
 		_enter_phase2()
 	return dealt
+
+
+## For the fight's record: player `by` did `n` of `what`.
+func _did(by: int, what: FightRecord.Did, n: int = 1) -> void:
+	if record != null:
+		record.add(by, what, n)
 
 
 ## 2-3 (● R77 "성자의 발이 오염 웅덩이 위면 받는 피해가 절반"): the saint's feet are on a corruption pool (anyone's).
@@ -1342,13 +1363,14 @@ func aim_point() -> Vector2:
 ## A skill's stun (Config.BOSS stun_pct of it, at least 1 tick), then Config.BOSS stun_immune_ticks with no stun: refused while that runs
 ## (the paladin cannot lock it). It cancels the attack under way before its blow (like a heretic's, Config.SKILL_STUN_CANCELS_ATTACK).
 ## Returns whether it took.
-func stun(ticks: int) -> bool:
+func stun(ticks: int, by: int = 0) -> bool:
 	if sim == null or not sim.awake() or sim.state == BossSim.State.RETURN or ticks <= 0:
 		return false
 	if sim.stun_immune > 0:
 		count("stuns_resisted")
 		return false
 	_stun_for(maxi(roundi(ticks * sim.own("stun_pct") / 100.0), 1))
+	_did(by, FightRecord.Did.STUNS)
 	return true
 
 
@@ -1407,7 +1429,7 @@ func _tick_poison() -> void:
 	sim.poison_timer -= 1
 	if sim.poison_timer <= 0:
 		sim.poison_timer = Config.POISON_INTERVAL_TICKS
-		hit(sim.poison_damage, sim.poison_by)
+		_did(sim.poison_by, FightRecord.Did.POISON, hit(sim.poison_damage, sim.poison_by))
 	if sim.poison_ticks <= 0:
 		sim.poison_ticks = 0
 		sim.poison_damage = 0
@@ -1574,6 +1596,8 @@ func _die(by: int) -> void:
 	var here: Array[Player] = _players_here()  # M12c-fix: the map's players at the kill, not the last step's (a leaver is freed)
 	note("killed by=%s players=%d adds_left=%d seconds=%d%s" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
 		sim.fight_ticks / Config.NET_TICK_RATE, " called" if called else ""])
+	if record != null:
+		record.finish(here, called)
 	if called:
 		called = false
 		_give_call_reward(here)
@@ -1758,6 +1782,7 @@ func reset(why: String) -> void:
 	b.stun_immune = 0
 	b.slow_pct = 0
 	b.slow_ticks = 0
+	b.slow_next = Vector2i.ZERO
 	b.exposed_ticks = 0
 	b.poison_ticks = 0
 	b.poison_damage = 0
@@ -1785,6 +1810,7 @@ func reset(why: String) -> void:
 			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
+	record = null
 	if why != "called":
 		count("resets")
 	note("reset (%s) hp=%d adds_removed=%d" % [why, b.hp, gone])
@@ -1993,6 +2019,7 @@ func blow(i: int, by: int, miner: bool) -> bool:
 		p.falling = roundi(Config.BOSS_PILLARS["telegraph_ticks"])
 		p.broken_by = by
 		count("pillars_broken")
+		_did(by, FightRecord.Did.PILLARS)
 		note("pillar %d broken at=%d,%d" % [i, p.tile.x, p.tile.y])
 	elif p.look() != before:
 		note("pillar %d look=%d" % [i, p.look()])

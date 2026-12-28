@@ -26,6 +26,10 @@ func run() -> Array[String]:
 	_check_no_mark()
 	await _check_no_mark_main()
 	_check_window_point()
+	_check_rare_at_wall()
+	_check_thrown()
+	_check_what_is_wall()
+	_check_wall_to_the_px()
 	_check_bulwark()
 	_check_line()
 	_check_leader()
@@ -166,6 +170,7 @@ func _check_upheaval() -> void:
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")
+	check_eq(root.stun_ticks, 0, "never thrown against anything")
 
 
 ## The line stops at a wall, flush with it, and gives a point even with the back to one.
@@ -280,6 +285,8 @@ func _check_panel() -> void:
 		var c: InfoCard.Content = InfoCard.of_choice(id, p)
 		check(c.picture != null and NamesKo.CHOICE_SKILLS.has(id) and not str(c.blocks).contains("{"), "%s: a name, a picture, every number" % id)
 		check(str(c.blocks).contains("피해 %d" % Skills.num_i(id, "damage")), "%s: its damage is told" % id)
+		var tall: int = InfoCard.height_of(c, InfoCard.rows_of(c).size()) + UiText.LINE
+		check(tall <= InfoCard.BESIDE_MAX_H, "%s: with a refusal's line its card is %d px" % [id, tall])
 	check_eq(InfoCard.of_skill("paladin", Skills.Slot.CHOICE, null, p).title, "심판의 검", "slot 3's card is the skill's")
 
 
@@ -609,8 +616,166 @@ func _check_no_mark() -> void:
 		for i: int in 60:
 			a.casts.step([p] as Array[Player])
 		check(landed.cast.met.has(rare.get_instance_id()) and rare.hp == 1, "%s: it is hit and lives (%d)" % [id, rare.hp])
+		a.logging = true
+		a.hits.clear()
+		rare.flash_ticks = 0
+		p.action_target = rare.pos
+		a.casts.note(p.get_instance_id(), rare)
+		landed = Skills.land(p, id, a, [p] as Array[Player])
+		for i: int in 60:
+			a.casts.step([p] as Array[Player])
+		check(landed.cast.met.has(rare.get_instance_id()) and rare.flash_ticks > 0 and a.hits.is_empty(), "%s: once more: it starts, and no blow of nothing is told" % id)
 		a.herd.list.clear()
 		p.action_anim = -1
+
+
+## The herd throws a rare one it left alive against a wall: that does not kill it either.
+func _check_rare_at_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(8, 20):
+		C.wall(d, Vector2i(x, 11))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
+	var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 2))
+	rare.hp = 5
+	p.action_target = p.sim_position + Vector2(80, 0)
+	Skills.land(p, Skills.SPIRIT_HERD, a, [p] as Array[Player])
+	for i: int in 60:
+		a.casts.step([p] as Array[Player])
+	check(a.stat("walled") == 1 and rare.alive() and rare.hp == 1, "thrown at the wall, alive (%d, %d)" % [a.stat("walled"), rare.hp])
+	a.logging = true
+	a.hits.clear()
+	a.shove_creature(rare, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check(a.stat("walled") == 2 and a.hits.is_empty() and rare.hp == 1, "thrown again: nothing left to take, and no blow of nothing told")
+	var deer: CreatureSim = a.herd.spawn(&"deer", rare.pos)
+	a.shove_creature(deer, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check_eq(deer.stun_ticks, Config.WALL_HIT_STUN_TICKS, "a beast reels")
+	rare.stun_ticks = 0
+	a.shove_creature(rare, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+	check_eq([rare.hp, rare.stun_ticks], [1, Config.WALL_HIT_STUN_TICKS], "so does the one left alive")
+	for hp: int in [40, 3] as Array[int]:
+		a.bursts.clear()
+		var other: CreatureSim = a.herd.spawn(&"deer", rare.pos)
+		other.hp = hp
+		a.shove_creature(other, Vector2.DOWN, 24.0, 10, p.get_instance_id())
+		var stars: int = a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.DAZE).size()
+		check_eq([other.alive(), stars], [hp == 40, int(hp == 40)], "a beast of %d HP: stars over one that lives only" % hp)
+
+
+## The judgement on one that stands against a wall: the wall's own part, the stars over it, and one the wall ends is his and is not drawn to him.
+func _check_thrown() -> void:
+	for hp: int in [40, 11] as Array[int]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		for y: int in range(7, 14):
+			C.wall(d, Vector2i(24, y))
+		var a: Arena = K.kind_arena(d)
+		a.logging = true
+		var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)), Skills.JUDGEMENT)
+		var h: HereticSim = a.spawn_heretic(Vector2(24 * Config.TILE - Config.FEET_HALF_WIDTH, p.sim_position.y))
+		h.hp = hp
+		p.action_target = h.pos + Vector2(-8, 0)
+		var blow: int = Skills.land(p, Skills.JUDGEMENT, a, [p] as Array[Player]).damage
+		for i: int in Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 1:
+			a.casts.step([p] as Array[Player])
+		var stars: int = a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.DAZE and b.pos == h.pos).size()
+		check_eq(blow, 10, "setup: the sword's blow")
+		if hp == 40:
+			check_eq([a.stat("walled"), hp - h.hp, h.stun_ticks, stars, a.stat("taunted")], [1, 14, Config.WALL_HIT_STUN_TICKS, 1, 1], "thrown: %d and the wall's four in a hundred of ten" % blow)
+		else:
+			check_eq([a.stat("walled"), h.alive(), stars, a.stat("taunted")], [1, false, 0, 0], "the wall ends it: no stars, nobody drawn")
+			check(a.hits[-1].killed and a.hits[-1].by_id == p.get_instance_id(), "and it is his")
+	check_eq([Arena._wall_blow(6), Arena._wall_blow(12), Arena._wall_blow(4), Arena._wall_blow(1)], [2, 4, 1, 1], "rounded down, never nothing")
+
+
+## What stops a push is a wall when it stops a shot too: one tile alone caught by a corner of the feet, a wall met aslant, each edge of the map;
+## held by nothing for half the way or more is no throw.
+func _check_what_is_wall() -> void:
+	var half: float = Config.FEET_HALF_WIDTH
+	var tall: float = Config.FEET_HEIGHT
+	var cell: Rect2 = Rect2(20 * Config.TILE, 10 * Config.TILE, Config.TILE, Config.TILE)
+	var from: Array[Array] = []  # feet beside the lone tile, the way it is thrown
+	for x: int in range(1, Config.TILE + 2 * roundi(half)):
+		from.append([Vector2(cell.position.x - half + x, cell.end.y + tall), Vector2.UP])
+		from.append([Vector2(cell.position.x - half + x, cell.position.y), Vector2.DOWN])
+	for y: int in range(1, Config.TILE + roundi(tall)):
+		from.append([Vector2(cell.position.x - half, cell.position.y + y), Vector2.RIGHT])
+		from.append([Vector2(cell.end.x + half, cell.position.y + y), Vector2.LEFT])
+	var missed: int = 0
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_TREE)
+	var a: Arena = K.kind_arena(d)
+	for row: Array in from:
+		var at: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		if not Movement.can_stand(d, at) or Movement.can_stand(d, at + way):
+			continue
+		var before: int = a.stat("walled")
+		a.shove(a.spawn_heretic(at), way, 24.0, 10, 0)
+		missed += 1 - (a.stat("walled") - before)
+	check(missed == 0 and a.stat("walled") > 80, "a lone tile met by any part of the feet (%d missed of %d)" % [missed, a.stat("walled") + missed])
+	for y: int in d.size.y:
+		C.wall(d, Vector2i(30, y))
+	var by_wall: Vector2 = Vector2(30 * Config.TILE - half, 8 * Config.TILE)
+	for deg: float in [1.0, 30.0, 80.0, 89.0] as Array[float]:
+		var n: int = a.stat("walled")
+		a.shove(a.spawn_heretic(by_wall), Vector2.UP.rotated(deg_to_rad(deg)), 24.0, 10, 0)
+		check_eq(a.stat("walled") - n, 1, "held where it stands, %d degrees off the wall" % deg)
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(10, 10), WorldData.PLACEABLE_VILLAGE_WATER)
+	var wet: Vector2 = Vector2(10 * Config.TILE - half, 10 * Config.TILE + 12)
+	var dry: int = a.stat("walled")
+	a.shove(a.spawn_heretic(wet), Vector2.RIGHT, 24.0, 10, 0)
+	check(a.stat("walled") == dry and not Movement.can_stand(d, wet + Vector2.RIGHT), "the stream holds it and is no wall")
+	var room: Rect2 = Movement.move_bounds(d)
+	for edge: Array in [[Vector2(100, room.position.y + tall), Vector2.UP], [Vector2(100, room.end.y), Vector2.DOWN], [Vector2(half, 100), Vector2.LEFT],
+			[Vector2(room.end.x - half, 100), Vector2.RIGHT]]:
+		var n: int = a.stat("walled")
+		var foot: Vector2 = edge[0]
+		var out: Vector2 = edge[1]
+		a.shove(a.spawn_heretic(foot), out, 24.0, 10, 0)
+		check_eq(a.stat("walled") - n, 1, "the map's edge %s" % edge[1])
+	for gap: float in [8.0, 7.0] as Array[float]:
+		var n: int = a.stat("walled")
+		var h: HereticSim = a.spawn_heretic(by_wall - Vector2(gap, 0))
+		a.shove(h, Vector2.RIGHT, 16.0, 10, 0)
+		check_eq([a.stat("walled") - n, h.hp < h.max_hp()], [int(gap < 8.0), gap < 8.0], "%d px free of 16" % gap)
+
+
+## The step it did not take is the push's own, summed px by px: two that were missed by a hair of rounding. A cell a turned house fills in part
+## holds only by the part that stands in the way, and what is grown into the ground is not thrown.
+func _check_wall_to_the_px() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_TREE)
+	var a: Arena = K.kind_arena(d)
+	for row: Array in [[Vector2(331.13464, 180.0242), Vector2(0.99996746, -0.008066392)], [Vector2(349.98532, 174.11996), Vector2(-0.9983707, 0.05706038)]]:
+		var at: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		var h: HereticSim = a.spawn_heretic(at)
+		var n: int = a.stat("walled")
+		a.shove(h, way, 24.0, 10, 0)
+		check(a.stat("walled") - n == 1 and not Movement.can_stand(d, h.pos + way), "held by the tree at %s" % h.pos)
+	var root: HereticSim = a.spawn_heretic(Vector2(20 * Config.TILE - Config.FEET_HALF_WIDTH, 11 * Config.TILE), HereticSim.ROOT)
+	var before: int = a.stat("walled")
+	a.shove(root, Vector2.RIGHT, 24.0, 10, 0)
+	check(root.rooted() and [a.stat("walled"), root.hp] == [before, root.max_hp()], "a root beside the tree: not thrown")
+	# the upper three quarters of a cell filled, and a stream below: feet in the open quarter meet the stream alone, though a few px on they would meet both
+	var town: WorldData = C.open_world(Vector2i(40, 20))
+	town.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 10), WorldData.PLACEABLE_VILLAGE)
+	town.set_value(WorldData.Layer.PLACEABLE, Vector2i(20, 11), WorldData.PLACEABLE_VILLAGE_WATER)
+	town.blocked_grid()
+	town.fine = {10 * town.size.x + 20: 0x0fff} as Dictionary[int, int]
+	town._blocked[10 * town.size.x + 20] |= WorldData.BLOCK_FINE
+	var b: Arena = K.kind_arena(town)
+	var x: float = 20 * Config.TILE - Config.FEET_HALF_WIDTH
+	for row: Array in [[Vector2(x, 11 * Config.TILE + 2), Vector2.RIGHT, 0], [Vector2(x, 11 * Config.TILE + 2), Vector2(1, -1).normalized(), 0],
+			[Vector2(x, 11 * Config.TILE - 9), Vector2.RIGHT, 1]]:
+		var foot: Vector2 = row[0]
+		var way: Vector2 = row[1]
+		var n: int = b.stat("walled")
+		check(Movement.can_stand(town, foot) and not Movement.can_stand(town, foot + way), "setup: held (%s)" % foot)
+		b.shove(b.spawn_heretic(foot), way, 24.0, 10, 0)
+		check_eq(b.stat("walled") - n, row[2], "thrown %s from %s" % [way, foot])
 
 
 ## The same through Main, which knows the arena: refused as the key goes down, and told when the last of them dies while he draws.

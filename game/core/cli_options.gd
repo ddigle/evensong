@@ -91,6 +91,8 @@ extends RefCounted
 ##                                light, off the stairs), the local player in it
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
+##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
+##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
 ##                                The fox is put in the world's collection for it: with --save it is saved so
@@ -298,6 +300,7 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
+var test_favour: StringName = &""
 var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
@@ -725,6 +728,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_tracks_of = StringName(value)
 				if not value.is_empty() and not RareTracks.ENTRIES.has(o.test_tracks_of):
 					o.errors.append("%s: expected --test-tracks[=lamp_fox|silver_stag|ash_owl]" % raw)
+			"test-favour":
+				o.test_favour = StringName(value)
+				if not VillagerTalk.knows(o.test_favour):
+					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
 			"test-greet":
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:

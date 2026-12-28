@@ -274,6 +274,11 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
+## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
+## (a leader and one that charges or shoots do not).
+const NEAR_MISS_STAMINA: int = 20
+const NEAR_MISS_STUN_TICKS: int = 40
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
@@ -286,6 +291,23 @@ const INPUT_BUFFER_TICKS: int = 12
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
+## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
+## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
+## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
+const THIRD_GAP_TICKS: int = 150
+const THIRD_HITS: Dictionary[StringName, Dictionary] = {
+	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
+	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
+	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 14.0, "show_at_px": 16.0},
+	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
+}
+## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
+## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
+const WALL_HIT_PCT: int = 40
+const WALL_HIT_STUN_TICKS: int = 30
+const WALL_HIT_SHOW_PX: float = 16.0
 ## PROVISIONAL (not in docs): a hit staggers a player for HURT_TICKS (no moving, no new action or dash;
 ## the playing action is cut off) while base_body_v03_hurt plays at HURT_FRAME_TICKS a frame, and no
 ## further damage lands for HURT_INVULN_TICKS. The heretic uses the same stagger rule
@@ -421,7 +443,7 @@ const TORCH_LIGHT_IS_SAFE: bool = false
 ## alive at once per map (surface, dungeon), ticks between spawn tries on a map with a player on it (the
 ## first one interval after the map is entered), the least distance (px) from every player, how far
 ## around the corruption zones the surface spawns reach (tiles), and how far (walking tiles from the
-## arrival point) the dungeon spawns stay from the arrival room.
+## arrival point) the dungeon spawns stay from the arrival room. The caps and the interval are a lone player's (HERETIC_PER_PLAYER_PCT).
 const HERETIC_CAP_SURFACE: int = 4
 ## (● docs/design/spine.md 7): each player after the first on a map raises its cap, and shortens its interval, by HERETIC_PER_PLAYER_PCT percent of
 ## the lone player's, up to HERETIC_PLAYERS_MAX players (twice as many, twice as often). On top of the night's factor.
@@ -469,6 +491,11 @@ const NET_ENEMY_WINDUP_FRESH: bool = true
 ## crafting panel while the feet tile is within this many tiles (Chebyshev) of a station's footprint
 ## (items/crafting.gd). Farther, Tab shows the inventory as before (M2a).
 const STATION_REACH_TILES: int = 2
+## PROVISIONAL (○ docs/design/gear.md "곁의 상자에서 꺼내 만들기"): crafting at a station takes what the bag lacks from the storage chests whose
+## footprint lies within this many tiles (Chebyshev) of the station's, no wall or door between (Crafting.chests_near). Offline only so far.
+const CRAFT_CHEST_TILES: int = 4
+## PROVISIONAL (○ docs/design/gear.md "한 번에 여러 개"): a Shift+click makes a recipe this many times at most (Crafting.makes_many). Offline only so far.
+const CRAFT_MANY: int = 5
 ## PROVISIONAL (○ gameplay-design §3.5 "레시피는 재료를 처음 획득했을 때 해금 (그라운디드 분석기 방식)"): true = a
 ## recipe shows in the panel once its player has had every one of its input items (any grade) in the
 ## inventory; false = every recipe of the station shows from the start. Default true: it is the one rule the
@@ -1775,7 +1802,8 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 ## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
 ## the income ceilings of docs/design/spine.md (alone, money an hour: dungeon 1 ~650, dungeon 2 ~1,580; without it ~1,020 and ~3,480; were
 ## every spawn tile a deep one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
-## tick's spawn try (Arena.step): change either and count again.
+## tick's spawn try (Arena.step): change either and count again. By HERETIC_PER_PLAYER_PCT with 1, 2, 3, 5, 9 players, the whole party's: the night's
+## surface 316, 324, 336, 372, 372; dungeon 1 624, 684, 768, 864, 900; dungeon 2 1,400, 1,500, 1,680, 1,820, 1,840 (each one's share falls).
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
@@ -2495,6 +2523,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
+const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

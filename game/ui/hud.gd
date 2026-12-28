@@ -95,6 +95,9 @@ const REFUSED_PLATE: float = 0.72
 ## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
 ## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
 const NOTE_PAD: int = 3
+## IMPL: the record of a won fight: its top (Config.NOTES_SHOWN notes end over it) and its margin.
+const RECORD_TOP: int = 58
+const RECORD_PAD: int = 4
 ## PROVISIONAL (playtest 12-11): px between the first note and what stands at the top middle over it (notes_at): the boss bar's frame,
 ## or the down bars' words and the respawn count.
 const NOTES_UNDER: int = 3
@@ -273,6 +276,10 @@ var _steady_told: bool = false
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
+## The station it was kept at, or the last of its kind opened since, and the chests beside that one: they count wherever the player is, as they
+## will when it is made there (Main looks them up; none in a session).
+var pin_station: Crafting.StationAt = null
+var pin_chests: Array[WorldData.Chest] = []
 var _pin_told: bool = false
 var _pin_seen: Vector2i = Vector2i.ZERO
 ## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
@@ -382,6 +389,9 @@ func bind_player(p: Player) -> void:
 var _skill_text: String = ""
 var _skill_text_refused: bool = false
 var _skill_text_until: int = 0
+## show_record: its lines and until when (ms).
+var _record: PackedStringArray = []
+var _record_until: int = 0
 
 
 func _on_skill_started(_slot: int, id: StringName) -> void:
@@ -436,7 +446,7 @@ func show_next_step(words: String, key: String = "") -> void:
 		_redraw_soon()
 
 
-## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
 	return not next_step.is_empty() and _top_middle_free()
@@ -445,7 +455,7 @@ func next_step_shown() -> bool:
 func _top_middle_free() -> bool:
 	if open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
 		return false
-	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() or not record_now().is_empty():
 		return false
 	return player == null or not is_instance_valid(player) or player.vitals.alive()
 
@@ -569,6 +579,41 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
+## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS.
+func show_record(lines: PackedStringArray) -> void:
+	_record = lines
+	_record_until = Time.get_ticks_msec() + Config.RECORD_MS
+	_redraw_soon()
+
+
+## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar, a prayer or while the player is down (they have the place).
+func record_now() -> PackedStringArray:
+	if Time.get_ticks_msec() >= _record_until or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+			or boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() \
+			or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return PackedStringArray()
+	return _record
+
+
+## Where it stands in a view of `view` px: under four notes, over the player's head.
+static func record_rect(lines: PackedStringArray, view: Vector2i) -> Rect2i:
+	var w: int = 0
+	for line: String in lines:
+		w = maxi(w, UiText.width(line))
+	return Rect2i((view.x - w) / 2 - RECORD_PAD, RECORD_TOP, w + 2 * RECORD_PAD, lines.size() * UiText.LINE + RECORD_PAD)
+
+
+func _draw_record(view: Vector2i, now: int) -> void:
+	var lines: PackedStringArray = record_now()
+	if lines.is_empty():
+		return
+	var a: float = clampf(float(_record_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+	var at: Rect2i = record_rect(lines, view)
+	canvas.draw_rect(Rect2(at), Color(FILL, REFUSED_PLATE * a))
+	for i: int in lines.size():
+		UiText.draw(canvas, Vector2i(view.x / 2, at.position.y + RECORD_PAD / 2 + i * UiText.LINE), lines[i], Color(UiText.GOLD if i == 0 else UiText.INK, a), 1)
+
+
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
 ## open. The same words again only start the time over (a held button does not stack them). `knock`: one soft knock with it (Sfx.refuse).
 func refuse(text: String, knock: bool = true) -> void:
@@ -683,6 +728,8 @@ func pin_row(i: int) -> void:
 func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
+	pin_station = crafting.station if r != null else null
+	pin_chests = Crafting.stores(r, crafting.chests)
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
 	_pin_seen = _pin_look()
 	crafting.queue_redraw()
@@ -697,13 +744,13 @@ func _pin_look() -> Vector2i:
 	if not pinned.is_upgrade():
 		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
-		out.y += Crafting.have_input(inventory, i)
+		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
 
 
 func _pin_full() -> bool:
 	return pinned != null and inventory != null and pinned.inputs.all(
-		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i) >= i.count)
+		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i, pin_chests) >= i.count)
 
 
 ## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
@@ -728,7 +775,7 @@ func pin_line() -> PackedStringArray:
 	if pinned == null or inventory == null or not _top_middle_free():
 		return PackedStringArray()
 	return PackedStringArray([NamesKo.recipe_label(pinned) + ":",
-		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.pin_where(pinned)])
+		NamesKo.pin_short(pinned, inventory, pin_chests) if not _pin_full() else NamesKo.pin_where(pinned)])
 
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
@@ -814,7 +861,10 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return " ".join(pin_line()) + "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
+	var record: int = record_now().size()
+	if record > 0 and _record_until - now < Config.NOTE_FADE_MS:
+		anim = true
+	return " ".join(pin_line()) + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -955,6 +1005,7 @@ func _draw_text() -> void:
 		UiText.draw(canvas, note_at, rows[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
+	_draw_record(view, now)
 
 
 ## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
@@ -1049,7 +1100,7 @@ func card_now() -> InfoCard.Content:
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
 		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
+		return _by_the_pad(crafting.card(_who()), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
@@ -1978,7 +2029,7 @@ func pad_click(shift: bool) -> void:
 		return
 	if pad_at == NOWHERE or collection.is_open():
 		return
-	if crafting.is_open() and crafting.click_at(pad_at) >= 0:
+	if crafting.is_open() and crafting.click_at(pad_at, shift) >= 0:
 		return
 	if open and inventory != null \
 			and Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):

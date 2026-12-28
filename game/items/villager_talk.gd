@@ -70,6 +70,8 @@ class Visit:
 	var _news: Dictionary[StringName, Array] = {}
 	var _noticed: Dictionary[StringName, int] = {}
 	var _lines: Dictionary[String, int] = {}
+	## The day each told something in return for its request that it has not said again yet (VillageFavour).
+	var _tells: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
@@ -78,9 +80,6 @@ class Visit:
 		if data != null:
 			_lives = VillageBeasts.living(data.collection)
 			_eyes.mind(data)
-			while not _eyes.knows(data):
-				_eyes.step(data)  # all at once: a world is being opened
-			_look(-1)  # there before: no news
 
 
 	## Once a tick: goes on with what `mind` found to look at.
@@ -89,11 +88,14 @@ class Visit:
 			_eyes.step(data)
 
 
-	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then.
+	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then. The first look round is
+	## had here, not at the first talk: what is built in between is news.
 	func mind(p: WorldProgress) -> void:
 		if data != null:
 			_mind_creatures(p)
 			_eyes.mind(data)
+			if not _looked:
+				_look(_day(p))
 
 
 	func _mind_creatures(p: WorldProgress) -> void:
@@ -112,10 +114,10 @@ class Visit:
 	func _look(day: int) -> void:
 		if not data.altar_rect.has_area():
 			return  # carried: all that lives by its light is away
-		if not _looked and day >= 0 and not _eyes.knows(data):
+		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
 		var now: Array[StringName] = _eyes.look(data, requests)
-		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day or day < 0)
+		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day)
 		for deed: StringName in now:
 			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
 				for who: StringName in IDS:
@@ -126,6 +128,18 @@ class Visit:
 			_ever[deed] = true
 		_seen = now
 		_looked = true
+
+	## `id` has told its favour today: the next talk with it that day has it once more.
+	func told_favour(id: StringName, p: WorldProgress) -> void:
+		_tells[id] = p.day
+
+
+	## Whether this talk with `id` is that one.
+	func tells_again(id: StringName, p: WorldProgress) -> bool:
+		var day: int = _tells.get(id, -1)
+		_tells.erase(id)
+		return p != null and day == p.day
+
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:

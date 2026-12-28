@@ -10,7 +10,7 @@ const GHOST: String = "res://view3d/casts/ghost.gdshader"
 const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 
-enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL }
+enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
 
 ## One cast's picture.
@@ -87,6 +87,7 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 	l.visible = not View3D.cheap()
 	l.position = at
 	put(l)
+	l.add_to_group(View3D.DEEDS)
 	if sec > 0.0:
 		ease_to(l, ^"light_energy", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
 		drop(l, sec)
