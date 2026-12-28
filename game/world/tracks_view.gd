@@ -37,5 +37,6 @@ func _draw() -> void:
 		return
 	for p: RareTracks.Print in prints:
 		for part: int in 2:
-			for px: Vector2 in PRINTS[kind][part] as Array:
+			var px_of: Array = PRINTS[kind][part]
+			for px: Vector2 in px_of:
 				draw_rect(Rect2((p.at + px.rotated(p.way.angle())).round(), Vector2.ONE), PRESSED if part == 0 else SHIMMER[kind])

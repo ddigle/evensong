@@ -9,7 +9,7 @@ extends RefCounted
 const ENTRIES: Dictionary[StringName, StringName] = {&"lamp_fox": &"take_lamp_fox", &"silver_stag": &"take_silver_stag", &"ash_owl": &"take_ash_owl"}
 ## PROVISIONAL, all of these (by eye): how long in the morning they lie there and how long they take to go (ticks); how many prints at the most and at
 ## the least, how far one from the next and how far to the side of their line (px); how far outside the light the first is (px); how far round the light
-## from the straight way they may begin (radians).
+## from the straight way they may begin (radians), and how far out at the most, where houses' backs, paving, grass or trees are at its edge (px).
 const LIE_TICKS: int = 150 * 60
 const FADE_TICKS: int = 30 * 60
 const MOST: int = 10
@@ -17,7 +17,8 @@ const LEAST: int = 6
 const STEP_PX: float = 9.0
 const SIDE_PX: float = 2.5
 const FROM_LIGHT_PX: float = 8.0
-const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4]
+const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4, 0.6, -0.6]
+const OUT_PX: float = 8.0 * Config.TILE
 
 
 ## One print: where (px), and which way it points.
@@ -50,16 +51,16 @@ static func prints(data: WorldData, day: int) -> Array[Print]:
 	if light.radius <= 0.0:
 		return none
 	var to: Vector2 = data.rare_zone.center_px()
-	var best: Array[Print] = none
 	var side: float = 1.0 if Weather.chance(data.world_seed, day, 0, "tracks") < 0.5 else -1.0
-	for aside: float in ASIDE:
-		var from: Vector2 = light.center + (to - light.center).normalized().rotated(aside * side) * (light.radius + FROM_LIGHT_PX)
-		var line: Array[Print] = _line(data, from, (to - from).normalized())
-		if line.size() > best.size():
-			best = line
-		if best.size() >= MOST:
-			break
-	return best if best.size() >= LEAST else none
+	var out: float = FROM_LIGHT_PX
+	while out <= OUT_PX:  # as near the light as there is open ground for them
+		for aside: float in ASIDE:
+			var from: Vector2 = light.center + (to - light.center).normalized().rotated(aside * side) * (light.radius + out)
+			var line: Array[Print] = _line(data, from, (to - from).normalized())
+			if line.size() >= LEAST:
+				return line
+		out += Config.TILE
+	return none
 
 
 ## Prints from `from` on, `way`, left and right in turn, as far as the ground is open, MOST at the most.
@@ -76,7 +77,7 @@ static func _line(data: WorldData, from: Vector2, way: Vector2) -> Array[Print]:
 	return out
 
 
-## Whether a print shows on tile `c`: open ground, not paved, nothing growing on it.
+## Whether a print shows on tile `c`: open ground (a village's paths too), no built floor, nothing growing on it, not behind a house.
 static func _takes(data: WorldData, c: Vector2i) -> bool:
-	return data.in_bounds(c) and data.blocked_grid()[c.y * data.size.x + c.x] == 0 and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
+	return data.in_bounds(c) and data.blocked_grid()[c.y * data.size.x + c.x] == 0 and data.get_value(WorldData.Layer.PLACEABLE, c) in [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR] \
 		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and not data.has_floor_piece(c) and not Village.covered(data, c)
