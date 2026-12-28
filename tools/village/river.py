@@ -52,7 +52,8 @@ def take(path):
     p = json.loads(pathlib.Path(path).read_text())
     q = {k: p[k] for k in KEEP}
     q["solids"] = [{k: s[k] for k in SOLID if k in s} for s in p["solids"] if s["cells"] or s.get("walk")]
-    q["props"] = p.get("props") or json.loads((HERE / "plan.json").read_text())["props"]
+    old = json.loads((HERE / "plan.json").read_text())
+    q["props"], q["decks"] = p.get("props") or old["props"], p.get("decks") or old["decks"]      # written here: the plan does not have them
     (HERE / "plan.json").write_text(page(q))
 
 
@@ -76,7 +77,8 @@ def land(p, altar):
     need(len(split) == 1, "the first fall is over no edge")
     need(len(s["pools"]) == 3 and [q["up"] for q in s["pools"]] == [True, False, False], "the pools are not a spring, a fall's and a pond: VillageLand knows no others")
     return {"middle": altar, "up": p["levels_y"]["hill"], "back": p["map"]["hill_back"], "edges": sorted(edges), "ramps": [[*r["x"], *r["z"]] for r in p["ramps"]], "flank": p["flank"], "split": split[0],
-            "upper": curve(s["upper"]), "lower": curve(s["lower"]), "pools": [[*q["c"], *q["r"]] for q in s["pools"]]}
+            "upper": curve(s["upper"]), "lower": curve(s["lower"]), "pools": [[*q["c"], *q["r"]] for q in s["pools"]],
+            "water": [p["levels_y"]["water_low"], p["levels_y"]["water_high"]], "decks": [[*d["at"], *d["half"], d["top"], d["fall"]] for d in p["decks"]]}
 
 
 def way(cost, a, b):

@@ -5,9 +5,17 @@ global uniform sampler2D cloud_noise : filter_linear, repeat_enable;
 global uniform float clouds;    // how much of the light the clouds' shade takes (none at night and below ground)
 
 global uniform float ground_depth;    // Ground3D.A, the depth of the map that is drawn
+global uniform vec2 flat_origin;    // the world px that lies in the middle of the 3D world (View3D.middle; (0, 0) but for the river village)
 
 vec2 flat_px(vec3 at) {
-	return vec2(at.x * 16.0, at.z * 16.0 * ground_depth);
+	return vec2(at.x * 16.0, at.z * 16.0 * ground_depth) + flat_origin;
+}
+
+global uniform vec3 leaf_tint;    // what the grass and the leaves of the open land are multiplied by: (1, 1, 1) but round the river village (Town3D.LEAF)
+
+// `c` as it is drawn, if it is a green.
+vec3 leafy(vec3 c) {
+	return c * mix(vec3(1.0), leaf_tint, smoothstep(0.3, 0.6, 1.0 - c.b / max(c.g, 0.001)) * smoothstep(1.8, 1.4, c.r / max(c.g, 0.001)));
 }
 
 const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};

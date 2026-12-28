@@ -554,7 +554,7 @@ func _check_shows() -> void:
 	main.add_child(view)
 	await await_frames(3)
 	check(View3D.live == view and MapCam.now == MapCam.LAND and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
-	check(main.world.village_floor.get_child_count() == 0 and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
+	check((main.world.village_floor.get_child_count() == 0) != Town3D.is_drawn(kind) and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
 	check(main.world.altar.seen != null, "but the altar's")
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()

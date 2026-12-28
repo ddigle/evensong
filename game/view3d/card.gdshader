@@ -32,12 +32,13 @@ void vertex() {
 			float k = clamp((now - INSTANCE_CUSTOM.y) / 0.5, 0.0, 1.0);
 			VERTEX.y *= k * (1.0 + 0.9 * (1.0 - k) * k);    // a little over its height, and back
 		}
+		vec2 here = at.xz + flat_origin / vec2(16.0, 16.0 * ground_depth);
 		float lean = 0.0;
 		float low = 0.0;
 		for (int i = 0; i < feet_n; i++) {
 			vec2 back = feet[i].zw - feet[i].xy;
-			float t = clamp(dot(at.xz - feet[i].xy, back) / max(dot(back, back), 1e-4), 0.0, 1.0);
-			vec2 off = at.xz - feet[i].xy - back * t;
+			float t = clamp(dot(here - feet[i].xy, back) / max(dot(back, back), 1e-4), 0.0, 1.0);
+			vec2 off = here - feet[i].xy - back * t;
 			float n = (1.0 - smoothstep(0.2, 1.0, length(off * vec2(1.0, 0.8)))) * (1.0 - t * min(length(back), 1.0));
 			lean += n * clamp(off.x / 0.3, -1.0, 1.0);    // through upright, so that no blade jumps across
 			low = max(low, n);
@@ -72,6 +73,9 @@ void fragment() {
 			discard;
 		}
 		c.rgb = mix(c.rgb, vec3(0.19, 0.17, 0.17), smoothstep(0.35, 0.0, last - gone) * min(gone * 6.0, 1.0));
+	}
+	if (many) {
+		c.rgb = leafy(c.rgb);
 	}
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;

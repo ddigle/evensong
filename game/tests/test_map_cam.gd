@@ -50,12 +50,12 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	var astray: int = 0
 	for h: HereticSim in arena.heretics:
 		for up: float in [3.0, 12.0, 19.0, 26.0] as Array[float]:
-			var on: Vector2 = view.cam.unproject_position(view.ground.at(h.pos, up / MapCam.now.rise))
+			var on: Vector2 = view.cam.unproject_position(view.ground.at(h.pos, up / MapCam.now.rise) + view.position)
 			var at: Vector2 = view.meant_at(on)
 			worst = maxf(worst, at.distance_to(h.pos - Vector2(0.0, up)))
 			missed += 0 if _hits(feet, at, h.pos) else 1
 			astray += 0 if _hits(feet, view.ground_under(on), h.pos) else 1
-		var past: Vector2 = view.cam.unproject_position(view.ground.at(h.pos, 34.0))
+		var past: Vector2 = view.cam.unproject_position(view.ground.at(h.pos, 34.0) + view.position)
 		if h.pos.y < feet.y - 40.0:  # nobody stands behind that one
 			check(view.meant_at(past) == view.ground_under(past), "%s: over his head the ground is meant" % where)
 	check(arena.heretics.size() == AROUND.size() and worst < 1.5 and missed == 0, "%s: a mouse anywhere on a heretic aims at him (%.2f px off, %d miss; by the ground alone %d)" % [
@@ -69,9 +69,9 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	for turn: int in 2:
 		two[turn].at = feet + Vector2(50.0, 10.0)
 		two[1 - turn].at = feet + Vector2(50.0, -5.0)
-		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet + Vector2(50.0, 10.0), 22.0))
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet + Vector2(50.0, 10.0), 22.0) + view.position)
 		check(view.meant_at(head).distance_to(feet + Vector2(50.0, -12.0)) < 1.5, "%s: of two the one in front (%s)" % [where, view.meant_at(head) - feet])
-	var own: Vector2 = view.cam.unproject_position(view.ground.at(feet, 14.0))
+	var own: Vector2 = view.cam.unproject_position(view.ground.at(feet, 14.0) + view.position)
 	check(view.meant_at(own) == view.ground_under(own), "%s: not the one who aims" % where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 

@@ -1,0 +1,168 @@
+extends "res://tests/base_test.gd"
+## The river village's picture (Town3D, R112): that its shaders' numbers are the camera's and the layout's, the scene made of nothing but its own
+## files, what shows at which tier and hour, the water and the planks under the feet, and the way down and up again with it kept. A build without
+## the art draws the village plain (test_river_village.gd). Headless draws nothing: how it looks is for a window.
+
+const KIND: int = Village.Kind.RIVER
+const SHADERS: String = "res://view3d/town/"
+const NEAR: float = 0.002
+
+
+func run() -> Array[String]:
+	_check_floor_cut()
+	_check_feet()
+	if not Town3D.is_drawn(KIND):
+		check(true, "no art here: nothing of it is asked")
+		return failures
+	_check_camera()
+	_check_veil()
+	_check_files()
+	_check_mixed()
+	await _check_shown()
+	return failures
+
+
+## `const <type> <name> = <type>(a, b, ...)` or `= a` in a shader's file.
+func _numbers(file: String, what: String) -> PackedFloat64Array:
+	var re: RegEx = RegEx.create_from_string("const \\w+ %s(?:\\[\\d+\\])? = ([^;]+);" % what)
+	var m: RegExMatch = re.search(FileAccess.get_file_as_string(SHADERS + file))
+	var out: PackedFloat64Array = []
+	if m == null:
+		fail("%s: no %s" % [file, what])
+		return out
+	var told: String = m.get_string(1)
+	for part: String in told.substr(told.rfind("(") + 1).trim_suffix(")").split(","):
+		out.append(part.to_float())
+	return out
+
+
+func _near(got: PackedFloat64Array, want: PackedFloat64Array, what: String) -> void:
+	var ok: bool = got.size() == want.size()
+	for i: int in got.size():
+		ok = ok and absf(got[i] - want[i]) <= NEAR * maxf(absf(want[i]), 1.0)
+	check(ok, "%s: %s, by the game %s" % [what, got, want])
+
+
+func _check_camera() -> void:
+	var cam: MapCam = MapCam.LAND
+	_near(_numbers("cam.gdshaderinc", "LOOK_FROM"), [0.0, sin(cam.angle), cos(cam.angle)], "the way to the camera")
+	var l: Village.Layout = Village.layout(KIND)
+	var from: Vector2 = -l.land.middle - Vector2(0.5, 0.5)
+	_near(_numbers("cam.gdshaderinc", "LAND"), [from.x, from.y, from.x + l.size.x, from.y + l.size.y], "the village's land")
+
+
+## The houses' places in the window's shader are the layout's: each foot blocks.
+func _check_veil() -> void:
+	var l: Village.Layout = Village.layout(KIND)
+	var x: PackedFloat64Array = _numbers("veil.gdshaderinc", "WX")
+	var z: PackedFloat64Array = _numbers("veil.gdshaderinc", "WZ")
+	check(x.size() == 9 and z.size() == 9, "nine houses")
+	for i: int in mini(x.size(), z.size()):
+		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())
+		check(l.solid.has(c) or l.plot_at.has(c), "house %d stands on blocked ground (%s)" % [i, c])
+
+
+## All that the scene needs is in its folder or the shaders'.
+func _check_files() -> void:
+	for path: String in ResourceLoader.get_dependencies(Town3D.SCENE):
+		var at: String = path.get_slice("::", path.get_slice_count("::") - 1)
+		check(at.begins_with(Town3D.FOLDER) or at.begins_with(SHADERS), "the scene needs %s" % at)
+	for f: String in TownTones3D.LOOKS:
+		var img: Image = load(Town3D.FOLDER + "lut_%s.webp" % f) as Image
+		check(img != null and img.get_size() == Vector2i(TownTones3D.N, TownTones3D.N * TownTones3D.N), "the colours of the %s" % f)
+
+
+func _check_mixed() -> void:
+	var t: Town3D = Town3D.new()
+	t.from = 0
+	t.to = 1
+	t.share = 0.25
+	check_eq(t.mixed([0.0, 4.0, 8.0]), 1.0, "a quarter of the way to the dusk")
+	check_eq(t.mixed([true, false, true]), true, "a yes or no changes half way")
+	t.share = 0.5
+	check_eq(t.mixed([true, false, true]), false, "then")
+	t.free()
+
+
+## The feet are on the planks and at the water's rim, never on its bed; elsewhere on the ground.
+func _check_feet() -> void:
+	var l: Village.Layout = Village.layout(KIND)
+	var land: VillageLand = l.land
+	for i: int in land.decks.size():
+		var px: Vector2 = (land.decks[i].get_center() + land.middle + Vector2(0.5, 0.5)) * Config.TILE
+		check(is_equal_approx(land.feet_at(px), land.deck_tops[i].x), "planks %d carry" % i)
+		check(land.is_wet(px), "over water")
+	for c: Vector2i in l.water:
+		var px: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+		if land.is_wet(px):
+			check(land.feet_at(px) >= minf(land.water.x, land.water.y), "%s: over the water" % c)
+	var dry: Vector2 = (Vector2(l.altar) + Vector2(1.5, 4.5)) * Config.TILE
+	check(not land.is_wet(dry) and land.feet_at(dry) == land.height_at(dry), "on the ground elsewhere")
+
+
+## Under the village the flat picture keeps no grass and none of the garden's own soil, but soil tilled elsewhere (VillageFloor).
+func _check_floor_cut() -> void:
+	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
+
+
+func _check_shown() -> void:
+	Village.new_kind = KIND
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(3)
+	var town: Town3D = view.town
+	if town == null:
+		fail("it is not drawn")
+		return
+	check(view.position == -Town3D.middle_of(main.world.data) and town.global_position.is_zero_approx(), "the altar lies in the middle of the 3D world")
+	var here: Vector2 = main.player.position
+	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
+	check(town.altar_here, "the altar in its place is the scene's")
+	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
+	var plots: Array[StringName] = []
+	for p: Town3D.Piece in town.pieces:
+		if not p.plot.is_empty() and not plots.has(p.plot):
+			plots.append(p.plot)
+	plots.sort()
+	check(plots.has(&"inn") and plots.has(&"smithy") and plots.has(&"mill") and plots.has(&"house_w") and plots.has(&"house_e"), "the houses go by their plots (%s)" % [plots])
+	_check_standing(town, main.world.data, "at the start")
+	main.world_progress().altar_tier = 2
+	main.world.altar_tier_changed()
+	main.raise_village()
+	town.look(true)
+	_check_standing(town, main.world.data, "at the last tier")
+	for v: float in [0.0, 0.3, 0.5, 0.75, 1.0]:
+		town.set_hour(v)
+		check(town.share >= 0.0 and town.share <= 1.0 and town.to == town.from + 1, "hour %.2f lies between two looks" % v)
+	var home: Rect2i = main.world.data.altar_rect
+	for e: EditLog.WorldEdit in AltarMove.pickup_edits(main.world.data):
+		main.world.apply_edit(e)
+	await await_frames(2)
+	check(not town.altar_here, "the altar carried off: the scene's is gone")
+	for e: EditLog.WorldEdit in AltarMove.place_edits(home):
+		main.world.apply_edit(e)
+	await await_frames(2)
+	check(town.altar_here, "put back: there again")
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view.town == null and view.position == Vector3.ZERO, "below there is none")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(view.town == town and town.is_inside_tree(), "up again: the same one, not built twice")
+	_check_standing(town, main.world.data, "up again")
+	main.queue_free()
+	await await_frames(2)
+	check(not is_instance_valid(town), "gone with the view")
+	Village.new_kind = Village.Kind.NONE
+
+
+## What stands on a plot is seen when the plot has gone up, and only then.
+func _check_standing(town: Town3D, data: WorldData, when: String) -> void:
+	var wrong: int = 0
+	for p: Town3D.Piece in town.pieces:
+		if not p.plot.is_empty() and p.stands != Village.raised(data, p.plot):
+			wrong += 1
+	check_eq(wrong, 0, "%s every house stands as its plot does" % when)
