@@ -1502,3 +1502,10 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	View3D._eased_on.clear()
 	view._set_low()
 	view._ease_begin()
+	view._say_waiting(View3D.WAIT_SEC * 0.6)
+	check(view._wait_label == null, "a short dark needs no word")
+	view._say_waiting(View3D.WAIT_SEC * 0.6)
+	check(view._wait_label != null and view._wait_label.get_parent() == view._curtain, "a longer one says what it waits for")
+	view._wait_label.queue_free()
+	view._wait_label = null
+	view._waited = 0.0

@@ -269,8 +269,9 @@ func _say_waiting(delta: float) -> void:
 		return
 	_wait_label = MenuTheme.label("마을로 들어가는 중…", UiText.GOLD)
 	_wait_label.theme = MenuTheme.get_theme()
-	_wait_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_wait_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_wait_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_curtain.add_child(_wait_label)
 
 
