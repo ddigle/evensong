@@ -821,7 +821,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if spawning and not players.is_empty():
 		spawn_timer += 1
 		elite_rest = maxi(elite_rest - 1, 0)
-		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
+		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
@@ -1876,7 +1876,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	count("creature_hits")
 	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
-	if logging:
+	if logging and amount > 0:  # arrow_on leaves nothing to take of one at its last HP
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
 		r.creature = c.kind
 		r.heretic_id = c.id
@@ -2178,7 +2178,10 @@ func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> fl
 
 ## A skill's push (_push) of live heretic `h` by its blow of `blow`: thrown against a wall it takes part of it again and reels (Config.WALL_HIT_*).
 func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
-	if h.rooted() or not _at_wall(h.pos, dir, dist, _push(h, dir, dist)):
+	if h.rooted():
+		return
+	var gone: float = _push(h, dir, dist)
+	if not _at_wall(h.pos, dir, dist, gone):
 		return
 	hit_heretic(h, _wall_blow(blow), by)
 	stun_heretic(h, Config.WALL_HIT_STUN_TICKS)
@@ -2187,7 +2190,8 @@ func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void
 
 ## shove for a creature.
 func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
-	if not _at_wall(c.pos, dir, dist, herd.push(c, dir, dist)):
+	var gone: float = herd.push(c, dir, dist)
+	if not _at_wall(c.pos, dir, dist, gone):
 		return
 	var more: int = arrow_on(c, _wall_blow(blow))  # R91: only the archer throws a rare one, and what his snare could take lives
 	if more > 0:
@@ -2196,12 +2200,12 @@ func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: in
 	_show_walled(c.pos, dir, by, c.alive())
 
 
-## Whether what was pushed `dist` px along `dir` from `from` and went only `gone` was held by something that stops a shot: a tile its feet would
+## Whether what was pushed `dist` px along `dir`, went only `gone` and stands at `at` now was held by something that stops a shot: a tile its feet would
 ## have stepped into, or the map's edge. Water, the light and a beast's own ground are no wall, whatever stands behind them.
-func _at_wall(from: Vector2, dir: Vector2, dist: float, gone: float) -> bool:
+func _at_wall(at: Vector2, dir: Vector2, dist: float, gone: float) -> bool:
 	if Config.WALL_HIT_PCT <= 0 or dist <= 0.0 or gone >= dist / 2.0:
 		return false
-	var box: Rect2 = Movement.feet_box(from + dir * (gone + minf(1.0, dist - gone)))  # the step it did not take (_push, Creatures.push)
+	var box: Rect2 = Movement.feet_box(at + dir * minf(1.0, dist - gone))  # the step it did not take, summed as _push and Creatures.push do
 	if not Movement.move_bounds(data).encloses(box):
 		return true
 	return Movement.blocked_cells(data, box).any(func(c: Vector2i) -> bool: return Combat.blocks_line(data, c) and Movement.stands_in(data, c, box))
@@ -2894,7 +2898,8 @@ func cap() -> int:
 	return base * people_pct() / 100
 
 
-## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
+## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often; oftener with more players:
+## people_pct).
 func spawn_interval() -> int:
 	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
 	if night_now():

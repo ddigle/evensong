@@ -22,6 +22,8 @@ extends Node2D
 ## craft (Crafting.craft) and calls refresh().
 
 signal craft_requested(index: int)
+## A Shift+click: several of it (Crafting.makes_many).
+signal craft_many_requested(index: int)
 ## A right click on a row: keep what it still needs on the screen (Hud.pin_row).
 signal pin_requested(index: int)
 
@@ -77,7 +79,7 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
-## Whether a repair here has that blow (Main.open_crafting: not in a session), so its card tells of it.
+## Whether a repair here has that blow, and a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
 var hammers: bool = false
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
@@ -212,7 +214,7 @@ func card(who: Player = null) -> InfoCard.Content:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
-	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests)
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers)
 	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
@@ -302,15 +304,17 @@ func pin_hint() -> String:
 	return NamesKo.hint("pad_" + what if Pad.on else what)
 
 
-## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet). Returns the row or -1.
-func click_at(point: Vector2) -> int:
+## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet), `shift` several times. Returns the row or -1.
+func click_at(point: Vector2, shift: bool = false) -> int:
 	var i: int = row_at(point)
 	if i >= 0:
 		var sees: bool = i == selected or point != _rests
 		_rests = Vector2.INF
 		selected = i
 		queue_redraw()
-		if sees:
+		if sees and shift:
+			craft_many_requested.emit(i)
+		elif sees:
 			craft_requested.emit(i)
 	return i
 
@@ -348,7 +352,7 @@ func _input(event: InputEvent) -> void:
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position()) >= 0:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed) >= 0:
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and row_at(get_local_mouse_position()) >= 0:
 			selected = row_at(get_local_mouse_position())
