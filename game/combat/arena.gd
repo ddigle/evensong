@@ -2983,7 +2983,13 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 	for p: Player in players:
 		if p.sim_position.distance_to(feet) < Config.HERETIC_SPAWN_MIN_PLAYER_PX:
 			return false
-	return true
+	return not kept_quiet(feet)
+
+
+## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of a stretch
+## of the pilgrims' road lit whole (they still walk there: only the altar's light keeps them out).
+func kept_quiet(feet: Vector2) -> bool:
+	return map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet) or Shelter.holds(data, Aim.feet_cell(feet))
 
 
 ## The feet point a heretic spawns at on tile `c` (low in the tile, like an arrival point).
