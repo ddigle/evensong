@@ -149,7 +149,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"pickup": [-29.0, 2, 0, "handleSmallLeather,handleSmallLeather2", "줍기"],
 	&"coins": [-27.0, 2, 1, "handleCoins,handleCoins2", "사고팔기"],
 	&"equip": [-25.0, 1, 1, "rsp_armor_light,rsp_chainmail1", "갑옷 입고 벗기"],
-	&"gear_low": [-23.0, 1, 2, "rsp_armor_light", "장비가 곧 부서짐", -5.0],
+	&"gear_low": [-23.0, 1, 2, "anvil", "장비가 곧 부서짐", -6.0],
 	&"gear_break": [-19.0, 1, 2, "wm_metal_slam_01", "장비가 부서짐", 3.0],
 	&"craft_hand": [-25.0, 2, 1, "rsp_cloth,rsp_cloth_heavy", "만들기: 손"],
 	&"craft_wood": [-25.0, 2, 1, "tiny_handsaw", "만들기: 작업대"],

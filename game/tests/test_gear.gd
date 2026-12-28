@@ -246,12 +246,13 @@ func _check_silver_in_main() -> void:
 	await _hud_looks()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_low(&"sword_t1_fire")]), "30 of 120: the last quarter")
 	check(main.hud._wear_flash.has(&"sword_t1") and not main.hud._blinks(q.inventory.armor), "its slot blinks, the armour's does not")
-	var shown: Dictionary[String, bool] = {}
-	var until: int = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS + 100
-	while Time.get_ticks_msec() < until:
-		shown["%s %s" % [main.hud._blinks(blade), main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1)]] = true
-		await _hud_looks()
-	check(shown.size() >= 6 and not main.hud._blinks(blade), "the slot lit and dark by turns, redrawn at each step, then dark: %s" % [shown.keys()])
+	for k: int in Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS + 1:  # the middle of each step
+		main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS - Hud.WEAR_BLINK_MS / 2 - k * Hud.WEAR_BLINK_MS
+		check_eq(main.hud._blinks(blade), k % 2 == 0 and k < Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS, "step %d: lit from the first, by turns, then dark" % k)
+	main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + 1000 * Hud.WEAR_BLINK_MS
+	await _hud_looks()
+	check(main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1).to_int() > 500, "the step is in what the HUD is redrawn by")
+	main.hud._wear_flash.clear()
 	Gear.wear(blade, 5)
 	await _hud_looks()
 	check_eq(main.hud._note_texts.size(), 1, "said once")
@@ -268,6 +269,26 @@ func _check_silver_in_main() -> void:
 	Gear.wear_armor(q.inventory)
 	await _hud_looks()
 	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	# Several at once, as a death leaves them: one line.
+	var before: int = main.hud._note_texts.size()
+	for row: Array in [[&"pickaxe_t1", 40], [&"bow_t1", 45], [&"sickle_t1", 20]]:
+		var id: StringName = row[0]
+		var left: int = row[1]
+		q.inventory.add_stack(ItemStack.new(id, 1, 0, left))
+	await _hud_looks()
+	var three: Array[ItemStack] = []
+	for s: ItemStack in q.inventory.slots:
+		if s != null and [&"pickaxe_t1", &"bow_t1", &"sickle_t1"].has(s.id):
+			three.append(s)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	for s: ItemStack in three:
+		Gear.wear(s, 24)
+	await _hud_looks()
+	check(before > 0 and three.size() == 3, "three more in the bag")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_worn(1, 2, false)]), "one broke and two are about to: one line")
+	for text: String in [NamesKo.gear_worn(9, 9, true), NamesKo.gear_worn(9, 0, true), NamesKo.gear_worn(0, 9, false)]:
+		check(UiText.width(text) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "'%s' is a short note" % text)
 	for id: StringName in Config.GEAR_DURABILITY:
 		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
