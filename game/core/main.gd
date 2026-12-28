@@ -339,14 +339,18 @@ var _hearth: HearthLight = HearthLight.new()
 var _hearth_at: Vector2 = Vector2.INF
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+## The road's words by how the pilgrim's night stands, and how often (ticks) the road is looked at and the tiles for its lamps looked for again.
+const ROAD_WORDS: Dictionary[Pilgrim.Night, String] = {Pilgrim.Night.DARK: NamesKo.ROAD_DARK, Pilgrim.Night.BARRED: NamesKo.ROAD_BARRED,
+	Pilgrim.Night.LATE: NamesKo.ROAD_LATE, Pilgrim.Night.COMES: NamesKo.ROAD_COMES}
+const ROAD_LOOK_TICKS: int = 30
+const ROAD_TILES_TICKS: int = 300
 ## The pilgrims' road (PilgrimRoad, Pilgrim; solo play only): this night's pilgrim, where lamps are wanted now (Road3D shows them), and what was
-## last told of it: how many lamps stood, the day of the evening's word.
+## last told of it.
 var pilgrim: Pilgrim = Pilgrim.new()
 var road_wanted: Array[Vector2i] = []
 var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
-var _road_came: int = -1  # the days it was told that he comes, that it is too dark
-var _road_dark: int = -1
+var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
@@ -1715,6 +1719,8 @@ func step_day() -> void:
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
+			if hud != null:
+				hud.note(NamesKo.road_gift(e.drop.item), Config.NOTE_GOAL_MS)
 	_show_daylight()
 
 
@@ -1772,14 +1778,14 @@ func step_road() -> void:
 		return
 	var here: Vector2 = player.sim_position if player.data == land.data and player.vitals.alive() else Vector2.INF
 	pilgrim.step(land.entities, land.data, day, day_clock.ticks, here)
-	if _ticks_run % 30 != 0:
+	if _ticks_run % ROAD_LOOK_TICKS != 0:
 		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	var left: Array[PilgrimRoad.Post] = []
-	if PilgrimRoad.comes(day) and day_clock.ticks < Config.DAY_TICKS or player.inventory.count_of(Building.LANTERN) > 0:
+	if PilgrimRoad.comes(day) and day_clock.ticks < Config.DAY_TICKS and PilgrimRoad.followed(all, day).is_empty() or player.inventory.count_of(Building.LANTERN) > 0:
 		left = PilgrimRoad.wanted(all)
 	var places: Array = left.map(func(p: PilgrimRoad.Post) -> Vector2i: return p.at)
-	if places != _road_places or _ticks_run % 300 == 0:  # to look for the tiles takes some 3 ms
+	if places != _road_places or _ticks_run % ROAD_TILES_TICKS == 0:
 		_road_places = places
 		road_wanted.clear()
 		for p: PilgrimRoad.Post in left:
@@ -1803,14 +1809,11 @@ func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
 			hud.note(NamesKo.ROAD_LAMP.format({"n": left}) if left > 0 else NamesKo.ROAD_STRETCH)
 	if not PilgrimRoad.comes(day) or day_clock.ticks < Pilgrim.SETS_OUT or day_clock.ticks >= Pilgrim.LEAVES:
 		return
-	var comes: bool = pilgrim.way.size() > 1
-	if comes and _road_came != day or not comes and _road_dark != day and PilgrimRoad.followed(all, day).is_empty():
-		if comes:
-			_road_came = day
-		else:
-			_road_dark = day
-		hud.note(NamesKo.ROAD_COMES if comes else NamesKo.ROAD_DARK, Config.NOTE_GOAL_MS)
-		print("EVENSONG_ROAD day=%d lamps=%d comes=%s" % [day, _road_lit.values().count(true), comes])
+	var stands: Vector2i = Vector2i(day, pilgrim.night)
+	if ROAD_WORDS.has(pilgrim.night) and stands != _road_told:
+		_road_told = stands
+		hud.note(ROAD_WORDS[pilgrim.night], Config.NOTE_GOAL_MS)
+		print("EVENSONG_ROAD day=%d lamps=%d night=%s" % [day, _road_lit.values().count(true), Pilgrim.Night.keys()[pilgrim.night]])
 
 
 ## The morning of a day the pilgrim is due: how many lamps are wanted, and which way.

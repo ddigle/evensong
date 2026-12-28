@@ -531,11 +531,13 @@ const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 �
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
-const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세우면 찾아옵니다"
-const ROAD_MORE: String = "오늘 밤 순례자가 옵니다 · {way} 길에 등불 기둥 {n}개면 길이 더 밝아집니다"
+const ROAD_FIRST: String = "오늘 밤 순례자가 지나갑니다 · {way} 길에 등불 기둥 {n}개를 세워 새벽까지 두면 찾아옵니다"
 const ROAD_WHOLE: String = "오늘 밤 순례자가 밝은 길로 옵니다"
 const ROAD_COMES: String = "순례자가 등불을 따라옵니다"
 const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니다"
+const ROAD_BARRED: String = "등불은 밝지만 제단까지 걸어올 길이 막혀 있습니다"
+const ROAD_LATE: String = "길이 늦게 밝아져 오늘 밤 순례자는 지나갔습니다"
+const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니다"
 const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
 const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
 ## What he tells: a line of his night's own first, then these in turn.
@@ -595,11 +597,16 @@ static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
 
 
+## What the pilgrim left, crystal `id`.
+static func road_gift(id: StringName) -> String:
+	return ROAD_GIFT.format({"item": josa(item(id), "을", "를")})
+
+
 ## The morning's word on the road: `n` lamps are wanted, the nearest `way` (px) from the player; `known`: some stretch is lit already.
 static func road_wants(way: Vector2, n: int, known: bool) -> String:
-	if n <= 0:
+	if n <= 0 or known:
 		return ROAD_WHOLE
-	return (ROAD_MORE if known else ROAD_FIRST).format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return ROAD_FIRST.format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 ## What the pilgrim says as his line number `said` on his visit number `visit`.

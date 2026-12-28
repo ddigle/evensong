@@ -2,9 +2,9 @@ class_name PilgrimRoad
 extends RefCounted
 ## The lamps of the pilgrims' road (docs/design/life.md "발굴", ○): from the altar's light to the way down, and once that opens (Config.ENTRANCE2_TIER) to
 ## the second one, there are places where a lamp is wanted. A lantern anybody built by such a place lights it, each the place it is nearest to. They lie a
-## set way apart from the entrance inwards, over ground that takes a lantern (a village's paving takes none), and end at the altar's light: a light grown
-## larger takes the inner ones in, the others stay where they are. Every COMES_EVERY days a pilgrim comes in by the lamps that stand (Pilgrim). Round the
-## lamps of a stretch lit whole nobody of the night is to rise: `guards` answers that for the arena's spawns.
+## set way apart from the entrance inwards, over ground that takes a lantern (a village's paving takes none), and end at the altar's light. A light grown
+## larger, or an altar set down nearer, takes some in: those are asked for no more, the others stay where they are and in the stretch they were. Every COMES_EVERY days a pilgrim comes in by the lamps that stand (Pilgrim). Round the
+## lamps he would come by nobody of the night is to rise: `guards` answers that for the arena's spawns.
 ## Pure: from the map as it is, the altar's tier and the day; nothing is stored or sent (what is kept here is looked up again as soon as it may differ).
 ## The lamps are lanterns like any other.
 
@@ -91,12 +91,13 @@ static func _nearest(all: Array[Post], c: Vector2i) -> Post:
 static func _places(data: WorldData) -> Array[Post]:
 	if data == null or data.map_id != Config.MAP_SURFACE or not Village.grows(Village.kind_of(data)):
 		return []
-	var asked: Array = [data.get_instance_id(), data.size, WorldProgress.radius_px(data), data.entrance2_open()]
+	var asked: Array = [data.get_instance_id(), data.size, WorldProgress.radius_px(data), data.entrance2_open(), data.altar_rect]
 	if asked == _kept_for:
 		return _kept
 	_kept_for = asked
 	_kept = []
 	var from: Vector2 = Vector2(Village.altar_home(data).get_center())
+	var stands: Vector2 = Vector2(data.altar_rect.get_center()) if data.altar_rect.has_area() else from
 	var light: float = WorldProgress.radius_px(data) / Config.TILE + FROM_LIGHT
 	var ways: Array[Rect2i] = [SurfaceGen.entrance_rect(data)]
 	if data.entrance2_open():
@@ -108,7 +109,9 @@ static func _places(data: WorldData) -> Array[Post]:
 		var long: float = from.distance_to(to)
 		var along: Array[Vector2i] = []
 		var off: int = FROM_WAY
-		while off < long - light:
+		# as many as there are while the light is at its smallest: the stretches are told by those
+		var least: float = Config.ALTAR_TIER_RADIUS_TILES[Config.ENTRANCE2_TIER if road == 1 else 0] + FROM_LIGHT
+		while off < long - least:
 			var c: Vector2i = Vector2i(to.lerp(from, off / long).round())
 			if _takes_lamps(data, c):
 				along.append(c)
@@ -117,6 +120,8 @@ static func _places(data: WorldData) -> Array[Post]:
 				off += 1
 		along.reverse()
 		for i: int in along.size():
+			if Vector2(along[i]).distance_to(stands) <= light:
+				continue
 			var p: Post = Post.new()
 			p.at = along[i]
 			p.road = road
@@ -188,7 +193,7 @@ static func spot(data: WorldData, p: Post) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## For the arena's spawns (the surface's night): whether feet `feet` (px) lie in the light of a lamp of a stretch lit whole. Cheap: the lamps are looked up
+## For the arena's spawns (the surface's night): whether feet `feet` (px) lie in the light of a lamp a pilgrim comes in by (lit). Cheap: the lamps are looked up
 ## anew only when a lantern came or went, or the places are others.
 static func guards(data: WorldData, feet: Vector2) -> bool:
 	var places: Array[Post] = _places(data)
@@ -200,9 +205,8 @@ static func guards(data: WorldData, feet: Vector2) -> bool:
 		_guarding_for = by
 		_guarding = []
 		var all: Array[Post] = _with_lamps(places, lanterns, data.size.x)
-		for p: Post in all:
-			if all.all(func(o: Post) -> bool: return o.lamp.x >= 0 or o.road != p.road or o.stretch != p.stretch):
-				_guarding.append(Villagers.feet(p.lamp))
+		for p: Post in lit(all, 0) + lit(all, 1):
+			_guarding.append(Villagers.feet(p.lamp))
 	for lamp: Vector2 in _guarding:
 		if lamp.distance_to(feet) <= GUARD * Config.TILE:
 			return true
