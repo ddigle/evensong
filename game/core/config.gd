@@ -1875,8 +1875,8 @@ const WALL_HITS_SILVER: int = 12
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 ## The mark for a class alone: silver, 3 potions, thirty seeds: 21-27 won, none more than 6 under the classes' median. Archer 29, cleric 30, miner 27,
 ## herbalist (6 herbs) 24, paladin 23 with the oath's 8 s (18 with 5 s).
-## Seconds to win / damage taken there (medians of the fights won; the quickest archer 83 s, cleric 75 s): archer 93 / 104, cleric 87 / 118, miner 112 / 123,
-## herbalist 130 / 177, paladin 114 / 159.
+## Seconds to win / damage taken there (medians of the fights won; the quickest archer 83 s, cleric 75 s): archer 93 / 104, cleric 86 / 118, miner 112 / 123,
+## herbalist 130 / 176, paladin 114 / 159.
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
