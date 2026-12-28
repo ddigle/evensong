@@ -760,6 +760,8 @@ func _check_stun_slow() -> void:
 	check_eq(a2.boss.sim.slow_pct, 20, "half the strength")
 	check_eq(a2.boss.sim.slow_ticks, 90, "half the time")
 	check_eq(a2.boss.sim.speed(), Config.BOSS["speed"] * float(100 - 20) / 100.0, "walking slower")
+	a2.boss.slow(70, 20)
+	check(a2.boss.sim.slow_pct == 35 and a2.boss.sim.slow_ticks == 10 and a2.boss.sim.slow_next == Vector2i(20, 90), "a stronger one for its own time, the other waits")
 	# Skills' stuns reach it shortened (the rocks): through the arena's strike.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())

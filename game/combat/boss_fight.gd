@@ -755,10 +755,7 @@ func _step_awake(players: Array[Player]) -> void:
 		b.keep_ticks -= 1
 	if b.exposed_ticks > 0:
 		b.exposed_ticks -= 1
-	if b.slow_ticks > 0:
-		b.slow_ticks -= 1
-		if b.slow_ticks == 0:
-			b.slow_pct = 0
+	b.slow_tick()
 	if b.taunt_ticks > 0:
 		b.taunt_ticks -= 1
 		if b.taunt_ticks == 0 or not Arena._up_here(b.taunt_by, players):
@@ -1374,15 +1371,14 @@ func _stun_for(t: int) -> void:
 	note("stunned ticks=%d" % b.stun_ticks)
 
 
-## A slow on it: Config.BOSS slow_pct of its strength and of its time (the stronger and longer kept, M6a's rule). Returns whether it took.
+## A slow on it: Config.BOSS slow_pct of its strength and of its time (with one that runs: Slow.add). Returns whether it took.
 func slow(pct: int, ticks: int) -> bool:
 	if sim == null or not sim.awake() or sim.state == BossSim.State.RETURN or pct <= 0 or ticks <= 0:
 		return false
 	var share: float = sim.own("slow_pct") / 100.0
 	var p: int = maxi(roundi(pct * share), 1)
 	var t: int = maxi(roundi(ticks * share), 1)
-	sim.slow_pct = maxi(sim.slow_pct, p) if sim.slow_ticks > 0 else p
-	sim.slow_ticks = maxi(sim.slow_ticks, t)
+	sim.slow_more(p, t)
 	count("slowed")
 	return true
 

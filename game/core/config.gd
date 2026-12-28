@@ -1126,8 +1126,8 @@ const CHOICE_SHOW_TICKS: int = 90
 ## its hurt pose meanwhile, the knife still out).
 const SKILL_STUN_CANCELS_ATTACK: bool = true
 # PROVISIONAL (○ §2.4 "상태이상: 약초사 담당. 중독·둔화·취약·출혈"; the slow's rule is not in the docs): a slowed heretic walks
-# (chasing and going home) at (100 - slow) percent of Config.HERETIC_SPEED; its attacks are not slowed. A second slow keeps the
-# stronger percent and the longer time (Config.EFFECT_REFRESH_KEEPS_STRONGER, M6a's effect rule). Only heretics are slowed (no
+# (chasing and going home) at (100 - slow) percent of Config.HERETIC_SPEED; its attacks are not slowed. A stronger
+# slow holds for its own time, then a weaker one for what is left of its own (Slow, combat/slow.gd). Only heretics are slowed (no
 # friendly fire); a death or the map emptying ends it (no constant of its own: Arena.slow_heretic, README "M9b 둔화").
 
 ## PROVISIONAL (● game-concept §3 paladin "강공 억제·상쇄"; how is not in the docs): a warded player takes ward percent less from a
