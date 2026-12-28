@@ -718,6 +718,7 @@ func _check_main() -> void:
 	var ally: Player = main.add_ally("cleric", true)
 	ally.teleport(p.sim_position + Vector2(-6, 0))
 	check(main.revive_wins(p, FKey.Does.VILLAGER) and main.prompt_for(p)[1] == "소생", "beside a downed player F revives")
+	check(main.revive_wins(p, FKey.Does.BEAST), "beside a beast too")
 	main.allies.erase(ally)
 	ally.get_parent().remove_child(ally)
 	ally.free()
