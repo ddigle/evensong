@@ -567,6 +567,7 @@ func _check_rare_armour() -> void:
 	check_eq(repair.inputs[0].items(), [&"hide_worn", &"hide_fine"] as Array[StringName], "its materials")
 	check_eq(repair.inputs[0].count, Config.GEAR_REPAIR_COST_ANYONE, "anyone's cost")
 	inv.add(&"hide_fine", 2)
+	check_eq(Crafting.shown_input(inv, repair.inputs[0]), &"hide_fine", "the panel shows the hides it holds")
 	inv.add(&"hide_worn", 1)
 	inv.seen[&"armor_rare"] = true
 	var o: Crafting.Outcome = Crafting.craft(repair, "miner", inv)
