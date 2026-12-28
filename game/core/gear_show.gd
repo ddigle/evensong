@@ -1,0 +1,59 @@
+class_name GearShow
+extends Node
+## --test-gear=<one of SHOWS> (offline, screenshots): the gear's own pictures, from --altar2's anvil in iron gear (Main.ready_kit). Each show is set up
+## at the start; what lasts a moment waits for the last frames before the picture (`_moment`).
+##   compare  the anvil's panel on the silver armour, its card beside the iron one worn
+
+const SHOWS: PackedStringArray = ["compare"]
+## IMPL: frames before the picture (--frames) the moment comes.
+const BEFORE: int = 6
+
+var main: Main
+var what: String = ""
+var frames: int = 0
+
+
+static func start(p_main: Main, p_what: String, p_frames: int) -> void:
+	var s: GearShow = GearShow.new()
+	s.name = &"GearShow"
+	s.main = p_main
+	s.what = p_what
+	s.frames = p_frames
+	p_main.add_child(s)
+	s.set_up()
+
+
+func set_up() -> void:
+	var p: Player = main.player
+	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
+	p.inventory.add(&"ingot_silver", 2)
+	Main.ready_kit(p)
+	p.teleport(p.sim_position + Vector2(Config.TILE, 0))  # from the bench to the anvil (Altar2Start.set_up)
+	main.camera.follow()
+	match what:
+		"compare":
+			open_on(&"armor_t2")
+
+
+## The anvil's panel, on the row of recipe `id`.
+func open_on(id: StringName) -> void:
+	var r: Crafting.Recipe = Crafting.recipe(id)
+	for i: Crafting.Ingredient in r.inputs:
+		for item: StringName in i.items():
+			main.player.inventory.seen[item] = true
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.ANVIL)
+	if at == null:
+		return
+	main.open_crafting(at)
+	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(r), 0)
+	main.hud.crafting.queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if Engine.get_process_frames() >= frames - BEFORE:
+		set_process(false)
+		_moment()
+
+
+func _moment() -> void:
+	pass

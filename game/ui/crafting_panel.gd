@@ -184,12 +184,12 @@ static func names_width(shown: Array[Crafting.Recipe]) -> int:
 	return w
 
 
-## 2-3: what the card says: the selected recipe, or that none is known yet.
-func card() -> InfoCard.Content:
+## 2-3: what the card says: the selected recipe, or that none is known yet. `who`: the player (InfoCard.of_recipe).
+func card(who: Player = null) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	return InfoCard.of_recipe(r, class_id, inventory, progress, surface) if r != null else InfoCard.of_empty_station(station.kind)
+	return InfoCard.of_recipe(r, class_id, inventory, progress, surface, who) if r != null else InfoCard.of_empty_station(station.kind)
 
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar

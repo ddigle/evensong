@@ -5515,6 +5515,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if arenas.has(Config.MAP_DUNGEON2) and not options.test_dungeon2_heretics.is_empty():
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
+	if not options.test_gear.is_empty() and not _in_session():
+		GearShow.start(self, options.test_gear, options.frames)
 	marker.refresh()
 
 
