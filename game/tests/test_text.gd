@@ -508,7 +508,7 @@ func _check_prompt_row() -> void:
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
-		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
+		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
 	var longest: String = ""
 	for id: StringName in ItemDB.ids():
 		for g: int in ItemDB.Grade.size():

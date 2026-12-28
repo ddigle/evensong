@@ -78,9 +78,7 @@ class Visit:
 		if data != null:
 			_lives = VillageBeasts.living(data.collection)
 			_eyes.mind(data)
-			while not _eyes.knows(data):
-				_eyes.step(data)  # all at once: a world is being opened
-			_look(-1)  # there before: no news
+			_look(-1)  # there before: no news (with doors to try first: as soon as they were gone round, mind)
 
 
 	## Once a tick: goes on with what `mind` found to look at.
@@ -89,11 +87,14 @@ class Visit:
 			_eyes.step(data)
 
 
-	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then.
+	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then. The first look round is
+	## had here, not at the first talk: what is built in between is news.
 	func mind(p: WorldProgress) -> void:
 		if data != null:
 			_mind_creatures(p)
 			_eyes.mind(data)
+			if not _looked:
+				_look(_day(p))
 
 
 	func _mind_creatures(p: WorldProgress) -> void:
@@ -112,7 +113,7 @@ class Visit:
 	func _look(day: int) -> void:
 		if not data.altar_rect.has_area():
 			return  # carried: all that lives by its light is away
-		if not _looked and day >= 0 and not _eyes.knows(data):
+		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
 		var now: Array[StringName] = _eyes.look(data, requests)
 		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day or day < 0)
@@ -249,6 +250,8 @@ static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldDa
 	var skies: Array = when.get("sky", [sky])
 	if not skies.has(sky):
 		return false
+	if when.has("home") and sky == Weather.Kind.RAIN:
+		return false  # they stand at their doors then
 	var plot: StringName = when.get("plot", &"")
 	if data != null and (not Village.raised(data, plot) or when.has("home") and data.altar_rect != Village.altar_home(data)):
 		return false

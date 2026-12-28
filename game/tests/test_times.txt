@@ -101,6 +101,7 @@ test_r82.gd 66
 test_r83.gd 40
 test_r84.gd 20
 test_r85.gd 27
+test_rare_tracks.gd 1100
 test_rare_zone.gd 2064
 test_river_village.gd 13009
 test_save_corpus.gd 8236
@@ -126,6 +127,7 @@ test_trees.gd 1356
 test_view3d.gd 2726
 test_view3d_depth.gd 1778
 test_village.gd 1940
+test_village_beasts.gd 9000
 test_village_favour.gd 1500
 test_villagers.gd 4110
 test_weather.gd 145
