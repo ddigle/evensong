@@ -355,6 +355,8 @@ var threat_on: bool = false
 var bursts: Array[Burst] = []
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
+## The choice skills (slot 3) at work.
+var casts: ChoiceCasts = ChoiceCasts.new(self)
 var zones: Array[Zone] = []
 ## M9c (the host fills it each tick): each player's session slot by node instance id (events name players by slot).
 var slots: Dictionary[int, int] = {}
@@ -420,6 +422,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	splashes.clear()
 	bursts.clear()
 	strikes.clear()
+	casts.clear()
 	zones.clear()
 	bolts.clear()  # 2-3
 	bombs.clear()
@@ -778,6 +781,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
+	casts.step()
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -925,6 +929,7 @@ func on_emptied() -> void:
 	splashes.clear()
 	bursts.clear()
 	strikes.clear()  # M9b: nobody is there to see them land
+	casts.clear()
 	zones.clear()
 	bolts.clear()  # 2-3: nobody is there for them to reach
 	bombs.clear()
@@ -2010,11 +2015,7 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 			continue
 		if not Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(p.sim_position)):
 			continue
-		h.taunt_by = pid
-		h.taunt_ticks = ticks
-		h.look_now = true  # R85
-		if threat_on:
-			h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
+		pull(h, pid, ticks)
 		n += 1
 	if boss != null:
 		n += boss.taunt(p, radius, ticks)  # M12a: the boss too (the taunt works on it at full length)
@@ -2022,6 +2023,15 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 	count("taunts")
 	count("taunted", n)
 	return n
+
+
+## Heretic `h` goes for the player with node instance id `pid` for `ticks`, whose threat on it goes on top.
+func pull(h: HereticSim, pid: int, ticks: int) -> void:
+	h.taunt_by = pid
+	h.taunt_ticks = ticks
+	h.look_now = true  # R85
+	if threat_on:
+		h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
 
 
 ## The miner's ground slam (M9a): every live heretic within `radius` px of player `p`'s feet with nothing blocking between their
