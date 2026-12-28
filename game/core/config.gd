@@ -1052,7 +1052,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "pull_radius_px": 112.0,
 		"taunt_ticks": 4 * 60},
-	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 14, "reach_px": 240.0,
+	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 13, "reach_px": 240.0,
 		"speed": 260.0},
 	&"heal": {"cooldown": 5 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "heal_hp": 25, "range_px": 112.0},
 	&"ground_slam": {"cooldown": 8 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "radius_px": 40.0, "damage": 6,
@@ -1120,6 +1120,7 @@ const SKILL_RESOURCE_LOST_ON_DEATH: bool = true
 ## none for PALADIN_CONVICTION_DECAY_DELAY_TICKS it fades 1 every PALADIN_CONVICTION_DECAY_TICKS ("out of combat").
 const PALADIN_CONVICTION_PER_HP: int = 1
 ## PROVISIONAL (docs/design/combat.md §2, the meters fill in a fight too): conviction per foe a taunt pulls, and the most one taunt gives.
+## With nobody hitting him it is gone again before the next taunt (the fading below): a taunt pays for a fight, not for standing about.
 const PALADIN_CONVICTION_PER_TAUNTED: int = 3
 const PALADIN_CONVICTION_TAUNT_MAX: int = 15
 const PALADIN_CONVICTION_DECAY_DELAY_TICKS: int = 5 * 60
@@ -1150,7 +1151,7 @@ const MINER_ENDURANCE_PER_BLOW: int = 2
 ## harvested: the same item, any grade); the HUD shows it as pips, his signature spends SKILL_SIGNATURE_COST of them.
 const HERBALIST_MATERIAL_ITEM: StringName = &"wild_healing"
 ## PROVISIONAL (○ gameplay-design §2.3 "위협 수치가 가장 높은 대상을 공격 … 피해량에 비례 … 힐은 위협을 넓게 조금씩"; README "M9a 위협"): a
-## heretic keeps a threat per player (Arena, host-only state: offline in M9a, the host's arenas since M9c). Damage dealt to it adds THREAT_PER_DAMAGE per HP
+## heretic keeps a threat per player (Arena, host-only state: offline in M9a, the host's arenas since M9c). Damage adds THREAT_PER_DAMAGE per HP it loses
 ## (weapon hits, skills, poison ticks: the thrower's); a heal adds THREAT_HEAL_PCT percent of the HP healed (at least 1) to
 ## every heretic engaged with (has a target) a player within THREAT_HEAL_REACH_PX of the healed ally; the taunt puts the
 ## paladin TAUNT_THREAT_MARGIN above the top. It goes after the valid target (the M4 rules: up, in sight, outside the light)
@@ -1164,7 +1165,7 @@ const THREAT_HEAL_REACH_PX: float = 96.0
 ## dies; an elite or a leader may turn away and is taunted again.
 const TAUNT_THREAT_MARGIN: int = 60
 ## PROVISIONAL (docs/design/combat.md §5; ● gameplay-design §3.0 "팔라딘 부재 시 광부·시프가 어그로를 잡되 약하게"): the threat of a point of damage by
-## its dealer's class, in percent of THREAT_PER_DAMAGE (a class left out: 100). A pillar's debris is no threat (BossFight.hit `whole`): 12% of
+## its dealer's class, in percent of THREAT_PER_DAMAGE (a class left out: 100; the miner's too while a paladin stands on the map). A pillar's debris is no threat (BossFight.hit `whole`): 12% of
 ## the leader's HP at once would keep it on the miner for half a minute.
 const THREAT_CLASS_PCT: Dictionary[String, int] = {"paladin": 200, "miner": 150}
 const THREAT_FORGOTTEN_WITH_TARGET: bool = true
@@ -1588,7 +1589,7 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
 ##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
 ##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice
-##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up within burst_radius_px, and a
+##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up and every other heretic within burst_radius_px, and a
 ##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
 ##              its body swells death_swell ticks and bursts the same
 ##   root       stands on corrupted floor and never moves; spits along its aim (locked when the telegraph starts): bolt_speed, bolt_range_px;
@@ -1638,10 +1639,12 @@ const ROCKS_DAZE_CHARGE: bool = true
 const ROCKS_DAZE_IN_CROUCH: bool = true
 const POISON_BLOCKS_PRIEST: bool = true
 ## PROVISIONAL (docs/design/combat.md §6, the answers to dungeon 2's kinds; sessions too, the host decides):
-## - SWEEP_TRIPS_HOUND_TICKS (herbalist → hound): a hound the sweep hits in its crouch or its leap drops it and lies stunned this long (0 = off).
+## - SWEEP_TRIPS_HOUND_TICKS (herbalist → hound): a hound in its crouch or its leap in the sweep's arc, up to SWEEP_TRIPS_HOUND_PX off (it crouches
+##   within charge_range_px: farther than the blade hurts), drops it and lies stunned this long (0 = off).
 ## - BURST_HURTS_FOES (bloated → its own pack): a bloated one's burst hurts the heretics and corrupted in its circle as it does the players
-##   (credited to whoever hit it last); another bloated one it kills swells in turn. Not a leader.
+##   (credited to who killed it; one that bursts by itself, to nobody); another bloated one it kills swells in turn. Not a leader.
 const SWEEP_TRIPS_HOUND_TICKS: int = 45
+const SWEEP_TRIPS_HOUND_PX: float = 48.0
 const BURST_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a

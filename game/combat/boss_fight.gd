@@ -1240,7 +1240,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 	elif saint():
 		sim.ward_ticks = 0  # the last blow came through whole
 	if not whole:
-		add_threat(by, Arena.damage_threat(by, dealt))
+		add_threat(by, arena().damage_threat(by, dealt))
 	sim.hp = maxi(sim.hp - dealt, 0)
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
 	count("boss_hits")

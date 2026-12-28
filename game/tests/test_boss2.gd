@@ -30,7 +30,7 @@ var _dir: String = ""
 func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_boss2_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
-	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight is byte for byte the one before this piece")
+	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight goes as the golden trace has it (new numbers in the rules it runs on are a new trace)")
 	_check_tables()
 	_check_room()
 	_check_scatter()
@@ -495,6 +495,12 @@ func _check_ward() -> void:
 	hp = f.sim.hp
 	B.run_world(a, party, Config.POISON_INTERVAL_TICKS + 1)
 	check_eq(hp - f.sim.hp, 3, "poison too")
+	var herb: Player = player(a.data, "herbalist", B.near_home(a, Vector2(-60, 0)))
+	a.throw_potion(herb, &"potion_poison", ItemDB.Grade.COMMON, Combat.body_point(f.sim.pos))
+	B.run_world(a, party, 40)
+	check(f.sim.poison_ticks > Config.POISON_TICKS[ItemDB.Grade.COMMON] and f.sim.poison_ticks <= Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON],
+		"a thrown poison lasts on the saint as on the leader (%d ticks)" % f.sim.poison_ticks)
+	f.sim.poison_ticks = 0
 	# the paladin's purification, holy water, the pool's own end, walking off it
 	var channel: Purify.Result = Purify.channel_done(a.data, Aim.feet_cell(f.sim.pos))
 	check(f.warded() and channel.ok() and a.cleanse_pools_on(channel.area) == 1 and f.hit(20, id) == 20, "the paladin's purification: whole")
