@@ -293,6 +293,8 @@ func _start() -> void:
 	cards.cave = cave
 	cards.deep = delve
 	cards.setup(world.entities, ground, solids)
+	if below and MapCam.now.share > 0.0:
+		BossFightView.up_of = cards.up_of
 	if not below and Town3D.is_drawn(village):
 		town = _kept_town()
 		town.lay(ground, flat)
@@ -486,6 +488,7 @@ func _stop(for_good: bool = false) -> void:
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
+	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	MapCam.use(MapCam.OLD)
 	_set_middle(Vector3.ZERO)

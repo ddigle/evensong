@@ -150,10 +150,12 @@ func _check_shown(map: int) -> void:
 	var here: Vector2 = main.player.position
 	var under: Vector2 = view.ground_under(view.on_screen(here))
 	check(under.distance_to(here) < 2.0 * Config.TILE, "map %d: the mouse finds the ground (%s, not %s)" % [map, under, here])
+	_check_over(main, view)
 	_check_hit(delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
+	check(BossFightView.moved(Vector2(0, 500), 14.0) == Vector2.ZERO, "map %d: and nothing is moved up there" % map)
 	check(view.delve == null and not DeepWarn.tells, "map %d: up again, gone with its warnings" % map)
 	# down again: the same picture, with what somebody dug there meanwhile
 	var at: Vector2i = _a_wall(delve.plan)
@@ -169,6 +171,18 @@ func _check_shown(map: int) -> void:
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE
+
+
+## What a fight draws over the figures lies before its place on the ground, near him and far: a bolt is where it hurts.
+func _check_over(main: Main, view: View3D) -> void:
+	var cards: Cards3D = view.cards
+	var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
+	for away: Vector2 in [Vector2.ZERO, Vector2(0, -90), Vector2(30, 60), Vector2(-90, -40)] as Array[Vector2]:
+		var at: Vector2 = main.player.position + away
+		var drawn: Vector2 = at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) + BossFightView.moved(at, Config.SHOT_DRAW_LIFT_PX)
+		var shown: Vector2 = view.cam.unproject_position(Vector3(drawn.x * Ground3D.PX, cards.floor_at, cards.written_z(drawn.y)))
+		var there: Vector2 = view.cam.unproject_position(view.ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise))
+		check(shown.distance_to(there) < 1.5 * px, "a bolt %s off is drawn where it is (%.1f px away)" % [away, shown.distance_to(there) / px])
 
 
 ## Who comes near a way down finds the dungeon built, with what was dug there since it began; who hurries down waits only for the rest of it.

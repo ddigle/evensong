@@ -150,7 +150,8 @@ static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
 		if not c.pool or c.erupted or c.left() > DROP_TICKS:
 			continue
 		var share: float = float(c.left()) / DROP_TICKS
-		var at: Vector2 = (c.pos - Vector2(0.0, DROP_HEIGHT_PX * share * share)).round()
+		var high: float = DROP_HEIGHT_PX * share * share
+		var at: Vector2 = (c.pos - Vector2(0.0, high)).round() + BossFightView.moved(c.pos, high)
 		_frame(ci, SaintArt.DROP, SaintArt.strip(SaintArt.DROP), SaintArt.fx_frame(SaintArt.DROP, c.age) % SaintArt.fx_frames(SaintArt.DROP), at)
 
 
