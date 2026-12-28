@@ -137,6 +137,7 @@ func wave(at: Vector2, reach: float, sec: float, hue: Color, light: float, flash
 	l.light_energy = light
 	l.omni_range = 7.0
 	l.position = Vector3(0.0, 2.2, 0.0)
+	l.add_to_group(View3D.DEEDS)
 	m.add_child(l)
 	m.create_tween().tween_property(l, ^"light_energy", 0.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
