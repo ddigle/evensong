@@ -530,7 +530,8 @@ const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입�
 const SHELTER: String = "쉼터"
 const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
 const SHELTER_DARK: String = "막힌 방입니다 · 등불이나 횃불을 놓으면 쉼터가 됩니다"
-const SHELTER_NOT_HERE: String = "여기는 쉼터가 될 수 없습니다"
+const SHELTER_BY_WAY: String = "계단이나 입구 곁은 쉼터가 될 수 없습니다"
+const SHELTER_BY_BOSS: String = "우두머리의 방 곁은 쉼터가 될 수 없습니다"
 ## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).

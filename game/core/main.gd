@@ -333,7 +333,7 @@ var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
 var _shelter: Shelter.State = Shelter.State.NONE
-var _shelter_said: bool = false
+var _shelter_said: Dictionary[Shelter.State, bool] = {}  # what was told of this session
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
 var _star_said: int = -1
@@ -1760,8 +1760,8 @@ func step_folk() -> void:
 		_note_waiting_plots()
 
 
-## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of as it becomes one: a shelter the first time, what a
-## closed room lacks each time. In the altar's light, which heals faster, no word of it.
+## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
+## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
 	if hud == null or _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
 		return
@@ -1772,16 +1772,20 @@ func _look_for_shelter() -> void:
 	if now == _shelter:
 		return
 	_shelter = now
+	if now == Shelter.State.SHELTER:
+		print("EVENSONG_SHELTER in map=%d" % player.data.map_id)
+	if now == Shelter.State.NONE or _shelter_said.has(now):
+		return
+	_shelter_said[now] = true
 	match now:
 		Shelter.State.SHELTER:
-			if not _shelter_said:
-				_shelter_said = true
-				hud.note(NamesKo.SHELTER_FIRST, Config.NOTE_GOAL_MS)
-			print("EVENSONG_SHELTER in map=%d" % player.data.map_id)
+			hud.note(NamesKo.SHELTER_FIRST, Config.NOTE_GOAL_MS)
 		Shelter.State.CLOSED_DARK:
 			hud.note(NamesKo.SHELTER_DARK)
-		Shelter.State.NOT_HERE:
-			hud.note(NamesKo.SHELTER_NOT_HERE)
+		Shelter.State.BY_WAY:
+			hud.note(NamesKo.SHELTER_BY_WAY)
+		Shelter.State.BY_BOSS:
+			hud.note(NamesKo.SHELTER_BY_BOSS)
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
