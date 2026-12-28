@@ -11,6 +11,10 @@ const FABLE_DIR: String = "res://art/fable/skills/"
 ## PROVISIONAL: the choice skills wear another skill's picture in their own colour until they have theirs.
 const STAND_INS: Dictionary[StringName, Array] = {
 	&"judgement": [&"crushing_blow", Color(1.0, 0.84, 0.42)], &"upheaval": [&"ground_slam", Color(1.0, 0.66, 0.36)],
+	&"spirit_herd": [&"fan_shot", Color(0.62, 1.0, 0.86)], &"night_forest": [&"healing_mist", Color(0.66, 1.0, 0.46)],
+	&"bulwark": [&"guardian_oath", Color(1.0, 0.84, 0.42)], &"star_rain": [&"arrow_rain", Color(0.8, 0.9, 1.0)],
+	&"evening_bell": [&"holy_burst", Color(1.0, 0.8, 0.4)], &"rose_window": [&"blessing", Color(1.0, 0.62, 0.8)],
+	&"bright_vein": [&"rockfall", Color(0.6, 0.95, 1.0)], &"moon_caps": [&"potion_throw", Color(0.72, 0.6, 1.0)],
 }
 const LOCK_ID: StringName = &"lock"
 

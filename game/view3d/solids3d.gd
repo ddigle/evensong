@@ -335,6 +335,7 @@ func _burn(m: MeshInstance3D) -> void:
 	b.light.light_color = Color(1.0, 0.5, 0.18)
 	b.light.omni_range = 7.0
 	b.light.light_energy = 0.0
+	b.light.add_to_group(View3D.DEEDS)
 	add_child(b.light)
 	burning.append(b)
 	_blaze(0.0)

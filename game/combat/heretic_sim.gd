@@ -100,6 +100,8 @@ var look_now: bool = true
 var stun_ticks: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0
+## The weaker one that waits for that to end (Slow): not sent, and not in a save.
+var slow_next: Vector2i = Vector2i.ZERO
 ## M12b (PROVISIONAL "M12b 넓어진 빛 안의 이단", the host's AI only, not sent): the altar's light (its tier went up, Arena.sync_world; or the altar
 ## was carried when the world was saved and the file has it back, WorldSave.apply_arena)
 ## reached it where it stood; it walks straight out (Arena._walk_out_of_light) and this goes off once its box is outside.
@@ -112,6 +114,8 @@ var praying: bool = false
 var devout: bool = false
 ## It carries a torch (Procession; not saved).
 var torch: bool = false
+## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
+var blind_ticks: int = 0
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
 var bearer: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
@@ -435,6 +439,22 @@ func stunned() -> bool:
 ## M9b: slowed now (alive only).
 func slowed() -> bool:
 	return alive() and slow_ticks > 0 and slow_pct > 0
+
+
+## One more slow on it, and a tick of what it has (Slow).
+func slow_more(pct: int, ticks: int) -> void:
+	_slowed_by(Slow.add(Vector2i(slow_pct, slow_ticks), slow_next, Vector2i(pct, ticks)))
+
+
+func slow_tick() -> void:
+	if slow_ticks > 0:
+		_slowed_by(Slow.tick(Vector2i(slow_pct, slow_ticks), slow_next))
+
+
+func _slowed_by(both: Array[Vector2i]) -> void:
+	slow_pct = both[0].x
+	slow_ticks = both[0].y
+	slow_next = both[1]
 
 
 ## M9b: no stun, no slow (a death, the map emptying). 2-3: and no priest's shield.

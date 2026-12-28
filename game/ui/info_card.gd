@@ -305,22 +305,44 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 	return compare(_against(inv, mine), mine, made, who)
 
 
-## The armour slot: the worn piece, or what goes there.
-static func of_armor(worn: ItemStack) -> Content:
+## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
+static func of_armor(worn: ItemStack, from: String = "") -> Content:
 	if worn == null:
 		var c: Content = Content.new("갑옷 칸")
 		c.line("입은 갑옷이 없습니다.")
 		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
+		if not from.is_empty():
+			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
 	return c2
 
 
+## A material's line: its name, held / needed, and how many of it come out of `chests`. Where that is wider than a row (an input of several
+## items) and one of them alone is taken, that one is named instead; still wider: how many come out of them on a line of its own.
+static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[WorldData.Chest]) -> PackedStringArray:
+	var stored: int = Crafting.from_chests(inv, i, chests)
+	var text: String = "%s %d/%d" % [NamesKo.ingredient(i), Crafting.have_input(inv, i, chests), i.count]
+	if stored == 0:
+		return PackedStringArray([text])
+	var from: String = NamesKo.from_chests(stored)
+	var taken: Array[Array] = Crafting.parts(inv, i, chests)
+	if UiText.width(text + " · " + from) > row_width() and not i.others.is_empty() and taken.size() == 1:
+		var id: StringName = taken[0][0]
+		var one: Crafting.Ingredient = Crafting.Ingredient.new(id, i.count, i.grade)
+		one.or_finer = i.or_finer
+		text = "%s %d/%d" % [NamesKo.ingredient(one), Crafting.have_input(inv, one, chests), i.count]
+	var whole: String = text + " · " + from
+	return PackedStringArray([whole]) if UiText.width(whole) <= row_width() else PackedStringArray([text, from])
+
+
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
-## it may not be made now or which keys make it. Gear: what it would change (compare; `who`: as of_skill's).
+## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
+## (compare; `who`: as of_skill's).
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false) -> Content:
+	chests = Crafting.stores(r, chests)
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -337,12 +359,17 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.blocks.append(change)
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
-		var have: int = Crafting.have_input(inv, i)
-		block.append(["%s %d/%d" % [NamesKo.ingredient(i), have, i.count],
-			UiText.INK if have >= i.count else BAD])
+		var have: int = Crafting.have_input(inv, i, chests)
+		var color: Color = UiText.INK if have >= i.count else BAD
+		var says: PackedStringArray = _material(inv, i, chests)
+		block.append([says[0], color])
+		if says.size() > 1:
+			c.blocks.append(block)
+			c.line(says[1], color)
+			block = []
 	if block.size() > 0:
 		c.blocks.append(block)
-	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
+	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	if why.is_empty():
@@ -373,6 +400,11 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			c.blocks.insert(at, [[text, extra[1]]])
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
+	if many and why.is_empty() and Crafting.makes_many(r):
+		c.line(NamesKo.hint("craft_many"), UiText.DIM)
+		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
+			c.blocks.pop_back()
+			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many"))
 	return c
 
 
@@ -419,7 +451,7 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id, Skills.class_damage(who, Skills.num_i(id, "damage"))))
+	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
 	return c
 
@@ -460,19 +492,21 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 
 
 ## A stack of the player's at the merchant: the item and what it sells for.
-static func of_sale(s: ItemStack) -> Content:
-	var c: Content = of_stack(s)
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> Content:
+	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
+		_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 		return c
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
+	_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 

@@ -286,6 +286,11 @@ const INPUT_BUFFER_TICKS: int = 12
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
+## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
+## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
+const WALL_HIT_PCT: int = 40
+const WALL_HIT_STUN_TICKS: int = 30
+const WALL_HIT_SHOW_PX: float = 16.0
 ## PROVISIONAL (not in docs): a hit staggers a player for HURT_TICKS (no moving, no new action or dash;
 ## the playing action is cut off) while base_body_v03_hurt plays at HURT_FRAME_TICKS a frame, and no
 ## further damage lands for HURT_INVULN_TICKS. The heretic uses the same stagger rule
@@ -421,7 +426,7 @@ const TORCH_LIGHT_IS_SAFE: bool = false
 ## alive at once per map (surface, dungeon), ticks between spawn tries on a map with a player on it (the
 ## first one interval after the map is entered), the least distance (px) from every player, how far
 ## around the corruption zones the surface spawns reach (tiles), and how far (walking tiles from the
-## arrival point) the dungeon spawns stay from the arrival room.
+## arrival point) the dungeon spawns stay from the arrival room. The caps and the interval are a lone player's (HERETIC_PER_PLAYER_PCT).
 const HERETIC_CAP_SURFACE: int = 4
 ## (● docs/design/spine.md 7): each player after the first on a map raises its cap, and shortens its interval, by HERETIC_PER_PLAYER_PCT percent of
 ## the lone player's, up to HERETIC_PLAYERS_MAX players (twice as many, twice as often). On top of the night's factor.
@@ -469,6 +474,11 @@ const NET_ENEMY_WINDUP_FRESH: bool = true
 ## crafting panel while the feet tile is within this many tiles (Chebyshev) of a station's footprint
 ## (items/crafting.gd). Farther, Tab shows the inventory as before (M2a).
 const STATION_REACH_TILES: int = 2
+## PROVISIONAL (○ docs/design/gear.md "곁의 상자에서 꺼내 만들기"): crafting at a station takes what the bag lacks from the storage chests whose
+## footprint lies within this many tiles (Chebyshev) of the station's, no wall or door between (Crafting.chests_near). Offline only so far.
+const CRAFT_CHEST_TILES: int = 4
+## PROVISIONAL (○ docs/design/gear.md "한 번에 여러 개"): a Shift+click makes a recipe this many times at most (Crafting.makes_many). Offline only so far.
+const CRAFT_MANY: int = 5
 ## PROVISIONAL (○ gameplay-design §3.5 "레시피는 재료를 처음 획득했을 때 해금 (그라운디드 분석기 방식)"): true = a
 ## recipe shows in the panel once its player has had every one of its input items (any grade) in the
 ## inventory; false = every recipe of the station shows from the start. Default true: it is the one rule the
@@ -1056,7 +1066,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## M9b, the signatures (key R: spend the class resource when they land, Config.SKILL_SIGNATURE_COST; not enough then = they fizzle,
 ## nothing spent, no cooldown):
 ## - guardian_oath (팔라딘 수호의 맹세, ● game-concept §3 "강공 억제·상쇄"): every player up within `radius_px` of the paladin's
-##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below).
+##   feet (himself too) takes `ward_pct` percent less from every hit for `ward_ticks` (SkillState.ward; SKILL_WARD_* below). 8 s: BOSS2 hp_base.
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
 ##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
@@ -1089,7 +1099,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 18, "reach_px": 26.0, "arc_deg": 240.0,
 		"slow_pct": 40, "slow_ticks": 3 * 60},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
-		"ward_ticks": 5 * 60},
+		"ward_ticks": 8 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
 		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
@@ -1103,21 +1113,55 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 ## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
 ## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
-const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "miner": [&"upheaval"]}
+const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
+	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
-## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
-##   whoever it hits goes for the paladin (`taunt_ticks`).
-## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
-##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
+	## PROVISIONAL (○ combat.md §3), 팔라딘 심판의 검: on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
+	## whoever it hits goes for the paladin (`taunt_ticks`).
 	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
+	## PROVISIONAL (○ combat.md §3), 광부 대지 융기: rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
+	## line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
 		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
+	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
+	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
+	&"spirit_herd": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
+		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
+	## PROVISIONAL (○ combat.md §3), 약초사 하룻밤 숲: on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
+	## `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
+	&"night_forest": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 10, "range_px": 96.0,
+		"radius_px": 40.0, "delay_ticks": 30, "stun_ticks": 20, "slow_pct": 70, "slow_ticks": 4 * 60},
+	## PROVISIONAL (○ combat.md §3), 팔라딘 빛의 성벽: a ring of shields where he stood: for `delay_ticks` no arrow, spit or fire bolt from outside comes in (a flask
+	## does, from above); then it is flung out at the foes in it. No blow, breath or charge is stopped by it.
+	&"bulwark": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "radius_px": 48.0, "delay_ticks": 3 * 60,
+		"push_px": 24.0},
+	## PROVISIONAL (○ combat.md §3), 아처 별비: a star for each of the last `most` foes his own hits met in `marks_ticks`, within `range_px` and in sight, `step_ticks`
+	## apart; each falls on its foe wherever that walked, and on nobody else. With none marked nothing is spent.
+	&"star_rain": {"number": 2, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
+		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 인도자 저녁 종: `tolls` blows where he stood, `step_ticks` apart, each on everyone; fires and pools in it go out.
+	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
+		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
+	## PROVISIONAL (○ combat.md §3), 인도자 장미창: light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
+	## it), then strikes the foes in it.
+	&"rose_window": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
+		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
+	## PROVISIONAL (○ combat.md §3), 광부 빛나는 광맥: around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
+	&"bright_vein": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
+		"endurance": 6, "endurance_max": 30},
+	## PROVISIONAL (○ combat.md §3), 약초사 달버섯: no blow: the poison bottle's poison (`damage` a tick, no weapon's share) on whoever stands in it, and a praying
+	## priest is hushed (`hush_ticks`).
+	&"moon_caps": {"number": 1, "cooldown": 30 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME, "damage": 2, "range_px": 96.0,
+		"radius_px": 48.0, "delay_ticks": 24, "poison_ticks": 5 * 60, "poison_boss_ticks": 10 * 60, "hush_ticks": 20},
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
-const CHOICE_SHOW_TICKS: int = 90
+const CHOICE_SHOW_TICKS: int = 105
+## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
+const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
 ## heretic does nothing for its stun (no walking, no new attack, its attack cooldown waits; a hit on it adds no stagger on top);
 ## a stun that lands during its attack's wind-up or swing cancels that attack (no knife; the attack cooldown follows, as after a
@@ -1126,8 +1170,8 @@ const CHOICE_SHOW_TICKS: int = 90
 ## its hurt pose meanwhile, the knife still out).
 const SKILL_STUN_CANCELS_ATTACK: bool = true
 # PROVISIONAL (○ §2.4 "상태이상: 약초사 담당. 중독·둔화·취약·출혈"; the slow's rule is not in the docs): a slowed heretic walks
-# (chasing and going home) at (100 - slow) percent of Config.HERETIC_SPEED; its attacks are not slowed. A second slow keeps the
-# stronger percent and the longer time (Config.EFFECT_REFRESH_KEEPS_STRONGER, M6a's effect rule). Only heretics are slowed (no
+# (chasing and going home) at (100 - slow) percent of Config.HERETIC_SPEED; its attacks are not slowed. A stronger
+# slow holds for its own time, then a weaker one for what is left of its own (Slow, combat/slow.gd). Only heretics are slowed (no
 # friendly fire); a death or the map emptying ends it (no constant of its own: Arena.slow_heretic, README "M9b 둔화").
 
 ## PROVISIONAL (● game-concept §3 paladin "강공 억제·상쇄"; how is not in the docs): a warded player takes ward percent less from a
@@ -1741,14 +1785,16 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 ## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
 ## the income ceilings of docs/design/spine.md (alone, money an hour: dungeon 1 ~650, dungeon 2 ~1,580; without it ~1,020 and ~3,480; were
 ## every spawn tile a deep one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
-## tick's spawn try (Arena.step): change either and count again.
+## tick's spawn try (Arena.step): change either and count again. By HERETIC_PER_PLAYER_PCT with 1, 2, 3, 5, 9 players, the whole party's: the night's
+## surface 316, 324, 336, 372, 372; dungeon 1 624, 684, 768, 864, 900; dungeon 2 1,400, 1,500, 1,680, 1,820, 1,840 (each one's share falls).
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
-## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
-## Measured with a bot that never dodges and uses no skill or potion (five classes, four seeds each): alone with the iron gear it lived through 16 of
-## 20 in dungeon 1 (no class fewer than 3 of 4; the same with the basic gear) and 17 of 20 in dungeon 2 (the miner 1 of 4, the others all).
+## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
+## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (no class fewer than 2 of 4; basic gear 11 / 14) and
+## 19 / 18 of 20 in dungeon 2 (the miner 3 / 2 of 4, the others all). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
@@ -1757,13 +1803,19 @@ const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
+## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
+const AMBUSH_SHUT_OUT: int = 3
+## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
+## hid and showed him by turns it stood for good.
+const AMBUSH_BLIND_TICKS: int = 60
+const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
-## Measured with a bot that goes straight for the priest, never dodges and uses no skill or potion (five classes, three seeds each): alone it lived
-## through 13 of 15 with the iron gear (no class fewer than 2 of 3) and 5 of 15 with the basic; the prayer was done in 5 of the 30, else the
-## priest was dead after 4 to 9 seconds (at 30 s it was never done).
+## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 22 of 40 with the basic (the cleric none, the archer 2 of 8);
+## the prayer was done in 11 of the 80, else the priest was dead after 3 to 11 seconds.
 const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
 const CHAPEL_WAKE_PX: float = 3.0 * TILE
@@ -1930,6 +1982,10 @@ const WALL_HITS_SILVER: int = 12
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
 ## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
+## The mark for a class alone: silver, 3 potions, thirty seeds: 21-27 won, none more than 6 under the classes' median. Archer 29, cleric 30, miner 27,
+## herbalist (6 herbs) 24, paladin 23 with the oath's 8 s (18 with 5 s).
+## Seconds to win / damage taken there (medians of the fights won; the quickest archer 83 s, cleric 75 s): archer 93 / 104, cleric 86 / 118, miner 112 / 123,
+## herbalist 130 / 176, paladin 114 / 159.
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,

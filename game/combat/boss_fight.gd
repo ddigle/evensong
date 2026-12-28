@@ -597,6 +597,7 @@ func call_refusal() -> String:
 func call_back() -> void:
 	called = true
 	if calls_on and sim != null and not sim.alive():
+		sim.hp_max = sim.own_hp_for(1)  # not what those who killed it had made of it; its next wake counts them again
 		reset("called")
 
 
@@ -605,6 +606,12 @@ func call_back() -> void:
 static func feet_on(data: WorldData) -> Array[Vector2]:
 	var f: BossFight = data.boss_fight if data != null else null
 	return f.feet() if f != null else [] as Array[Vector2]
+
+
+## Whether what covers `px` is refused (WHY_BODY) for a dead boss's empty home: it may be called back to it, but nobody is to be seen there.
+static func empty_home(data: WorldData, px: Rect2) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.defeated() and px.intersects(Movement.feet_box(f.sim.home))
 
 
 ## Whether a pillar of the boss on map `data` stands on tile `c`, or lies there as rubble: when the fight starts over (a dead one: called back) it stands again, and
@@ -617,6 +624,13 @@ static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 		if p.tile == c:
 			return true
 	return false
+
+
+## Whether tile `c` is the rubble of a boss that was called back and still lies there (a session keeps the call: call_back): its pillar stands up again
+## with no more asking when the world is next played alone, so not even a torch goes down on it.
+static func awaited_ground(data: WorldData, c: Vector2i) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.called and f.defeated() and pillar_ground(data, c)
 
 
 ## `feet`, or when a standing pillar is on them (it was rubble a moment ago, or when the world was saved) the nearest free tile around: from
@@ -748,10 +762,7 @@ func _step_awake(players: Array[Player]) -> void:
 		b.keep_ticks -= 1
 	if b.exposed_ticks > 0:
 		b.exposed_ticks -= 1
-	if b.slow_ticks > 0:
-		b.slow_ticks -= 1
-		if b.slow_ticks == 0:
-			b.slow_pct = 0
+	b.slow_tick()
 	if b.taunt_ticks > 0:
 		b.taunt_ticks -= 1
 		if b.taunt_ticks == 0 or not Arena._up_here(b.taunt_by, players):
@@ -1271,6 +1282,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
+	arena().casts.note(by, sim)
 	if by != 0:
 		sim.alert_by = by
 		sim.alert_ticks = Config.BOSS_ALERT_TICKS
@@ -1367,15 +1379,14 @@ func _stun_for(t: int) -> void:
 	note("stunned ticks=%d" % b.stun_ticks)
 
 
-## A slow on it: Config.BOSS slow_pct of its strength and of its time (the stronger and longer kept, M6a's rule). Returns whether it took.
+## A slow on it: Config.BOSS slow_pct of its strength and of its time (with one that runs: Slow.add). Returns whether it took.
 func slow(pct: int, ticks: int) -> bool:
 	if sim == null or not sim.awake() or sim.state == BossSim.State.RETURN or pct <= 0 or ticks <= 0:
 		return false
 	var share: float = sim.own("slow_pct") / 100.0
 	var p: int = maxi(roundi(pct * share), 1)
 	var t: int = maxi(roundi(ticks * share), 1)
-	sim.slow_pct = maxi(sim.slow_pct, p) if sim.slow_ticks > 0 else p
-	sim.slow_ticks = maxi(sim.slow_ticks, t)
+	sim.slow_more(p, t)
 	count("slowed")
 	return true
 
@@ -1579,7 +1590,7 @@ func _die(by: int) -> void:
 		_give_relics(here)
 
 
-## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), only live ones on this map: a
+## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), those lying downed too: a
 ## member freed when it left, or one whose Player is on another map's data now, is skipped.
 func _players_here() -> Array[Player]:
 	var from: Array[Player] = []
@@ -1614,18 +1625,23 @@ func _give_relics(players: Array[Player]) -> void:
 		var pid: int = p.get_instance_id()
 		relics_given[pid] = want - left
 		relics_dropped[pid] = 0
-		if left > 0 and _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
-			var gone: int = _oldest_plain_drop()
-			if gone >= 0:
-				pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
-				count("drops_displaced")
-				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
-		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
+		if left > 0 and _room_on_ground("relic"):
 			_lay_down(p.sim_position, relic(), left)
 			relics_dropped[pid] = left
 		count("relics", want - left)
 		count("relics_dropped", relics_dropped[pid])
 		note("relic who=%s given=%d dropped=%d" % [p.class_id(), want - left, relics_dropped[pid]])
+
+
+## Whether one more drop may lie on the map; at its cap the oldest that is no relic goes for it (`what`, for the log).
+func _room_on_ground(what: String) -> bool:
+	if _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
+		var gone: int = _oldest_plain_drop()
+		if gone >= 0:
+			pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
+			count("drops_displaced")
+			note("%s displaced drop=%d (the map holds %d)" % [what, gone, Config.MAX_DROPS])
+	return _drops_after_pending() < Config.MAX_DROPS
 
 
 ## A called boss's kill (Config.BOSS_CALL_REWARD): one payment, one reward, no relic: into the bag of the one who called it (the map's first player:
@@ -1638,9 +1654,10 @@ func _give_call_reward(players: Array[Player]) -> void:
 		if item == Config.ANY_CRYSTAL:
 			item = Element.elite_crystal(data.new_drop_id())
 		var left: int = p.inventory.add(item, count_of) if p != null else count_of
-		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
+		var lies: bool = left > 0 and _room_on_ground("call reward")
+		if lies:
 			_lay_down(p.sim_position if p != null else sim.home, item, left)
-		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left])
+		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left if lies else 0])
 
 
 ## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
@@ -1748,6 +1765,7 @@ func reset(why: String) -> void:
 	b.stun_immune = 0
 	b.slow_pct = 0
 	b.slow_ticks = 0
+	b.slow_next = Vector2i.ZERO
 	b.exposed_ticks = 0
 	b.poison_ticks = 0
 	b.poison_damage = 0
@@ -1775,7 +1793,8 @@ func reset(why: String) -> void:
 			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
-	count("resets")
+	if why != "called":
+		count("resets")
 	note("reset (%s) hp=%d adds_removed=%d" % [why, b.hp, gone])
 
 
@@ -1850,6 +1869,9 @@ func _step_bolt(bolt: Bolt, players: Array[Player]) -> void:
 					bolt.pos = from
 				_stop_bolt(bolt, "wall")
 				return
+		if arena().casts.stops(from, bolt.pos):
+			_stop_bolt(bolt, "bulwark")
+			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
 			if not p.vitals.alive() or bolt.dodged.has(pid) or not Combat.shot_hits_body(bolt.pos, p.sim_position):

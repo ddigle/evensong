@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_broken(deep)
 	_check_done(deep)
 	_check_wakes(deep)
+	_check_unseen(deep)
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -170,6 +171,37 @@ func _check_wakes(s: int) -> void:
 	check(not b.chapel.gathered() and b.chapel.rest > 0, "taken off the map whole: over, not stuck")
 
 
+## However far off, nobody sees them come out of nowhere: they gather once he has turned the corner.
+func _check_unseen(s: int) -> void:
+	var made: Array = _gathered(s)
+	var a: Arena = made[0]
+	var p: Player = made[1]
+	var ps: Array[Player] = made[2]
+	var middle: Vector2 = Arena.spawn_feet(a.chapel.floor.get_center())
+	a.heretics.clear()
+	a.chapel._over()
+	var far: float = 0.0
+	for y: int in a.data.size.y:
+		for x: int in a.data.size.x:
+			var feet: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if feet.distance_to(middle) > far and Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
+				far = feet.distance_to(middle)
+				p.sim_position = feet
+	# the farthest he sees it from: the distance any spawn keeps (spawn_ok) is not what holds them back
+	var min_ok: bool = a.spawn_ok(middle, ps)
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.chapel.rest = 0
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(min_ok and not a.chapel.gathered(), "in sight from %d px (far enough to spawn: %s): they do not gather" % [far, min_ok])
+	p.sim_position = DungeonGen.arrival_point(a.data)
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.chapel.rest = 0
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(a.chapel.gathered(), "out of sight: they do")
+
+
 func _check_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_chapel")]))
@@ -184,6 +216,13 @@ func _check_main() -> void:
 	a.chapel._events.append(&"seen")
 	main._physics_process(1.0 / 60.0)
 	check(main.hud._note_texts.has(NamesKo.CHAPEL[&"seen"]), "and says it")
+	main.hud._note_texts.clear()
+	main.net.role = NetSession.Role.CLIENT
+	a.chapel._events.append(&"done")
+	main._note_chapel()
+	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it")
+	main.net.role = NetSession.Role.OFFLINE
+	a.chapel.take_events()
 	a.heretics.clear()
 	a.chapel._over()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))

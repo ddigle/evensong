@@ -52,6 +52,11 @@ const BAR_SIZE: Vector2i = Vector2i(14, 2)
 ## warn of the blow, so the bar (HpBar) sits over all of it and stays there; the marks a row over the bar. test_mark_art measures the sheets.
 const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSim.CROSSBOW: 31, HereticSim.FIREBOMB: 26,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 32, HereticSim.HOUND: 30, HereticSim.BLOATED: 27, HereticSim.ROOT: 31}
+## The same while it does not attack (standing, walking, hurt). Bar, marks and name sit over this, or they would seem another's who stands behind it, and
+## go up with its arm over FABLE_TOPS while it attacks, LIFT_PX a tick.
+const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
+	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
+const LIFT_PX: float = 2.0
 
 var rig: Node2D
 var body: Sprite2D
@@ -169,6 +174,7 @@ func show_sim(h: HereticSim) -> void:
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost))
 	elif _snd_id != h.id:
 		_hitstop = 0
+		_lift = -1.0
 	_show_torch(h.torch and h.alive())
 	_snd_id = h.id
 	_snd_hp = h.hp
@@ -186,9 +192,10 @@ func show_sim(h: HereticSim) -> void:
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
 	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
 	var pose: Array = HereticArt.pose(h)
+	var lifted: bool = _lift_bar(h)
 	var key: int = row | (1 if RigData.is_mirrored(h.facing) else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
 		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11
-	if not fx_on and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
+	if not fx_on and not lifted and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
 			and h.swell() == _shown_swell:
 		return
 	_shown_key = key
@@ -221,6 +228,7 @@ func show_sim(h: HereticSim) -> void:
 	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)
+	bar.position.y = bar_y()
 	marks.put_bottom(bar_y() - 2)
 	if ratio != hp_ratio:
 		hp_ratio = ratio
@@ -363,12 +371,34 @@ static func recoil(h: HereticSim) -> Vector2:
 	return (-h.attack_dir.normalized() * RECOIL_PX[since / RECOIL_STEP_TICKS]).round()
 
 
-## The bar's place (its inside's top row): its outline ends right over FABLE_TOPS (an elite's ×ELITE_SCALE).
+## How far the bar's place is on its way from STAND_TOPS to FABLE_TOPS (px; below 0: not shown yet).
+var _lift: float = -1.0
+
+
+## Moves it on by the ticks gone by; whether it moved.
+func _lift_bar(h: HereticSim) -> bool:
+	var most: float = 0.0
+	if h.state == HereticSim.State.ATTACK:
+		most = float(_top(FABLE_TOPS, h.kind) - _top(STAND_TOPS, h.kind))
+	var was: float = _lift
+	_lift = most if was < 0.0 else move_toward(was, most, LIFT_PX * CombatView.steps)
+	return _lift != was
+
+
+static func _top(of: Dictionary[StringName, int], k: StringName) -> int:
+	return of.get(k, of[HereticSim.KNIFE])
+
+
+## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).
 func bar_y() -> int:
-	var top: int = FABLE_TOPS.get(kind, FABLE_TOPS[HereticSim.KNIFE])
-	return -ceili(top * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1
+	return rest_y() - ceili(maxf(_lift, 0.0) * (ELITE_SCALE if elite else 1.0))
+
+
+## The same while it does not attack (Cards3D's height of its words).
+func rest_y() -> int:
+	return -ceili(_top(STAND_TOPS, kind) * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1
 
 
 func _draw_bar() -> void:
-	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, bar_y() - 1)
+	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, -1)
 	HpBar.paint(bar, left, BAR_SIZE, bar_fill(hp_ratio), HpBar.FOE)

@@ -73,7 +73,7 @@ extends RefCounted
 ##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
-##   --test-no-spawns             no heretic spawns (offline and host; the test heretics still come)
+##   --test-no-spawns             no heretic spawns, no ambush springs, no chapel gathers (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
 ## M5a (offline screenshot / test flag):
@@ -89,8 +89,13 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
+##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
+##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
+##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
+##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
-##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
+##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
+##                                The fox is put in the world's collection for it: with --save it is saved so
 ## M8b (offline and a host: the world's shop):
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
@@ -119,6 +124,8 @@ extends RefCounted
 ##   --test-collection=<n>[,<kills>]     the first n entries of Config.COLLECTION_ENTRIES registered, that many kills counted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
+##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -295,6 +302,9 @@ var test_build: Array[Array] = []
 var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
+var test_tracks: bool = false
+var test_tracks_of: StringName = &""
+var test_favour: StringName = &""
 var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
@@ -302,6 +312,10 @@ var test_near_creature: Array = []
 var test_collection: int = -1
 var test_collection_kills: int = 0
 var test_road: int = -1
+## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
+var test_night_glow: float = -1.0
+## --test-hero-light (below 0: View3D.HERO_MOST).
+var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -716,6 +730,15 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-shelter":
 				o.test_shelter = true
+			"test-tracks":
+				o.test_tracks = true
+				o.test_tracks_of = StringName(value)
+				if not value.is_empty() and not RareTracks.ENTRIES.has(o.test_tracks_of):
+					o.errors.append("%s: expected --test-tracks[=lamp_fox|silver_stag|ash_owl]" % raw)
+			"test-favour":
+				o.test_favour = StringName(value)
+				if not VillagerTalk.knows(o.test_favour):
+					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
 			"test-greet":
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:
@@ -781,6 +804,16 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_collection = col[0].to_int()
 					o.test_collection_kills = col[1].to_int() if col.size() == 2 else 0
+			"test-night-glow":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 4.0:
+					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
+				else:
+					o.test_night_glow = value.to_float()
+			"test-hero-light":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
+					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
+				else:
+					o.test_hero_light = value.to_float()
 			"test-road":
 				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)

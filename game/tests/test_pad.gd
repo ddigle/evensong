@@ -403,6 +403,12 @@ func _check_main() -> void:
 			check(p.inventory.armor != null, "worn")
 			tap(A)
 			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
+			if not shopping:
+				var lies: int = p.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null)
+				main.hud.pad_at = Vector2(Hud.slot_origin(lies, p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 8.0
+				tap(JOY_BUTTON_X)
+				check(p.inventory.armor != null and p.inventory.stack_at(lies) == null, "X puts it on where it lies")
+				check(NamesKo.hint("wear").contains("Shift") and Pad.words(NamesKo.hint("wear")) == "X: 입기", "its words: %s" % Pad.words(NamesKo.hint("wear")))
 		tap(B)
 		await await_frames(2)
 	# A tap of the cross over within one drawn frame is a step too, and two of them two.
