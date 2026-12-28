@@ -250,6 +250,13 @@ const STAMINA_REGEN_DELAY_TICKS: int = 30
 const ALTAR_REGEN_HP: int = 1
 const ALTAR_REGEN_TICKS: int = 60
 const ALTAR_REGEN_DELAY_TICKS: int = 5 * 60
+## PROVISIONAL (docs/design/life.md "주민, 낮밤, 건설"): in a shelter (Shelter) one HP comes back every SHELTER_REGEN_TICKS, after the same wait: half the
+## altar's pace. Its floor is SHELTER_MAX_TILES at the most and lies this far off a dungeon's stairs (tiles); where a player rests is looked up every
+## SHELTER_LOOK_TICKS.
+const SHELTER_REGEN_TICKS: int = 120
+const SHELTER_MAX_TILES: int = 25
+const SHELTER_KEEP_TILES: int = 8
+const SHELTER_LOOK_TICKS: int = 30
 ## PROVISIONAL (○ gameplay-design §2.5 "모두 대시 1회 (스태미나)"; cost, cooldown, distance, speed and
 ## invulnerability are not in the docs): Space dashes once: costs DASH_STAMINA, lasts DASH_TICKS at
 ## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /

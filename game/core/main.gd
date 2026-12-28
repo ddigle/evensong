@@ -332,6 +332,8 @@ var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
+var _shelter: Shelter.State = Shelter.State.NONE
+var _shelter_said: bool = false
 var _star_said: int = -1
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -624,6 +626,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	_look_for_shelter()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1728,6 +1731,30 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of as it becomes one: a shelter the first time, what a
+## closed room lacks each time. In the altar's light, which heals faster, no word of it.
+func _look_for_shelter() -> void:
+	if hud == null or _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
+		return
+	var now: Shelter.State = Shelter.State.NONE
+	if player != null and player.data != null and player.vitals.alive() and not SafeZone.for_world(player.data).is_in_safe_zone(player.sim_position):
+		now = Shelter.look(player.data, Aim.feet_cell(player.sim_position))
+	hud.show_shelter(now == Shelter.State.SHELTER)
+	if now == _shelter:
+		return
+	_shelter = now
+	match now:
+		Shelter.State.SHELTER:
+			if not _shelter_said:
+				_shelter_said = true
+				hud.note(NamesKo.SHELTER_FIRST, Config.NOTE_GOAL_MS)
+			print("EVENSONG_SHELTER in map=%d" % player.data.map_id)
+		Shelter.State.CLOSED_DARK:
+			hud.note(NamesKo.SHELTER_DARK)
+		Shelter.State.NOT_HERE:
+			hud.note(NamesKo.SHELTER_NOT_HERE)
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
