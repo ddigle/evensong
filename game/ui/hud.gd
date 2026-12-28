@@ -1328,6 +1328,13 @@ static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
 	return Rect2i(Vector2i(o.x + 1, o.y - SKILL_BAR_GAP - 1 - SKILL_BAR_H), Vector2i(w - 2, SKILL_BAR_H))
 
 
+## What the slots at the picture's bottom cover, the hotbar's and the skills' with their bar: down to the edge (ShotMarks).
+static func bar_covers(hotbar: int, view: Vector2i) -> Rect2:
+	var from: Vector2i = slot_origin(0, hotbar, view)
+	var skills: Rect2i = skill_bar_rect(hotbar, view)
+	return Rect2(from.x, skills.position.y - 1, skills.end.x + 1 - from.x, view.y - skills.position.y + 1)
+
+
 ## M9a: how many herb pips fit the bar.
 static func skill_pips(hotbar: int, view: Vector2i) -> int:
 	return (skill_bar_rect(hotbar, view).size.x + SKILL_PIP_GAP) / (SKILL_PIP.x + SKILL_PIP_GAP)

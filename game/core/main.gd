@@ -3132,6 +3132,8 @@ func _note_friends_down() -> void:
 func _note_shots() -> void:
 	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
 	var none: Array[HereticSim] = []
+	hud.shot_marks.me = player.sim_position
+	hud.shot_marks.bar = Hud.bar_covers(player.inventory.hotbar_size, hud.view_size())
 	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position, player.data) if a != null and player.vitals.alive() else none
 
 

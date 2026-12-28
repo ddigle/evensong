@@ -670,11 +670,28 @@ func _check_shot_marks(main: Main) -> void:
 			d.set_value(WorldData.Layer.WALL, wall + Vector2i(0, y), Walls.pack(Walls.KIND_STONE if walled else Walls.KIND_NONE, 0))
 		check_eq(not ShotMarks.aiming_at([h] as Array[HereticSim], feet, d).is_empty(), row[6], "an ember: %s" % str(row))
 	var view: Vector2 = Vector2(480.0, 270.0)
-	check_eq(ShotMarks.mark_at(Vector2(240.0, 60.0), view), Vector2.INF, "seen in the picture: none")
-	for row: Array in [[Vector2(-200.0, 135.0), Vector2(16.0, 135.0)], [Vector2(900.0, 135.0), Vector2(464.0, 135.0)],
-			[Vector2(240.0, -90.0), Vector2(240.0, 54.0)], [Vector2(240.0, 400.0), Vector2(240.0, 216.0)]]:
+	var middle: Vector2 = view / 2.0
+	var bar: Rect2 = Hud.bar_covers(Config.HOTBAR_SLOTS, Vector2i(view))
+	check(bar.position.y >= 240.0 and bar.position.y <= 246.0 and bar.has_point(Vector2(240.0, 262.0)) and bar.end.y == view.y, "what the slots cover: %s" % bar)
+	check(ShotMarks.seen(Vector2(240.0, 60.0), view, bar) and ShotMarks.seen(Vector2(40.0, 255.0), view, bar), "seen in the picture: none")
+	check(not ShotMarks.seen(Vector2(240.0, 252.0), view, bar), "behind the slots: not seen")
+	for row: Array in [[Vector2(-200.0, 135.0), middle, Vector2(16.0, 135.0)], [Vector2(900.0, 135.0), middle, Vector2(464.0, 135.0)],
+			[Vector2(240.0, -90.0), middle, Vector2(240.0, 54.0)], [Vector2(240.0, 400.0), middle, Vector2(240.0, 198.0)],
+			[Vector2(280.0, 400.0), Vector2(280.0, 135.0), Vector2(280.0, 198.0)], [Vector2(-60.0, 100.0), Vector2(30.0, 100.0), Vector2(14.0, 100.0)]]:
 		var at: Vector2 = row[0]
-		check_eq(ShotMarks.mark_at(at, view), row[1], "a foe at %s of the picture: at the edge on its side" % at)
+		var from: Vector2 = row[1]
+		check_eq(ShotMarks.marks_at([at], from, view)[0], row[2], "a foe at %s, the player at %s: on the way to him" % [at, from])
+	for all: PackedVector2Array in [PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), PackedVector2Array([Vector2(900, 380), Vector2(905, 384), Vector2(895, 400)]),
+			PackedVector2Array([Vector2(-300, -170), Vector2(-300, -168)])]:
+		var marks: PackedVector2Array = ShotMarks.marks_at(all, middle, view)
+		for m: int in marks.size():
+			for n: int in m:
+				check(marks[m].distance_to(marks[n]) >= ShotMarks.RADIUS * 1.6, "side by side they stand apart: %s" % marks)
+	check(ShotMarks.marks_at(PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), middle, view)[1].x == 240.0, "about where they would")
+	var cold: Image = ShotMarks.picture(Vector2.DOWN, 0.0).get_image()
+	var c: int = cold.get_width() / 2
+	check(cold.get_pixel(c, c).is_equal_approx(ShotMarks.COLD) and cold.get_pixel(c, c + ShotMarks.RADIUS) == ShotMarks.RIM and cold.get_pixel(c, c + ShotMarks.RADIUS + ShotMarks.POINT).a > 0.5
+		and cold.get_pixel(c, 0).a == 0.0, "a heart, a rim, a point on his side")
 	check(main.hud.shot_marks.get_index() > main.hud.friend_marks.get_index(), "over a downed friend's lamp")
 	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
 	PM.step_main(main, 1)
