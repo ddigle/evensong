@@ -29,6 +29,8 @@ const FLEE_SEC: float = 3.6
 ## The sparrows of the fields: a field (plots side by side) has a flock from so many ripe plots on; how often the fields are looked at (s), how near anybody may be for them to
 ## come (px), how long they stay away (s), how long they take to come down, and from how far off and how high (px).
 const PLOTS: int = 3
+## So many flocks on the fields at once, however many fields there are: the nearest ones have them.
+const FLOCKS: int = 2
 const LOOK: float = 1.0
 const CLEAR_OF: float = 88.0
 const FIELD_AWAY: float = 40.0
@@ -191,16 +193,17 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 		return
 	_looked = _now
 	var fields: Array[Array] = ripe_fields(_data)
+	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
 	for key: Vector2i in _held.keys():
 		if not _near.has(key):
 			_held.erase(key)
 			continue
 		var had: Array = _held[key]
 		var has: Array[Vector2i] = []
-		for i: int in range(fields.size() - 1, -1, -1):
+		for i: int in fields.size():
 			if fields[i].any(func(c: Vector2i) -> bool: return had.has(c)):
 				has.append_array(fields[i])
-				fields.remove_at(i)  # this one has its flock
+				held[i] = true
 		var mine: Array[Beast] = beasts.filter(func(b: Beast) -> bool: return b.herd == key and b.doing != Doing.FLEE)
 		if mine.is_empty():
 			continue
@@ -211,11 +214,23 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 		for b: Beast in mine:
 			if not has.has(Vector2i(((b.home if b.doing == Doing.LAND else b.at) / Config.TILE).floor())):
 				_flit(b, has)
-	if asleep:
+	if asleep or _held.size() >= FLOCKS:
 		return
-	for plots: Array[Vector2i] in fields:
+	var free: Array[Array] = []
+	var far: Dictionary[Vector2i, float] = {}  # by its first plot: how far each lies from the middle
+	for i: int in fields.size():
+		if not held.has(i) and fields[i].size() >= PLOTS:
+			var first: Vector2i = fields[i][0]
+			far[first] = INF
+			for c: Vector2i in fields[i]:
+				far[first] = minf(far[first], _perch(c).distance_to(middle))
+			free.append(fields[i])
+	free.sort_custom(func(a: Array, b: Array) -> bool: return far[a[0]] < far[b[0]])
+	for plots: Array[Vector2i] in free:
+		if _held.size() >= FLOCKS:
+			return
 		var key: Vector2i = plots[0] + FIELD_KEY
-		if plots.size() < PLOTS or _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
+		if _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
 			continue
 		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
 		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):

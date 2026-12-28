@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_walk(d)
 	_check_fields()
 	_check_field_ends()
+	_check_many_fields()
 	return failures
 
 
@@ -221,4 +222,71 @@ func _check_field_ends() -> void:
 			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
 		check(w.beasts.filter(ours).size() == most and flock.all(func(b: Wild3D.Beast) -> bool:
 			return b.doing != Wild3D.Doing.FLEE and b.up == 0.0 and Vector2i((b.at / Config.TILE).floor()) == left), "all but one picked: they sit on that")
+		w.free()
+
+
+## Many fields: two flocks at the most, on the nearest. Two that grow together keep theirs, in peace. Every plot of a field they were driven off stays empty a while.
+func _check_many_fields() -> void:
+	var ripe: int = Farming.Field.new(1, Farming.RIPE_STAGE, true).value()
+	var clear: Weather = Weather.new()
+	var nobody: Dictionary[int, Vector2] = {}
+	var d: WorldData = WorldData.new(Vector2i(100, 80))
+	d.map_id = Config.MAP_SURFACE
+	for row: int in 6:
+		for x: int in 5:
+			d.set_value(WorldData.Layer.VEGETATION, Vector2i(48 + x, 30 + row * 2), ripe)
+	check_eq(Wild3D.ripe_fields(d).size(), 6, "six rows with paths between")
+	var w: Wild3D = Wild3D.new()
+	w._rng.seed = 7
+	w.setup(d, Ground3D.new())
+	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
+	var middle: Vector2 = Vector2(50, 30) * Config.TILE
+	for i: int in 200:
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+	var rows: Dictionary[int, bool] = {}
+	for b: Wild3D.Beast in w.beasts.filter(ours):
+		rows[int(b.at.y / Config.TILE)] = true
+	check(rows.size() == 2 and rows.has(30) and rows.has(32), "two flocks, on the nearest: %s" % [rows.keys()])
+	# the path between them sown and ripe: one field, two flocks, nobody flies up
+	var many: int = w.beasts.filter(ours).size()
+	var fled: int = w.fled
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 31), ripe)
+	for i: int in 100:
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+	check(w.fled == fled and w.beasts.filter(ours).size() == many, "grown together: they stay (%d fled)" % (w.fled - fled))  # no walker: no herd flees either
+	w.free()
+	# driven off, and then its first plots picked: what is left of it is left alone as well
+	d = WorldData.new(Vector2i(100, 80))
+	d.map_id = Config.MAP_SURFACE
+	for x: int in 8:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(48 + x, 30), ripe)
+	w = Wild3D.new()
+	w._rng.seed = 7
+	w.setup(d, Ground3D.new())
+	for i: int in 100:
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+	check(w.beasts.any(ours), "a flock")
+	var on: Vector2 = Wild3D._perch(Vector2i(51, 30))
+	for i: int in 10:
+		w.follow(middle, VIEW, {1: on} as Dictionary[int, Vector2], 0.0, clear, 0.05)
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 30), 0)
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(49, 30), 0)
+	var came: int = 0
+	for i: int in int((Wild3D.FIELD_AWAY - 8.0) / 0.05):
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		came += 1 if i > 100 and w.beasts.any(ours) else 0
+	check_eq(came, 0, "driven off: not back at once on what is left of it")
+	w.free()
+	# how near somebody may stand
+	for off: float in [Wild3D.CLEAR_OF - 2.0, Wild3D.CLEAR_OF + 2.0] as Array[float]:
+		w = Wild3D.new()
+		w._rng.seed = 7
+		w.setup(d, Ground3D.new())
+		var up: int = 0
+		var stands: Dictionary[int, Vector2] = {1: Wild3D._perch(Vector2i(55, 30)) + Vector2(off, 0.0)}
+		for i: int in 200:
+			w.follow(middle, VIEW, stands, 0.0, clear, 0.05)
+			up += 1 if w.beasts.any(func(b: Wild3D.Beast) -> bool: return b.on_field and b.doing == Wild3D.Doing.FLEE) else 0
+		check_eq(w.beasts.any(ours), off > Wild3D.CLEAR_OF, "somebody %d px from its end" % off)
+		check_eq(up, 0, "and none of the field's flies up for him")
 		w.free()
