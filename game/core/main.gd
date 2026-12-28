@@ -4243,7 +4243,7 @@ func equip_armor(slot: int, bag: bool = false) -> void:
 ## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
 ## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
 func wear_slot(i: int) -> void:
-	if player == null or not player.vitals.alive():
+	if player == null or not player.vitals.alive() or not player.gear_on:
 		return
 	if _praying_refuses("wear"):
 		return

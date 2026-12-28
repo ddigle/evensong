@@ -6,6 +6,7 @@ extends Node2D
 ## become one line of icons (docs/design/gear.md).
 
 const WIDTH: int = InfoCard.WIDTH
+## IMPL layout (view px): inside the frame, the title's row, a piece's row (its slot beside two lines of text).
 const PAD: int = 4
 const HEADER: int = 16
 const PIECE: int = 25
@@ -22,14 +23,13 @@ func _init() -> void:
 	visible = false
 
 
-## Shows `p`'s, its bottom right at `at`, at most `room` px tall: what a death wears goes when it does not fit (wide key names lift `at`).
-func show_for(p: Player, at: Vector2i, room: int) -> void:
+## Shows `p`'s, its bottom right at `at`, with what a death wears when `death` (Hud: there is room for it whatever is on).
+func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	_who = p
 	_pieces = pieces(p)
 	_lines = rows(p)
-	var death: Array[Array] = death_rows(p, _pieces[0])
-	if height(_lines.size() + death.size(), _pieces.size()) <= room:
-		_lines.append_array(death)
+	if death:
+		_lines.append_array(death_rows(p, _pieces[0]))
 	var h: int = height(_lines.size(), _pieces.size())
 	rect = Rect2i(at - Vector2i(WIDTH, h), Vector2i(WIDTH, h))
 	visible = true
@@ -95,6 +95,8 @@ static func death_rows(p: Player, shown: ItemStack) -> Array[Array]:
 		if s.max_durability() > 0 and s.durability > 0:
 			names.append(NamesKo.item(Element.plain(s.id)))
 			other = other or s != shown and s != inv.armor
+	if other and names.size() > 1:
+		names.reverse()  # the armour on before the weapon only carried, which the word is of
 	if not names.is_empty():
 		for row: String in UiText.wrap(NamesKo.worn_death(names, other), WIDTH - 2 * PAD - InfoCard.RIM):
 			out.append([row, UiText.DIM])
