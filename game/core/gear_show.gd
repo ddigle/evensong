@@ -14,12 +14,13 @@ extends Node
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
+##   peek     that chest aimed at, shut: what it holds most of stands beside the prompt
 ##   many     the silver ingot's row after a Shift+click: five made at once
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "many", "stow", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "many", "stow", "peek", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -72,6 +73,14 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"peek":
+			var there: Rect2i = _chest_by_the_anvil()
+			var kept: WorldData.Chest = main.current_world().data.chest_at(there.position)
+			for id: StringName in [&"planks", &"stone_a", &"stone_a", &"hide_fine"] as Array[StringName]:
+				Storage.put_in(kept.slots, ItemStack.new(id, 40, 0), 40)
+			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
+			main.camera.follow()
+			p.test_aim = Vector2(0, -16)
 		"stow":
 			var rect: Rect2i = _chest_by_the_anvil()
 			for slot: int in range(p.inventory.hotbar_size, p.inventory.size()):

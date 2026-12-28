@@ -226,6 +226,24 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 	return done
 
 
+## The `n` items `chest` holds most of, every stack and grade of one together, the most first (as many: in the order they lie). None
+## of a chest not there (null).
+static func most_of(chest: WorldData.Chest, n: int) -> Dictionary[StringName, int]:
+	var all: Dictionary[StringName, int] = {}
+	var out: Dictionary[StringName, int] = {}
+	if chest == null:
+		return out
+	for s: ItemStack in chest.slots:
+		if s != null:
+			all[s.id] = all.get(s.id, 0) + s.count
+	var ids: Array[StringName] = all.keys()
+	var lie: Array[StringName] = ids.duplicate()
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return all[a] > all[b] or (all[a] == all[b] and lie.find(a) < lie.find(b)))
+	for id: StringName in ids.slice(0, n):
+		out[id] = all[id]
+	return out
+
+
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).
 ## R83: `half` as store's.
 static func take(chest: WorldData.Chest, inv: Inventory, chest_slot: int, half: bool = false) -> Moved:

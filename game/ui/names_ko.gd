@@ -322,6 +322,9 @@ const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까�
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
 ## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
 ## first time it shows (PROMPT_NOTES, Hud.show_prompt).
+const PROMPT_CHEST: String = "창고"
+## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
+const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"

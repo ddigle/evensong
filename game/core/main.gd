@@ -1311,6 +1311,17 @@ func _show_prompt() -> void:
 		hud.show_prompt("")
 	else:
 		hud.show_prompt(k[0], k[1])
+	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
+	if hud.peeking:
+		hud.peek = peek_for(player)
+
+
+## What the chest player `p` aims at holds most of (Hud._draw_peek). In a session too: a client's world has every chest's contents, those of the
+## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
+func peek_for(p: Player) -> Dictionary[StringName, int]:
+	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
+	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
+	return Storage.most_of(there, Hud.PEEKS)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1345,7 +1356,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.SHOP:
 			return PackedStringArray([f, "상인"])
 		FKey.Does.CHEST:
-			return PackedStringArray([f, "창고"])
+			return PackedStringArray([f, NamesKo.PROMPT_CHEST])
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
