@@ -2514,7 +2514,7 @@ func _on_died(p: Player) -> void:
 		if hud != null:
 			hud.dead_bag = o.ok()
 	if p.gear_on:
-		var worn: int = Gear.wear_on_death(p.inventory)  # M7a: ● §2.6 the gear stays and wears
+		var worn: int = Gear.wear_on_death(p.inventory, p.down_gear)  # M7a: ● §2.6 the gear stays and wears
 		if worn > 0:
 			print("EVENSONG_GEAR death wear who=%s items=%d" % [p.name, worn])
 

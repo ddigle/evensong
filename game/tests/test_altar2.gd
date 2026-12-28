@@ -21,7 +21,7 @@ var _dir: String = ""
 const GOLDEN_SURFACES: PackedStringArray = ["9c63523ade5a2d314fcb5083003532a3", "683d5997f287bf611db9a3ed5d8e4356"]
 const GOLDEN_ITEMS: String = "4e00c4067e2e237163367180e123e7fb"
 const ITEMS_BEFORE: int = 63
-const GOLDEN_RECIPES: String = "8b97b9b9e4446aaefd2a2d557baea05f"
+const GOLDEN_RECIPES: String = "a34e69a03f7c25796daf539ca881ec7d"
 const RECIPES_BEFORE: int = 35
 
 
