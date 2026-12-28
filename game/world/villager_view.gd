@@ -27,6 +27,7 @@ var body: Sprite2D
 var tag: HeadName
 var bubble: SpeechBubble
 var _time: float = 0.0
+var pace: float = 1.0  # Villagers.Spot.pace: who runs moves its legs as much faster
 var _idle: Texture2D
 var _walk: Texture2D
 
@@ -61,7 +62,7 @@ func _process(delta: float) -> void:
 	if not animate or not visible:
 		return
 	_time += delta
-	var each: float = Config.VILLAGER_WALK_FRAME_TIME if walking else Config.IDLE_FRAME_TIME
+	var each: float = Config.VILLAGER_WALK_FRAME_TIME / pace if walking else Config.IDLE_FRAME_TIME
 	while _time >= each:
 		_time -= each
 		frame += 1
@@ -77,6 +78,7 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 		walking = s.walking
 		frame = 0
 		_time = 0.0
+	pace = s.pace
 	facing = s.facing
 	rig.position.y = -roundf(s.hop)
 	if not visible:
