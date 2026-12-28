@@ -185,6 +185,8 @@ var farming_on: bool = false
 var purify_on: bool = false
 ## M7a: armour, its defence and its wear on knife hits (Main turns it on offline; M7c: the session's players too).
 var gear_on: bool = false
+## What it had on when it last went down (Gear.in_use): what a death wears, whatever it takes off or picks in the hotbar while down.
+var down_gear: Array[ItemStack] = []
 var channel_tick: int = 0
 var channel_cell: Vector2i = Vector2i.ZERO
 var carrying_altar: bool = false
@@ -912,6 +914,8 @@ func load_sim(st: PlayerSim) -> void:
 	action_tick = st.action_tick
 	action_cell = st.action_cell
 	action_aim = st.action_aim
+	if st.vit.life == Vitals.Life.DOWN and vitals.life != Vitals.Life.DOWN:
+		down_gear = Gear.in_use(inventory)
 	vitals = st.vit
 	channel_tick = st.channel_tick
 	channel_cell = st.channel_cell
