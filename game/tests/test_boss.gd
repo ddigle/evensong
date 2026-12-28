@@ -550,8 +550,8 @@ func _check_attack_paths() -> void:
 	run_world(a5, [herb] as Array[Player], 40)
 	check(a5.boss.sim.poisoned(), "a thrown poison reaches it")
 	check_eq(a5.stat("splash_boss"), 1, "counted")
-	run_world(a5, [herb] as Array[Player], Config.POISON_TICKS[ItemDB.Grade.COMMON] + 10)
-	check_eq(boss_lost(a5), Config.POISON_DAMAGE[ItemDB.Grade.COMMON] * (Config.POISON_TICKS[ItemDB.Grade.COMMON] / Config.POISON_INTERVAL_TICKS),
+	run_world(a5, [herb] as Array[Player], Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON] + 10)
+	check_eq(boss_lost(a5), Config.POISON_DAMAGE[ItemDB.Grade.COMMON] * (Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON] / Config.POISON_INTERVAL_TICKS),
 		"its poison ticks run out")
 
 

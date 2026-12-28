@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## weapon of every class (its base's attack shape, Config.GEAR_T1_DAMAGE_PCT of its damage, written out here), the tier-1
 ## pickaxe mining exactly as the pickaxe (the same world after the same swings) and the tier-1 sickle harvesting, the
 ## armour (equip / swap / take off for all five classes, its defence on a heretic's knife, poison untouched), durability
-## (use wear per attack, none for mining, armour wear per landed hit, the death wear of everything carried with the bag
+## (use wear per attack, none for mining, armour wear per landed hit, the death wear of what was on with the bag
 ## rule unchanged, broken = base stats, repair at the anvil restores the most worn, the debug drop keeps worn gear),
 ## main.tscn (an attack lands tier-1 damage and wears the weapon, a click puts armour on, the armour slot takes it off, a
 ## death wears the gear), a session (no tier-1 damage, no wear, no armour until M7c) and determinism.
@@ -170,7 +170,7 @@ func _check_silver() -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"bow_t2", 1)
 	bag.wear(ItemStack.new(&"armor_t2", 1, 0))
-	check_eq(Gear.wear_on_death(bag), 2, "a death wears both")
+	check_eq(Gear.wear_on_death(bag, Gear.in_use(bag)), 2, "a death wears both")
 	check_eq([bag.stack_at(0).durability, bag.armor.durability], [128, 104], "by 20% (of 160 and 130)")
 	check(WorldItems.death_drop_counts(bag, Config.DEATH_DROP_HALF, 0).is_empty(), "and the bag takes neither")
 
@@ -486,8 +486,8 @@ func _said(row: Array) -> String:
 	return " | ".join(row.map(func(seg: Array) -> String: return seg[0]))
 
 
-## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): every item with durability carried, the worn armour included,
-## loses 20% of its full durability (rounded up) and stays; the basic kit untouched; the bag takes no gear.
+## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): the worn armour and the weapon in hand lose 20% of
+## their full durability (rounded up) and stay; the spares keep theirs; the basic kit untouched; the bag takes no gear.
 func _check_death_wear() -> void:
 	var inv: Inventory = Inventory.new()
 	inv.add(&"sword_t1", 1)
@@ -499,13 +499,44 @@ func _check_death_wear() -> void:
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
 	inv.add(&"pickaxe_t1", 1)
 	inv.stack_at(4).durability = 0
-	check_eq(Gear.wear_on_death(inv), 4, "four items wore (the broken pickaxe not)")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 2, "two items wore: the sword in hand, the armour")
 	check_eq(inv.stack_at(0).durability, 96, "sword 120 -> 96")
-	check_eq(inv.stack_at(1).durability, 0, "bow 10 -> 0 (not below)")
+	check_eq(inv.stack_at(1).durability, 10, "the bow in the hotbar: not in hand, not worn")
 	check_eq(inv.armor.durability, 80, "the worn armour 100 -> 80")
-	check_eq(inv.stack_at(inv.hotbar_size + 1).durability, 40, "the spare armour 60 -> 40")
+	check_eq(inv.stack_at(inv.hotbar_size + 1).durability, 60, "the spare armour in the bag stays 60")
 	check_eq(inv.stack_at(4).durability, 0, "the broken pickaxe stays at 0")
 	check_eq(inv.count_of(&"sword"), 1, "the basic sword untouched")
+	# In hand: the nearly worn bow breaks, not below 0; the broken pickaxe, a stone and a spare armour do not count.
+	var hand: Inventory = Inventory.new()
+	hand.add(&"bow_t1", 1)
+	hand.stack_at(0).durability = 10
+	hand.add(&"stone_a", 1)
+	hand.add(&"armor_t1", 1)
+	hand.add(&"pickaxe_t1", 1)
+	hand.stack_at(3).durability = 0
+	check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 1, "the bow in hand")
+	check_eq(hand.stack_at(0).durability, 0, "10 -> 0 (not below)")
+	for slot: int in [1, 2, 3]:
+		hand.select(slot)
+		check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 0, "%s in hand: nothing wears" % hand.stack_at(slot).id)
+	# The moment it goes down counts: what it takes off or picks while down changes nothing.
+	var p: Player = player(open_world(), "paladin", Arena.spawn_feet(Vector2i(5, 10)))
+	p.gear_on = true
+	p.inventory = Inventory.new()
+	p.inventory.add(&"sword_t1", 1)
+	p.inventory.add(&"bow_t1", 1)
+	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0))
+	check(p.take_hit(Config.PLAYER_HP_MAX) & PlayerSim.DOWNED != 0, "down")
+	check_eq(Gear.unequip(p.inventory), "", "the armour off while down")
+	p.inventory.select(1)
+	check_eq(Gear.wear_on_death(p.inventory, p.down_gear), 2, "the sword and the armour of that moment")
+	check_eq([p.inventory.stack_at(0).durability, p.inventory.stack_at(1).durability, p.inventory.stack_at(2).durability], [96, 120, 80],
+		"sword 96, the bow now in hand untouched, the armour taken off 80")
+	# Raised and down again with other things on: those.
+	p.revive_now()
+	p.vitals.invuln_ticks = 0
+	p.take_hit(Config.PLAYER_HP_MAX)
+	check_eq(p.down_gear, [p.inventory.stack_at(1)] as Array[ItemStack], "the next time down: the bow, no armour")
 	var want: Dictionary[int, int] = WorldItems.death_drop_counts(inv, Config.DEATH_DROP_HALF, 0)
 	for slot: int in want:
 		var st: ItemStack = inv.stack_at(slot)
@@ -767,6 +798,10 @@ func _check_main() -> void:
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
 	Gear.equip(q.inventory, aslot)
+	for i4: int in q.inventory.hotbar_size:
+		if q.inventory.stack_at(i4) != null and q.inventory.stack_at(i4).id == &"sword_t1":
+			q.inventory.select(i4)
+	q.down_gear = Gear.in_use(q.inventory)  # as going down with the sword in hand
 	main._on_died(q)
 	check_eq(q.inventory.armor.durability, 80, "death: the worn armour 100 -> 80")
 	check_eq(q.inventory.count_of(&"sword_t1"), 1, "the tier-1 sword stays")

@@ -724,8 +724,14 @@ func _check_main() -> void:
 	# a day goes by only as the clock runs over its end
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	check(progress.day == 1, "a set clock is no day gone by")
+	main._show_daylight()  # the dawn was seen
+	for wild: Vector2i in WorldItems.gatherable_cells(data):
+		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, wild, 0))
 	main.step_day()
 	check(progress.day == 2 and progress.served.is_empty(), "the next morning a new day: asked again")
+	# WildGrowth: and what was picked grows again, a part of it, and the morning's note says so
+	check_between(WorldItems.gatherable_cells(data).size(), 15, 25, "the morning's herbs, mushrooms and stones")
+	check("\n".join(main.hud._note_texts).contains(NamesKo.DAWN + " · "), "told of: %s" % [main.hud._note_texts])
 	# the houses' people come with the houses
 	progress.altar_tier = 2
 	main.raise_village(true)

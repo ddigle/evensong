@@ -351,8 +351,10 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	c.picture = SkillIcons.texture_for(id)
 	var with_it: bool = slot == Skills.Slot.WEAPON and held != null and Gear.base(held.id) == Combat.class_weapon(class_id)
 	var hurts: int = Gear.attack_damage(held, Skills.num_i(id, "damage")) if with_it else -1
+	if Skills.CLASS_GEAR_SKILLS.has(id) and who != null:
+		hurts = Skills.class_damage(who, Skills.num_i(id, "damage"))  # the best weapon of his class in the bag
 	if id == Skills.PIERCING_ARROW or id == Skills.FAN_SHOT:
-		hurts = Collection.arrow_damage(hurts if with_it else Skills.num_i(id, "damage"), who)
+		hurts = Collection.arrow_damage(hurts if hurts >= 0 else Skills.num_i(id, "damage"), who)
 	c.line(NamesKo.skill_does(id, hurts))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
