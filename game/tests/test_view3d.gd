@@ -1370,6 +1370,18 @@ func _check_casts(main: Main, view: View3D) -> void:
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
 		a.heretics.erase(struck)
 	p.skills.choice = &""
+	# the miner's rocks stand as long as they give cover, flash before it ends, and sink with it
+	p.action_target = p.sim_position + Vector2(96, 0)
+	var rocks: ChoiceCasts.Cast = a.casts.begin(Skills.UPHEAVAL, p, 1)
+	var seen: Array[int] = [0, 0, 0]  # ticks they stood dark, stood lit, stood though they stop nothing
+	while not a.casts.list.is_empty():
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		if rocks.done == rocks.spots.size() and view.casts._shows.has(rocks.id) and not view.casts._shows[rocks.id].rocks.is_empty():
+			var rim: Variant = view.casts._shows[rocks.id].rocks[0].get_instance_shader_parameter(&"rim")
+			seen[2 if rocks.cover_left() == 0 else 0 if rim == null or rim == Vector3.ZERO else 1] += 1
+	check(seen[0] + seen[1] == 2 * 60 and seen[1] > 14 and seen[1] < 28 and seen[2] == 0, "the rocks stand two seconds and flash at the end: %s" % [seen])
+	check(view.casts._shows.is_empty(), "and nothing of them stays")
 	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
 	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
 	p.action_target = held.pos
