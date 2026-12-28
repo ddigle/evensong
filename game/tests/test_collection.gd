@@ -349,11 +349,11 @@ func _check_defence() -> void:
 		check_eq(_knife(class_id, 5, &"armor_t1"), 7, "%s, 5 entries, tier-1: 4 + 1" % class_id)
 	check_eq(_knife("archer", 4, &"armor_t1"), 8, "4 entries, tier-1: 4")
 	check_eq(_knife("archer", 4, &"armor_rare"), 6, "4 entries, rare: 6")
-	check_eq(_knife("archer", 5, &"armor_rare"), 5, "5 entries, rare: 6 + 1")
-	check_eq(_knife("archer", 8, &"armor_rare"), 5, "8 entries: the same")
+	check_eq(_knife("archer", 5, &"armor_rare"), 6, "5 entries, rare: 6 + 1, but at most half")
+	check_eq(_knife("archer", 8, &"armor_rare"), 6, "8 entries: the same")
 	check_eq(_knife("paladin", 5, &"armor_t1", 0), 11, "broken armour: only the world's")
-	check_eq(Gear.after_armor(2, null, 1), 1, "the minimum: Config.ARMOR_MIN_DAMAGE")
-	check_eq(Gear.after_armor(1, null, 1), 1, "the minimum holds")
+	check_eq(Gear.after_armor(2, null, 1), 1, "half of 2")
+	check_eq(Gear.after_armor(1, null, 1), 1, "a hit of 1 lands")
 	check_eq(Gear.after_armor(0, null, 1), 0, "nothing stays nothing")
 	check_eq(Gear.after_armor(12, null), 12, "no extra: as before")
 	# Not a knife (armored false: poison, the fall): nothing off, as the armour's.
@@ -954,6 +954,10 @@ func _check_loop() -> void:
 	p.vitals.invuln_ticks = 0
 	var hp2: int = p.vitals.hp
 	p.take_hit(Config.HERETIC_DAMAGE, true)
-	check_eq(hp2 - p.vitals.hp, Config.HERETIC_DAMAGE - 7, "loop: the knife, 6 + 1 off")
+	check_eq(hp2 - p.vitals.hp, 6, "loop: the knife, 6 + 1 off, but at most half")
+	p.vitals.invuln_ticks = 0
+	hp2 = p.vitals.hp
+	p.take_hit(16, true)
+	check_eq(hp2 - p.vitals.hp, 9, "loop: of a blow of 16 all of the 6 + 1")
 	check_eq(col.restock_ticks(Config.SHOP_RESTOCK_TICKS), Config.COLLECTION_RESTOCK_TICKS, "loop: the merchant's 7 minutes")
 	note("loop: %s" % col.describe())

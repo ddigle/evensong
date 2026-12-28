@@ -10,7 +10,7 @@ extends RefCounted
 ## new looks) all read the base. What differs: attack_damage() (Config.GEAR_T1_DAMAGE_PCT while not broken) and durability.
 ## Armour (one piece, armor_t1): worn in the inventory's armour slot (Inventory.armor), put on with a click while it is
 ## selected (equip_refusal / equip); while worn and not broken it takes Config.ARMOR_T1_DEFENCE off every heretic knife
-## hit (after_armor), never below Config.ARMOR_MIN_DAMAGE.
+## hit (after_armor), at most Config.ARMOR_MAX_CUT_PCT of it.
 ## Durability (ItemStack.durability; only the tier-1 gear has it, Config.GEAR_DURABILITY): a weapon loses
 ## Config.GEAR_WEAR_PER_ATTACK on each attack it lands (wear_weapon: offline Main on the hit frame), the worn armour
 ## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), and what the player had on when it went
@@ -82,13 +82,13 @@ static func steady(inv: Inventory) -> bool:
 	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
 
 
-## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, never below Config.ARMOR_MIN_DAMAGE
+## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
 ## (an unarmoured hit is unchanged). M11b: `extra` = defence the world adds (Collection.defence_bonus), with or without armour.
 static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:
 	var d: int = defence(inv) + extra
-	if d <= 0:
+	if d <= 0 or amount <= 0:
 		return amount
-	return maxi(amount - d, mini(Config.ARMOR_MIN_DAMAGE, amount))
+	return amount - mini(d, amount * Config.ARMOR_MAX_CUT_PCT / 100)
 
 
 ## Takes `points` of durability off `stack` (none below 0; items without durability are untouched). Returns whether it
