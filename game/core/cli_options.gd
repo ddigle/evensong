@@ -89,12 +89,17 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
+##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
+##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
 ## M8b (offline and a host: the world's shop):
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
 ## M9b (offline screenshot / test flag):
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
+## combat.md §3 (offline only: a session keeps slot 3 locked):
+##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
+##                                down for a moment before the big blow lands (to compare)
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
@@ -266,6 +271,9 @@ var test_crop_ticks: int = 0
 var test_shop_restock: int = 0
 ## M9b test flag: the local player's class meter at the start (-1 = as it is: empty).
 var test_resource: int = -1
+## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
+var test_choice: bool = false
+var test_choice_dark: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
 var test_start_resource: Dictionary[String, int] = {}
 ## M7a test flags: durability left per inventory slot ([slot 0-based, points]) after --give; the armour in that hotbar slot
@@ -279,6 +287,7 @@ var test_build: Array[Array] = []
 var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
+var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -681,6 +690,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-shelter":
 				o.test_shelter = true
+			"test-greet":
+				o.test_greet = "come" if value.is_empty() else value
+				if not o.test_greet in ["come", "stroke"]:
+					o.errors.append("%s: expected --test-greet[=stroke]" % raw)
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-boss", "boss2":
@@ -768,6 +781,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-resource=<0..100>" % raw)
 				else:
 					o.test_resource = value.to_int()
+			"test-choice":
+				if not value.is_empty() and value != "dark":
+					o.errors.append("%s: expected --test-choice[=dark]" % raw)
+				o.test_choice = true
+				o.test_choice_dark = value == "dark"
 			"test-start-resource":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")

@@ -608,6 +608,20 @@ func _check_skills() -> void:
 		view.sync(none)
 		check(SfxEars.BURSTS.has(kind) and heard() == [SfxEars.BURSTS[kind]] and count(SfxEars.BURSTS[kind]) == 1,
 			"burst %s is heard once: %s" % [Arena.BurstKind.find_key(kind), heard()])
+	var p: Player = player(d, "miner", C.feet(Vector2i(12, 10)))
+	for id: StringName in Config.CHOICE_ROWS:
+		forget()
+		_sfx.clock_ms += 3000
+		p.action_target = p.sim_position + Vector2(60, 0)
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		view.sync(none)
+		check(heard().is_empty(), "%s: nothing before its blow" % id)
+		for i: int in c.lands_at(c.spots.size() - 1) + 1:
+			a.casts.step()
+			view.sync(none)
+		var last: StringName = SfxEars.CAST_ENDS.get(id, SfxEars.CASTS[id])
+		check(count(SfxEars.CASTS[id]) == 1 and count(last) == 1, "%s: heard once, and its last blow: %s" % [id, _sfx.played])
+		a.casts.clear()
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
 	for kind: int in Arena.ZoneKind.values():
