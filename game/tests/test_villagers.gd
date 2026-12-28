@@ -778,7 +778,16 @@ func _check_main() -> void:
 		var sig: Signal = pair[0]
 		var to: Callable = pair[1]
 		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	# He was down as the host went (what he had on is not known from a mirror's copies): dying of it wears it.
+	var bag: Array[ItemStack] = p.inventory.slots.duplicate()
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	p.inventory.select(0)
+	p.down_gear = []
+	p.vitals.life = Vitals.Life.DOWN
 	main._go_offline_combat()  # the host went and he plays on alone
+	check_eq(p.down_gear, [p.inventory.stack_at(0)] as Array[ItemStack], "down as the host went: the sword in hand is what a death wears")
+	p.vitals.life = Vitals.Life.ALIVE
+	p.inventory.slots.assign(bag)
 	check(main.visit.requests, "alone again they ask as in any solo game")
 	# The same surface received anew (a guest comes up from a dungeon): what was told stays told, the talk goes on.
 	var talk: VillagerTalk.Visit = main.visit
