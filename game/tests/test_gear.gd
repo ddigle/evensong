@@ -46,6 +46,7 @@ func run() -> Array[String]:
 	_check_defence()
 	_check_wear()
 	_check_death_wear()
+	_check_compare()
 	_check_repair()
 	_check_broken()
 	await _check_main()
@@ -410,6 +411,79 @@ func _check_wear() -> void:
 	var half: ItemStack = ItemStack.new(&"bow_t1", 1, 0, 60)
 	check_eq(half.copy().durability, 60, "a copy of a worn one keeps it")
 	check_eq(ItemStack.new(&"bow_t1", 1, 0, 999).durability, 120, "never above full")
+
+
+## What a card says a piece would change (InfoCard.compare, Gear.rival): beside the worn armour, the weapon of its kind in hand, else the best
+## carried; a repair and an enchant beside the piece itself; every such card fits where it is shown.
+func _check_compare() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword", 1)
+	inv.add(&"sword_t1", 1)
+	inv.stack_at(1).durability = 43
+	inv.add(&"sword_t2", 1)
+	inv.add(&"bow_t1", 1)
+	inv.add(&"stone_a", 5)
+	check_eq(Gear.rival(inv, inv.stack_at(0)), null, "the one in hand: beside nothing")
+	check_eq(Gear.rival(inv, inv.stack_at(1)), inv.stack_at(0), "another sword: beside the one in hand")
+	check_eq(Gear.rival(inv, inv.stack_at(3)), null, "the only bow: beside nothing")
+	inv.select(3)
+	check_eq(Gear.rival(inv, inv.stack_at(1)), inv.stack_at(2), "a bow in hand: beside the best other sword")
+	check_eq(Gear.rival(inv, inv.stack_at(4)), null, "a stone: nothing")
+	check_eq(Gear.rival(null, inv.stack_at(1)), null, "no inventory: nothing")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(1), inv.stack_at(2))), " | 피해 21→28 | 내구 43→160", "iron to silver")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(0), inv.stack_at(1))), " | 피해 14→21 | 내구 43", "the basic sword to iron: that one wears")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(1), inv.stack_at(0))), " | 피해 21→14 | 닳지 않음", "and back")
+	var broken: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 0)
+	check_eq(_said(InfoCard.compare("", broken, inv.stack_at(1))), " | 피해 14→21 | 내구 0→43", "a broken one does the base's")
+	check_eq(InfoCard.compare("", inv.stack_at(1), ItemStack.new(&"sword_t1", 1, 0, 43)), [], "the same: nothing to say")
+	check_eq(InfoCard.compare("", null, inv.stack_at(1)), [], "beside nothing: nothing to say")
+	var iron: ItemStack = ItemStack.new(&"armor_t1_ice", 1, 0, 60)
+	var silver: ItemStack = ItemStack.new(&"armor_t2", 1, 0)
+	inv.wear(iron)
+	check_eq(Gear.rival(inv, silver), iron, "an armour: beside the worn one")
+	check_eq(Gear.rival(inv, iron), null, "the worn one: beside nothing")
+	var row: Array = InfoCard.compare("", iron, silver)
+	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | +웅덩이 버팀 | 얼음→원소 없음", "iron with ice to silver")
+	check_eq([row[1][1], row[4][1]], [UiText.GOLD, InfoCard.BAD], "better gold, worse rust")
+	# The cards of the recipes: a repair, and each piece of gear beside each it may take the place of.
+	var repair: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(&"repair_sword_t1"), "paladin", inv, null)
+	check(repair.says("내구 43→120"), "the repair's card says what it gives back")
+	var ids: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Gear.is_armor(id) or Config.WEAPON_ATTACKS.has(Gear.base(id)):
+			ids.append(id)
+	var grid: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, Vector2i(480, 270)).y - Hud.ROW_GAP
+	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2
+	var tallest: int = 0
+	for mine: StringName in ids:
+		var has: Inventory = Inventory.new()
+		var piece: ItemStack = ItemStack.new(mine, 1, 0)
+		if piece.max_durability() > 0:
+			piece.durability = 43
+		if Gear.is_armor(mine):
+			has.wear(piece)
+		else:
+			has.add_stack(piece)
+		for next: StringName in ids:
+			if Gear.base(next) != Gear.base(mine) and not (Gear.is_armor(next) and Gear.is_armor(mine)):
+				continue
+			var other: ItemStack = ItemStack.new(next, 1, 0)
+			if other.max_durability() > 0:
+				other.durability = 50
+			var card: InfoCard.Content = InfoCard.of_gear(other, has)
+			card.line(NamesKo.hint("store"))
+			tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
+		for r: Crafting.Recipe in Crafting.recipes():
+			if Gear.max_durability(r.output) > 0:
+				var beside: InfoCard.Content = InfoCard.of_recipe(r, "miner", has, null)
+				var h: int = InfoCard.height_of(beside, InfoCard.rows_of(beside).size())
+				check(h <= InfoCard.BESIDE_MAX_H, "%s's card with %s on: %d px" % [r.id, mine, h])
+	check(grid - tallest - UiText.LINE >= effects_end, "the tallest in the bag (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
+		tallest, grid - tallest - UiText.LINE, effects_end])
+
+
+func _said(row: Array) -> String:
+	return " | ".join(row.map(func(seg: Array) -> String: return seg[0]))
 
 
 ## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): every item with durability carried, the worn armour included,

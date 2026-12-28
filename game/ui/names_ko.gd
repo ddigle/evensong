@@ -984,6 +984,17 @@ static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
+## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
+const COMPARE_WORN: String = "입은 것보다"
+const COMPARE_HAND: String = "든 것보다"
+const COMPARE_BAG: String = "가진 것보다"
+const COMPARE_REPAIR: String = "고치면"
+const COMPARE_ENCHANT: String = "입히면"
+const COMPARE_STEADY: String = "웅덩이 버팀"
+const NO_ELEMENT: String = "원소 없음"
+const NEVER_WEARS: String = "닳지 않음"
+
+
 ## What a broken weapon or armour still does (Gear.attack_damage, defence).
 static func gear_broken(id: StringName) -> String:
 	if Gear.is_armor(id):

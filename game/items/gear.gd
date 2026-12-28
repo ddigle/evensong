@@ -71,15 +71,25 @@ static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 
 ## The defence of the armour `inv` wears (0 without, or when it is broken).
 static func defence(inv: Inventory) -> int:
-	if inv == null or inv.armor == null or inv.armor.broken():
+	return defence_of(inv.armor) if inv != null else 0
+
+
+## The defence armour `worn` gives (0 for none, or when it is broken).
+static func defence_of(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
 		return 0
-	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(inv.armor.id), 0)
+	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(worn.id), 0)
 	return d
 
 
 ## 2-3 (● R79): whether who wears `inv`'s armour does not flinch from a corruption pool's pulse (Config.STEADY_ARMOR, not broken).
 static func steady(inv: Inventory) -> bool:
-	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
+	return inv != null and steady_piece(inv.armor)
+
+
+## Whether armour `worn` is one of those (and not broken).
+static func steady_piece(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, never below Config.ARMOR_MIN_DAMAGE
@@ -199,6 +209,31 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	all.append(inv.armor)
 	for s: ItemStack in all:
 		if s != null and Element.plain(s.id) == item and s.worn() and (best == null or s.durability < best.durability):
+			best = s
+	return best
+
+
+## What `stack` would take the place of for the holder of `inv`: for an armour the worn piece; for a weapon the one of its kind in hand, else the
+## best of the others carried (damage, then what is left of it). Null: nothing does, or `stack` is that piece itself.
+static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
+	if inv == null or stack == null:
+		return null
+	if is_armor(stack.id):
+		return inv.armor if inv.armor != stack else null
+	var kind: StringName = base(stack.id)
+	if not Config.WEAPON_ATTACKS.has(kind):
+		return null
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand == stack:
+		return null
+	if hand != null and base(hand.id) == kind:
+		return hand
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s == null or s == stack or base(s.id) != kind:
+			continue
+		if best == null or attack_damage(s, 100) > attack_damage(best, 100) \
+				or attack_damage(s, 100) == attack_damage(best, 100) and s.durability > best.durability:
 			best = s
 	return best
 

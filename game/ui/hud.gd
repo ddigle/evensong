@@ -828,11 +828,11 @@ func card_now() -> InfoCard.Content:
 		var i: int = chest.chest_slot_at(hover_point)
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
-			var c: InfoCard.Content = InfoCard.of_stack(there if there != null else stack)
+			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_stack(stack)
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.GOLD)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -841,11 +841,16 @@ func card_now() -> InfoCard.Content:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		return InfoCard.of_armor(inventory.armor)
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(), slot, ["craft", "repair", "enchant", "raise"])
+		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
-	return InfoCard.of_stack(held) if held != null else null
+	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
+
+
+## The player the HUD is of (null: none now).
+func _who() -> Player:
+	return player if player != null and is_instance_valid(player) else null
 
 
 ## Card `c` of the selected recipe or offer while the controller's frame stands on the empty bag slot `slot`: without the line of what A does
