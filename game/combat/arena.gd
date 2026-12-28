@@ -1754,7 +1754,7 @@ func _splash(f: Flask, at: Vector2, players: Array[Player]) -> void:
 						f.owner_id):
 				count("splash_creatures")
 		if boss != null and boss.sim != null and boss.sim.open_to_hits() and in_splash(at, boss.sim.pos) \
-				and boss.poison(Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_ticks(f.grade), f.owner_id):
+				and boss.poison(Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_boss_ticks(f.grade), f.owner_id):
 			count("splash_boss")  # M12a
 	if effect != Potions.Effect.POISON or Config.FRIENDLY_FIRE:
 		for p: Player in players:
@@ -1870,17 +1870,22 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	var dir: Vector2 = Combat.aim_vector(aim)
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
+		var foes: int = 0
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
+				foes += 1
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
+				foes += 1
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 		if boss != null:
-			boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
+			foes += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
+		if Gear.base(item) == Mining.PICKAXE:
+			p.skills.on_pick_hit(p.class_id(), foes)
 		if Config.FRIENDLY_FIRE:
 			for o: Player in players:
 				if o != p and Combat.melee_hits(data, p.sim_position, dir, o.sim_position, a.reach, a.arc_deg):
