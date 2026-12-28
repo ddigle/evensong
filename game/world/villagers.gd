@@ -13,6 +13,9 @@ extends RefCounted
 ## away_entry: the same day while the altar is not on the village's plaza (carried off, or set down elsewhere): at dusk it goes home instead, the
 ## plaza being dark; with the altar across its way it keeps to its door.
 ##
+## keep_dry: the same day with rain in it (docs/design/life.md "발굴", ○): out of doors it runs to its door as the rain begins, each in its own moment,
+## stands there under the eaves, where one can talk to it as ever, and walks back into its day after the last drops.
+##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.
 
@@ -20,6 +23,11 @@ extends RefCounted
 const PAUSE_SHARES: Array[float] = [1.0, 1.5, 1.2, 0.8, 1.35]
 ## Which way it looks at a spot after its first look (the way it came): mostly to the front.
 const LOOKS: Array[int] = [RigData.Dir.SOUTH, RigData.Dir.EAST, RigData.Dir.SOUTH, RigData.Dir.WEST, RigData.Dir.SOUTH]
+
+
+## PROVISIONAL (by eye): how fast it runs from the rain beside its walk, and within how long they all look up at the sky, going and coming (ticks).
+const RUN_PACE: float = 2.0
+const LOOK_UP_TICKS: int = 4 * 60
 
 
 ## One moment of a villager.
@@ -233,6 +241,88 @@ static func away_entry(entry: Dictionary, altar: Rect2i) -> Dictionary:
 				out["evening"] = [entry["door"]]
 				return out
 	return out
+
+
+## Puts the rain of `rains` (Weather.rains, one after the other) into `p`, the plan of `entry`: see the class comment. Rain by night, when it is on its way
+## in or indoors, changes nothing; nor does it wait at its door past the hour it goes in.
+static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i]) -> void:
+	var door: Vector2i = _cell(entry["door"])
+	var ground: Dictionary[Vector2i, bool] = {door: true}  # the cells it knows its way on
+	var ways: Array = entry["day"]
+	ways = ways + [entry["evening"], entry["home"]]
+	for way: Array in ways:
+		for c: Variant in way:
+			ground[_cell(c)] = true
+	for rain: Vector2i in rains:
+		var late: int = (door.x * 89 + door.y * 37) % LOOK_UP_TICKS
+		var from: int = maxi(rain.x + late, p.out_at)
+		var until: int = rain.y + late
+		if from >= p.home_at or from >= until:
+			continue
+		var in_way: Leg = _along(_way(ground, p.at(from).pos, feet(door)))
+		var there: int = from + _ticks(in_way, p.speed * RUN_PACE)
+		until = maxi(until, there)
+		var legs: Array[Leg] = p.legs
+		p.legs = legs.filter(func(l: Leg) -> bool: return l.from < from)
+		if in_way.length() > 0.0:
+			_go(p, from, in_way)
+			p.legs[p.legs.size() - 1].pace = RUN_PACE
+		_stand(p, there, feet(door), RigData.Dir.SOUTH, true)
+		for i: int in legs.size():  # back to the first place it would still be standing at when it gets there
+			var l: Leg = legs[i]
+			var ends: int = legs[i + 1].from if i + 1 < legs.size() else DayClock.cycle()
+			if not l.outdoors:
+				if l.from > from:
+					p.legs.append(l)  # it stayed at its door till it goes in
+					break
+				continue
+			if l.path.size() > 1 or l.dances or ends <= until:
+				continue
+			var out_way: Leg = _along(_way(ground, feet(door), l.path[0]))
+			var back: int = until + _ticks(out_way, p.speed)
+			if back >= ends:
+				continue
+			if out_way.length() > 0.0:
+				_go(p, until, out_way)
+			_stand(p, maxi(back, until), l.path[0], l.facing, l.looks)
+			p.legs.append_array(legs.slice(i + 1))
+			break
+
+
+## The way from `from` to `to` (px) over the cells of `ground`, the shortest.
+static func _way(ground: Dictionary[Vector2i, bool], from: Vector2, to: Vector2) -> PackedVector2Array:
+	if from.is_equal_approx(to):
+		return PackedVector2Array([to])
+	var first: Vector2i = _nearest(ground, from)
+	var last: Vector2i = _nearest(ground, to)
+	var next: Dictionary[Vector2i, Vector2i] = {last: last}  # each cell got to: the one after it
+	var open: Array[Vector2i] = [last]
+	var at: int = 0
+	while at < open.size() and not next.has(first):
+		for d: Vector2i in DungeonGen.STEPS:
+			var c: Vector2i = open[at] + d
+			if ground.has(c) and not next.has(c):
+				next[c] = open[at]
+				open.append(c)
+		at += 1
+	var cells: Array[Vector2i] = [first]
+	while next.has(cells[-1]) and next[cells[-1]] != cells[-1]:
+		cells.append(next[cells[-1]])
+	var out: PackedVector2Array = path(cells)
+	out[0] = from
+	if out[out.size() - 1] != to:
+		out.append(to)
+	return out
+
+
+static func _nearest(ground: Dictionary[Vector2i, bool], at: Vector2) -> Vector2i:
+	var best: Vector2i = Vector2i.ZERO
+	var least: float = INF
+	for c: Vector2i in ground:
+		if feet(c).distance_squared_to(at) < least:
+			least = feet(c).distance_squared_to(at)
+			best = c
+	return best
 
 
 ## Where the villager of `entry` is `ticks` into the day (a Plan kept is cheaper: one look-up a tick).
