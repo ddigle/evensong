@@ -1330,7 +1330,14 @@ func _check_gear_flow() -> void:
 	check_eq(m.player.inventory.armor.durability, 100 - hurt, "the armour wore one per knife (%d)" % hurt)
 	check_eq(cinv.armor.durability, 100 - hurt, "and the client's says the same")
 	check_eq(mism, 0, "every inventory the client got carried the host's durability")
-	# Death on the client's machine: down, give up (F held), the bag, the death wear.
+	# Death on the client's machine: down, give up (F held), the bag, the death wear. A stone in hand by then, and spares: only what it fought
+	# with and the armour on it wear.
+	for spare: StringName in [&"bow_t1", &"sword_t1", &"armor_t1", &"stone_a"]:
+		give(m, spare, 1)
+	_tick(r, 3)
+	press(r, null, c, _select(slot_of(cinv, &"stone_a")))
+	_tick(r, 3)
+	check_eq(m.player.inventory.selected, slot_of(cinv, &"stone_a"), "a stone in hand, on the host too")
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	_tick(r, 3)  # its machine shows it down: F pressed before that is no give-up (Player.make_frame)
 	c.action = holding_f()
@@ -1346,6 +1353,12 @@ func _check_gear_flow() -> void:
 		Gear.death_wear_points(&"sword_t1")))
 	check_eq(cinv.stack_at(sword_slot).durability, sword_after, "the client's inventory holds the host's %d" % sword_after)
 	check_eq(cinv.armor.durability, 100 - hurt - Gear.death_wear_points(&"armor_t1"), "the armour too")
+	for inv: Inventory in [m.player.inventory, cinv] as Array[Inventory]:
+		var whole: int = 0
+		for i: int in inv.size():
+			var s: ItemStack = inv.stack_at(i)
+			whole += int(s != null and i != sword_slot and s.max_durability() > 0 and not s.worn())
+		check_eq(whole, 3, "the spares (a bow, a sword, an armour) did not wear")
 	check(data.get_value(WorldData.Layer.PLACEABLE, Aim.feet_cell(m.player.sim_position)) == WorldData.PLACEABLE_BAG
 		or not data.drops.is_empty(), "a bag fell with part of the materials")
 	_free_rig(r)

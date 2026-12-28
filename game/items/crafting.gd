@@ -580,6 +580,18 @@ static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
 	return i.item
 
 
+## What input `i` would take from `inv`, [item, count] by item (_take_inputs' order); short of it: the whole count of the one a panel shows.
+static func parts(inv: Inventory, i: Ingredient) -> Array[Array]:
+	var out: Array[Array] = []
+	var need: int = i.count
+	for id: StringName in i.items():
+		var n: int = mini(_have_for(inv, id, i), need)
+		if n > 0:
+			out.append([id, n])
+			need -= n
+	return out if need == 0 else [[shown_input(inv, i), i.count]] as Array[Array]
+
+
 ## Why a player of `class_id` with `inv` may not craft `r` now ("" = it may). Checks the class, the inputs
 ## and the room for the output after the inputs are out. M7a: a repair needs a worn one of its item (no room needed).
 ## M12a: an upgrade needs `progress` (the world's) at the tier it raises from (no room needed: no item out). 2-3: one that cleanses also the
