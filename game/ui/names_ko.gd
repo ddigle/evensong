@@ -179,6 +179,13 @@ static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 	return text.format(facts(id, grade))
 
 
+## Of item_does what a comparison's numbers do not say: what follows its first sentence (the tier-1 sickle also reaps); "" = nothing.
+static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
+	var text: String = item_does(id, grade)
+	var at: int = text.find(". ")
+	return text.substr(at + 2) if at >= 0 else ""
+
+
 ## R89: what the element on `id` does.
 static func element_does(id: StringName) -> String:
 	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
@@ -998,7 +1005,8 @@ const COMPARE_HAND: String = "든 것보다"
 const COMPARE_BAG: String = "가진 것보다"
 const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
-const COMPARE_STEADY: String = "웅덩이 버팀"
+const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
+const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
 

@@ -16,6 +16,8 @@ const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_
 ## PROVISIONAL (playtest 12-11, craft-7): the tallest a recipe's card grows with its item's own lines (beside the crafting panel it ends over the
 ## player's head in the view's middle at 480x270: tests/test_text.gd HEAD_Y 107, less MARGIN).
 const BESIDE_MAX_H: int = 103
+## IMPL: the most a card over the bag's left may take and still start under the effects' row with a refusal's line (tests/test_gear.gd).
+const BAG_MAX_H: int = 166
 
 
 ## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
@@ -41,6 +43,15 @@ class Content:
 			var first: Array = blocks[i][0]
 			if blocks[i].size() == 1 and texts.has(str(first[0])):
 				blocks.remove_at(i)
+
+	## The line `text` says `by` now ("": it goes).
+	func reword(text: String, by: String) -> void:
+		if by.is_empty():
+			leave_out([text])
+			return
+		for block: Array in blocks:
+			if block.size() == 1 and block[0][0] == text:
+				block[0] = [by, block[0][1]]
 
 	func says(text: String) -> bool:
 		for block: Array in blocks:
@@ -174,7 +185,7 @@ static func of_stack(s: ItemStack) -> Content:
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
 	if s.max_durability() > 0:
-		c.line(_left_line(s), BAD if s.durability * 4 <= s.max_durability() else UiText.INK)
+		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
 	return c
 
 
@@ -212,13 +223,26 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 		if left != left_now:
 			out.append(["내구 %d" % left_now if left < 0 else NamesKo.NEVER_WEARS, UiText.INK])
 	elif left != left_now:
-		out.append(["내구 %d→%d" % [left, left_now], _better(left_now - left)])
+		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
 	if held_firm != holds_firm:
-		out.append([("+" if holds_firm else "-") + NamesKo.COMPARE_STEADY, _better(1 if holds_firm else -1)])
+		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
 	if had != has:
 		out.append(["%s→%s" % [NamesKo.ELEMENTS.get(had, NamesKo.NO_ELEMENT), NamesKo.ELEMENTS.get(has, NamesKo.NO_ELEMENT)],
 			_better(-1 if has.is_empty() else 1 if had.is_empty() else 0)])
 	return out
+
+
+## At its last quarter (its durability line's rust).
+static func _low(s: ItemStack) -> bool:
+	return s.durability * 4 <= s.max_durability()
+
+
+## Leaves lines of `texts` out of `c` in turn until it is no taller than `most`.
+static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
+	for text: String in texts:
+		if height_of(c, rows_of(c).size()) <= most:
+			return
+		c.leave_out([text])
 
 
 static func _better(by: int) -> Color:
@@ -232,16 +256,20 @@ static func _damage(s: ItemStack, who: Player) -> int:
 
 
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
-## stations it goes to and of a durability line it says again (the card has to end under the effects' row).
+## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: who
+## uses it goes first, then the item's own words.
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
 	var c: Content = of_stack(s)
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
-	if not rows.is_empty():
+	if mine != null and mine.max_durability() <= 0:
+		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
+	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
-		if s.durability != mine.durability and mine.max_durability() > 0:
+		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
 		c.blocks.append(rows)
+		_fit(c, BAG_MAX_H - 2 * UiText.LINE, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 
@@ -313,9 +341,12 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
-		c.leave_out([NamesKo.recipe_does(r)])  # the numbers say it
+		# Of its words what the numbers do not say stays (the sickle reaps, what the new element does).
+		var rest: String = NamesKo.element_does(r.output) if r.enchants() else "" if r.is_repair() else NamesKo.item_does_too(r.output, r.out_grade)
+		c.reword(NamesKo.recipe_does(r), rest)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 			change.remove_at(0)  # what it is set beside
+		_fit(c, BESIDE_MAX_H, [rest])
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
@@ -381,14 +412,20 @@ static func of_empty_station(kind: StringName) -> Content:
 	return c
 
 
-## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks.
-static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int) -> Content:
+## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks. Gear: what
+## it would change (compare; `who`: as of_skill's).
+static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null) -> Content:
 	var o: Shop.Offer = Shop.offer_at(index)
 	if o == null:
 		return null
 	var c: Content = Content.new(NamesKo.item(o.item, o.grade), o.item)
 	c.line(NamesKo.item_does(o.item, o.grade))
 	c.line(NamesKo.item_note(o.item), UiText.DIM)
+	var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
+	var mine: ItemStack = Gear.rival(inv, piece)
+	var change: Array = compare(_against(inv, mine), mine, piece, who)
+	if not change.is_empty():
+		c.blocks.append(change)
 	var left: int = shop.left_of(o.item)
 	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
@@ -398,6 +435,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int) -> Co
 		c.line(NamesKo.hint("buy"), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why), BAD)
+	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item)])
 	return c
 
 

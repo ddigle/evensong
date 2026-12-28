@@ -829,12 +829,12 @@ func card_now() -> InfoCard.Content:
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
-			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
+			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
 		if bag_swaps and slot >= inventory.hotbar_size:
-			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		return c2
@@ -843,7 +843,7 @@ func card_now() -> InfoCard.Content:
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
-		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock), slot, ["buy"]) if shop.shop != null else null
+		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
 	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
 
