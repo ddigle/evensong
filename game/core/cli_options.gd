@@ -90,7 +90,8 @@ extends RefCounted
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
-##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
+##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
+##                                The fox is put in the world's collection for it: with --save it is saved so
 ## M8b (offline and a host: the world's shop):
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
