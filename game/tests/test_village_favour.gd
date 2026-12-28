@@ -1,0 +1,105 @@
+extends "res://tests/base_test.gd"
+## What the villagers do in return for a request (VillageFavour, Main._favour).
+
+
+func run() -> Array[String]:
+	_check_words()
+	_check_plots()
+	await _check_played()
+	return failures
+
+
+func _oak() -> WorldData:
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
+	d.progress = WorldProgress.new()
+	return d
+
+
+func _words(id: StringName, d: WorldData, below: WorldData, day: int = 1, feet: Vector2 = Vector2.ZERO, class_id: String = "paladin", watered: int = 0) -> String:
+	return VillageFavour.words(id, d, below, day, feet, class_id, watered)
+
+
+func _check_words() -> void:
+	var d: WorldData = _oak()
+	var skies: Dictionary[int, bool] = {}
+	for day: int in range(1, 40):
+		var kind: int = Weather.at(d.world_seed, day + 1, Config.DAY_TICKS / 8).kind()
+		skies[Weather.kind_of(d.world_seed, day + 1, 0)] = true
+		check_eq(_words(&"miller", d, null, day), NamesKo.FAVOUR_WEATHER[Weather.kind_of(d.world_seed, day + 1, 0)], "tomorrow morning's weather (%d)" % kind)
+	check_eq(skies.size(), Weather.Kind.size(), "each weather comes")
+	check(NamesKo.FAVOUR_WEATHER[Weather.Kind.RAIN].contains("비가") and NamesKo.FAVOUR_WEATHER[Weather.Kind.FOG].contains("안개") and NamesKo.FAVOUR_WEATHER[Weather.Kind.WIND].contains("바람이"), "in the order of Weather.Kind")
+	d.layers[WorldData.Layer.PLACEABLE].fill(0)
+	d.layers_changed()
+	check_eq(_words(&"innkeeper", d, null), NamesKo.FAVOUR_NO_SHRINE, "no shrine stands")
+	var here: Vector2 = Villagers.feet(Vector2i(60, 50))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(10, 50), WorldData.PLACEABLE_ASH_SHRINE)
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(80, 50), WorldData.PLACEABLE_ASH_SHRINE)
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(60, 40), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	check(_words(&"innkeeper", d, null, 1, here).contains(" 동쪽에"), "the nearest that stands: %s" % _words(&"innkeeper", d, null, 1, here))
+	var b: WorldData = WorldData.new(Vector2i(60, 60))
+	b.map_id = Config.MAP_DUNGEON
+	check_eq(_words(&"smith", d, null) + _words(&"smith", d, b), "", "no dungeon, no stairs: nothing of it")
+	b.put_placeable(Rect2i(Vector2i(30, 30), Config.EXIT_FOOTPRINT), WorldData.PLACEABLE_EXIT)
+	check_eq(_words(&"smith", d, b, 1, Vector2.ZERO, "miner"), NamesKo.FAVOUR_NO_ORE, "nothing left")
+	b.set_value(WorldData.Layer.ORE, Vector2i(31, 5), Walls.ORE_COPPER)
+	check(_words(&"smith", d, b, 1, Vector2.ZERO, "miner").contains(" 북쪽에 구리"), "no iron: copper for a miner too")
+	b.set_value(WorldData.Layer.ORE, Vector2i(5, 32), Walls.ORE_IRON)
+	check(_words(&"smith", d, b, 1, Vector2.ZERO, "miner").contains(" 서쪽에 철"), "iron for a miner: %s" % _words(&"smith", d, b, 1, Vector2.ZERO, "miner"))
+	check(_words(&"smith", d, b).contains(" 북쪽에 구리"), "copper for who cannot cut iron")
+	check(_words(&"farmer", d, null, 1, here, "miner", 3).contains("3칸") and _words(&"farmer", d, null) == NamesKo.FAVOUR_WET, "the farmer tells what he watered")
+
+
+## Planted, growing, dry ones of the village's garden, WATERS at the most.
+func _check_plots() -> void:
+	var d: WorldData = _oak()
+	var kind: int = Village.kind_of(d)
+	var soil: Array[Vector2i] = []
+	for off: Vector2i in Village.layout(kind).soil:
+		soil.append(off + Village.origin_for(d.size, kind))
+	check(soil.size() > VillageFavour.WATERS + 1, "a garden larger than what he waters: %d" % soil.size())
+	check(VillageFavour.dry_plots(d).is_empty(), "nothing planted")
+	d.set_value(WorldData.Layer.VEGETATION, soil[0], Farming.Field.new(1, 1, true).value())
+	d.set_value(WorldData.Layer.VEGETATION, soil[1], Farming.Field.new(1, Farming.RIPE_STAGE).value())
+	d.set_value(WorldData.Layer.VEGETATION, soil[2], Farming.Field.new(1, 1, false, false, true).value())
+	check(VillageFavour.dry_plots(d).is_empty(), "wet, ripe, withered: not those")
+	d.set_value(WorldData.Layer.VEGETATION, soil[2], Farming.Field.new(1, 1).value())
+	check_eq(VillageFavour.dry_plots(d), [soil[2]] as Array[Vector2i], "the dry one")
+	for c: Vector2i in soil:
+		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(2, 0).value())
+	check_eq(VillageFavour.dry_plots(d).size(), VillageFavour.WATERS, "no more than a few")
+
+
+## In the game: the farmer's request handed over, his plots are wet and stay so; the next talk that day waters no more.
+func _check_played() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var d: WorldData = main.world.data
+	var kind: int = Village.kind_of(d)
+	for off: Vector2i in Village.layout(kind).soil:
+		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, kind), Farming.Field.new(1, 0).value()))
+	var farm: Farm = main.farms[Config.MAP_SURFACE]
+	farm.setup(d)
+	var r: VillagerTalk.Request = main.visit.open_request(&"farmer", main.world_progress())
+	check(r != null, "he asks for something")
+	main.player.inventory.clear()
+	main.player.inventory.add(r.item, r.count)
+	main.talk_to(&"farmer")
+	var wet: Callable = func() -> int:
+		return Village.layout(kind).soil.filter(func(off: Vector2i) -> bool: return Farming.field_at(d, off + Village.origin_for(d.size, kind)).wet).size()
+	check_eq(wet.call(), 0, "told of it: nothing yet")
+	main.talk_to(&"farmer")
+	check_eq(wet.call(), VillageFavour.WATERS, "handed over: he waters")
+	for i: int in 60:
+		for e: EditLog.WorldEdit in farm.step():
+			main.world.apply_edit(e)
+	check_eq(wet.call(), VillageFavour.WATERS, "and they stay wet a while, as if a can had done it")
+	main.talk_to(&"farmer")
+	check_eq(wet.call(), VillageFavour.WATERS, "once a request")
+	for id: StringName in [&"smith", &"innkeeper", &"miller"] as Array[StringName]:
+		check(not main._favour(id).is_empty(), "%s has something to tell in a new world" % id)
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE

@@ -126,6 +126,7 @@ test_trees.gd 1356
 test_view3d.gd 2726
 test_view3d_depth.gd 1778
 test_village.gd 1940
+test_village_favour.gd 1500
 test_villagers.gd 4110
 test_weather.gd 145
 test_wild.gd 1339

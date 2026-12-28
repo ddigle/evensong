@@ -1346,6 +1346,26 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 
 
 ## `id`'s thanks (another one the next day).
+## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.
+const FAVOUR_WATERED: String = "고맙습니다. 답례로 텃밭의 마른 밭 {n}칸에 물을 줘 두었어요."
+const FAVOUR_WET: String = "고맙습니다. 물이라도 주려고 했는데 텃밭에 마른 데가 없네요."
+const FAVOUR_WEATHER: Array[String] = [
+	"고맙습니다. 바람을 보니 내일 아침은 맑겠습니다.",
+	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
+	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
+	"고맙습니다. 내일 아침은 바람이 불겠습니다. 풍차가 신나게 돌겠네요.",
+]
+const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
+const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."
+const FAVOUR_IRON: String = "고맙습니다. 던전 계단에서 {way}에 철이 남아 있습니다."
+const FAVOUR_COPPER: String = "고맙습니다. 던전 계단에서 {way}에 구리가 남아 있습니다."
+const FAVOUR_NO_ORE: String = "고맙습니다. 던전 벽에는 이제 남은 구리가 없더군요."
+
+
+static func favour_side(text: String, way: Vector2) -> String:
+	return text.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func villager_thanks(id: StringName, day: int) -> String:
 	var all: Array = VILLAGER_THANKS.get(id, [""])
 	return all[posmod(day, all.size())]
