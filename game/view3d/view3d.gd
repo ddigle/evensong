@@ -142,6 +142,7 @@ var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var takes: Takes3D
+var casts: Casts3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
 var town: Town3D  # null but in the river village
 var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
@@ -173,6 +174,8 @@ var _signs_mat: ShaderMaterial  # signs.gdshader's: the warnings over what cover
 var _decked: int = 0  # of Ground3D.decks, those that have theirs
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
+var _dark: float = 0.0  # what a cast has taken off the light now, and the sun's and the sky's without that
+var _plain: Vector2 = Vector2.ZERO
 ## The surface's weather this frame, and the rain and the fog the light was last set for.
 var _sky: Weather = Weather.new()
 var _grey: float = 0.0
@@ -362,6 +365,9 @@ func _start() -> void:
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
+	casts = Casts3D.new()
+	add_child(casts)
+	casts.setup(ground)
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
@@ -406,6 +412,7 @@ func _start() -> void:
 	world.lighting.visible = false
 	_off = Vector2.INF
 	_hour = -1.0
+	_dark = 0.0
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ease_begin()
 	_set_low()
@@ -560,6 +567,7 @@ func _stop(for_good: bool = false) -> void:
 	fall = null
 	glints = null
 	takes = null
+	casts = null
 	cards = null
 	walls = null
 	ghost = null
@@ -1110,6 +1118,7 @@ func _follow(delta: float) -> void:
 	rite.follow()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	casts.follow(main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.choice_on, delta)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
@@ -1211,6 +1220,15 @@ func _shine(feet: Vector3, delta: float) -> void:
 	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF)
 
 
+## Takes `share` of the sun's and the sky's light away for a moment (Casts3D.dark), or gives it back.
+func _darken(share: float) -> void:
+	if _dark == 0.0:
+		_plain = Vector2(sun.light_energy, env.ambient_light_energy)
+	_dark = share
+	sun.light_energy = _plain.x * (1.0 - share)
+	env.ambient_light_energy = _plain.y * (1.0 - share)
+
+
 ## The hour and every lamp as the flat game's Lighting has them.
 func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
@@ -1221,8 +1239,12 @@ func _light(_delta: float) -> void:
 	if hour != _hour or dawn != _dawn or _grey != _sky.rain or _haze != _sky.fog:
 		_hour = hour
 		_dawn = dawn
+		if _dark > 0.0:
+			_darken(0.0)
 		_set_hour(hour, dawn)
 		_set_sky()
+	if casts.dark != _dark:
+		_darken(casts.dark)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()

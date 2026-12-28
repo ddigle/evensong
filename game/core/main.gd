@@ -236,6 +236,8 @@ var skills_landed: int = 0
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
 var prayer: Prayer
 var prayer_on: bool = false
+## Key 3 holds a choice skill (offline, --test-choice; docs/design/combat.md §3).
+var choice_on: bool = false
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
 ## said, and whether the local player was in it and was its cleric at the last look while it ran.
@@ -2409,12 +2411,17 @@ func toggle_collection() -> void:
 	if _praying_refuses("collection"):
 		return
 	hud.collection.open_for(col)
+	if choice_on and not _in_session():
+		hud.choice.open_for(player)
+		if not hud.choice.chosen.is_connected(choose_skill):
+			hud.choice.chosen.connect(choose_skill)
 	player.ui_locked = true
 	print("EVENSONG_COLLECTION open %s" % col.describe())
 
 
 func close_collection() -> void:
 	hud.collection.close()
+	hud.choice.close()
 	if player != null and is_instance_valid(player):
 		player.let_go()
 
@@ -2430,6 +2437,27 @@ func _collection_input(event: InputEvent) -> void:
 		hud.collection.move_selection(-CollectionPanel.COLUMNS)
 	elif event.is_action_pressed(&"move_down"):
 		hud.collection.move_selection(CollectionPanel.COLUMNS)
+	elif event.is_action_pressed(&"skill_3"):
+		choose_skill(hud.choice.next())
+
+
+## Choice skill `id` goes into the player's slot 3, or the panel says why not.
+func choose_skill(id: StringName) -> void:
+	if id.is_empty() or not hud.choice.visible:
+		return
+	var why: String = Skills.choose_refusal(player, id, arenas.has(current_map) and arenas[current_map].in_light(player.sim_position))
+	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
+	if why.is_empty() and player.skills.choice != id:
+		player.skills.choice = id
+		Sfx.ui(&"equip")
+	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
+
+
+## The first choice skill of player `p`'s class goes in by itself.
+func _fill_choice(p: Player) -> void:
+	var can: Array[StringName] = Skills.choices(p.class_id())
+	if choice_on and not can.has(p.skills.choice):
+		p.skills.choice = can[0] if not can.is_empty() else &""
 
 
 func _log_edit(e: EditLog.WorldEdit) -> void:
@@ -4130,6 +4158,7 @@ func _on_potion_refused(what: String, why: String) -> void:
 ## Player `p` (the local one) gets the skill kit: `skills_on`, the near-cursor pick over the players on its map, the logs.
 func _connect_skills(p: Player) -> void:
 	p.skills_on = true
+	_fill_choice(p)
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	for pair: Array in [[p.skill_refused, _on_skill_refused], [p.skill_started, _on_skill_started],
@@ -5186,6 +5215,9 @@ func _apply_test_options(options: CliOptions) -> void:
 			player.inventory.changed.emit()
 	if options.test_wear > 0:
 		equip_armor(options.test_wear - 1)
+	if options.test_choice:
+		choice_on = true
+		_fill_choice(player)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
 	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2

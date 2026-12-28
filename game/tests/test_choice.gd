@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_upheaval()
 	_check_line()
 	_check_leader()
+	_check_panel()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -155,3 +156,26 @@ func _check_leader() -> void:
 	cast(pal, a, party, at, Skills.num_i(Skills.JUDGEMENT, "delay_ticks") + 2)
 	check(a.boss.sim.hp < hp and a.boss.sim.taunt_by == pal.get_instance_id(), "the sword hits the leader and turns it")
 	check(a.boss.sim.pos == at and a.boss.sim.stun_immune == 0, "it stands, and the crushing blow's stun is still to be had")
+
+
+## The flag, the panel under the collection's and over the skill row, what key 3 and the words of a skill are.
+func _check_panel() -> void:
+	var on: CliOptions = CliOptions.parse(PackedStringArray(["--test-choice=dark"]))
+	check(on.errors.is_empty() and on.test_choice and on.test_choice_dark, "--test-choice=dark")
+	check(not CliOptions.parse(PackedStringArray(["--test-choice=light"])).errors.is_empty(), "and nothing else after it")
+	var view: Vector2i = Vector2i(480, 270)
+	var r: Rect2i = ChoicePanel.rect_for(view)
+	check(not r.intersects(CollectionPanel.panel_rect_for(view)) and r.end.y < Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y,
+		"the panel lies between the collection's and the skill row (%s)" % r)
+	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
+	var panel: ChoicePanel = ChoicePanel.new()
+	_nodes.append(panel)
+	panel.open_for(p)
+	check_eq(panel.next(), Skills.JUDGEMENT, "one skill: key 3 changes nothing")
+	panel.ids = [Skills.JUDGEMENT, Skills.UPHEAVAL] as Array[StringName]
+	check_eq(panel.next(), Skills.UPHEAVAL, "two: the other")
+	for id: StringName in Config.CHOICE_ROWS:
+		var c: InfoCard.Content = InfoCard.of_choice(id, p)
+		check(c.picture != null and NamesKo.CHOICE_SKILLS.has(id) and not str(c.blocks).contains("{"), "%s: a name, a picture, every number" % id)
+		check(str(c.blocks).contains("피해 %d" % Skills.num_i(id, "damage")), "%s: its damage is told" % id)
+	check_eq(InfoCard.of_skill("paladin", Skills.Slot.CHOICE, null, p).title, "심판의 검", "slot 3's card is the skill's")

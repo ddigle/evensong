@@ -214,6 +214,8 @@ var chest: ChestPanel
 var shop: ShopPanel
 ## M11b: the collection panel (ui/collection_panel.gd).
 var collection: CollectionPanel
+## What key 3 is (ui/choice_panel.gd), open under the collection's.
+var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
 var hover_point: Vector2 = NOWHERE
@@ -303,6 +305,8 @@ func _init() -> void:
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
+	choice = ChoicePanel.new()
+	add_child(choice)
 	card = InfoCard.new()
 	add_child(card)
 
@@ -813,6 +817,8 @@ func slot_at(point: Vector2) -> int:
 ## What the card says now (null = no card): the hovered stack (at the merchant what it sells for, at the chest what a click does), the
 ## chest's hovered stack, the armour slot, else the selected recipe, offer or collection entry, else the stack in hand.
 func card_now() -> InfoCard.Content:
+	if collection.is_open() and not choice.hovered.is_empty():
+		return InfoCard.of_choice(choice.hovered, player)
 	if collection.is_open():
 		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
 	var skill: int = skill_slot_at(hover_point)
@@ -1192,7 +1198,7 @@ func skills_key() -> String:
 	if ready == 1 and _r_ready_was == 0:
 		_r_flash_until = now + SKILL_READY_FLASH_MS
 	_r_ready_was = ready
-	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
 	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
@@ -1216,7 +1222,7 @@ static func skill_veil_rows(p: Player, slot: int) -> int:
 	var left: int = p.skills.cooldown(slot)
 	if left <= 0:
 		return 0
-	var full: int = maxi(Skills.cooldown_ticks(Skills.kit_skill(p.class_id(), slot)), left)
+	var full: int = maxi(Skills.cooldown_ticks(Skills.slot_skill(p, slot)), left)
 	return clampi(ceili(float(left) / full * SKILL_INNER.size.y), 1, SKILL_INNER.size.y)
 
 
@@ -1344,7 +1350,8 @@ func _draw_skill_row() -> void:
 	for slot: int in SkillState.SLOT_COUNT:
 		var o: Vector2i = skill_slot_origin(slot, hotbar, view)
 		var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
-		var locked: bool = slot == Skills.Slot.CHOICE
+		var skill: StringName = Skills.slot_skill(player, slot)
+		var locked: bool = slot == Skills.Slot.CHOICE and skill.is_empty()
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
 		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
 		_frame(r.grow(-1), FRAME)
@@ -1352,7 +1359,7 @@ func _draw_skill_row() -> void:
 		for layer: SkillLayer in SKILL_LAYERS:
 			match layer:
 				SkillLayer.ICON:
-					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
+					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(skill)
 					canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
 						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 				SkillLayer.KEY_PLATE:
@@ -1604,6 +1611,8 @@ func pad_targets() -> Array[Rect2i]:
 	if collection.is_open():
 		for i: int in Collection.total():
 			out.append(CollectionPanel.cell_rect(i, view))
+		for i: int in (choice.ids.size() if choice.visible else 0):
+			out.append(ChoicePanel.row_rect(i, view))
 		return out
 	if crafting.is_open():
 		for i: int in crafting.recipes.size():
@@ -1701,6 +1710,7 @@ static func _target_at(all: Array[Rect2i], point: Vector2) -> Rect2i:
 func _pad_stand(r: Rect2i) -> void:
 	pad_at = Rect2(r).get_center()
 	hover_at(pad_at)
+	choice.hovered = choice.at(pad_at) if choice.visible else &""
 	if crafting.is_open() and crafting.row_at(pad_at) >= 0:
 		crafting.selected = crafting.row_at(pad_at)
 		crafting.queue_redraw()
@@ -1716,6 +1726,9 @@ func _pad_stand(r: Rect2i) -> void:
 
 ## A click there (`shift`: Shift+click), as the windows take the mouse's.
 func pad_click(shift: bool) -> void:
+	if pad_at != NOWHERE and choice.visible and not choice.at(pad_at).is_empty():
+		choice.chosen.emit(choice.at(pad_at))
+		return
 	if pad_at == NOWHERE or collection.is_open():
 		return
 	if crafting.is_open() and crafting.click_at(pad_at) >= 0:
