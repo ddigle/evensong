@@ -94,12 +94,10 @@ static func room_in(slots: Array[ItemStack], stack: ItemStack) -> int:
 
 
 ## `n` of `stack` as the stack a move into or out of a chest makes: all that is the piece's own (ItemStack.part: grade, durability,
-## inscription) but its tempered uses, which no chest move keeps (Hammer's rule as it was before format-29 gave a chest's cell the room;
-## tests/test_hammer.gd pins it, the gear design may change it here).
+## inscription, tempered uses). format-29 (고른 것 3, gear.md "망치질"): a chest's cell has the room, so the uses a hammer gave stay with the
+## piece through a chest as through the bag and a save (before, a chest made the stack anew and they were gone).
 static func moved(stack: ItemStack, n: int) -> ItemStack:
-	var out: ItemStack = stack.part(n)
-	out.tempered = 0
-	return out
+	return stack.part(n)
 
 
 ## Puts `count` of `stack` into `slots` (merging first, durability kept). Returns how many went in.
