@@ -11,6 +11,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_near()
+	_check_about()
 	_check_plan()
 	_check_craft()
 	_check_bag_only()
@@ -62,6 +63,29 @@ static func knowing(r: Crafting.Recipe) -> Inventory:
 	if r.is_repair():
 		inv.seen[r.repair] = true
 	return inv
+
+
+## Round an open chest (Storage.stow's order): itself first though another next to it stands before it in the rows, then those in reach; none behind a wall.
+func _check_about() -> void:
+	var d: WorldData = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var at: Vector2i = Vector2i(20, 10)
+	var before: WorldData.Chest = chest(d, at - Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0))  # chests never touch (WorldData.footprint_at)
+	var shut: WorldData.Chest = chest(d, at + Vector2i(0, 3))
+	var mine: WorldData.Chest = chest(d, at)
+	for x: int in range(at.x - 6, at.x + 9):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, at.y + 2), Walls.pack(Walls.KIND_STONE, 0))
+	var most: int = ItemDB.get_def(&"planks").stack_max
+	for c: WorldData.Chest in [before, shut, mine] as Array[WorldData.Chest]:
+		c.slots.fill(ItemStack.new(&"stone_a", 1, 0))
+		c.slots[0] = ItemStack.new(&"planks", most - 3, 0)
+	var about: Array[WorldData.Chest] = Crafting.chests_about(d, d.footprint_at(at))
+	check(about.size() == 2 and about[0] == mine and about[1] == before, "the open one, the one beside it, not the one behind the wall")
+	var inv: Inventory = Inventory.new()
+	inv.slots[inv.hotbar_size] = ItemStack.new(&"planks", 8, 0)
+	var m: Storage.Stowed = Storage.stow(inv, about)
+	check(mine.slots[0].count == most and before.slots[0].count == most and shut.slots[0].count == most - 3 and inv.count_of(&"planks") == 2 and m.full,
+		"the open one filled, then its neighbour; the rest stays in the bag")
 
 
 func _check_near() -> void:

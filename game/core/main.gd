@@ -4504,7 +4504,11 @@ func chest_stow() -> void:
 		return
 	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
 	if m.items.is_empty():
-		say_refused(Storage.WHY_CHEST_FULL if m.full else Storage.WHY_NOTHING_ALIKE)
+		var why: String = Storage.WHY_CHEST_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		if hud.card_now() != null:
+			say_refused(why)
+		else:
+			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))

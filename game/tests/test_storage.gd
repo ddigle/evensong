@@ -280,8 +280,11 @@ func _check_stow() -> void:
 	check(m.items.is_empty() and not m.full, "again: nothing")
 	# A finer one lies beside the common ones, in a slot of its own.
 	near.slots[8] = null
+	before = _all_of([inv.slots, near.slots])
 	m = Storage.stow(inv, [near])
-	check(near.slots[8] != null and near.slots[8].grade == ItemDB.Grade.FINE and not m.full, "a finer herb beside the common ones, as fine")
+	check(near.slots[8] != null and near.slots[8].grade == ItemDB.Grade.FINE and near.slots[8].count == 2 and inv.stack_at(bag + 10) == null and not m.full,
+		"a finer herb beside the common ones, as fine")
+	check_eq(_all_of([inv.slots, near.slots]), before, "into an empty slot too: nothing lost, nothing made")
 	var p: ChestPanel = ChestPanel.new()
 	p.chest = near
 	var w: int = p.panel_rect_for(Vector2i(480, 270)).size.x - 2 * ChestPanel.PAD - Hud.SLOT - 5
@@ -453,6 +456,12 @@ func _check_main() -> void:
 	main._chest_input(_action_event(&"drop"))
 	check(p.inventory.count_of(&"stone_a") == 13 and panel.chest.is_empty(), "none alike in the chest: nothing moves")
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Storage.WHY_NOTHING_ALIKE), "and it says so")
+	var held_was: int = p.inventory.selected
+	p.inventory.selected = 1
+	main.hud.hover_at(Vector2(-9, -9))
+	main.chest_stow()
+	check(main.hud.card_now() == null and main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_NOTHING_ALIKE)), "with no card to say it in: a note")
+	p.inventory.selected = held_was
 	panel.chest.slots[3] = ItemStack.new(&"stone_a", 1, 0)
 	check(panel.told() == NamesKo.hint("stow"), "the header names the key: %s" % panel.told())
 	main.net.role = NetSession.Role.CLIENT
