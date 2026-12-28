@@ -209,6 +209,12 @@ func _check_settings() -> void:
 	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
+	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
+	check(panel._aim.text == "누르면 바로" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
+	(panel.find_child("Aim", true, false) as Button).pressed.emit()
+	check(panel._aim.text == "누르고 있으면 겨눔" and SkillAim.on and GameSettings.load_from(path).aim_skills, "a press: aimed while the key is down, at once and written")
+	(panel.find_child("Aim", true, false) as Button).pressed.emit()
+	check(not SkillAim.on and not GameSettings.load_from(path).aim_skills, "again: as it was")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 

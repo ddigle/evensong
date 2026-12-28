@@ -1288,6 +1288,24 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
+	# a skill held back shows its place, one strip for a line, and nothing once it is let go
+	SkillAim.on = true
+	for id: StringName in [Skills.JUDGEMENT, Skills.SPIRIT_HERD, Skills.EVENING_BELL] as Array[StringName]:
+		p.skills.choice = id
+		p.aim.slot = Skills.Slot.CHOICE
+		view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+		var lit: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+		check(lit.size() == 1 and view.casts._shows.is_empty(), "%s: its place is shown (%d)" % [id, lit.size()])
+		p.aim.slot = -1
+		view.casts.show_aim(p, a, p.sim_position)
+		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.STAR_RAIN
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	p.aim.slot = -1
+	SkillAim.on = false
+	p.skills.choice = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true
