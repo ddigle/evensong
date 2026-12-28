@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_rule()
 	_check_places()
 	_check_heals()
+	await _check_hearth()
 	return failures
 
 
@@ -90,3 +91,28 @@ func _check_heals() -> void:
 		a.step(all)
 	check_between(p.vitals.hp, 50, 51, "the door opened: no more")
 	p.free()
+
+
+func _check_hearth() -> void:
+	var d: WorldData = _room()
+	var at: Vector2 = Shelter.middle_of(d, IN)
+	check(at.is_finite() and not Walls.blocks(d, Vector2i((at / Config.TILE).floor())), "the light stands on the floor: %s" % at)
+	check(not Shelter.middle_of(d, Vector2i(30, 30)).is_finite(), "no closed room: nowhere")
+	var parent: Node2D = add_node(Node2D.new()) as Node2D
+	var h: HearthLight = HearthLight.new()
+	h.step(parent, Vector2.INF)
+	check(h.light == null, "none before he rests")
+	h.step(parent, at)
+	var first: float = h.light.energy
+	for i: int in HearthLight.UP_TICKS + 1:
+		h.step(parent, at)
+	check(h.light.energy > first and h.light.energy > HearthLight.ENERGY * 0.9 and h.light.position == at, "it comes up")
+	for i: int in HearthLight.OUT_TICKS + 1:
+		h.step(parent, Vector2.INF)
+	check(h.light == null and h.lit == 0.0, "the door open: out")
+	h.step(parent, at)
+	var other: Node2D = add_node(Node2D.new()) as Node2D
+	h.step(other, at)
+	check(h.light != null and h.light.get_parent() == other, "on another map it stands there")
+	await await_frames(1)
+	check(parent.get_child_count() == 0, "and is gone here")

@@ -334,6 +334,9 @@ var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
 var _shelter: Shelter.State = Shelter.State.NONE
 var _shelter_said: bool = false
+## The warm light of the shelter he rests in (HearthLight), and where it stands (INF: in none).
+var _hearth: HearthLight = HearthLight.new()
+var _hearth_at: Vector2 = Vector2.INF
 var _star_said: int = -1
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -1736,12 +1739,17 @@ func step_folk() -> void:
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of as it becomes one: a shelter the first time, what a
 ## closed room lacks each time. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
-	if hud == null or _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
+	if hud == null:
+		return
+	if world != null and world.lighting != null:
+		_hearth.step(world.lighting.torches, _hearth_at if player != null and world.data == player.data else Vector2.INF)
+	if _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
 		return
 	var now: Shelter.State = Shelter.State.NONE
 	if player != null and player.data != null and player.vitals.alive() and not SafeZone.for_world(player.data).is_in_safe_zone(player.sim_position):
 		now = Shelter.look(player.data, Aim.feet_cell(player.sim_position))
 	hud.show_shelter(now == Shelter.State.SHELTER)
+	_hearth_at = Shelter.middle_of(player.data, Aim.feet_cell(player.sim_position)) if now == Shelter.State.SHELTER else Vector2.INF
 	if now == _shelter:
 		return
 	_shelter = now

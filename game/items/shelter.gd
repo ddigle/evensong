@@ -62,6 +62,21 @@ static func room_of(data: WorldData, c: Vector2i) -> Dictionary[Vector2i, bool]:
 	return seen
 
 
+## The middle of the room round `c` (px): the floor tile nearest to it, so that it lies in no wall (INF: no closed room).
+static func middle_of(data: WorldData, c: Vector2i) -> Vector2:
+	var floor_tiles: Array[Vector2i] = []
+	var sum: Vector2 = Vector2.ZERO
+	for t: Vector2i in room_of(data, c):
+		if not Walls.is_face(data, t):
+			floor_tiles.append(t)
+			sum += Vector2(t)
+	var best: Vector2 = Vector2.INF
+	for t: Vector2i in floor_tiles:
+		if not best.is_finite() or Vector2(t).distance_squared_to(sum / floor_tiles.size()) < best.distance_squared_to(sum / floor_tiles.size()):
+			best = Vector2(t)
+	return (best + Vector2(0.5, 0.5)) * Config.TILE if best.is_finite() else best
+
+
 static func _bounds(data: WorldData, c: Vector2i) -> bool:
 	return Walls.is_wall(data, c) and not Walls.is_open_door(data, c)
 
