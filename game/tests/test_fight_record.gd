@@ -86,7 +86,7 @@ func _check_forgotten() -> void:
 
 
 func _check_lines() -> void:
-	FightRecord._last.clear()
+	FightRecord._best.clear()
 	var r: FightRecord = FightRecord.new()
 	r.ticks = 60 * 754
 	for what: D in D.values():
@@ -94,15 +94,26 @@ func _check_lines() -> void:
 	var view: Vector2i = Vector2i(480, 270)
 	var told: Dictionary[String, bool] = {}
 	for class_id: String in ["paladin", "archer", "cleric", "miner", "herbalist"]:
+		r.called = false
 		check_eq(r.remember(true, class_id), 0, "%s: no time before the first" % class_id)
 		for before: int in [0, 60 * 1199] as Array[int]:
+			r.called = before > 0  # the longest of the lines
 			var lines: PackedStringArray = NamesKo.fight_record(r, true, 7, class_id, before)
 			var at: Rect2i = Hud.record_rect(lines, view)
 			check(lines.size() == 3 and Rect2i(Vector2i.ZERO, view).encloses(at), "%s: a line of his own, all in the view (%s)" % [class_id, at])
 			check(at.end.y < view.y / 2 - Config.BODY_HIT_HEIGHT_PX, "%s: over his head (%d)" % [class_id, at.end.y])
-			check(lines[0].contains(NamesKo.span(before)) == (before > 0), "%s: the last time only when there is one" % class_id)
+			check(lines[0].contains(NamesKo.span(before)) == (before > 0), "%s: the best time only when there is one" % class_id)
+			check(lines[0].begins_with("다시 부른 ") == r.called, "%s: one called back says so" % class_id)
 			told[lines[2]] = true
 	check_eq(told.size(), 5, "five classes, five lines")
+	r.called = false
 	r.ticks = 60 * 80
-	check_eq(r.remember(true, "miner"), 60 * 754, "the last win's time")
+	check_eq(r.remember(true, "miner"), 60 * 754, "the best time till now")
+	r.ticks = 60 * 900
+	check_eq([r.remember(true, "miner"), r.remember(true, "miner")], [60 * 80, 60 * 80], "a slower win leaves it")
+	r.called = true
+	r.ticks = 60
+	check_eq(r.remember(true, "miner"), 0, "one called back has its own")
+	r.called = false
+	check_eq(r.remember(true, "miner"), 60 * 80, "and leaves the first's")
 	check_eq(r.remember(false, "miner"), 0, "the other leader's is its own")

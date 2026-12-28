@@ -1,14 +1,16 @@
 class_name FightRecord
 extends RefCounted
 ## docs/design/combat.md "싸움의 기록": what each player did in one fight with a leader, from its waking to its fall (BossFight.record), for the few
-## lines the HUD says then (NamesKo.fight_record). Nothing of it is saved or sent; the times are remembered till the game is closed.
+## lines the HUD says then (NamesKo.fight_record). Nothing of it is saved or sent; the best times are remembered till the game is closed.
 
 enum Did { DAMAGE, HITS, HEALED, PILLARS, DEBRIS, STUNS, POISON, POOLS, NEAR, BLOWS, WARDED }
 
-## The last time (ticks) a leader fell to a class, by "saint/class".
-static var _last: Dictionary[String, int] = {}
+## The best time (ticks) a leader fell to a class, by "saint/called/class": one called back (BossFight.call_back) has its own.
+static var _best: Dictionary[String, int] = {}
 
 var ticks: int = 0
+## Whether it had been called back (told by `finish`: BossFight forgets it with the kill).
+var called: bool = false
 ## Player node instance id -> their numbers, by Did.
 var by: Dictionary[int, PackedInt32Array] = {}
 ## The same -> what Player had counted when the fight first saw them: (blows, ward).
@@ -38,7 +40,8 @@ func step(players: Array[Player]) -> void:
 
 
 ## It fell: what the players counted themselves.
-func finish(players: Array[Player]) -> void:
+func finish(players: Array[Player], again: bool) -> void:
+	called = again
 	for p: Player in players:
 		var id: int = p.get_instance_id()
 		var from: Vector2i = _from.get(id, Vector2i(p.blows_taken, p.ward_saved))
@@ -46,9 +49,9 @@ func finish(players: Array[Player]) -> void:
 		add(id, Did.WARDED, p.ward_saved - from.y)
 
 
-## Remembers this fight's time for `class_id` and returns the one before it (0: none).
+## Remembers this fight's time for `class_id` if it is the best, and returns the best before it (0: none).
 func remember(saint: bool, class_id: String) -> int:
-	var key: String = "%s/%s" % [saint, class_id]
-	var was: int = _last.get(key, 0)
-	_last[key] = ticks
+	var key: String = "%s/%s/%s" % [saint, called, class_id]
+	var was: int = _best.get(key, 0)
+	_best[key] = ticks if was == 0 else mini(ticks, was)
 	return was

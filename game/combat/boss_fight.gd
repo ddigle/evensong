@@ -1590,7 +1590,7 @@ func _die(by: int) -> void:
 	note("killed by=%s players=%d adds_left=%d seconds=%d%s" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
 		sim.fight_ticks / Config.NET_TICK_RATE, " called" if called else ""])
 	if record != null:
-		record.finish(here)
+		record.finish(here, called)
 	if called:
 		called = false
 		_give_call_reward(here)

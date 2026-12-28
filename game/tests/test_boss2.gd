@@ -1192,8 +1192,18 @@ func _check_called_back() -> void:
 		inv.add(ItemDB.MONEY, r.inputs[0].count)
 		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_ROOM_TAKEN, "not with someone in its room")
 		f.call_back()
+		main._physics_process(1.0 / 60.0)
+		var first: String = "%s/false/%s" % [saint, main.player.class_id()]
+		FightRecord._best = {first: 5}
+		main.hud.show_record(PackedStringArray())
 		f.wake([main.player] as Array[Player])
+		f.record.ticks = 3
 		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		main._log_boss(main.arenas[map])
+		main._show_boss_bar()
+		var told: PackedStringArray = main.hud.record_now()
+		check(told.size() == 3 and told[0].begins_with("다시 부른 " + NamesKo.boss(saint)) and not told[0].contains("("), "the called one's fight is told as one: %s" % told)
+		check(FightRecord._best[first] == 5 and FightRecord._best.size() == 2, "faster than the first's, whose time stays: %s" % FightRecord._best)
 		main.player.teleport(DungeonGen.arrival_point(f.data))
 		var crystals: int = 0
 		for c: StringName in Element.CRYSTALS:
