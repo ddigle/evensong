@@ -655,11 +655,16 @@ static func boss_record(f: BossFight) -> BossRecord:
 	rec.rng_state = f.rng.state
 	rec.next_id = f.next_id
 	rec.state = BOSS_DEAD if f.sim.state == BossSim.State.DEAD else (BOSS_AWAKE if f.sim.awake() else BOSS_ASLEEP)
-	if f.called and rec.state == BOSS_DEAD:
-		rec.state = BOSS_ASLEEP  # a session's: called back offline, waiting
+	var waits: bool = f.called and rec.state == BOSS_DEAD  # a session's: called back offline, it lies here and its pillars with it
+	if waits:
+		rec.state = BOSS_ASLEEP
 	rec.clock = f.sim.clock
-	rec.state_ticks = f.sim.state_ticks
+	rec.state_ticks = 0 if waits else f.sim.state_ticks
 	for i: int in mini(f.pillars.size(), NetProtocol.PILLARS_MAX):
+		if waits:  # what the file had: they stand again where it waits
+			rec.hits.append(0)
+			rec.fallen.append(false)
+			continue
 		rec.hits.append(mini(f.pillars[i].hits, BossFight.Pillar.hits_per_state() * 3))  # as site() cuts them: a test flag may give more
 		rec.fallen.append(f.pillars[i].fallen)
 	return rec

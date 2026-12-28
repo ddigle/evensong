@@ -1591,7 +1591,11 @@ func _check_nothing_on_boss() -> void:
 	var inv2: Inventory = Inventory.new()
 	inv2.add(&"workbench", 1)
 	var o2: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2, none)
-	check_eq(o2.why, WorldItems.WHY_BODY, "on boss: dead, its home stays free (it may be called back)")
+	check_eq(o2.why, WorldItems.WHY_BOSS_HOME, "on boss: dead, its home stays free (it may be called back)")
+	for up: int in 2:  # on it, and north of it, whose face would cover it
+		p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1 - up)))
+		check_eq(Building.refusal(d, p.sim_position, Building.STONE_WALL, c2 - Vector2i(0, up), 9, none), WorldItems.WHY_BOSS_HOME, "on boss: dead, no wall %d up" % up)
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
 	f.sim.pos = Arena.spawn_feet(c2 + Vector2i(3, 1))
 	p.teleport(Arena.spawn_feet(c2 + Vector2i(4, 2)))
 	var o3: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2 + Vector2i(3, 1), none)

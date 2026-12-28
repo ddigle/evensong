@@ -597,6 +597,7 @@ func call_refusal() -> String:
 func call_back() -> void:
 	called = true
 	if calls_on and sim != null and not sim.alive():
+		sim.hp_max = sim.own_hp_for(1)  # not what those who killed it had made of it; its next wake counts them again
 		reset("called")
 
 
@@ -605,6 +606,12 @@ func call_back() -> void:
 static func feet_on(data: WorldData) -> Array[Vector2]:
 	var f: BossFight = data.boss_fight if data != null else null
 	return f.feet() if f != null else [] as Array[Vector2]
+
+
+## Whether what covers `px` is refused (WHY_BODY) for a dead boss's empty home: it may be called back to it, but nobody is to be seen there.
+static func empty_home(data: WorldData, px: Rect2) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.defeated() and px.intersects(Movement.feet_box(f.sim.home))
 
 
 ## Whether a pillar of the boss on map `data` stands on tile `c`, or lies there as rubble: when the fight starts over (a dead one: called back) it stands again, and
@@ -1579,7 +1586,7 @@ func _die(by: int) -> void:
 		_give_relics(here)
 
 
-## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), only live ones on this map: a
+## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), those lying downed too: a
 ## member freed when it left, or one whose Player is on another map's data now, is skipped.
 func _players_here() -> Array[Player]:
 	var from: Array[Player] = []
@@ -1614,18 +1621,23 @@ func _give_relics(players: Array[Player]) -> void:
 		var pid: int = p.get_instance_id()
 		relics_given[pid] = want - left
 		relics_dropped[pid] = 0
-		if left > 0 and _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
-			var gone: int = _oldest_plain_drop()
-			if gone >= 0:
-				pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
-				count("drops_displaced")
-				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
-		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
+		if left > 0 and _room_on_ground("relic"):
 			_lay_down(p.sim_position, relic(), left)
 			relics_dropped[pid] = left
 		count("relics", want - left)
 		count("relics_dropped", relics_dropped[pid])
 		note("relic who=%s given=%d dropped=%d" % [p.class_id(), want - left, relics_dropped[pid]])
+
+
+## Whether one more drop may lie on the map; at its cap the oldest that is no relic goes for it (`what`, for the log).
+func _room_on_ground(what: String) -> bool:
+	if _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
+		var gone: int = _oldest_plain_drop()
+		if gone >= 0:
+			pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
+			count("drops_displaced")
+			note("%s displaced drop=%d (the map holds %d)" % [what, gone, Config.MAX_DROPS])
+	return _drops_after_pending() < Config.MAX_DROPS
 
 
 ## A called boss's kill (Config.BOSS_CALL_REWARD): one payment, one reward, no relic: into the bag of the one who called it (the map's first player:
@@ -1638,9 +1650,10 @@ func _give_call_reward(players: Array[Player]) -> void:
 		if item == Config.ANY_CRYSTAL:
 			item = Element.elite_crystal(data.new_drop_id())
 		var left: int = p.inventory.add(item, count_of) if p != null else count_of
-		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
+		var lies: bool = left > 0 and _room_on_ground("call reward")
+		if lies:
 			_lay_down(p.sim_position if p != null else sim.home, item, left)
-		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left])
+		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left if lies else 0])
 
 
 ## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
@@ -1775,7 +1788,8 @@ func reset(why: String) -> void:
 			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
-	count("resets")
+	if why != "called":
+		count("resets")
 	note("reset (%s) hp=%d adds_removed=%d" % [why, b.hp, gone])
 
 
