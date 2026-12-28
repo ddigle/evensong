@@ -2481,10 +2481,10 @@ func choose_skill(id: StringName) -> void:
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## The first choice skill of player `p`'s class goes in by itself.
+## The first choice skill of player `p`'s class goes in by itself (not in a session: slot 3 is not on the wire yet).
 func _fill_choice(p: Player) -> void:
 	var can: Array[StringName] = Skills.choices(p.class_id())
-	if choice_on and not can.has(p.skills.choice):
+	if choice_on and not _in_session() and not can.has(p.skills.choice):
 		p.skills.choice = can[0] if not can.is_empty() else &""
 
 
