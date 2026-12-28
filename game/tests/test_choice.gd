@@ -156,6 +156,7 @@ func _check_upheaval() -> void:
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")
+	check_eq(root.stun_ticks, 0, "never thrown against anything")
 
 
 ## The line stops at a wall, flush with it, and gives a point even with the back to one.

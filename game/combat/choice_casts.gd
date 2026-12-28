@@ -258,7 +258,9 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
 	if not h.alive():
 		return
-	a._push(h, _away(c, at, h.pos), _throws(c))
+	a.shove(h, _away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
+	if not h.alive():
+		return
 	a.stun_heretic(h, Skills.num_i(c.skill, "stun_ticks"))
 	a.slow_heretic(h, Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
 	if Skills.num_i(c.skill, "taunt_ticks") > 0 and not leaves:
@@ -274,7 +276,7 @@ func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
 		return
 	a.hit_creature(q, c.damage, c.owner_id)
 	if q.alive():
-		a.herd.push(q, _away(c, at, q.pos), _throws(c))
+		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
 		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))
 		a.herd.slow(q, Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
 

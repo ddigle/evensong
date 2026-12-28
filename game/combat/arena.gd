@@ -2082,7 +2082,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 		n += 1
 		if h.alive() and push > 0.0:
 			var away: Vector2 = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing))
-			_push(h, away, push)
+			shove(h, away, push, damage, p.get_instance_id())
 	for c: CreatureSim in hunted():  # M11a
 		var to: Vector2 = c.pos - p.sim_position
 		if not c.alive() or to.length() > radius or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(c.pos)):
@@ -2092,7 +2092,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 		hit_creature(c, damage, p.get_instance_id())
 		n += 1
 		if c.alive() and push > 0.0:
-			herd.push(c, to.normalized() if to.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing)), push)
+			shove_creature(c, to.normalized() if to.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing)), push, damage, p.get_instance_id())
 	if boss != null:
 		if boss.in_circle(p.sim_position, radius):
 			boss.hit(damage, p.get_instance_id())  # M12a: no push (Config.BOSS_PUSHABLE off)
@@ -2145,6 +2145,39 @@ func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> fl
 	if gone > 0.0 and counted:
 		count("pushed")
 	return gone
+
+
+## A skill's push (_push) of live heretic `h` by its blow of `blow`: thrown against a wall it takes part of it again and reels (Config.WALL_HIT_*).
+func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
+	if h.rooted() or not _at_wall(h.pos, dir, dist, _push(h, dir, dist)):
+		return
+	hit_heretic(h, _wall_blow(blow), by)
+	stun_heretic(h, Config.WALL_HIT_STUN_TICKS)
+	_show_walled(h.pos, by)
+
+
+## shove for a creature.
+func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
+	if not _at_wall(c.pos, dir, dist, herd.push(c, dir, dist)):
+		return
+	hit_creature(c, _wall_blow(blow), by)
+	herd.stun(c, Config.WALL_HIT_STUN_TICKS)
+	_show_walled(c.pos, by)
+
+
+## Whether what was pushed `dist` px along `dir` from `from` and went only `gone` was held by something that stops a shot (not by water or the light).
+func _at_wall(from: Vector2, dir: Vector2, dist: float, gone: float) -> bool:
+	var now: Vector2 = from + dir * gone
+	return Config.WALL_HIT_PCT > 0 and dist > 0.0 and gone < dist / 2.0 and not Combat.ground_clear(data, now, now + dir * float(Config.TILE))
+
+
+static func _wall_blow(blow: int) -> int:
+	return maxi(roundi(blow * Config.WALL_HIT_PCT / 100.0), 1)
+
+
+func _show_walled(at: Vector2, by: int) -> void:
+	add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
+	count("walled")
 
 
 ## M9a: shows a skill's burst of `kind` at feet `pos` reaching `radius` px (CombatView), following the player with node instance

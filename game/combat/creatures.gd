@@ -723,7 +723,7 @@ func slow(c: CreatureSim, pct: int, ticks: int) -> void:
 
 ## The ground slam's push: `dist` px along unit vector `dir`, a px at a time, stopping where it could not stand or walk (M11b: out of
 ## its zone either).
-func push(c: CreatureSim, dir: Vector2, dist: float) -> void:
+func push(c: CreatureSim, dir: Vector2, dist: float) -> float:
 	var gone: float = 0.0
 	while c.alive() and gone < dist:
 		var step: float = minf(1.0, dist - gone)
@@ -732,6 +732,7 @@ func push(c: CreatureSim, dir: Vector2, dist: float) -> void:
 			break
 		c.pos = next
 		gone += step
+	return gone
 
 
 ## A splash of poison on `c` (Arena._splash, Config.POISON_*: M6's rule on a heretic): `damage` every Config.POISON_INTERVAL_TICKS for
