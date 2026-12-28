@@ -83,7 +83,7 @@ extends Node2D
 ## the alchemy table (Tab next to one); the hand recipes open once one is unlocked (M7a: Tab away from every station;
 ## M7-fix: their own key C, toggle_hand, so Tab stays the walkable inventory). A weapon's hit frame attacks with
 ## its tier-1 damage (Gear.attack_damage) and wears it (Gear.wear_weapon); a click with armour selected puts it on (a
-## click on the armour slot of the open inventory takes it off); a death wears every item with durability (Gear.
+## click on the armour slot of the open inventory takes it off); a death wears what was on (Gear.in_use,
 ## wear_on_death). F at a storage chest opens the chest panel (ui/chest_panel.gd) with the inventory: a click moves a
 ## stack between them (Storage.store / take).
 ## M7b (offline first; M7c below brings it to sessions): a click with a build piece selected puts it on the target tile
@@ -3339,6 +3339,8 @@ func _go_offline_combat() -> void:
 	_connect_purify(player)
 	# M7a: and gear (M7c: its wear goes on from the durability the host's last inventory carried).
 	player.gear_on = true
+	if player.vitals.life == Vitals.Life.DOWN:
+		player.down_gear = Gear.in_use(player.inventory, player.class_id())  # down as the host went: its stacks were the messages' copies
 	_connect_gear(player)
 	# M7b: and the trees' regrowth (building and chopping are offline Main's from now on).
 	setup_forests()

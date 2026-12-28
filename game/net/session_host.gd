@@ -101,8 +101,8 @@ extends RefCounted
 ## (Gear.equip / unequip); CHEST stores or takes one stack at a chest the player stands at (Storage.transfer). All of them pay
 ## the request budget like a pick up ("rate"). The axe's landing frame chops (one Forest per map, forest_of: its stumps grow
 ## back every tick, like the farms). A weapon's hit frame attacks with its tier-1 damage and wears it (Gear.attack_damage /
-## wear_weapon), the worn armour takes its part of a knife hit and wears (Player.take_hit, gear_on), a death wears every item
-## with durability (Gear.wear_on_death): the owner gets its inventory (durability and the armour slot ride in it, NetProtocol
+## wear_weapon), the worn armour takes its part of a knife hit and wears (Player.take_hit, gear_on), a death wears what was
+## on (Gear.in_use, wear_on_death): the owner gets its inventory (durability and the armour slot ride in it, NetProtocol
 ## v8). Built pieces, doors, trees, stumps and stations are cell edits of their map; a chest's contents change by chest slot
 ## edits (EditLog.Kind.CHEST) that go to that map's players, and the snapshot carries every chest's contents, so a late
 ## joiner or a player entering the map gets them. Members are handled in slot order and every edit is applied at once: two
