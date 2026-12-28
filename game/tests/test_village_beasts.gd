@@ -7,9 +7,13 @@ func run() -> Array[String]:
 	for world_seed: int in [1, 2, 3]:
 		for tier: int in [0, 2]:
 			_check_day(world_seed, tier)
+	_check_seats()
 	_check_habits()
 	_check_built()
+	_check_carried()
+	_check_pinned()
 	await _check_shown()
+	await _check_told()
 	return failures
 
 
@@ -43,8 +47,10 @@ func _check_day(world_seed: int, tier: int) -> void:
 		var was: Vector2 = Vector2.INF
 		var strolls: int = 0
 		var bad: int = 0
+		var places: Array[Vector2i] = VillageBeasts.seats(d, zone)
 		for t: int in range(0, DayClock.cycle(), 10):
-			VillageBeasts._plan(b, d, zone, 3, t)
+			if VillageBeasts._is_stale(b, d, zone, 3, t):
+				VillageBeasts._plan(b, d, zone, 3, t, places)
 			if b.seat.x < 0:
 				bad += 1
 				break
@@ -65,7 +71,7 @@ func _check_habits() -> void:
 	var zone: SafeZone = SafeZone.for_world(d)
 	var noon: int = Config.DAY_TICKS / 2
 	var midnight: int = Config.DAY_TICKS + Config.NIGHT_TICKS / 2
-	var fox: Vector2i = VillageBeasts.seat_of(&"lamp_fox", d, zone)
+	var fox: Vector2i = VillageBeasts.seats(d, zone)[0]
 	check(VillageBeasts.pose(&"lamp_fox", fox, null, midnight).shine > VillageBeasts.pose(&"lamp_fox", fox, null, noon).shine, "the fox's lamp is up at night")
 	check(Villagers.feet(fox).distance_to(zone.center) < 5.0 * Config.TILE, "by the altar")
 	check(VillageBeasts.pose(&"ash_owl", fox, null, noon).asleep and not VillageBeasts.pose(&"ash_owl", fox, null, midnight).asleep, "the owl sleeps by day only")
@@ -80,10 +86,11 @@ func _check_built() -> void:
 	var zone: SafeZone = SafeZone.for_world(d)
 	var b: VillageBeasts.Beast = VillageBeasts.Beast.new()
 	b.kind = &"silver_stag"
-	VillageBeasts._plan(b, d, zone, 1, 0)
+	VillageBeasts._plan(b, d, zone, 1, 0, VillageBeasts.seats(d, zone))
 	var seat: Vector2i = b.seat
 	d.set_value(WorldData.Layer.WALL, seat, Walls.KIND_STONE)
-	VillageBeasts._plan(b, d, zone, 1, 30)
+	check(VillageBeasts._is_stale(b, d, zone, 1, 30), "built on: seen")
+	VillageBeasts._plan(b, d, zone, 1, 30, VillageBeasts.seats(d, zone))
 	check(b.seat != seat and b.seat.x >= 0, "built on: it has another place")
 
 
@@ -112,3 +119,80 @@ func _check_shown() -> void:
 	all.clear()
 	await await_frames(1)
 	check_eq(parent.get_child_count(), 0, "cleared")
+
+
+## In every village, at every tier: the three seats apart, each about as far from the altar as it should, on no tile a player appears on.
+func _check_seats() -> void:
+	for kind: int in Village.Kind.values():
+		for world_seed: int in [1, 2, 3]:
+			var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, kind)
+			d.progress = WorldProgress.new()
+			for tier: int in Config.ALTAR_TIER_RADIUS_TILES.size():
+				d.progress.altar_tier = tier
+				var zone: SafeZone = SafeZone.for_world(d)
+				var at: Array[Vector2i] = VillageBeasts.seats(d, zone)
+				var here: String = "village %d seed %d tier %d: %s" % [kind, world_seed, tier, at]
+				for i: int in 3:
+					check(at[i].x >= 0 and VillageBeasts.is_free(d, zone, at[i]), "a free seat, " + here)
+					var off: float = absf(Villagers.feet(at[i]).distance_to(zone.center) - VillageBeasts.far_of(VillageBeasts.KINDS[i], zone)) / Config.TILE
+					check(off <= 2.0, "the %s's %.1f tiles off its ring, %s" % [VillageBeasts.KINDS[i], off, here])
+					for j: int in i:
+						check(maxi(absi(at[i].x - at[j].x), absi(at[i].y - at[j].y)) >= VillageBeasts.SEATS_APART, "apart, " + here)
+				check(not WorldItems.reserved_feet(d).any(func(f: Vector2) -> bool: return at.has(Aim.feet_cell(f))), "off the players' places, " + here)
+
+
+## Somebody carries the altar when it first comes (a capture then, or a guest who has just come in).
+func _check_carried() -> void:
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"lamp_fox")
+	var home: Rect2i = d.altar_rect
+	d.altar_rect = Rect2i()
+	var parent: Node2D = add_node(Node2D.new()) as Node2D
+	var all: VillageBeasts = VillageBeasts.new()
+	for i: int in 3:
+		all.step(parent, d, 1, 100 + i, home.position * Config.TILE)
+	check(not all.beasts[0].view.visible and all.beasts[0].view.kind.is_empty() and not all.beasts[0].tag.visible, "no light: not shown, no error")
+	d.altar_rect = home
+	for i: int in 30:
+		all.step(parent, d, 1, 103 + i)
+	check(all.beasts[0].view.visible and all.beasts[0].shown == 1.0, "the altar set down: there it is")
+
+
+## --time holds the day's clock: the pictures go on.
+func _check_pinned() -> void:
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"lamp_fox")
+	var parent: Node2D = add_node(Node2D.new()) as Node2D
+	var all: VillageBeasts = VillageBeasts.new()
+	var glows: Dictionary[float, bool] = {}
+	var places: Dictionary[Vector2, bool] = {}
+	for i: int in VillageBeasts.ROUND_TICKS:
+		all.step(parent, d, 1, Config.DAY_TICKS / 2, Vector2.INF, i)
+		if all.beasts[0].shown == 1.0:
+			glows[all.beasts[0].view.glow.modulate.a] = true
+			places[all.beasts[0].sim.pos] = true
+	check(glows.size() >= 3 and places.size() > 10, "the clock pinned at noon: it breathes (%d) and strolls (%d)" % [glows.size(), places.size()])
+
+
+## Who came is told of, but not those that lived here when the surface is first seen, however late that is.
+func _check_told() -> void:
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.world_collection().note_capture(&"lamp_fox")
+	main._beasts_data = null
+	main.world.visible = false
+	main.step_beasts()
+	main.step_beasts()
+	main.world.visible = true
+	main.hud._note_texts.clear()
+	main.step_beasts()
+	check(main.beasts.beasts.size() == 1 and not main.hud._note_texts.has(NamesKo.beast_came(&"lamp_fox")), "begun below ground, then up: it lived here already")
+	main.world_collection().note_capture(&"ash_owl")
+	main.step_beasts()
+	check(main.hud._note_texts.has(NamesKo.beast_came(&"ash_owl")) and not main.hud._note_texts.has(NamesKo.beast_came(&"lamp_fox")), "a new one is told of")
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
