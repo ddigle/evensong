@@ -170,6 +170,7 @@ func _check_items() -> void:
 	check(NamesKo.item_note(&"hide_worn").begins_with(NamesKo.class_name_of(Config.HUNTER_CLASS) + " 말고"), "the worn hide names who does not get it")
 	check_eq(NamesKo.used_at(&"log"), "손 제작 · 작업대", "the stations that take a log")
 	check_eq(NamesKo.used_at(&"mushroom_a"), "", "a mushroom is no material")
+	check_eq(NamesKo.used_at(ItemDB.MONEY), "", "nor is money: that a boss is called with it is not told before")
 	check_eq(NamesKo.item(&"no_such_item"), "no_such_item", "an unknown id shows as itself")
 
 
@@ -503,12 +504,12 @@ func _check_prompt_row() -> void:
 	var f: String = GameSettings.action_label(&"interact")
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
-		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
+		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
-		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
+		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
 	var longest: String = ""
 	for id: StringName in ItemDB.ids():
 		for g: int in ItemDB.Grade.size():

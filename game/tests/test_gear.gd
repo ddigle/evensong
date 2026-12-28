@@ -46,9 +46,14 @@ func run() -> Array[String]:
 	_check_defence()
 	_check_wear()
 	_check_death_wear()
+	_check_compare()
+	_check_betters()
+	_check_to_repair()
+	_check_first_silver()
 	_check_repair()
 	_check_broken()
 	await _check_main()
+	await _check_shows()
 	await _check_main_mining()
 	_check_session()
 	_check_determinism()
@@ -231,8 +236,74 @@ func _check_silver_in_main() -> void:
 	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
 	await await_frames(2)
 	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
+	# Wear is told: the last quarter once, the break, the element gone with it; not a repair, a move, or a worn one put into the bag.
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1_fire", 1, 0, 31))
+	var blade: ItemStack = null
+	for s: ItemStack in q.inventory.slots:
+		if s != null and s.id == &"sword_t1_fire":
+			blade = s
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 0, "31 of 120: nothing yet")
+	Gear.wear(blade, 1)
+	await _hud_looks()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_low(&"sword_t1_fire")]), "30 of 120: the last quarter")
+	check(main.hud._wear_flash.has(&"sword_t1") and not main.hud._blinks(q.inventory.armor), "its slot blinks, the armour's does not")
+	for k: int in Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS + 1:  # the middle of each step
+		main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + Hud.WEAR_FLASH_MS - Hud.WEAR_BLINK_MS / 2 - k * Hud.WEAR_BLINK_MS
+		check_eq(main.hud._blinks(blade), k % 2 == 0 and k < Hud.WEAR_FLASH_MS / Hud.WEAR_BLINK_MS, "step %d: lit from the first, by turns, then dark" % k)
+	main.hud._wear_flash[&"sword_t1"] = Time.get_ticks_msec() + 1000 * Hud.WEAR_BLINK_MS
+	await _hud_looks()
+	check(main.hud._shown.get_slice("|", main.hud._shown.get_slice_count("|") - 1).to_int() > 500, "the step is in what the HUD is redrawn by")
+	main.hud._wear_flash.clear()
+	Gear.wear(blade, 5)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 1, "said once")
+	Gear.wear(blade, 25)
+	await _hud_looks()
+	check_eq(main.hud._note_texts[0], NamesKo.gear_broke(&"sword_t1", true), "it broke, the fire with it")
+	blade.durability = 120
+	await _hud_looks()
+	q.inventory.add_stack(ItemStack.new(&"sword_t1", 1, 0, 0))
+	await _hud_looks()
+	check_eq(main.hud._note_texts.size(), 2, "a repair, and a broken one that came into the bag: nothing said")
+	q.inventory.armor.durability = 1
+	await _hud_looks()
+	Gear.wear_armor(q.inventory)
+	await _hud_looks()
+	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	# Several at once, as a death leaves them: one line.
+	var before: int = main.hud._note_texts.size()
+	for row: Array in [[&"pickaxe_t1", 40], [&"bow_t1", 45], [&"sickle_t1", 20]]:
+		var id: StringName = row[0]
+		var left: int = row[1]
+		q.inventory.add_stack(ItemStack.new(id, 1, 0, left))
+	await _hud_looks()
+	var three: Array[ItemStack] = []
+	for s: ItemStack in q.inventory.slots:
+		if s != null and [&"pickaxe_t1", &"bow_t1", &"sickle_t1"].has(s.id):
+			three.append(s)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	for s: ItemStack in three:
+		Gear.wear(s, 24)
+	await _hud_looks()
+	check(before > 0 and three.size() == 3, "three more in the bag")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_worn(1, 2, false)]), "one broke and two are about to: one line")
+	for text: String in [NamesKo.gear_worn(9, 9, true), NamesKo.gear_worn(9, 0, true), NamesKo.gear_worn(0, 9, false)]:
+		check(UiText.width(text) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "'%s' is a short note" % text)
+	for id: StringName in Config.GEAR_DURABILITY:
+		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The HUD looks at the bag once a physics frame (Hud._process).
+func _hud_looks() -> void:
+	for i: int in 2:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)
 
 
 ## Each class with its tier-1 weapon in an arena: the heretic loses the tier-1 damage (melee at once, shots when they
@@ -415,6 +486,105 @@ func _check_wear() -> void:
 	var half: ItemStack = ItemStack.new(&"bow_t1", 1, 0, 60)
 	check_eq(half.copy().durability, 60, "a copy of a worn one keeps it")
 	check_eq(ItemStack.new(&"bow_t1", 1, 0, 999).durability, 120, "never above full")
+
+
+## What a card says a piece would change (InfoCard.compare, Gear.rival): beside the worn armour, the weapon of its kind in hand, else the best
+## carried; a repair and an enchant beside the piece itself; every such card fits where it is shown.
+func _check_compare() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword", 1)
+	inv.add(&"sword_t1", 1)
+	inv.stack_at(1).durability = 43
+	inv.add(&"sword_t2", 1)
+	inv.add(&"bow_t1", 1)
+	inv.add(&"stone_a", 5)
+	check_eq(Gear.rival(inv, inv.stack_at(0)), null, "the one in hand: beside nothing")
+	check_eq(Gear.rival(inv, inv.stack_at(1)), inv.stack_at(0), "another sword: beside the one in hand")
+	check_eq(Gear.rival(inv, inv.stack_at(3)), null, "the only bow: beside nothing")
+	inv.select(3)
+	check_eq(Gear.rival(inv, inv.stack_at(1)), inv.stack_at(2), "a bow in hand: beside the best other sword")
+	check_eq(Gear.rival(inv, inv.stack_at(4)), null, "a stone: nothing")
+	check_eq(Gear.rival(null, inv.stack_at(1)), null, "no inventory: nothing")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(1), inv.stack_at(2))), " | 피해 21→28 | 내구 43→160", "iron to silver")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(0), inv.stack_at(1))), " | 피해 14→21 | 내구 43", "the basic sword to iron: that one wears")
+	check_eq(_said(InfoCard.compare("", inv.stack_at(1), inv.stack_at(0))), " | 피해 21→14 | 닳지 않음", "and back")
+	var broken: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 0)
+	check_eq(_said(InfoCard.compare("", broken, inv.stack_at(1))), " | 피해 14→21 | 내구 0→43", "a broken one does the base's")
+	check_eq(InfoCard.compare("", inv.stack_at(1), ItemStack.new(&"sword_t1", 1, 0, 43)), [], "the same: nothing to say")
+	check_eq(InfoCard.compare("", null, inv.stack_at(1)), [], "beside nothing: nothing to say")
+	var iron: ItemStack = ItemStack.new(&"armor_t1_ice", 1, 0, 60)
+	var silver: ItemStack = ItemStack.new(&"armor_t2", 1, 0)
+	inv.wear(iron)
+	check_eq(Gear.rival(inv, silver), iron, "an armour: beside the worn one")
+	check_eq(Gear.rival(inv, iron), null, "the worn one: beside nothing")
+	var row: Array = InfoCard.compare("", iron, silver)
+	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | 웅덩이에 움찔하지 않음 | 얼음→원소 없음", "iron with ice to silver")
+	check_eq([row[1][1], row[4][1]], [UiText.GOLD, InfoCard.BAD], "better gold, worse rust")
+	# The cards of the recipes: a repair, and each piece of gear beside each it may take the place of.
+	var repair: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(&"repair_sword_t1"), "paladin", inv, null)
+	check(repair.says("내구 43→120"), "the repair's card says what it gives back")
+	var first: Inventory = Inventory.new()
+	first.add(&"sword", 1)
+	var up: InfoCard.Content = InfoCard.of_gear(ItemStack.new(&"sword_t1", 1, 0, 50), first)
+	check(up.says("피해 14→21") and up.says("내구 50/120") and not up.says("내구 50"), "beside the basic sword its durability is said once")
+	var low: Array = InfoCard.compare("", ItemStack.new(&"sword_t1", 1, 0, 3), ItemStack.new(&"sword_t1", 1, 0, 5))
+	check_eq(low[1][1] if low.size() == 2 else low[2][1], InfoCard.BAD, "more left, but about to break: no gold")
+	var ids: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Gear.is_armor(id) or Config.WEAPON_ATTACKS.has(Gear.base(id)):
+			ids.append(id)
+	var grid: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, Vector2i(480, 270)).y - Hud.ROW_GAP
+	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2
+	var tallest: int = 0
+	var left_of: Callable = func(id: StringName, left: int) -> ItemStack: return ItemStack.new(id, 1, 0, left if Gear.max_durability(id) > 0 else -1)
+	var shop: Shop = Shop.new()
+	for mine: StringName in ids:
+		for pair: Vector2i in [Vector2i(43, 50), Vector2i(43, 43), Vector2i(100, 100), Vector2i(3, 5), Vector2i(0, 5)] as Array[Vector2i]:  # alike too: both lines stay
+			var has: Inventory = Inventory.new()
+			var piece: ItemStack = left_of.call(mine, pair.x)
+			if Gear.is_armor(mine):
+				has.wear(piece)
+			else:
+				has.add_stack(piece)
+			for next: StringName in ids:
+				if Gear.base(next) != Gear.base(mine) and not (Gear.is_armor(next) and Gear.is_armor(mine)):
+					continue
+				var other: ItemStack = left_of.call(next, pair.y)
+				var card: InfoCard.Content = InfoCard.of_gear(other, has)
+				if InfoCard._low(other) and other.max_durability() > 0:
+					check(card.says(InfoCard._left_line(other)), "%s about to break: said so" % next)
+				card.line(NamesKo.hint("store"))
+				tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
+				if Gear.is_armor(next):  # in the bag: what both clicks do (Hud.card_now)
+					var bagged: InfoCard.Content = InfoCard.of_gear(other, has)
+					bagged.line(NamesKo.hint("swap"))
+					bagged.line(NamesKo.hint("wear"))
+					tallest = maxi(tallest, InfoCard.height_of(bagged, InfoCard.rows_of(bagged).size()))
+				var sale: InfoCard.Content = InfoCard.of_sale(other, has)
+				var price: bool = sale.says(NamesKo.hint("sell_one")) or sale.says(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(next) > 0 else Shop.WHY_NOT_BOUGHT))
+				check(price, "%s sold: the card keeps its price or why not" % next)
+				tallest = maxi(tallest, InfoCard.height_of(sale, InfoCard.rows_of(sale).size()))
+			for k: int in Shop.offers().size():
+				var sold: InfoCard.Content = InfoCard.of_offer(shop, has, k, Config.SHOP_RESTOCK_TICKS)
+				tallest = maxi(tallest, InfoCard.height_of(sold, InfoCard.rows_of(sold).size()))
+			for r: Crafting.Recipe in Crafting.recipes():
+				if Gear.max_durability(r.output) > 0:
+					for ing: Crafting.Ingredient in r.inputs:
+						for id: StringName in ing.items():
+							has.seen[id] = true  # a recipe not known yet has no row
+					var beside: InfoCard.Content = InfoCard.of_recipe(r, "miner", has, null)
+					var h: int = InfoCard.height_of(beside, InfoCard.rows_of(beside).size())
+					check(h <= InfoCard.BESIDE_MAX_H, "%s's card with %s on: %d px" % [r.id, mine, h])
+					var too: String = NamesKo.item_does_too(r.output)
+					if not (r.is_repair() or r.enchants() or too.is_empty()):
+						check(beside.says(too) or beside.says(NamesKo.item_does(r.output)), "%s's card keeps '%s'" % [r.id, too])
+	check(tallest <= InfoCard.BAG_MAX_H and grid - InfoCard.BAG_MAX_H - UiText.LINE >= effects_end, "BAG_MAX_H holds (%d) and is low enough" % tallest)
+	check(grid - tallest - UiText.LINE >= effects_end, "the tallest in the bag (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
+		tallest, grid - tallest - UiText.LINE, effects_end])
+
+
+func _said(row: Array) -> String:
+	return " | ".join(row.map(func(seg: Array) -> String: return seg[0]))
 
 
 ## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): the worn armour and the weapon in hand lose 20% of
@@ -752,7 +922,10 @@ func _check_main() -> void:
 			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
 	await _check_bag_clicks(main)
+	await _check_wear_click(main)
+	await _check_worn_panel(main)
 	_check_repair_twice(main)
+	_check_cards_shown(main)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
@@ -868,12 +1041,464 @@ func _check_repair_twice(main: Main) -> void:
 	inv.load_state(kept, was)
 
 
+## Gear.betters (the merchant's gold arrow): only over what is worn or fought with, and only for one's class.
+func _check_first_silver() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword_t1", 1)
+	inv.armor = ItemStack.new(&"armor_rare", 1, 0)
+	for id: StringName in Config.GEAR_REPAIR_SILVER:
+		check(Gear.first_silver(inv, id), "%s: the first silver, the rare armour is none" % id)
+	for id: StringName in [&"sword_t1", &"armor_rare", &"ingot_silver"] as Array[StringName]:
+		check(not Gear.first_silver(inv, id), "%s is no silver gear" % id)
+	inv.slots[20] = ItemStack.new(&"bow_t2_ice", 1, 0, 0)
+	check(not Gear.first_silver(inv, &"sword_t2"), "one in the bag, broken, an element on it: not the first")
+	inv.slots[20] = null
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0)
+	check(not Gear.first_silver(inv, &"sword_t2"), "one on: not the first")
+	# Its sparks: two at a time, small, from round the anvil's body (bare itself) outward, no two the same way.
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var at: Vector2 = Vector2(400, 400)
+	var body: Rect2 = Rect2(at.x - Config.ANVIL_FOOTPRINT.x * Config.TILE / 2.0, at.y - Config.TILE, Config.ANVIL_FOOTPRINT.x * Config.TILE, Config.TILE)
+	var ways: Array[Vector2] = []
+	for i: int in Feel.FIRST_ORDER.size():
+		feel._frame = -1
+		feel._first_pair(i, at)
+	for n: Node in feel.get_children():
+		var spark: Feel.Spark = n as Feel.Spark
+		var out: Vector2 = spark.start - (at - Vector2(0, Feel.FIRST_UP))
+		check(is_equal_approx(spark.scale.x, Feel.BURN_SCALE) and not body.has_point(spark.start) and out.dot(spark.fly) > 0.0, "a spark at %s flies %s" % [spark.start, spark.fly])
+		check(not ways.has(spark.fly), "%s: not the way of another" % spark.fly)
+		ways.append(spark.fly)
+	check_eq(ways.size(), 2 * Feel.FIRST_ORDER.size(), "all of them")
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+func _check_to_repair() -> void:
+	var inv: Inventory = Inventory.new()
+	check_eq(Gear.to_repair(inv), 0, "nothing")
+	inv.slots[0] = ItemStack.new(&"sword", 1, 0)  # wears no more than a plank does
+	inv.slots[1] = ItemStack.new(&"sword_t1", 1, 0, 61)
+	inv.slots[2] = ItemStack.new(&"sword_t2_fire", 1, 0)
+	check_eq(Gear.to_repair(inv), 0, "over half, new, or never wearing: none")
+	inv.slots[1].durability = 60
+	inv.slots[20] = ItemStack.new(&"bow_t1", 1, 0, 0)
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 65)
+	check_eq(Gear.to_repair(inv), 3, "half gone in hand's reach, broken in the bag, the armour on")
+	for kind: StringName in Crafting.STATION_OF.values():
+		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
+	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
+	check(NamesKo.way_prompt(Config.MAP_DUNGEON2, 3) == "타락한 던전으로 · 고칠 것 3" and NamesKo.way_prompt(Config.MAP_SURFACE, 3) == "지상으로", "told on the way down, not on the way up")
+	Gear.repair_on = false
+	check_eq(Gear.to_repair(inv), 0, "no repairs in this game: none")
+	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL
+
+
+func _check_betters() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword", 1)
+	var iron: ItemStack = ItemStack.new(&"sword_t1", 1, 0)
+	check(Gear.betters(inv, iron, "paladin"), "an iron sword over the first one")
+	check(not Gear.betters(inv, ItemStack.new(&"bow_t1", 1, 0), "paladin") and not Gear.betters(inv, iron, "archer"), "not another class's")
+	check(Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "archer"), "an armour with none on: anyone's")
+	inv.slots[0] = ItemStack.new(&"sword_t2", 1, 0, 9)
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 9)
+	check(not Gear.betters(inv, iron, "paladin") and not Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "paladin"), "nor under silver, worn as it is")
+	inv.slots[0].durability = 0
+	inv.armor.durability = 0
+	check(Gear.betters(inv, iron, "paladin") and Gear.betters(inv, ItemStack.new(&"armor_t1", 1, 0), "paladin"), "over broken silver it is")
+	check(not Gear.betters(inv, inv.armor, "paladin") and not Gear.betters(inv, inv.slots[0], "paladin") and not Gear.betters(inv, ItemStack.new(&"planks", 1, 0), "paladin"),
+		"nothing over itself, nor a plank")
+
+
+## --test-gear (core/gear_show.gd): the pictures it is for are there.
+func _check_shows() -> void:
+	for what: String in GearShow.SHOWS:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+		add_node(main)
+		await await_frames(2)
+		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		await await_frames(GearShow.AFTER + 3)
+		match what:
+			"pin", "pinned":
+				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
+				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"hammer", "hammered":
+				var h: Hammer = main.hud.crafting.hammer
+				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"first":
+				var said: String = NamesKo.first_silver(&"armor_t2")
+				check(main.hud._note_texts.has(said) and main.player.inventory.count_of(&"armor_t2") == 1, "first: made, and the note (%s)" % main.hud._note_texts)
+				main.hud._note_texts.clear()
+				main.hud._note_until.clear()
+				main.player.inventory.add(&"ingot_silver", 10)
+				main.craft_row(main.hud.crafting.selected)
+				check(main.player.inventory.count_of(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
+			"hint":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "제작 · 모루 · 고칠 것 2", "hint: the anvil's prompt counts both: %s" % main.hud.prompt)
+				var mine: Inventory = main.player.inventory
+				mine.stack_at(mine.selected).durability = mine.stack_at(mine.selected).max_durability()
+				await _hud_looks()
+				check(main.hud.prompt[1] == "제작 · 모루 · 고칠 것 1", "hint: one mended: %s" % main.hud.prompt)
+			"door":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 고칠 것 2", "door: the way down counts both: %s" % main.hud.prompt)
+				var worn_down: Inventory = main.player.inventory
+				worn_down.stack_at(worn_down.selected).durability = worn_down.stack_at(worn_down.selected).max_durability()
+				worn_down.armor.durability = worn_down.armor.max_durability()
+				await _hud_looks()
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로", "door: all mended, as before: %s" % main.hud.prompt)
+			"worn":
+				check(main.hud.worn.visible and main.hud.worn._lines.size() >= 3, "worn: the panel is there")
+			"wear":
+				check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.COMPARE_WORN), "wear: the bag's armour, its card")
+			"shop", "sell":
+				var card: InfoCard.Content = main.hud.card_now()
+				check(main.shop_open() and card != null and card.says(NamesKo.COMPARE_HAND), "%s: the merchant's card compares" % what)
+				check(card != null and card.says(NamesKo.hint("sell_one")) == (what == "sell"), "%s: the right card" % what)
+				check_eq(main.hud.shop.class_id, main.player.class_id(), "%s: the shop knows whose" % what)
+				if what == "shop":
+					check(main.hud.shop.better(main.hud.shop.selected), "shop: the offer picked is marked")
+					main.player.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+					for i: int in Shop.offers().size():
+						check(not main.hud.shop.better(i) or not Gear.is_armor(Shop.offers()[i].item), "shop: under silver no armour of his is")
+				# A Shift+click on armour, from habit: nothing is sold; a click sells it.
+				var lies: int = main.player.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s == null)
+				main.player.inventory.slots[lies] = ItemStack.new(&"armor_t1", 1, 0)
+				var there: Vector2 = Vector2(Hud.slot_origin(lies, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5)
+				check(main.hud.shop.click_at(there, true) and main.player.inventory.stack_at(lies) != null, "%s: Shift+click keeps the armour" % what)
+				main.hud.shop.click_at(there)
+				check(main.player.inventory.stack_at(lies) == null, "%s: a click sells it" % what)
+				# The empty armour slot: no word of a Shift+click.
+				main.player.inventory.armor = null
+				_hover_armor(main)
+				check(not main.hud.card_now().says(NamesKo.hint("wear")), "%s: the armour slot does not tell of wearing" % what)
+			"low":
+				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
+			"broke":
+				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true)), "broke: the note is there (%s)" % main.hud._note_texts)
+			"compare":
+				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
+				main.hud.hover_at(Hud.NOWHERE)
+				check(main.hud.card_now().says(NamesKo.COMPARE_STEADY), "beside the iron one worn")
+		main.get_parent().remove_child(main)
+		main.free()
+
+
+## The cards the HUD itself shows (Hud.card_now) over a bag slot, a chest's, at the anvil and at the merchant: each beside what is in hand.
+func _check_cards_shown(main: Main) -> void:
+	var inv: Inventory = main.player.inventory
+	var hud: Hud = main.hud
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	inv.clear()
+	var bow: int = Combat.attack_for(&"bow").damage
+	var says: String = "피해 %d→%d" % [Collection.arrow_damage(bow, main.player), Collection.arrow_damage(Gear.attack_damage(ItemStack.new(&"bow_t1", 1, 0), bow), main.player)]
+	inv.add(&"bow", 1)
+	inv.add(&"bow_t1", 1)
+	inv.add(&"planks", 9)
+	inv.add(&"ingot_copper", 9)
+	inv.select(0)
+	hud.set_open(true)
+	hud.hover_at(Vector2(Hud.slot_origin(1, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	check(hud.card_now().says(NamesKo.COMPARE_HAND) and hud.card_now().says(says), "the bag: beside the bow in hand, %s" % says)
+	hud.set_open(false)
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[0] = ItemStack.new(&"bow_t1", 1, 0)
+	hud.chest.open_for(chest, Rect2i(60, 50, 1, 1), main.current_map, inv)
+	hud.set_open(true)
+	hud.hover_at(Vector2(hud.chest.slot_origin(0)) + Vector2(5, 5))
+	check(hud.card_now().says(says) and hud.card_now().says(NamesKo.hint("take")), "a chest's bow the same")
+	hud.chest.close()
+	hud.set_open(false)
+	inv.slots[1] = null
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	main.open_crafting(at)
+	hud.crafting.selected = hud.crafting.recipes.find(Crafting.recipe(&"bow_t1"))
+	hud.hover_at(Hud.NOWHERE)
+	check(hud.crafting.selected >= 0 and hud.card_now().says(says), "the anvil's row too")
+	main.close_crafting()
+	hud.shop.open_for(Shop.new(), inv, Vector2i(60, 50), main.current_map)
+	hud.set_open(true)
+	hud.shop.selected = Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == &"bow_t1")
+	hud.hover_at(Hud.NOWHERE)
+	check(hud.shop.selected >= 0 and hud.card_now().says(says) and hud.card_now().says(NamesKo.COMPARE_HAND), "and the merchant's")
+	inv.slots[1] = ItemStack.new(&"bow_t1", 1, 0)
+	hud.hover_at(Vector2(Hud.slot_origin(1, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	check(hud.card_now().says(says) and hud.card_now().says(NamesKo.hint("sell_one")), "sold to him: the better bow says so beside its price")
+	hud.shop.close()
+	hud.set_open(false)
+	inv.clear()
+	inv.load_state(kept, was)
+
+
 func _click_slot(main: Main, i: int) -> void:
 	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
 
 
+## The worn gear's panel beside the open bag (ui/worn_panel.gd): what it says, when it is there, and that it fits whatever is on.
+func _check_worn_panel(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var hud: Hud = main.hud
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var armor_was: ItemStack = inv.armor
+	inv.clear()
+	var own: StringName = Combat.class_weapon(p.class_id())
+	var better: StringName = StringName(String(own) + "_t1")
+	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
+	inv.slots[1] = ItemStack.new(better, 1, 0, 43)
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
+	inv.select(0)
+	var shared: int = Collection.defence_bonus(p.data)
+	hud.hover_at(Hud.NOWHERE)
+	hud.set_open(true)
+	await _hud_looks()
+	check(hud.worn.visible and hud.worn._pieces[0] == inv.stack_at(1) and hud.worn._pieces[1] == inv.armor, "with a torch in hand: the weapon X takes, and the armour")
+	check(hud.worn._lines.size() > WornPanel.rows(p).size(), "with the usual keys what a death wears is there")
+	check(WornPanel.said(p, inv.stack_at(1)).ends_with("내구 43/120"), "the weapon's line: %s" % WornPanel.said(p, inv.stack_at(1)))
+	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0])).map(func(row: Array) -> String: return row[0]))
+	var text: String = said.call()
+	check(text.contains("이단의 칼 12→%d" % (8 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	check(text.replace("\n", " ").contains("쓰러지면 %s" % NamesKo.item(better)), "a death wears the weapon that fights: %s" % text)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	text = said.call()
+	check(text.contains("석궁 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
+	# The numbers add up with the collection lit too: 4 of iron, 1 of the collection, 2 of earth on the knife's line.
+	var col_was: Collection = p.data.collection
+	p.data.collection = Collection.new()
+	p.data.collection.put_test(Config.COLLECTION_BENEFITS[&"all"], 0)
+	inv.armor = ItemStack.new(&"armor_t1_earth", 1, 0)
+	text = said.call()
+	check(text.contains("방어 5 = 갑옷 4 + 컬렉션 1") and text.contains("이단의 칼 12→6 (땅 +2, 절반)") and text.contains("석궁 10→5"), "iron, earth, the collection: %s" % text)
+	p.data.collection = col_was
+	# The iron sword in the bag alone, a torch in hand: the panel shows what a death wears; the first sword in hand beside it, the death's line says which.
+	inv.armor = null
+	inv.move(1, 15)
+	check(WornPanel.pieces(p)[0] == inv.stack_at(15), "the bag's weapon, for want of another")
+	text = said.call()
+	check(not text.contains("지닌") and text.contains("쓰러지면"), "the one shown wears: %s" % text)
+	inv.slots[0] = ItemStack.new(own, 1, 0)
+	check(WornPanel.pieces(p)[0] == inv.stack_at(0), "the first weapon in hand")
+	text = said.call()
+	check(text.replace("\n", " ").contains("지닌 " + NamesKo.item(better)), "another wears: %s" % text)
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
+	text = said.call()
+	check(text.replace("\n", " ").contains("쓰러지면 %s과 지닌 %s의" % [NamesKo.item(&"armor_t1"), NamesKo.item(better)]), "the armour on is not told of as carried: %s" % text)
+	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
+	inv.move(15, 1)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	inv.armor.durability = 0
+	text = said.call()
+	check(text.contains("이단의 칼 12→%d" % (12 - shared)), "broken it takes nothing off: %s" % text)
+	# Its lines are the hit's own numbers.
+	inv.armor = ItemStack.new(&"armor_t2_earth", 1, 0)
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.vitals.invuln_ticks = 0
+	var hp: int = p.vitals.hp
+	var whole: PlayerSim = p.to_sim()
+	p.take_hit(Config.HERETIC_DAMAGE, true, false, Element.Hit.BLOW)
+	text = said.call()
+	check(text.contains("이단의 칼 12→%d" % (hp - p.vitals.hp)), "as a real knife lands: %s" % text)
+	p.load_sim(whole)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	var bolt: int = Config.HERETIC_KINDS[&"crossbow"]["damage"]
+	p.take_hit(bolt, true, false, Element.Hit.SHOT)
+	text = said.call()
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and text.contains("석궁 %d→%d" % [bolt, Config.PLAYER_HP_MAX - p.vitals.hp]), "and a real bolt: %s" % text)
+	p.load_sim(whole)
+	# Not beside another window or under a skill's card.
+	for panel: CanvasItem in [hud.shop, hud.chest, hud.collection] as Array[CanvasItem]:
+		panel.visible = true
+		hud._refresh_worn()
+		check(not hud.worn.visible, "%s open: gone" % panel.name)
+		panel.visible = false
+	hud.hover_at(Vector2(Hud.skill_slot_origin(0, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+	hud._refresh_worn()
+	check(not hud.worn.visible, "under a skill's card: gone")
+	hud.hover_at(Hud.NOWHERE)
+	p.vitals.life = Vitals.Life.DOWN
+	hud._refresh_worn()
+	check(not hud.worn.visible, "down: gone")
+	p.vitals.life = Vitals.Life.ALIVE
+	hud.crafting.visible = true
+	hud._refresh_worn()
+	check(not hud.worn.visible, "a crafting window open: gone")
+	hud.crafting.visible = false
+	# Key 3's choice (ui/choice_panel.gd) opens under the collection's panel, which the worn gear's gives way to; closed, it is back.
+	var choice_was: bool = main.choice_on
+	main.choice_on = true
+	main.toggle_collection()
+	await _hud_looks()
+	check(hud.choice.visible and hud.collection.is_open() and not hud.worn.visible, "the collection and key 3's choice open: gone")
+	main.toggle_collection()
+	hud.set_open(true)
+	await _hud_looks()
+	check(not hud.choice.visible and hud.worn.visible, "both closed: back, and the choice is not under it")
+	main.choice_on = choice_was
+	hud._refresh_worn()
+	var over: Vector2 = Vector2(hud.worn.rect.get_center())
+	check(hud.over_bag(over), "a click on it is no use of what is in hand")
+	hud.set_open(false)
+	hud._refresh_worn()
+	check(not hud.worn.visible and not hud.over_bag(over), "the bag closed: gone")
+	# Whatever is on, it stands under all the notes (a boss's bar over them too), clear of the bag, its lines inside: with the usual keys and with
+	# the widest names, which lift it the most.
+	var view: Vector2i = Config.VIEW_SIZE
+	var inside: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
+	var ids: Array[StringName] = ItemDB.ids()
+	inv.clear()
+	inv.select(0)
+	hud.set_open(true)
+	var at: Vector2i = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+	p.data.collection = Collection.new()  # its line too
+	p.data.collection.put_test(Config.COLLECTION_BENEFITS[&"all"], 0)
+	for wide: bool in [false, true]:
+		if wide:
+			var rebound: GameSettings = GameSettings.new()
+			for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]:
+				var action: StringName = row[0]
+				var code: Key = row[1]
+				var key_ev: InputEventKey = InputEventKey.new()
+				key_ev.physical_keycode = code
+				rebound.bind(action, key_ev)
+			rebound.apply()
+			check(Hud.worn_at(Config.HOTBAR_SLOTS, view).y < at.y, "setup: wide key names lift it")
+			at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+		var tallest: int = 0
+		for a: StringName in ids:
+			if not Gear.is_armor(a):
+				continue
+			for w: StringName in ids:
+				if not Config.WEAPON_ATTACKS.has(Gear.base(w)):
+					continue
+				inv.armor = ItemStack.new(a, 1, 0)
+				inv.slots[0] = ItemStack.new(w, 1, 0)
+				hud._refresh_worn()
+				tallest = maxi(tallest, hud.worn.rect.size.y)
+				check((hud.worn._lines.size() == WornPanel.rows(p).size()) == wide, "what a death wears: never with wide key names, else always")
+				# The first weapon in hand, this one in the bag: "지닌", the longest.
+				inv.slots[0] = ItemStack.new(own, 1, 0)
+				inv.slots[15] = ItemStack.new(w, 1, 0)
+				hud._refresh_worn()
+				tallest = maxi(tallest, hud.worn.rect.size.y)
+				for row: Array in WornPanel.death_rows(p, WornPanel.pieces(p)[0]):
+					var carried: String = row[0]
+					check(UiText.width(carried) <= inside, "'%s' fits" % carried)
+				inv.slots[15] = null
+				inv.slots[0] = ItemStack.new(w, 1, 0)
+				for row: Array in WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0]):
+					var line: String = row[0]
+					check(UiText.width(line) <= inside, "'%s' fits" % line)
+				for s: ItemStack in WornPanel.pieces(p):
+					check(maxi(UiText.width(NamesKo.item(s.id)), UiText.width(WornPanel.said(p, s))) <= inside - Hud.SLOT - 4, "%s's lines fit" % s.id)
+		note("the worn gear's panel: %d px at the most of %d (wide key names: %s)" % [tallest, at.y - Hud.notes_end(), wide])
+		check(at.y - tallest >= Hud.notes_end(), "it leaves the notes their place (wide key names: %s)" % wide)
+	p.data.collection = col_was
+	hud.set_open(false)
+	GameSettings.new().apply()
+	at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
+	check(UiText.width(NamesKo.worn_defence(5, 1)) <= inside, "and the defence's")
+	check(at.x - WornPanel.WIDTH > Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT, "right of the bag")
+	inv.clear()
+	inv.armor = armor_was
+	inv.load_state(kept, was)
+
+
+func _hover_armor(main: Main) -> void:
+	main.hud.hover_at(Vector2(Hud.armor_slot_origin(main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+
+
+## A Shift+click on armour in the open bag puts it on where it lies (Main.wear_slot), with anything in hand.
+func _check_wear_click(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var worn: ItemStack = inv.armor
+	inv.clear()
+	inv.armor = null
+	inv.slots[0] = ItemStack.new(&"potion_healing", 2, ItemDB.Grade.COMMON)
+	inv.slots[13] = ItemStack.new(&"armor_t1", 1, 0, 50)
+	inv.slots[14] = ItemStack.new(&"armor_t2", 1, 0, 0)
+	inv.select(0)
+	p.local_input = true
+	main.hud.set_open(true)
+	var at: Callable = func(i: int) -> Vector2: return Vector2(Hud.slot_origin(i, inv.hotbar_size, main.hud.view_size())) + Vector2(9, 9)
+	var first: Vector2 = at.call(13)
+	var second: Vector2 = at.call(14)
+	var hand: Vector2 = at.call(0)
+	await _mouse_click(first, true)
+	check(inv.armor != null and inv.armor.durability == 50 and inv.stack_at(13) == null, "Shift+click in the bag: on")
+	check(inv.selected == 0 and inv.stack_at(0).count == 2 and p.action_anim < 0, "the potion stays in hand, undrunk")
+	main.hud.hover_at(second)
+	check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")), "its card tells of both clicks")
+	await _mouse_click(second, true)
+	check(inv.armor.id == &"armor_t2" and inv.stack_at(14).id == &"armor_t1", "another, broken as it is: they change places")
+	await _mouse_click(hand, true)
+	check(inv.selected == 0 and inv.armor.id == &"armor_t2", "a Shift+click on anything else is a click")
+	inv.armor = null
+	for bag: bool in [true, false]:
+		main.hud.bag_swaps = bag
+		_hover_armor(main)
+		var from: String = (NamesKo.WEAR_FROM_BAG if bag else NamesKo.WEAR_FROM_HOTBAR) + " " + NamesKo.hint("wear")
+		check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
+	main.hud.bag_swaps = true
+	main.hud.chest.visible = true
+	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
+	main.hud.chest.visible = false
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 0)
+	p.prayer_role = Prayer.Role.PRAYING
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(Skills.WHY_PRAYING), "praying: refused, as the host does")
+	p.prayer_role = Prayer.Role.NONE
+	p.carrying_altar = true
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(AltarMove.WHY_CARRYING), "carrying the altar: refused, and why")
+	p.carrying_altar = false
+	p.vitals.life = Vitals.Life.DEAD
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2", "nor dead")
+	p.vitals.life = Vitals.Life.ALIVE
+	# An action playing; gear off (a session's flag); a session: the hotbar's armour is asked for, the bag's not.
+	var whole: PlayerSim = p.to_sim()
+	p.action_anim = RigData.Anim.SWORD
+	p.action_tick = 0
+	check(p.to_sim().busy_next(), "setup: busy")
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2" and main.hud.refused_now() == NamesKo.refusal(SessionHost.WHY_BUSY), "busy: refused, and why")
+	p.load_sim(whole)
+	p.gear_on = false
+	main.wear_slot(14)
+	check(inv.armor.id == &"armor_t2", "no gear in this game: nothing")
+	p.gear_on = true
+	var role: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.wear_slot(14)
+	check(main.net.local_ops.is_empty() and main.hud.refused_now() == NamesKo.WEAR_SESSION, "in a session not from the bag, and it says so")
+	inv.move(14, 3)
+	main.wear_slot(3)
+	check(main.net.local_ops.size() == 1 and inv.armor.id == &"armor_t2", "from the hotbar it is asked for")
+	main.net.local_ops.clear()
+	main.net.role = role
+	p.local_input = false
+	main.hud.set_open(false)
+	inv.clear()
+	inv.armor = worn
+	inv.load_state(kept, was)
+
+
 ## A left click at view px `at` through the engine's input: the mouse there, the button down for a few ticks, then up.
-func _mouse_click(at: Vector2) -> void:
+func _mouse_click(at: Vector2, shift: bool = false) -> void:
 	var w: Vector2 = Aim.view_margin(tree.root.size) + at * float(Aim.view_scale(tree.root.size))
 	var m: InputEventMouseMotion = InputEventMouseMotion.new()
 	m.position = w
@@ -882,6 +1507,7 @@ func _mouse_click(at: Vector2) -> void:
 	for down: bool in [true, false]:
 		var e: InputEventMouseButton = InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
+		e.shift_pressed = shift
 		e.pressed = down
 		e.position = w
 		e.global_position = w
