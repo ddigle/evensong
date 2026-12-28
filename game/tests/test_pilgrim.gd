@@ -332,6 +332,9 @@ func _check_main() -> void:
 		check_eq(main.hud._note_texts[0], NamesKo.ROAD_LAMP.format({"n": more}) if more > 0 else NamesKo.ROAD_STRETCH, "a lamp of the second stretch counts for that one")
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.posts(d)[0]), WorldData.PLACEABLE_LANTERN))
 	main.step_road()
+	main._note_road_morning()
+	check(main.hud._note_texts[0] == NamesKo.ROAD_WHOLE and PilgrimRoad.guards(d, Villagers.feet(PilgrimRoad.posts(d)[0].lamp)),
+		"a morning with a stretch lit: it says that no foe comes up there, and so it is")
 	main.day_clock.set_ticks(Pilgrim.SETS_OUT - 1)
 	main.step_day()
 	main.step_road()
