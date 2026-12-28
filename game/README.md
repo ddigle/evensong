@@ -140,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
-| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판) |
+| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판). 가방에 모자란 재료는 그 제작대에서 4칸 안, 벽이나 문 너머가 아닌 창고에서 꺼내 쓴다(`Crafting.chests_near`·`plan`, 혼자 하는 판. 장비와 제단에 올릴 성유물은 꺼내지 않는다) |
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김. 혼자 하는 판에서 `--test-choice`면 선택 스킬이고, 제단 빛 안에서 컬렉션 창(K)으로 바꾼다) |
 | F9 | 지금 저장 |
@@ -163,7 +163,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
-"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, `--gear=iron`)
+"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, `--gear=iron`, 스킬 하나를 쓰게 하려면 `--skill=ground_slam`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
@@ -174,7 +174,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 마을에 사는 생물(`world/village_beasts.gd`): 이 월드에서 포획한 희귀 생물이 제단 빛 안에 종류마다 한 마리 산다. 그림일 뿐이라 때리거나 잡을 수 없고, 저장·전송하는 것이 없다(컬렉션, 시드, 날, 시계, 맵에서 나온다). 세션에서도 보인다. F로 쓰다듬고, 밤에 돌아오면 여우가 빛의 가장자리까지 마중 나오고, 빛 안에 들면 곁까지 다가와 잠깐 섰다가 함께 돌아간다(이 기기의 플레이어에게만). 보기: `--test-collection=5`
 - 희귀 생물의 발자국(`world/rare_tracks.gd`): 아직 못 잡은 희귀 생물이 있으면 아침 2분 반 동안 제단 빛 바로 밖(반 칸, 트인 땅이 없으면 세 칸 반까지)에서 희귀 구역 쪽으로 발자국 다섯에서 여덟이 나 있다. 누구에게나 보인다. 방향만 알려 주고(구역에서 8칸 앞을 넘지 않는다), 그만큼 트인 땅이 없는 월드에는 제단이나 빛이 바뀔 때까지 없다. 못 잡은 종류가 날마다 번갈아 나온다. 시드, 날, 시계, 컬렉션, 맵에서 나오므로 저장·전송하는 것이 없다. 보기: `--time=600 --test-tracks`
 - 들의 채집물(`world/wild_growth.gd`): 아침(날이 넘어가는 틱)마다 약초·버섯·돌이 갈래의 4분의 1까지 다시 난다. 처음 수를 넘지 않고, 밤 끝에 비가 온 아침은 버섯이 두 배다. 안개 낀 아침에는 버섯 여덟이 둥글게 돋는다(들의 버섯이 처음 수보다 많으면 없다). 제단을 들고 있는 아침에는 아무것도 나지 않는다. 자리는 시드와 날에서 나오므로 저장·전송되는 것은 칸의 값뿐이다. 지금은 혼자 하는 판에서만(세션에는 날이 없다)
-- 주민이 알아본다(`world/village_deeds.gd`, `NamesKo.VILLAGER_NOTICES`): 함께 사는 희귀 생물, 밝힌 순례길, 빛 밖의 쉼터, 버섯 고리, 거두지 않은 익은 밭을 보고 주민이 말한다. 새로 생긴 것은 다음에 말을 걸 때 바로(생물은 잡은 다음 날부터), 있던 것은 주민마다 사흘에 하나. 제단을 들고 있으면 말하지 않는다. 쉼터는 빛에서 40칸 안의 문 열둘까지만 보고, 지도가 바뀌면 한 틱에 하나씩 미리 봐 둔다(F는 둔 답만 읽는다). 같은 말은 하루에 한 번이다. 지도와 컬렉션에서 읽으므로 저장·전송하는 것이 없다
+- 주민이 알아본다(`world/village_deeds.gd`, `NamesKo.VILLAGER_NOTICES`): 함께 사는 희귀 생물, 밝힌 순례길, 빛 밖의 쉼터, 버섯 고리, 거두지 않은 익은 밭을 보고 주민이 말한다. 새로 생긴 것은 다음에 말을 걸 때 바로(생물은 잡은 다음 날부터), 있던 것은 주민마다 사흘에 하나. 제단을 들고 있으면 말하지 않는다. 쉼터는 빛에서 40칸 안의 문만 보고, 월드를 열거나 지도가 바뀌면 가까운 문부터 한 틱에 하나씩 미리 봐 둔다(F는 둔 답만 읽는다). 같은 말은 하루에 한 번이다. 지도와 컬렉션에서 읽으므로 저장·전송하는 것이 없다
 - 비 오는 날의 주민(`Villagers.keep_dry`): 비가 오면 밖에 있던 주민이 저마다 다른 때에 자기 문 앞으로 뛰어가 서 있고, 그치면 하던 하루로 걸어 돌아간다. 아침에 나오기 전부터 오던 비면 그칠 때까지 나오지 않는다. 문 앞에서도 말을 걸고 부탁을 건넬 수 있다. 비가 오는 때는 `Weather.rains`(시드와 날)에서 나오므로 저장·전송하는 것이 없다. 보기: `--weather=rain --time=day`
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
