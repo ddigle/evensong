@@ -47,6 +47,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"heavy": [-19.5, 2, 1, "wm_metal_slam_01,sfx1_metal_09", "광부: 내리찍기"],
 	&"rocks_call": [-23.0, 2, 1, "quake", "광부: 낙석 예고"],
 	&"rocks_land": [-18.0, 2, 1, "explosionCrunch_002", "광부: 낙석"],
+	&"last_rock": [-17.0, 2, 1, "explosionCrunch_003", "광부: 대지 융기의 마지막 바위", -3.0],
 	&"arrow_pierce": [-24.0, 2, 1, "tiny_whistle_whoosh_02", "궁수: 꿰뚫는 화살"],
 	&"arrow_fan": [-24.0, 2, 1, "bow_fan", "궁수: 부채 사격"],
 	&"rain_call": [-25.0, 2, 1, "tiny_arrow_feathers_01", "궁수: 화살비 예고"],

@@ -1195,6 +1195,17 @@ func _check_worn_panel(main: Main) -> void:
 	hud._refresh_worn()
 	check(not hud.worn.visible, "a crafting window open: gone")
 	hud.crafting.visible = false
+	# Key 3's choice (ui/choice_panel.gd) opens under the collection's panel, which the worn gear's gives way to; closed, it is back.
+	var choice_was: bool = main.choice_on
+	main.choice_on = true
+	main.toggle_collection()
+	await _hud_looks()
+	check(hud.choice.visible and hud.collection.is_open() and not hud.worn.visible, "the collection and key 3's choice open: gone")
+	main.toggle_collection()
+	hud.set_open(true)
+	await _hud_looks()
+	check(not hud.choice.visible and hud.worn.visible, "both closed: back, and the choice is not under it")
+	main.choice_on = choice_was
 	hud._refresh_worn()
 	var over: Vector2 = Vector2(hud.worn.rect.get_center())
 	check(hud.over_bag(over), "a click on it is no use of what is in hand")
