@@ -1710,6 +1710,8 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.AFTER_RAIN
 	elif herbs + mushrooms > 0:
 		_grown = NamesKo.Grown.SOME
+	elif not grown.is_empty():
+		_grown = NamesKo.Grown.STONES
 	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained])
 
 
