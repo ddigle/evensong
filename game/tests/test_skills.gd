@@ -569,6 +569,20 @@ func _check_fight_resources() -> void:
 		q.action_skill_slot = Skills.slot_of(cls, id)
 		check(Skills.land(q, id, a, [q] as Array[Player]).ok(), "%s lands" % id)
 		check_eq(q.skills.resource, row2[2], "%s on two foes" % id)
+	# What is no foe fills nothing: a deer under the burst and under the pick.
+	a.heretics.clear()
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var deer: CreatureSim = a.herd.spawn(&"deer", Vector2(216, 200))
+	var c: Player = player(d, "cleric", Vector2(200, 200))
+	c.action_target = deer.pos
+	c.skills.resource = 0
+	c.action_skill_slot = Skills.Slot.WEAPON
+	var burst: Skills.Landed = Skills.land(c, Skills.HOLY_BURST, a, [c] as Array[Player])
+	check_eq([burst.hits, c.skills.resource], [1, 0], "a burst on a deer: no faith")
+	var m: Player = player(d, "miner", Vector2(200, 200))
+	a.player_attack(m, &"pickaxe", east, [m] as Array[Player])
+	check(deer.hp < deer.hp_max() and m.skills.resource == 0, "nor endurance for the pick on it")
 
 
 func _check_pick() -> void:
@@ -728,8 +742,14 @@ func _check_threat() -> void:
 	a.add_threat(h, id2, 5)
 	check(a.pick_target(h, players) == p2, "17 > 14: the highest decides")
 	var digger: Player = player(d, "miner", Vector2(100, 200))
-	check_eq([Arena.damage_threat(digger.get_instance_id(), 10), Arena.damage_threat(id2, 10), Arena.damage_threat(0, 10)], [15, 10, 10],
-		"the miner's a half more, another's as it is")
+	var did: int = digger.get_instance_id()
+	check_eq([a.damage_threat(did, 10), a.damage_threat(did, 1), a.damage_threat(did, 2), a.damage_threat(id2, 10), a.damage_threat(0, 10)],
+		[15, 1, 3, 10, 10], "the miner's a half more (rounded down), another's as it is")
+	var held: HereticSim = a.spawn_heretic(Vector2(120, 140))
+	held.shield = 10
+	a.hit_heretic(held, 14, id2)
+	check_eq(held.threat_of(id2), 4, "what it loses counts, not what a shield takes")
+	a.heretics.erase(held)
 	a.hit_heretic(h, 3, 0)
 	check(not h.threat.has(0), "an unknown dealer adds nothing")
 	# Threat off (a session's host until M9c): the M4 rule, and nothing is kept.
@@ -865,6 +885,23 @@ func _check_taunt() -> void:
 		held.hit_heretic(one, one.max_hp() - 1, aid)
 		check(one.alive() and one.threat_of(pid) > one.threat_of(aid), "%s stays on him to its last HP" % kind)
 		held.heretics.clear()
+	# The miner is one of those others while the paladin stands; when he is down the miner holds them (gameplay-design §3.0).
+	var digger: Player = player(held.data, "miner", Vector2(230, 200))
+	var team: Array[Player] = [pal, digger, arc]
+	step_all(team, held, 1)
+	for kind: StringName in Config.HERETIC_KINDS:
+		var one: HereticSim = held.spawn_heretic(Vector2(215, 150), kind)
+		held.taunt(pal, radius, 1)
+		held.hit_heretic(one, one.max_hp() - 1, digger.get_instance_id())
+		check(one.alive() and one.threat_of(pid) > one.threat_of(digger.get_instance_id()), "%s stays on him, not on the miner" % kind)
+		held.heretics.clear()
+	pal.vitals.life = Vitals.Life.DOWN
+	step_all(team, held, 1)
+	var last: HereticSim = held.spawn_heretic(Vector2(215, 150))
+	held.hit_heretic(last, 9, digger.get_instance_id())
+	held.hit_heretic(last, 12, aid)
+	check(held.pick_target(last, team) == digger, "the paladin down: the miner holds it (%d > %d)" % [last.threat_of(digger.get_instance_id()), last.threat_of(aid)])
+	pal.vitals.life = Vitals.Life.ALIVE
 	a.add_threat(h, aid, 100)
 	check(a.pick_target(h, players) == pal, "forced for its time, whatever the threat")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.TAUNT and a.bursts[0].radius == radius,
@@ -1069,7 +1106,7 @@ func _check_ground_slam() -> void:
 	check(h1.state == HereticSim.State.HURT and h2.state == HereticSim.State.HURT, "staggered (the M4 rule)")
 	check(h5.state == HereticSim.State.ATTACK and h5.pos.distance_to(m.sim_position) > 21.3 + push - 0.5,
 		"one mid-swing keeps its swing (Config.HERETIC_HURT_INTERRUPTS_ATTACK off) but is pushed")
-	check_eq(h1.threat_of(m.get_instance_id()), Arena.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
+	check_eq(h1.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
 	check_eq(d.content_hash(), hash_before, "no world edit")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.SLAM and a.bursts[0].radius == radius, "a slam burst")
 	# A wall behind stops the push.

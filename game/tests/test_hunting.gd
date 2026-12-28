@@ -208,7 +208,7 @@ func _check_basic_attacks() -> void:
 	a2.player_attack(q, &"sword", Combat.aim_code(Vector2.RIGHT), [q] as Array[Player])
 	check_eq(h.hp, Config.HERETIC_HP - Combat.attack_for(&"sword").damage, "the swing hits the heretic")
 	check(c2.hp < c2.hp_max(), "and the creature beside it")
-	check_eq(h.threat_of(q.get_instance_id()), Arena.damage_threat(q.get_instance_id(), Combat.attack_for(&"sword").damage), "threat from the heretic's damage alone")
+	check_eq(h.threat_of(q.get_instance_id()), a2.damage_threat(q.get_instance_id(), Combat.attack_for(&"sword").damage), "threat from the heretic's damage alone")
 	# A shot hits what it meets first: a creature in front of a heretic takes it.
 	var d3: WorldData = open_world()
 	var a3: Arena = arena_for(d3)
