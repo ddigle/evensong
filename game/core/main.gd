@@ -1947,7 +1947,7 @@ func _rains_today() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var o: CliOptions = CliOptions.current()
 	if o.weather == Weather.Kind.RAIN:
-		out.append(Vector2i(0, DayClock.cycle()))
+		out.append(Vector2i(Config.VILLAGER_STAGGER_TICKS, DayClock.cycle()))  # since they are out: else nobody would be seen
 	elif o.weather < 0 and sky_day() >= 0:
 		out = Weather.rains(world.data.world_seed, sky_day())
 	return out

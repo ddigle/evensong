@@ -60,6 +60,7 @@ func clear() -> void:
 	_last.clear()
 	views.clear()
 	holds.clear()
+	_rains = []
 
 
 ## The altar stands on map cells `rect` now (no area: it is carried): asked every tick, new plans only when it moved.
@@ -109,12 +110,12 @@ func _plan_all() -> void:
 		if _altar == _home:
 			var k: int = _ring.find(i)
 			plans[i] = Villagers.plan(_entries[i], _home.position, Config.NET_TICK_RATE, false, spread[k] if k >= 0 else NAN)
-			Villagers.keep_dry(plans[i], _entries[i], _rains)
+			Villagers.keep_dry(plans[i], _entries[i], _rains, i)
 			continue
 		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
 		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
 		if plans[i] != null:
-			Villagers.keep_dry(plans[i], away, _rains)
+			Villagers.keep_dry(plans[i], away, _rains, i)
 
 
 ## Once a tick: everyone where the clock's `ticks` puts them. `raised`: the ids of the groups that stand (a villager of another is not here

@@ -14,7 +14,8 @@ extends RefCounted
 ## plaza being dark; with the altar across its way it keeps to its door.
 ##
 ## keep_dry: the same day with rain in it (docs/design/life.md "발굴", ○): out of doors it runs to its door as the rain begins, each in its own moment,
-## stands there under the eaves, where one can talk to it as ever, and walks back into its day after the last drops.
+## stands there under the eaves, where one can talk to it as ever, and walks back into its day after the last drops. Rain that is there before it is
+## out keeps it in: it comes out as that ends.
 ##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.
@@ -37,6 +38,8 @@ class Spot:
 	var pos: Vector2 = Vector2.ZERO
 	var facing: int = RigData.Dir.SOUTH
 	var walking: bool = false
+	## How fast it walks or runs beside a walk.
+	var pace: float = 1.0
 	## Not in its house (indoors it is not drawn and cannot be talked to).
 	var outdoors: bool = false
 	## How much of it shows (0..1: the door's fade).
@@ -97,6 +100,7 @@ class Plan:
 		var gone: float = done * speed * leg.pace
 		if leg.path.size() > 1 and gone < leg.length():
 			s.walking = true
+			s.pace = leg.pace
 			var i: int = 1
 			while leg.marks[i] <= gone:
 				i += 1
@@ -244,8 +248,8 @@ static func away_entry(entry: Dictionary, altar: Rect2i) -> Dictionary:
 
 
 ## Puts the rain of `rains` (Weather.rains, one after the other) into `p`, the plan of `entry`: see the class comment. Rain by night, when it is on its way
-## in or indoors, changes nothing; nor does it wait at its door past the hour it goes in.
-static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i]) -> void:
+## in or indoors, changes nothing; nor does it wait at its door past the hour it goes in. `n`: its number in the village: they look up one after the other.
+static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i], n: int) -> void:
 	var door: Vector2i = _cell(entry["door"])
 	var ground: Dictionary[Vector2i, bool] = {door: true}  # the cells it knows its way on
 	var ways: Array = entry["day"]
@@ -253,9 +257,11 @@ static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i]) -> void
 	for way: Array in ways:
 		for c: Variant in way:
 			ground[_cell(c)] = true
+	var each: int = LOOK_UP_TICKS / 4
+	var late: int = (n % 4) * each + (door.x * 89 + door.y * 37) % (each / 2)
 	for rain: Vector2i in rains:
-		var late: int = (door.x * 89 + door.y * 37) % LOOK_UP_TICKS
-		var from: int = maxi(rain.x + late, p.out_at)
+		var stays_in: bool = rain.x <= p.out_at
+		var from: int = p.out_at if stays_in else rain.x + late
 		var until: int = rain.y + late
 		if from >= p.home_at or from >= until:
 			continue
@@ -264,10 +270,13 @@ static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i]) -> void
 		until = maxi(until, there)
 		var legs: Array[Leg] = p.legs
 		p.legs = legs.filter(func(l: Leg) -> bool: return l.from < from)
-		if in_way.length() > 0.0:
-			_go(p, from, in_way)
-			p.legs[p.legs.size() - 1].pace = RUN_PACE
-		_stand(p, there, feet(door), RigData.Dir.SOUTH, true)
+		if stays_in:
+			p.out_at = until
+		else:
+			if in_way.length() > 0.0:
+				_go(p, from, in_way)
+				p.legs[p.legs.size() - 1].pace = RUN_PACE
+			_stand(p, there, feet(door), RigData.Dir.SOUTH, true)
 		for i: int in legs.size():  # back to the first place it would still be standing at when it gets there
 			var l: Leg = legs[i]
 			var ends: int = legs[i + 1].from if i + 1 < legs.size() else DayClock.cycle()
@@ -424,6 +433,9 @@ class Hold:
 			tired = true
 		if by and s.dances:
 			by = false  # nobody stops the ring
+		var due: Spot = p.at(ticks)
+		if due.walking and due.pace > 1.0 and not due.dances:
+			tired = true  # the rain has come: it runs, and is not held on the way, nor for what it is behind
 		if by and not tired:
 			if s.walking:
 				lag += maxi(moved, 0)
