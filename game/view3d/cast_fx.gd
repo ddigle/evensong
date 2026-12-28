@@ -87,6 +87,7 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 	l.visible = not View3D.cheap()
 	l.position = at
 	put(l)
+	l.add_to_group(View3D.DEEDS)
 	if sec > 0.0:
 		ease_to(l, ^"light_energy", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
 		drop(l, sec)
