@@ -520,8 +520,9 @@ const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## The morning's note, by what grew again outside (WildGrowth).
-enum Grown { NONE, SOME, AFTER_RAIN }
-const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다"]
+enum Grown { NONE, SOME, AFTER_RAIN, STONES }
+const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
+	" · 들에 돌이 다시 드러났습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 속 {way} 들에 버섯이 둥글게 돋았습니다"
 ## A star falls (FallingStar), `way` (px) from the player.
