@@ -661,6 +661,7 @@ func _physics_process(delta: float) -> void:
 	_look_for_shelter()
 	step_beasts()
 	step_tracks()
+	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states

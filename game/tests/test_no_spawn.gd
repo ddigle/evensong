@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	_check_shelter()
 	_check_tried()
 	_check_root()
+	await _check_words()
 	return failures
 
 
@@ -137,3 +138,20 @@ func _check_root() -> void:
 	check(a._comes_up(h, c), "corrupted ground in a dark room: a root may come up")
 	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 13), WorldData.PLACEABLE_LANTERN)
 	check(not a._comes_up(h, c), "in a shelter it may not")
+
+
+## The lantern's card tells of the road where the rule is in force, of a lit room elsewhere (a session: Main has no arenas there).
+func _check_words() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_no_spawn"), "--no-save"]))
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main._physics_process(1.0 / 60.0)
+	check(main.arenas[Config.MAP_SURFACE].road_on and NamesKo.item_note(Building.LANTERN).ends_with(NamesKo.LANTERN_ROAD), "played alone: the road's words")
+	main.arenas.erase(Config.MAP_SURFACE)
+	main.combat_on = false
+	main._physics_process(1.0 / 60.0)
+	check(NamesKo.item_note(Building.LANTERN).ends_with(NamesKo.LANTERN_ROOM), "no arena of its own: a lit room's")
+	main.queue_free()
+	await await_frames(1)
