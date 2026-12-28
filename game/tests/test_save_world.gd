@@ -18,6 +18,11 @@ const GROW_INTO_PLAY_ON: int = 60
 ## --write-save-fixtures writes them again (only when the format changes: FORMAT_VERSION goes up with a migration for the old ones).
 const FIXTURE_WORLD: String = "res://tests/fixtures/saves/m13_world.evw"
 const FIXTURE_CHARACTER: String = "res://tests/fixtures/saves/m13_character.json"
+## format-29: a world of format 6 and a character of version 1 that the last build before the wider formats wrote by playing (main 98e5aa09,
+## main.tscn offline like tools/save-corpus/make_corpus.gd; tests/fixtures/saves/README.md says what is in them). _check_r114 says what they hold:
+## every later format must still give exactly that.
+const R114_WORLD: String = "res://tests/fixtures/saves/r114_world.evw"
+const R114_CHARACTER: String = "res://tests/fixtures/saves/r114_character.json"
 const Runner := preload("res://tests/run_all.gd")
 
 var _dir: String = ""
@@ -168,6 +173,7 @@ func run() -> Array[String]:
 	_check_fitting(bytes)
 	_check_character_file()
 	_check_fixture(bytes)
+	_check_r114()
 	_check_golden()
 	_check_clock_and_kinds()
 	_remove_dir(_dir)
@@ -1419,6 +1425,166 @@ func _check_fixture(bytes: PackedByteArray) -> void:
 		check_eq(CharacterSave.encode(c.character).slice(0, 40), CharacterSave.encode(fixture_character()).slice(0, 40), "its head")
 		check(c.character.describe() == fixture_character().describe() and str(c.character.stacks) == str(fixture_character().stacks),
 			"its class, slots, money, armour and seen as written")
+
+
+## Whether `st` is `count` of `id` at `grade` with `durability` points left (0 for an item that does not wear).
+static func stack_is(st: ItemStack, id: StringName, count: int, grade: int, durability: int) -> bool:
+	return st != null and st.id == id and st.count == count and st.grade == grade and st.durability == durability
+
+
+## What of `rows` ([item, count, grade, durability] per slot, null = empty) `slots` does not hold, as "slot: what is there".
+static func stacks_wrong(slots: Array[ItemStack], rows: Array) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if slots.size() != rows.size():
+		out.append("%d slots, not %d" % [slots.size(), rows.size()])
+	for i: int in mini(slots.size(), rows.size()):
+		if rows[i] == null:
+			if slots[i] != null:
+				out.append("%d: %s" % [i, slots[i]])
+			continue
+		var row: Array = rows[i]
+		var id: StringName = row[0]
+		var count: int = row[1]
+		var grade: int = row[2]
+		var durability: int = row[3]
+		if not stack_is(slots[i], id, count, grade, durability):
+			out.append("%d: %s" % [i, slots[i]])
+	return out
+
+
+## format-29: the world (format 6) and the character (version 1) of the build before the wider formats (R114_WORLD, R114_CHARACTER) read
+## exactly, nothing fitted, and hold what that build put there: two full chests (gear with an element whole, worn and broken, worn plain gear,
+## the dusts, full stacks), a bow with an element and a death bag on the ground, five collection rows that are not the first five and twelve
+## kills, the altar at tier 2, both bosses dead (dead records: nothing here is a boss called and not yet killed), day 3 with two villagers
+## served, a second dungeon; the character a sword with fire on it, armour with earth on it put on, its colours and the bag it has not been
+## told of. The numbers are the files' own (durability in points), so they stay true whatever format this build writes.
+func _check_r114() -> void:
+	var none: int = ItemDB.Grade.NONE
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(R114_WORLD)
+	check(bytes.size() > WorldSave.HEADER_BYTES and bytes.slice(0, 4) == WorldSave.MAGIC and bytes.decode_u16(4) == 6, "r114: a world file of format 6")
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(s.ok() and s.fitted.is_empty(), "r114: the world reads exactly: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	check(s.name == "r114" and s.world_seed == 114 and s.ticks == 741 and s.prayers == 3 and s.deaths == 1 and s.clock == 30120 and s.protocol == 28,
+		"r114: its META and clock (ticks %d, clock %d, protocol %d)" % [s.ticks, s.clock, s.protocol])
+	var hashes: Dictionary[int, String] = {Config.MAP_SURFACE: "bca810dfc1ebd8e9972aad153193f40d", Config.MAP_DUNGEON: "95227952dbbc22e5aafec00e80248219",
+		Config.MAP_DUNGEON2: "42f6e7d2448366d6ac82bef550c1b0f4"}
+	check_eq(s.maps.size(), 3, "r114: the surface and both dungeons")
+	for m: int in hashes:
+		if check(s.maps.has(m), "r114: map %d is there" % m):
+			check(s.hashes[m] == hashes[m] and s.maps[m].content_hash() == hashes[m], "r114: map %d hashes as its file says (%s)" % [m, s.maps[m].content_hash()])
+	if not s.maps.has(Config.MAP_SURFACE):
+		return
+	var fs: WorldData = s.maps[Config.MAP_SURFACE]
+	check(Village.kind_of(fs) == Village.Kind.OAK and fs.altar_rect == Rect2i(62, 46, 3, 3) and s.last_altar[Config.MAP_SURFACE] == fs.altar_rect,
+		"r114: the oak village, its altar at home")
+	# The world's progress and its bosses.
+	var p: WorldProgress = fs.progress
+	check(p.altar_tier == 2 and p.boss_defeated and p.boss2_defeated, "r114: tier 2, both bosses defeated (%s)" % p.describe())
+	check(p.day == 3 and p.day_tier == 2 and p.served == ([&"miller", &"farmer"] as Array[StringName]), "r114: day 3, the miller and the farmer served (%s)" % [p.served])
+	check(s.boss != null and s.boss.state == WorldSave.BOSS_DEAD and s.boss.hits == PackedInt32Array([0, 9, 3, 0])
+		and s.boss.fallen == ([false, true, false, false] as Array[bool]), "r114: the leader's record is a dead one, a pillar fallen and one cracked")
+	check(s.boss2 != null and s.boss2.state == WorldSave.BOSS_DEAD and s.boss2.hits.size() == 4, "r114: the saint's record is a dead one")
+	# The collection: rows 0, 1, 4, 6 and 7 of the table, not 2, 3 and 5.
+	var col: Collection = fs.collection
+	var rows: PackedStringArray = []
+	for row: Dictionary in Config.COLLECTION_ENTRIES:
+		var id: StringName = row["id"]
+		if col.has(id):
+			rows.append(String(id))
+	check_eq(",".join(rows), "hunt_hare,hunt_deer,take_ash_owl,first_rare_essence,hunted_ten", "r114: its collection rows")
+	check(col.count() == 5 and col.kills == 12, "r114: five rows, twelve kills (%d, %d)" % [col.count(), col.kills])
+	# The chests: both full.
+	var chests: Dictionary[Vector2i, Array] = {
+		Vector2i(58, 39): [[&"sword_t2_fire", 1, none, 160], [&"bow_t1_ice", 1, none, 77], [&"holy_light_t2_earth", 1, none, 1], [&"pickaxe_t1_fire", 1, none, 120],
+			[&"sickle_t2_ice", 1, none, 159], [&"armor_t1_earth", 1, none, 64], [&"armor_rare_fire", 1, none, 140], [&"armor_t2_ice", 1, none, 0],
+			[&"sword_t1", 1, none, 41], [&"pickaxe_t2", 1, none, 9], [&"armor_t2", 1, none, 1], [&"bow_t2", 1, none, 0],
+			[&"dust_fire", 10, none, 0], [&"dust_ice", 3, none, 0], [&"dust_earth", 7, none, 0], [&"crystal_fire", 5, none, 0]],
+		Vector2i(54, 43): [[&"wild_healing", 5, ItemDB.Grade.FINE, 0], [&"ingot_copper", 3, none, 0], [&"log", 99, none, 0], [ItemDB.MONEY, 250, none, 0],
+			[&"sword_t1_earth", 1, none, 1], [&"bow_t2_fire", 1, none, 160], [&"holy_light_t1_ice", 1, none, 60], [&"pickaxe_t2_earth", 1, none, 159],
+			[&"sickle_t1_fire", 1, none, 120], [&"armor_t2_earth", 1, none, 65], [&"armor_rare_ice", 1, none, 139], [&"dust_earth", 10, none, 0],
+			[&"dust_fire", 1, none, 0], [&"potion_healing", 10, ItemDB.Grade.COMMON, 0], [&"crystal_earth", 99, none, 0], [&"holy_water", 10, none, 0]]}
+	check_eq(fs.held_chests(), [Vector2i(58, 39), Vector2i(54, 43)] as Array[Vector2i], "r114: two chests hold something")
+	for at: Vector2i in chests:
+		var chest: WorldData.Chest = fs.chest_at(at)
+		if check(chest != null, "r114: the chest at %s" % at):
+			var wrong: PackedStringArray = stacks_wrong(chest.slots, chests[at])
+			check(wrong.is_empty(), "r114: the chest at %s holds its sixteen stacks (not: %s)" % [at, ", ".join(wrong)])
+	# The ground: the bow, the bag with its seven stacks, four hides of the herd's dead.
+	var bag: Vector2i = Vector2i(63, 56)
+	check_eq(fs.footprints(WorldData.PLACEABLE_BAG), [Rect2i(bag, Vector2i.ONE)] as Array[Rect2i], "r114: one death bag")
+	var in_bag: PackedStringArray = []
+	for drop: WorldData.Drop in fs.drops_at(bag):
+		in_bag.append("%s x%d" % [drop.item, drop.count])
+	check_eq(", ".join(in_bag), "stone_a x2, log x2, rare_essence x1, money x9, stone_a x3, dust_ice x4, crystal_ice x2", "r114: what the bag holds")
+	var bows: Array[WorldData.Drop] = fs.drops_at(bag + Vector2i(-1, 0))
+	check(bows.size() == 1 and bows[0].item == &"bow_t1_fire" and bows[0].count == 1 and bows[0].grade == none, "r114: a bow with fire on it lies beside the bag")
+	var hides: int = 0
+	for id: int in fs.drops:
+		hides += 1 if fs.drops[id].item == &"hide_worn" else 0
+	check(fs.drops.size() == 12 and hides == 4 and fs.drop_serial == 13,
+		"r114: twelve drops, four of them hides, the next drop id 13 (%d, %d, %d)" % [fs.drops.size(), hides, fs.drop_serial])
+	# What stands and lives: the heretics by kind, the herd, the spread, the fields, the trees.
+	var folk: Dictionary[int, String] = {Config.MAP_SURFACE: "knife", Config.MAP_DUNGEON: "crossbow firebomb+", Config.MAP_DUNGEON2: "firebomb flagellant+"}
+	for m: int in folk:
+		var kinds: PackedStringArray = []
+		if s.arenas.has(m):
+			for h: WorldSave.HereticRecord in s.arenas[m].heretics:
+				kinds.append("%s%s" % [h.kind, "+" if h.elite else ""])
+		check_eq(" ".join(kinds), folk[m], "r114: map %d's heretics (+ an elite)" % m)
+	check(s.herd != null and s.herd.creatures.size() == 9 and s.herd.waiting.size() == 4, "r114: nine creatures, four deaths waiting")
+	check(s.spread != null and s.spread.sources.size() == 5, "r114: the spread's five sources")
+	check(s.farms[Config.MAP_SURFACE].plots.size() == 2 and s.forests[Config.MAP_SURFACE].hits.size() == 1 and s.forests[Config.MAP_SURFACE].regrow.size() == 1,
+		"r114: two crops, a tree chopped, a stump growing back")
+	check(fs.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_CIRCLE) > 0 and fs.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_RELIC) > 0,
+		"r114: a magic circle and a relic bench stand")
+	# Written again by this build (the maps and the world's own sections, no sims), it is the same world.
+	var live: WorldSave.Live = WorldSave.Live.new()
+	live.name = s.name
+	live.maps = s.maps
+	live.last_altar = s.last_altar
+	live.ticks = s.ticks
+	live.deaths = s.deaths
+	live.prayers = s.prayers
+	live.clock = s.clock
+	live.spread = s.spread
+	live.boss2 = s.boss2
+	var again: WorldSave.Saved = WorldSave.read(WorldSave.capture(live))
+	if check(again.ok() and again.fitted.is_empty(), "r114: written again by this build it reads: %s %s" % [again.error, " ".join(again.fitted)]):
+		var gs: WorldData = again.maps[Config.MAP_SURFACE]
+		var same: bool = again.maps.size() == 3 and gs.collection.bits() == col.bits() and gs.collection.kills == 12 and gs.drops.size() == 12
+		for m: int in hashes:
+			same = same and again.maps.has(m) and again.maps[m].content_hash() == hashes[m]
+		for at: Vector2i in chests:
+			same = same and gs.chest_at(at) != null and stacks_wrong(gs.chest_at(at).slots, chests[at]).is_empty()
+		check(same, "r114: and holds the same maps, chests, drops and collection")
+		check(gs.progress.altar_tier == 2 and gs.progress.boss_defeated and gs.progress.boss2_defeated and gs.progress.day == 3 and gs.progress.day_tier == 2
+			and gs.progress.served == p.served and again.boss2 != null and again.boss2.state == WorldSave.BOSS_DEAD, "r114: the same progress, day and saint")
+	# The character.
+	var text: String = FileAccess.get_file_as_string(R114_CHARACTER)
+	var json: Dictionary = JSON.parse_string(text)
+	var version: float = json.get("version", 0.0)
+	check(roundi(version) == 1 and str(json.get("format", "")) == CharacterSave.FORMAT, "r114: a character file of version 1")
+	var c: CharacterSave.Result = CharacterSave.read(text.to_utf8_buffer())
+	if not check(c.ok() and c.fitted.is_empty(), "r114: the character reads exactly: %s %s" % [c.error, " ".join(c.fitted)]):
+		return
+	var sheet: CharacterSave.Sheet = c.character
+	check(sheet.name == "r114" and sheet.class_id == "paladin" and sheet.selected == 2 and sheet.hair == 2 and sheet.outfit == 3 and sheet.hp == Config.PLAYER_HP_MAX,
+		"r114: a paladin, slot 3 in hand, its colours")
+	var bag_rows: Array = [[&"stone_a", 2, none, 0], [&"log", 2, none, 0], [&"sword_t2_fire", 1, none, 133], [ItemDB.MONEY, 10, none, 0], [&"stone_a", 3, none, 0],
+		[&"dust_ice", 4, none, 0], null, [&"sword", 1, none, 0], [&"crystal_ice", 3, none, 0], [ItemDB.MONEY, 137, none, 0],
+		[&"wild_healing", 3, ItemDB.Grade.FINE, 0], [&"dust_fire", 4, none, 0], [&"rare_essence", 1, none, 0], [&"pickaxe_t1", 1, none, 41]]
+	bag_rows.resize(Config.INVENTORY_SLOTS)
+	var wrong_slots: PackedStringArray = stacks_wrong(sheet.stacks, bag_rows)
+	check(wrong_slots.is_empty(), "r114: its slots: a sword with fire on it, worn (not: %s)" % ", ".join(wrong_slots))
+	check(stack_is(sheet.armor, &"armor_t2_earth", 1, none, 77), "r114: armour with earth on it put on, worn (%s)" % sheet.armor)
+	check(sheet.seen.size() == 50 and sheet.seen.has(&"sword_t2_fire") and sheet.seen.has(&"armor_t2_earth") and sheet.seen.has(&"dust_earth")
+		and sheet.seen.has(Config.SAINT_RELIC), "r114: the fifty items it has held (%d)" % sheet.seen.size())
+	check(sheet.bag_world == "r114" and sheet.bag_map == Config.MAP_SURFACE and sheet.bag_cell == bag, "r114: the bag it has not been told of is the world's")
+	var back: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(sheet))
+	check(back.ok() and back.fitted.is_empty() and back.character.describe() == sheet.describe() and stacks_wrong(back.character.stacks, bag_rows).is_empty()
+		and stack_is(back.character.armor, &"armor_t2_earth", 1, none, 77) and back.character.seen == sheet.seen and back.character.hair == 2
+		and back.character.outfit == 3 and back.character.bag_cell == bag, "r114: written again by this build it is the same character: %s" % back.error)
 
 
 ## The fixture's character: a miner with money, fine herbs, a worn sword, worn armour, the relic.
