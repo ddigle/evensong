@@ -8,7 +8,7 @@ extends Node2D
 ##
 ## Mouse: a click on a chest slot asks to take that stack (take_requested), a click on an inventory slot (the HUD's grid,
 ## Hud.slot_origin) asks to store it (store_requested); Main moves it (Storage.take / store: as much as fits). Keys (Main):
-## Tab, Esc or F close it.
+## Tab, Esc or F close it; the put-down key stows the bag's materials beside their like (Main.chest_stow).
 
 ## R83 (together-8): `half` = a Shift-click, half the stack.
 signal store_requested(slot: int, half: bool)
@@ -26,6 +26,8 @@ var chest: WorldData.Chest
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
 var rect: Rect2i = Rect2i()
 var map: int = Config.MAP_SURFACE
+## Whether the put-down key stows what is alike (Main.open_chest: not in a session), so the header tells of it in place of SHARED.
+var stows: bool = false
 
 
 func _init() -> void:
@@ -90,6 +92,13 @@ func taken() -> int:
 	return n
 
 
+## What the header says beside the name.
+func told() -> String:
+	if not stows or (Pad.on and not Pad.can_stow()):
+		return SHARED
+	return NamesKo.hint("pad_stow" if Pad.on else "stow")
+
+
 func header_icon_at() -> Vector2i:
 	return panel_rect().position + Vector2i(PAD + 1, PAD + 1)
 
@@ -152,7 +161,7 @@ func _draw() -> void:
 		draw_texture(icon, Vector2(header_icon_at()))
 	var text_at: Vector2i = header_icon_at() + Vector2i(Hud.SLOT + 2, 1)
 	UiText.draw(self, text_at, TITLE, UiText.GOLD)
-	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), SHARED, UiText.DIM)
+	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(), UiText.DIM)
 	UiText.draw(self, Vector2i(p.end.x - PAD - 2, text_at.y), "%d/%d" % [taken(), chest.slots.size()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in chest.slots.size():

@@ -547,6 +547,12 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
 			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
 		return out
+	return chests_about(data, at.rect)
+
+
+## chests_near's reach and order round footprint `about` (a chest's own: itself first).
+static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
 	var far: Array[int] = []
 	var keys: Array[Vector2i] = []
 	keys.assign(data.chests.keys())  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
@@ -555,8 +561,8 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 		if data.get_value(WorldData.Layer.PLACEABLE, key) != WorldData.PLACEABLE_CHEST:
 			continue
 		var rect: Rect2i = data.footprint_at(key)
-		var d: int = _gap(rect, at.rect)
-		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, at.rect, rect):
+		var d: int = _gap(rect, about)
+		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect):
 			continue
 		var i: int = far.size()
 		while i > 0 and far[i - 1] > d:

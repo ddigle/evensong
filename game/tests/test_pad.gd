@@ -356,6 +356,22 @@ func _check_main() -> void:
 	main.hud._pin(null)
 	Pad.binds[&"collection"] = l_was
 	main.close_crafting()
+	# In the chest Y stows what is alike (Main.chest_stow), and the header names it; not where Y closes the chest.
+	var by: Rect2i = Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(-1, -2), Config.CHEST_FOOTPRINT)
+	main.world.data.put_placeable(by, WorldData.PLACEABLE_CHEST)
+	main.world.data.chest_at(by.position).slots[0] = ItemStack.new(&"planks", 1, 0)
+	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)
+	main.open_chest(by)
+	check(main.chest_open() and main.hud.chest.told() == "%s: 같은 것 넣기" % Pad.label(Pad.PIN), "the chest's header names Y: %s" % main.hud.chest.told())
+	tap(JOY_BUTTON_Y)
+	check(main.chest_open() and main.world.data.chest_at(by.position).slots[0].count == 5 and p.inventory.count_of(&"planks") == 0, "Y: the planks beside the planks")
+	var bag_was: String = Pad.binds[&"toggle_inventory"]
+	Pad.binds[&"toggle_inventory"] = Pad.PIN
+	check_eq(main.hud.chest.told(), ChestPanel.SHARED, "Y opens and closes the bag now: the header offers nothing")
+	Pad.binds[&"toggle_inventory"] = bag_was
+	main.close_chest()
+	main.world.data.put_placeable(by, WorldData.PLACEABLE_NONE)
+	main.world.data.chests.erase(by.position)
 	main.toggle_hand()
 	await await_frames(2)
 	if check(main.crafting_open(), "the hand's recipes open"):

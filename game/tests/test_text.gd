@@ -475,7 +475,16 @@ func _check_milestone_fits() -> void:
 	var prayer: PackedStringArray = [NamesKo.prayer_opens(false), NamesKo.prayer_opens(true), NamesKo.prayer_done(r, true),
 		NamesKo.prayer_done(r, false), NamesKo.PRAYER_DONE_NO_FAITH.format({"lit": 9, "n": 9}), NamesKo.PRAYER_STOPPED, NamesKo.PRAYER_NOBODY,
 		NamesKo.PRAYER_NOBODY_OTHERS, NamesKo.PRAYER_NOBODY_ENDED]
-	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
+	var ids: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Storage.STOWED.has(ItemDB.get_def(id).kind):
+			ids.append(id)
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return UiText.width(NamesKo.item(a)) > UiText.width(NamesKo.item(b)))
+	var stowed: Storage.Stowed = Storage.Stowed.new()
+	stowed.full = true
+	for i: int in 12:
+		stowed.items[ids[i]] = 99
+	var lines: PackedStringArray = [NamesKo.stowed(stowed), NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())

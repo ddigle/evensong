@@ -4401,6 +4401,7 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
+	hud.chest.stows = not _in_session()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
@@ -4488,10 +4489,25 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 func _chest_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
+		chest_stow()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
+## one slot a request.
+func chest_stow() -> void:
+	if not chest_open() or _in_session():
+		return
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	if m.items.is_empty():
+		say_refused(Storage.WHY_CHEST_FULL if m.full else Storage.WHY_NOTHING_ALIKE)
+		return
+	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
+	hud.note(NamesKo.stowed(m))
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade

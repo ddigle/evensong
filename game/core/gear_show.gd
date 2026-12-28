@@ -13,12 +13,13 @@ extends Node
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
+##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
 ##   many     the silver ingot's row after a Shift+click: five made at once
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "many", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "many", "stow", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -71,6 +72,17 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"stow":
+			var rect: Rect2i = _chest_by_the_anvil()
+			for slot: int in range(p.inventory.hotbar_size, p.inventory.size()):
+				p.inventory.slots[slot] = null
+			var slot_to: int = p.inventory.hotbar_size
+			for id: StringName in [&"ingot_silver", &"hide_fine", &"planks"] as Array[StringName]:
+				p.inventory.slots[slot_to] = ItemStack.new(id, 7, 0)
+				slot_to += 1
+			p.teleport(Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y)))
+			main.camera.follow()
+			main.open_chest(rect)
 		"many":
 			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
 				p.inventory.add(i.item, i.count * (Config.CRAFT_MANY + 2))
@@ -91,12 +103,12 @@ func set_up() -> void:
 				_blade.id = Element.variant(_blade.id, Element.FIRE)
 
 
-## A chest with silver and hide in it, where the placing rules take one: as near the anvil as they do.
-func _chest_by_the_anvil() -> void:
+## A chest with the armour's silver in it, where the placing rules take one: as near the anvil as they do.
+func _chest_by_the_anvil() -> Rect2i:
 	var d: WorldData = main.current_world().data
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(d, main.player.sim_position, Crafting.ANVIL)
 	if at == null:
-		return
+		return Rect2i()
 	var spots: Array[Vector2i] = []
 	for y: int in range(at.rect.position.y - Config.CRAFT_CHEST_TILES, at.rect.end.y + Config.CRAFT_CHEST_TILES):
 		for x: int in range(at.rect.position.x - Config.CRAFT_CHEST_TILES, at.rect.end.x + Config.CRAFT_CHEST_TILES):
@@ -116,7 +128,8 @@ func _chest_by_the_anvil() -> void:
 		for i: Crafting.Ingredient in Crafting.recipe(&"armor_t2").inputs:
 			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		if Crafting.chests_near(d, at).has(chest):
-			return
+			return d.footprint_at(c)
+	return Rect2i()
 
 
 func _at_the_merchant() -> void:
@@ -165,6 +178,8 @@ func _moment() -> void:
 	elif what == "wear":
 		_hover(&"armor_t2")
 	var panel: CraftingPanel = main.hud.crafting
+	if what == "stow" and main.chest_open():
+		main.chest_stow()
 	if what == "many" and panel.is_open():
 		main.craft_many(panel.selected)
 	if what == "first" and panel.is_open():

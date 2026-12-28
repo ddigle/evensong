@@ -22,6 +22,7 @@ const WHY_PAVED: String = "a village path or house"
 const WHY_CHEST_FULL: String = "chest full"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
+const WHY_NOTHING_ALIKE: String = "nothing alike in the bag"
 const WHY_REACH: String = "out of reach"
 
 
@@ -187,6 +188,42 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 	if a == null or b == null:
 		return a == b
 	return a.id == b.id and a.count == b.count and a.grade == b.grade and a.durability == b.durability
+
+
+## IMPL (stow): the kinds of item it puts away. Not tools, gear, potions, food, money or relics: those are carried to be used.
+const STOWED: Array[ItemDB.Kind] = [ItemDB.Kind.MATERIAL, ItemDB.Kind.GATHERABLE, ItemDB.Kind.SEED, ItemDB.Kind.BUILD]
+
+
+## What stow did: how many of which item went over, in the bag's order, and whether some stayed for want of room.
+class Stowed:
+	extends RefCounted
+	var items: Dictionary[StringName, int] = {}
+	var full: bool = false
+
+
+## Puts every stack of `inv` past the hotbar that is of a STOWED kind into those of `chests` that already hold the same item, the first of them
+## first (Crafting.chests_about); what fits in none of them stays where it is. Nothing starts a new sort in a chest (docs/design/gear.md, ○).
+static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
+	var done: Stowed = Stowed.new()
+	var short: bool = false
+	for slot: int in range(inv.hotbar_size, inv.size()):
+		var s: ItemStack = inv.stack_at(slot)
+		if s == null or s.max_durability() > 0 or not STOWED.has(s.def().kind):
+			continue
+		for chest: WorldData.Chest in chests:
+			if not chest.slots.any(func(o: ItemStack) -> bool: return o != null and o.id == s.id):
+				continue
+			var n: int = put_in(chest.slots, s, s.count)
+			done.full = n < s.count  # the next that holds it may take the rest
+			if n > 0:
+				done.items[s.id] = done.items.get(s.id, 0) + n
+				inv.remove(slot, n)
+			if not done.full:
+				break
+		short = short or done.full
+		done.full = false
+	done.full = short
+	return done
 
 
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).
