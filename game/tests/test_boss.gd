@@ -312,7 +312,7 @@ func _check_wake_and_scaling() -> void:
 	run_world(a3, [archer] as Array[Player], 90)
 	check(a3.boss.sim.awake(), "an arrow wakes it")
 	check_eq(boss_lost(a3), Combat.attack_for(&"bow").damage, "and lands")
-	# HP by the players on its map when it wakes: x (1 + 0.6 (n - 1)), n capped at 9.
+	# HP by the players on its map when it wakes: x (1 + 0.8 (n - 1)), n capped at 9.
 	for n: int in [1, 2, 4, 9, 12]:
 		var want: int = roundi(Config.BOSS["hp_base"] * (1.0 + Config.BOSS["hp_per_player_pct"] / 100.0 * (mini(n, 9) - 1)))
 		check_eq(BossSim.hp_for(n), want, "%d players: %d HP" % [n, want])
@@ -325,7 +325,19 @@ func _check_wake_and_scaling() -> void:
 		check_eq(an.boss.sim.hp_max, want, "%d on the map at the wake: %d" % [n, want])
 		check_eq(an.boss.sim.hp, want, "full")
 	check_eq(BossSim.hp_for(1), 1200, "1200 alone (the task's example)")
-	check_eq(BossSim.hp_for(4), 3360, "3360 with four")
+	check_eq(BossSim.hp_for(4), 4080, "4080 with four (● spine.md: +80% each)")
+	# Woken by one, half beaten, then three more come: the same share of the four's HP. They leave: nothing changes.
+	var dg: WorldData = open_dungeon()
+	var ag: Arena = fight_on(dg, test_room())
+	var four: Array[Player] = []
+	for i: int in 4:
+		four.append(player(dg, Config.CLASSES[i], Arena.spawn_feet(Vector2i(10 + i, 24))))
+	run_world(ag, [four[0]] as Array[Player], 1)
+	ag.boss.sim.hp = 600
+	run_world(ag, four, 1)
+	check(ag.boss.sim.hp_max == 4080 and ag.boss.sim.hp == 2040, "three more come: %d/%d" % [ag.boss.sim.hp, ag.boss.sim.hp_max])
+	run_world(ag, [four[0]] as Array[Player], 1)
+	check(ag.boss.sim.hp_max == 4080 and ag.boss.sim.hp == 2040, "they leave: as it was")
 
 
 # --- the attacks -------------------------------------------------------------------------------------------------------------
@@ -748,6 +760,8 @@ func _check_stun_slow() -> void:
 	check_eq(a2.boss.sim.slow_pct, 20, "half the strength")
 	check_eq(a2.boss.sim.slow_ticks, 90, "half the time")
 	check_eq(a2.boss.sim.speed(), Config.BOSS["speed"] * float(100 - 20) / 100.0, "walking slower")
+	a2.boss.slow(70, 20)
+	check(a2.boss.sim.slow_pct == 35 and a2.boss.sim.slow_ticks == 10 and a2.boss.sim.slow_next == Vector2i(20, 90), "a stronger one for its own time, the other waits")
 	# Skills' stuns reach it shortened (the rocks): through the arena's strike.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())

@@ -342,11 +342,16 @@ const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
 	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
-	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
+	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
 ## A click on a bag slot in a session (Main.click_slot).
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
+## And on armour in the bag to put it on at once (Main.wear_slot).
+const WEAR_SESSION: String = "같이 할 때는 아직 아래 줄의 갑옷만 바로 입습니다"
+## Where that click works, before its hint on the empty armour slot's card (InfoCard.of_armor): the whole bag, or in a session the hotbar.
+const WEAR_FROM_BAG: String = "가방 갑옷에"
+const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
 ## Elite `h`'s trick.
@@ -702,8 +707,9 @@ static func rare_zone() -> String:
 const STATION_PROMPT: String = "제작 · %s"
 
 
-static func station_prompt(kind: StringName) -> String:
-	return STATION_PROMPT % item(Crafting.station_icon(kind))
+## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
+static func station_prompt(kind: StringName, repairs: int = 0) -> String:
+	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (" · 고칠 것 %d" % repairs if repairs > 0 and kind == Crafting.ANVIL else "")
 
 
 ## The next step's words with the facts they name.
@@ -1076,6 +1082,36 @@ static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
+## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
+const WORN_TITLE: String = "입은 것"
+const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
+const WORN_NO_WEAPON: String = "든 무기가 없습니다"
+const WORN_KNIFE: String = "이단의 칼"
+const WORN_SHOT: String = "석궁"
+const WORN_HALF: String = "절반"
+
+
+static func worn_defence(armor: int, shared: int) -> String:
+	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
+
+
+## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
+static func worn_hit(of: String, amount: int, left: int, element: StringName, more: int, half: bool) -> String:
+	var why: PackedStringArray = []
+	if more > 0:
+		why.append("%s +%d" % [ELEMENTS[element], more])
+	if half:
+		why.append(WORN_HALF)
+	return "%s %d→%d%s" % [of, amount, left, "" if why.is_empty() else " (%s)" % ", ".join(why)]
+
+
+## `other`: the last of `names` is not the weapon the panel shows (it is carried, not in use).
+static func worn_death(names: PackedStringArray, other: bool = false) -> String:
+	var last: String = ("지닌 " if other else "") + names[-1]
+	var all: String = last if names.size() == 1 else josa(names[0], "과", "와") + " " + last
+	return "쓰러지면 %s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
+
+
 ## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
 const COMPARE_WORN: String = "입은 것보다"
 const COMPARE_HAND: String = "든 것보다"
@@ -1099,6 +1135,10 @@ const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 
 static func hammer_how() -> String:
 	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
+
+
+static func first_silver(id: StringName) -> String:
+	return "첫 은 장비: %s" % item(id)
 
 
 static func hammered(id: StringName) -> String:
