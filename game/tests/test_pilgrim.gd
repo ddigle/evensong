@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	await _check_night()
 	_check_late()
 	_check_barred()
+	_check_short()
 	await _check_main()
 	return failures
 
@@ -257,14 +258,47 @@ func _check_barred() -> void:
 				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
 	one.follow(d, 3, Pilgrim.SETS_OUT)
 	check(one.night == Pilgrim.Night.BARRED and one.gift(d, Pilgrim.LEAVES).is_empty(), "the altar walled in: barred")
+	var t: int = Pilgrim.SETS_OUT + 1
+	var looks: int = 0
+	var mark: Array[Vector2i] = [Vector2i(-9, -9)]  # a look puts the lamps it tried there
+	while t <= Pilgrim.LEAVES:
+		one.follow(d, 3, t)
+		if t % Pilgrim.BARRED_TICKS == 0:
+			one._tried = mark
+			one.follow(d, 3, t)
+			looks += 1 if one._tried != mark else 0
+			one._tried = []
+		t += 1
+	check_eq(looks, 0, "twice asked in one tick, looked once")
+	check(one.night == Pilgrim.Night.BARRED, "barred all night: never told that it was lit too late")
+	one.clear()
+	one.follow(d, 3, Pilgrim.SETS_OUT)
 	for c: Vector2i in walls:
 		d.set_value(WorldData.Layer.WALL, c, 0)
-	var t: int = Pilgrim.SETS_OUT + 1
+	t = Pilgrim.SETS_OUT + 1
 	while t < Pilgrim.SETS_OUT + 2 * Pilgrim.BARRED_TICKS:
 		one.follow(d, 3, t)
 		t += 1
 	check(one.night == Pilgrim.Night.COMES, "the wall gone: he comes after all")
 	check_ne(NamesKo.pilgrim_line(0, 0), NamesKo.pilgrim_line(1, 0), "another tale on another visit")
+
+
+## The altar set down nearer and nearer to the way down: a road keeps two places at the least or is none, and that is told.
+func _check_short() -> void:
+	for kind: int in KINDS:
+		var d: WorldData = _world(1, 0, kind)
+		check(not PilgrimRoad.too_short(d), "village %d: at home there is a road" % kind)
+		var from: Vector2 = Vector2(d.altar_rect.position)
+		var to: Vector2 = Vector2(SurfaceGen.entrance_rect(d).position)
+		var none: int = 0
+		for i: int in 21:
+			d.altar_rect.position = Vector2i(from.lerp(to, i / 20.0))
+			var n: int = PilgrimRoad.posts(d).size()
+			check(n != 1 and (n == 0) == PilgrimRoad.too_short(d), "village %d, %d of 20 of the way: %d places" % [kind, i, n])
+			none += 1 if n == 0 else 0
+		check(none > 0, "village %d: by the way down no road is left" % kind)
+		d.altar_rect = Rect2i()
+		check(not PilgrimRoad.too_short(d), "carried: nothing to tell")
 
 
 ## The whole game, played alone: the morning's word, a lamp built, the night and what lies there in the morning.
@@ -298,6 +332,9 @@ func _check_main() -> void:
 		check_eq(main.hud._note_texts[0], NamesKo.ROAD_LAMP.format({"n": more}) if more > 0 else NamesKo.ROAD_STRETCH, "a lamp of the second stretch counts for that one")
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.posts(d)[0]), WorldData.PLACEABLE_LANTERN))
 	main.step_road()
+	main._note_road_morning()
+	check(main.hud._note_texts[0] == NamesKo.ROAD_WHOLE and PilgrimRoad.guards(d, Villagers.feet(PilgrimRoad.posts(d)[0].lamp)),
+		"a morning with a stretch lit: it says that no foe comes up there, and so it is")
 	main.day_clock.set_ticks(Pilgrim.SETS_OUT - 1)
 	main.step_day()
 	main.step_road()

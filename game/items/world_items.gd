@@ -72,6 +72,8 @@ const WHY_NO_ROOM: String = "no room for a bag"
 ## (M6b: in a session too; M6a's session refused the table, "alchemy table offline only").
 const WHY_BODY: String = "someone stands there"
 const WHY_TOO_CLOSE: String = "too close to another"
+## As WHY_BODY, where nobody is to be seen: the empty place of a dead boss (BossFight.empty_home).
+const WHY_BOSS_HOME: String = "a dead boss's place"
 ## playtest (craft-2): a blocking placeable would cover only the placer's own feet box (no one else's): he has to step back first.
 const WHY_SELF: String = "the placer's own feet"
 ## playtest (craft-2): a footprint tile is the start village's (PLACEABLE_VILLAGE, _FLOOR, _WATER; ● R68: nothing is put there). The same
@@ -647,7 +649,7 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
-				return WHY_BODY
+				return WHY_BOSS_HOME if BossFight.empty_home(data, px) else WHY_BODY
 		if px.intersects(Movement.feet_box(feet)):
 			return WHY_SELF  # playtest (craft-2): only the placer's own feet: a step back does it
 		var spots: Array[Vector2] = reserved_feet(data)

@@ -249,6 +249,9 @@ var _players: Array[Player] = []
 var players_now: Callable = Callable()
 ## Test hooks (--test-boss-hp, --test-boss-attack; tests): its HP when it wakes (0 = its max) and the only attack it uses (NONE = drawn).
 var test_hp: int = 0
+## Dead before, called back at the relic bench (call_back) and not killed since; calls_on: offline Main's fights, which stand up at it.
+var called: bool = false
+var calls_on: bool = false
 var test_attack: int = BossSim.Attack.NONE
 ## Test hook (tests that only count blows): awake, it neither walks, picks a target nor attacks (its timers, hits and effects run on).
 var frozen: bool = false
@@ -563,14 +566,39 @@ func defeated() -> bool:
 	return sim != null and not sim.alive()
 
 
-## Audit 2: the feet a blocking piece, a station or a closing door may not cover while it lives (asleep too): where it stands and its home (a
-## reset puts it back there). Inside a piece its attacks, which start at its body point, would land on nobody. Dead or no room: none.
+## Audit 2: the feet a blocking piece, a station or a closing door may not cover: where it stands while it lives (asleep too) and its home (a
+## reset puts it back there, and a call once it is dead). Inside a piece its attacks, which start at its body point, would land on nobody.
 func feet() -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	if sim != null and sim.alive():
-		out.append(sim.pos)
+	if sim != null:
+		if sim.alive():
+			out.append(sim.pos)
 		out.append(sim.home)
 	return out
+
+
+## Why it may not be called back now ("" = it may; Crafting's reasons).
+func call_refusal() -> String:
+	if sim == null:
+		return Crafting.WHY_NO_CALL
+	if called or sim.alive():
+		return Crafting.WHY_CALLED
+	for p: Player in _players_here():
+		if room.holds(p.sim_position):
+			return Crafting.WHY_ROOM_TAKEN  # a pillar would stand up on him
+	var free: bool = Movement.can_stand(data, sim.home)  # an older save may have pieces there (since: feet, pillar_ground)
+	for p: Pillar in pillars:
+		free = free and data.get_value(WorldData.Layer.PLACEABLE, p.tile) == 0 and (data.blockers.has(p.tile) or not Movement.is_blocked(data, p.tile))  # one it left standing is its own
+	return "" if free else Crafting.WHY_ROOM_BUILT
+
+
+## A dead boss stands asleep in its room again, whole, its pillars too; that it was killed stays (WorldProgress: the spread, the entrance). A session
+## keeps the call for later and leaves it lying (calls_on).
+func call_back() -> void:
+	called = true
+	if calls_on and sim != null and not sim.alive():
+		sim.hp_max = sim.own_hp_for(1)  # not what those who killed it had made of it; its next wake counts them again
+		reset("called")
 
 
 ## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: a session host's, offline and a client's mirror; 2-4c: the saint's on its
@@ -580,11 +608,17 @@ static func feet_on(data: WorldData) -> Array[Vector2]:
 	return f.feet() if f != null else [] as Array[Vector2]
 
 
-## Whether a pillar of the living boss on map `data` stands on tile `c`, or lies there as rubble: when the fight starts over it stands again, and
+## Whether what covers `px` is refused (WHY_BODY) for a dead boss's empty home: it may be called back to it, but nobody is to be seen there.
+static func empty_home(data: WorldData, px: Rect2) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f != null and f.defeated() and px.intersects(Movement.feet_box(f.sim.home))
+
+
+## Whether a pillar of the boss on map `data` stands on tile `c`, or lies there as rubble: when the fight starts over (a dead one: called back) it stands again, and
 ## what was built on it meanwhile stood inside it.
 static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 	var f: BossFight = data.boss_fight if data != null else null
-	if f == null or f.sim == null or not f.sim.alive():
+	if f == null or f.sim == null:
 		return false
 	for p: Pillar in f.pillars:
 		if p.tile == c:
@@ -1538,12 +1572,18 @@ func _die(by: int) -> void:
 	elif progress != null:
 		progress.defeat_boss()
 	var here: Array[Player] = _players_here()  # M12c-fix: the map's players at the kill, not the last step's (a leaver is freed)
-	note("killed by=%s players=%d adds_left=%d seconds=%d" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
-		sim.fight_ticks / Config.NET_TICK_RATE])
-	_give_relics(here)
+	note("killed by=%s players=%d adds_left=%d seconds=%d%s" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
+		sim.fight_ticks / Config.NET_TICK_RATE, " called" if called else ""])
+	if called:
+		called = false
+		_give_call_reward(here)
+		if progress != null:
+			progress.note_call()
+	else:
+		_give_relics(here)
 
 
-## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), only live ones on this map: a
+## M12c-fix (review): the players on its map at this moment (players_now when set, else the last step's), those lying downed too: a
 ## member freed when it left, or one whose Player is on another map's data now, is skipped.
 func _players_here() -> Array[Player]:
 	var from: Array[Player] = []
@@ -1578,23 +1618,48 @@ func _give_relics(players: Array[Player]) -> void:
 		var pid: int = p.get_instance_id()
 		relics_given[pid] = want - left
 		relics_dropped[pid] = 0
-		if left > 0 and _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
-			var gone: int = _oldest_plain_drop()
-			if gone >= 0:
-				pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
-				count("drops_displaced")
-				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
-		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
-			var tile: Vector2i = WorldItems.bag_cell(data, p.sim_position)  # audit 2: never an open door, its doorway or a bag
-			if tile == Walls.NO_CELL:
-				tile = Aim.feet_cell(p.sim_position)
-			var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-			pending_edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(),
-				relic(), left, ItemDB.normalize_grade(relic()), centre)))
+		if left > 0 and _room_on_ground("relic"):
+			_lay_down(p.sim_position, relic(), left)
 			relics_dropped[pid] = left
 		count("relics", want - left)
 		count("relics_dropped", relics_dropped[pid])
 		note("relic who=%s given=%d dropped=%d" % [p.class_id(), want - left, relics_dropped[pid]])
+
+
+## Whether one more drop may lie on the map; at its cap the oldest that is no relic goes for it (`what`, for the log).
+func _room_on_ground(what: String) -> bool:
+	if _drops_after_pending() >= Config.MAX_DROPS and Config.RELIC_DISPLACES_DROP:
+		var gone: int = _oldest_plain_drop()
+		if gone >= 0:
+			pending_edits.append(EditLog.WorldEdit.drop_remove(gone))
+			count("drops_displaced")
+			note("%s displaced drop=%d (the map holds %d)" % [what, gone, Config.MAX_DROPS])
+	return _drops_after_pending() < Config.MAX_DROPS
+
+
+## A called boss's kill (Config.BOSS_CALL_REWARD): one payment, one reward, no relic: into the bag of the one who called it (the map's first player:
+## the local one), what does not fit at the feet.
+func _give_call_reward(players: Array[Player]) -> void:
+	var p: Player = players[0] if not players.is_empty() else null  # nobody left on the map: it waits where the boss stood
+	for row: Array in Config.BOSS_CALL_REWARD[Config.CALL_SAINT if saint() else Config.CALL_LEADER]:
+		var item: StringName = row[0]
+		var count_of: int = row[1]
+		if item == Config.ANY_CRYSTAL:
+			item = Element.elite_crystal(data.new_drop_id())
+		var left: int = p.inventory.add(item, count_of) if p != null else count_of
+		var lies: bool = left > 0 and _room_on_ground("call reward")
+		if lies:
+			_lay_down(p.sim_position if p != null else sim.home, item, left)
+		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left if lies else 0])
+
+
+## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
+func _lay_down(at: Vector2, item: StringName, n: int) -> void:
+	var tile: Vector2i = WorldItems.bag_cell(data, at)
+	if tile == Walls.NO_CELL:
+		tile = Aim.feet_cell(at)
+	var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+	pending_edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, n, ItemDB.normalize_grade(item), centre)))
 
 
 ## M12c-fix: the map's drops once the waiting edits are applied (puts add one, removes take one).
@@ -1720,7 +1785,8 @@ func reset(why: String) -> void:
 			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
-	count("resets")
+	if why != "called":
+		count("resets")
 	note("reset (%s) hp=%d adds_removed=%d" % [why, b.hp, gone])
 
 
