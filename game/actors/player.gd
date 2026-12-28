@@ -230,6 +230,8 @@ var skills_clock_external: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()
+## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
+var mark_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -472,6 +474,10 @@ func herd_here() -> Creatures:
 		var got: Creatures = herd_provider.call()
 		return got
 	return null
+
+
+func has_mark() -> bool:
+	return not mark_provider.is_valid() or mark_provider.call()
 
 
 ## M9a: the players the near-cursor pick may choose from (party_provider; unset: this player alone).

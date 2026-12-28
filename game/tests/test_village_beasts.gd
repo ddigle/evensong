@@ -380,6 +380,8 @@ func _check_meets() -> void:
 	all.stroke(fox)
 	_came(d, all, 0, by, t + 5, VillageBeasts.STROKE_TICKS)
 	check(fox.stands > 0 and all.near(by) == fox, "it stays for that")
+	if not check(fox.run.size() >= 2, "it knows the way it came by"):
+		return
 	var on_way: Vector2i = Aim.feet_cell(fox.run[-1].lerp(fox.run[-2], 0.3))
 	if on_way != Aim.feet_cell(fox.sim.pos):
 		d.set_value(WorldData.Layer.WALL, on_way, Walls.pack(Walls.KIND_STONE, 0))
@@ -402,8 +404,16 @@ func _check_meets() -> void:
 	check(not fox.run.is_empty() and fox.next < fox.run.size(), "on its way")
 	var c: Vector2i = Aim.feet_cell(fox.run[-1].lerp(fox.run[-2], 0.3))
 	d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
-	var first: PackedVector2Array = fox.run
-	_came(d, all, 0, near, _night() + 45, VillageBeasts.LOOK_TICKS * 6 + VillageBeasts.SEARCH_TICKS)
+	var first: PackedVector2Array = fox.run.duplicate()
+	var starts: int = 0
+	var in_wall: int = 0
+	var going: bool = true
+	for i: int in VillageBeasts.LOOK_TICKS * 6 + VillageBeasts.SEARCH_TICKS:
+		_came(d, all, 0, near, _night() + 45 + i, 1)
+		starts += 1 if not going and not fox.run.is_empty() else 0
+		going = not fox.run.is_empty()
+		in_wall += 1 if Aim.feet_cell(fox.sim.pos) == c else 0
+	check(starts == 1 and in_wall < VillageBeasts.LOOK_TICKS, "a wall set up right after it left: it sets out once more, not into it again (%d, %d)" % [starts, in_wall])
 	check(not fox.run.is_empty() and fox.run != first, "a wall in its way: it takes another")
 	d.set_value(WorldData.Layer.WALL, c, 0)
 	_came(d, all, 0, near, 100, VillageBeasts.WAIT_TICKS + 900)
