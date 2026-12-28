@@ -236,6 +236,8 @@ var skills_landed: int = 0
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
 var prayer: Prayer
 var prayer_on: bool = false
+## Key 3 holds a choice skill (offline, --test-choice; docs/design/combat.md §3).
+var choice_on: bool = false
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
 ## said, and whether the local player was in it and was its cleric at the last look while it ran.
@@ -339,6 +341,18 @@ var _hearth: HearthLight = HearthLight.new()
 var _hearth_at: Vector2 = Vector2.INF
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+## The road's words by how the pilgrim's night stands, and how often (ticks) the road is looked at and the tiles for its lamps looked for again.
+const ROAD_WORDS: Dictionary[Pilgrim.Night, String] = {Pilgrim.Night.DARK: NamesKo.ROAD_DARK, Pilgrim.Night.BARRED: NamesKo.ROAD_BARRED,
+	Pilgrim.Night.LATE: NamesKo.ROAD_LATE, Pilgrim.Night.COMES: NamesKo.ROAD_COMES}
+const ROAD_LOOK_TICKS: int = 30
+const ROAD_TILES_TICKS: int = 300
+## The pilgrims' road (PilgrimRoad, Pilgrim; solo play only): this night's pilgrim, where lamps are wanted now (Road3D shows them), and what was
+## last told of it.
+var pilgrim: Pilgrim = Pilgrim.new()
+var road_wanted: Array[Vector2i] = []
+var _road_places: Array = []  # the places those are for
+var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
+var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
@@ -391,6 +405,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -631,12 +646,14 @@ func _physics_process(delta: float) -> void:
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
+	_update_trick_names()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
 			_village_rested = false
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
+	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	_note_ring()
 	_look_for_shelter()
@@ -1170,7 +1187,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role != Prayer.Role.NONE:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell, folk)
+	var does: FKey.Does = FKey.press(player, cell, folk, beasts)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1181,6 +1198,9 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.VILLAGER:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
+		return true
+	if does == FKey.Does.BEAST:
+		beasts.stroke(FKey.beast(player, cell, beasts))
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1311,7 +1331,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell, folk)
+	var does: FKey.Does = FKey.press(p, cell, folk, beasts)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1343,6 +1363,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "줍기 · " + what])
 		FKey.Does.VILLAGER:
 			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
+		FKey.Does.BEAST:
+			return PackedStringArray([f, NamesKo.STROKE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -1617,6 +1639,7 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	a.tricks_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -1703,6 +1726,11 @@ func step_day() -> void:
 		star.follow(land.data, sky_day(), day_clock.ticks)
 		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
+		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
+			land.apply_edit(e)
+			if hud != null:
+				hud.note(NamesKo.road_gift(e.drop.item), Config.NOTE_GOAL_MS)
 	_show_daylight()
 
 
@@ -1736,6 +1764,80 @@ func _grow_wild(day: int) -> void:
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
 	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
 		not ring.is_empty()])
+
+
+## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
+func _road_day() -> int:
+	if _in_session():
+		return -1
+	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null else sky_day()
+
+
+## One tick of the pilgrims' road on the surface shown: the pilgrim, and twice a second where a lamp is wanted: on a day he is due till nightfall, and
+## whenever a lantern is in the bag.
+func step_road() -> void:
+	var land: GameWorld = world if world != null and world.data != null and world.data.map_id == Config.MAP_SURFACE else null
+	var day: int = _road_day()
+	if land == null or not land.visible or day < 0:
+		if day < 0:
+			pilgrim.clear()
+		else:
+			pilgrim.hide()  # his night goes on (step_day)
+		road_wanted.clear()
+		_road_places.clear()
+		return
+	var here: Vector2 = player.sim_position if player.data == land.data and player.vitals.alive() else Vector2.INF
+	pilgrim.step(land.entities, land.data, day, day_clock.ticks, here)
+	if _ticks_run % ROAD_LOOK_TICKS != 0:
+		return
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	var left: Array[PilgrimRoad.Post] = []
+	if PilgrimRoad.comes(day) and day_clock.ticks < Config.DAY_TICKS and PilgrimRoad.followed(all, day).is_empty() or player.inventory.count_of(Building.LANTERN) > 0:
+		left = PilgrimRoad.wanted(all)
+	var places: Array = left.map(func(p: PilgrimRoad.Post) -> Vector2i: return p.at)
+	if places != _road_places or _ticks_run % ROAD_TILES_TICKS == 0:
+		_road_places = places
+		road_wanted.clear()
+		for p: PilgrimRoad.Post in left:
+			var c: Vector2i = PilgrimRoad.spot(land.data, p)
+			if c.x >= 0:
+				road_wanted.append(c)
+	_note_road(all, day)
+
+
+## The road's words: a lamp of it that was set up, and by night whether the pilgrim comes (the morning's: _note_road_morning).
+func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
+	var was: Dictionary[Vector2i, bool] = _road_lit
+	_road_lit = {}
+	for p: PilgrimRoad.Post in all:
+		_road_lit[p.at] = p.lamp.x >= 0
+	if hud == null or all.is_empty():
+		return
+	for p: PilgrimRoad.Post in all:
+		if p.lamp.x >= 0 and not was.get(p.at, true):
+			var left: int = all.filter(func(o: PilgrimRoad.Post) -> bool: return o.road == p.road and o.stretch == p.stretch and o.lamp.x < 0).size()
+			hud.note(NamesKo.ROAD_LAMP.format({"n": left}) if left > 0 else NamesKo.ROAD_STRETCH)
+	if not PilgrimRoad.comes(day) or day_clock.ticks < Pilgrim.SETS_OUT or day_clock.ticks >= Pilgrim.LEAVES:
+		return
+	var stands: Vector2i = Vector2i(day, pilgrim.night)
+	if ROAD_WORDS.has(pilgrim.night) and stands != _road_told:
+		_road_told = stands
+		hud.note(ROAD_WORDS[pilgrim.night], Config.NOTE_GOAL_MS)
+		print("EVENSONG_ROAD day=%d lamps=%d night=%s" % [day, _road_lit.values().count(true), Pilgrim.Night.keys()[pilgrim.night]])
+
+
+## The morning of a day the pilgrim is due: how many lamps are wanted, and which way.
+func _note_road_morning() -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _in_session() or land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
+		return
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	if all.is_empty():
+		return
+	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
+	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
+		else Vector2.ZERO
+	hud.note(NamesKo.road_wants(way, left.size(), not PilgrimRoad.followed(all, _road_day()).is_empty()), Config.NOTE_GOAL_MS)
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1827,8 +1929,11 @@ func step_beasts() -> void:
 		beasts = VillageBeasts.new()
 		_beasts_data = world.data
 		_beasts_met = false
+	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return
+	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
+		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
 	var here: bool = player.data == world.data and player.vitals.alive()
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
@@ -1965,6 +2070,7 @@ func _note_daylight(was: int, now: int) -> void:
 		_grown = NamesKo.Grown.NONE
 		_ring_due = true
 		_note_ring()
+		_note_road_morning()
 
 
 ## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
@@ -2538,12 +2644,17 @@ func toggle_collection() -> void:
 	if _praying_refuses("collection"):
 		return
 	hud.collection.open_for(col)
+	if choice_on and not _in_session():
+		hud.choice.open_for(player)
+		if not hud.choice.chosen.is_connected(choose_skill):
+			hud.choice.chosen.connect(choose_skill)
 	player.ui_locked = true
 	print("EVENSONG_COLLECTION open %s" % col.describe())
 
 
 func close_collection() -> void:
 	hud.collection.close()
+	hud.choice.close()
 	if player != null and is_instance_valid(player):
 		player.let_go()
 
@@ -2559,6 +2670,28 @@ func _collection_input(event: InputEvent) -> void:
 		hud.collection.move_selection(-CollectionPanel.COLUMNS)
 	elif event.is_action_pressed(&"move_down"):
 		hud.collection.move_selection(CollectionPanel.COLUMNS)
+	elif event.is_action_pressed(&"skill_3"):
+		choose_skill(hud.choice.next())
+		player.take_presses()  # else the key is refused too: the panel is open
+
+
+## Choice skill `id` goes into the player's slot 3, or the panel says why not.
+func choose_skill(id: StringName) -> void:
+	if id.is_empty() or not hud.choice.visible:
+		return
+	var why: String = Skills.choose_refusal(player, id, arenas.has(current_map) and arenas[current_map].in_light(player.sim_position))
+	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
+	if why.is_empty() and player.skills.choice != id:
+		player.skills.choice = id
+		Sfx.ui(&"equip")
+	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
+
+
+## The first choice skill of player `p`'s class goes in by itself (not in a session: slot 3 is not on the wire yet).
+func _fill_choice(p: Player) -> void:
+	var can: Array[StringName] = Skills.choices(p.class_id())
+	if choice_on and not _in_session() and not can.has(p.skills.choice):
+		p.skills.choice = can[0] if not can.is_empty() else &""
 
 
 func _log_edit(e: EditLog.WorldEdit) -> void:
@@ -2699,6 +2832,18 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The elites' names over their heads, near (docs/design/foes.md, 발굴 1; where the arena has the tricks).
+func _update_trick_names() -> void:
+	var a: Arena = arenas.get(current_map, null)
+	var v: CombatView = _combat_view_of(current_map)
+	if a == null or v == null or not a.tricks_on or _in_session():
+		return
+	for h: HereticSim in a.heretics:
+		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
+		if node != null:
+			node.show_trick(NamesKo.trick(h), h.alive() and h.pos.distance_to(player.sim_position) <= maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE))
+
+
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
@@ -2710,6 +2855,7 @@ func _guide_tick() -> void:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
 	_note_friends_down()
+	_note_shots()
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
@@ -3225,6 +3371,15 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
 	_lives_seen = now
+
+
+## The heretics about to shoot at the local player (ShotMarks shows those out of the picture).
+func _note_shots() -> void:
+	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
+	var none: Array[HereticSim] = []
+	hud.shot_marks.me = player.sim_position
+	hud.shot_marks.bar = Hud.bar_covers(player.inventory.hotbar_size, hud.view_size())
+	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position, player.data) if a != null and player.vitals.alive() else none
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
@@ -3860,6 +4015,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
+	hud.crafting.hammers = not _in_session()
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -3906,6 +4062,10 @@ func _check_crafting() -> void:
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
+	elif hud.crafting.hammer != null:
+		if not hud.crafting.hammer.step():
+			hud.crafting.hammer = null
+		hud.crafting.queue_redraw()
 
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
@@ -3921,7 +4081,14 @@ func craft_row(i: int) -> void:
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		return
+	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
+		_strike(hud.crafting.hammer)
+		return
+	hud.crafting.hammer = null  # another row pressed
+	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
+	if o.ok() and piece != null:
+		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok():
@@ -3930,6 +4097,24 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
+
+
+## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
+## refuses anything.
+func _strike(h: Hammer) -> void:
+	var blow: Hammer.Blow = h.strike()
+	if blow == Hammer.Blow.NONE:
+		return
+	print("EVENSONG_CRAFT hammer item=%s tick=%d %s" % [h.piece.id, h.ticks, Hammer.Blow.keys()[blow]])
+	hud.crafting.queue_redraw()
+	if blow != Hammer.Blow.HIT or not Gear.holds(player.inventory, h.piece):
+		Sfx.ui(&"hammer_miss")
+		return
+	h.piece.tempered = Config.HAMMER_KEEPS
+	player.inventory.changed.emit()
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, Vector2(hud.crafting.station.rect.position * Config.TILE) + Vector2(hud.crafting.station.rect.size * Config.TILE) * Vector2(0.5, 1.0))
+	hud.note(NamesKo.hammered(h.piece.id))
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's
@@ -4009,6 +4194,8 @@ func _crafting_input(event: InputEvent) -> void:
 	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the rows
+		hud.pin_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
@@ -4261,6 +4448,7 @@ func _on_potion_refused(what: String, why: String) -> void:
 ## Player `p` (the local one) gets the skill kit: `skills_on`, the near-cursor pick over the players on its map, the logs.
 func _connect_skills(p: Player) -> void:
 	p.skills_on = true
+	_fill_choice(p)
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	for pair: Array in [[p.skill_refused, _on_skill_refused], [p.skill_started, _on_skill_started],
@@ -4350,7 +4538,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -5227,11 +5415,61 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
+## --test-greet: the lamp fox lives here and the local player is put where it comes out to meet him, long away (`by_it`: beside its seat).
+func put_test_greet(by_it: bool) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land != world or land.data.collection == null:
+		return
+	land.data.collection.register(VillageBeasts.ENTRIES[&"lamp_fox"])
+	var zone: SafeZone = SafeZone.for_world(land.data)
+	var seat: Vector2i = VillageBeasts.seats(land.data, zone)[0] if zone.radius > 0.0 else Vector2i(-1, -1)
+	if seat.x < 0:
+		return
+	var home: Vector2 = Villagers.feet(seat)
+	var spots: Array[Vector2] = []
+	for i: int in 16:  # from the south on, where the view shows most
+		var way: Vector2 = Vector2.from_angle(PI / 2.0 + ceili(i / 2.0) * (TAU / 16.0) * (1.0 if i % 2 == 0 else -1.0))
+		spots.append(home + way * 1.3 * Config.TILE if by_it else zone.center + way * (zone.radius + 2.5 * Config.TILE))
+	for at: Vector2 in spots:
+		if not VillageBeasts.is_way(land.data, at, at) or not by_it and VillageBeasts.way_out(land.data, zone, home, at).is_empty():
+			continue
+		player.teleport(at)
+		camera.follow()
+		step_beasts()
+		if not by_it:
+			beasts.put_test_away()
+		print("EVENSONG_TEST_GREET seat=%s at=%s" % [seat, Aim.feet_cell(at)])
+		return
+	print("EVENSONG_TEST_GREET no place")
+
+
 ## M11b: --test-collection: the first `n` entries (table order) registered, `kills` kills counted.
 func put_test_collection(n: int, kills: int) -> void:
 	var col: Collection = world_collection()
 	if col != null:
 		col.put_test(n, kills)
+
+
+## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
+## lamp if none is), by night where he is: the pilgrim comes to the altar.
+func put_test_road(n: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	world_progress().day = PilgrimRoad.FIRST_DAY
+	for i: int in n:
+		var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(PilgrimRoad.posts(land.data))
+		var c: Vector2i = PilgrimRoad.spot(land.data, left[0]) if not left.is_empty() else Vector2i(-1, -1)
+		if c.x >= 0:
+			land.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN))
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
+	var next: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
+	if all.is_empty() or day_clock.ticks >= Config.DAY_TICKS or player.data != land.data or CliOptions.current().test_at != null:
+		return
+	var by: Vector2i = PilgrimRoad.spot(land.data, next[0]) if not next.is_empty() else all[-1].lamp
+	if by.x >= 0:
+		player.teleport(Arena.spawn_feet(by + Vector2i(0, 2)))
+		camera.follow()
 
 
 ## Screenshot / test flags (core/cli_options.gd).
@@ -5306,12 +5544,16 @@ func _apply_test_options(options: CliOptions) -> void:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()
 		_sync_surface_arena()  # M12b
+	if options.test_road >= 0 and world_progress() != null:
+		put_test_road(options.test_road)
 	put_test_boss(options)  # M12a
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if not options.test_greet.is_empty():
+		put_test_greet(options.test_greet == "stroke")
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
@@ -5319,6 +5561,9 @@ func _apply_test_options(options: CliOptions) -> void:
 			player.inventory.changed.emit()
 	if options.test_wear > 0:
 		equip_armor(options.test_wear - 1)
+	if options.test_choice:
+		choice_on = true
+		_fill_choice(player)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
 	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2
@@ -5328,6 +5573,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if arenas.has(Config.MAP_DUNGEON2) and not options.test_dungeon2_heretics.is_empty():
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
+	if not options.test_gear.is_empty() and not _in_session():
+		GearShow.start(self, options.test_gear, options.frames)
 	marker.refresh()
 
 

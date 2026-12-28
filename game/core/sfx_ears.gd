@@ -23,6 +23,10 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
 	Arena.BurstKind.ROOT_DUG: &"root_dug",
 }
+## A choice skill (ChoiceCasts) -> what is heard when it comes down.
+const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land"}
+## The last blow of one that comes down on many spots -> what is heard over it.
+const CAST_ENDS: Dictionary[StringName, StringName] = {Skills.UPHEAVAL: &"last_rock"}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## The archer's skill arrows -> what is heard over the bow's own shot when they leave it (a fan's arrows are one moment).
@@ -59,7 +63,7 @@ class Foe:
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
-enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS }
+enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END }
 
 var _looked: bool = false
 var _foes: Dictionary[int, Foe] = {}
@@ -92,6 +96,12 @@ func hear(a: Arena, aloud: bool) -> void:
 	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
 		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play)
+	for c: ChoiceCasts.Cast in a.casts.list:
+		if c.done > 0:
+			var ev: StringName = CASTS.get(c.skill, &"")
+			_new(_key(Thing.CAST, c.id), ev, c.spots[0], play)
+		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
+			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
 		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, play)
 	for sp: Arena.Splash in a.splashes:
@@ -145,7 +155,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 			if attacking and h.kind == HereticSim.KNIFE:
 				var from: int = was.ticks if again else -1
 				if _passed(from, h.state_ticks, h.telegraph()) \
-						or (h.elite and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
+						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
