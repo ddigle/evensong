@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## M12b, the whole loop through main.tscn offline (the task's "enter the dungeon, break pillars on the boss with a miner, kill it, get
 ## relics, craft the upgrade, see the radius grow"; every number PROVISIONAL, README "임시값" M12a): a miner (and a cleric beside him) go down
-## the surface's entrance with F, walk into the boss's room (it wakes for two: x1.6 HP), the miner's pick breaks two pillars over it (each
+## the surface's entrance with F, walk into the boss's room (it wakes for two: x1.8 HP), the miner's pick breaks two pillars over it (each
 ## nine swings through Main's action path, the dust, then the debris: 12% of its max HP, the long stun, the exposure; the HUD bar shows),
 ## the pick kills it (one relic each, the world's flag, the bar gone), F on the exit stairs takes him up, the relic bench's upgrade takes
 ## his one relic, and the light grows: the zone, the light's texture, the raised altar's picture, and the rules reading it (the surface arena's light, the
@@ -80,7 +80,7 @@ func _check_loop() -> void:
 			break
 	check(woke_at >= 0 and f.room.holds(p.sim_position), "walked in: it woke (%d ticks)" % woke_at)
 	check_eq(f.sim.woke_with, 2, "two on the map")
-	check_eq(f.sim.hp_max, BossSim.hp_for(2), "x1.6: %d" % BossSim.hp_for(2))
+	check_eq(f.sim.hp_max, BossSim.hp_for(2), "x1.8: %d" % BossSim.hp_for(2))
 	check(main.hud.boss_ratio > 0.0, "the HUD's boss bar")
 	f.frozen = true  # it stands where it is put (its attacks are test_boss.gd's)
 	f.sim.adds_called = true  # and phase 2 calls no heretic (test_boss.gd's too): 600 HP is already below its half

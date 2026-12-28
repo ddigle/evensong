@@ -423,6 +423,10 @@ const TORCH_LIGHT_IS_SAFE: bool = false
 ## around the corruption zones the surface spawns reach (tiles), and how far (walking tiles from the
 ## arrival point) the dungeon spawns stay from the arrival room.
 const HERETIC_CAP_SURFACE: int = 4
+## (● docs/design/spine.md 7): each player after the first on a map raises its cap, and shortens its interval, by HERETIC_PER_PLAYER_PCT percent of
+## the lone player's, up to HERETIC_PLAYERS_MAX players (twice as many, twice as often). On top of the night's factor.
+const HERETIC_PER_PLAYER_PCT: int = 25
+const HERETIC_PLAYERS_MAX: int = 5
 const HERETIC_CAP_DUNGEON: int = 6
 const HERETIC_SPAWN_INTERVAL_TICKS: int = 480
 const HERETIC_SPAWN_MIN_PLAYER_PX: float = 160.0
@@ -430,8 +434,10 @@ const HERETIC_SPAWN_ASH_REACH_TILES: int = 2
 const HERETIC_SPAWN_ARRIVAL_MIN_TILES: int = 14
 ## PROVISIONAL (● gameplay-design §3.0 paladin row "오염 원천은 누구나 전투로 파괴 가능"; its HP is not in
 ## the docs): the heretic shrine's hit points. When broken it stays a broken (blocking) placeable and
-## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming (docs/design/foes.md 5).
+## the entrance's corruption stops (CorruptionSpread); the dungeon's heretics keep coming, SHRINE_BROKEN_INTERVAL_FACTOR times as far apart
+## (docs/design/foes.md 5: breaking it is felt down there too, and the elites and their crystals stay).
 const SHRINE_HP: int = 150
+const SHRINE_BROKEN_INTERVAL_FACTOR: int = 2
 ## PROVISIONAL (not in docs; M4-fix moved the first two here from the IMPL rows, values unchanged, because
 ## they decide whether a shot hits): a shot (arrow, bolt) is drawn SHOT_DRAW_LIFT_PX above its ground point
 ## and hits a body (a heretic; a player only with FRIENDLY_FIRE) when the drawn shot is inside the body's
@@ -1458,7 +1464,7 @@ const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_
 ## that big, the biggest other room (its walkable area; ties: the farther). No tile edit: the generated worlds' golden hashes stay.
 const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## PROVISIONAL (not in the docs; ○ game-concept §6 "이단의 지도자"): the boss's numbers. hp_base at one player, hp_per_player_pct more per other
-## player on the dungeon map when it wakes (n capped at players_cap: x (1 + pct/100 (n - 1))); its walk (speed px/s, Movement.step like a
+## player on the dungeon map when it wakes, or who comes while it fights (n capped at players_cap: x (1 + pct/100 (n - 1)); ● spine.md 7); its walk (speed px/s, Movement.step like a
 ## heretic, no pathfinding); sight_px: how far it picks a target (the M9 threat table, else the nearest; a player in its own room is always
 ## seen, one outside only with nothing between: BOSS_SEES_THROUGH_WALLS); reset_ticks: with no living player in its room that long it walks
 ## home and resets (full HP, its adds removed, the pillars restored); leash_px: dragged farther than that from home it does the same at
@@ -1472,7 +1478,7 @@ const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## phase2_adds ordinary heretics called once per fight (a reset removes them and re-arms the call). exposed_ticks / exposed_damage_pct:
 ## after the debris hit it takes that percent of every hit. debris_damage_pct of its max HP and debris_stun_ticks from a pillar's debris.
 const BOSS: Dictionary[String, float] = {
-	"hp_base": 1200.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 1200.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1640,7 +1646,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"charge_range_px": 96.0, "charge_speed": 168.0, "charge_px": 128.0, "hit_radius_px": 10.0, "wall_stun": 100, "elite_gap": 18},
 	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
-	&"hound": {"hp": 22, "damage": 8, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
+	&"hound": {"hp": 22, "damage": 10, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
 		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
 		"elite_gap": 14},
 	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
@@ -1872,7 +1878,7 @@ const WALL_HITS_SILVER: int = 12
 ## Seconds to win / damage taken there (medians of the fights won; the quickest archer 83 s, cleric 75 s): archer 93 / 104, cleric 87 / 118, miner 112 / 123,
 ## herbalist 130 / 177, paladin 114 / 159.
 const BOSS2: Dictionary[String, float] = {
-	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 2100.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
