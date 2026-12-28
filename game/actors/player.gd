@@ -223,6 +223,8 @@ var effect_marks: EffectMarks
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
+## ThirdHit works where he is (Main), so his weapon's card tells of it.
+var third_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).

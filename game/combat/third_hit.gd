@@ -40,7 +40,8 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 	var a: Arena = _arena.get_ref()
 	var push: float = num(item, "push_px") - Config.HIT_PUSH_PX  # the blow's own is done
 	var stun: int = roundi(num(item, "stun_ticks"))
-	var more: int = roundi(num(item, "poison_ticks"))
+	var slow: int = roundi(num(item, "slow_pct"))
+	var slow_ticks: int = roundi(num(item, "slow_ticks"))
 	var felt: bool = false
 	for h: HereticSim in struck:
 		if not h.alive():
@@ -48,8 +49,8 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 		var away: Vector2 = _away(p.sim_position, h.pos, dir)
 		felt = push > 0.0 and a._push(h, away, push) > 0.0 or felt
 		felt = a.stun_heretic(h, stun) or felt
-		if more > 0 and h.poison_ticks > 0:
-			h.poison_ticks = _longer(h.poison_ticks, more)
+		if slow > 0:
+			a.slow_heretic(h, slow, slow_ticks)
 			felt = true
 	for c: CreatureSim in beasts:
 		if not c.alive() or c.rare():
@@ -60,8 +61,8 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 		if stun > 0:
 			a.herd.stun(c, stun)
 			felt = true
-		if more > 0 and c.poison_ticks > 0:
-			c.poison_ticks = _longer(c.poison_ticks, more)
+		if slow > 0:
+			a.herd.slow(c, slow, slow_ticks)
 			felt = true
 	if felt:
 		var row: Dictionary = Config.THIRD_HITS[Gear.base(item)]
@@ -92,8 +93,3 @@ func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 
 static func _away(from: Vector2, at: Vector2, dir: Vector2) -> Vector2:
 	return (at - from).normalized() if at.distance_squared_to(from) > 0.0001 else dir
-
-
-## No longer than a fresh bottle's.
-static func _longer(ticks: int, more: int) -> int:
-	return maxi(ticks, mini(ticks + more, Config.POISON_TICKS[-1]))

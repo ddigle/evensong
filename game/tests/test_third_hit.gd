@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_bow()
 	_check_holy_light()
 	_check_leader()
+	_check_card()
 	for n: Node in _nodes:
 		n.free()
 	return failures
@@ -114,15 +115,11 @@ func _check_sickle() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = _arena(d)
 	var p: Player = _player(d, "herbalist", Vector2(160, 160))
-	var ill: HereticSim = _foe(a, p.sim_position + Vector2(6, 0))
-	var well: HereticSim = _foe(a, p.sim_position + Vector2(6, 4))
-	a.poison_heretic(ill, 2, 100, 0)
-	_strike(a, p, &"sickle", 3)
-	check(ill.poison_ticks == 100 + roundi(ThirdHit.num(&"sickle", "poison_ticks")) and well.poison_ticks == 0, "a second more for the poisoned one only")
-	ill.poison_ticks = Config.POISON_TICKS[-1] - 10
-	ill.pos = p.sim_position + Vector2(6, 0)
-	_strike(a, p, &"sickle", 3)
-	check_eq(ill.poison_ticks, Config.POISON_TICKS[-1], "no longer than a bottle's")
+	var h: HereticSim = _foe(a, p.sim_position + Vector2(6, 0))
+	_strike(a, p, &"sickle", 2)
+	check_eq(h.slow_pct, 0, "two blows slow nobody")
+	_strike(a, p, &"sickle", 1)
+	check(h.slow_pct == roundi(ThirdHit.num(&"sickle", "slow_pct")) and h.slow_ticks == roundi(ThirdHit.num(&"sickle", "slow_ticks")), "the third does")
 
 
 func _check_bow() -> void:
@@ -175,3 +172,17 @@ func _check_leader() -> void:
 	check(a.stat("third_hits") == 1 and hp - a.boss.sim.hp == 3 * Combat.attack_for(&"sword").damage and a.boss.sim.pos == at and not a.boss.sim.stunned(),
 		"three blows, no more, neither pushed nor stunned")
 	check(a.bursts.is_empty(), "and nothing shows")
+
+
+## The weapon's card tells of it, where it works.
+func _check_card() -> void:
+	var p: Player = _player(C.open_world(), "archer", Vector2(100, 160))
+	for item: StringName in Config.THIRD_HITS:
+		var words: String = NamesKo.THIRD_HITS[item]
+		for id: StringName in [item, StringName(item + "_t2")] as Array[StringName]:
+			var s: ItemStack = ItemStack.new(id, 1, 0)
+			p.third_on = true
+			check(str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(words.left(8)), "%s: its third" % id)
+			p.third_on = false
+			check(not str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(words.left(8)), "%s: not in a session" % id)
+	check(NamesKo.THIRD_HITS[&"sickle"].contains(NamesKo.span(roundi(ThirdHit.num(&"sickle", "slow_ticks")))), "the sickle's second is the table's")
