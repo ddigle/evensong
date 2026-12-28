@@ -276,6 +276,31 @@ func _check_elite_rest() -> void:
 	check(not a.take_elite(ids[1], c), "its last tick still holds")
 	a.step(ps)
 	check(a.take_elite(ids[1], c), "then the next elite may come")
+	_check_elite_rest_spawns()
+	var rec: WorldSave.ArenaRecord = WorldSave.ArenaRecord.new()
+	var read: Arena = game_arena(d, pinned("day"))
+	check_eq(read.elite_rest, 0, "a new world's map: an elite may come at once")
+	WorldSave.apply_arena(read, rec)
+	check_eq(read.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "one read from a file starts rested (leaving and coming back brings none sooner)")
+
+
+## The spawner itself keeps the rest, in both dungeons: ten minutes alone at the far end, every spawn killed as it comes.
+func _check_elite_rest_spawns() -> void:
+	for d: WorldData in [DungeonGen.generate(Config.DEFAULT_SEED), DungeonGen.generate2(Config.DEFAULT_SEED)] as Array[WorldData]:
+		var a: Arena = game_arena(d, pinned("day"))
+		var ps: Array[Player] = [player(d, "paladin", DungeonGen.arrival_point(d))]
+		var came: Array[int] = []
+		for t: int in 10 * 60 * Config.NET_TICK_RATE:
+			a.step(ps)
+			for h: HereticSim in a.heretics:
+				if h.elite:
+					came.append(t)
+			a.heretics.clear()
+		var least: int = 1 << 30
+		for i: int in range(1, came.size()):
+			least = mini(least, came[i] - came[i - 1])
+		check(came.size() >= 2 and least >= Config.HERETIC_ELITE_REST_TICKS,
+			"map %d: %d elites in ten minutes, the nearest two %d ticks apart" % [d.map_id, came.size(), least])
 
 
 # --- the kinds' behaviour (an open dungeon floor: no light) ----------------------------------------------------------------

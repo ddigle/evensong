@@ -6,7 +6,7 @@ extends "res://tests/base_test.gd"
 ## never steps in, never hurts anyone inside, waits at the edge then walks home), the spawner (never in
 ## the light over many seeds and a long run, the first try after one interval, the cap, the distance from
 ## players, the dungeon's spawn tiles away from the arrival room, only maps with a player), the shrine
-## (hit points, broken by combat, broken stops the dungeon spawns, still blocks, fire off) and main.tscn
+## (hit points, broken by combat, broken it still blocks, the dungeon spawns on, fire off) and main.tscn
 ## (maps tick only with the player on them, the miner's pickaxe: a wall or a heretic, not both).
 
 const TICK: float = 1.0 / 60.0
