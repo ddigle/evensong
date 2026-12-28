@@ -53,8 +53,8 @@ func _check_rooms() -> void:
 
 
 func _check_wave() -> void:
-	check_eq(Ambush.wave(Config.MAP_DUNGEON, 100).size(), 4, "four for one player")
-	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175).size(), 7, "seven for four")
+	check_eq(Ambush.wave(Config.MAP_DUNGEON, 100).size(), 3, "three for one player")
+	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175).size(), 5, "five for four")
 	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175)[-1], &"flagellant", "the elite's kind last")
 
 
@@ -84,13 +84,13 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 				came.append(h.id)
 				elites += 1 if h.elite else 0
 				check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
-				if came.size() == 4:
+				if came.size() == 3:
 					check(h.elite, "%s: the last is the elite" % where)
 			if h.has_target or room.has_point(Aim.feet_cell(h.pos)):
 				reached[h.id] = true
-		if came.size() >= 4 and reached.size() >= 4:
+		if came.size() >= 3 and reached.size() >= 3:
 			break
-	check(came.size() == 4 and elites == 1 and reached.size() == 4, "%s: four come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
+	check(came.size() == 3 and elites == 1 and reached.size() == 3, "%s: three come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
 	check(a.elite_rest > 0, "%s: the elites rest after it" % where)
 	a.heretics.clear()
 	a.elite_rest = 0

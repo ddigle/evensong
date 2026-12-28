@@ -1671,12 +1671,13 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
-## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time (a bot that never dodges, uses no skill and no potion, five classes, three seeds:
+## 19 of 30 held in dungeon 1 with the basic or the iron gear, 23 of 30 in dungeon 2 with iron or silver); from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places. Then the room rests, counted while someone is on the map.
-const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"knife", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
+const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
-const AMBUSH_GAP_TICKS: int = 150
+const AMBUSH_GAP_TICKS: int = 240
 const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
