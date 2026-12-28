@@ -314,7 +314,7 @@ func _check_skills() -> void:
 		["cleric", Skills.Slot.WEAPON, Skills.HOLY_BURST, &"holy_light", Vector2(60, 0), Skills.num_i(Skills.HOLY_BURST, "damage")],
 		["miner", Skills.Slot.WEAPON, Skills.HEAVY_STRIKE, &"pickaxe", Vector2(18, 0), Skills.num_i(Skills.HEAVY_STRIKE, "damage")],
 		["herbalist", Skills.Slot.WEAPON, Skills.SWEEP, &"sickle", Vector2(18, 0), Skills.num_i(Skills.SWEEP, "damage")],
-		["archer", Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, &"", Vector2(60, 0), 26],
+		["archer", Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, &"", Vector2(60, 0), 22],
 		["miner", Skills.Slot.SIGNATURE, Skills.ROCKFALL, &"", Vector2(60, 0), Skills.num_i(Skills.ROCKFALL, "damage")],
 	]
 	var seen: Array[StringName] = []
