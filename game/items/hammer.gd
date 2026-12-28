@@ -26,7 +26,9 @@ func step() -> bool:
 		since += 1
 		return since < Config.HAMMER_REST_TICKS
 	ticks += 1
-	return ticks < Config.HAMMER_TICKS
+	if ticks >= Config.HAMMER_TICKS:
+		blow = Blow.LATE  # left alone: over as a late press is, so the press just after it is not the next piece's repair
+	return true
 
 
 ## What a press `t` ticks after the repair is (NONE: too soon to be meant, a double click).

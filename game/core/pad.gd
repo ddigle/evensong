@@ -11,8 +11,9 @@ extends Node
 ##   the world        left stick = walk (8 ways), right stick = aim (its tilt is how far a thrown or placed skill goes); with the right stick
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
-##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close; the player stands still meanwhile, and a button
-##                    held as the window closes does nothing until it is let go
+##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
+##                    on the screen (PIN); the player stands still meanwhile, and a button held as the window closes does nothing until it
+##                    is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
 ## `on`: the last input was the controller's: the prompts and cards name its buttons (GameSettings.action_label, words) and the mouse
@@ -504,9 +505,10 @@ static func _opens(code: String) -> bool:
 	return OPENS.any(func(action: StringName) -> bool: return binds.get(action, "") == code)
 
 
-## Whether PIN keeps a recipe in the open crafting panel: not when the player put a window's own button there. (The panel asks for its words.)
+## Whether PIN keeps a recipe in the open crafting panel: not when the player put a button there that closes that panel (the collection's does
+## not). (The panel asks for its words.)
 static func can_pin() -> bool:
-	return not _opens(PIN)
+	return binds.get(&"toggle_inventory", "") != PIN and binds.get(&"craft_hand", "") != PIN
 
 
 func pins() -> bool:

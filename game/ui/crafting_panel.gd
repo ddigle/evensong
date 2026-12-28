@@ -72,6 +72,8 @@ var station: Crafting.StationAt
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
+## Whether a repair here has that blow (Main.open_crafting: not in a session), so its card tells of it.
+var hammers: bool = false
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -202,7 +204,13 @@ func card(who: Player = null) -> InfoCard.Content:
 		return null
 	if hammer != null and hammer.recipe == r:
 		return InfoCard.of_hammer(hammer)
-	return InfoCard.of_recipe(r, class_id, inventory, progress, surface, who) if r != null else InfoCard.of_empty_station(station.kind)
+	if r == null:
+		return InfoCard.of_empty_station(station.kind)
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who)
+	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface).is_empty():
+		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
+		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
+	return c
 
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
@@ -238,7 +246,8 @@ func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
 	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
+		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
+			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
 
 
@@ -375,7 +384,7 @@ func _draw() -> void:
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
 			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
-			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
+			_slot(input_slot(i, 1), Crafting.shown_input(inventory, r.inputs[0]), r.inputs[0].count, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]

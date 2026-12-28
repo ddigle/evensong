@@ -13,8 +13,8 @@ extends RefCounted
 ## hit (after_armor), never below Config.ARMOR_MIN_DAMAGE.
 ## Durability (ItemStack.durability; only the tier-1 gear has it, Config.GEAR_DURABILITY): a weapon loses
 ## Config.GEAR_WEAR_PER_ATTACK on each attack it lands (wear_weapon: offline Main on the hit frame), the worn armour
-## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), every such item the player carries
-## Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
+## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), and what the player had on when it went
+## down (the armour, the weapon in hand) Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
 ## (Config.GEAR_BROKEN_UNUSABLE off) or not at all (on). Repair: an anvil recipe per item (Crafting, Config.GEAR_REPAIR_MATERIAL;
 ## M7-rf, the human's decision: anyone, Config.GEAR_REPAIR_COST_ANYONE of the material, the higher common cost).
 ## M11b: the rare armour (armor_rare): the same slot and rules, its own defence (Config.ARMOR_DEFENCE) and durability, repaired with
@@ -153,14 +153,23 @@ static func wear_armor(inv: Inventory) -> bool:
 	return true
 
 
-## The death wear (● §2.6): every item with durability `inv` holds (the worn armour too) loses Config.GEAR_DEATH_WEAR_PCT
-## of its full durability (rounded up) and stays where it is. Returns how many items wore.
-static func wear_on_death(inv: Inventory) -> int:
+## What a player with `inv` has on now: the worn armour and the weapon or tool in hand (what a death wears, ● §2.6 "장착 장비").
+static func in_use(inv: Inventory) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand != null and hand.max_durability() > 0 and not is_armor(hand.id):
+		out.append(hand)
+	if inv.armor != null:
+		out.append(inv.armor)
+	return out
+
+
+## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): each of `gear`, what the player had on when it went down (Player.down_gear), loses
+## Config.GEAR_DEATH_WEAR_PCT of its full durability (rounded up) and stays where it is in `inv`; spares in the bag do not wear. Returns how
+## many items wore.
+static func wear_on_death(inv: Inventory, gear: Array[ItemStack]) -> int:
 	var n: int = 0
-	var all: Array[ItemStack] = []
-	all.append_array(inv.slots)
-	all.append(inv.armor)
-	for s: ItemStack in all:
+	for s: ItemStack in gear:
 		if s == null or s.max_durability() <= 0 or s.durability <= 0:
 			continue
 		wear(s, death_wear_points(s.id))

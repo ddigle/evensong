@@ -28,7 +28,8 @@ func _check_moment() -> void:
 	while h.step():
 		n += 1
 		check(h.glow() == 1.0 or Hammer.judge(h.ticks) != Hammer.Blow.HIT, "brightest all through the moment (%d)" % h.ticks)
-	check_eq(n, Config.HAMMER_TICKS, "left alone it cools")
+	check_eq(n, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS, "left alone it cools, then rests as after a blow")
+	check(h.blow == Hammer.Blow.LATE and h.strike() == Hammer.Blow.NONE, "it was late: a press then does nothing")
 
 
 func _check_wear() -> void:
@@ -45,16 +46,19 @@ func _check_wear() -> void:
 		Gear.wear_armor(inv)
 		check_eq(inv.armor.durability, left, "a hit on the armour the same")
 	s.tempered = 3
-	Gear.wear(s, 12)
-	check(s.durability == 107 and s.tempered == 3, "a death's wear is no use: it wears")
+	inv.select(0)
+	inv.armor.durability = 0
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 1, "a death")
+	check(s.durability == 119 - Gear.death_wear_points(&"sword_t1") and s.tempered == 3, "is no use of it: it wears")
 	check_eq(s.copy().tempered, 3, "a copy is the same")
 	# A chest and a save make the stack anew: gone.
 	var chest: WorldData.Chest = WorldData.Chest.new()
 	check(Storage.store(chest, inv, 0).ok() and Storage.take(chest, inv, 0).ok(), "into a chest and back")
-	check(inv.stack_at(0).durability == 107 and inv.stack_at(0).tempered == 0, "the durability came back, the uses did not")
+	var left: int = 119 - Gear.death_wear_points(&"sword_t1")
+	check(inv.stack_at(0).durability == left and inv.stack_at(0).tempered == 0, "the durability came back, the uses did not")
 	inv.stack_at(0).tempered = 3
 	var read: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(CharacterSave.from_inventory("a", "paladin", inv)))
-	check(read.ok() and read.character.stacks[0].durability == 107 and read.character.stacks[0].tempered == 0, "a save read back: the same (%s)" % read.error)
+	check(read.ok() and read.character.stacks[0].durability == left and read.character.stacks[0].tempered == 0, "a save read back: the same (%s)" % read.error)
 
 
 func _check_card() -> void:
@@ -96,9 +100,13 @@ func _check_main() -> void:
 	var row: int = panel.recipes.find(Crafting.recipe(REPAIR))
 	if not check(row >= 0, "the anvil's repair row"):
 		return
-	for early: int in [0, Config.HAMMER_GRACE_TICKS - 1, Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS]:
+	for early: int in [0, Config.HAMMER_GRACE_TICKS - 1, Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS, Config.HAMMER_TICKS - 1,
+			Config.HAMMER_TICKS, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS - 1]:
 		first.durability = 50
 		var iron: int = inv.count_of(&"ingot_iron")
+		var told: InfoCard.Content = panel.card()
+		check(told.says(NamesKo.HAMMER_THEN) and InfoCard.height_of(told, InfoCard.rows_of(told).size()) <= InfoCard.BESIDE_MAX_H,
+			"the repair's own card tells of it before, and fits")
 		main.craft_row(row)
 		check(first.durability == 120 and panel.hammer != null and panel.hammer.piece == first, "the worse sword mended, its metal hot")
 		check(panel.card().says(NamesKo.hammer_how()), "the card says how")
@@ -147,8 +155,16 @@ func _check_main() -> void:
 	check(main.travel(Config.MAP_DUNGEON), "down into the dungeon")
 	check_eq(inv.stack_at(4).tempered, Config.HAMMER_KEEPS, "moved in the bag and in the dungeon: still there")
 	check(main.travel(Config.MAP_SURFACE), "and up")
+	# Struck down with it in hand, dead, risen: it wore as ever, and the uses are still there.
+	inv.select(4)
+	first.durability = 120
+	p.take_hit(9999)
+	check(not p.vitals.alive() and p.down_gear.has(first), "down with it in hand")
+	main._on_died(p)
 	main._on_respawn_due(p)
-	check(p.inventory == inv and inv.stack_at(4) == first and first.tempered == Config.HAMMER_KEEPS, "risen at the altar: still there")
+	check(p.vitals.alive() and p.inventory == inv and inv.stack_at(4) == first and first.tempered == Config.HAMMER_KEEPS, "risen at the altar: still there")
+	check_eq(first.durability, 120 - Gear.death_wear_points(&"sword_t1"), "and the death wore it")
+	first.durability = 120
 	var armor: ItemStack = ItemStack.new(&"armor_t1", 1, 0)
 	armor.tempered = 4
 	inv.slots[5] = armor
@@ -157,6 +173,12 @@ func _check_main() -> void:
 	inv.select(4)
 	Gear.wear_weapon(inv, 4, &"sword_t1")
 	check(first.tempered == Config.HAMMER_KEEPS - 1 and first.durability == 120, "a use is one of them")
+	# Put down and picked up it is a new stack: gone.
+	main.drop_selected()
+	check(inv.stack_at(4) == null and not inv.slots.has(first), "put down")
+	check(main.pick_up() and not main.crafting_open(), "picked up")
+	var back: int = inv.slots.find_custom(func(st: ItemStack) -> bool: return st != null and st.id == &"sword_t1" and st.durability == 120 and st.tempered == 0 and st != second)
+	check(back >= 0, "the sword is back, without them")
 	main.get_parent().remove_child(main)
 	main.free()
 

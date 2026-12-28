@@ -264,11 +264,11 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
-## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and how many of what it
-## makes the bag held at the last look (_watch_pin). For this sitting only: it is not saved.
+## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
+## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
 var _pin_told: bool = false
-var _pin_had: int = 0
+var _pin_seen: Vector2i = Vector2i.ZERO
 ## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
 var _wear_bag: Inventory = null
 var _wear_seen: Dictionary[StringName, PackedInt32Array] = {}
@@ -617,19 +617,26 @@ func _watch_wear() -> void:
 		n[3] += int(not Element.of(s.id).is_empty())
 		now[plain] = n
 	if _wear_bag == inventory:
+		var broke: int = 0
+		var low: int = 0
+		var lost: bool = false  # an element with it
+		var last: StringName = &""
 		for plain: StringName in now:
 			var n: PackedInt32Array = now[plain]
 			var was: PackedInt32Array = _wear_seen.get(plain, PackedInt32Array([0, 0, 0, 0]))
 			if n[0] != was[0] or (n[1] <= was[1] and n[2] <= was[2]):
 				continue
 			_wear_flash[plain] = Time.get_ticks_msec() + WEAR_FLASH_MS
-			if n[1] > was[1]:
-				note(NamesKo.gear_broke(plain, n[3] < was[3]))
-				Sfx.ui(&"gear_break")
+			var broken_now: int = maxi(n[1] - was[1], 0)
+			broke += broken_now
+			low += maxi(n[2] - was[2] - broken_now, 0)
+			lost = lost or (broken_now > 0 and n[3] < was[3])
+			last = plain
+		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
+			note(NamesKo.gear_worn(broke, low, lost) if broke + low > 1 else NamesKo.gear_broke(last, lost) if broke > 0 else NamesKo.gear_low(last))
+			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
+			if broke > 0:
 				Feel.gear_broke(player)
-			else:
-				note(NamesKo.gear_low(plain))
-				Sfx.ui(&"gear_low")
 	else:
 		_wear_flash.clear()
 	_wear_bag = inventory
@@ -662,9 +669,21 @@ func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
-	_pin_had = inventory.count_of(r.output) if r != null and inventory != null else 0
+	_pin_seen = _pin_look()
 	crafting.queue_redraw()
 	_redraw_soon()
+
+
+## How many of what the kept recipe makes are held or worn (x), and of all it takes (y).
+func _pin_look() -> Vector2i:
+	if pinned == null or inventory == null:
+		return Vector2i.ZERO
+	var out: Vector2i = Vector2i.ZERO
+	if not pinned.is_upgrade():
+		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
+	for i: Crafting.Ingredient in pinned.inputs:
+		out.y += Crafting.have_input(inventory, i)
+	return out
 
 
 func _pin_full() -> bool:
@@ -672,16 +691,19 @@ func _pin_full() -> bool:
 		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i) >= i.count)
 
 
-## The kept recipe goes once it is made (its item came while the panel was open; the altar is up); its last material is told once.
+## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
+## may come after the panel closed); an altar's once it is up. Its last material is told, again if some was used elsewhere since.
 func _watch_pin() -> void:
 	if pinned == null:
 		return
-	var has: int = inventory.count_of(pinned.output) if not pinned.is_upgrade() else 0
-	if (crafting.is_open() and has > _pin_had) or (pinned.is_upgrade() and altar_tier > pinned.from_tier()):
+	var seen: Vector2i = _pin_look()
+	if (seen.x > _pin_seen.x and seen.y < _pin_seen.y) or (pinned.is_upgrade() and altar_tier > pinned.from_tier()):
 		_pin(null)
 		return
-	_pin_had = has
-	if not _pin_told and _pin_full():
+	_pin_seen = seen
+	if not _pin_full():
+		_pin_told = false
+	elif not _pin_told:
 		_pin_told = true
 		note(NamesKo.pin_ready(pinned), Config.NOTE_GOAL_MS)
 
@@ -690,8 +712,8 @@ func _watch_pin() -> void:
 func pin_line() -> PackedStringArray:
 	if pinned == null or inventory == null or not _top_middle_free():
 		return PackedStringArray()
-	return PackedStringArray([NamesKo.recipe_label(pinned),
-		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.station(pinned.station)])
+	return PackedStringArray([NamesKo.recipe_label(pinned) + ":",
+		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.pin_where(pinned)])
 
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
@@ -717,17 +739,17 @@ func _draw_pin() -> void:
 
 ## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
 func _blinks(s: ItemStack) -> bool:
-	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 0
+	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
 
 
-## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key); 1 = none.
+## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key): down from an odd one, lit, to 0, over.
 func _blink_step(id: StringName = &"") -> int:
 	var now: int = Time.get_ticks_msec()
 	var sum: int = 0
 	for plain: StringName in _wear_flash:
 		if id.is_empty() or plain == id:
 			var left: int = _wear_flash[plain] - now
-			sum += left / WEAR_BLINK_MS if left > 0 else 1
+			sum += (left - 1) / WEAR_BLINK_MS if left > 0 else 0
 	return sum
 
 
@@ -989,12 +1011,12 @@ func card_now() -> InfoCard.Content:
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
-			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
+			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
 		if bag_swaps and slot >= inventory.hotbar_size:
-			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		return c2
@@ -1003,7 +1025,7 @@ func card_now() -> InfoCard.Content:
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who()), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
-		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock), slot, ["buy"]) if shop.shop != null else null
+		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
 	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
 
