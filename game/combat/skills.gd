@@ -115,6 +115,14 @@ static func choices(class_id: String) -> Array[StringName]:
 	return out
 
 
+## The choice skill of `class_id` with number `n` (its row's "number"); &"": none of this build's.
+static func choice_numbered(class_id: String, n: int) -> StringName:
+	for id: StringName in choices(class_id):
+		if num_i(id, "number") == n:
+			return id
+	return &""
+
+
 static func is_choice(id: StringName) -> bool:
 	return Config.CHOICE_ROWS.has(id)
 
