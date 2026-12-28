@@ -183,6 +183,13 @@ static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 	return text.format(facts(id, grade))
 
 
+## Of item_does what a comparison's numbers do not say: what follows its first sentence (the tier-1 sickle also reaps); "" = nothing.
+static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
+	var text: String = item_does(id, grade)
+	var at: int = text.find(". ")
+	return text.substr(at + 2) if at >= 0 else ""
+
+
 ## R89: what the element on `id` does.
 static func element_does(id: StringName) -> String:
 	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
@@ -233,6 +240,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"pad_pin": Pad.label(Pad.PIN),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
 	for class_id: String in CLASSES:
@@ -332,6 +340,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
+	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
@@ -1065,6 +1074,75 @@ static func josa(word: String, closed: String, open: String) -> String:
 ## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
 static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
+
+
+## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
+const COMPARE_WORN: String = "입은 것보다"
+const COMPARE_HAND: String = "든 것보다"
+const COMPARE_BAG: String = "가진 것보다"
+const COMPARE_REPAIR: String = "고치면"
+const COMPARE_ENCHANT: String = "입히면"
+const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
+const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
+const NO_ELEMENT: String = "원소 없음"
+const NEVER_WEARS: String = "닳지 않음"
+
+
+## The one more blow after a repair (Hammer): the header's word while the metal brightens and after, the card's, the note, what a card says of it.
+## (Short calls in the plain form on purpose, the smith's own voice; the card and the note speak as every other does.)
+const HAMMER_NOW: String = "한 번 더!"
+const HAMMER_THEN: String = "고친 뒤 때를 맞춰 한 번 더 누릅니다."
+const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
+	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
+}
+
+
+static func hammer_how() -> String:
+	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
+
+
+static func hammered(id: StringName) -> String:
+	return "%s: 앞으로 %d번은 닳지 않습니다." % [item(id), Config.HAMMER_KEEPS]
+
+
+static func tempered(left: int) -> String:
+	return "앞으로 %d번은 안 닳음" % left
+
+
+## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
+static func pin_short(r: Crafting.Recipe, inv: Inventory) -> String:
+	var parts: PackedStringArray = []
+	for i: Crafting.Ingredient in r.inputs:
+		var have: int = Crafting.have_input(inv, i)
+		if have < i.count:
+			parts.append("%s %d/%d" % [ingredient(i), have, i.count])
+	return " · ".join(parts)
+
+
+static func pin_ready(r: Crafting.Recipe) -> String:
+	return "재료가 다 모였습니다: %s (%s)" % [recipe_label(r), station(r.station)]
+
+
+static func pin_where(r: Crafting.Recipe) -> String:
+	return ("손으로" if r.station == Crafting.HAND else station(r.station) + "에서") + (" 올릴 수 있음" if r.is_upgrade() else " 만들 수 있음")
+
+
+## A piece of gear (`id`, with its element or not) is down to its last quarter, or broke just now (Hud._watch_wear).
+static func gear_low(id: StringName) -> String:
+	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
+
+
+static func gear_broke(id: StringName, lost_element: bool) -> String:
+	return josa(item(Element.plain(id)), "이", "가") + (" 부서졌습니다 · 원소도 사라짐" if lost_element else " 부서졌습니다")
+
+
+## Several at once: how many `broke`, how many are `low`, whether an element went with them.
+static func gear_worn(broke: int, low: int, lost_element: bool) -> String:
+	if broke == 0:
+		return "장비 %d개가 곧 부서집니다" % low
+	if low > 0:
+		return "장비 %d개가 부서졌습니다 · %d개도 곧" % [broke, low]
+	return "장비 %d개가 부서졌습니다" % broke + (" · 원소도 사라짐" if lost_element else "")
 
 
 ## What a broken weapon or armour still does (Gear.attack_damage, defence).
