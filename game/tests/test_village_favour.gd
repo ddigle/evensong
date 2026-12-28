@@ -95,8 +95,8 @@ func _check_told(main: Main, id: StringName) -> void:
 	main.player.inventory.clear()
 	main.player.inventory.add(r.item, r.count)
 	var below: WorldData = main.worlds[Config.MAP_DUNGEON].data
-	var words: String = VillageFavour.words(id, main.world.data, below, p.day, main.player.sim_position, "miner", 0)
-	check(not words.is_empty() and (id != &"smith" or words.contains("철이")), "%s has something to tell in a new world, iron to a miner: %s" % [id, words])
+	var words: String = VillageFavour.words(id, main.world.data, below, p.day, main.player.sim_position, main.player.class_id(), 0)
+	check(not words.is_empty() and (id != &"smith" or words.contains("철이" if main.player.class_id() == "miner" else "구리가")), "%s has something to tell in a new world, iron to a miner only: %s" % [id, words])
 	var silver: int = main.player.inventory.count_of(ItemDB.MONEY)
 	for again: String in ["handed over", "asked again"] as Array[String]:
 		its[0].bubble.hush()
@@ -110,6 +110,22 @@ func _check_told(main: Main, id: StringName) -> void:
 	p.day += 1
 	check(not main.visit.tells_again(id, p), "%s: not the next day" % id)
 	p.day -= 1
+
+
+
+## Between the telling and the second time the shrines fall: the innkeeper says how it is then.
+func _check_changed(main: Main) -> void:
+	var d: WorldData = main.world.data
+	var its: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"innkeeper")[0]
+	var said: Array[PackedStringArray] = []
+	for left: int in [2, 1, 0] as Array[int]:
+		d.layers[WorldData.Layer.PLACEABLE].fill(0)
+		for i: int in left:  # the nearer one, to the east, falls first
+			d.set_value(WorldData.Layer.PLACEABLE, Aim.feet_cell(main.player.sim_position) + (Vector2i(-12, 0) if i == 0 else Vector2i(6, 0)), WorldData.PLACEABLE_ASH_SHRINE)
+		main.visit.told_favour(&"innkeeper", main.world_progress())
+		main.talk_to(&"innkeeper")
+		said.append(its.bubble.lines)
+	check(" ".join(said[0]).contains(" 동쪽에") and " ".join(said[1]).contains(" 서쪽에") and " ".join(said[2]) == NamesKo.FAVOUR_NO_SHRINE, "as it is when he asks again: %s" % [said])
 
 
 ## In the game: the farmer's request handed over, his plots are wet and stay so; the next talk that day waters no more.
@@ -152,9 +168,14 @@ func _check_played() -> void:
 	main.raise_village(true)
 	main.day_clock.set_ticks(20000)
 	main.step_folk()
-	main.player.character.class_id = "miner"
-	for id: StringName in [&"smith", &"innkeeper", &"miller"] as Array[StringName]:
-		_check_told(main, id)
+	var was: String = main.player.class_id()
+	for class_id: String in ["paladin", "miner"] as Array[String]:
+		main.player.character.class_id = class_id
+		main.world_progress().served.clear()
+		for id: StringName in [&"smith", &"innkeeper", &"miller"] as Array[StringName]:
+			_check_told(main, id)
+	main.player.character.class_id = was
+	_check_changed(main)
 	# --test-favour: the same for a picture, each where the clock has it
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	main.day_clock.set_ticks(20000)
