@@ -185,7 +185,7 @@ static func width_for(n: int) -> int:
 func inputs_max() -> int:
 	var n: int = 1
 	for r: Crafting.Recipe in recipes:
-		n = maxi(n, inputs_shown(r))
+		n = maxi(n, inputs_shown(r) if not r.is_repair() else 1 + Crafting.parts(inventory, r.inputs[0]).size())
 	return n
 
 
@@ -384,7 +384,11 @@ func _draw() -> void:
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
 			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
-			_slot(input_slot(i, 1), Crafting.shown_input(inventory, r.inputs[0]), r.inputs[0].count, r.inputs[0].grade)
+			var taken: Array[Array] = Crafting.parts(inventory, r.inputs[0])  # one worn hide and one whole: both
+			for j: int in taken.size():
+				var id: StringName = taken[j][0]
+				var n: int = taken[j][1]
+				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
