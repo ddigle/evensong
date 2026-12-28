@@ -1336,6 +1336,15 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
+## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
+## fight is (offline, the host), by the same ticks that let the blow pass.
+func near_miss(p: Player) -> bool:
+	if not p.near_miss():
+		return false
+	count("near_misses")
+	return true
+
+
 ## The knife lands (the hit tick): every player up within the hit reach and arc along the attack's
 ## direction, no wall between, and (unless Config.HERETIC_ENTERS_LIGHT) not in the light.
 func _knife(h: HereticSim, players: Array[Player]) -> void:
@@ -1351,6 +1360,8 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("player_hits")
 			else:
 				count("player_hits_dodged")
+				if near_miss(p) and stun_heretic(h, Config.NEAR_MISS_STUN_TICKS):
+					add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, p.get_instance_id())
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 
@@ -3576,6 +3587,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				_end_charge(h, true, players)
 				return
 			count("player_hits_dodged")
+			near_miss(p)
 			h.charge_passed[pid] = true
 		if h.charge_px >= h.num("charge_px"):
 			_end_charge(h, true, players)
@@ -3857,6 +3869,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 				_stop_bolt(b, "player")
 				return
 			count("player_hits_dodged")
+			near_miss(p)
 			b.dodged[pid] = true
 	b.left -= 1
 	if b.left <= 0:

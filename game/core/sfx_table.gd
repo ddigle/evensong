@@ -14,6 +14,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"step_grass": [-40.0, 4, 0, "footstep_grass_000,footstep_grass_001,footstep_grass_002,footstep_grass_003,footstep_grass_004", "발걸음 (풀)"],
 	&"step_stone": [-40.0, 4, 0, "footstep_concrete_000,footstep_concrete_001,footstep_concrete_002,footstep_concrete_003,footstep_concrete_004",
 		"발걸음 (돌)"],
+	&"near_miss": [-22.0, 2, 1, "tiny_whistle_whoosh_02", "공격을 아슬아슬하게 비킴", 5.0],
 	&"dash": [-30.0, 3, 1, "cloth1,cloth2,cloth3,cloth4", "구르기"],
 	&"sword": [-26.0, 3, 1, "swish_1,swish_3,swish_7,swish_8,swish_9", "검 휘두르기"],
 	&"swing": [-29.0, 3, 0, "swish_2,swish_4,swish_5,swish_6", "도구 헛손질"],

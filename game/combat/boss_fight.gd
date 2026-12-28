@@ -1102,6 +1102,7 @@ func _hurt_player(p: Player, amount: int, what: String) -> bool:
 			count("downed")
 		return true
 	count("player_dodged")
+	arena().near_miss(p)
 	count("player_dodged_" + what)
 	return false
 

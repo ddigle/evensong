@@ -273,6 +273,8 @@ var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
 var _snd_dash: bool = false
+## A blow has passed them by in this dash already (near_miss).
+var _near_missed: bool = false
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -955,6 +957,17 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	return events
 
 
+## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
+func near_miss() -> bool:
+	if _near_missed or not vitals.alive() or not vitals.dashing() or Config.NEAR_MISS_STAMINA <= 0:
+		return false
+	_near_missed = true
+	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
+	Sfx.play(&"near_miss", sim_position)
+	Feel.near_miss(self)
+	return true
+
+
 ## M4a: a revive (combat/arena.gd) gets a downed player up with Config.REVIVE_HP.
 func revive_now() -> void:
 	var st: PlayerSim = to_sim()
@@ -1172,6 +1185,7 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 
 
 func _sync_view() -> void:
+	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
