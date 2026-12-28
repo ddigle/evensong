@@ -1200,7 +1200,7 @@ func _follow(delta: float) -> void:
 	_flies.position = foot + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
-		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta)
+		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 	if road != null:
