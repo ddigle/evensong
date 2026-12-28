@@ -1075,10 +1075,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 			# its mark would show over a heretic hunting someone else. Out of sight or in the light it holds (M9a's rule).
 			h.taunt_ticks = 0
 			h.taunt_by = 0
-	if h.alive() and h.slow_ticks > 0:
-		h.slow_ticks -= 1  # M9b: the slow runs out
-		if h.slow_ticks == 0:
-			h.slow_pct = 0
+	if h.alive():
+		h.slow_tick()  # M9b: the slow runs out
 	if h.shield_ticks > 0:
 		h.shield_ticks -= 1  # 2-3: a priest's shield runs out
 		if h.shield_ticks == 0:
@@ -2223,17 +2221,11 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	return true
 
 
-## M9b: slows live heretic `h` by `pct` percent of its walking speed for `ticks` (a running slow keeps the stronger percent and the
-## longer time with Config.EFFECT_REFRESH_KEEPS_STRONGER, else the new one replaces it). Returns whether it is slowed.
+## M9b: slows live heretic `h` by `pct` percent of its walking speed for `ticks` (with one that runs: Slow.add). Returns whether it is slowed.
 func slow_heretic(h: HereticSim, pct: int, ticks: int) -> bool:
 	if not h.alive() or pct <= 0 or ticks <= 0:
 		return false
-	if h.slow_ticks > 0 and Config.EFFECT_REFRESH_KEEPS_STRONGER:
-		h.slow_pct = maxi(h.slow_pct, pct)
-		h.slow_ticks = maxi(h.slow_ticks, ticks)
-	else:
-		h.slow_pct = clampi(pct, 0, 100)
-		h.slow_ticks = ticks
+	h.slow_more(pct, ticks)
 	count("slowed")
 	return true
 
