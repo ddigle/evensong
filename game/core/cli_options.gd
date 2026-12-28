@@ -89,6 +89,8 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
+##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
+##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
 ## M8b (offline and a host: the world's shop):
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
@@ -277,6 +279,7 @@ var test_build: Array[Array] = []
 var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
+var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -678,6 +681,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-shelter":
 				o.test_shelter = true
+			"test-greet":
+				o.test_greet = "come" if value.is_empty() else value
+				if not o.test_greet in ["come", "stroke"]:
+					o.errors.append("%s: expected --test-greet[=stroke]" % raw)
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-boss", "boss2":

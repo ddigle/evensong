@@ -141,6 +141,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const STROKE: String = "쓰다듬기"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {

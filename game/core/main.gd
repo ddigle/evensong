@@ -1170,7 +1170,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role != Prayer.Role.NONE:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell, folk)
+	var does: FKey.Does = FKey.press(player, cell, folk, beasts)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1181,6 +1181,9 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.VILLAGER:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
+		return true
+	if does == FKey.Does.BEAST:
+		beasts.stroke(FKey.beast(player, cell, beasts))
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1311,7 +1314,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell, folk)
+	var does: FKey.Does = FKey.press(p, cell, folk, beasts)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1343,6 +1346,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "줍기 · " + what])
 		FKey.Does.VILLAGER:
 			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
+		FKey.Does.BEAST:
+			return PackedStringArray([f, NamesKo.STROKE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -1826,8 +1831,11 @@ func step_beasts() -> void:
 		beasts = VillageBeasts.new()
 		_beasts_data = world.data
 		_beasts_met = false
+	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return
+	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
+		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
 	var here: bool = player.data == world.data and player.vitals.alive()
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
@@ -4338,7 +4346,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -5215,6 +5223,34 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
+## --test-greet: the lamp fox lives here and the local player is put where it comes out to meet him, long away (`by_it`: beside its seat).
+func put_test_greet(by_it: bool) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land != world or land.data.collection == null:
+		return
+	land.data.collection.register(VillageBeasts.ENTRIES[&"lamp_fox"])
+	var zone: SafeZone = SafeZone.for_world(land.data)
+	var seat: Vector2i = VillageBeasts.seats(land.data, zone)[0] if zone.radius > 0.0 else Vector2i(-1, -1)
+	if seat.x < 0:
+		return
+	var home: Vector2 = Villagers.feet(seat)
+	var spots: Array[Vector2] = []
+	for i: int in 16:  # from the south on, where the view shows most
+		var way: Vector2 = Vector2.from_angle(PI / 2.0 + ceili(i / 2.0) * (TAU / 16.0) * (1.0 if i % 2 == 0 else -1.0))
+		spots.append(home + way * 1.3 * Config.TILE if by_it else zone.center + way * (zone.radius + 2.5 * Config.TILE))
+	for at: Vector2 in spots:
+		if not VillageBeasts.is_way(land.data, at, at) or not by_it and VillageBeasts.way_out(land.data, zone, home, at).is_empty():
+			continue
+		player.teleport(at)
+		camera.follow()
+		step_beasts()
+		if not by_it:
+			beasts.put_test_away()
+		print("EVENSONG_TEST_GREET seat=%s at=%s" % [seat, Aim.feet_cell(at)])
+		return
+	print("EVENSONG_TEST_GREET no place")
+
+
 ## M11b: --test-collection: the first `n` entries (table order) registered, `kills` kills counted.
 func put_test_collection(n: int, kills: int) -> void:
 	var col: Collection = world_collection()
@@ -5300,6 +5336,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if not options.test_greet.is_empty():
+		put_test_greet(options.test_greet == "stroke")
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
