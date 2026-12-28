@@ -122,19 +122,24 @@ static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 
 
 ## The sprout the wind sowed (docs/design/life.md "발굴") on the morning of day `day`, if it blew before that (blew_on): one, on a bare plot where a crop would
-## live, of a kind that grows on the fields already, else the healing herb. None while a crop just planted or sprung stands dry there, or a ripe one nobody
-## reaps: fields nobody looks after never fill (the rain waters them, by and by it is ripe). A withered one, which nobody can take away, hinders none.
+## live, of a kind that grows on the fields already, else the healing herb. None while a crop just planted or sprung stands dry there, nor while a ripe
+## one stands and there are fewer crops than plots it could come up on: fields nobody looks after stay bare but for one or two (the rain ripens those), and who
+## leaves one of his bare has his sprout though the others stand ripe that morning. A withered one, which nobody can take away, hinders none.
 static func sown(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() or not blew_on(data.world_seed, day - 1):
 		return out
 	var kinds: Array[int] = []
+	var crops: int = 0
+	var unreaped: bool = false
 	for v: int in data.layers[WorldData.Layer.VEGETATION]:
 		var f: Farming.Field = Farming.Field.of(v) if v >= Config.FIELD_BASE else null
 		if f == null or f.kind == Farming.KIND_NONE:
 			continue
-		if not f.withered and (f.ripe() or f.stage <= SPROUT_STAGE and not f.wet):
+		if not f.withered and f.stage <= SPROUT_STAGE and not f.wet:
 			return out
+		crops += 1
+		unreaped = unreaped or f.ripe() and not f.withered
 		if SOWN_OF.has(f.kind) and not kinds.has(f.kind):
 			kinds.append(f.kind)
 	kinds.sort()
@@ -149,7 +154,7 @@ static func sown(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 			and not lies.has(c) \
 			and not bodies.any(func(b: Vector2) -> bool: return ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(b) < SOWN_AWAY * Config.TILE) \
 			and Farming.withers_at(data, c, zone).is_empty())
-	if bare.is_empty():
+	if bare.is_empty() or unreaped and crops < bare.size():
 		return out
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "wind"])

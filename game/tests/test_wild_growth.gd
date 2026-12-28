@@ -333,12 +333,19 @@ func _check_sown_waits() -> void:
 	d.drops.erase(id)
 	# stage, wet, withered: whether the wind still sows
 	for row: Array in [[0, false, false, false], [0, true, false, true], [1, false, false, false], [1, true, false, true], [1, false, true, true],
-			[2, false, false, true], [4, false, false, false], [4, true, false, false], [4, false, true, true]] as Array[Array]:
+			[2, false, false, true], [4, false, false, true], [4, false, true, true]] as Array[Array]:
 		var stage: int = row[0]
 		var wet: bool = row[1]
 		var withered: bool = row[2]
 		d.set_value(WorldData.Layer.VEGETATION, soil[1], Farming.Field.new(1, stage, wet, false, withered).value())
 		check_eq(not WildGrowth.sown(d, day).is_empty(), row[3], "beside a crop at stage %d, wet %s, withered %s" % [stage, wet, withered])
+	# ripe ones nobody reaps, among more and more crops
+	for f: Farming.Field in [Farming.Field.new(1, 4), Farming.Field.new(1, 4, true), Farming.Field.new(1, 4, false, false, true), Farming.Field.new(1, 2)] as Array[Farming.Field]:
+		for crops: int in range(1, soil.size()):
+			for i: int in soil.size():
+				d.set_value(WorldData.Layer.VEGETATION, soil[i], 0 if i >= crops else f.value() if i == 0 else Farming.Field.new(1, 2).value())
+			var held: bool = f.ripe() and not f.withered and crops < soil.size() - crops
+			check_eq(WildGrowth.sown(d, day).size(), 0 if held else 1, "%d crops, %d bare plots, one crop %s" % [crops, soil.size() - crops, f.describe()])
 
 
 func _same(a: Array[EditLog.WorldEdit], b: Array[EditLog.WorldEdit]) -> bool:
