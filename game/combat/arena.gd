@@ -278,6 +278,8 @@ var flasks: Array[Flask] = []
 var splashes: Array[Splash] = []
 var next_id: int = 1
 var spawn_timer: int = 0
+## The players on this map at the last step (at least 1), up or not: cap and spawn_interval count them.
+var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
 ## starts with the whole rest (WorldSave.apply_arena).
 var elite_rest: int = 0
@@ -766,6 +768,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
+	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
 	if shrine_flash > 0:
 		shrine_flash -= 1
@@ -2805,7 +2808,8 @@ func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: floa
 
 # --- spawning ------------------------------------------------------------------------------------
 
-## Whether this map spawns at all now. Breaking the dungeon's shrine stops the entrance's corruption (CorruptionSpread), not its heretics.
+## Whether this map spawns at all now. Breaking the dungeon's shrine stops the entrance's corruption (CorruptionSpread); its heretics
+## come less often (spawn_interval).
 func spawns_now() -> bool:
 	return not spawn_cells.is_empty() or night_now()  # 2-3: the night comes away from the ash zones too
 
@@ -2816,20 +2820,30 @@ func night_now() -> bool:
 
 
 func cap() -> int:
+	var base: int = Config.HERETIC_CAP_SURFACE
 	match map_id:
 		Config.MAP_DUNGEON:
-			return Config.HERETIC_CAP_DUNGEON
+			base = Config.HERETIC_CAP_DUNGEON
 		Config.MAP_DUNGEON2:
-			return Config.CORRUPTED_CAP  # 2-3
-	var base: int = Config.HERETIC_CAP_SURFACE
-	return base * Config.HERETIC_NIGHT_FACTOR if night_now() else base  # 2-3: twice as many at night
+			base = Config.CORRUPTED_CAP  # 2-3
+	if night_now():
+		base *= Config.HERETIC_NIGHT_FACTOR  # 2-3: twice as many at night
+	return base * people_pct() / 100
 
 
 ## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
 func spawn_interval() -> int:
-	if map_id == Config.MAP_DUNGEON2:
-		return Config.CORRUPTED_SPAWN_INTERVAL_TICKS  # R75
-	return Config.HERETIC_SPAWN_INTERVAL_TICKS / Config.HERETIC_NIGHT_FACTOR if night_now() else Config.HERETIC_SPAWN_INTERVAL_TICKS
+	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
+	if night_now():
+		base /= Config.HERETIC_NIGHT_FACTOR
+	if map_id == Config.MAP_DUNGEON and not shrine_rect().has_area():
+		base *= Config.SHRINE_BROKEN_INTERVAL_FACTOR
+	return base * 100 / people_pct()
+
+
+## How many more heretics, and how much oftener, for the players on this map (percent; 100 alone).
+func people_pct() -> int:
+	return 100 + Config.HERETIC_PER_PLAYER_PCT * (mini(people, Config.HERETIC_PLAYERS_MAX) - 1)
 
 
 ## One spawn try: below the cap, a random spawn tile whose feet point (Arena.spawn_feet) can stand,

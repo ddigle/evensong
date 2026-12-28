@@ -75,19 +75,31 @@ func _check_bars() -> void:
 	check_eq(Heretic.FABLE_TOPS.size(), kinds.size(), "a top for every kind with sheets")
 	for kind: StringName in Heretic.FABLE_TOPS:
 		var top: int = 0
+		var stands: int = 0
 		var anims: Dictionary = kinds[String(kind)]["anims"]
 		for anim: String in anims:
 			if anim == "death":
 				continue
 			var row: Dictionary = HereticArt.anim_row(kind, anim)
 			for elite: bool in [false, true]:
-				top = maxi(top, _top_of(HereticArt.texture(HereticArt.file_of(row, elite)).get_image(), HereticArt.num(row, "cell", 32), reach))
+				var high: int = _top_of(HereticArt.texture(HereticArt.file_of(row, elite)).get_image(), HereticArt.num(row, "cell", 32), reach)
+				top = maxi(top, high)
+				if anim in ["idle", "walk", "hurt"]:
+					stands = maxi(stands, high)
 		check_eq(Heretic.FABLE_TOPS[kind], top, "%s: how high its living frames reach under its bar" % kind)
+		check_eq(Heretic.STAND_TOPS[kind], stands, "%s: and while it does not attack" % kind)
 		for elite: bool in [false, true]:
 			var h: Heretic = Heretic.new()
 			h.kind = kind
 			h.elite = elite
-			check(h.bar_y() + Heretic.BAR_SIZE.y + 1 <= -top * (Heretic.ELITE_SCALE if elite else 1.0), "%s%s: its bar over all of it" % [kind, " elite" if elite else ""])
+			var sim: HereticSim = HereticSim.new()
+			sim.make(kind, elite)
+			h.show_sim(sim)
+			check_eq(h.bar_y() + Heretic.BAR_SIZE.y + 1, -stands, "%s%s: its bar right over its head" % [kind, " elite" if elite else ""])
+			sim.state = HereticSim.State.ATTACK
+			for i: int in 6:
+				h.show_sim(sim)
+			check(h.bar_y() + Heretic.BAR_SIZE.y + 1 <= -top and h.bar.position.y == h.bar_y(), "%s%s: over its raised arm within 6 ticks" % [kind, " elite" if elite else ""])
 			h.free()
 	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.FABLE_SIZE, "the HUD's time-left bar as wide as the icon")
 	# 2-3 text: one effect a row (its words stand to the right): the icon, a clear px and its bar end over the next row's icon.
