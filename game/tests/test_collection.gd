@@ -288,9 +288,9 @@ func _landed_skill(a: Arena, p: Player, id: StringName) -> Skills.Landed:
 
 
 func _check_arrow_skills() -> void:
-	# [skill, entries, zeal, tier-1, want]: base 16, 8; the rain's own table.
+	# [skill, entries, zeal, tier-1, want]: base 14, 8; the rain's own table.
 	var rain: int = Skills.num_i(Skills.ARROW_RAIN, "damage") + 40 * Skills.num_i(Skills.ARROW_RAIN, "damage_per_focus_pct") / 100
-	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 16], [Skills.PIERCING_ARROW, 3, 0, false, 18], [Skills.PIERCING_ARROW, 3, 20, false, 22],
+	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 14], [Skills.PIERCING_ARROW, 3, 0, false, 15], [Skills.PIERCING_ARROW, 3, 20, false, 18],
 			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 3, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 3, 0, true, 13],
 			[Skills.FAN_SHOT, 3, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 3, 0, false, Collection.arrow_hit(rain)]]:
 		var id: StringName = row[0]
@@ -555,23 +555,25 @@ func _check_rare_armour() -> void:
 	# Wear: a knife, a death.
 	check(Gear.wear_armor(inv), "a knife wears it")
 	check_eq(inv.armor.durability, 139, "by the rule's point")
-	check_eq(Gear.wear_on_death(inv), 1, "a death wears it")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 1, "a death wears it")
 	check_eq(inv.armor.durability, 139 - ceili(140.0 * Config.GEAR_DEATH_WEAR_PCT / 100.0), "by the rule's share")
-	# Broken: no defence, repaired with whole hides at the anvil.
+	# Broken: no defence, repaired with any hides at the anvil, the worn ones first.
 	inv.armor.durability = 0
 	check_eq(Gear.defence(inv), 0, "broken: none")
 	var repair: Crafting.Recipe = Crafting.recipe(&"repair_armor_rare")
 	if not check(repair != null, "it has a repair"):
 		return
 	check(repair.is_repair() and repair.repair == &"armor_rare" and repair.station == Crafting.ANVIL, "at the anvil")
-	check_eq(repair.inputs[0].item, Config.GEAR_REPAIR_RARE[&"armor_rare"], "its material")
+	check_eq(repair.inputs[0].items(), [&"hide_worn", &"hide_fine"] as Array[StringName], "its materials")
 	check_eq(repair.inputs[0].count, Config.GEAR_REPAIR_COST_ANYONE, "anyone's cost")
 	inv.add(&"hide_fine", 2)
+	check_eq(Crafting.shown_input(inv, repair.inputs[0]), &"hide_fine", "the panel shows the hides it holds")
+	inv.add(&"hide_worn", 1)
 	inv.seen[&"armor_rare"] = true
 	var o: Crafting.Outcome = Crafting.craft(repair, "miner", inv)
 	check(o.ok(), "repaired: %s" % o.why)
 	check_eq(inv.armor.durability, 140, "full again")
-	check_eq(inv.count_of(&"hide_fine"), 0, "the hides went")
+	check_eq([inv.count_of(&"hide_worn"), inv.count_of(&"hide_fine")], [0, 1], "the worn hide went first, then a whole one")
 	# The shop neither sells it nor buys it, and the wire's slot carries it.
 	check_eq(Shop.pays_for(&"armor_rare"), 0, "he does not buy it")
 	check_eq(Shop.price_of(&"armor_rare"), -1, "he does not sell it")

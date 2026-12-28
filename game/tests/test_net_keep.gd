@@ -373,8 +373,8 @@ func _session_inflight() -> void:
 	var devs: Array[String] = [dir.path_join("dev_c1"), dir.path_join("dev_c2"), dir.path_join("dev_c3")]
 	var bob: CharacterSave.Sheet = make_character("bob", "archer", [[&"stone_a", 20, ItemDB.Grade.NONE, -1]])
 	var cara: CharacterSave.Sheet = make_character("cara", "cleric", [[&"log", 30, ItemDB.Grade.NONE, -1]])
-	var dan: CharacterSave.Sheet = make_character("dan", "miner", [[&"ore_copper", 10, ItemDB.Grade.NONE, -1],
-		[&"sword_t1", 1, ItemDB.Grade.NONE, 100]])
+	var dan: CharacterSave.Sheet = make_character("dan", "miner", [[&"sword_t1", 1, ItemDB.Grade.NONE, 100],
+		[&"ore_copper", 10, ItemDB.Grade.NONE, -1]])  # the sword in hand (slot 0): a death wears it
 	var sheets: Array[CharacterSave.Sheet] = [bob, cara, dan]
 	for i: int in 3:
 		if not check(FileAccess.file_exists(write_character(devs[i], sheets[i])), "inflight: the test wrote %s" % sheets[i].name):
@@ -434,7 +434,7 @@ func _session_inflight() -> void:
 		"inflight/c2: the close button started the leaving")
 	check(_line_with(hl, "died_leaving slot=3").length() > 0 and _line_with(hl, "leave slot=3 ").contains("died=true"),
 		"inflight: c3 left while down and died first")
-	var sword: ItemStack = files[2].stacks[1] if files[2] != null else null
+	var sword: ItemStack = files[2].stacks[0] if files[2] != null else null
 	check(sword != null and sword.id == &"sword_t1" and sword.durability < 100, "inflight/c3: dan's sword wore with the death (%s)" %
 		(str(sword.durability) if sword != null else "none"))
 	check(surface.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1, "inflight: dan's death bag lies in the world")
