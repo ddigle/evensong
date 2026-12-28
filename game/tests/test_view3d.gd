@@ -1357,6 +1357,11 @@ func _check_casts(main: Main, view: View3D) -> void:
 	held.slow_ticks = 0
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "and let go with the slow")
+	for i: int in 2:
+		view.casts._bind(held.pos, held, held.pos, 70, 1.0)
+	check_eq(view.casts._coils.size(), 1, "two forests on one foe: one root round it")
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
@@ -1364,8 +1369,15 @@ func _check_casts(main: Main, view: View3D) -> void:
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true
-	main._collection_input(key)
-	check_eq(p._keys_taken, Engine.get_physics_frames(), "key 3 on the panel is the panel's alone")
+	var shown: bool = main.hud.choice.visible
+	var chose: StringName = p.skills.choice
+	for there: bool in [true, false]:
+		main.hud.choice.visible = there
+		p._keys_taken = -1
+		main._collection_input(key)
+		check_eq(p._keys_taken, Engine.get_physics_frames() if there else -1, "key 3 is the panel's alone where there is one, else the slot says why not (%s)" % there)
+	p.skills.choice = chose
+	main.hud.choice.visible = shown
 	view._darken(0.3)
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)
