@@ -135,9 +135,13 @@ func setup(data: WorldData) -> void:
 				_forge.append(m)
 
 
-## Whether it was made of `data`, that shows now.
-func is_of(data: WorldData) -> bool:
-	return _data == data
+## Goes over to `data` if its village lies where this one does, and says whether it did: a guest gets the surface as new data each time he comes
+## back up, and nothing here but the state look() reads is of one world. Call come() after it.
+func take(data: WorldData) -> bool:
+	if middle_of(data) != position:
+		return false
+	_data = data
+	return true
 
 
 ## It is in the picture, for the first time or again: as the world is now.
@@ -285,10 +289,15 @@ func set_hour(v: float) -> void:
 		_shade_corners()
 
 
-## The hour's glow, haze and sun into the view's own.
+## Whether the hour's picture glows (View3D: the cheap one never does).
+func glows() -> bool:
+	return from < 0 or _now(air, "env/glow_enabled")
+
+
+## The hour's glow (but not whether there is one: glows()), haze and sun into the view's own.
 func air_into(env: Environment, sun: DirectionalLight3D, dawn: bool) -> void:
 	for k: String in air:
-		if k.begins_with("env/"):
+		if k.begins_with("env/") and k != "env/glow_enabled":
 			env.set(k.trim_prefix("env/"), _now(air, k))
 		elif k.begins_with("sun/"):
 			sun.set(k.trim_prefix("sun/"), _now(air, k))

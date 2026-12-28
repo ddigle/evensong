@@ -155,10 +155,41 @@ func _check_shown() -> void:
 	await await_frames(3)
 	check(view.town == town and town.is_inside_tree(), "up again: the same one, not built twice")
 	_check_standing(town, main.world.data, "up again")
+	_check_glow(view)
+	_check_new_data(town, main.world.data)
 	main.queue_free()
 	await await_frames(2)
 	check(not is_instance_valid(town), "gone with the view")
 	Village.new_kind = Village.Kind.NONE
+
+
+## The cheap picture never glows, whatever the hour says; the whole one does as the hour does, at once after going back.
+func _check_glow(view: View3D) -> void:
+	var was: bool = View3D.low
+	for cheap: bool in [true, false, true, false]:
+		View3D.low = cheap
+		for v: float in [0.0, 1.0, 0.5, 0.0, 1.0]:
+			view._set_hour(v)
+			check(view.env.glow_enabled == (view.town.glows() and not cheap), "glow at hour %.1f, cheap %s" % [v, cheap])
+		check(view.town.glows(), "the night glows")
+		View3D.low = not cheap
+		check(view.env.glow_enabled == cheap, "changed at night: at once (cheap %s)" % not cheap)
+	View3D.low = was
+
+
+## A guest gets the surface as new data each time he comes back up: the village goes over to it, not built again; one that lies elsewhere does not.
+func _check_new_data(town: Town3D, data: WorldData) -> void:
+	var sent: WorldSnapshot.Packed = WorldSnapshot.encode(data)
+	var got: WorldData = WorldSnapshot.unpack(sent.bytes, sent.raw_size)
+	WorldProgress.of(got).altar_tier = 0
+	check(got != data and town.take(got), "the same village as new data is taken")
+	town.come()
+	_check_standing(town, got, "as new data")
+	check(town.take(data), "and back")
+	town.come()
+	town.position.x += 1.0
+	check(not town.take(data), "one that lies elsewhere is not")
+	town.position.x -= 1.0
 
 
 ## Under the village the flat picture keeps no grass and none of the garden's own soil, but soil tilled elsewhere (VillageFloor).

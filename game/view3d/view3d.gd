@@ -337,11 +337,11 @@ func _start() -> void:
 	_set_low()
 
 
-## The village of the world that is shown: the one from before, if it is of the same world.
+## The village of the world that is shown: the one from before, if it lies in the same place.
 func _kept_town() -> Town3D:
 	var t: Town3D = _town_kept
 	_town_kept = null
-	if t != null and not t.is_of(world.data):
+	if t != null and not t.take(world.data):
 		t.free()
 		t = null
 	if t == null:
@@ -461,7 +461,7 @@ func _set_low() -> void:
 	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
 	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole
-	env.glow_enabled = not cheap()
+	env.glow_enabled = not cheap() and (town == null or town.glows())
 	lens.visible = not cheap() and town == null
 	altar_lamp.shadow_enabled = whole and town == null
 	if town != null:
@@ -1185,6 +1185,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	if town != null:
 		town.set_hour(v)
 		town.air_into(env, sun, dawn)
+		env.glow_enabled = not cheap() and town.glows()
 	_flies.visible = v > 0.55
 
 
