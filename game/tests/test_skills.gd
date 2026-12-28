@@ -720,12 +720,16 @@ func _check_threat() -> void:
 	a.hit_heretic(h, 12, id2)
 	check_eq(h.threat_of(id2), 12 * Config.THREAT_PER_DAMAGE, "damage adds threat for its dealer")
 	check(a.pick_target(h, players) == p2, "the highest threat, though farther")
-	a.hit_heretic(h, 12, id1)
+	a.hit_heretic(h, 6, id1)
+	check_eq(h.threat_of(id1), 12, "the paladin's damage counts twice (Config.THREAT_CLASS_PCT)")
 	check(a.pick_target(h, players) == p1, "equal threat: the nearer")
 	a.hit_heretic(h, 1, id1)
-	check(a.pick_target(h, players) == p1, "13 > 12")
+	check(a.pick_target(h, players) == p1, "14 > 12")
 	a.add_threat(h, id2, 5)
-	check(a.pick_target(h, players) == p2, "17 > 13: damage order decides")
+	check(a.pick_target(h, players) == p2, "17 > 14: the highest decides")
+	var digger: Player = player(d, "miner", Vector2(100, 200))
+	check_eq([Arena.damage_threat(digger.get_instance_id(), 10), Arena.damage_threat(id2, 10), Arena.damage_threat(0, 10)], [15, 10, 10],
+		"the miner's a half more, another's as it is")
 	a.hit_heretic(h, 3, 0)
 	check(not h.threat.has(0), "an unknown dealer adds nothing")
 	# Threat off (a session's host until M9c): the M4 rule, and nothing is kept.
@@ -853,6 +857,14 @@ func _check_taunt() -> void:
 	check(not out.taunted() and not homebound.taunted() and not dead.taunted() and not walled.taunted(),
 		"the others are not")
 	check(a.pick_target(h, players) == pal, "forced onto the paladin")
+	# docs/design/combat.md §5: an ordinary one looks at him until it dies, whatever one other deals to it.
+	var held: Arena = arena_for(open_world())
+	for kind: StringName in Config.HERETIC_KINDS:
+		var one: HereticSim = held.spawn_heretic(Vector2(215, 150), kind)
+		held.taunt(pal, radius, 1)
+		held.hit_heretic(one, one.max_hp() - 1, aid)
+		check(one.alive() and one.threat_of(pid) > one.threat_of(aid), "%s stays on him to its last HP" % kind)
+		held.heretics.clear()
 	a.add_threat(h, aid, 100)
 	check(a.pick_target(h, players) == pal, "forced for its time, whatever the threat")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.TAUNT and a.bursts[0].radius == radius,
@@ -1057,7 +1069,7 @@ func _check_ground_slam() -> void:
 	check(h1.state == HereticSim.State.HURT and h2.state == HereticSim.State.HURT, "staggered (the M4 rule)")
 	check(h5.state == HereticSim.State.ATTACK and h5.pos.distance_to(m.sim_position) > 21.3 + push - 0.5,
 		"one mid-swing keeps its swing (Config.HERETIC_HURT_INTERRUPTS_ATTACK off) but is pushed")
-	check_eq(h1.threat_of(m.get_instance_id()), dmg, "threat for the miner")
+	check_eq(h1.threat_of(m.get_instance_id()), Arena.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
 	check_eq(d.content_hash(), hash_before, "no world edit")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.SLAM and a.bursts[0].radius == radius, "a slam burst")
 	# A wall behind stops the push.

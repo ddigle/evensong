@@ -1003,7 +1003,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 둘레의 적에게 피해 {damage}.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
-	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
+	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
 	&"guardian_oath": "둘레의 동료와 내가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
 	&"arrow_rain": "마우스 자리에 화살비를 내립니다. 쓴 집중이 많을수록 셉니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 빛 안의 동료를 조금씩 치유합니다.",

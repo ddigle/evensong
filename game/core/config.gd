@@ -1160,7 +1160,13 @@ const HERBALIST_MATERIAL_ITEM: StringName = &"wild_healing"
 const THREAT_PER_DAMAGE: int = 1
 const THREAT_HEAL_PCT: int = 50
 const THREAT_HEAL_REACH_PX: float = 96.0
-const TAUNT_THREAT_MARGIN: int = 1
+## PROVISIONAL (docs/design/combat.md §5): 60 = the largest HP of an ordinary kind up to dungeon 2, so a taunted one looks at the paladin until it
+## dies; an elite or a leader may turn away and is taunted again.
+const TAUNT_THREAT_MARGIN: int = 60
+## PROVISIONAL (docs/design/combat.md §5; ● gameplay-design §3.0 "팔라딘 부재 시 광부·시프가 어그로를 잡되 약하게"): the threat of a point of damage by
+## its dealer's class, in percent of THREAT_PER_DAMAGE (a class left out: 100). A pillar's debris is no threat (BossFight.hit `whole`): 12% of
+## the leader's HP at once would keep it on the miner for half a minute.
+const THREAT_CLASS_PCT: Dictionary[String, int] = {"paladin": 200, "miner": 150}
 const THREAT_FORGOTTEN_WITH_TARGET: bool = true
 
 # --- PROVISIONAL, M10a (the group prayer at the altar, meditation, zeal; offline first) -----------------------------------
@@ -1631,6 +1637,12 @@ const HOLY_DOUSES_FIRE: bool = true
 const ROCKS_DAZE_CHARGE: bool = true
 const ROCKS_DAZE_IN_CROUCH: bool = true
 const POISON_BLOCKS_PRIEST: bool = true
+## PROVISIONAL (docs/design/combat.md §6, the answers to dungeon 2's kinds; sessions too, the host decides):
+## - SWEEP_TRIPS_HOUND_TICKS (herbalist → hound): a hound the sweep hits in its crouch or its leap drops it and lies stunned this long (0 = off).
+## - BURST_HURTS_FOES (bloated → its own pack): a bloated one's burst hurts the heretics and corrupted in its circle as it does the players
+##   (credited to whoever hit it last); another bloated one it kills swells in turn. Not a leader.
+const SWEEP_TRIPS_HOUND_TICKS: int = 45
+const BURST_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).

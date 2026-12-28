@@ -14,8 +14,9 @@ const SpreadTest := preload("res://tests/test_spread.gd")
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## The heretic leader's fight of leader_trace() as the build before this piece ran it (recorded on main 6df28cc + r77_world.evw): its wire
-## events' bytes, its notes, its random stream and its file section.
-const LEADER_GOLDEN: String = "be82e04452fec5b0c6ebbe3c282f00fe"
+## events' bytes, its notes, its random stream and its file section. Recorded again for docs/design/combat.md §5 (the taunt's margin, the class
+## threat, the debris without: with those three as they were it is the old one).
+const LEADER_GOLDEN: String = "df9246fda44ce3d4f383ddb0067f9387"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER

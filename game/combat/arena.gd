@@ -1237,6 +1237,11 @@ func _threat_target(h: HereticSim, players: Array[Player]) -> Player:
 	return best
 
 
+## The threat of `amount` damage by the player with node instance id `by` (Config.THREAT_PER_DAMAGE, its class's THREAT_CLASS_PCT).
+static func damage_threat(by: int, amount: int) -> int:
+	return amount * Config.THREAT_PER_DAMAGE * Config.THREAT_CLASS_PCT.get(Creatures.class_of(by), 100) / 100
+
+
 ## M9a: adds `amount` threat for the player with node instance id `by` on heretic `h` (threat_on, a live heretic, a known
 ## player only).
 func add_threat(h: HereticSim, by: int, amount: int) -> void:
@@ -1489,7 +1494,7 @@ func _walk_out_of_light(h: HereticSim) -> void:
 func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
-	add_threat(h, by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on)
+	add_threat(h, by, damage_threat(by, amount))  # M9a (threat_on)
 	if by != 0:
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
@@ -1566,7 +1571,7 @@ static func _end_poison(h: HereticSim) -> void:
 
 
 func _poison_damage(h: HereticSim, amount: int) -> void:
-	add_threat(h, h.poison_by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on): the thrower's
+	add_threat(h, h.poison_by, damage_threat(h.poison_by, amount))  # M9a (threat_on): the thrower's
 	amount = _shielded(h, amount)  # 2-3
 	if amount <= 0:
 		return
@@ -2184,9 +2189,12 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	for h: HereticSim in heretics:
 		if not h.alive() or not Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg):
 			continue
+		var leaping: bool = kind == BurstKind.SWEEP and h.kind == HereticSim.HOUND and h.state == HereticSim.State.ATTACK
 		hit_heretic(h, damage, p.get_instance_id())
 		n += 1
 		if h.alive():
+			if leaping and stun_heretic(h, Config.SWEEP_TRIPS_HOUND_TICKS):
+				count("hounds_tripped")
 			stun_heretic(h, stun)
 			slow_heretic(h, slow_pct, slow_ticks)
 	for c: CreatureSim in hunted():  # M11a: its stun and slow too (Creatures.stun, slow; a dead one takes neither)
@@ -3281,6 +3289,11 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	blast.radius = h.num("burst_radius_px")
 	blast.damage = h.num_i("damage")
 	_burn(blast, players, "burst_hits")
+	if Config.BURST_HURTS_FOES:
+		for o: HereticSim in heretics:
+			if o != h and in_circle(h.pos, blast.radius, o):
+				hit_heretic(o, blast.damage, h.alert_by if h.alert_ticks > 0 else 0)
+				count("burst_foes")
 	add_pool(h.pos, h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px"), h.num_i("pool_ticks"), h.num_i("pool_interval"),
 		h.num_i("pool_damage"), boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id))
 

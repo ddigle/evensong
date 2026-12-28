@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_hound()
 	_check_bloated()
 	_check_bloated_south_wall()
+	_check_burst_foes()
 	_check_pool_clearing()
 	_check_pool_clearing_south_wall()
 	_check_root()
@@ -386,6 +387,28 @@ func _check_hound() -> void:
 	for i: int in h3.telegraph() + 4:
 		a3.step(none)
 	check(a3.stat("charge_walls") == 1 and not h3.stunned(), "into a wall: stopped, not stunned")
+	_check_hound_tripped()
+
+
+## docs/design/combat.md §6: the herbalist's sweep drops a hound in its crouch or its leap; walking, or by another's blow, it only takes the blow.
+func _check_hound_tripped() -> void:
+	for row: Array in [["herbalist", 5, true], ["herbalist", 26, true], ["herbalist", -1, false], ["miner", 5, false]]:
+		var cls: String = row[0]
+		var into: int = row[1]
+		var tripped: bool = row[2]
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND, true)
+		var p: Player = player(a.data, cls, h.pos + Vector2(18, 0))
+		if into >= 0:
+			a._start_attack(h, Vector2.LEFT)
+			h.state_ticks = into
+		p.action_aim = Combat.aim_code(Vector2.LEFT)
+		p.action_slot = 0
+		p.action_skill_slot = Skills.Slot.WEAPON
+		var id: StringName = Skills.SWEEP if cls == "herbalist" else Skills.HEAVY_STRIKE
+		check(Skills.land(p, id, a, [p] as Array[Player]).hits == 1 and h.alive(), "setup: %s hits it" % id)
+		check(h.stunned() == tripped and (h.state != HereticSim.State.ATTACK or not tripped) and h.slowed() == (cls == "herbalist"),
+			"%s %d ticks into its attack: tripped %s (%s)" % [id, into, tripped, h.describe()])
 
 
 func _check_bloated() -> void:
@@ -432,6 +455,26 @@ func _check_bloated() -> void:
 ## Audit 1211 #3, #23: against blocking tiles to the south (walked flush: the feet on their tile line). A bloated one's burst hurts the player
 ## flush on them; one killed flush on them bursts and leaves its pool there, and both hurt who stands north of it on open floor, never one just
 ## past the row.
+## docs/design/combat.md §6: a burst hurts its own pack in its circle too, for whoever hit the body last; not past a wall, not a far one.
+func _check_burst_foes() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.BLOATED)
+	var p: Player = player(d, "archer", h.pos + Vector2(-100, 0))
+	var near: HereticSim = a.spawn_heretic(h.pos + Vector2(0, 20), HereticSim.ROOT)
+	var next: HereticSim = a.spawn_heretic(h.pos + Vector2(-24, 0), HereticSim.BLOATED)
+	var far: HereticSim = a.spawn_heretic(h.pos + Vector2(0, h.num("burst_radius_px") + 4.0), HereticSim.ROOT)
+	var walled: HereticSim = a.spawn_heretic(h.pos + Vector2(28, 0), HereticSim.ROOT)
+	for y: int in range(7, 14):
+		C.wall(d, Vector2i(13, y))
+	next.hp = h.num_i("damage")
+	a.hit_heretic(h, 999, p.get_instance_id())
+	a._burst_body(h, [p] as Array[Player])
+	check_eq([near.max_hp() - near.hp, far.max_hp() - far.hp, walled.max_hp() - walled.hp], [h.num_i("damage"), 0, 0], "beside it, past its circle, past a wall")
+	check(near.threat_of(p.get_instance_id()) == h.num_i("damage"), "it counts for the one who killed the body")
+	check(not next.alive() and next.burst_in > 0, "a weak bloated one beside it dies and swells in turn")
+
+
 func _check_bloated_south_wall() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	C.block_row(d, 12, 4, 36)
