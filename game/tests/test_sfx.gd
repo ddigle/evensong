@@ -647,6 +647,19 @@ func _check_skills() -> void:
 	view.sync(none)
 	check_eq(count(&"shot_wall"), 1, "what breaks on a bulwark is heard, once")
 	a.casts.clear()
+	for by: String in ["wall", "bulwark"] as Array[String]:
+		forget()
+		_sfx.clock_ms += 3000
+		var spit: BossFight.Bolt = BossFight.Bolt.new()
+		spit.id = 77
+		spit.pos = p.sim_position
+		a.spits.append(spit)
+		view.sync(none)
+		spit.done = true
+		spit.stopped_by = by
+		a.spits.clear()
+		view.sync(none)
+		check_eq(count(&"spit_hit"), 1 if by == "wall" else 0, "a spit stopped by a %s: %s" % [by, heard()])
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
 	for kind: int in Arena.ZoneKind.values():

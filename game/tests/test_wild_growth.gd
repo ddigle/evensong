@@ -7,9 +7,11 @@ func run() -> Array[String]:
 	_check_back()
 	_check_places()
 	_check_ring()
+	_check_kept()
 	_check_open_land()
 	_check_rain()
 	await _check_ring_told()
+	await _check_kept_told()
 	return failures
 
 
@@ -189,4 +191,88 @@ func _check_ring_told() -> void:
 	main._note_ring()
 	check_eq(main.hud._note_texts.count(said), 1, "up again: told of once")
 	main.queue_free()
+	await await_frames(1)
+
+
+## A ring left whole for a day has herbs in its middle the next morning, once; one that is picked from has none.
+func _check_kept() -> void:
+	var seen: int = 0
+	for world_seed: int in [1, 2, 3, 4]:
+		var d: WorldData = _world(world_seed)
+		for day: int in range(2, 30):
+			check(WildGrowth.kept(d, day).is_empty(), "no ring stands: nothing (day %d)" % day)
+			var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(d, day)
+			if ring.is_empty():
+				continue
+			seen += 1
+			_apply(d, ring)
+			var middle: Vector2i = ring[0].cell - WildGrowth.RING[0]
+			check(WildGrowth.kept(d, day).is_empty(), "the morning it came: nothing yet")
+			var herbs: Array[EditLog.WorldEdit] = WildGrowth.kept(d, day + 1)
+			check(herbs.size() == WildGrowth.RING_HEART.size() and WildGrowth.count_of(herbs, &"wild") == herbs.size(), "the next: %d herbs" % herbs.size())
+			for e: EditLog.WorldEdit in herbs:
+				check((e.cell - middle).length() < 2.0 and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_for(e.value)) and e.value == herbs[0].value, "common ones, of a kind, in its middle: %s" % (e.cell - middle))
+			check(_same(herbs, WildGrowth.kept(d, day + 1)), "the same herbs whoever asks")
+			var altar: Rect2i = d.altar_rect
+			d.altar_rect = Rect2i()
+			check(WildGrowth.kept(d, day + 1).is_empty(), "the altar carried: nothing grows")
+			d.altar_rect = altar
+			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, 0)
+			check(WildGrowth.kept(d, day + 1).is_empty(), "one picked: none")
+			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, ring[3].value)
+			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_LANTERN)
+			check_eq(WildGrowth.kept(d, day + 1).size(), herbs.size() - 1, "a lantern in it: none on that tile")
+			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_NONE)
+			check(WildGrowth.kept(d, day + 2).is_empty(), "the morning after that: once a ring")  # picked or not
+			for e: EditLog.WorldEdit in ring:
+				d.set_value(e.layer, e.cell, 0)
+	check(seen >= 20, "rings enough to tell: %d" % seen)
+	# an old ring that stands by chance where one would have come up yesterday, had there been fog
+	var d: WorldData = _world(1)
+	var clear: int = 2
+	while Weather.kind_of(1, clear, 0) == Weather.Kind.FOG:
+		clear += 1
+	var rng: RandomNumberGenerator = WildGrowth._ring_rng(d, clear)
+	var value: int = WildGrowth._ring_value(rng)
+	var at: Vector2i = Vector2i(-1, -1)
+	while at.x < 0 or not (WildGrowth.RING + WildGrowth.RING_HEART).all(func(off: Vector2i) -> bool: return WildGrowth.spot_ok(d, at + off, Terrain.GRASS, SafeZone.for_world(d))):
+		at = WildGrowth._ring_middle(rng, d)
+	for off: Vector2i in WildGrowth.RING:
+		d.set_value(WorldData.Layer.VEGETATION, at + off, value)
+	check(WildGrowth.kept(d, clear + 1).is_empty(), "no fog yesterday: it is an old one, none")
+
+
+func _same(a: Array[EditLog.WorldEdit], b: Array[EditLog.WorldEdit]) -> bool:
+	return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return a[i].cell == b[i].cell and a[i].value == b[i].value)
+
+
+## The lone game: the ring of a foggy morning left alone, the day goes by, the herbs are there and told of.
+func _check_kept_told() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var d: WorldData = main.world.data
+	var day: int = 2
+	while Weather.kind_of(d.world_seed, day, 0) != Weather.Kind.FOG or Weather.kind_of(d.world_seed, day + 1, 0) == Weather.Kind.FOG:
+		day += 1
+	main._grow_wild(day)
+	check(main._ring_at.is_finite() and not main._kept_at.is_finite(), "a ring this morning")
+	var middle: Vector2i = Vector2i((main._ring_at / Config.TILE).floor())
+	main._grow_wild(day + 1)
+	for off: Vector2i in WildGrowth.RING_HEART:
+		check(WildGrowth.HEART_OF.has(WorldItems.gatherable_at(d, middle + off)), "a herb in its middle: %s" % off)
+	main.hud._note_texts.clear()
+	var said: String = NamesKo.ring_kept(main._kept_at - main.player.sim_position)
+	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	main._note_ring()
+	check_eq(main.hud._note_texts.count(said), 1, "told of once")
+	check(not "\n".join(main.hud._note_texts).contains("둥글게"), "no new ring to tell of")
+	main.hud._note_texts.clear()
+	main.put_test_ring()
+	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
+	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")
+	main.queue_free()
+	Village.new_kind = Village.Kind.NONE
 	await await_frames(1)

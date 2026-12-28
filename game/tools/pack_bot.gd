@@ -1,8 +1,9 @@
 extends SceneTree
 ## How long a class takes over a pack of heretics with its basic attack alone, and what it takes from them (docs/design/combat.md "셋째 타"): on the surface at
-## night, or in a room of the first dungeon; no skill, no potion but the poison it is given. It is healed after every hit, so a fight always ends.
-##   godot --headless --path . --script res://tools/pack_bot.gd -- [--classes=archer] [--seeds=1,2] [--where=night|room] [--foes=5] [--gear=silver]
-##         [--third=0] [--poison=5]
+## night, in a room of the first dungeon, or shut in with them in one of --where=<tiles wide>x<tiles high> walled there; no skill but the one of
+## --skill (used whenever it is ready and the foe is near enough), no potion but the poison it is given. It is healed after every hit, so a fight always ends.
+##   godot --headless --path . --script res://tools/pack_bot.gd -- [--classes=archer] [--seeds=1,2] [--where=night|room|7x7] [--foes=5] [--gear=silver]
+##         [--third=0] [--poison=5] [--skill=ground_slam]
 ## --third is ThirdHit on or off; a game without it runs the same either way.
 
 const TICK: float = 1.0 / Config.NET_TICK_RATE
@@ -28,6 +29,9 @@ var foes: int = 5
 var gear: String = "silver"
 var third: bool = true
 var poison: int = 0
+var skill: StringName = &""
+var _failed: bool = false
+var _shut: Rect2i = Rect2i()  # the walled room's floor in tiles
 var _paths: AStarGrid2D
 var _draws_off: bool = false
 var _foe: HereticSim = null
@@ -59,10 +63,32 @@ func _initialize() -> void:
 			"--gear": gear = value
 			"--third": third = value != "0"
 			"--poison": poison = value.to_int()
+			"--skill": skill = StringName(value)
+	var wrong: String = _wrong(classes)
+	if not wrong.is_empty():
+		push_error("pack_bot: " + wrong)
+		quit(1)
+		return
 	for c: String in classes:
 		for s: String in seeds:
 			await _fight(c, s.to_int())
-	quit(0)
+	quit(int(_failed))
+
+
+## What is wrong with the values given; "" nothing. A skill is one the bot can press for each class: of its choices, or key 1's.
+func _wrong(classes: PackedStringArray) -> String:
+	if where != "night" and where != "room" and (where.get_slice_count("x") != 2 or _room_size().x < 1 or _room_size().y < 1):
+		return "--where=%s: night, room or <tiles wide>x<tiles high>" % where
+	for c: String in classes:
+		if not skill.is_empty() and not Skills.choices(c).has(skill) and Skills.kit_skill(c, Skills.Slot.IDENTITY) != skill:
+			return "--skill=%s is none of the %s's" % [skill, c]
+	return ""
+
+
+func _room_size() -> Vector2i:
+	var wide: String = where.get_slice("x", 0)
+	var high: String = where.get_slice("x", 1)
+	return Vector2i(wide.to_int(), high.to_int()) if wide.is_valid_int() and high.is_valid_int() else Vector2i.ZERO
 
 
 func _fight(class_id: String, world_seed: int) -> void:
@@ -72,12 +98,14 @@ func _fight(class_id: String, world_seed: int) -> void:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
-	if where == "room":
+	if where != "night":
 		main.travel(Config.MAP_DUNGEON)
 	main.ensure_combat(main.current_map)
 	var a: Arena = main.arenas[main.current_map]
 	var p: Player = main.player
 	Main.ready_kit(p, gear)
+	if Config.CHOICE_ROWS.has(skill):
+		p.skills.choice = skill
 	if class_id == Potions.HERB_CLASS and poison > 0:
 		p.inventory.add(&"potion_poison", poison, ItemDB.Grade.FINE)
 	a.spawning = false
@@ -97,8 +125,14 @@ func _fight(class_id: String, world_seed: int) -> void:
 	_vain = 0
 	_off_ticks = 0
 	_rng.seed = world_seed
+	_shut = _wall_in(a) if where.contains("x") else Rect2i()
+	if where.contains("x") and not _shut.has_area():
+		push_error("pack_bot: no room for %s in the dungeon of seed %d" % [where, world_seed])
+		_failed = true
+		return
 	if not _place(a, p, rng):
 		push_error("pack_bot: no ground on seed %d" % world_seed)
+		_failed = true
 		return
 	var hurts: Array[int] = [0]
 	p.hurt.connect(func(amount: int, _down: bool) -> void:
@@ -116,23 +150,47 @@ func _fight(class_id: String, world_seed: int) -> void:
 			h.alert_ticks = Config.HERETIC_ALERT_TICKS
 		_act(a, p, Combat.attack_for(Gear.base(_weapon)))
 		main.step_combat(TICK)
-	print("PACK class=%s where=%s third=%d seed=%d seconds=%.1f taken=%d thirds=%d left=%d" % [class_id, where, int(third), world_seed, ticks * TICK, hurts[0],
-		a.stat("third_hits"), a.alive_heretics()])
+	print("PACK class=%s where=%s third=%d seed=%d seconds=%.1f taken=%d thirds=%d left=%d skill=%s walled=%d" % [class_id, where, int(third), world_seed, ticks * TICK, hurts[0],
+		a.stat("third_hits"), a.alive_heretics(), skill, a.stat("walled")])
 	root.remove_child(main)
 	main.free()
 	await process_frame
+
+
+## Walls in a floor of `where`'s size, clear of the leader's room.
+func _wall_in(a: Arena) -> Rect2i:
+	var size: Vector2i = _room_size()
+	for y: int in range(4, a.data.size.y - size.y - 4):
+		for x: int in range(4, a.data.size.x - size.x - 4):
+			var floor_: Rect2i = Rect2i(x, y, size.x, size.y)
+			var all: Rect2i = floor_.grow(3)
+			var free: bool = true
+			for i: int in all.get_area():
+				var c: Vector2i = all.position + Vector2i(i % all.size.x, i / all.size.x)
+				free = free and not (a.boss != null and a.boss.room.holds(Arena.spawn_feet(c)))
+			if not free:
+				continue
+			for i: int in all.get_area():
+				var c: Vector2i = all.position + Vector2i(i % all.size.x, i / all.size.x)
+				var open: bool = floor_.grow_side(SIDE_TOP, 1).has_point(c)  # the row under the wall is its face
+				a.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE)
+				a.data.set_value(WorldData.Layer.WALL, c, 0 if open else Walls.pack(Walls.KIND_ROCK, 0))
+			return floor_
+	return Rect2i()
 
 
 ## Open ground for him, and the pack in sight of it.
 func _place(a: Arena, p: Player, rng: RandomNumberGenerator) -> bool:
 	for turn: int in 4000:
 		var cell: Vector2i = Vector2i(rng.randi_range(6, a.data.size.x - 7), rng.randi_range(6, a.data.size.y - 7))
+		if _shut.has_area():
+			cell = _shut.position + Vector2i(rng.randi_range(0, _shut.size.x - 1), rng.randi_range(0, _shut.size.y - 1))
 		var at: Vector2 = Arena.spawn_feet(cell)
 		if not Movement.can_stand(a.data, at) or a.boss != null and a.boss.room.holds(at) or at.distance_to(p.sim_position) < 200.0 and where == "night":
 			continue
 		var spots: PackedVector2Array = []
 		for i: int in 60:
-			var to: Vector2 = at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(64.0, 112.0)
+			var to: Vector2 = at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(32.0 if _shut.has_area() else 64.0, 112.0)
 			if spots.size() < foes and Movement.can_stand(a.data, to) and Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(to)):
 				spots.append(to)
 		if spots.size() < foes:
@@ -230,7 +288,19 @@ func _act(a: Arena, p: Player, blow: Combat.Attack) -> void:
 		shoots = reaches and not _leaves
 		dash = false
 		way = Vector2i.ZERO if shoots else _free_way
-	p.tick_controls(way, mouse, true, shoots and not dash, shoots and not dash, TICK, dash, false, throws and not dash, -1)
+	var slot: int = Skills.Slot.CHOICE if p.skills.choice == skill else Skills.Slot.IDENTITY
+	var casts: bool = not skill.is_empty() and clear and p.action_anim < 0 and not dash and least <= _skill_reach() and Skills.refusal(p, slot).is_empty()
+	if casts:
+		mouse = foe.pos
+	p.tick_controls(way, mouse, true, shoots and not dash and not casts, shoots and not dash and not casts, TICK, dash, false, throws and not dash and not casts,
+		slot if casts else -1)
+
+
+func _skill_reach() -> float:
+	for key: String in ["reach_px", "range_px", "radius_px"] as Array[String]:
+		if Skills.num_f(skill, key) > 0.0:
+			return Skills.num_f(skill, key) * 0.8
+	return 0.0
 
 
 ## The nearest he sees, else the nearest.
