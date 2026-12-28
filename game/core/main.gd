@@ -1200,7 +1200,9 @@ func pick_up() -> bool:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
 		return true
 	if does == FKey.Does.BEAST:
-		beasts.stroke(FKey.beast(player, cell, beasts))
+		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+		beasts.stroke(stroked)
+		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1930,6 +1932,7 @@ func step_beasts() -> void:
 		_beasts_met = false
 	beasts.mind_away(world.data, player.sim_position if player.data == world.data else Vector2.INF)
 	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		beasts.rest()
 		return
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
