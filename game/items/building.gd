@@ -257,7 +257,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		var px: Rect2 = Rect2(Vector2(cell * Config.TILE), Vector2(Config.TILE, Config.TILE))
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
-				return WorldItems.WHY_BODY
+				return WorldItems.WHY_BOSS_HOME if BossFight.empty_home(data, px) else WorldItems.WHY_BODY
 	for cell: Vector2i in cells:
 		# playtest2 base-1: the placer's own feet, apart from the others' (the same rule: nothing blocking goes down on them).
 		if Rect2(Vector2(cell * Config.TILE), Vector2(Config.TILE, Config.TILE)).intersects(Movement.feet_box(feet)):

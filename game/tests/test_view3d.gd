@@ -71,6 +71,60 @@ func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray
 			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
 
 
+## A player takes no more lamplight than so much, but all of a flash; with 0, and where there is less, all there is. So does a friend; no foe.
+func _check_calm(main: Main, view: View3D) -> void:
+	var options: CliOptions = CliOptions.current()
+	var was: float = options.test_hero_light
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var before: Vector2 = view.light_on(card.at)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 4.0
+	lamp.light_energy = 4.0
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, 1.0, 0.6)
+	view._lamps[-1] = lamp  # only within this function: _light() would put it out
+	var bright: Vector2 = view.light_on(card.at)
+	check(bright.x > before.x + 2.0 and bright.y == before.y, "setup: a lamp before him (%s, %s without)" % [bright, before])
+	card.mesh.set_instance_shader_parameter(&"calm", 1.0)
+	options.test_hero_light = 0.0
+	view._calm_folk()
+	check(_calm_of(card) == 1.0, "0: he takes all of it")
+	options.test_hero_light = -1.0
+	var friend: Player = Player.new()
+	friend.process_mode = Node.PROCESS_MODE_DISABLED
+	view.world.entities.add_child(friend)
+	friend.setup(view.world.data, "miner", main.player.position)
+	view.cards._dress(friend)
+	view.cards._of[friend].at = card.at  # as View3D._follow has it
+	view._calm_folk()
+	check(absf(_calm_of(card) * (bright.x + bright.y) - View3D.HERO_MOST - bright.y) < 0.02 and lamp.light_energy == 4.0,
+		"he takes HERO_MOST (%.2f of %s), the lamp stays" % [_calm_of(card), bright])
+	check(_calm_of(view.cards._of[friend]) < 0.9, "and so does a friend (%.2f)" % _calm_of(view.cards._of[friend]))
+	friend.free()
+	view._deeds[-1] = true
+	var deed: Vector2 = view.light_on(card.at)
+	check(is_equal_approx(deed.x, before.x) and deed.y > before.y + 2.0, "a boss's fire is no lamp (%s)" % deed)
+	view._deeds.erase(-1)
+	var flash: OmniLight3D = view.casts.lamp(lamp.position, Color.WHITE, 3.0, 4.0)
+	flash.visible = true  # the cheap picture has none
+	check(view.light_on(card.at).y > before.y + 1.0, "nor is a skill's flash (%s)" % view.light_on(card.at))
+	flash.free()
+	check(is_equal_approx(View3D.calm(3.0, 0.0, 1.5), 0.5) and is_equal_approx(View3D.calm(3.0, 5.0, 1.5) * 8.0, 6.5) and View3D.calm(1.4, 9.0, 1.5) == 1.0,
+		"of the lamps the bound, of the flash all")
+	view._lamps.erase(-1)
+	lamp.free()
+	options.test_hero_light = was
+	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
+	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
+
+
+static func _calm_of(c: Cards3D.Card) -> float:
+	var v: Variant = c.mesh.get_instance_shader_parameter(&"calm")
+	if v == null:
+		return 1.0
+	var much: float = v
+	return much
+
+
 func _check_meshes() -> void:
 	var without: PackedStringArray = []
 	var keys: Array[StringName] = [&"stump"]
@@ -973,6 +1027,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_glints(main, view)
 	_check_casts(main, view)
 	_check_takes(main, view)
+	_check_calm(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -1285,17 +1340,26 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		p.action_target = p.sim_position + Vector2(48, 0)
 		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target) if id == Skills.STAR_RAIN else null
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.casts.follow(a, true, 0.01)
+		if id == Skills.BULWARK:
+			c.broken.append(p.sim_position + Vector2(c.radius, 0))
 		check(c.spots.size() > 0 and (c.every > 0 or view.casts.get_child_count() > had), "%s: it shows before it lands" % id)
 		for i: int in c.lands_at(c.spots.size() - 1) + 2:
 			a.casts.step()
 			view.casts.follow(a, true, 0.016)
 		check(view.casts._shows[c.id].done == c.spots.size(), "%s: every blow of it was seen" % id)
+		check(view.casts._shows[c.id].seen == c.broken.size(), "%s: and what broke on it" % id)
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(view.casts._shows.is_empty(), "%s: over" % id)
 		var full: int = view.casts.get_child_count()
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
 		var cut: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		a.casts.step()
 		view.casts.follow(a, true, 0.016)
@@ -1304,6 +1368,8 @@ func _check_casts(main: Main, view: View3D) -> void:
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+		a.heretics.erase(struck)
+	p.skills.choice = &""
 	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
 	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
 	p.action_target = held.pos
@@ -1319,6 +1385,11 @@ func _check_casts(main: Main, view: View3D) -> void:
 	held.slow_ticks = 0
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "and let go with the slow")
+	for i: int in 2:
+		view.casts._bind(held.pos, held, held.pos, 70, 1.0)
+	check_eq(view.casts._coils.size(), 1, "two forests on one foe: one root round it")
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
@@ -1326,8 +1397,15 @@ func _check_casts(main: Main, view: View3D) -> void:
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true
-	main._collection_input(key)
-	check_eq(p._keys_taken, Engine.get_physics_frames(), "key 3 on the panel is the panel's alone")
+	var shown: bool = main.hud.choice.visible
+	var chose: StringName = p.skills.choice
+	for there: bool in [true, false]:
+		main.hud.choice.visible = there
+		p._keys_taken = -1
+		main._collection_input(key)
+		check_eq(p._keys_taken, Engine.get_physics_frames() if there else -1, "key 3 is the panel's alone where there is one, else the slot says why not (%s)" % there)
+	p.skills.choice = chose
+	main.hud.choice.visible = shown
 	view._darken(0.3)
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)

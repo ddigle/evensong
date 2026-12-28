@@ -5,6 +5,9 @@ extends RefCounted
 ##
 ## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
 ## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
+## A notice (Visit._notice): a line of NamesKo.VILLAGER_NOTICES on something the players did (VillageDeeds), before the remarks: what is new since the last
+## talk with anybody (a creature from the day after it came), and else one every OLD_DAYS, each in its turn. No line twice a day, none while they gather to
+## dance or the altar is carried.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
@@ -12,6 +15,8 @@ extends RefCounted
 ## Solo play only (● R92 "혼자 하는 판 먼저"): a session's people only make remarks (Visit.requests off).
 
 const IDS: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller"]
+## PROVISIONAL: a villager speaks of what has long been there once in so many days, not all on the same.
+const OLD_DAYS: int = 3
 const WHY_SERVED: String = "served today"
 const WHY_SHORT: String = "not enough to hand over"
 ## The purse does not fit the bag even with the things out (the shop's reason and words).
@@ -45,17 +50,97 @@ class Visit:
 	var data: WorldData = null
 	## They dance tonight (Feast).
 	var feast: bool = false
+	## The day of the sky (Main.sky_day; in a session WorldProgress.day stands still); below 0: the progress's own.
+	var today: int = -1
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
 	const FEAST: int = 100
 	var _skies: Dictionary[StringName, int] = {}
 	var _since: Dictionary[StringName, int] = {}
+	## What was to be seen at the last talk (VillageDeeds; _looked: there was one) and ever, what of it each has not spoken of since it was new, and the
+	## day each last spoke of an old thing and said each line.
+	var _eyes: VillageDeeds = VillageDeeds.new()
+	var _looked: bool = false
+	var _seen: Array[StringName] = []
+	var _ever: Dictionary[StringName, bool] = {}
+	## The creatures that live here, as last minded, and the day each came that was not there from the start.
+	var _lives: Array[StringName] = []
+	var _came: Dictionary[StringName, int] = {}
+	var _news: Dictionary[StringName, Array] = {}
+	var _noticed: Dictionary[StringName, int] = {}
+	var _lines: Dictionary[String, int] = {}
+	## The day each told something in return for its request that it has not said again yet (VillageFavour).
+	var _tells: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
 		requests = p_requests
 		data = p_data
+		if data != null:
+			_lives = VillageBeasts.living(data.collection)
+			_eyes.mind(data)
+			_look(-1)  # there before: no news (with doors to try first: as soon as they were gone round, mind)
+
+
+	## Once a tick: goes on with what `mind` found to look at.
+	func step() -> void:
+		if data != null:
+			_eyes.step(data)
+
+
+	## A creature that came to live here since is minded with the day, and what was built is gone round (step): asked now and then. The first look round is
+	## had here, not at the first talk: what is built in between is news.
+	func mind(p: WorldProgress) -> void:
+		if data != null:
+			_mind_creatures(p)
+			_eyes.mind(data)
+			if not _looked:
+				_look(_day(p))
+
+
+	func _mind_creatures(p: WorldProgress) -> void:
+		var now: Array[StringName] = VillageBeasts.living(data.collection)
+		for k: StringName in now:
+			if not _lives.has(k):
+				_came[k] = _day(p)
+		_lives = now
+
+
+	func _day(p: WorldProgress) -> int:
+		return today if today >= 0 else p.day if p != null else 1
+
+
+	## Looks round on day `day`; what is new goes to those who have a word for it.
+	func _look(day: int) -> void:
+		if not data.altar_rect.has_area():
+			return  # carried: all that lives by its light is away
+		if not _looked and not _eyes.knows(data):
+			return  # what is there at the first look is no news: all of it
+		var now: Array[StringName] = _eyes.look(data, requests)
+		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day or day < 0)
+		for deed: StringName in now:
+			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
+				for who: StringName in IDS:
+					var words: Array = NamesKo.VILLAGER_NOTICES.get(who, [])
+					var heard: Array = _news.get_or_add(who, [])
+					if not heard.has(deed) and words.any(func(row: Array) -> bool: return row[1] == deed):
+						heard.append(deed)
+			_ever[deed] = true
+		_seen = now
+		_looked = true
+
+	## `id` has told its favour today: the next talk with it that day has it once more.
+	func told_favour(id: StringName, p: WorldProgress) -> void:
+		_tells[id] = p.day
+
+
+	## Whether this talk with `id` is that one.
+	func tells_again(id: StringName, p: WorldProgress) -> bool:
+		var day: int = _tells.get(id, -1)
+		_tells.erase(id)
+		return p != null and day == p.day
+
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
@@ -99,6 +184,10 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
+		out.text = _notice(id, p)
+		if not out.text.is_empty():
+			_turns[id] = turn  # it takes no remark's turn
+			return out
 		var said: int = turn / 2 if r != null else turn
 		var under: int = sky + (FEAST if feast else 0)
 		if under != _skies.get(id, Weather.Kind.CLEAR):
@@ -107,6 +196,33 @@ class Visit:
 		var from: int = _since.get(id, 0)
 		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
 		return out
+
+
+	## What `id` says today of something the players did ("": nothing now).
+	func _notice(id: StringName, p: WorldProgress) -> String:
+		var day: int = _day(p)
+		if data == null or feast or not data.altar_rect.has_area():
+			return ""
+		_mind_creatures(p)
+		_look(day)
+		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
+		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day)
+		var news: Array = _news.get(id, [])
+		var fresh: Array = rows.filter(func(row: Array) -> bool: return news.has(row[1]))
+		var row: Array = []
+		if not fresh.is_empty():
+			row = fresh[0]
+			news.erase(row[1])
+		elif not rows.is_empty() and _noticed.get(id, -1) != day and (day + IDS.find(id)) % OLD_DAYS == 0:
+			row = rows[0]  # the one it has not said for longest
+			for other: Array in rows:
+				if _lines.get(other[0], -1) < _lines.get(row[0], -1):
+					row = other
+			_noticed[id] = day
+		if row.is_empty():
+			return ""
+		_lines[row[0]] = day
+		return NamesKo.villager_line(str(row[0]))
 
 
 static func knows(id: StringName) -> bool:

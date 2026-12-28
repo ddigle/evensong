@@ -1119,6 +1119,8 @@ func _check_shows() -> void:
 		add_node(main)
 		await await_frames(2)
 		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		if what.begins_with("hammer"):
+			main.set_physics_process(false)  # a blow is gone HAMMER_REST_TICKS later, which a busy machine runs in three drawn frames
 		await await_frames(GearShow.AFTER + 3)
 		match what:
 			"pin", "pinned":

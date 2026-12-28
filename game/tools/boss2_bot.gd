@@ -101,6 +101,10 @@ func _initialize() -> void:
 			"--choice":
 				choice = StringName(value)
 			"--boss":
+				if value not in ["leader", "saint"]:
+					push_error("boss2_bot: --boss=<leader|saint>, not %s" % value)
+					quit(2)
+					return
 				leader = value == "leader"
 			"--hp":
 				boss_hp = value.to_int()
@@ -116,6 +120,11 @@ func _initialize() -> void:
 				react = value.to_int()
 			"--max-seconds":
 				max_seconds = value.to_int()
+	for gear: String in gears:
+		if not Config.READY_GEAR.has(gear) and not (leader and gear == "basic"):
+			push_error("boss2_bot: --gears=%s is not one of %s" % [gear, ", ".join(Config.READY_GEAR.keys()) + (", basic" if leader else "")])
+			quit(2)
+			return
 	_run.call_deferred()
 
 
@@ -405,7 +414,7 @@ class Brain:
 			var line: BossFight.Beam = BossFight.Beam.new()  # the leader's bolts: the way each still flies
 			line.from = q.pos
 			line.dir = q.dir
-			line.length = 224.0
+			line.length = float(Config.BOSS_ATTACKS[&"volley"]["range_px"])
 			line.half_width = 5.0
 			var t5: Threat = Threat.new()
 			t5.key = -500000 - q.id
@@ -581,7 +590,12 @@ class Brain:
 			var id: StringName = Skills.slot_skill(p, slot)
 			var near: float = f.sim.pos.distance_to(p.sim_position)
 			if slot == Skills.Slot.CHOICE:
-				if near > Skills.num_f(id, "range_px" if Skills.at_point(id) else "reach_px") or f.warded():
+				var reach: float = Skills.num_f(id, "range_px")
+				if reach <= 0.0:
+					reach = Skills.num_f(id, "reach_px")
+				if reach <= 0.0:
+					reach = Skills.num_f(id, "radius_px") - 4.0  # round him
+				if near > reach or f.warded() or id == Skills.STAR_RAIN and not a.casts.marked(p, f.sim):
 					continue
 				return slot
 			match id:

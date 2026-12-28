@@ -285,6 +285,8 @@ var people: int = 1
 var elite_rest: int = 0
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
+## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
+var road_on: bool = false
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
@@ -800,7 +802,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
-	casts.step()
+	casts.step(players)
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -815,7 +817,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if spawning and not players.is_empty():
 		spawn_timer += 1
 		elite_rest = maxi(elite_rest - 1, 0)
-		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
+		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
@@ -1543,6 +1545,7 @@ func _walk_out_of_light(h: HereticSim) -> void:
 func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
+	casts.note(by, h)
 	if by != 0:
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
@@ -1867,6 +1870,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	if not creature_open(c, by):
 		return false
 	count("creature_hits")
+	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
 	if logging:
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
@@ -2823,7 +2827,8 @@ func cap() -> int:
 	return base * people_pct() / 100
 
 
-## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
+## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often; oftener with more players:
+## people_pct).
 func spawn_interval() -> int:
 	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
 	if night_now():
@@ -2855,7 +2860,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
-		if spawn_ok(feet, players) and _leads_away(c, players, within):
+		if stands_ok(feet, players) and _leads_away(c, players, within) and not kept_quiet(feet):  # the dear one last: it fills a room
 			return _spawn_corrupted(feet, c, players, within) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
@@ -2929,7 +2934,7 @@ func _root_cell(players: Array[Player], within: Dictionary[Vector2i, bool]) -> V
 			ground.append(c)
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
-		var free: bool = spawn_ok(spawn_feet(c), players) and _leads_away(c, players, within)
+		var free: bool = stands_ok(spawn_feet(c), players) and _leads_away(c, players, within) and not kept_quiet(spawn_feet(c))
 		for h: HereticSim in heretics:
 			var d: Vector2i = Aim.feet_cell(h.pos) - c
 			free = free and not (h.rooted() and h.alive() and maxi(absi(d.x), absi(d.y)) <= 1)
@@ -2951,7 +2956,8 @@ func _try_spawn_free(players: Array[Player]) -> HereticSim:
 		if not data.in_bounds(c):
 			continue
 		var feet: Vector2 = spawn_feet(c)
-		if terrain_can_stand(data, feet) and spawn_ok(feet, players) and Building.reaches(data, c, none, {}, -1, {}, true):
+		if terrain_can_stand(data, feet) and stands_ok(feet, players) and Building.reaches(data, c, none, {}, -1, {}, true) \
+				and not kept_quiet(feet):
 			count("night_free_spawns")
 			return _spawn_rolled(feet, c)
 	count("spawn_misses")
@@ -3033,26 +3039,27 @@ func deep_cells() -> Dictionary[Vector2i, bool]:
 ## M7-fix: the live world decides here (the spawn tiles leave out what players built: terrain_blocked): the feet stand (no
 ## built wall, station or lantern under them) and are in no doorway (in_doorway: a heretic put down in an open doorway
 ## would keep that door from closing).
-func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
+func stands_ok(feet: Vector2, players: Array[Player]) -> bool:
 	if not Movement.can_stand(data, feet) or not Combat.box_outside_light(data, safe, feet) or in_doorway(data, feet):
 		return false
 	for p: Player in players:
 		if p.sim_position.distance_to(feet) < Config.HERETIC_SPAWN_MIN_PLAYER_PX:
 			return false
-	return not kept_quiet(feet)
+	return true
 
 
-## PROVISIONAL (kept_quiet).
-const QUIET_NOT_BY_WAY_TILES: int = 3
+## The same, and nothing keeps the ground quiet.
+func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
+	return stands_ok(feet, players) and not kept_quiet(feet)
 
 
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
-## road as far as it is lit whole from the altar outward, but for QUIET_NOT_BY_WAY_TILES round a way down: the night begins at the door. (They still walk
+## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
 ## there: only the altar's light keeps them out.)
 func kept_quiet(feet: Vector2) -> bool:
-	if map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
+	if road_on and map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
 		var c: Vector2i = Aim.feet_cell(feet)
-		return not _ways_down().any(func(way: Rect2i) -> bool: return way.has_area() and way.grow(QUIET_NOT_BY_WAY_TILES).has_point(c))
+		return not _ways_down().any(func(way: Rect2i) -> bool: return way.has_area() and way.grow(Config.SHELTER_KEEP_SURFACE_TILES).has_point(c))
 	return Shelter.holds(data, Aim.feet_cell(feet))
 
 
@@ -3424,7 +3431,7 @@ func _sink(h: HereticSim) -> void:
 ## Whether sinking root `h` may come up on tile `c`: corrupted, free, no other root on it or beside it.
 func _comes_up(h: HereticSim, c: Vector2i) -> bool:
 	if not data.in_bounds(c) or not Purify.is_corrupted(data, c) or not Movement.can_stand(data, spawn_feet(c)) \
-			or not Combat.box_outside_light(data, safe, spawn_feet(c)):
+			or not Combat.box_outside_light(data, safe, spawn_feet(c)) or kept_quiet(spawn_feet(c)):
 		return false
 	for o: HereticSim in heretics:
 		var d: Vector2i = Aim.feet_cell(o.pos) - c
@@ -4017,6 +4024,9 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 					b.pos = from
 				_stop_bolt(b, "wall")
 				return
+		if casts.stops(from, b.pos):
+			_stop_bolt(b, "bulwark")
+			return
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
 			return

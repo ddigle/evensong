@@ -29,11 +29,17 @@ const FLEE_SEC: float = 3.6
 ## The sparrows of the fields: a field (plots side by side) has a flock from so many ripe plots on; how often the fields are looked at (s), how near anybody may be for them to
 ## come (px), how long they stay away (s), how long they take to come down, and from how far off and how high (px).
 const PLOTS: int = 3
+## So many flocks on the fields at once, however many fields there are: the nearest ones have them, and one that is out of the picture gives way.
+const FLOCKS: int = 2
 const LOOK: float = 1.0
 const CLEAR_OF: float = 88.0
 const FIELD_AWAY: float = 40.0
 const LAND_SEC: float = 2.2
 const LANDS_FROM: Vector2 = Vector2(130.0, 78.0)
+## On a field that is seen they come in from beyond the picture, so many times as fast till they begin to come down.
+const COMES_IN: float = 2.5
+## So far beyond what the picture shows nobody sees them come or go (px).
+const UNSEEN: float = 40.0
 ## One whose own plot is picked flutters over to another in this part of LAND_SEC.
 const FLIT: float = 0.2
 ## IMPL: a field's flock has the number of a plot (the first, as it came) and this in `_near`; so has every plot of a field it left in `_away`.
@@ -173,7 +179,7 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 		return
 	var home: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, 8.0)
 	var far: float = home.distance_to(middle)
-	if far > seen + BEYOND or far < seen + 40.0 and _now > 3.0:
+	if far > seen + BEYOND or far < seen + UNSEEN and _now > 3.0:
 		_away[q] = _now + 0.12
 		return
 	_near[q] = many
@@ -185,22 +191,23 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 
 
 ## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
-## nothing is left.
+## nothing is left. A flock out of the picture leaves for a nearer field, unseen.
 func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool) -> void:
 	if _now - _looked < LOOK:
 		return
 	_looked = _now
 	var fields: Array[Array] = ripe_fields(_data)
+	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
 	for key: Vector2i in _held.keys():
 		if not _near.has(key):
 			_held.erase(key)
 			continue
 		var had: Array = _held[key]
 		var has: Array[Vector2i] = []
-		for i: int in range(fields.size() - 1, -1, -1):
+		for i: int in fields.size():
 			if fields[i].any(func(c: Vector2i) -> bool: return had.has(c)):
 				has.append_array(fields[i])
-				fields.remove_at(i)  # this one has its flock
+				held[i] = true
 		var mine: Array[Beast] = beasts.filter(func(b: Beast) -> bool: return b.herd == key and b.doing != Doing.FLEE)
 		if mine.is_empty():
 			continue
@@ -213,14 +220,41 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 				_flit(b, has)
 	if asleep:
 		return
-	for plots: Array[Vector2i] in fields:
+	var off: Dictionary[Vector2i, float] = {}  # how far each flock out of the picture is, its field and its birds
+	for key: Vector2i in _held:
+		var least: float = INF
+		for c: Vector2i in _held[key]:
+			least = minf(least, _perch(c).distance_to(middle))
+		for b: Beast in beasts:
+			if b.herd == key:
+				least = minf(least, b.at.distance_to(middle))
+		if least > seen + UNSEEN:
+			off[key] = least
+	var give_way: Array[Vector2i] = off.keys()
+	give_way.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return off[a] > off[b])
+	var free: Array[Array] = []
+	var far: Dictionary[Vector2i, float] = {}  # by its first plot: how far each lies from the middle
+	for i: int in fields.size():
+		if not held.has(i) and fields[i].size() >= PLOTS:
+			var first: Vector2i = fields[i][0]
+			far[first] = INF
+			for c: Vector2i in fields[i]:
+				far[first] = minf(far[first], _perch(c).distance_to(middle))
+			free.append(fields[i])
+	free.sort_custom(func(a: Array, b: Array) -> bool: return far[a[0]] < far[b[0]])
+	for plots: Array[Vector2i] in free:
+		if _held.size() >= FLOCKS and (give_way.is_empty() or off[give_way[0]] <= far[plots[0]]):
+			return
 		var key: Vector2i = plots[0] + FIELD_KEY
-		if plots.size() < PLOTS or _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
+		if _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
 			continue
 		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
 		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):
 			continue
-		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) < seen + 40.0)
+		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) < seen + UNSEEN)
+		if _held.size() >= FLOCKS:
+			var goes: Vector2i = give_way.pop_front()
+			_drop(goes)
 		var many: int = _rng.randi_range(FLOCK[Kind.BIRD].x, FLOCK[Kind.BIRD].y)
 		_near[key] = many
 		_held[key] = plots
@@ -231,10 +265,29 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 			b.on_field = true
 			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
 				b.doing = Doing.LAND
-				b.wait = LAND_SEC + _rng.randf_range(0.0, 0.7)
 				b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
+				b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, middle, seen + UNSEEN) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
 				b.left = b.way.x > 0.0
 				_glide(b)
+
+
+## How many times its way `b` starts from its place, to be `r` px off `middle`.
+static func _ways_off(b: Beast, middle: Vector2, r: float) -> float:
+	var to: Vector2 = b.home - middle
+	var a: float = b.way.length_squared()
+	var half: float = to.dot(b.way)
+	var under: float = half * half - a * (to.length_squared() - r * r)
+	return (-half + sqrt(under)) / a if under > 0.0 else 0.0
+
+
+## Flock `key` is no more: nobody saw it.
+func _drop(key: Vector2i) -> void:
+	for i: int in range(beasts.size() - 1, -1, -1):
+		if beasts[i].herd == key:
+			beasts[i].mesh.queue_free()
+			beasts.remove_at(i)
+	_near.erase(key)
+	_held.erase(key)
 
 
 ## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground.
@@ -246,7 +299,7 @@ func _flit(b: Beast, plots: Array[Vector2i]) -> void:
 	b.home = _perch(to) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0)
 	b.wait = maxf(b.wait, LAND_SEC * FLIT) if b.doing == Doing.LAND else LAND_SEC * FLIT
 	b.doing = Doing.LAND
-	b.way = (b.at - b.home) / clampf(b.wait / LAND_SEC, 0.0, 1.0)
+	b.way = (b.at - b.home) / _still(b)
 	b.left = b.way.x > 0.0
 	_glide(b)
 
@@ -256,11 +309,18 @@ static func _perch(c: Vector2i) -> Vector2:
 	return Vector2(c * Config.TILE) + Vector2(8.0, 13.0)
 
 
-## Where one that comes down is: the way it still has to go, `way` px long, lies behind it, the steeper the nearer the ground.
+## Where one that comes down is: the way it still has to go, `way` px long, lies behind it, the steeper the nearer the ground; before that it comes
+## in at that height.
 func _glide(b: Beast) -> void:
 	var k: float = clampf(b.wait / LAND_SEC, 0.0, 1.0)
-	b.at = b.home + b.way * k
+	b.at = b.home + b.way * _still(b)
 	b.up = LANDS_FROM.y * k * k
+
+
+## How many times its `way` one that comes in still has to go.
+static func _still(b: Beast) -> float:
+	var k: float = maxf(b.wait / LAND_SEC, 0.0)
+	return minf(k, 1.0) + maxf(k - 1.0, 0.0) * COMES_IN
 
 
 func _new_beast(kind: int, key: Vector2i, home: Vector2) -> Beast:

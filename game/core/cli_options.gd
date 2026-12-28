@@ -91,6 +91,8 @@ extends RefCounted
 ##                                light, off the stairs), the local player in it
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
+##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
+##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
 ##                                The fox is put in the world's collection for it: with --save it is saved so
@@ -123,6 +125,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -177,8 +180,9 @@ extends RefCounted
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
-##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
-##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+##   --altar2[=call]              R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
+##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd); =call: both bosses killed, and the
+##                                money to call one of them back
 ##   --test-gear=<show>           offline screenshots of the gear, at --altar2's anvil in iron gear (core/gear_show.gd: SHOWS)
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
@@ -296,6 +300,7 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
+var test_favour: StringName = &""
 var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
@@ -305,6 +310,8 @@ var test_collection_kills: int = 0
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-hero-light (below 0: View3D.HERO_MOST).
+var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -355,6 +362,7 @@ var boss2: bool = false
 ## R79: --boss2-gear (Config.READY_GEAR) and --altar2 (Main._start_altar2).
 var boss2_gear: String = "iron"
 var altar2: bool = false
+var altar2_call: bool = false
 ## perf-1211: --bench's scene ("" = off), its measured seconds, warm-up seconds (-1 = the scene's own) and frame cap.
 var bench: String = ""
 var bench_seconds: int = Bench.DEFAULT_SECONDS
@@ -652,6 +660,9 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dungeon2 = true
 			"altar2":
 				o.altar2 = true
+				o.altar2_call = value == "call"
+				if value not in ["", "call"]:
+					o.errors.append("%s: expected --altar2[=call]" % raw)
 			"test-gear":
 				if not GearShow.SHOWS.has(value):
 					o.errors.append("%s: expected --test-gear=<%s>" % [raw, "|".join(GearShow.SHOWS)])
@@ -717,6 +728,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_tracks_of = StringName(value)
 				if not value.is_empty() and not RareTracks.ENTRIES.has(o.test_tracks_of):
 					o.errors.append("%s: expected --test-tracks[=lamp_fox|silver_stag|ash_owl]" % raw)
+			"test-favour":
+				o.test_favour = StringName(value)
+				if not VillagerTalk.knows(o.test_favour):
+					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
 			"test-greet":
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:
@@ -783,6 +798,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-hero-light":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
+					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
+				else:
+					o.test_hero_light = value.to_float()
 			"test-road":
 				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)
