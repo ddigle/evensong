@@ -173,7 +173,7 @@ extends RefCounted
 ## its relics (BossFight._give_relics into the host's inventories: _step_boss sends them; one that does not fit lies down as a drop edit) and
 ## sets the world's flag. The altar upgrade is the relic bench's CRAFT (_craft with the world's progress: the bench in reach, the relic held,
 ## the tier below the slice's maximum, all or nothing); its success redraws the host's light and altar and syncs the surface's arena
-## (_altar_raised). The tier and the flag go to every client in the world message (_send_world, with the collection) when they change and
+## (_altar_raised). The tier and the flag go to every client in the world message (_send_world) when they change and
 ## after a welcome or a map entry; the surface's snapshot carries them too.
 ## 2-4c: the second dungeon's arena owns the corrupted saint the same way (BossFight.setup_for by map: its block in that map's batch, its
 ## events, its site in that map's snapshot, its own relic, its flag boss2_defeated, which stops entrance 2's spread); --boss2 opens entrance 2
@@ -2690,7 +2690,7 @@ func heretic_feet(map: int) -> Array[Vector2]:
 
 
 ## M11c results: the herd (alive, killed, captured, refused blows), the batches sent, the captures and why some were refused, the
-## world's collection, the rare zone.
+## world's collection (format-29, review: with its counts and chosen skills, which a client's report is compared with), the rare zone.
 func hunt_result() -> Dictionary:
 	var herd: Creatures = herd_on(Config.MAP_SURFACE)
 	var col: Collection = collection()
@@ -2698,6 +2698,7 @@ func hunt_result() -> Dictionary:
 		"refused": hunt_refused, "captures": captures, "capture_refusals": capture_refusals, "batches": creature_batches_sent,
 		"keyframes": creature_keyframes_sent, "bytes": creature_bytes_sent, "collection_msgs": collection_msgs_sent,
 		"collection": col.describe() if col != null else "none",
+		"counts": col.describe_counts() if col != null else "none", "chosen": col.describe_chosen() if col != null else "none",
 		"zone": s.world.data.rare_zone.describe() if s.world.data.rare_zone != null else "none"}
 
 

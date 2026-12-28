@@ -145,10 +145,11 @@ func _check_cells() -> void:
 	far[15] = 0x80
 	check(Collection.bit_of(far, 127) and not Collection.bit_of(far, 126) and Collection.low_bits(far) == 0 and Collection.high_bits(far) != 0,
 		"the last row is the last byte's top bit")
-	check(not Collection.bits_known(far), "a row the table has not is known as such")
-	var edge: PackedByteArray = Collection.no_bits()
-	edge[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
-	check(not Collection.bits_known(edge), "so is the first row past the table")
+	if Collection.total() < Collection.ROWS:  # review: a full table has no row past it (its bit would be the first count's byte)
+		check(not Collection.bits_known(far), "a row the table has not is known as such")
+		var edge: PackedByteArray = Collection.no_bits()
+		edge[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
+		check(not Collection.bits_known(edge), "so is the first row past the table")
 	check_eq(Collection.low_bits(Collection.bits_from(-1)), -1, "64 rows fill the integer (its sign bit is row 63)")
 	# A row's count: a cell. It registers nothing, lights nothing, and no row's progress reads it.
 	var words: String = c.describe()
@@ -157,8 +158,8 @@ func _check_cells() -> void:
 	check(c.put_count(last, Collection.COUNT_MAX) and c.count_at(last) == Collection.COUNT_MAX and c.revision == rev + 1, "the table's last row counts to 65535")
 	check(not c.put_count(last, Collection.COUNT_MAX) and c.revision == rev + 1, "the same again changes nothing")
 	check(not c.put_count(last, Collection.COUNT_MAX + 1) and not c.put_count(last, -1) and c.count_at(last) == Collection.COUNT_MAX, "nor a count a u16 does not hold")
-	check(not c.put_count(Collection.total(), 1) and not c.put_count(Collection.ROWS - 1, 1) and not c.put_count(-1, 1) and not c.put_count(Collection.ROWS, 1),
-		"nor a row the table has not")
+	check(not c.put_count(Collection.total(), 1) and (Collection.total() == Collection.ROWS or not c.put_count(Collection.ROWS - 1, 1)) and not c.put_count(-1, 1)
+		and not c.put_count(Collection.ROWS, 1), "nor a row the table has not")
 	check(c.count_at(Collection.total()) == 0 and c.count_at(Collection.ROWS) == 0 and c.count_at(-1) == 0, "which counts nothing")
 	check(c.put_count(3, 9) and not c.has(&"take_silver_stag") and c.count() == 4 and c.progress_of(&"take_silver_stag") == 0, "a count registers nothing")
 	check_eq(c.describe(), words, "and the collection's words are as they were")

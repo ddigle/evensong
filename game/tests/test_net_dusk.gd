@@ -88,7 +88,7 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", null, null, func(o: CliOptions) -> void:
 		o.test_no_spread = false
-		o.time_start = dusk - 40)
+		o.time_start = dusk - 44)  # the dusk comes 44 host ticks in: after the 42 of the checks below, 2 into the last 27
 	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a session's new world has its small shrines")
 	check(SurfaceGen.entrance2_rect(r.surface.data).has_area() and r.s.log_for(Config.MAP_SURFACE).size() == 0,
 		"and the second entrance, all before the edit log starts")
@@ -132,6 +132,25 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 		var c: NetProtocol.RowsState = NetProtocol.decode_rows(counted[0])
 		check(c.ok and c.rows == PackedInt32Array([last]) and c.registered == PackedByteArray([0]) and c.counts == PackedInt32Array([Collection.COUNT_MAX])
 			and counted[0].size() == NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE, "naming that row with its 65535 (%d B)" % counted[0].size())
+	# review: a chosen skill alone, and the same one put back to none alone, each send one collection message of its 21 B that names no row,
+	# and no world message (nothing else would tell a client of it: no row changed, no kill).
+	var has: Array[int] = []
+	for i: int in Config.CLASSES.size():
+		if has.is_empty() and Collection.choice_known(i, 1):
+			has = [i, 1]
+	if check(not has.is_empty(), "a class of this build has a choice skill numbered 1"):
+		for n: int in [has[1], 0]:
+			check(r.host.collection().choose(has[0], n), "the host's collection takes %d for class %d" % [n, has[0]])
+			_host_tick(r, 1)
+			var chose: Array[Array] = r.s.take_for(PEER)
+			var said: Array[PackedByteArray] = _payloads(chose, "rows")
+			if check(said.size() == 1 and _payloads(chose, "tally").is_empty(), "review: a choice of %d alone: one collection message, no world message (%d)" % [n, said.size()]):
+				var c: NetProtocol.RowsState = NetProtocol.decode_rows(said[0])
+				check(said[0].size() == NetProtocol.ROWS_HEADER_SIZE and NetProtocol.ROWS_HEADER_SIZE == 21 and c.ok and c.rows.is_empty() and c.kills == 1
+					and c.chosen[has[0]] == n and c.chosen.count(0) == Collection.CLASSES - (1 if n > 0 else 0),
+					"review: its 21 B, naming no row, that class's cell %d and every other 0 (%d B)" % [n, said[0].size()])
+			_host_tick(r, 1)
+			check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "review: and nothing again after it")
 	_host_tick(r, 27)
 	var at_dusk: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "tally")
 	if check(at_dusk.size() == 1, "one world message at the dusk (%d)" % at_dusk.size()):

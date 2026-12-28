@@ -86,8 +86,9 @@ extends RefCounted
 ## mirror herd CombatView draws and Capture.target_at reads. A click with the snare goes through Capture.refusal here (as drawn here) and
 ## then as a CAPTURE request; the prediction plays the throw's body action at once, like a USE's, nothing it does: the creature, the
 ## snare, the material and the entry are the host's. The rare zone and the collection come in the surface's snapshot; this client keeps
-## one Collection for the whole session (on every map's data: its panel reads it), the host's collection messages (on_tally; format-29:
-## on_world_rows, the rows that changed) set it.
+## one Collection for the whole session (on every map's data: its panel reads it): the welcome's snapshot makes it, and the host's
+## collection messages set it (format-29: on_world_rows, every row after a welcome or a map entry, then the rows that changed; a map
+## entry's snapshot does not: _keep_collection).
 ##
 ## M12c (the boss, the pillars, the relic, the altar's tier): the boss comes in the dungeon's enemy batches and its fight's events (an
 ## attack's telegraph, bolts, burning circles, pillar states, debris) on the shot events into NetCombat's NetBoss, which fills a mirror fight
@@ -1128,13 +1129,16 @@ func _mirror_herd() -> Creatures:
 	return combat.arena.herd if combat != null and combat.arena != null else null
 
 
-## World `data` just came from the host: this session's one Collection stays on it, with what its snapshot says (a message follows).
+## World `data` just came from the host: this session's one Collection stays on it. The welcome's snapshot makes it; a map entry's is not
+## taken (review of format-29's commit 4), like the progress below and for the same reason: it was packed when the stream started, and the
+## collection messages kept reaching this client meanwhile (SessionHost.remote_peers leaves out only who has not been welcomed), so the copy
+## is never older than it and taking it could only set the copy back. After the welcome and after every entry the host sends the message
+## that names every row (SessionHost.send_collection_snapshot, in _welcome and _enter_map right after the welcome or the entry, reliable and
+## in order on the same channel: nothing of the host's can come between), which sets the copy to the host's whatever it was.
 func _keep_collection(data: WorldData) -> void:
 	if collection == null:
 		collection = data.collection if data.collection != null else Collection.new()
-	elif data.collection != null:
-		collection.take_from(data.collection)
-	collection.take_fresh()  # what came with a snapshot is no news; the message after it tells what is
+		collection.take_fresh()  # what came with the welcome's snapshot is no news; the message after it tells what is
 	data.collection = collection
 
 
@@ -1149,8 +1153,8 @@ func _keep_progress(data: WorldData) -> void:
 		s.world.data.progress = progress  # the surface's world kept while this client is below (its light reads the tier)
 
 
-## loop 12-24: says each entry this machine has not told of yet, once (a map entry's snapshot may be older or newer than the last message). What the
-## first message after the welcome brings, the world had already.
+## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is
+## said twice). What the first message after the welcome brings, the world had already.
 func _tell_collection() -> void:
 	var news: Array[StringName] = []
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
@@ -1182,11 +1186,11 @@ func on_world_rows(payload: PackedByteArray) -> void:
 	_tell_collection()
 
 
-## M11c: the world's collection as the host has it now (absolute; format-29: that is on_world_rows now). A malformed message is counted and
-## dropped. M12c: the world message, with the
-## world's progress: a new tier redraws the surface's light and altar from the host's number.
+## M12c: the world message: the world's progress (a new tier redraws the surface's light and altar from the host's number) and, 2-4a, the
+## hour. A malformed message is counted and dropped. Until format-29 it carried the collection too (M11c: that is on_world_rows now, and
+## nothing here asks for the collection any more).
 func on_tally(payload: PackedByteArray) -> void:
-	if not s.active or s.over or collection == null:
+	if not s.active or s.over:
 		return
 	var c: NetProtocol.WorldState = NetProtocol.decode_world(payload)
 	if not c.ok:
@@ -1222,10 +1226,13 @@ func on_tally(payload: PackedByteArray) -> void:
 			roundi(WorldProgress.radius_px(s.world.data)), _light_width()])
 
 
-## M11c results: the collection and the rare zone as this client has them, the creatures it was told of.
+## M11c results: the collection and the rare zone as this client has them, the creatures it was told of. format-29 (review): and the
+## collection's counts and chosen skills (Collection.describe_counts, describe_chosen), which the entries' words do not say.
 func hunt_result() -> Dictionary:
 	var zone: RareZone = s.world.data.rare_zone if s.world != null and s.world.data != null else null
 	return {"collection": collection.describe() if collection != null else "none", "msgs": rows_msgs, "bad": bad_rows,
+		"counts": collection.describe_counts() if collection != null else "none",
+		"chosen": collection.describe_chosen() if collection != null else "none",
 		"wild_msgs": wild_msgs, "zone": zone.describe() if zone != null else "none"}
 
 

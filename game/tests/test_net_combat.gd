@@ -35,6 +35,13 @@ var rig_dungeon2: bool = false
 class CaptureSession:
 	extends NetSession
 	var wire: Array[Array] = []
+	## format-29 (review): every entry this machine said (collection_grew) from its first message on, as "id place". A listener a test connects
+	## after _join misses what the welcome's own messages would have said.
+	var grew: PackedStringArray = []
+
+	func _init() -> void:
+		super()
+		collection_grew.connect(func(id: StringName, at: int) -> void: grew.append("%s %d" % [id, at]))
 
 	func send_world(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "world", payload])

@@ -406,6 +406,24 @@ func _check_world_codec() -> void:
 	var v28: PackedByteArray = PackedByteArray([0, 0, 0, 0, 0, 0])
 	v28.append_array(bytes)
 	check(not NetProtocol.decode_world(v28).ok, "format-29: v28's 16 B, the collection in front, are refused")
+	# review: the message's bytes, written out by hand (every check above passes with two of its cells swapped in the encoder and the decoder
+	# alike): u8 the altar's tier, u8 the bosses defeated (bit 0 the leader, bit 1 the saint), u32 the host's tick, u32 the clock (bit 31: it
+	# stands still), little-endian. A commit that moves a cell changes these bytes on purpose.
+	var hand: WorldProgress = WorldProgress.new()
+	hand.raise_altar()
+	hand.defeat_boss2()
+	var hour: DayClock = DayClock.new()
+	hour.set_ticks(0x1234)
+	var saint_only: PackedByteArray = PackedByteArray([1, 2, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0])
+	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour), saint_only, "review: tier 1, the saint alone, tick 0x0A0B0C0D, clock 0x1234: these ten bytes")
+	var read: NetProtocol.WorldState = NetProtocol.decode_world(saint_only)
+	check(read.ok and read.tier == 1 and read.saint_defeated and not read.defeated and read.tick == 0x0A0B0C0D and read.clock == 0x1234 and not read.pinned,
+		"review: and those ten bytes read as that")
+	hand.defeat_boss()
+	hour.pin("night")
+	check(hour.ticks > 0xFF and hour.ticks < 0x10000, "the night's first tick fills two bytes (%d)" % hour.ticks)
+	check_eq(NetProtocol.encode_world(hand, 7, hour), PackedByteArray([1, 3, 7, 0, 0, 0, hour.ticks & 0xFF, hour.ticks >> 8, 0, 0x80]),
+		"review: both bosses, tick 7, a clock standing still at the night's start: its top bit set")
 
 
 func _check_site_snapshot() -> void:

@@ -65,7 +65,8 @@ extends RefCounted
 ## end; 5 before), and the surface's collection is WorldSnapshot.COLLECTION_BYTES (292 whatever the table holds: the rows registered, every
 ## row's count, the kills, every class's chosen skill; 6 before: u16 the rows registered, u32 kills). A file of version 1 to 6 (TAGS_V1 ..
 ## TAGS_V6) reads as before: its maps' bytes are lifted to this shape first (lift_raw: walked by the slot count its MAP section names and by
-## the file's version, never by guessing from a size; every new byte 0: no count, no chosen skill), which is no fitting and
+## the file's version, never by guessing from a size; every new byte 0: no count, no chosen skill; a map the walk cannot lift is refused,
+## never read as it is), which is no fitting and
 ## leaves no note, and the content hash is still checked against the file's (WorldData.content_hash takes the chests in their old shape and
 ## the collection's first 64 rows as the integer they were). It is
 ## written back as 7. A 7 file whose slot holds more tempered uses than this build's most is cut with a note; an inscription with bit 6 or 7 set,
@@ -981,7 +982,10 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = F
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	# format-29: an older file's map in this build's shape, before anything is fitted: the bytes compared below (was anything fitted, is the
 	# hash the file's) are the lifted ones, and the lift itself is no fitting (no note).
-	raw = lift_raw(raw, chest_slots, version)
+	var lifted: PackedByteArray = lift_raw(raw, chest_slots, version)
+	if lifted.is_empty():
+		return "map %s does not decode" % Config.MAP_NAMES[m]  # not the layout its version names (never read as it is: lift_raw)
+	raw = lifted
 	var notes: PackedStringArray = []
 	var fitted: PackedByteArray = fit_raw(raw, chest_slots, offer_ids, notes)
 	var data: WorldData = WorldSnapshot.decode_raw(fitted)
@@ -1010,10 +1014,10 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = F
 
 
 ## format-29 (review): whether a map's bytes name more chests than a map may hold (WorldSnapshot.MAX_CHESTS: the strict decoder refuses such
-## a map). lift_raw and fit_raw both ask here before they walk the chests and hand such bytes back as they are: a hostile file of a few KB
-## can name 65535 chests of one slot each over megabytes of zeros, and walking them cost over a second before the refusal. The two gates
-## must stay equal: were lift_raw alone to hand the bytes back, fit_raw would walk a format 1 to 6 map's cells in this build's shape, and a
-## map that fit_raw changed is not checked against the file's hash (_read_map), so wrong bytes could open without a refusal.
+## a map). lift_raw and fit_raw both ask here before they walk the chests: a hostile file of a few KB can name 65535 chests of one slot each
+## over megabytes of zeros, and walking them cost over a second before the refusal. The lift answers with no bytes (the map is refused there:
+## it hands nothing back unlifted), the fitting with the bytes as they are (the decoder refuses them). The two gates need not be equal for
+## what a file may open as, since nothing unlifted reaches the fitting any more: each is there for its own walk's cost.
 static func too_many_chests(n: int) -> bool:
 	return n > WorldSnapshot.MAX_CHESTS
 
@@ -1062,7 +1066,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 	var chests: int = raw.decode_u16(at)
 	at += 2
 	if too_many_chests(chests):
-		return raw  # unwalked. This gate and lift_raw's must stay equal (too_many_chests says why)
+		return raw  # unwalked (too_many_chests): the decoder refuses it
 	var chest_bytes: int = 4 + EditLog.STACK_BYTES * chest_slots
 	if raw.size() < at + chest_bytes * chests + 1:
 		return raw
@@ -1203,55 +1207,60 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 ## the shape of FORMAT_VERSION: for a version up to FORMAT_OLD_MAPS every chest slot gets its two new bytes (EditLog.STACK_BYTES_V6 ->
 ## STACK_BYTES: no inscription, no tempered uses) and a collection (the map whose flag says it has one: the surface) its new cells
 ## (WorldSnapshot.COLLECTION_BYTES_V6 -> COLLECTION_BYTES: the rows registered and the kills as they were, no count, no chosen skill), all
-## else as it is. Only the version says which shape `raw` has. Bytes that are not that
-## layout come back as they are (the strict snapshot decoder then refuses them), as do those of a newer version.
+## else as it is. Only the version says which shape `raw` has: bytes of a newer version come back as they are, and bytes of a version up
+## to FORMAT_OLD_MAPS come back lifted or not at all. Where the walk cannot go on (too short, a size or a layer count that is none, more chests
+## than a map holds, a tail that ends early) the answer is no bytes, which _read_map refuses. It must never be `raw` itself: bytes of this
+## build's shape under an old version's number would then be fitted and decoded as they are (review of commit 4: a chest whose old-shape
+## walk ran off the end opened without a note, and one that needed fitting opened unchecked against the file's hash, marks and all). Every
+## later step of the lift (a new tail of the map's bytes) is to refuse the same way.
 static func lift_raw(raw: PackedByteArray, chest_slots: int, version: int) -> PackedByteArray:
 	if version > FORMAT_OLD_MAPS:
 		return raw
+	var none: PackedByteArray = PackedByteArray()  # what is not that layout is not handed back: see above
 	var hs: int = WorldSnapshot.HEADER_SIZE
 	if raw.size() < hs or raw.decode_u8(20) != WorldData.LAYER_COUNT or chest_slots < 1:
-		return raw
+		return none
 	var size: Vector2i = Vector2i(raw.decode_u16(0), raw.decode_u16(2))
 	if size.x < 1 or size.y < 1 or size.x > WorldSnapshot.MAX_SIDE or size.y > WorldSnapshot.MAX_SIDE:
-		return raw
+		return none
 	var at: int = hs + WorldData.LAYER_COUNT * size.x * size.y
 	if raw.size() < at + 2:
-		return raw
+		return none
 	at += 2 + WorldData.DROP_BYTES * raw.decode_u16(at)
 	if raw.size() < at + 2:
-		return raw
+		return none
 	var chests: int = raw.decode_u16(at)
 	at += 2
 	if too_many_chests(chests):
-		return raw  # unwalked. This gate and fit_raw's must stay equal (too_many_chests says why)
+		return none  # unwalked (too_many_chests)
 	var old_chest: int = 4 + EditLog.STACK_BYTES_V6 * chest_slots
 	if raw.size() < at + old_chest * chests:
-		return raw
+		return none
 	var out: PackedByteArray = raw.slice(0, at)
-	var none: PackedByteArray = PackedByteArray()
-	none.resize(EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6)
+	var unmarked: PackedByteArray = PackedByteArray()
+	unmarked.resize(EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6)
 	for i: int in chests:
 		var c: int = at + old_chest * i
 		out.append_array(raw.slice(c, c + 4))
 		for k: int in chest_slots:
 			var st: int = c + 4 + EditLog.STACK_BYTES_V6 * k
 			out.append_array(raw.slice(st, st + EditLog.STACK_BYTES_V6))
-			out.append_array(none)
+			out.append_array(unmarked)
 	# The shop (u8 offers + a count each) and the rare zone as they are, then the collection where the map has one.
 	var shop_at: int = at + old_chest * chests
 	if raw.size() < shop_at + 1:
-		return raw
+		return none
 	var zone_at: int = shop_at + 1 + raw.decode_u8(shop_at)
 	if raw.size() < zone_at + 1:
-		return raw
+		return none
 	var col_at: int = zone_at + 1 + (WorldSnapshot.ZONE_BYTES if raw.decode_u8(zone_at) == 1 else 0)
 	if raw.size() < col_at + 1:
-		return raw
+		return none
 	out.append_array(raw.slice(shop_at, col_at + 1))
 	var rest: int = col_at + 1
 	if raw.decode_u8(col_at) == 1:
 		if raw.size() < rest + WorldSnapshot.COLLECTION_BYTES_V6:
-			return raw
+			return none
 		var col: PackedByteArray = PackedByteArray()
 		col.resize(WorldSnapshot.COLLECTION_BYTES)
 		col.fill(0)

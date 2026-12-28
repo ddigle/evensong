@@ -365,12 +365,14 @@ func _check_collection_codec() -> void:
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_collection(more).ok, "a byte more is refused")
+	var room: bool = Collection.total() < Collection.ROWS  # review: a full table has no row past it, and nothing below may write there
 	var far: PackedByteArray = bytes.duplicate()
-	far[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
-	check(not NetProtocol.decode_collection(far).ok, "an entry the table does not have is refused")
-	far = bytes.duplicate()
-	far[Collection.BITS_BYTES - 1] |= 0x80
-	check(not NetProtocol.decode_collection(far).ok, "the 128th row too")
+	if room:
+		far[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
+		check(not NetProtocol.decode_collection(far).ok, "an entry the table does not have is refused")
+		far = bytes.duplicate()
+		far[Collection.BITS_BYTES - 1] |= 0x80
+		check(not NetProtocol.decode_collection(far).ok, "the 128th row too")
 	# format-29: the new cells with something in them: 65535 in the table's last row, a class's chosen skill.
 	var last: int = Collection.total() - 1
 	var has: Array[int] = CollectionTest.choice_of(true)
@@ -384,11 +386,12 @@ func _check_collection_codec() -> void:
 		"a row's count is a u16 at its row's place")
 	var bad: Array[Array] = bad_choices(bytes, NetProtocol.COLLECTION_CHOSEN_AT)
 	var w: PackedByteArray = bytes.duplicate()
-	w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 1)
-	bad.append([w, "a count on the first row past the table"])
-	w = bytes.duplicate()
-	w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * (Collection.ROWS - 1), 0xFFFF)
-	bad.append([w, "a count on the 128th row"])
+	if room:
+		w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 1)
+		bad.append([w, "a count on the first row past the table"])
+		w = bytes.duplicate()
+		w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * (Collection.ROWS - 1), 0xFFFF)
+		bad.append([w, "a count on the 128th row"])
 	for row: Array in bad:
 		var bb: PackedByteArray = row[0]
 		check(not NetProtocol.decode_collection(bb).ok, "%s is refused" % str(row[1]))
@@ -572,12 +575,13 @@ func _check_snapshot() -> void:
 	w = raw.duplicate()
 	w.encode_u16(zone_at + 3, Config.MAP_SIZE.y - 2)
 	bad.append([w, "a zone hanging off the south edge"])
-	w = raw.duplicate()
-	w[col_at + 1 + (Collection.total() >> 3)] |= 1 << (Collection.total() & 7)
-	bad.append([w, "an entry the table does not have"])
-	w = raw.duplicate()
-	w.encode_u16(col_at + 1 + NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 3)
-	bad.append([w, "format-29: a count on a row the table does not have"])
+	if Collection.total() < Collection.ROWS:  # review: a full table has no row past it
+		w = raw.duplicate()
+		w[col_at + 1 + (Collection.total() >> 3)] |= 1 << (Collection.total() & 7)
+		bad.append([w, "an entry the table does not have"])
+		w = raw.duplicate()
+		w.encode_u16(col_at + 1 + NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 3)
+		bad.append([w, "format-29: a count on a row the table does not have"])
 	for row: Array in bad_choices(raw, col_at + 1 + NetProtocol.COLLECTION_CHOSEN_AT):
 		bad.append([row[0], "format-29: %s" % str(row[1])])
 	w = raw.duplicate()
@@ -862,13 +866,41 @@ func _check_capture_landing() -> void:
 		check(peer.s.client.collection.count_at(Collection.total() - 1) == Collection.COUNT_MAX and peer.s.client.collection.counts() == r.host.collection().counts()
 			and peer.s.client.collection.chosen() == r.host.collection().chosen(), "format-29: client %d has the count and the chosen skill" % peer.peer)
 		check_eq(peer.surface.data.content_hash(), r.surface.data.content_hash(), "format-29: client %d: and the same world hash as the host" % peer.peer)
+		# review: and a session's report says them, the same words on the host and on a client (what _check_agreement compares).
+		var host_counts: String = r.host.hunt_result()["counts"]
+		var host_chosen: String = r.host.hunt_result()["chosen"]
+		var counts_here: String = peer.s.client.hunt_result()["counts"]
+		var chosen_here: String = peer.s.client.hunt_result()["chosen"]
+		check(host_counts == "%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
+			and counts_here == host_counts and chosen_here == host_chosen, "review: client %d's report has the count and the chosen skill as the host's (%s | %s)" % [
+			peer.peer, counts_here, chosen_here])
 	check(p2.s.client.rows_msgs == 3 and p2.s.client.tally_msgs == 1 and said.size() == 4, "format-29: in one more collection message, nothing said (%s)" % [said])
-	# A map entry's snapshot from before them, then the next message: they are back, and not said again.
+	# review: a map entry's snapshot from before them is not taken (the copy is never older than it: SessionClient._keep_collection), and its
+	# data gets the session's one collection.
+	var older: WorldData = WorldData.new(Vector2i(4, 3))
+	older.collection = Collection.new()
+	p2.s.client._keep_collection(older)
+	check(p2.s.client.collection.count() == 2 and p2.s.client.collection.chosen() == r.host.collection().chosen()
+		and p2.s.client.collection.counts() == r.host.collection().counts() and older.collection == p2.s.client.collection,
+		"review: an older snapshot at a map entry sets nothing back (%s)" % p2.s.client.collection.describe())
+	# Whatever the copy was, the message that names every row (it follows every entry) sets it to the host's, and nothing is said again.
 	p2.s.client.collection.take_from(Collection.new())
 	p2.s.client.on_world_rows(NetProtocol.encode_rows(r.host.collection(), Collection.all_rows()))
-	check(p2.s.client.collection.count() == 2 and said.size() == 4, "an older snapshot in between: not said twice (%s)" % [said])
+	check(p2.s.client.collection.count() == 2 and p2.s.client.collection.chosen() == r.host.collection().chosen() and said.size() == 4,
+		"a copy set back, then that message: the host's again, not said twice (%s)" % [said])
 	var seen: Dictionary = p2.s.client.combat.bursts_seen
 	check_eq(seen.get("CAPTURE", 0), 1, "the catch shows on the others' machines")
+	# review: one more client joins after the two entries. What its welcome's message names the world had already: it says nothing (its
+	# session listens from its first message on: CaptureSession.grew), and nobody else does. What comes after that it says like the others.
+	check(p2.s.grew.size() == 2 and c.s.grew.size() == 2, "each client's own list has the two (%s)" % [p2.s.grew])
+	var p3: Client = await _join_quiet(r, 103, PALADIN, f + Vector2(-64, 0))
+	check(p3.s.active and p3.s.client.rows_msgs == 1 and p3.s.client.collection.describe() == r.host.collection().describe()
+		and p3.s.client.collection.chosen() == r.host.collection().chosen(), "review: a client joining after them has what the host has, in one message")
+	check(p3.s.grew.is_empty() and said.size() == 4 and p2.s.grew.size() == 2, "review: and is told of neither entry, nor is anyone else again (%s; %s)" % [p3.s.grew, said])
+	r.host.collection().register(&"take_ash_owl")
+	_tick(r, 2 + r.delay)
+	check(p3.s.client.rows_msgs == 2 and p3.s.grew == PackedStringArray(["take_ash_owl 3"]) and p2.s.grew.size() == 3 and said.size() == 6,
+		"review: the next entry it says once, as the third, like the others (%s; %s)" % [p3.s.grew, said])
 	_free_rig(r)
 
 
@@ -1336,6 +1368,7 @@ func _check_late_join() -> void:
 	_tick(r, 2)
 	check_eq(late.s.client.collection.describe(), r.host.collection().describe(), "the late joiner has the whole collection")
 	check_eq(_logged(late, "collection"), 0, "what its snapshot held is no news for its log")
+	check(late.s.grew.is_empty() and first.s.grew.size() == 4, "review: nor for its player (the first client said the four: %s)" % [first.s.grew])
 	if check(not late.wild_keys.is_empty(), "a keyframe on joining"):
 		var first_key: Array[NetProtocol.CreatureState] = late.wild_keys[0].creatures
 		check(first_key.size() == 1 and first_key[0].id == fox.id, "of what it sees, not the whole herd (%d, the deer %d is far off)" % [first_key.size(), far_off.id])
@@ -1365,6 +1398,7 @@ func _check_late_join() -> void:
 	r.host.collection().register(&"take_ash_owl")
 	_tick(r, 3)
 	check_eq(_logged(late, "collection"), 1, "what is new is news")
+	check_eq(late.s.grew, PackedStringArray(["take_ash_owl 5"]), "review: and said once, as the fifth")
 	_free_rig(r)
 
 

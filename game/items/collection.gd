@@ -363,3 +363,21 @@ func describe() -> String:
 		if has(id):
 			parts.append(String(id))
 	return "%d/%d kills=%d %s" % [count(), total(), kills, ",".join(parts)]
+
+
+## format-29 (review): the rows that have a count as "row:count", and the classes that have a chosen skill as "class:number", each joined by
+## commas ("" when there is none): what a session's report says of them (hunt_result), so that the host's and every client's are compared.
+func describe_counts() -> String:
+	var parts: PackedStringArray = []
+	for i: int in _counts.size():
+		if _counts[i] != 0:
+			parts.append("%d:%d" % [i, _counts[i]])
+	return ",".join(parts)
+
+
+func describe_chosen() -> String:
+	var parts: PackedStringArray = []
+	for i: int in _chosen.size():
+		if _chosen[i] != 0:
+			parts.append("%d:%d" % [i, _chosen[i]])
+	return ",".join(parts)
