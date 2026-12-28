@@ -160,6 +160,8 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
+##   --test-room=<ambush|ambush2|chapel>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##                                or in sight of the first one's chapel, those in it gathered
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -253,6 +255,8 @@ var test_shrine_hp: int = 0
 var test_dungeon_heretics: Array[Vector2i] = []
 var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
+## --test-room: "" or one of TEST_ROOMS.
+var test_room: String = ""
 var test_start_hp: Dictionary[String, int] = {}
 ## M5a test flag: [tile (Vector2i), crop kind (Farming.KIND_*), stage, wet, fast] per field.
 var test_fields: Array[Array] = []
@@ -371,6 +375,9 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	if out.is_empty():
 		errors.append("%s: expected --test-creature=<kind>:<n>[,...]" % raw)
 	return out
+
+
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -675,6 +682,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-no-creatures":
 				o.test_no_creatures = true
+			"test-room":
+				if value not in TEST_ROOMS:
+					o.errors.append("%s: expected --test-room=<%s>" % [raw, "|".join(TEST_ROOMS)])
+				o.test_room = value
 			"test-boss", "boss2":
 				o.test_boss = true  # M12a
 				o.boss2 = o.boss2 or key == "boss2"  # 2-3

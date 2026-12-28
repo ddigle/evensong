@@ -2284,6 +2284,25 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
+## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+func put_test_room(options: CliOptions) -> void:
+	if options.test_room.is_empty() or _in_session():
+		return
+	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	if current_map != map:
+		travel(map)
+	if not ensure_combat(map):
+		return
+	ready_kit(player)
+	var a: Arena = arenas[map]
+	a.elite_rest = 0
+	if options.test_room == "chapel":
+		player.teleport(a.chapel.gather_for_test(a))
+	else:
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	camera.follow()
+
+
 ## 2-3: --boss2: the altar at the tier that opens the second entrance, then down there with the class's tier-1 weapon in hand, the iron armour
 ## on and some healing potions and holy water.
 func _ready_for_saint(options: CliOptions) -> void:
@@ -5236,6 +5255,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		world.altar_tier_changed()
 		_sync_surface_arena()  # M12b
 	put_test_boss(options)  # M12a
+	put_test_room(options)
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
