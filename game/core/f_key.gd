@@ -7,14 +7,15 @@ extends RefCounted
 
 ## OUTSIDE: past the map's edge (the press is taken, and refused). NOTHING: the press is free to be the prayer's tap. STATION (R82 craft-5): a
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
-## the oak village's people is spoken to, on this machine only (nothing of it goes to the host).
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER }
+## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
+## stroked (VillageBeasts), on this machine only too.
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST }
 
 
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82),
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
 ## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), else nothing.
-static func press(p: Player, c: Vector2i, folk: VillagerFolk = null) -> Does:
+static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -35,6 +36,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null) -> Does:
 		return Does.PICK_UP
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
+	if beast(p, c, beasts) != null:
+		return Does.BEAST
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
@@ -61,3 +64,12 @@ static func villager(p: Player, c: Vector2i, folk: VillagerFolk) -> StringName:
 			or AltarMove.is_altar_cell(d, c):
 		return &""
 	return folk.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]), not Prayer.in_circle(d, p.sim_position))
+
+
+## Which of `beasts` F by player `p` aimed at tile `c` strokes (null: none): one that stands beside him on the side he looks to, by villager()'s rule.
+static func beast(p: Player, c: Vector2i, beasts: VillageBeasts) -> VillageBeasts.Beast:
+	var d: WorldData = p.data
+	if beasts == null or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
+			or AltarMove.is_altar_cell(d, c) or Prayer.in_circle(d, p.sim_position):
+		return null
+	return beasts.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))

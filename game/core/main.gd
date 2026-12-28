@@ -1157,7 +1157,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role != Prayer.Role.NONE:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell, folk)
+	var does: FKey.Does = FKey.press(player, cell, folk, beasts)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1168,6 +1168,9 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.VILLAGER:
 		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
+		return true
+	if does == FKey.Does.BEAST:
+		beasts.stroke(FKey.beast(player, cell, beasts))
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1298,7 +1301,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell, folk)
+	var does: FKey.Does = FKey.press(p, cell, folk, beasts)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1330,6 +1333,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "줍기 · " + what])
 		FKey.Does.VILLAGER:
 			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
+		FKey.Does.BEAST:
+			return PackedStringArray([f, NamesKo.STROKE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -4242,7 +4247,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).

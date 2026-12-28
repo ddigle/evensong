@@ -5,8 +5,11 @@ extends RefCounted
 ##   the lamp fox   strolls by day; from dusk to morning it stays by the altar with its tail's lamp up;
 ##   the silver stag   stands at the light's edge in the morning, strolls by day and is back there at dusk;
 ##   the ash owl   dozes by day with its eyes shut, wakes at dusk and flits about at night.
-## They look at a player who comes near. Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
-## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves.
+## They look at a player who comes near, and F strokes one that stands (FKey.Does.BEAST, `stroke`): it turns to him and what glows on it flares up, the owl
+## wakes. At night the fox runs out to the light's edge to meet this machine's player on his way home (`_greet`) and goes back with him.
+## Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
+## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves (but
+## for whom the fox meets and who was stroked: each machine its own player's).
 ## The caller (Main.step_beasts) steps it once a tick.
 
 const KINDS: Array[StringName] = [&"lamp_fox", &"silver_stag", &"ash_owl"]
@@ -22,6 +25,16 @@ const LOOK_PX: float = 3.5 * Config.TILE
 const DAY_SHINE: float = 0.3
 const FLIT: float = 0.6
 const TRIES: int = 30
+## How long a stroked one minds him (ticks), and how near he must be (px).
+const STROKE_TICKS: int = 100
+const STROKE_PX: float = 24.0
+## The fox's greeting: how long he was out of the light, from how far off its edge he is seen (px), how fast it runs (px a second), how long it waits
+## for him at the most (ticks) and how near he comes before it turns home with him (px).
+const AWAY_TICKS: int = 20 * 60
+const SEEN_PX: float = 6.0 * Config.TILE
+const RUN_SPEED: float = 74.0
+const WAIT_TICKS: int = 15 * 60
+const MET_PX: float = 2.0 * Config.TILE
 ## IMPL: the idle sheet's frame with the owl's eyes shut; half the width its feet need beside a wall (px); a number for its pictures (CreatureSim.id).
 const ASLEEP_FRAME: int = 5
 const HALF_PX: float = 6.0
@@ -61,9 +74,17 @@ class Beast:
 	var _day: int = -1
 	var _zone: SafeZone = SafeZone.new()
 	var _at: Vector2 = Vector2.INF  # where it is shown
+	## Ticks it still minds who stroked it.
+	var stroked: int = 0
+	## The greeting: where the light's edge is it runs to (INF: none under way), where it is on the way, whether it goes home, the ticks it has waited.
+	var meets: Vector2 = Vector2.INF
+	var greets_at: Vector2 = Vector2.ZERO
+	var homeward: bool = false
+	var waited: int = 0
 
 
 var beasts: Array[Beast] = []
+var _away: int = 0  # ticks this machine's player has been out of the light
 
 
 ## Those the world's collection holds, in the order of KINDS.
@@ -97,8 +118,86 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 			_show(b, null, ticks, player_feet)  # the altar is carried: they come back to its light
 			continue
 		_plan(b, data, zone, day, ticks)
-		_show(b, pose(b.kind, b.seat, b.stroll, ticks, player_feet) if b.seat.x >= 0 else null, ticks, player_feet)
+		var p: Pose = pose(b.kind, b.seat, b.stroll, ticks, player_feet) if b.seat.x >= 0 else null
+		if p != null and b.kind == &"lamp_fox":
+			_greet(b, p, data, zone, ticks, player_feet, _away)
+		if p != null and b.stroked > 0:
+			b.stroked -= 1
+			_mind(b, p, player_feet)
+		_show(b, p, ticks, player_feet)
+	_away = 0 if not player_feet.is_finite() and _away == 0 or zone.is_in_safe_zone(player_feet) else mini(_away + 1, AWAY_TICKS)
 	return came
+
+
+## Which beast F from feet `from` strokes, looking `toward` (ZERO: all round): the nearest one shown that stands within STROKE_PX (null: none).
+func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> Beast:
+	var best: Beast = null
+	var least: float = STROKE_PX
+	for b: Beast in beasts:
+		if not is_instance_valid(b.view) or b.shown < 1.0 or b.sim.walking:
+			continue
+		var way: Vector2 = b.sim.pos - from
+		if way.length() <= least and way.dot(toward) >= 0.0:
+			least = way.length()
+			best = b
+	return best
+
+
+func stroke(b: Beast) -> void:
+	b.stroked = STROKE_TICKS
+
+
+## `p` of a stroked one: awake, turned to who stroked it, and what glows on it flares up and dies down.
+static func _mind(b: Beast, p: Pose, near_feet: Vector2) -> void:
+	p.asleep = false
+	p.shine += 1.4 * sin(PI * b.stroked / STROKE_TICKS)
+	if not p.walking and near_feet.is_finite() and not near_feet.is_equal_approx(p.pos):
+		p.facing = RigData.facing_toward(p.pos, near_feet)
+
+
+## The fox by night, its pose `p` on its seat: who was long out of the light and comes near its edge is met there, and followed home.
+static func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet: Vector2, away: int) -> void:
+	var home: Vector2 = Villagers.feet(b.seat)
+	if not b.meets.is_finite():
+		if away < AWAY_TICKS or not feet.is_finite() or DayClock.darkness_at(ticks) < 0.5 or feet.distance_to(zone.center) > zone.radius + SEEN_PX \
+				or p.pos != home or ticks % 10 != 0:
+			return
+		b.meets = edge_toward(data, zone, home, feet)
+		b.greets_at = home
+		b.homeward = false
+		b.waited = 0
+		if not b.meets.is_finite():
+			return
+	if ticks % 30 == 0 and not is_way(data, home, b.meets):
+		b.meets = Vector2.INF  # something was built in its way
+		return
+	var to: Vector2 = home if b.homeward else b.meets
+	var was: Vector2 = b.greets_at
+	b.greets_at = was.move_toward(to, RUN_SPEED * (0.6 if b.homeward else 1.0) / Config.NET_TICK_RATE)
+	p.pos = b.greets_at
+	p.walking = p.pos != was
+	p.flits = p.walking and not b.homeward
+	if p.walking:
+		p.facing = RigData.facing_toward(was, to)
+	elif b.homeward:
+		b.meets = Vector2.INF
+	else:
+		b.waited += 1
+		if feet.is_finite() and not feet.is_equal_approx(p.pos):
+			p.facing = RigData.facing_toward(p.pos, feet)
+		b.homeward = b.waited >= WAIT_TICKS or feet.is_finite() and feet.distance_to(p.pos) <= MET_PX and b.waited >= 30
+
+
+## The open tile by the light's edge nearest to `feet`'s side that lies straight before `home` (INF: none worth a run).
+static func edge_toward(data: WorldData, zone: SafeZone, home: Vector2, feet: Vector2) -> Vector2:
+	var side: float = (feet - zone.center).angle()
+	for aside: float in [0.0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1] as Array[float]:
+		for off: float in [0.6, 1.2, 1.8] as Array[float]:
+			var c: Vector2i = Vector2i(((zone.center + Vector2.from_angle(side + aside) * (zone.radius - off * Config.TILE)) / Config.TILE).floor())
+			var at: Vector2 = Villagers.feet(c)
+			if at.distance_to(home) >= Config.TILE and is_free(data, zone, c) and is_way(data, home, at):
+				return at
+	return Vector2.INF
 
 
 func _new_beast(k: StringName, parent: Node2D) -> Beast:
@@ -137,14 +236,14 @@ static func roams(k: StringName, round_no: int) -> bool:
 	return DayClock.phase_at(from) == when and DayClock.phase_at(from + ROUND_TICKS - 1) == when and (k != &"silver_stag" or from >= MORNING_TICKS)
 
 
-## The tile that is its own in the light `zone`: the fox's in front of the altar, the stag's at the light's edge, the owl's between; with room to
+## The tile that is its own in the light `zone`: the fox's in front of the altar's circle, the stag's at the light's edge, the owl's between; with room to
 ## stroll from, if there is such a one near ((-1, -1): none free).
 static func seat_of(k: StringName, data: WorldData, zone: SafeZone) -> Vector2i:
 	var some: float = Weather.chance(data.world_seed, 0, KINDS.find(k), "beast")
 	var way: float = lerpf(0.15, 0.85, some) * PI if k == &"lamp_fox" else some * TAU
-	var far: float = zone.radius * 0.6
+	var far: float = zone.radius * 0.72
 	if k == &"lamp_fox":
-		far = 2.6 * Config.TILE
+		far = Config.PRAYER_CIRCLE_RADIUS_PX + 0.8 * Config.TILE  # just out of the prayer's circle, where F is the prayer's
 	elif k == &"silver_stag":
 		far = zone.radius - 1.5 * Config.TILE
 	var want: Vector2i = Vector2i(((zone.center + Vector2.from_angle(way) * far) / Config.TILE).floor())

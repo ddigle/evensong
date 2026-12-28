@@ -9,6 +9,8 @@ func run() -> Array[String]:
 			_check_day(world_seed, tier)
 	_check_habits()
 	_check_built()
+	_check_stroked()
+	_check_greets()
 	await _check_shown()
 	return failures
 
@@ -67,7 +69,7 @@ func _check_habits() -> void:
 	var midnight: int = Config.DAY_TICKS + Config.NIGHT_TICKS / 2
 	var fox: Vector2i = VillageBeasts.seat_of(&"lamp_fox", d, zone)
 	check(VillageBeasts.pose(&"lamp_fox", fox, null, midnight).shine > VillageBeasts.pose(&"lamp_fox", fox, null, noon).shine, "the fox's lamp is up at night")
-	check(Villagers.feet(fox).distance_to(zone.center) < 5.0 * Config.TILE, "by the altar")
+	check(Villagers.feet(fox).distance_to(zone.center) < 6.5 * Config.TILE and not Prayer.in_circle(d, Villagers.feet(fox)), "by the altar, out of the prayer's circle")
 	check(VillageBeasts.pose(&"ash_owl", fox, null, noon).asleep and not VillageBeasts.pose(&"ash_owl", fox, null, midnight).asleep, "the owl sleeps by day only")
 	check(not VillageBeasts.roams(&"silver_stag", 0) and VillageBeasts.roams(&"silver_stag", 4) and VillageBeasts.roams(&"lamp_fox", 0), "the stag stands in the morning")
 	var feet: Vector2 = Villagers.feet(fox)
@@ -112,3 +114,72 @@ func _check_shown() -> void:
 	all.clear()
 	await await_frames(1)
 	check_eq(parent.get_child_count(), 0, "cleared")
+
+
+## All of `d`'s, whole on their places at `ticks`.
+func _all(d: WorldData, parent: Node2D, ticks: int) -> VillageBeasts:
+	var all: VillageBeasts = VillageBeasts.new()
+	for i: int in 25:
+		all.step(parent, d, 1, ticks + i)
+	return all
+
+
+func _check_stroked() -> void:
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"ash_owl")
+	var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, 100)
+	var owl: VillageBeasts.Beast = all.beasts[0]
+	var by: Vector2 = owl.sim.pos + Vector2(16, 0)
+	check(all.near(by, Vector2.LEFT) == owl and all.near(by, Vector2.RIGHT) == null and all.near(by + Vector2(40, 0)) == null, "beside him, on the side he looks to")
+	var p: Player = Player.new()
+	p.setup(d, "archer", by)
+	p.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(-1, 0))
+	var c: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	check_eq(FKey.press(p, c, null, all), FKey.Does.BEAST, "F strokes it")
+	check_ne(FKey.press(p, c), FKey.Does.BEAST, "none on this machine: nothing there")
+	all.stroke(owl)
+	for i: int in VillageBeasts.STROKE_TICKS / 2:
+		all.step(owl.view.get_parent() as Node2D, d, 1, 125 + i, by)
+	check(owl.view.glow.visible and owl.sim.facing == RigData.Dir.EAST, "it wakes and turns to him")
+	for i: int in VillageBeasts.STROKE_TICKS:
+		all.step(owl.view.get_parent() as Node2D, d, 1, 175 + i, by)
+	check(not owl.view.glow.visible, "and dozes off again")
+	p.free()
+
+
+func _check_greets() -> void:
+	var met: int = 0
+	for world_seed: int in [1, 2, 3, 4]:
+		var d: WorldData = _world(world_seed)
+		d.collection.note_capture(&"lamp_fox")
+		var zone: SafeZone = SafeZone.for_world(d)
+		var night: int = Config.DAY_TICKS + 5 * 60 * 60 / 4
+		var parent: Node2D = add_node(Node2D.new()) as Node2D
+		var all: VillageBeasts = _all(d, parent, night)
+		var fox: VillageBeasts.Beast = all.beasts[0]
+		var seat: Vector2 = fox.sim.pos
+		var way: Vector2 = (seat - zone.center).normalized()
+		var far: Vector2 = zone.center + way * (zone.radius + 20.0 * Config.TILE)
+		var t: int = night + 25
+		for i: int in VillageBeasts.AWAY_TICKS + 10:
+			all.step(parent, d, 1, t, far)
+			t += 1
+		check_eq(fox.sim.pos, seat, "he is far off: it stays (seed %d)" % world_seed)
+		var near: Vector2 = zone.center + way * (zone.radius + 3.0 * Config.TILE)
+		var least: float = INF
+		var jumps: int = 0
+		for i: int in 400:
+			var was: Vector2 = fox.sim.pos
+			all.step(parent, d, 1, t, near)
+			t += 1
+			least = minf(least, fox.sim.pos.distance_to(near))
+			jumps += 1 if fox.sim.pos.distance_to(was) > 3.0 or not zone.is_in_safe_zone(fox.sim.pos) else 0
+		if least >= seat.distance_to(near) - 4.0:
+			continue  # no straight way out there in this village
+		met += 1
+		var inside: Vector2 = fox.sim.pos + Vector2(8, 0)
+		for i: int in 900:
+			all.step(parent, d, 1, t, inside)
+			t += 1
+		check(jumps == 0 and fox.sim.pos == seat and not fox.meets.is_finite(), "it ran out to him in the light and went home (seed %d, %d jumps)" % [world_seed, jumps])
+	check(met >= 2, "met at the light's edge in %d of 4 villages" % met)
