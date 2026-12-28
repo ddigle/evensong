@@ -26,6 +26,7 @@ var way: PackedVector2Array = []
 var road: int = -1
 var since: int = SETS_OUT
 var day: int = -1
+var _at: int = -1  # the tick last looked at: the two who follow him in a tick (Main.step_day, step) search once
 var _marks: PackedFloat32Array = []
 var _tried: Array[Vector2i] = []  # the lamps no way led along
 var _spoke: bool = false
@@ -41,7 +42,8 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	if first:
 		clear()
 		day = p_day
-	if way.is_empty() and (first or ticks < LEAVES and ticks % LOOK_TICKS == 0):
+	if way.is_empty() and (first or ticks < LEAVES and ticks % LOOK_TICKS == 0 and ticks != _at):
+		_at = ticks
 		_look(data, SETS_OUT if first else ticks)
 
 
@@ -63,7 +65,7 @@ func _look(data: WorldData, from: int) -> void:
 	since = from
 	road = lamps[0].road
 	night = Night.COMES if way.size() > 1 else Night.BARRED
-	if from > SETS_OUT and from + _marks[-1] / Config.VILLAGER_SPEED * Config.NET_TICK_RATE > LEAVES - STAYS:
+	if way.size() > 1 and from > SETS_OUT and from + _marks[-1] / Config.VILLAGER_SPEED * Config.NET_TICK_RATE > LEAVES - STAYS:
 		way = []
 		night = Night.LATE
 
@@ -144,6 +146,7 @@ func clear() -> void:
 	road = -1
 	since = SETS_OUT
 	day = -1
+	_at = -1
 	_tried = []
 	_spoke = false
 	_said = 0
