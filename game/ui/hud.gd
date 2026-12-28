@@ -1094,8 +1094,8 @@ func _refresh_worn() -> void:
 			or skill_slot_at(hover_point) >= 0:
 		worn.hide_panel()
 		return
-	var at: Vector2i = worn_at(inventory.hotbar_size, view_size())
-	worn.show_for(player, at, at.y - notes_end())
+	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
+	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
 
 ## Where the notes at the right end at the lowest, all Config.NOTES_SHOWN of them under a boss's bar (notes_at).
