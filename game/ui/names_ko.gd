@@ -1163,7 +1163,7 @@ static func tempered(left: int) -> String:
 
 ## What a recipe's card adds to a material's line: how many of it come out of the chests beside the station (Crafting.plan).
 static func from_chests(n: int) -> String:
-	return " · 창고에서 %d" % n
+	return "창고에서 %d" % n
 
 
 ## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.

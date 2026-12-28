@@ -78,14 +78,19 @@ func _check_near() -> void:
 	d.put_placeable(Rect2i(ANVIL_AT + Vector2i(-far - Config.CHEST_FOOTPRINT.x, 0), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
 	var west: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(-far - Config.CHEST_FOOTPRINT.x + 1, 0))
 	check(Crafting.chests_near(d, anvil(d)).has(west), "%d tiles off: its near end counts" % far)
-	# A wall between hides the one behind it alone; a door as it stands.
+	# A wall between hides the one behind it alone; a door too, open or shut; so does a house of the village.
 	for kind: int in [Walls.KIND_STONE, Walls.KIND_ROCK, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
 		for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
 			d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), Walls.pack(kind, 0))
 		var near: Array[WorldData.Chest] = Crafting.chests_near(d, anvil(d))
-		check(near.has(south) == (kind == Walls.KIND_DOOR_OPEN) and near.has(north) and near.has(east), "behind %s" % Walls.KIND_NAMES[kind])
+		check(not near.has(south) and near.has(north) and near.has(east), "behind %s" % Walls.KIND_NAMES[kind])
 	for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
 		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), 0)
+	check(Crafting.chests_near(d, anvil(d)).has(south), "the wall gone: it counts again")
+	var house: Rect2i = Rect2i(ANVIL_AT + Vector2i(0, 2), Vector2i(3, 1))
+	d.put_placeable(house, WorldData.PLACEABLE_VILLAGE)
+	check(not Crafting.chests_near(d, anvil(d)).has(south) and Crafting.chests_near(d, anvil(d)).has(north), "behind a house")
+	d.put_placeable(house, WorldData.PLACEABLE_NONE)
 	check(Crafting.chests_near(d, Crafting.hand_station(d.map_id)).is_empty(), "by hand: the bag alone")
 	var gone: Crafting.StationAt = anvil(d)
 	gone.map = Config.MAP_SURFACE
@@ -109,18 +114,38 @@ func _check_plan() -> void:
 	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
 	inv.add(i.item, i.count)
 	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")
-	# A finer one in the bag goes before the exact one in a chest (the bag gives all it can), and the exact ones in the bag before both.
+	# Gear in a chest is never a material, whatever a recipe asks for.
+	var blade: Crafting.Ingredient = Crafting.Ingredient.new(&"sword_t1", 1)
+	var rack: WorldData.Chest = box([ItemStack.new(&"sword_t1", 1, 0, 9), ItemStack.new(&"sword_t1", 1, 0)])
+	check(Crafting.chests_have(blade, [rack]) == 0 and Crafting.plan(Inventory.new(), blade, [rack]).is_empty(), "gear stays in its chest")
+	# The exact grade first, the bag's then a chest's; only then a finer one, the bag's first.
 	for r: Crafting.Recipe in Crafting.recipes():
 		for g: Crafting.Ingredient in r.inputs:
 			if not g.or_finer or g.grade < 0:
 				continue
 			var herbs: Inventory = Inventory.new()
 			herbs.add(g.item, 1, ItemDB.Grade.FINE)
-			var store: WorldData.Chest = box([ItemStack.new(g.item, 9, g.grade), ItemStack.new(g.item, 9, ItemDB.Grade.FINE)])
-			var takes: Array[Crafting.Take] = Crafting.plan(herbs, g, [store])
-			check(takes[0].chest == null and takes[0].grade == ItemDB.Grade.FINE, "%s: the bag's fine one first" % r.id)
-			check(g.count == 1 or takes[1].chest == store and takes[1].grade == g.grade, "%s: then the chest's exact ones" % r.id)
-			check(not Crafting.exact_inputs(herbs, r, [store]), "%s: not at its own grade then" % r.id)
+			herbs.add(g.item, 1, g.grade)
+			var store: WorldData.Chest = box([ItemStack.new(g.item, 1, g.grade), ItemStack.new(g.item, 9, ItemDB.Grade.FINE)])
+			var four: Crafting.Ingredient = Crafting.Ingredient.new(g.item, 4, g.grade)
+			four.or_finer = true
+			var order: Array[String] = []
+			for t: Crafting.Take in Crafting.plan(herbs, four, [store]):
+				order.append("%s %d:%d" % ["bag" if t.chest == null else "chest", t.grade, t.count])
+			check_eq(order, ["bag %d:1" % g.grade, "chest %d:1" % g.grade, "bag %d:1" % ItemDB.Grade.FINE, "chest %d:1" % ItemDB.Grade.FINE] as Array[String],
+				"%s: the exact ones, then the finer" % r.id)
+			# A full bag whose one slot to free holds the finer herb, which the plan leaves there: no room, and nothing moves.
+			var others: WorldData.Chest = box([])
+			for o: Crafting.Ingredient in r.inputs:
+				Storage.put_in(others.slots, ItemStack.new(o.item, o.count, maxi(o.grade, 0)), o.count)
+			var full: Inventory = knowing(r)
+			for s: int in full.size():
+				full.slots[s] = ItemStack.new(&"sword", 1, 0)
+			full.slots[5] = ItemStack.new(g.item, 1, ItemDB.Grade.FINE)
+			check(Crafting.exact_inputs(full, r, [others]), "%s: at its own grade out of the chest" % r.id)
+			var was: String = others.describe()
+			check_eq(Crafting.craft(r, "herbalist", full, null, null, [others]).why, Crafting.WHY_NO_ROOM, "%s: the finer herb frees no slot" % r.id)
+			check(others.describe() == was and full.slots[5].count == 1, "%s: nothing moved" % r.id)
 
 
 ## Every recipe an item comes out of: from a chest alone, from both, and refused with nothing touched.
@@ -200,6 +225,8 @@ func _check_cards() -> void:
 						var x: int = seg[0]
 						var text: String = seg[1]
 						check(x + UiText.width(text) + InfoCard.RIM <= inside, "%s: '%s' fits" % [r.id, text])
+					var last: String = row[row.size() - 1][1]
+					check(not last.strip_edges().ends_with("·") and not last.is_valid_int(), "%s for a %s: nothing hangs, '%s'" % [r.id, who, last])
 
 
 	# Two items for one input, one in the bag and the other in a chest: the whole line, with nothing left hanging at a row's end.
@@ -243,6 +270,16 @@ func _check_main() -> void:
 	main.close_crafting()
 	await _looks()
 	check_eq(main.hud.pin_line()[1], NamesKo.pin_where(r), "kept: nothing short")
+	# Which chests there are is looked up anew every Main.PIN_LOOK_TICKS: one taken away, one put back.
+	var d: WorldData = main.current_world().data
+	var stands: Vector2i = d.chests.find_key(store)
+	var stood: Rect2i = d.footprint_at(stands)
+	for there: bool in [false, true]:
+		d.put_placeable(stood, WorldData.PLACEABLE_CHEST if there else WorldData.PLACEABLE_NONE)
+		for n: int in Main.PIN_LOOK_TICKS + 2:
+			await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)
+		check(main.hud.pin_chests.has(store) == there and (main.hud.pin_line()[1] == NamesKo.pin_where(r)) == there, "the chest there: %s" % there)
 	store.slots.fill(null)
 	await _looks()
 	check_eq(main.hud.pin_line()[1], NamesKo.pin_short(r, inv), "the chest emptied: short again")
