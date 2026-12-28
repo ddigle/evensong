@@ -347,6 +347,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	_show_others()
 	s.local.player.potions_on = true  # M6b: drinking and throwing in a session (the host decides the effect)
 	s.local.player.skills_on = true  # M9c: the skill keys (the host decides), the HUD's skill row (the host's skills message)
+	s.local.player.skills.choice = &""  # slot 3 is not on the wire yet
 	var me_player: Player = s.local.player
 	me_player.party_provider = func() -> Array[Player]: return SessionHost.players_with(s, me_player)  # the near-cursor pick here
 	s.local.player.farming_on = true  # M5c: farming, purifying and carrying the altar too (the host decides the result)
