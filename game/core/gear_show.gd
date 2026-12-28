@@ -12,12 +12,13 @@ extends Node
 ##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
+##   door     before the dungeon's entrance with the same two: its prompt counts them too
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "first", "chest", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -76,9 +77,14 @@ func set_up() -> void:
 		"first":
 			p.inventory.add(&"ingot_silver", 10)
 			open_on(&"armor_t2")
-		"hint":
+		"hint", "door":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
+			if what == "door":
+				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
+				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
+				p.test_aim = Vector2(0, -Config.TILE)
+				main.camera.follow()
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
