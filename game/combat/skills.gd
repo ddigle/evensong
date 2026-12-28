@@ -596,8 +596,10 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_target(origin, Combat.body_point(r.target.sim_position)).round()
 			else:
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
-	if at_point(r.id):
-		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST)  # M9b
+	if r.id == STAR_RAIN and not p.has_mark():
+		r.why = WHY_NO_MARK
+	elif at_point(r.id):
+		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST and r.id != ROSE_WINDOW)  # M9b
 	elif is_choice(r.id):
 		r.throw_to = cursor.round()  # its line runs over the ground toward it (ChoiceCasts.begin)
 	return r
@@ -719,7 +721,9 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 				return r
 			_land_signature(p, id, arena, party, r)
 		JUDGEMENT, UPHEAVAL, SPIRIT_HERD, NIGHT_FOREST, BULWARK, STAR_RAIN, EVENING_BELL, ROSE_WINDOW, BRIGHT_VEIN, MOON_CAPS:
-			r.damage = Prayer.zeal_damage(choice_damage(p, id), p)
+			r.damage = choice_damage(p, id)
+			if num_i(id, "poison_ticks") == 0 or Config.ZEAL_COUNTS_POISON:
+				r.damage = Prayer.zeal_damage(r.damage, p)
 			r.cast = arena.casts.begin(id, p, r.damage)
 			if r.cast == null:
 				r.why = WHY_NO_MARK  # as a heal on one at full HP: nothing spent, no cooldown

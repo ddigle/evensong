@@ -1231,11 +1231,11 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 	&"bulwark": "선 자리 둘레 {radius_px}에 {delay_ticks} 동안 방패를 세워 날아오는 것을 막고, 끝나면 안의 적을 밀쳐 피해 {damage}.",
-	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지 저마다 별이 하나씩 떨어져 피해 {damage}.",
+	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지, {range_px} 안의 벽에 가리지 않은 적마다 별이 하나씩 떨어져 피해 {damage}.",
 	&"evening_bell": "둘레 {radius_px}의 적에게 종이 {tolls}번 울려 피해 {damage}씩. 안의 불과 오염 웅덩이가 꺼집니다.",
-	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 동료를 0.5초마다 {heal_hp} 채우고, 끝나면 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 동료를 {heal_every}마다 {heal_hp} 채우고, 끝나면 적에게 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 하나에 지구력 {endurance}({endurance_max}까지) 찹니다.",
-	&"moon_caps": "마우스 자리의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 0.5초마다 피해 {damage}.",
+	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 사제의 기도가 끊깁니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
@@ -1261,9 +1261,12 @@ const CHOICE_ROW_NONE: String = "아직 없음"
 static func skill_does(id: StringName, damage: int = -1) -> String:
 	var text: String = SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))
 	var row: Dictionary = Skills.row_of(id)
-	var f: Dictionary = {}
+	var f: Dictionary = {"poison_every": _beat(Config.POISON_INTERVAL_TICKS)}
 	for key: String in row:
-		if key.ends_with("_ticks"):
+		if key.ends_with("_every"):
+			var beat: int = row[key]
+			f[key] = _beat(beat)
+		elif key.ends_with("_ticks"):
 			var ticks: int = row[key]
 			f[key] = span(ticks)
 		elif key.ends_with("_px"):
@@ -1274,6 +1277,11 @@ static func skill_does(id: StringName, damage: int = -1) -> String:
 	if damage >= 0:
 		f["damage"] = damage
 	return text.format(f)
+
+
+## A beat shorter than a second: "0.5초".
+static func _beat(ticks: int) -> String:
+	return "%s초" % String.num(float(ticks) / Config.NET_TICK_RATE, 1)
 
 
 ## How class `class_id`'s meter fills ("" for none).

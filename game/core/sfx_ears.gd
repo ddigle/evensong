@@ -69,9 +69,12 @@ class Foe:
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
-enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START }
+enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START, CAST_BROKEN }
 
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
+const BROKEN_KEPT: int = 64
+## Of a cast's falling stars these are heard: enough to be more than one, apart enough not to be a noise. PROVISIONAL.
+const STARS_HEARD: Array[int] = [0, 2, 4]
 
 var _looked: bool = false
 var _foes: Dictionary[int, Foe] = {}
@@ -108,7 +111,11 @@ func hear(a: Arena, aloud: bool) -> void:
 		if CAST_STARTS.has(c.skill):
 			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], play)
 		var ev: StringName = CASTS.get(c.skill, &"")
-		for i: int in c.done if Skills.num_i(c.skill, "tolls") > 0 else mini(c.done, 1):  # each toll, but one sound for a line of rocks
+		for i: int in c.broken.size():  # what broke on a bulwark
+			_new(_key(Thing.CAST_BROKEN, c.id * BROKEN_KEPT + mini(i, BROKEN_KEPT - 1)), &"shot_wall", c.broken[i], play)
+		for i: int in c.done:
+			if i > 0 and Skills.num_i(c.skill, "tolls") == 0 and not (c.skill == Skills.STAR_RAIN and STARS_HEARD.has(i)):
+				continue  # each toll, some of the stars, but one sound for a line of rocks
 			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play)
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
@@ -228,7 +235,7 @@ func _hear_shots(a: Arena, play: bool) -> void:
 		spits[b.id] = b
 	if play:
 		for id: int in _spits:
-			if not spits.has(id) and _spits[id].done:
+			if not spits.has(id) and _spits[id].done and _spits[id].stopped_by != "bulwark":
 				Sfx.play(&"spit_hit", _spits[id].pos)
 	_spits = spits
 

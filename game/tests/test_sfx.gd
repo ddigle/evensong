@@ -615,7 +615,8 @@ func _check_skills() -> void:
 		p.action_target = p.sim_position + Vector2(60, 0)
 		p.skills.choice = id
 		if id == Skills.STAR_RAIN:
-			a.casts.note(p.get_instance_id(), a.spawn_heretic(p.action_target))
+			for i: int in 6:
+				a.casts.note(p.get_instance_id(), a.spawn_heretic(p.action_target))
 		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
 		view.sync(none)
 		var up: Array[StringName] = []
@@ -627,7 +628,7 @@ func _check_skills() -> void:
 			_sfx.clock_ms += 17
 			view.sync(none)
 		var last: StringName = SfxEars.CAST_ENDS.get(id, SfxEars.CASTS[id])
-		check(count(SfxEars.CASTS[id]) == maxi(Skills.num_i(id, "tolls"), 1) and (last == SfxEars.CASTS[id] or count(last) == 1), "%s: heard once (a bell at each toll), and its last blow: %s" % [id, _sfx.played])
+		check(count(SfxEars.CASTS[id]) == maxi(Skills.num_i(id, "tolls"), 3 if id == Skills.STAR_RAIN else 1) and (last == SfxEars.CASTS[id] or count(last) == 1), "%s: heard once (a bell at each toll, three of six stars), and its last blow: %s" % [id, _sfx.played])
 		a.casts.clear()
 	forget()
 	_sfx.clock_ms += 3000
@@ -638,6 +639,13 @@ func _check_skills() -> void:
 		a.casts.step([healed] as Array[Player])
 	view.sync(none)
 	check(healed.vitals.hp > 20 and count(&"heal") == 0, "a window's heal is a soft beat, not the cleric's chime: %s" % [heard()])
+	a.casts.clear()
+	forget()
+	_sfx.clock_ms += 3000
+	a.casts.begin(Skills.BULWARK, p, 1).broken.append(p.sim_position)
+	view.sync(none)
+	view.sync(none)
+	check_eq(count(&"shot_wall"), 1, "what breaks on a bulwark is heard, once")
 	a.casts.clear()
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
