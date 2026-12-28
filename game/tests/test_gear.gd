@@ -49,6 +49,7 @@ func run() -> Array[String]:
 	_check_compare()
 	_check_betters()
 	_check_to_repair()
+	_check_first_silver()
 	_check_repair()
 	_check_broken()
 	await _check_main()
@@ -1041,6 +1042,21 @@ func _check_repair_twice(main: Main) -> void:
 
 
 ## Gear.betters (the merchant's gold arrow): only over what is worn or fought with, and only for one's class.
+func _check_first_silver() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.add(&"sword_t1", 1)
+	inv.armor = ItemStack.new(&"armor_rare", 1, 0)
+	for id: StringName in Config.GEAR_REPAIR_SILVER:
+		check(Gear.first_silver(inv, id), "%s: the first silver, the rare armour is none" % id)
+	for id: StringName in [&"sword_t1", &"armor_rare", &"ingot_silver"] as Array[StringName]:
+		check(not Gear.first_silver(inv, id), "%s is no silver gear" % id)
+	inv.slots[20] = ItemStack.new(&"bow_t2_ice", 1, 0, 0)
+	check(not Gear.first_silver(inv, &"sword_t2"), "one in the bag, broken, an element on it: not the first")
+	inv.slots[20] = null
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0)
+	check(not Gear.first_silver(inv, &"sword_t2"), "one on: not the first")
+
+
 func _check_to_repair() -> void:
 	var inv: Inventory = Inventory.new()
 	check_eq(Gear.to_repair(inv), 0, "nothing")
@@ -1093,6 +1109,14 @@ func _check_shows() -> void:
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"first":
+				var said: String = NamesKo.first_silver(&"armor_t2")
+				check(main.hud._note_texts.has(said) and main.player.inventory.count_of(&"armor_t2") == 1, "first: made, and the note (%s)" % main.hud._note_texts)
+				main.hud._note_texts.clear()
+				main.hud._note_until.clear()
+				main.player.inventory.add(&"ingot_silver", 10)
+				main.craft_row(main.hud.crafting.selected)
+				check(main.player.inventory.count_of(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
 			"hint":
 				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "제작 · 모루 · 고칠 것 2", "hint: the anvil's prompt counts both: %s" % main.hud.prompt)
 				var mine: Inventory = main.player.inventory

@@ -1136,6 +1136,10 @@ static func hammer_how() -> String:
 	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
 
 
+static func first_silver(id: StringName) -> String:
+	return "첫 은 장비: %s" % item(id)
+
+
 static func hammered(id: StringName) -> String:
 	return "%s: 앞으로 %d번은 닳지 않습니다." % [item(id), Config.HAMMER_KEEPS]
 

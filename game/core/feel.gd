@@ -31,6 +31,9 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const HAMMER_SPARKS: int = 4
+## The first silver gear made (docs/design/gear.md): this many, wider about, and a harder shake.
+const FIRST_SPARKS: int = 12
+const FIRST_WIDE: Vector2 = Vector2(20, 12)
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -132,6 +135,16 @@ static func hammered(p: Player, at: Vector2) -> void:
 	for i: int in HAMMER_SPARKS:
 		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
 	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
+
+
+## The first silver gear of player `p` made at `at` (the station's feet, world px): sparks all about it.
+static func first_silver(p: Player, at: Vector2) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p):
+		return
+	for i: int in FIRST_SPARKS:
+		var turn: Vector2 = Vector2.from_angle(TAU * i / FIRST_SPARKS) * FIRST_WIDE * (1.0 if i % 2 == 0 else 0.55)
+		_live._spark(at - Vector2(0, BURN_UP) + turn, SPARK_BURN if i % 3 == 1 else SPARK_FOE, 1.0, at)
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
 
 
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
