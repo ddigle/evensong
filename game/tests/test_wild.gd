@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	_check_fields()
 	_check_field_ends()
 	_check_many_fields()
+	_check_give_way()
 	return failures
 
 
@@ -240,21 +241,22 @@ func _check_many_fields() -> void:
 	w._rng.seed = 7
 	w.setup(d, Ground3D.new())
 	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
-	var middle: Vector2 = Vector2(50, 30) * Config.TILE
+	var middle: Vector2 = Vector2(50, 40) * Config.TILE  # by the last of them
 	for i: int in 200:
 		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
 	var rows: Dictionary[int, bool] = {}
 	for b: Wild3D.Beast in w.beasts.filter(ours):
 		rows[int(b.at.y / Config.TILE)] = true
-	check(rows.size() == 2 and rows.has(30) and rows.has(32), "two flocks, on the nearest: %s" % [rows.keys()])
+	check(rows.size() == 2 and rows.has(40) and rows.has(38), "two flocks, on the nearest: %s" % [rows.keys()])
 	# the path between them sown and ripe: one field, two flocks, nobody flies up
 	var many: int = w.beasts.filter(ours).size()
 	var fled: int = w.fled
-	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 31), ripe)
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(48, 39), ripe)
 	for i: int in 100:
 		w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
 	check(w.fled == fled and w.beasts.filter(ours).size() == many, "grown together: they stay (%d fled)" % (w.fled - fled))  # no walker: no herd flees either
 	w.free()
+	middle = Vector2(50, 30) * Config.TILE
 	# driven off, and then its first plots picked: what is left of it is left alone as well
 	d = WorldData.new(Vector2i(100, 80))
 	d.map_id = Config.MAP_SURFACE
@@ -277,6 +279,7 @@ func _check_many_fields() -> void:
 		came += 1 if i > 100 and w.beasts.any(ours) else 0
 	check_eq(came, 0, "driven off: not back at once on what is left of it")
 	w.free()
+	middle = Vector2(50, 30) * Config.TILE
 	# how near somebody may stand
 	check(Wild3D.CLEAR_OF > Wild3D.SHY[Wild3D.Kind.BIRD] + 11.0, "who keeps them off stands farther than who scares them, wherever on a plot they sit")
 	for off: float in [Wild3D.CLEAR_OF - 2.0, Wild3D.CLEAR_OF + 2.0] as Array[float]:
@@ -291,3 +294,99 @@ func _check_many_fields() -> void:
 		check_eq(w.beasts.any(ours), off > Wild3D.CLEAR_OF, "somebody %d px from its end" % off)
 		check_eq(up, 0, "and none of the field's flies up for him")
 		w.free()
+
+
+## Two flocks out of the picture give way to the fields that are seen, silently; those that come are never made in sight, and nobody comes and goes for nothing.
+func _check_give_way() -> void:
+	var ripe: int = Farming.Field.new(1, Farming.RIPE_STAGE, true).value()
+	var clear: Weather = Weather.new()
+	var nobody: Dictionary[int, Vector2] = {}
+	var d: WorldData = WorldData.new(Vector2i(160, 80))
+	d.map_id = Config.MAP_SURFACE
+	for x: int in [30, 34, 60, 64, 68] as Array[int]:
+		for i: int in 3:
+			d.set_value(WorldData.Layer.VEGETATION, Vector2i(x + i, 40), ripe)
+	var w: Wild3D = Wild3D.new()
+	w._rng.seed = 11
+	w.setup(d, Ground3D.new())
+	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
+	var seen: float = VIEW.length() * 0.5 * Wild3D.SHOWS
+	var known: Dictionary[int, bool] = {}
+	var walk: Array[Vector2] = [Vector2(33, 40) * Config.TILE]  # where he is; in an array, as a lambda keeps no change to a local
+	var n_of: Dictionary[String, int] = {"popped": 0, "jumps": 0, "made": 0}
+	var was: Dictionary[int, Vector2] = {}
+	var go: Callable = func(to: Vector2, sec: float) -> void:
+		var from: Vector2 = walk[0]
+		var n: int = ceili(sec / 0.05)
+		for i: int in n:
+			var at: Vector2 = from.lerp(to, float(i + 1) / n)
+			walk[0] = at
+			w.follow(at, VIEW, nobody, 0.0, clear, 0.05)
+			for b: Wild3D.Beast in w.beasts.filter(ours):
+				var id: int = b.get_instance_id()
+				if not known.has(id):
+					known[id] = true
+					n_of["made"] += 1
+					n_of["popped"] += 1 if w._now > 3.0 and b.at.distance_to(at) < seen else 0
+				elif b.at.distance_to(was[id]) > 14.0:
+					n_of["jumps"] += 1
+				was[id] = b.at
+	var on: Callable = func() -> Array[int]:
+		var out: Array[int] = []
+		for b: Wild3D.Beast in w.beasts.filter(ours):
+			var x: int = int(b.home.x / Config.TILE) / 2 * 2
+			if not out.has(x):
+				out.append(x)
+		return out
+	go.call(walk[0], 10.0)
+	check(w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.home.x < 40 * 16.0) and w._held.size() == 2, "two flocks on the two fields by him: %s" % [on.call()])
+	var middle: Vector2 = Vector2(65, 40) * Config.TILE
+	check(Vector2(37, 40).distance_to(Vector2(65, 40)) * 16.0 > seen + Wild3D.UNSEEN, "from there the first fields are out of the picture")
+	check(Vector2(37, 40).distance_to(Vector2(65, 40)) * 16.0 < seen + Wild3D.FORGET, "but not so far that they are forgotten")
+	go.call(middle, 5.0)
+	go.call(middle, 12.0)
+	check(w._held.size() == 2 and w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.home.x >= 60 * 16.0), "two on those he sees now: %s" % [on.call()])
+	check(w.beasts.filter(ours).any(func(b: Wild3D.Beast) -> bool: return int(b.home.x / Config.TILE) in [64, 65, 66]), "one of them in the middle: %s" % [on.call()])
+	check_eq(w.fled, 0, "and none flew up for it")
+	check_eq(n_of["popped"], 0, "none was made in sight")
+	check_eq(n_of["jumps"], 0, "they fly in and jump nowhere")
+	var before: int = n_of["made"]
+	go.call(middle, 60.0)
+	check(n_of["made"] == before and w.fled == 0, "he stands there: nobody comes or goes")
+	go.call(middle + Vector2(4.0 * Config.TILE, 0.0), 1.0)
+	go.call(walk[0], 5.0)
+	go.call(middle, 1.0)
+	go.call(middle, 5.0)
+	check(n_of["made"] == before, "a few steps to and fro, another field nearer for a while: who is seen stays")
+	# plots picked under those who are still coming in
+	var one: Vector2i = w._held.keys()[0]
+	w._drop(one)
+	w._looked = w._now - Wild3D.LOOK
+	go.call(middle, 0.05)
+	var coming: Array[Wild3D.Beast] = w.beasts.filter(func(b: Wild3D.Beast) -> bool: return b.on_field and b.doing == Wild3D.Doing.LAND and b.wait > Wild3D.LAND_SEC)
+	check(not coming.is_empty() and coming.all(func(b: Wild3D.Beast) -> bool: return b.up == Wild3D.LANDS_FROM.y), "%d are still flying in" % coming.size())
+	for i: int in 2:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(int(coming[0].home.x / Config.TILE) / 4 * 4 + i, 40), 0)
+	go.call(middle, 12.0)
+	check_eq(n_of["jumps"], 0, "two of its three plots picked meanwhile: no jump")
+	check(coming.all(func(b: Wild3D.Beast) -> bool: return w.beasts.has(b)), "and none is lost")
+	w.free()
+	# three fields beyond the picture: the two nearer ones have a flock, the third takes it from nobody
+	d = WorldData.new(Vector2i(160, 80))
+	d.map_id = Config.MAP_SURFACE
+	for i: int in 3:
+		for first: Vector2i in [Vector2i(51, 39), Vector2i(108, 39)] as Array[Vector2i]:
+			d.set_value(WorldData.Layer.VEGETATION, first + Vector2i(0, i), ripe)
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(79 + i, 9), ripe)
+	w = Wild3D.new()
+	w._rng.seed = 11
+	w.setup(d, Ground3D.new())
+	walk[0] = Vector2(80, 40) * Config.TILE
+	n_of["made"] = 0
+	w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05)
+	before = w.beasts.filter(ours).size()
+	w._now = 5.0
+	for i: int in 200:
+		w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05)
+	check(w._held.size() == 2 and w.beasts.filter(ours).size() == before and w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.home.y > 30 * 16.0), "the farther field takes no flock from the nearer")
+	w.free()

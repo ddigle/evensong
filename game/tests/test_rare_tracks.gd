@@ -77,6 +77,15 @@ func _check_moved() -> void:
 		some += 1 if not p.is_empty() else 0
 		last = p.size()
 		_check_place(d, p, "the altar moved %d of 20 of the way" % i)
+	var plain: WorldData = WorldData.new(Vector2i(100, 80))
+	plain.map_id = Config.MAP_SURFACE
+	plain.rare_zone = RareZone.new()
+	plain.rare_zone.center = Vector2i(10, 10)
+	var light: SafeZone = SafeZone.new()
+	light.center = Vector2(60, 50) * Config.TILE
+	light.radius = 6.0 * Config.TILE
+	var edge: Vector2 = light.center + Vector2(light.radius + 4.0, 0.0)
+	check(RareTracks._line(plain, light, edge, Vector2.LEFT).size() < 2 and RareTracks._line(plain, light, edge, Vector2.RIGHT).size() == RareTracks.MOST, "none in the light")
 	check(some >= 4 and last == 0, "some on the way, none beside the zone: %d, %d" % [some, last])
 
 

@@ -48,6 +48,9 @@ const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) ov
 const ARROW: Array = ["1....", "11...", "111..", "11...", "1...."]
 const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouch, 3x5
 const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the archer's arrow, 3x5
+## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
+const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
+const CHEST_W: int = 5
 const MARK_OK: Color = Color8(0xf4, 0xc9, 0x5d)           # §4 faith gold
 const MARK_NO: Color = Color8(0xa3, 0x49, 0x2c)           # rust
 ## PROVISIONAL (playtest 12-11, dungeon2-8): the panel is opaque (the world and the skill row no longer show through its rows), it ends
@@ -68,6 +71,8 @@ var progress: WorldProgress = null
 ## 2-3: the surface's data, for the upgrade that needs the altar standing.
 var surface: WorldData = null
 var station: Crafting.StationAt
+## The storage chests beside it that what the bag lacks comes from (Crafting.chests_near; Main.open_crafting: none in a session).
+var chests: Array[WorldData.Chest] = []
 ## The recipe kept on the screen (Hud.pinned): its row's name is gold.
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
@@ -109,6 +114,7 @@ func close() -> void:
 	visible = false
 	hammer = null
 	station = null
+	chests = []
 
 
 ## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws. A repair row whose item is whole now stays, dimmed, until
@@ -141,13 +147,13 @@ func first_pick() -> int:
 		var r: Crafting.Recipe = recipes[i]
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
-		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface)
+		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in recipes.size():
-			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty() \
-					and (not exact or Crafting.exact_inputs(inventory, recipes[i])):
+			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
+					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
 	return 0
 
@@ -185,7 +191,7 @@ static func width_for(n: int) -> int:
 func inputs_max() -> int:
 	var n: int = 1
 	for r: Crafting.Recipe in recipes:
-		n = maxi(n, inputs_shown(r) if not r.is_repair() else 1 + Crafting.parts(inventory, r.inputs[0]).size())
+		n = maxi(n, inputs_shown(r) if not r.is_repair() else 1 + Crafting.parts(inventory, r.inputs[0], chests).size())
 	return n
 
 
@@ -206,8 +212,8 @@ func card(who: Player = null) -> InfoCard.Content:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
-	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who)
-	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface).is_empty():
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests)
+	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
 	return c
@@ -384,22 +390,26 @@ func _draw() -> void:
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
 			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
-			var taken: Array[Array] = Crafting.parts(inventory, r.inputs[0])  # one worn hide and one whole: both
+			var taken: Array[Array] = Crafting.parts(inventory, r.inputs[0], chests)  # one worn hide and one whole: both
 			for j: int in taken.size():
 				var id: StringName = taken[j][0]
 				var n: int = taken[j][1]
 				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
+				if Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id):
+					_chest_mark(input_slot(i, 1 + j))
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
 				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
-				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade, piece.durability if piece != null else -1)
+				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing, Crafting.stores(r, chests)), ing.count, ing.grade, piece.durability if piece != null else -1)
+				if Crafting.from_chests(inventory, ing, Crafting.stores(r, chests)) > 0:
+					_chest_mark(input_slot(i, j))
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
-		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface).is_empty()
+		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty()
 		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
 		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),
@@ -463,6 +473,13 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 		_number(count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
+
+
+## On the input slot at `o`: some of it comes out of a chest beside the station.
+func _chest_mark(o: Vector2i) -> void:
+	var at: Vector2i = o + Vector2i(Hud.SLOT - CHEST_W - 2, 2)
+	draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(CHEST_W + 2, CHEST_MARK.size() + 2)), PANEL_FILL)
+	_pixels(CHEST_MARK, at, MARK_OK)
 
 
 ## `rows` ("1" = lit) at `at` in `color`.
