@@ -349,11 +349,11 @@ func _check_defence() -> void:
 		check_eq(_knife(class_id, 5, &"armor_t1"), 7, "%s, 5 entries, tier-1: 4 + 1" % class_id)
 	check_eq(_knife("archer", 4, &"armor_t1"), 8, "4 entries, tier-1: 4")
 	check_eq(_knife("archer", 4, &"armor_rare"), 6, "4 entries, rare: 6")
-	check_eq(_knife("archer", 5, &"armor_rare"), 5, "5 entries, rare: 6 + 1")
-	check_eq(_knife("archer", 8, &"armor_rare"), 5, "8 entries: the same")
+	check_eq(_knife("archer", 5, &"armor_rare"), 6, "5 entries, rare: 6 + 1, but at most half")
+	check_eq(_knife("archer", 8, &"armor_rare"), 6, "8 entries: the same")
 	check_eq(_knife("paladin", 5, &"armor_t1", 0), 11, "broken armour: only the world's")
-	check_eq(Gear.after_armor(2, null, 1), 1, "the minimum: Config.ARMOR_MIN_DAMAGE")
-	check_eq(Gear.after_armor(1, null, 1), 1, "the minimum holds")
+	check_eq(Gear.after_armor(2, null, 1), 1, "half of 2")
+	check_eq(Gear.after_armor(1, null, 1), 1, "a hit of 1 lands")
 	check_eq(Gear.after_armor(0, null, 1), 0, "nothing stays nothing")
 	check_eq(Gear.after_armor(12, null), 12, "no extra: as before")
 	# Not a knife (armored false: poison, the fall): nothing off, as the armour's.
@@ -555,23 +555,25 @@ func _check_rare_armour() -> void:
 	# Wear: a knife, a death.
 	check(Gear.wear_armor(inv), "a knife wears it")
 	check_eq(inv.armor.durability, 139, "by the rule's point")
-	check_eq(Gear.wear_on_death(inv), 1, "a death wears it")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 1, "a death wears it")
 	check_eq(inv.armor.durability, 139 - ceili(140.0 * Config.GEAR_DEATH_WEAR_PCT / 100.0), "by the rule's share")
-	# Broken: no defence, repaired with whole hides at the anvil.
+	# Broken: no defence, repaired with any hides at the anvil, the worn ones first.
 	inv.armor.durability = 0
 	check_eq(Gear.defence(inv), 0, "broken: none")
 	var repair: Crafting.Recipe = Crafting.recipe(&"repair_armor_rare")
 	if not check(repair != null, "it has a repair"):
 		return
 	check(repair.is_repair() and repair.repair == &"armor_rare" and repair.station == Crafting.ANVIL, "at the anvil")
-	check_eq(repair.inputs[0].item, Config.GEAR_REPAIR_RARE[&"armor_rare"], "its material")
+	check_eq(repair.inputs[0].items(), [&"hide_worn", &"hide_fine"] as Array[StringName], "its materials")
 	check_eq(repair.inputs[0].count, Config.GEAR_REPAIR_COST_ANYONE, "anyone's cost")
 	inv.add(&"hide_fine", 2)
+	check_eq(Crafting.shown_input(inv, repair.inputs[0]), &"hide_fine", "the panel shows the hides it holds")
+	inv.add(&"hide_worn", 1)
 	inv.seen[&"armor_rare"] = true
 	var o: Crafting.Outcome = Crafting.craft(repair, "miner", inv)
 	check(o.ok(), "repaired: %s" % o.why)
 	check_eq(inv.armor.durability, 140, "full again")
-	check_eq(inv.count_of(&"hide_fine"), 0, "the hides went")
+	check_eq([inv.count_of(&"hide_worn"), inv.count_of(&"hide_fine")], [0, 1], "the worn hide went first, then a whole one")
 	# The shop neither sells it nor buys it, and the wire's slot carries it.
 	check_eq(Shop.pays_for(&"armor_rare"), 0, "he does not buy it")
 	check_eq(Shop.price_of(&"armor_rare"), -1, "he does not sell it")
@@ -943,6 +945,6 @@ func _check_loop() -> void:
 	p.vitals.invuln_ticks = 0
 	var hp2: int = p.vitals.hp
 	p.take_hit(Config.HERETIC_DAMAGE, true)
-	check_eq(hp2 - p.vitals.hp, Config.HERETIC_DAMAGE - 7, "loop: the knife, 6 + 1 off")
+	check_eq(hp2 - p.vitals.hp, 6, "loop: the knife, 6 + 1 off, but at most half")
 	check_eq(col.restock_ticks(Config.SHOP_RESTOCK_TICKS), Config.COLLECTION_RESTOCK_TICKS, "loop: the merchant's 7 minutes")
 	note("loop: %s" % col.describe())

@@ -451,6 +451,6 @@ func _check_main() -> void:
 	p.vitals.invuln_ticks = 0
 	var before: int = p.vitals.hp
 	p.take_hit(10, true, false, Element.Hit.SHOT)
-	check_eq(before - p.vitals.hp, maxi(10 - Config.ARMOR_T1_DEFENCE - Config.ELEMENT_ICE_SHOT_DEFENCE - Collection.defence_bonus(p.data), 1), "a bolt on ice")
+	check_eq(before - p.vitals.hp, maxi(10 - Config.ARMOR_T1_DEFENCE - Config.ELEMENT_ICE_SHOT_DEFENCE - Collection.defence_bonus(p.data), 5), "a bolt on ice (half of it at least)")
 	main.get_parent().remove_child(main)
 	main.free()
