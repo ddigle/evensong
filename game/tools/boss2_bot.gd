@@ -1,8 +1,9 @@
 extends SceneTree
-## 2-3 (R79): solo fights against boss 2 (the corrupted saint) played by a simple bot, to tune its HP (Config.BOSS2 hp_base). Each fight is the
+## 2-3 (R79): solo fights against boss 2 (the corrupted saint), or with --boss=leader boss 1, played by a simple bot, to tune its HP (Config.BOSS2 /
+## BOSS hp_base). Against the leader --gears takes "basic" too (the class's own first weapon, no armour made). Each fight is the
 ## real game offline (main.tscn, a world of its own seed, nothing written): --boss2's ready character (Main.ready_kit) against the room as it is.
 ##
-##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--classes=paladin,archer] [--gears=iron,silver] [--seeds=1,2,3]
+##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--classes=paladin,archer] [--gears=iron,silver] [--seeds=1,2,3]
 ##         [--hp=2100] [--react=15] [--potions=3] [--water=3] [--herbs=0] [--poison=0] [--max-seconds=600] [--stats]
 ##
 ## Prints one "EVENSONG_BOT2 ..." line per fight and a table at the end (win / loss / time, seconds from its waking, damage taken, what it landed;
@@ -28,6 +29,8 @@ var classes: PackedStringArray = Config.CLASSES.duplicate()
 var gears: PackedStringArray = Config.READY_GEAR.keys()
 var seeds: PackedInt32Array = [1, 2, 3]
 var boss_hp: int = 0
+## Against the heretics' leader in the first dungeon instead of the saint.
+var leader: bool = false
 var react: int = 15
 var kit_potions: int = Config.BOSS2_TEST_KIT[&"potion_healing"]
 var max_seconds: int = 600
@@ -93,6 +96,8 @@ func _initialize() -> void:
 				seeds.clear()
 				for s: String in value.split(",", false):
 					seeds.append(s.to_int())
+			"--boss":
+				leader = value == "leader"
 			"--hp":
 				boss_hp = value.to_int()
 			"--potions":
@@ -121,7 +126,8 @@ func _run() -> void:
 					return
 				print(r.line())
 				results.append(r)
-	print("\nboss 2 hp=%d react=%d potions=%d water=%d herbs=%d poison=%d\n| gear | class | %s | taken (mean) | hits a minute | damage a second |" % [boss_hp if boss_hp > 0 else int(Config.BOSS2["hp_base"]), react, kit_potions, water, herbs, poison,
+	print("\nboss %s hp=%d react=%d potions=%d water=%d herbs=%d poison=%d\n| gear | class | %s | taken (mean) | hits a minute | damage a second |" % ["1" if leader else "2",
+		boss_hp if boss_hp > 0 else int((Config.BOSS if leader else Config.BOSS2)["hp_base"]), react, kit_potions, water, herbs, poison,
 		" | ".join(Array(seeds).map(func(s: int) -> String: return "seed %d" % s))])
 	for gear: String in gears:
 		for c: String in classes:
@@ -150,13 +156,21 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
-	main.put_test_boss(CliOptions.parse(PackedStringArray(["--boss2", "--boss2-gear=%s" % gear])))
-	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var map: int = Config.MAP_DUNGEON if leader else Config.MAP_DUNGEON2
+	main.put_test_boss(CliOptions.parse(PackedStringArray(["--test-boss"] if leader else ["--boss2", "--boss2-gear=%s" % gear])))
+	var a: Arena = main.arenas[map]
 	var f: BossFight = a.boss
 	var p: Player = main.player
-	if f == null or f.sim == null or main.current_map != Config.MAP_DUNGEON2:
-		push_error("boss2_bot: no saint on seed %d" % world_seed)
+	if f == null or f.sim == null or main.current_map != map:
+		push_error("boss2_bot: no boss on seed %d" % world_seed)
 		return null
+	if leader and gear in Config.READY_GEAR:
+		Main.ready_kit(p, gear)
+	elif leader:
+		for i: int in p.inventory.hotbar_size:
+			var s: ItemStack = p.inventory.stack_at(i)
+			if s != null and s.id == Combat.class_weapon(p.class_id()):
+				p.inventory.select(i)
 	_carry(p.inventory, &"potion_healing", kit_potions)
 	_carry(p.inventory, &"holy_water", water)
 	if class_id == Potions.HERB_CLASS:
@@ -339,8 +353,12 @@ class Brain:
 		if f.sim.state == BossSim.State.ATTACK:
 			return f.sim.state_ticks < react
 		var swing: int = Player.action_ticks(ItemDB.get_def(weapon).action)
-		var spare: int = BossSim.strike_tick(BossSim.Attack.SLAM) - 14 if p.vitals.stamina >= Config.DASH_STAMINA else 12
+		var spare: int = BossSim.strike_tick(near_blow()) - 14 if p.vitals.stamina >= Config.DASH_STAMINA else 12
 		return f.sim.state == BossSim.State.CHASE and f.sim.recover < swing - spare
+
+	## The boss's blow round itself or before it, warned by its body alone (no circle or beam of its own).
+	func near_blow() -> BossSim.Attack:
+		return BossSim.Attack.SLAM if f.saint() else BossSim.Attack.CLEAVE
 
 	## How long an attack holds it (ticks), and a little to walk off after.
 	func _act_ticks() -> int:
@@ -376,14 +394,30 @@ class Brain:
 				t4.at = f.pillars[i].centre()
 				t4.radius = f.pillars[i].fall_radius
 				out.append(t4)
-		if f.sim.state == BossSim.State.ATTACK and f.sim.attack == BossSim.Attack.SLAM and f.sim.state_ticks >= react \
-				and f.sim.state_ticks <= BossSim.strike_tick(BossSim.Attack.SLAM):
+		for q: BossFight.Bolt in f.bolts:
+			if q.done:
+				continue
+			var line: BossFight.Beam = BossFight.Beam.new()  # the leader's bolts: the way each still flies
+			line.from = q.pos
+			line.dir = q.dir
+			line.length = 224.0
+			line.half_width = 5.0
+			var t5: Threat = Threat.new()
+			t5.key = -500000 - q.id
+			t5.left = maxi(roundi(q.pos.distance_to(Combat.body_point(p.sim_position)) / maxf(q.speed, 1.0) * 60.0) - 4, 0)
+			t5.cost = q.damage
+			t5.circle = false
+			t5.beam = line
+			out.append(t5)
+		if f.sim.state == BossSim.State.ATTACK and f.sim.attack == near_blow() and f.sim.state_ticks >= react \
+				and f.sim.state_ticks <= BossSim.strike_tick(near_blow()):
 			var t3: Threat = Threat.new()
-			t3.key = 1000000 + f.stat("attack_slam")
-			t3.left = BossSim.strike_tick(BossSim.Attack.SLAM) - f.sim.state_ticks
+			t3.key = 1000000 + f.stat("attack_slam") + f.stat("attack_cleave")
+			t3.left = BossSim.strike_tick(near_blow()) - f.sim.state_ticks
 			t3.cost = 24.0
 			t3.at = f.sim.pos
-			t3.radius = BossSim.attack_num(BossSim.Attack.SLAM, "radius_px")
+			t3.radius = BossSim.attack_num(BossSim.Attack.SLAM, "radius_px") if f.saint() \
+				else BossSim.attack_num(BossSim.Attack.CLEAVE, "reach_px") + 2.0
 			out.append(t3)
 		return out
 
