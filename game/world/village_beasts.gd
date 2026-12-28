@@ -1,0 +1,350 @@
+class_name VillageBeasts
+extends RefCounted
+## The rare creatures an archer captured in this world live on in the altar's light, one of a kind (docs/design/life.md "요리와 사육"): each goes about
+## by the light in its own way (class Beast, `roams`):
+##   the lamp fox   strolls by day; from dusk to morning it stays by the altar with its tail's lamp up;
+##   the silver stag   stands at the light's edge in the morning, strolls by day and is back there at dusk;
+##   the ash owl   dozes by day with its eyes shut, wakes at dusk and flits about at night.
+## They look at a player who comes near. Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
+## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves.
+## The caller (Main.step_beasts) steps it once a tick.
+
+const KINDS: Array[StringName] = [&"lamp_fox", &"silver_stag", &"ash_owl"]
+## The collection's entry that brings each.
+const ENTRIES: Dictionary[StringName, StringName] = {&"lamp_fox": &"take_lamp_fox", &"silver_stag": &"take_silver_stag", &"ash_owl": &"take_ash_owl"}
+## PROVISIONAL (by eye), all of these. One stroll: out, on and home again, with rests (ticks; a day and night are a whole number of them). How long the stag
+## stands at the light's edge in the morning. How far a stroll's stops lie apart (tiles). From how near a player is looked at.
+const ROUND_TICKS: int = 45 * 60
+const MORNING_TICKS: int = 90 * 60
+const STEP_TILES: Vector2 = Vector2(2.0, 5.0)
+const LOOK_PX: float = 3.5 * Config.TILE
+## The fox's lamp by day beside its night's, and how fast the owl flits beside its flight in the wild.
+const DAY_SHINE: float = 0.3
+const FLIT: float = 0.6
+const TRIES: int = 30
+## PROVISIONAL (by eye): how far from the altar the seats lie: the fox's (tiles), the owl's (share of the light), the stag's (tiles in from its edge); how
+## many tiles two seats lie apart at the least; what a tile off that ring counts beside a tile off the seat's own side; how many of the eight ways a
+## seat needs open to stroll from; from how near its name shows (share of a head name's reach).
+const FOX_FAR: float = 2.6
+const OWL_FAR: float = 0.6
+const STAG_IN: float = 1.5
+const SEATS_APART: int = 2
+const RING_COUNTS: float = 10.0
+const WAYS_OPEN: int = 3
+const NAME_NEAR: float = 0.5
+## IMPL: the idle sheet's frame with the owl's eyes shut; half the width its feet need beside a wall (px); a number for its pictures (CreatureSim.id).
+const ASLEEP_FRAME: int = 5
+const HALF_PX: float = 6.0
+const FIRST_ID: int = 60000
+## IMPL: ticks between two looks whether something was built where it is or goes.
+const LOOK_TICKS: int = 30
+
+
+## Where a beast is and what it does.
+class Pose:
+	extends RefCounted
+	var pos: Vector2 = Vector2.ZERO
+	var facing: int = RigData.Dir.SOUTH
+	var walking: bool = false
+	var flits: bool = false
+	var asleep: bool = false
+	## How bright what glows on it is (0..1).
+	var shine: float = 1.0
+
+
+## One stroll: its stops (px; the first and the last are its seat) and the ticks (into the round) it leaves each and is at the next.
+class Stroll:
+	extends RefCounted
+	var stops: PackedVector2Array = []
+	var leaves: PackedInt32Array = []
+	var arrives: PackedInt32Array = []
+
+
+class Beast:
+	extends RefCounted
+	var kind: StringName = &""
+	var view: CreatureView
+	var tag: HeadName
+	var sim: CreatureSim
+	var shown: float = 0.0
+	var seat: Vector2i = Vector2i(-1, -1)
+	var stroll: Stroll
+	var _round: int = -1  # the round `stroll` is for, and the light and the day it was made in
+	var _day: int = -1
+	var _zone: SafeZone = SafeZone.new()
+	var _at: Vector2 = Vector2.INF  # where it is shown
+
+
+var beasts: Array[Beast] = []
+var _clock: int = 0  # the pictures': it goes on while the day's stands (--time)
+
+
+## Those the world's collection holds, in the order of KINDS.
+static func living(c: Collection) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if c != null:
+		for k: StringName in KINDS:
+			if c.has(ENTRIES[k]):
+				out.append(k)
+	return out
+
+
+func clear() -> void:
+	for b: Beast in beasts:
+		if is_instance_valid(b.view):
+			b.view.queue_free()
+	beasts.clear()
+
+
+## Once a tick: those of `data`'s collection under `parent` (the y-sorted entities), on day `day`, `ticks` into it. `player_feet`: this machine's player
+## there (px; INF: none to look at). `into`: how far into its round a stroll is while the day's clock stands still (-1: by `ticks`). Returns who has come
+## since the last step.
+func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Vector2 = Vector2.INF, into: int = -1) -> Array[StringName]:
+	_clock += 1
+	var came: Array[StringName] = []
+	for k: StringName in living(data.collection):
+		if not beasts.any(func(b: Beast) -> bool: return b.kind == k):
+			beasts.append(_new_beast(k, parent))
+			came.append(k)
+	var zone: SafeZone = SafeZone.for_world(data)
+	var lit: bool = zone.radius > 0.0  # else the altar is carried: they come back to its light
+	if lit and beasts.any(func(b: Beast) -> bool: return _is_stale(b, data, zone, day, ticks)):
+		var places: Array[Vector2i] = seats(data, zone)
+		for b: Beast in beasts:  # all of them: one's new seat may be where another sat
+			_plan(b, data, zone, day, ticks, places)
+	for b: Beast in beasts:
+		_show(b, pose(b.kind, b.seat, b.stroll, ticks, player_feet, into) if lit and b.seat.x >= 0 else null, _clock, player_feet)
+	return came
+
+
+func _new_beast(k: StringName, parent: Node2D) -> Beast:
+	var b: Beast = Beast.new()
+	b.kind = k
+	b.sim = CreatureSim.new()
+	b.sim.kind = k
+	b.sim.hp = b.sim.hp_max()
+	b.sim.id = FIRST_ID + KINDS.find(k)
+	b.view = CreatureView.new()
+	b.view.name = StringName("Beast_%s" % k)
+	b.view.visible = false
+	b.tag = HeadName.new()
+	b.view.add_child(b.tag)
+	parent.add_child(b.view)
+	return b
+
+
+## Whether `b` needs a new seat and stroll: a round or a day begins, the light changed, or something was built where it is or goes.
+static func _is_stale(b: Beast, data: WorldData, zone: SafeZone, day: int, ticks: int) -> bool:
+	if b._round != ticks / ROUND_TICKS or b._day != day or b._zone.center != zone.center or b._zone.radius != zone.radius:
+		return true
+	return ticks % LOOK_TICKS == 0 and (b.seat.x < 0 or not is_free(data, zone, b.seat) or not _still_open(data, b.stroll))
+
+
+## `b`'s seat, of `places` (seats), and its stroll of the round at `ticks`.
+static func _plan(b: Beast, data: WorldData, zone: SafeZone, day: int, ticks: int, places: Array[Vector2i]) -> void:
+	b._round = ticks / ROUND_TICKS
+	b._day = day
+	b._zone = zone
+	b.seat = places[KINDS.find(b.kind)]
+	b.stroll = stroll_of(b.kind, data, zone, b.seat, day, b._round) if b.seat.x >= 0 and roams(b.kind, b._round) else null
+
+
+## Whether `k` strolls (the owl: flits) in round `round_no` of a day.
+static func roams(k: StringName, round_no: int) -> bool:
+	var from: int = round_no * ROUND_TICKS
+	var when: DayClock.Phase = DayClock.Phase.NIGHT if k == &"ash_owl" else DayClock.Phase.DAY
+	return DayClock.phase_at(from) == when and DayClock.phase_at(from + ROUND_TICKS - 1) == when and (k != &"silver_stag" or from >= MORNING_TICKS)
+
+
+## The tile each of KINDS has for its own in the light `zone` ((-1, -1): none free), whoever of them lives here: the fox's before the altar, the stag's at
+## the light's edge, the owl's between. Each the free tile nearest to its place, rather along its ring round the altar than off it, with room to stroll
+## from if there is one; never by another's, nor where a player appears.
+static func seats(data: WorldData, zone: SafeZone) -> Array[Vector2i]:
+	var kept: Dictionary[Vector2i, bool] = {}
+	for f: Vector2 in WorldItems.reserved_feet(data):
+		kept[Aim.feet_cell(f)] = true
+	var free: Array[Vector2i] = []
+	var from: Vector2i = Vector2i(((zone.center - Vector2.ONE * zone.radius) / Config.TILE).floor())
+	var to: Vector2i = Vector2i(((zone.center + Vector2.ONE * zone.radius) / Config.TILE).floor())
+	for y: int in range(from.y, to.y + 1):
+		for x: int in range(from.x, to.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if not kept.has(c) and is_free(data, zone, c):
+				free.append(c)
+	var out: Array[Vector2i] = []
+	for k: StringName in KINDS:
+		out.append(_seat_of(k, data, zone, free, out))
+	return out
+
+
+static func _seat_of(k: StringName, data: WorldData, zone: SafeZone, free: Array[Vector2i], taken: Array[Vector2i]) -> Vector2i:
+	var some: float = Weather.chance(data.world_seed, 0, KINDS.find(k), "beast")
+	var way: float = lerpf(0.15, 0.85, some) * PI if k == &"lamp_fox" else some * TAU
+	var far: float = far_of(k, zone)
+	var want: Vector2 = zone.center + Vector2.from_angle(way) * far
+	var costs: PackedFloat32Array = []
+	for c: Vector2i in free:
+		var at: Vector2 = Villagers.feet(c)
+		var by_other: bool = taken.any(func(o: Vector2i) -> bool: return maxi(absi(o.x - c.x), absi(o.y - c.y)) < SEATS_APART)
+		costs.append(INF if by_other else at.distance_to(want) + RING_COUNTS * absf(at.distance_to(zone.center) - far))
+	var best: Vector2i = Vector2i(-1, -1)
+	for n: int in TRIES:
+		var least: int = -1
+		for i: int in costs.size():
+			if costs[i] < (costs[least] if least >= 0 else INF):
+				least = i
+		if least < 0:
+			break
+		if best.x < 0:
+			best = free[least]
+		if _has_room(data, zone, free[least]):
+			return free[least]
+		costs[least] = INF
+	return best
+
+
+## How far from the altar `k`'s seat is to lie (px).
+static func far_of(k: StringName, zone: SafeZone) -> float:
+	if k == &"lamp_fox":
+		return FOX_FAR * Config.TILE
+	return zone.radius - STAG_IN * Config.TILE if k == &"silver_stag" else zone.radius * OWL_FAR
+
+
+## Whether one can stroll from tile `c`: open ways to more than one side.
+static func _has_room(data: WorldData, zone: SafeZone, c: Vector2i) -> bool:
+	var ways: int = 0
+	for i: int in 8:
+		var to: Vector2i = c + Vector2i((Vector2.from_angle(i * PI / 4.0) * STEP_TILES.x * 1.5).round())
+		if is_free(data, zone, to) and is_way(data, Villagers.feet(c), Villagers.feet(to)):
+			ways += 1
+	return ways >= WAYS_OPEN
+
+
+## Whether a beast may stand on tile `c`: in the light, nothing on it, no field, and not hidden behind a house.
+static func is_free(data: WorldData, zone: SafeZone, c: Vector2i) -> bool:
+	return data.in_bounds(c) and zone.is_in_safe_zone(Villagers.feet(c)) and _open(data, c) and not Village.covered(data, c)
+
+
+static func _open(data: WorldData, c: Vector2i) -> bool:
+	if not data.in_bounds(c):
+		return false
+	var i: int = c.y * data.size.x + c.x
+	return data.blocked_grid()[i] == 0 and data.terrain_at(c) != Terrain.SOIL and data.layers[WorldData.Layer.VEGETATION][i] == 0 \
+		and data.layers[WorldData.Layer.WALL][i] == 0
+
+
+## Whether the straight way from `a` to `b` (px) is open for its feet.
+static func is_way(data: WorldData, a: Vector2, b: Vector2) -> bool:
+	var steps: int = ceili(a.distance_to(b) / HALF_PX)
+	for i: int in steps + 1:
+		var p: Vector2 = a.lerp(b, float(i) / maxi(steps, 1))
+		if not _open(data, Vector2i(((p - Vector2(HALF_PX, 0.0)) / Config.TILE).floor())) or not _open(data, Vector2i(((p + Vector2(HALF_PX, 0.0)) / Config.TILE).floor())):
+			return false
+	return true
+
+
+static func _still_open(data: WorldData, s: Stroll) -> bool:
+	if s != null:
+		for i: int in range(1, s.stops.size()):
+			if not is_way(data, s.stops[i - 1], s.stops[i]):
+				return false
+	return true
+
+
+## Its stroll in round `round_no` of day `day`: from its seat by two stops and back (null: no room for one).
+static func stroll_of(k: StringName, data: WorldData, zone: SafeZone, seat: Vector2i, day: int, round_no: int) -> Stroll:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([data.world_seed, day, round_no, String(k)])
+	var home: Vector2 = Villagers.feet(seat)
+	var stops: PackedVector2Array = [home]
+	for i: int in TRIES:
+		var from: Vector2 = stops[stops.size() - 1]
+		var to: Vector2 = from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(STEP_TILES.x, STEP_TILES.y) * Config.TILE
+		var c: Vector2i = Vector2i((to / Config.TILE).floor())
+		if not is_free(data, zone, c):
+			continue
+		to = Villagers.feet(c)
+		if to.distance_to(home) < Config.TILE or not is_way(data, from, to) or stops.size() == 2 and not is_way(data, to, home):
+			continue
+		stops.append(to)
+		if stops.size() == 3:
+			break
+	if stops.size() == 1:
+		return null
+	stops.append(home)
+	var s: Stroll = Stroll.new()
+	s.stops = stops
+	var speed: float = _speed(k)
+	var walks: int = 0
+	for i: int in range(1, stops.size()):
+		walks += ceili(stops[i - 1].distance_to(stops[i]) / speed)
+	var rest: int = (ROUND_TICKS - walks) / stops.size()
+	if rest < 0:
+		return null
+	var t: int = 0
+	for i: int in range(1, stops.size()):
+		t += rest
+		s.leaves.append(t)
+		t += ceili(stops[i - 1].distance_to(stops[i]) / speed)
+		s.arrives.append(t)
+	return s
+
+
+## Px a tick.
+static func _speed(k: StringName) -> float:
+	var of: float = Config.CREATURES[k]["flee_speed" if k == &"ash_owl" else "walk_speed"]
+	return of * (FLIT if k == &"ash_owl" else 1.0) / Config.NET_TICK_RATE
+
+
+## What beast `k` of seat `seat` does `ticks` into the day, on stroll `s` (null: it stays), a player's feet at `near`. `into`: step's.
+static func pose(k: StringName, seat: Vector2i, s: Stroll, ticks: int, near: Vector2 = Vector2.INF, into: int = -1) -> Pose:
+	var p: Pose = Pose.new()
+	p.pos = Villagers.feet(seat)
+	var dark: float = DayClock.darkness_at(ticks)
+	if k == &"lamp_fox":
+		p.shine = lerpf(DAY_SHINE, 1.0, dark)
+	elif k == &"ash_owl":
+		p.asleep = dark <= 0.0
+	if s != null:
+		var t: int = (into if into >= 0 else ticks) % ROUND_TICKS
+		for i: int in s.leaves.size():
+			if t < s.leaves[i]:
+				break
+			var way: float = clampf(float(t - s.leaves[i]) / maxi(s.arrives[i] - s.leaves[i], 1), 0.0, 1.0)
+			p.pos = s.stops[i].lerp(s.stops[i + 1], way)
+			p.facing = RigData.facing_toward(s.stops[i], s.stops[i + 1])
+			p.walking = way < 1.0
+	p.flits = p.walking and k == &"ash_owl"
+	if not p.walking and not p.asleep and near.is_finite() and near.distance_to(p.pos) <= LOOK_PX and not near.is_equal_approx(p.pos):
+		p.facing = RigData.facing_toward(p.pos, near)
+	return p
+
+
+## Shows `b` as `p` has it (null: it is gone from here). Whoever is somewhere else at once fades out there and in here; nobody pops up.
+## `clock`: the pictures'.
+static func _show(b: Beast, p: Pose, clock: int, near: Vector2) -> void:
+	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)
+	if p == null or b._at.is_finite() and b._at.distance_to(p.pos) > Config.TILE:
+		b.shown = maxf(b.shown - step_by, 0.0)
+		if b.shown <= 0.0:
+			b._at = Vector2.INF
+	else:
+		b.shown = minf(b.shown + step_by, 1.0)
+		b._at = p.pos
+		b.sim.pos = p.pos
+		b.sim.facing = p.facing
+		b.sim.walking = p.walking
+		b.sim.state = CreatureSim.State.FLEE if p.flits else (CreatureSim.State.WANDER if p.walking else CreatureSim.State.IDLE)
+		b.sim.clock = 0 if p.asleep else clock
+		b.view.show_sim(b.sim)
+		if p.asleep:
+			b.view.body.texture = CreatureView.IDLES[b.kind]
+			b.view.body.region_rect = Rect2(CreatureView.region(b.kind, b.view.row, ASLEEP_FRAME))
+		b.view.glow.visible = not p.asleep
+		b.view.glow.modulate = Color(1.0, 1.0, 1.0, CreatureView.breath(b.sim.clock) * p.shine)
+	b.view.visible = b.shown > 0.0
+	b.view.modulate.a = b.shown
+	if b.view.kind.is_empty():
+		return  # never shown yet (the altar was carried when it came): its picture knows no kind, and has no height
+	b.tag.position.y = float(b.view.bar_y() - UiText.LINE - HeadName.TOP_Y)
+	b.tag.show_name(NamesKo.beast(b.kind), b.view.visible and near.is_finite() and near.distance_to(b.view.position) <= Config.HEAD_NAME_RANGE_PX * NAME_NEAR)

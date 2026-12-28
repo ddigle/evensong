@@ -50,6 +50,7 @@ func run() -> Array[String]:
 	_check_repair()
 	_check_broken()
 	await _check_main()
+	await _check_shows()
 	await _check_main_mining()
 	_check_session()
 	_check_determinism()
@@ -425,7 +426,12 @@ func _check_defence() -> void:
 	check_eq(Gear.after_armor(3, null), 3, "no inventory: unchanged")
 	var inv: Inventory = Inventory.new()
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
-	check_eq(Gear.after_armor(3, inv), Config.ARMOR_MIN_DAMAGE, "never below ARMOR_MIN_DAMAGE")
+	check_eq(Gear.after_armor(3, inv), 2, "a small hit: half of it at most, rounded up")
+	# ● docs/design/spine.md 2: whatever is stacked, a hit keeps its half (rounded up)
+	for amount: int in range(1, 41):
+		check(Gear.after_armor(amount, inv, 100) == ceili(amount / 2.0), "%d with 104 defence: half of it lands" % amount)
+	check_eq([Gear.after_armor(8, inv), Gear.after_armor(9, inv), Gear.after_armor(7, inv)], [4, 5, 4], "4 defence: all of it from a hit of 8 on")
+	check_eq(Gear.after_armor(4, inv), 2, "a pool's pulse (4): 2")
 	check_eq(Gear.after_armor(0, inv), 0, "nothing stays nothing")
 	# The arena: a heretic next to an armoured player outside any light lands its knife for 8.
 	var d2: WorldData = open_world()
@@ -991,6 +997,24 @@ func _check_repair_twice(main: Main) -> void:
 		main.close_crafting()
 	inv.clear()
 	inv.load_state(kept, was)
+
+
+## --test-gear (core/gear_show.gd): the pictures it is for are there.
+func _check_shows() -> void:
+	for what: String in GearShow.SHOWS:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+		add_node(main)
+		await await_frames(2)
+		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		await await_frames(3)
+		match what:
+			"compare":
+				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
+				main.hud.hover_at(Hud.NOWHERE)
+				check(main.hud.card_now().says(NamesKo.COMPARE_STEADY), "beside the iron one worn")
+		main.get_parent().remove_child(main)
+		main.free()
 
 
 ## The cards the HUD itself shows (Hud.card_now) over a bag slot, a chest's, at the anvil and at the merchant: each beside what is in hand.

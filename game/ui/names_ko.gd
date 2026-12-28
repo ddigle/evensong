@@ -64,8 +64,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_first}. 모루에서 고칩니다."],
 	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
-	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
@@ -121,7 +121,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_first}. 모루에서 고칩니다."],
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
-	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고, 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
@@ -139,6 +139,9 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
 	&"first_rare_essence": "첫 희귀 정수", &"hunted_ten": "사냥 열 마리",
 }
+## The captured creatures that live in the altar's light (VillageBeasts).
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -558,6 +561,14 @@ static func plot_waits(ids: Array[StringName]) -> String:
 		if not called.is_empty() and not names.has(called):
 			names.append(called)
 	return PLOT_WAITS.format({"what": " · ".join(names)})
+
+
+static func beast(kind: StringName) -> String:
+	return BEASTS.get(kind, "")
+
+
+static func beast_came(kind: StringName) -> String:
+	return BEAST_CAME.format({"beast": josa(beast(kind), "이", "가")})
 
 
 static func dawn(grown: Grown) -> String:
