@@ -421,7 +421,7 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id, Skills.class_damage(who, Skills.num_i(id, "damage"))))
+	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
 	return c
 
