@@ -10,6 +10,8 @@ extends Node3D
 
 const FOLDER: String = "res://art/river_village/town/"
 const SCENE: String = FOLDER + "town.scn"
+## The same before tools/thin_town.gd cut it into squares, if a test build has it (--bench-without=squares).
+const WHOLE: String = FOLDER + "town_whole.scn"
 ## How far the village's land lies over the open land's floor, that runs under its rim (units).
 const OVER: float = 0.03
 ## PROVISIONAL (by eye): between which of the hour's numbers (View3D: 0 day, 0.5 dusk, 1 night) one look passes into the next.
@@ -44,6 +46,12 @@ const SHEET_STEP: int = 8
 ## Where the altar's nine lamps show how a prayer goes: a row over its front (units from its middle), for the altar's own candles are other ones.
 const LAMP_FROM: Vector3 = Vector3(-0.72, 1.02, 0.62)
 const LAMP_STEP: float = 0.18
+## The corners' band has so many parts (a multiple of 8: it reaches the picture's four), and corners.gdshader's lower edge begins here.
+const RING: int = 40
+const FOOT_FROM: float = 0.88
+## PROVISIONAL (by the desktop's first frames): so many of its things come into a new picture in each frame, for the graphics card has to get
+## each one's shaders ready then; the picture is dark meanwhile.
+const UNVEIL: int = 40
 
 
 ## A thing of the scene, and when it is seen.
@@ -90,12 +98,52 @@ var _away: float = -1.0
 var _altar_at: Rect2i = Rect2i()
 var _clock: float = 0.0
 var _look_in: float = 0.0
-var _corners: ColorRect
+var _corners: Control
+var _scene: Node3D
+var _unveiled: int = 0  # so many of `pieces` are in the picture
+static var _asked: String = ""  # the scene that is read on another thread
+static var _heights: int = -1  # the task that works out its land's heights (VillageLand.work_out)
 
 
 ## The scene is there (it is not in a build without the art: the village is drawn plain then).
 static func is_drawn(kind: int) -> bool:
 	return kind == Village.Kind.RIVER and ResourceLoader.exists(SCENE)
+
+
+## Whether there is nothing to wait for before `data` is shown; else the village's scene is asked for and comes on another thread. Where frames
+## are counted nothing waits: setup() reads it.
+static func is_read(data: WorldData) -> bool:
+	if data.map_id != Config.MAP_SURFACE or not is_drawn(Village.kind_of(data)):
+		return true
+	if not ask():
+		return true
+	if _heights >= 0 and WorkerThreadPool.is_task_completed(_heights):
+		WorkerThreadPool.wait_for_task_completion(_heights)
+		_heights = -1
+	return _heights < 0 and ResourceLoader.load_threaded_get_status(_asked) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
+
+## Has the scene read on another thread, before anyone needs it; false: there is no need, or no way.
+static func ask() -> bool:
+	if not _asked.is_empty():
+		return true
+	if _counts_frames() or not ResourceLoader.exists(scene_file()):
+		return false
+	if ResourceLoader.load_threaded_request(scene_file(), "", true) == OK:
+		_asked = scene_file()
+		var l: Village.Layout = Village.layout(Village.Kind.RIVER)
+		_heights = WorkerThreadPool.add_task(l.land.work_out.bind(Vector2(l.size * Config.TILE)))
+	return not _asked.is_empty()
+
+
+static func scene_file() -> String:
+	return WHOLE if CliOptions.current().bench_without.has("squares") and ResourceLoader.exists(WHOLE) else SCENE
+
+
+static func _read() -> PackedScene:
+	var file: String = _asked
+	_asked = ""
+	return (ResourceLoader.load_threaded_get(file) if not file.is_empty() else load(scene_file())) as PackedScene
 
 
 ## The altar's middle in `data`'s village (units from the map's corner): the middle of the scene, and of the 3D world while it is drawn.
@@ -109,7 +157,8 @@ func setup(data: WorldData) -> void:
 	name = &"Town3D"
 	_data = data
 	position = middle_of(data)
-	var scene: Node3D = (load(SCENE) as PackedScene).instantiate() as Node3D
+	var scene: Node3D = _read().instantiate() as Node3D
+	_scene = scene
 	add_child(scene)
 	air = scene.get_meta(&"hours")
 	tones = TownTones3D.new(FOLDER)
@@ -133,6 +182,34 @@ func setup(data: WorldData) -> void:
 			var by: Dictionary = m.get_meta(&"hours")
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
+	_unveiled = pieces.size()
+	if not _counts_frames():
+		_unveiled = 0
+		for k: int in range(pieces.size() - 1, -1, -1):
+			pieces[k].node.owner = null
+			scene.remove_child(pieces[k].node)
+
+
+## Lets some more of a new village into the picture, once a frame; whether some is still missing.
+func unveil() -> bool:
+	if _unveiled >= pieces.size():
+		return false
+	var till: int = mini(_unveiled + UNVEIL, pieces.size())
+	for i: int in range(_unveiled, till):
+		_scene.add_child(pieces[i].node)
+	_unveiled = till
+	return true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for i: int in range(_unveiled, pieces.size()):
+			pieces[i].node.free()
+
+
+## Where frames are counted (no window, a screenshot, a film) nothing comes by and by.
+static func _counts_frames() -> bool:
+	return DisplayServer.get_name() == "headless" or not CliOptions.current().screenshot.is_empty() or not Engine.get_write_movie_path().is_empty()
 
 
 ## Goes over to `data` if its village lies where this one does, and says whether it did: a guest gets the surface as new data each time he comes
@@ -345,9 +422,10 @@ func depth_into(env: Environment, cam: Camera3D, deep: float, mist: float) -> vo
 
 ## What lies over the 3D picture, under the HUD: `layer` gets the darker corners. `env` gets the colours' table.
 func finish(layer: CanvasLayer, env: Environment) -> void:
-	_corners = ColorRect.new()
+	_corners = Control.new()
 	_corners.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corners.draw.connect(_draw_corners.bind(_corners))
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = load("res://view3d/town/corners.gdshader") as Shader
 	_corners.material = m
@@ -356,10 +434,44 @@ func finish(layer: CanvasLayer, env: Environment) -> void:
 	env.adjustment_color_correction = tones.table
 
 
+## Only where they are darker, not the middle, which the graphics card would write anew for nothing.
+func _draw_corners(on: Control) -> void:
+	var tone: Vector3 = _now(air, "pane/corner")
+	var foot: float = _now(air, "pane/foot")
+	var points: PackedVector2Array = ring(tone.x, foot)
+	var index: PackedInt32Array = []
+	for i: int in range(0, points.size() - 2, 2):
+		index.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
+	for i: int in points.size():
+		points[i] *= on.size
+	var white: PackedColorArray = []
+	white.resize(points.size())
+	white.fill(Color.WHITE)
+	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), index, points, white)
+
+
+## A band from the picture's edge in to where corners.gdshader begins (`from`: 1 = the corner; `foot`: how dark the lower edge is), outer and inner points by turns
+## (0 .. 1 of the picture).
+static func ring(from: float, foot: float) -> PackedVector2Array:
+	var out: PackedVector2Array = []
+	var into: float = clampf(from * sqrt(0.5), 0.0, 0.5)
+	if CliOptions.current().bench_without.has("corners"):
+		into = 0.0
+	for i: int in RING + 1:
+		var way: Vector2 = Vector2.from_angle(TAU * i / RING)
+		var inner: Vector2 = Vector2(0.5, 0.5) + way * into
+		if foot > 0.0:
+			inner.y = minf(inner.y, FOOT_FROM)
+		out.append(Vector2(0.5, 0.5) + way * 0.5 / maxf(absf(way.x), absf(way.y)))
+		out.append(inner)
+	return out
+
+
 func _shade_corners() -> void:
 	var m: ShaderMaterial = _corners.material as ShaderMaterial
 	m.set_shader_parameter(&"corner", _now(air, "pane/corner"))
 	m.set_shader_parameter(&"foot", _now(air, "pane/foot"))
+	_corners.queue_redraw()
 
 
 ## With the blur or, cheaply, without it.

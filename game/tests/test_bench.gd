@@ -12,6 +12,7 @@ var _dir: String = ""
 
 func run() -> Array[String]:
 	_check_flags()
+	_check_without()
 	_dir = OS.get_temp_dir().path_join("evensong_test_bench_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
 	await _check_run()
@@ -47,6 +48,19 @@ func _check_flags() -> void:
 			PackedStringArray(["--bench=surface_night", "--bench-warm=%d" % (Bench.MAX_SECONDS + 1)]),
 			PackedStringArray(["--bench=surface_night", "--bench-max-fps=-1"])]:
 		check_eq(CliOptions.parse(argv).errors.size(), 1, "%s is one error" % " ".join(argv))
+
+
+## R112: the river village without some of its savings.
+func _check_without() -> void:
+	var o: CliOptions = CliOptions.parse(PackedStringArray(["--bench=surface_night", "--map=new", "--bench-without=steps,shade"]))
+	check_eq([o.errors.size(), Array(o.bench_without)], [0, ["steps", "shade"]], "--bench-without: several")
+	check_eq(CliOptions.parse(PackedStringArray(["--bench=surface_night", "--bench-without=nothing"])).errors.size(), 1, "one it does not know is an error")
+	var known: Dictionary[String, bool] = {}
+	for kind: String in BenchTown.KINDS:
+		for shader: String in BenchTown.KINDS[kind]:
+			check(not known.has(shader), "%s is weighed once" % shader)
+			known[shader] = true
+			check(ResourceLoader.exists("res://view3d/town/%s.gdshader" % shader), "%s: a shader of the village" % shader)
 
 
 func _check_run() -> void:

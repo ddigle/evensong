@@ -43,6 +43,8 @@ func _ready() -> void:
 		return
 	if DriverPick.start_again(get_tree()):
 		return
+	if options.map_new and not options.wants_title():
+		Town3D.ask()  # its picture is read while the world is made
 	if not options.bench.is_empty():
 		add_child(Bench.new())  # perf-1211: times the scene, writes its report and quits (core/bench.gd)
 	if options.scale > 0:

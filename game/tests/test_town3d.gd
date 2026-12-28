@@ -11,6 +11,7 @@ const NEAR: float = 0.002
 func run() -> Array[String]:
 	_check_only_here()
 	_check_feet()
+	_check_ring()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -102,6 +103,28 @@ func _check_feet() -> void:
 	check(not land.is_wet(dry) and land.feet_at(dry) == land.height_at(dry), "on the ground elsewhere")
 
 
+## The darker corners' band covers all that corners.gdshader darkens: a place left out is one where it does nothing.
+func _check_ring() -> void:
+	for foot: float in [0.0, 0.2]:
+		var from: float = 0.6
+		var band: PackedVector2Array = Town3D.ring(from, foot)
+		var hole: PackedVector2Array = []
+		var edge: PackedVector2Array = []
+		for i: int in range(0, band.size() - 2, 2):
+			edge.append(band[i])
+			hole.append(band[i + 1])
+		for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE] as Array[Vector2]:
+			check(Array(edge).any(func(p: Vector2) -> bool: return p.distance_to(corner) < 0.0001), "it reaches the corner %s" % corner)
+		var wrong: int = 0
+		for y: int in 41:
+			for x: int in 41:
+				var at: Vector2 = Vector2(x, y) / 40.0
+				if Geometry2D.is_point_in_polygon(at, hole):
+					wrong += int(((at - Vector2(0.5, 0.5)) * 2.0).length() / sqrt(2.0) > from + 0.0001 or foot > 0.0 and at.y > 0.8801)
+		check_eq(wrong, 0, "nothing in its hole is darkened (foot %.1f)" % foot)
+		check(Geometry2D.is_point_in_polygon(Vector2(0.5, 0.5), hole) and Geometry2D.is_point_in_polygon(Vector2(0.5, 0.15), hole), "and the middle is left alone")
+
+
 func _check_only_here() -> void:
 	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
 
@@ -130,6 +153,7 @@ func _check_shown() -> void:
 	plots.sort()
 	check(plots.has(&"inn") and plots.has(&"smithy") and plots.has(&"mill") and plots.has(&"house_w") and plots.has(&"house_e"), "the houses go by their plots (%s)" % [plots])
 	_check_floor_cut(main.world)
+	_check_parts(view)
 	_check_standing(town, main.world.data, "at the start")
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()
@@ -175,6 +199,26 @@ func _check_glow(view: View3D) -> void:
 		View3D.low = not cheap
 		check(view.env.glow_enabled == cheap, "changed at night: at once (cheap %s)" % not cheap)
 	View3D.low = was
+
+
+## --bench-parts takes the scene apart and puts all of it back.
+func _check_parts(view: View3D) -> void:
+	var bench: BenchParts = BenchParts.new()
+	bench.v = view
+	var by: BenchTown = BenchTown.new(view, bench)
+	var count: int = 0
+	for kind: String in by._by:
+		count += by._by[kind].size()
+	check_eq(count, view.town.pieces.filter(func(p: Town3D.Piece) -> bool: return p.node is GeometryInstance3D).size(), "each thing is in one part")
+	for kind: String in BenchTown.KINDS:
+		check(by._by.has(kind), "the scene has %s" % kind)
+	var before: Array = view.town.pieces.map(func(p: Town3D.Piece) -> bool: return p.node.visible)
+	var rows: Dictionary[String, Callable] = by.rows()
+	for row: String in rows:
+		rows[row].call(false)
+		rows[row].call(true)
+	check_eq(view.town.pieces.map(func(p: Town3D.Piece) -> bool: return p.node.visible), before, "and all is as it was after the last")
+	check(view.sun.shadow_enabled and view.cards.visible and view.cam.attributes != null and view.get_viewport().scaling_3d_scale == 1.0, "so are the light, the people, the blur and the size")
 
 
 ## A guest gets the surface as new data each time he comes back up: the village goes over to it, not built again; one that lies elsewhere does not.

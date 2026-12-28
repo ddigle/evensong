@@ -35,34 +35,8 @@ func run(main: Main) -> PackedStringArray:
 	for i: int in WARM:
 		await _tree.process_frame
 	var scale: float = root.scaling_3d_scale
-	var parts: Dictionary[String, Callable] = {
-		"nothing": func(_on: bool) -> void: pass,
-		"decor (grass, flowers)": func(on: bool) -> void: if v.decor != null: v.decor.visible = on,
-		"cards (people, plants)": func(on: bool) -> void: v.cards.visible = on,
-		"solids (houses, trees)": func(on: bool) -> void: v.solids.visible = on,
-		"walls": func(on: bool) -> void: v.walls.visible = on,
-		"leaves and flies": func(on: bool) -> void: _air(on),
-		"rain or fog": func(on: bool) -> void: if v.weather != null: v.weather.visible = on,
-		"lamps": func(on: bool) -> void: _lamps(on),
-		"scale x0.8": func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8,
-	}
-	if not View3D.cheap():
-		if v.env.ssao_enabled:
-			parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
-		parts["glow"] = func(on: bool) -> void: v.env.glow_enabled = on
-		parts["blur"] = func(on: bool) -> void: v.lens.visible = on
-		var lens: ShaderMaterial = v.lens.soft
-		parts["~blur, all of it copied"] = func(on: bool) -> void: v.lens.copy_all(not on)
-		parts["~blur, only the copy"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 0", on)
-		parts["~blur, 5 not 9 reads"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 5", on)
-		parts["~blur, no small copies"] = func(on: bool) -> void: _other(lens, "filter_linear_mipmap", "filter_linear", on)
-		if v.altar_lamp.shadow_enabled:
-			parts["altar shadow"] = func(on: bool) -> void: v.altar_lamp.shadow_enabled = on
-	# not off but drawn another way ("on" is as the game has it)
-	parts["~decor lit by corners"] = func(on: bool) -> void: _other(Decor3D._mat, "render_mode ", "render_mode vertex_lighting, ", on)
-	parts["~decor half as much"] = func(on: bool) -> void: _half(on)
-	parts["~floor, no dark lines"] = func(on: bool) -> void: _other(v._floor_mat, FLOOR_LINES, "float line = 0.0;", on)
-	parts["sun shadow"] = func(on: bool) -> void: v.sun.shadow_enabled = on
+	var town: BenchTown = BenchTown.new(v, self) if v.town != null else null
+	var parts: Dictionary[String, Callable] = town.rows() if town != null else _rows(root, scale)
 	var whole: Vector2 = await _measure()
 	lines.append("parts     whole %.2f ms (a frame %.2f ms), scale %.2f, %d draw calls, flat pictures %.2f %.2f %.2f ms" % [whole.x, whole.y, scale,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), _gpu(flats[0].get_viewport_rid()),
@@ -79,6 +53,44 @@ func run(main: Main) -> PackedStringArray:
 		whole = after
 	View3D.held = false
 	return lines
+
+
+## What the picture of every other map is made of.
+func _rows(root: Window, scale: float) -> Dictionary[String, Callable]:
+	var parts: Dictionary[String, Callable] = {
+		"nothing": func(_on: bool) -> void: pass,
+		"decor (grass, flowers)": func(on: bool) -> void: if v.decor != null: v.decor.visible = on,
+		"cards (people, plants)": func(on: bool) -> void: v.cards.visible = on,
+		"solids (houses, trees)": func(on: bool) -> void: v.solids.visible = on,
+		"walls": func(on: bool) -> void: v.walls.visible = on,
+		"leaves and flies": func(on: bool) -> void: _air(on),
+		"rain or fog": func(on: bool) -> void: if v.weather != null: v.weather.visible = on,
+		"lamps": func(on: bool) -> void: _lamps(on),
+		"scale x0.8": func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8,
+	}
+	if not View3D.cheap():
+		if v.env.ssao_enabled:
+			parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
+		parts["glow"] = func(on: bool) -> void: v.env.glow_enabled = on
+		if v.delve != null:  # a wide dungeon's is the engine's own
+			if v.cam.attributes != null:
+				var soft: CameraAttributes = v.cam.attributes
+				parts["blur"] = func(on: bool) -> void: v.cam.attributes = soft if on else null
+			return parts
+		parts["blur"] = func(on: bool) -> void: v.lens.visible = on
+		var lens: ShaderMaterial = v.lens.soft
+		parts["~blur, all of it copied"] = func(on: bool) -> void: v.lens.copy_all(not on)
+		parts["~blur, only the copy"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 0", on)
+		parts["~blur, 5 not 9 reads"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 5", on)
+		parts["~blur, no small copies"] = func(on: bool) -> void: _other(lens, "filter_linear_mipmap", "filter_linear", on)
+		if v.altar_lamp.shadow_enabled:
+			parts["altar shadow"] = func(on: bool) -> void: v.altar_lamp.shadow_enabled = on
+	# not off but drawn another way ("on" is as the game has it)
+	parts["~decor lit by corners"] = func(on: bool) -> void: _other(Decor3D._mat, "render_mode ", "render_mode vertex_lighting, ", on)
+	parts["~decor half as much"] = func(on: bool) -> void: _half(on)
+	parts["~floor, no dark lines"] = func(on: bool) -> void: _other(v._floor_mat, FLOOR_LINES, "float line = 0.0;", on)
+	parts["sun shadow"] = func(on: bool) -> void: v.sun.shadow_enabled = on
+	return parts
 
 
 ## The middle of some frames: the 3D picture's GPU time and the time from frame to frame (ms).
@@ -111,7 +123,7 @@ func _other(m: ShaderMaterial, from: String, to: String, on: bool) -> void:
 		return
 	_was[m] = m.shader
 	var s: Shader = Shader.new()
-	s.code = m.shader.code.replace(from, to).replace("#include \"", "#include \"res://view3d/")  # a shader without a file has no folder
+	s.code = m.shader.code.replace(from, to).replace("#include \"res:", "#include  \"res:").replace("#include \"", "#include \"%s/" % m.shader.resource_path.get_base_dir())  # a shader without a file has no folder
 	m.shader = s
 
 

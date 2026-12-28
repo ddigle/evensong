@@ -33,9 +33,10 @@ void fragment() {
 	float g = 0.03 + hill * texture(ground, uv).r;
 	float up = p.y - g;
 	vec2 to = p.xz - slope * max(up, 0.0);
-	vec2 f2 = vec2(texture(pools, (to - box.xy) / box.zw).r, texture(pools, uv).g);
+	vec4 there = texture(pools, (to - box.xy) / box.zw);
+	vec2 f2 = vec2(there.r, texture(pools, uv).g);
 	float f = f2.x;
-	float high = texture(pools, (to - box.xy) / box.zw).b;    // for crowns and roofs: without their own shade
+	float high = there.b;    // for crowns and roofs: without their own shade
 	float low = 1.0 - smoothstep(tall.x, tall.y, up);
 	float body = 1.0 - smoothstep(tall.y, tall.y * 1.7, up);
 	float dry = smoothstep(-0.28, -0.12, up);    // not on the wall's foot, the water and the stones in it

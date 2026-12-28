@@ -809,6 +809,7 @@ func _check_game() -> void:
 		check_eq(View3D.eased, 2 if same else 0, "a game begun after the window was %s in the start menu" % ("left as it was" if same else "changed"))
 	View3D.eased = 0
 	view._set_low()
+	_check_new_steps(view, win)
 	# the map it leaves
 	var hero: Player = main.player
 	main.player = null
@@ -1450,3 +1451,54 @@ func _check_drips(main: Main, view: View3D, map: int) -> void:
 		check(absf(lamp.position.z - view.ground.at(Vector2(t.x, t.y + 1) * Config.TILE).z) < 1.0, "%s: by its own foot" % [at])
 		view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, 0))
 	check(absf(high[0] - high[1]) < 0.05 and absf(high[2] - high[1]) < 0.05, "a floor torch and a lantern under a wall (%s) are as high as one in the open (%s)" % [under, high])
+
+
+## R112: a new map comes down on steps of its own, quickly where it is far too much, and keeps its glow and its blur as long as it can.
+func _check_new_steps(view: View3D, win: Window) -> void:
+	const DUE: float = 1000.0 / 60.0
+	const LAST_WHOLE: int = View3D.NEW_BARE - 1
+	check_eq(View3D.scales(), View3D.EASE_SCALES, "an old map keeps its steps")
+	for i: int in range(1, View3D.NEW_SCALES.size()):
+		check(View3D.NEW_SCALES[i] <= View3D.NEW_SCALES[i - 1], "no step of a new map is larger than the one before")
+	var was: MapCam = MapCam.now
+	MapCam.use(MapCam.LAND)
+	View3D._take_steps()
+	check(View3D.eased == 0 and View3D.scales() == View3D.NEW_SCALES, "a new one begins on its own")
+	check_eq(View3D.step_for(0, 42.0, DUE), LAST_WHOLE, "the Surface's full screen in the village's night: at once to the last step with the whole look")
+	check_eq(View3D.step_for(0, 30.0, DUE), 2, "in a wide dungeon: the third")
+	check_eq(View3D.step_for(LAST_WHOLE, 40.0, DUE), LAST_WHOLE + 1, "from there one at a time")
+	check_eq(View3D.step_for(5, 40.0, DUE), 5, "and no further than the last")
+	check_eq(View3D.eased_to(LAST_WHOLE, 33.4, 32.0, DUE), LAST_WHOLE + 1, "nor by two")
+	view._set_low()
+	view._ease_begin()
+	for i: int in View3D.EASE_SKIP + View3D.NEW_FRAMES * View3D.NEW_TIMES:
+		view._ease_frame(45.0, 42.0, DUE)
+	check(View3D.eased == LAST_WHOLE and is_equal_approx(win.scaling_3d_scale, View3D.NEW_SCALES[LAST_WHOLE]), "after %d frames (%d)" % [View3D.NEW_FRAMES * View3D.NEW_TIMES, View3D.eased])
+	check(view.env.glow_enabled and not View3D.bare(), "with its glow and its blur")
+	for i: int in 1200:
+		view._ease_frame(16.65, 14.5, DUE)
+	check_eq(View3D.eased, LAST_WHOLE, "and stays there once it keeps up")
+	View3D.eased = 0
+	view._ease_begin()
+	for i: int in 1200:
+		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 200.0 if i % 20 == 7 else 9.0, DUE)
+	check_eq(View3D.eased, 0, "hitches do not bring it down")
+	for step: int in [View3D.NEW_BARE, View3D.NEW_SCALES.size() - 1] as Array[int]:
+		View3D.eased = step
+		view._set_low()
+		check(View3D.bare() and view.env.glow_enabled == (step == View3D.NEW_BARE), "step %d: without the blur, and the last without the glow" % step)
+	View3D.eased = LAST_WHOLE
+	View3D._eased_on[MapCam.LAND] = LAST_WHOLE
+	MapCam.use(MapCam.CAVE)
+	View3D._take_steps()
+	check_eq(View3D.eased, LAST_WHOLE - 1, "another new map is tried a step higher")
+	View3D._eased_on[MapCam.CAVE] = LAST_WHOLE - 1
+	MapCam.use(MapCam.LAND)
+	View3D._take_steps()
+	check_eq(View3D.eased, LAST_WHOLE, "and each keeps its own")
+	MapCam.use(was)
+	View3D._take_steps()
+	check(View3D.eased == 0 and View3D.scales() == View3D.EASE_SCALES, "an old map after it begins anew")
+	View3D._eased_on.clear()
+	view._set_low()
+	view._ease_begin()
