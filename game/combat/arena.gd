@@ -278,6 +278,9 @@ var flasks: Array[Flask] = []
 var splashes: Array[Splash] = []
 var next_id: int = 1
 var spawn_timer: int = 0
+## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
+## starts at 0.
+var elite_rest: int = 0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
@@ -429,6 +432,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_sync_pools()
 	next_id = 1
 	spawn_timer = 0
+	elite_rest = 0
 	occupied = false
 	stats.clear()
 	_shrine_data = null
@@ -791,6 +795,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	heretics = staying
 	if spawning and not players.is_empty():
 		spawn_timer += 1
+		elite_rest = maxi(elite_rest - 1, 0)
 		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
@@ -2728,11 +2733,8 @@ func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: floa
 
 # --- spawning ------------------------------------------------------------------------------------
 
-## Whether this map spawns at all now: the dungeon stops once its shrine is broken
-## (Config.SHRINE_STOPS_SPAWNS).
+## Whether this map spawns at all now. Breaking the dungeon's shrine stops the entrance's corruption (CorruptionSpread), not its heretics.
 func spawns_now() -> bool:
-	if map_id == Config.MAP_DUNGEON and Config.SHRINE_STOPS_SPAWNS and not shrine_rect().has_area():
-		return false
 	return not spawn_cells.is_empty() or night_now()  # 2-3: the night comes away from the ash zones too
 
 
@@ -2815,7 +2817,7 @@ func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within
 		else:
 			c = ground
 			feet = spawn_feet(c)
-	var first: HereticSim = spawn_heretic(feet, kind, roll_elite(next_id, c))
+	var first: HereticSim = spawn_heretic(feet, kind, take_elite(next_id, c))
 	if kind == HereticSim.HOUND:
 		spawn_pack(first, players)
 	return first
@@ -2882,7 +2884,7 @@ func _try_spawn_free(players: Array[Player]) -> HereticSim:
 func _spawn_rolled(feet: Vector2, c: Vector2i) -> HereticSim:
 	if not kinds_on:
 		return spawn_heretic(feet)
-	return spawn_heretic(feet, roll_kind(next_id), roll_elite(next_id, c))
+	return spawn_heretic(feet, roll_kind(next_id), take_elite(next_id, c))
 
 
 ## 2-3: which Config.HERETIC_MIX row spawns here now.
@@ -2920,6 +2922,14 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 	elif deep_cells().has(c):
 		pct = Config.HERETIC_ELITE_PCT_DEEP
 	return pct > 0 and posmod(hash([kind_seed, id, 2]), 100) < pct
+
+
+## roll_elite for a heretic spawning now: an elite starts this map's rest, and one rolled during the rest comes as an ordinary one of its kind.
+func take_elite(id: int, c: Vector2i) -> bool:
+	if elite_rest > 0 or not roll_elite(id, c):
+		return false
+	elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	return true
 
 
 ## 2-3: the dungeon's tiles at least DungeonSet.elite_from walking tiles from the arrival (worked out again when its terrain

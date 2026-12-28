@@ -643,13 +643,13 @@ func _check_shrine() -> void:
 	check_eq(swings, ceili(float(Config.SHRINE_HP) / Combat.attack_for(&"sword").damage), "the sword breaks it (● §3.0: by combat)")
 	check_eq(edits.size(), rect.size.x * rect.size.y, "its footprint becomes the broken shrine")
 	check_eq(dungeon.footprints(WorldData.PLACEABLE_SHRINE_BROKEN), [rect] as Array[Rect2i], "the broken footprint")
-	check(not a.spawns_now(), "a broken shrine stops the dungeon spawns (SHRINE_STOPS_SPAWNS)")
+	check(a.spawns_now(), "a broken shrine leaves the dungeon its heretics (it stops the corruption only)")
 	var q: Player = player(dungeon, "miner", DungeonGen.arrival_point(dungeon))
 	var qs: Array[Player] = [q]
 	for t: int in Config.HERETIC_SPAWN_INTERVAL_TICKS * 5:
 		stand(q)
 		a.step(qs)
-	check_eq(stat(a, "spawned"), 0, "no heretic spawns after it")
+	check(stat(a, "spawned") > 0, "heretics still spawn after it")
 	check(Movement.is_blocked(dungeon, rect.position), "the broken shrine still blocks")
 	check_eq(a.player_attack(p, &"sword", north).size(), 0, "a broken shrine takes no more hits")
 	# A shot breaks a standing one too; the view shows standing, hurt (bar) and broken, never a fire.

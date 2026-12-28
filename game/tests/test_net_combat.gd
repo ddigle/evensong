@@ -1126,8 +1126,8 @@ func _check_shrine_and_maps() -> void:
 		check_eq(c.s.client.combat.shrine_hp_at(float(r.s.tick)), 0, "peer %d: its shrine HP is 0" % c.peer)
 	var after: int = da.stat("spawned")
 	_tick(r, 3 * Config.HERETIC_SPAWN_INTERVAL_TICKS)
-	check(not da.spawns_now() and da.stat("spawned") == after,
-		"three spawn intervals later: no new heretic in the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
+	check(da.spawns_now() and da.stat("spawned") > after,
+		"three spawn intervals later: heretics still come to the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
 	# The surface player got nothing of the dungeon's combat; the two below did.
 	var upr: SessionClient = up.s.client
 	check(upr.enemy_msgs_on(Config.MAP_DUNGEON) == 0 and upr.shot_msgs_on(Config.MAP_DUNGEON) == 0
