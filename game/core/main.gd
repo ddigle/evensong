@@ -1653,6 +1653,9 @@ func ensure_combat(id: int) -> bool:
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
 		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
+		a.boss.calls_on = true
+		if w.data.progress != null:
+			w.data.progress.fights[Config.CALL_SAINT if a.boss.saint() else Config.CALL_LEADER] = weakref(a.boss)
 	if id == Config.MAP_SURFACE:
 		a.herd = Creatures.new()  # M11a: offline (M11c: a session's is the host's, SessionHost._setup_combat)
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
@@ -2343,7 +2346,7 @@ func _log_boss(a: Arena) -> void:
 		if hud == null:
 			continue
 		if e.begins_with("killed"):
-			hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2546,6 +2549,14 @@ func _start_altar2(options: CliOptions) -> void:
 	_sync_surface_arena()
 	for id: StringName in Config.ALTAR2_TEST_KIT:
 		player.inventory.add(id, Config.ALTAR2_TEST_KIT[id])
+	if options.altar2_call:
+		world_progress().defeat_boss()
+		world_progress().defeat_boss2()
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			if ensure_combat(map) and arenas[map].boss != null:
+				arenas[map].boss.sim.hp = 0
+				arenas[map].boss.sim.state = BossSim.State.DEAD
+		player.inventory.add(&"money", 100)
 	if at.x >= 0:
 		player.teleport(Arena.spawn_feet(at))
 		camera.follow()
@@ -4149,6 +4160,9 @@ func craft_row(i: int) -> void:
 		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
+	elif o.ok() and not r.call.is_empty():
+		print("EVENSONG_CRAFT called recipe=%s" % r.id)
+		hud.note(NamesKo.boss_called(r.call), Config.NOTE_GOAL_MS)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
 		if first:
@@ -6381,7 +6395,7 @@ func _tick_progress_saves() -> void:
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
-	var now: int = progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
+	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
 	_progress_seen = now
