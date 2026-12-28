@@ -263,11 +263,11 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
-## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and how many of what it
-## makes the bag held at the last look (_watch_pin). For this sitting only: it is not saved.
+## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
+## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
 var _pin_told: bool = false
-var _pin_had: int = 0
+var _pin_seen: Vector2i = Vector2i.ZERO
 ## _watch_wear: the bag at the last look, and of each plain item with durability in it [how many, broken, low or broken, with an element].
 var _wear_bag: Inventory = null
 var _wear_seen: Dictionary[StringName, PackedInt32Array] = {}
@@ -668,9 +668,21 @@ func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
-	_pin_had = inventory.count_of(r.output) if r != null and inventory != null else 0
+	_pin_seen = _pin_look()
 	crafting.queue_redraw()
 	_redraw_soon()
+
+
+## How many of what the kept recipe makes are held or worn (x), and of all it takes (y).
+func _pin_look() -> Vector2i:
+	if pinned == null or inventory == null:
+		return Vector2i.ZERO
+	var out: Vector2i = Vector2i.ZERO
+	if not pinned.is_upgrade():
+		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
+	for i: Crafting.Ingredient in pinned.inputs:
+		out.y += Crafting.have_input(inventory, i)
+	return out
 
 
 func _pin_full() -> bool:
@@ -678,16 +690,19 @@ func _pin_full() -> bool:
 		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i) >= i.count)
 
 
-## The kept recipe goes once it is made (its item came while the panel was open; the altar is up); its last material is told once.
+## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
+## may come after the panel closed); an altar's once it is up. Its last material is told, again if some was used elsewhere since.
 func _watch_pin() -> void:
 	if pinned == null:
 		return
-	var has: int = inventory.count_of(pinned.output) if not pinned.is_upgrade() else 0
-	if (crafting.is_open() and has > _pin_had) or (pinned.is_upgrade() and altar_tier > pinned.from_tier()):
+	var seen: Vector2i = _pin_look()
+	if (seen.x > _pin_seen.x and seen.y < _pin_seen.y) or (pinned.is_upgrade() and altar_tier > pinned.from_tier()):
 		_pin(null)
 		return
-	_pin_had = has
-	if not _pin_told and _pin_full():
+	_pin_seen = seen
+	if not _pin_full():
+		_pin_told = false
+	elif not _pin_told:
 		_pin_told = true
 		note(NamesKo.pin_ready(pinned), Config.NOTE_GOAL_MS)
 
@@ -696,8 +711,8 @@ func _watch_pin() -> void:
 func pin_line() -> PackedStringArray:
 	if pinned == null or inventory == null or not _top_middle_free():
 		return PackedStringArray()
-	return PackedStringArray([NamesKo.recipe_label(pinned),
-		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.station(pinned.station)])
+	return PackedStringArray([NamesKo.recipe_label(pinned) + ":",
+		NamesKo.pin_short(pinned, inventory) if not _pin_full() else NamesKo.pin_where(pinned)])
 
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.

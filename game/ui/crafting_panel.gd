@@ -229,7 +229,8 @@ func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
 	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
+		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
+			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
 
 
