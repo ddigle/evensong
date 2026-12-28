@@ -32,6 +32,7 @@ func run() -> Array[String]:
 	_check_field_ends()
 	_check_many_fields()
 	_check_give_way()
+	_check_beside_picture()
 	return failures
 
 
@@ -327,7 +328,7 @@ func _check_give_way() -> void:
 				if not known.has(id):
 					known[id] = true
 					n_of["made"] += 1
-					n_of["popped"] += 1 if w._now > 3.0 and b.at.distance_to(at) < seen else 0
+					n_of["popped"] += 1 if w._now > 3.0 and _in_picture(b, at, VIEW) else 0
 				elif b.at.distance_to(was[id]) > 14.0:
 					n_of["jumps"] += 1
 				was[id] = b.at
@@ -390,3 +391,70 @@ func _check_give_way() -> void:
 		w.follow(walk[0], VIEW, nobody, 0.0, clear, 0.05)
 	check(w._held.size() == 2 and w.beasts.filter(ours).size() == before and w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.home.y > 30 * 16.0), "the farther field takes no flock from the nearer")
 	w.free()
+
+
+## Whether `b` shows in a picture of `view` px whose middle is `at`.
+func _in_picture(b: Wild3D.Beast, at: Vector2, view: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(Wild3D._behind(b) - at, MapCam.now.corners(view))
+
+
+## The picture is wide at its far edge, narrow in front, and shows less to the south than to the north: two flocks just out of it, however near, leave
+## the field he stands by to nobody. The farther one goes, but for one with a bird still in the picture. By either camera.
+func _check_beside_picture() -> void:
+	var ripe: int = Farming.Field.new(1, Farming.RIPE_STAGE, true).value()
+	var clear: Weather = Weather.new()
+	var nobody: Dictionary[int, Vector2] = {}
+	var d: WorldData = WorldData.new(Vector2i(160, 100))
+	d.map_id = Config.MAP_SURFACE
+	var mine: Vector2i = Vector2i(59, 40)
+	var south: Vector2i = Vector2i(59, 53)
+	var east: Vector2i = Vector2i(78, 45)
+	for first: Vector2i in [mine, south, east] as Array[Vector2i]:
+		for i: int in 3:
+			d.set_value(WorldData.Layer.VEGETATION, first + Vector2i(i, 0), ripe)
+	var was: MapCam = MapCam.now
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND] as Array[MapCam]:
+		MapCam.now = cam
+		var px: Vector2 = cam.view_of(VIEW)
+		var high: Wild3D.Beast = Wild3D.Beast.new()
+		high.up = 78.0
+		check(absf(Wild3D._behind(high).y + 78.0 / tan(deg_to_rad(cam.tilt)) * (0.785 if cam == MapCam.OLD else 1.0)) < 1.5, "what one 78 px up hides lies so far behind it: %s" % Wild3D._behind(high))
+		var view: Vector2 = px * Vector2(1.0, cam.per_px()) if cam.share == 0.0 else cam.reach(px).size.max(cam.reach(px).position.abs() * 2.0) / Wild3D.SHOWS
+		for one_in: bool in [false, true] as Array[bool]:
+			var what: String = "%s%s" % ["the old camera" if cam == MapCam.OLD else "a new map's", ", a bird still in it" if one_in else ""]
+			var w: Wild3D = Wild3D.new()
+			w._rng.seed = 13
+			w.setup(d, Ground3D.new())
+			var on: Callable = func(first: Vector2i) -> Array[Wild3D.Beast]:
+				return w.beasts.filter(func(b: Wild3D.Beast) -> bool: return b.on_field and Rect2i(first, Vector2i(3, 1)).has_point(Vector2i((b.home / Config.TILE).floor())))
+			var from: Vector2 = Vector2(70, 50) * Config.TILE
+			for i: int in 100:
+				w.follow(from, view, nobody, 0.0, clear, 0.05, cam.corners(px))
+			var a: Array[Wild3D.Beast] = on.call(south)
+			var b2: Array[Wild3D.Beast] = on.call(east)
+			check(not a.is_empty() and not b2.is_empty() and w._held.size() == 2, "%s: flocks to the south and the east" % what)
+			var at: Vector2 = Vector2(60, 40) * Config.TILE
+			check(at.distance_to(b2[0].at) < view.length() * 0.5 * Wild3D.SHOWS, "%s: nearer than its far corner is" % what)
+			w._looked = w._now
+			if one_in:
+				b2[0].at = at
+			var known: Array[Wild3D.Beast] = w.beasts.duplicate()
+			var popped: int = 0
+			var came: float = -1.0
+			for i: int in 160:
+				w.follow(at, view, nobody, 0.0, clear, 0.05, cam.corners(px))
+				for b: Wild3D.Beast in w.beasts:
+					if not known.has(b):
+						known.append(b)
+						popped += 1 if b.on_field and _in_picture(b, at, px) else 0
+				var here: Array[Wild3D.Beast] = on.call(mine)
+				if came < 0.0 and here.any(func(b: Wild3D.Beast) -> bool: return b.up == 0.0):
+					came = i * 0.05
+				if i == 30:
+					a = on.call(south)
+					b2 = on.call(east)
+					check(not here.is_empty() and a.is_empty() == one_in and b2.is_empty() != one_in, "%s: one leaves for his (%d, %d, %d)" % [what, here.size(), a.size(), b2.size()])
+			check(came > 0.0 and came < 7.0, "%s: down on it after %.1f s" % [what, came])
+			check(popped == 0 and w.fled == 0, "%s: none was made in the picture, none flew up (%d, %d)" % [what, popped, w.fled])
+			w.free()
+	MapCam.now = was

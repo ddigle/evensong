@@ -40,6 +40,8 @@ const LANDS_FROM: Vector2 = Vector2(130.0, 78.0)
 const COMES_IN: float = 2.5
 ## So far beyond what the picture shows nobody sees them come or go (px).
 const UNSEEN: float = 40.0
+## IMPL: what is out of the picture is farther than all that is in it, by this (px; more than a map is long).
+const OUT: float = 100000.0
 ## One whose own plot is picked flutters over to another in this part of LAND_SEC.
 const FLIT: float = 0.2
 ## IMPL: a field's flock has the number of a plot (the first, as it came) and this in `_near`; so has every plot of a field it left in `_away`.
@@ -134,8 +136,9 @@ static func ripe_fields(data: WorldData) -> Array[Array]:
 	return out
 
 
-## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky.
-func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float) -> void:
+## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky;
+## `shown`: the ground it shows round `middle` (MapCam.corners; none: that of `view`).
+func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float, shown: PackedVector2Array = []) -> void:
 	_now += delta
 	var seen: float = view.length() * 0.5 * SHOWS
 	var r: Vector2 = Vector2.ONE * (seen + BEYOND)
@@ -148,7 +151,7 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
 				_come(q, middle, seen, asleep)
 	var who: Array[Vector2] = walkers.values()
-	_to_fields(middle, seen, who, asleep)
+	_to_fields(middle, seen, MapCam.now.corners(view) if shown.is_empty() else shown, who, asleep)
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
@@ -191,11 +194,13 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 
 
 ## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
-## nothing is left. A flock out of the picture leaves for a nearer field, unseen.
-func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool) -> void:
+## nothing is left. A flock out of the picture leaves for a field in it, or a nearer one, unseen.
+## `shown`: follow.
+func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Array[Vector2], asleep: bool) -> void:
 	if _now - _looked < LOOK:
 		return
 	_looked = _now
+	var sight: PackedVector2Array = _sight(middle, shown)
 	var fields: Array[Array] = ripe_fields(_data)
 	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
 	for key: Vector2i in _held.keys():
@@ -222,13 +227,12 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 		return
 	var off: Dictionary[Vector2i, float] = {}  # how far each flock out of the picture is, its field and its birds
 	for key: Vector2i in _held:
-		var least: float = INF
-		for c: Vector2i in _held[key]:
-			least = minf(least, _perch(c).distance_to(middle))
+		var field: Array[Vector2i] = _held[key]
+		var least: float = _far(field, middle, sight)
 		for b: Beast in beasts:
 			if b.herd == key:
-				least = minf(least, b.at.distance_to(middle))
-		if least > seen + UNSEEN:
+				least = minf(least, b.at.distance_to(middle) + (0.0 if Geometry2D.is_point_in_polygon(_behind(b), sight) else OUT))
+		if least >= OUT:
 			off[key] = least
 	var give_way: Array[Vector2i] = off.keys()
 	give_way.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return off[a] > off[b])
@@ -236,10 +240,8 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 	var far: Dictionary[Vector2i, float] = {}  # by its first plot: how far each lies from the middle
 	for i: int in fields.size():
 		if not held.has(i) and fields[i].size() >= PLOTS:
-			var first: Vector2i = fields[i][0]
-			far[first] = INF
-			for c: Vector2i in fields[i]:
-				far[first] = minf(far[first], _perch(c).distance_to(middle))
+			var field: Array[Vector2i] = fields[i]
+			far[field[0]] = _far(field, middle, sight)
 			free.append(fields[i])
 	free.sort_custom(func(a: Array, b: Array) -> bool: return far[a[0]] < far[b[0]])
 	for plots: Array[Vector2i] in free:
@@ -251,7 +253,7 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
 		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):
 			continue
-		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) < seen + UNSEEN)
+		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return Geometry2D.is_point_in_polygon(_perch(c), sight))
 		if _held.size() >= FLOCKS:
 			var goes: Vector2i = give_way.pop_front()
 			_drop(goes)
@@ -266,18 +268,39 @@ func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool)
 			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
 				b.doing = Doing.LAND
 				b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
-				b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, middle, seen + UNSEEN) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
+				b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, sight) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
 				b.left = b.way.x > 0.0
 				_glide(b)
 
 
-## How many times its way `b` starts from its place, to be `r` px off `middle`.
-static func _ways_off(b: Beast, middle: Vector2, r: float) -> float:
-	var to: Vector2 = b.home - middle
-	var a: float = b.way.length_squared()
-	var half: float = to.dot(b.way)
-	var under: float = half * half - a * (to.length_squared() - r * r)
-	return (-half + sqrt(under)) / a if under > 0.0 else 0.0
+## How far a field is that is seen, its nearest plot; one that is not lies OUT farther than any.
+static func _far(plots: Array[Vector2i], middle: Vector2, sight: PackedVector2Array) -> float:
+	var least: float = INF
+	for c: Vector2i in plots:
+		least = minf(least, _perch(c).distance_to(middle) + (0.0 if Geometry2D.is_point_in_polygon(_perch(c), sight) else OUT))
+	return least
+
+
+## The place on the ground that `b` hides in the picture: high up, one farther north.
+static func _behind(b: Beast) -> Vector2:
+	return b.at - Vector2(0.0, b.up * MapCam.now.along / MapCam.now.rise)
+
+
+## The ground nobody may see them come or go on: what `shown` says round `middle`, and UNSEEN more.
+static func _sight(middle: Vector2, shown: PackedVector2Array) -> PackedVector2Array:
+	return Transform2D(0.0, middle) * Geometry2D.offset_polygon(shown, UNSEEN, Geometry2D.JOIN_MITER)[0]
+
+
+## How many times its way `b` starts from its place, to come in from beyond `sight`, as high as it flies then.
+static func _ways_off(b: Beast, sight: PackedVector2Array) -> float:
+	var from: Vector2 = b.home - Vector2(0.0, LANDS_FROM.y * MapCam.now.along / MapCam.now.rise)
+	var out: float = 0.0
+	for i: int in sight.size():
+		var at: Variant = Geometry2D.segment_intersects_segment(from, from + b.way.normalized() * OUT, sight[i], sight[(i + 1) % sight.size()])
+		if at is Vector2:
+			var edge: Vector2 = at
+			out = maxf(out, from.distance_to(edge) / b.way.length())
+	return out
 
 
 ## Flock `key` is no more: nobody saw it.
