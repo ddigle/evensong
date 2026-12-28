@@ -508,7 +508,7 @@ func _check_attack_paths() -> void:
 		run_world(a, party, 40)
 		check_eq(boss_lost(a), attack.damage, "%s's %s lands its damage on the boss" % [class_id, item])
 		check_eq(a.boss.stat("boss_hits"), 1, "%s: one hit" % class_id)
-		check_eq(a.boss.sim.threat_of(p.get_instance_id()), attack.damage, "%s: threat = damage" % class_id)
+		check_eq(a.boss.sim.threat_of(p.get_instance_id()), attack.damage * Config.THREAT_CLASS_PCT.get(class_id, 100) / 100, "%s: threat = damage, by class" % class_id)
 	# A swing the other way misses; out of reach misses.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room())
@@ -973,7 +973,7 @@ func _check_pillars() -> void:
 	check(miner.vitals.staggered(), "and staggered")
 	check_eq(pal.vitals.hp, Config.PLAYER_HP_MAX - roundi(Config.BOSS_PILLARS["player_damage"]), "and the paladin")
 	check(f.pillars[0].fallen and not Movement.is_blocked(d, spot), "rubble: walkable")
-	check_eq(f.sim.threat_of(miner.get_instance_id()), debris, "the debris is the breaker's threat")
+	check_eq(f.sim.threat_of(miner.get_instance_id()), 0, "the debris is no threat for its breaker (nor his blows on the pillar)")
 	# The miner's skills count; another class's weapon skill is refused.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room([spot]))

@@ -108,6 +108,7 @@ test_save_main.gd 47565
 test_save_world.gd 3383
 test_session_notes.gd 471
 test_sfx.gd 34515
+test_shelter.gd 700
 test_shop.gd 205
 test_skill_art.gd 93
 test_skill_counters.gd 64
