@@ -1099,6 +1099,25 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"healing_mist": {"cooldown": 15 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME,
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
+## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
+## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
+## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
+## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
+const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"judgement"], "miner": [&"upheaval"]}
+## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
+## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
+## - judgement (팔라딘 심판의 검): on the cursor point (Skills.reach_point) `delay_ticks` after the hand comes down (its ring shows meanwhile);
+##   whoever it hits goes for the paladin (`taunt_ticks`).
+## - upheaval (광부 대지 융기): rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
+##   line; each hits what stands within `radius_px`. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
+	&"judgement": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 10, "range_px": 96.0, "radius_px": 36.0,
+		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
+	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
+		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+}
+## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
+const CHOICE_SHOW_TICKS: int = 90
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
 ## heretic does nothing for its stun (no walking, no new attack, its attack cooldown waits; a hit on it adds no stagger on top);
 ## a stun that lands during its attack's wind-up or swing cancels that attack (no knife; the attack cooldown follows, as after a
@@ -1544,6 +1563,13 @@ const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 
 const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
 const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
 const ALTAR_CLEANSE_TIER: int = 2
+## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
+## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
+const CALL_LEADER: StringName = &"call_leader"
+const CALL_SAINT: StringName = &"call_saint"
+const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
+const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
+	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -1641,6 +1667,28 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## Named elites (○ docs/design/foes.md, 발굴 1; offline only so far, Arena.tricks_on): half the elites of each kind have this trick in place of the
+## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
+##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
+##   crossbow   `shots` bolts at once, spread_deg apart
+##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
+##              before the next ones
+##   flagellant once at hp_pct of its HP: its crouch is `telegraph` long, and a wall stuns it stun_pct percent as long
+##   priest     raises one fallen ordinary heretic in its cast range at hp_pct of its HP, once in its life; then its glow is out
+##   hound      killed, the hounds within calm_px that see it cower for calm ticks
+##   bloated    `spots` small pools of pool_px, ring_px away, in place of the one
+##   root       brought down to two thirds and to one third of its HP it sinks for `sink` ticks and comes up on corrupted ground reach_from to
+##              reach_to tiles away; purified (or built on) meanwhile, or none there: it stays
+const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
+	&"knife": {"leap_px": 32.0, "leap": 12, "cooldown": 24},
+	&"crossbow": {"shots": 3, "spread_deg": 16.0},
+	&"firebomb": {"near_px": 46.0, "spots": 8, "ring_px": 34.0, "burn": 140},
+	&"flagellant": {"hp_pct": 50, "telegraph": 24, "stun_pct": 200},
+	&"priest": {"hp_pct": 50},
+	&"hound": {"calm_px": 128.0, "calm": 3 * 60},
+	&"bloated": {"spots": 3, "ring_px": 26.0, "pool_px": 16.0},
+	&"root": {"sink": 60, "reach_from": 2, "reach_to": 6},
+}
 ## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
 ## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
 ## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
@@ -1947,6 +1995,15 @@ const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
 	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 const GEAR_REPAIR_SILVER_COST: int = 1
+## PROVISIONAL (○ docs/design/gear.md "망치질", items/hammer.gd): physics ticks from the repair. The moment is 26 of the 62 that count, so even a
+## press at any time meets it about two times in five; a press in the first GRACE is a double click. HAMMER_KEEPS uses are 6 to 10 % of a piece.
+const HAMMER_KEEPS: int = 10
+const HAMMER_GRACE_TICKS: int = 10
+const HAMMER_FROM_TICKS: int = 30
+const HAMMER_UNTIL_TICKS: int = 56
+const HAMMER_TICKS: int = 72
+## How long the end of it shows; presses on the row do nothing meanwhile (the next worn piece is not repaired by a press too many).
+const HAMMER_REST_TICKS: int = 24
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

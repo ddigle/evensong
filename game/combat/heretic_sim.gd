@@ -34,7 +34,7 @@ const ROOT: StringName = &"root"
 ## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol, three bits: at most 8).
 const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT]
 ## The priest's cast: a heal or a shield (cast_kind).
-enum Cast { HEAL, SHIELD }
+enum Cast { HEAL, SHIELD, RAISE }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
@@ -116,6 +116,15 @@ var flash_ticks: int = 0
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
+## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
+## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
+## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands).
+var trick: bool = false
+var oath: bool = false
+var ring: bool = false
+var spent: bool = false
+var sinks: int = 0
+var sink_in: int = 0
 ## 2-3 (the host's AI only, not sent; cleared when its map empties): what an attack locked when it started: the firebomb's landing spot,
 ## the priest's cast (on whom, a heal or a shield), the elite's extra blows left (the crossbow's bolts, the firebomb's flask, the
 ## flagellant's charge), how far a charge has gone (px) and the players it passed while they dodged (node instance ids).
@@ -154,6 +163,40 @@ func num_i(key: String) -> int:
 	return roundi(kind_num(kind, key))
 
 
+## Named elites: its trick's number `key` (Config.HERETIC_TRICKS).
+func trick_num(key: String) -> float:
+	var row_of: Dictionary = Config.HERETIC_TRICKS.get(kind, {})
+	var v: float = row_of.get(key, 0.0)
+	return v
+
+
+## An elite with its kind's first trick (HERETIC_KINDS elite_*).
+func again() -> bool:
+	return elite and not trick
+
+
+## Where the trick's fires (firebomb) or pools (bloated) come to lie round it.
+func ring_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var n: int = roundi(trick_num("spots"))
+	for i: int in n:
+		out.append(pos + Vector2(trick_num("ring_px"), 0.0).rotated(TAU * (float(i) / n + posmod(id, 5) / 5.0)))
+	return out
+
+
+## How far what its trick is about to do has come (0..1; 0: nothing under way): the firebomb's ring, the priest's raising, the bloated one's
+## swelling, the root on its way up (Arena.trick_marks).
+func trick_fill() -> float:
+	if not trick:
+		return 0.0
+	if sink_in > 0 and alive():
+		return 1.0 - float(sink_in) / maxf(trick_num("sink"), 1.0)
+	if kind == BLOATED:
+		return swell()
+	var shows: bool = kind == FIREBOMB and ring or kind == PRIEST and cast_kind == Cast.RAISE
+	return clampf(float(state_ticks) / maxi(telegraph(), 1), 0.0, 1.0) if shows and telegraphing() else 0.0
+
+
 ## 2-3: its full HP (the kind's; an elite's Config.HERETIC_ELITE_HP_PCT percent of it). The knife's = Config.HERETIC_HP.
 func max_hp() -> int:
 	return max_hp_of(kind, elite)
@@ -172,6 +215,20 @@ func make(k: StringName, is_elite: bool) -> void:
 	hp = max_hp()
 
 
+## Named elites: how near a player is when it first strikes (px): its trick's name shows a little before (Main).
+func first_strike_px() -> float:
+	match kind:
+		CROSSBOW, FIREBOMB:
+			return num("keep_max_px")
+		FLAGELLANT, HOUND:
+			return num("charge_range_px")
+		PRIEST:
+			return num("cast_range_px")
+		ROOT:
+			return num("bolt_range_px")
+	return 0.0
+
+
 ## 2-3: its walking speed unslowed (the knife's = Config.HERETIC_SPEED), its sight (Config.HERETIC_SIGHT_PX), its telegraph and its
 ## cooldown after an attack (Config.HERETIC_TELEGRAPH_TICKS, HERETIC_ATTACK_COOLDOWN_TICKS).
 func base_speed() -> float:
@@ -183,7 +240,7 @@ func sight() -> float:
 
 
 func telegraph() -> int:
-	return num_i("telegraph")
+	return roundi(trick_num("telegraph")) if oath else num_i("telegraph")
 
 
 func cooldown_ticks() -> int:
@@ -196,11 +253,13 @@ func cooldown_ticks() -> int:
 func attack_len() -> int:
 	match kind:
 		KNIFE:
+			if trick:
+				return maxi(attack_ticks(row()), telegraph() + roundi(trick_num("leap")))
 			return attack_ticks(row()) + (num_i("elite_gap") if elite else 0)
 		CROSSBOW:
-			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if elite else 0) + num_i("recover")
+			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if again() else 0) + num_i("recover")
 		FIREBOMB:
-			return telegraph() + (num_i("elite_gap") if elite else 0) + num_i("recover")
+			return telegraph() + (num_i("elite_gap") if again() else 0) + num_i("recover")
 	return telegraph() + num_i("recover")
 
 
@@ -309,7 +368,7 @@ func frame() -> int:
 
 ## 2-3: the blows one attack lands: one; an elite knife's two, an elite crossbow's elite_shots bolts, an elite firebomb's two flasks.
 func blows() -> int:
-	if not elite:
+	if not again():
 		return 1
 	match kind:
 		KNIFE, FIREBOMB:

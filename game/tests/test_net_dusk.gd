@@ -123,7 +123,7 @@ func _check_late_join(helper: NetSavesTest) -> void:
 	var h: HereticSim = a.spawn_heretic(far, &"crossbow", true)
 	h.attack_dir = Vector2.RIGHT
 	_host_tick(r, 2)
-	a._shoot_bolt(h)
+	a._shoot_bolt(h, h.attack_dir)
 	var bolt: BossFight.Bolt = a.bolts.back()
 	_host_tick(r, 2)
 	r.host.on_hello(PEER, NetProtocol.encode_hello(NetProtocol.class_index("archer")))

@@ -79,6 +79,10 @@ static func signs(a: Arena) -> Array[DeepSign]:
 	for h: HereticSim in a.heretics:
 		if h.swell() > 0.0:
 			out.append(DeepSign.circle(h.pos, h.num("burst_radius_px"), h.swell()))
+		for m: Vector3 in a.trick_marks(h):
+			var s: DeepSign = DeepSign.circle(Vector2(m.x, m.y), m.z, h.trick_fill())
+			_add(out, DeepSign.link(h.pos, s))
+			out.append(s)
 		if h.telegraphing():
 			_heretic(out, a, h)
 	if a.boss != null and a.boss.sim != null:
@@ -92,11 +96,15 @@ static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
 	var fill: float = float(h.state_ticks) / maxi(h.telegraph(), 1)
 	match h.kind:
 		HereticSim.CROSSBOW:
-			out.append(_bolt(a, h, h.attack_dir, fill))
+			for dir: Vector2 in Arena.shot_dirs(h):
+				out.append(_bolt(a, h, dir, fill))
 		HereticSim.ROOT:
 			for dir: Vector2 in Arena.spit_dirs(h):
 				out.append(_bolt(a, h, dir, fill))
 		HereticSim.FIREBOMB:
+			if h.ring:
+				_flash(out, h.pos, FLASH_UP, fill)
+				return  # its ring (signs)
 			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
 			var s: DeepSign = DeepSign.circle(at, h.num("fire_radius_px"), _until_it_burns(h.pos.distance_to(at), fill, 0.0))
 			_add(out, DeepSign.link(h.pos, s))
