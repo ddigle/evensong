@@ -555,7 +555,7 @@ func _check_rare_armour() -> void:
 	# Wear: a knife, a death.
 	check(Gear.wear_armor(inv), "a knife wears it")
 	check_eq(inv.armor.durability, 139, "by the rule's point")
-	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 1, "a death wears it")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 1, "a death wears it")
 	check_eq(inv.armor.durability, 139 - ceili(140.0 * Config.GEAR_DEATH_WEAR_PCT / 100.0), "by the rule's share")
 	# Broken: no defence, repaired with any hides at the anvil, the worn ones first.
 	inv.armor.durability = 0
@@ -570,8 +570,17 @@ func _check_rare_armour() -> void:
 	check_eq(Crafting.shown_input(inv, repair.inputs[0]), &"hide_fine", "the panel shows the hides it holds")
 	inv.add(&"hide_worn", 1)
 	inv.seen[&"armor_rare"] = true
+	check_eq(Crafting.parts(inv, repair.inputs[0]), [[&"hide_worn", 1], [&"hide_fine", 1]] as Array[Array], "the row shows one of each")
 	var o: Crafting.Outcome = Crafting.craft(repair, "miner", inv)
 	check(o.ok(), "repaired: %s" % o.why)
+	var poor: Inventory = Inventory.new()  # never had a whole hide
+	poor.wear(ItemStack.new(&"armor_rare", 1, 0, 5))
+	poor.add(&"hide_worn", 1)
+	check_eq(Crafting.parts(poor, repair.inputs[0]), [[&"hide_worn", 2]] as Array[Array], "one worn hide: the row asks for two of them")
+	check_eq(Crafting.refusal(repair, "miner", poor), Crafting.WHY_MISSING, "one is not enough")
+	poor.add(&"hide_worn", 1)
+	check(Crafting.shown_recipes(Crafting.ANVIL, poor).has(repair) and Crafting.craft(repair, "miner", poor).ok(), "two worn hides alone do it")
+	check(poor.armor.durability == 140 and poor.count_of(&"hide_worn") == 0, "whole, both gone")
 	check_eq(inv.armor.durability, 140, "full again")
 	check_eq([inv.count_of(&"hide_worn"), inv.count_of(&"hide_fine")], [0, 1], "the worn hide went first, then a whole one")
 	# The shop neither sells it nor buys it, and the wire's slot carries it.

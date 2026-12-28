@@ -169,7 +169,7 @@ func _check_silver() -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"bow_t2", 1)
 	bag.wear(ItemStack.new(&"armor_t2", 1, 0))
-	check_eq(Gear.wear_on_death(bag, Gear.in_use(bag)), 2, "a death wears both")
+	check_eq(Gear.wear_on_death(bag, Gear.in_use(bag, "paladin")), 2, "a death wears both")
 	check_eq([bag.stack_at(0).durability, bag.armor.durability], [128, 104], "by 20% (of 160 and 130)")
 	check(WorldItems.death_drop_counts(bag, Config.DEATH_DROP_HALF, 0).is_empty(), "and the bag takes neither")
 
@@ -425,7 +425,7 @@ func _check_death_wear() -> void:
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
 	inv.add(&"pickaxe_t1", 1)
 	inv.stack_at(4).durability = 0
-	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv)), 2, "two items wore: the sword in hand, the armour")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 2, "two items wore: the sword in hand, the armour")
 	check_eq(inv.stack_at(0).durability, 96, "sword 120 -> 96")
 	check_eq(inv.stack_at(1).durability, 10, "the bow in the hotbar: not in hand, not worn")
 	check_eq(inv.armor.durability, 80, "the worn armour 100 -> 80")
@@ -440,11 +440,25 @@ func _check_death_wear() -> void:
 	hand.add(&"armor_t1", 1)
 	hand.add(&"pickaxe_t1", 1)
 	hand.stack_at(3).durability = 0
-	check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 1, "the bow in hand")
+	check_eq(Gear.wear_on_death(hand, Gear.in_use(hand, "paladin")), 1, "the bow in hand")
 	check_eq(hand.stack_at(0).durability, 0, "10 -> 0 (not below)")
 	for slot: int in [1, 2, 3]:
 		hand.select(slot)
-		check_eq(Gear.wear_on_death(hand, Gear.in_use(hand)), 0, "%s in hand: nothing wears" % hand.stack_at(slot).id)
+		check_eq(Gear.wear_on_death(hand, Gear.in_use(hand, "paladin")), 0, "%s in hand: nothing wears" % hand.stack_at(slot).id)
+	# Something else picked at the last moment: the weapon it fights with wears, its class's before another, never the basic one in its stead.
+	var swap: Inventory = Inventory.new()
+	for id: StringName in [&"sword", &"bow_t1", &"sword_t1", &"torch", &"pickaxe_t1", &"armor_t1"]:
+		swap.add(id, 1)
+	swap.slots[swap.hotbar_size] = ItemStack.new(&"sword_t2", 1, 0)
+	for row: Array in [[3, "paladin", 2], [0, "paladin", 2], [5, "paladin", 2], [7, "paladin", 2], [3, "archer", 1], [3, "cleric", 1], [4, "paladin", 4]]:
+		var held: int = row[0]
+		var who: String = row[1]
+		var wears: int = row[2]
+		swap.select(held)
+		check_eq(Gear.in_use(swap, who), [swap.stack_at(wears)] as Array[ItemStack], "slot %d in a %s's hand: slot %d wears" % row)
+	swap.stack_at(4).durability = 0
+	swap.select(4)
+	check_eq(Gear.in_use(swap, "paladin"), [swap.stack_at(2)] as Array[ItemStack], "nor does a broken pickaxe in hand save it")
 	# The moment it goes down counts: what it takes off or picks while down changes nothing.
 	var p: Player = player(open_world(), "paladin", Arena.spawn_feet(Vector2i(5, 10)))
 	p.gear_on = true
@@ -727,7 +741,7 @@ func _check_main() -> void:
 	for i4: int in q.inventory.hotbar_size:
 		if q.inventory.stack_at(i4) != null and q.inventory.stack_at(i4).id == &"sword_t1":
 			q.inventory.select(i4)
-	q.down_gear = Gear.in_use(q.inventory)  # as going down with the sword in hand
+	q.down_gear = Gear.in_use(q.inventory, q.class_id())  # as going down with the sword in hand
 	main._on_died(q)
 	check_eq(q.inventory.armor.durability, 80, "death: the worn armour 100 -> 80")
 	check_eq(q.inventory.count_of(&"sword_t1"), 1, "the tier-1 sword stays")

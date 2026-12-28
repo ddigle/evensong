@@ -583,7 +583,7 @@ static func _check_chain(r: Report) -> void:
 	r.expect_eq(knife, 8, "a knife through armour")
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
 	inv.select(inv.slots.find(sword))
-	Gear.wear_on_death(inv, Gear.in_use(inv))
+	Gear.wear_on_death(inv, Gear.in_use(inv, "paladin"))
 	r.expect_eq(sword.durability, 96, "the sword after a death")
 	var chest_inv: Inventory = Inventory.new()
 	chest_inv.add(&"storage_chest", 1)

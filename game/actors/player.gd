@@ -915,7 +915,7 @@ func load_sim(st: PlayerSim) -> void:
 	action_cell = st.action_cell
 	action_aim = st.action_aim
 	if st.vit.life == Vitals.Life.DOWN and vitals.life != Vitals.Life.DOWN:
-		down_gear = Gear.in_use(inventory)
+		down_gear = Gear.in_use(inventory, class_id())
 	vitals = st.vit
 	channel_tick = st.channel_tick
 	channel_cell = st.channel_cell
