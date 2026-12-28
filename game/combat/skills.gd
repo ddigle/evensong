@@ -699,6 +699,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		JUDGEMENT, UPHEAVAL:
 			r.damage = Prayer.zeal_damage(class_damage(p, num_i(id, "damage")), p)
 			r.cast = arena.casts.begin(id, p, r.damage)
+			r.wore = wear_class_weapon(p)
 		_:
 			r.why = WHY_NO_SKILL
 			return r

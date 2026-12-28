@@ -97,6 +97,16 @@ func _check_judgement() -> void:
 	check(near.pos.x > was.x + 8.0, "and it is thrown out from the middle (%.0f px)" % (near.pos.x - was.x))
 	check(near.taunted() and near.taunt_by == p.get_instance_id(), "it goes for the paladin")
 	check(far.hp == far.max_hp() and not far.taunted(), "outside the ring: nothing")
+	p.gear_on = true
+	p.inventory.add(&"sword_t2", 1)
+	var lent: ItemStack = p.inventory.stack_at(Skills.best_slot(p.inventory, "paladin"))
+	var whole: int = lent.durability
+	p.action_slot = 0
+	p.action_target = at + Vector2(0, 400)
+	var again: Skills.Landed = Skills.land(p, Skills.JUDGEMENT, a, party)
+	check(again.damage == 2 * Skills.num_i(Skills.JUDGEMENT, "damage") and again.wore and lent.durability == whole - Config.GEAR_WEAR_PER_ATTACK,
+		"silver in the bag: twice the damage, and it wears")
+	a.casts.list.erase(again.cast)
 	check(p.skills.cooldown(Skills.Slot.CHOICE) > 20 * 60 and p.skills.resource == 0, "slot 3 cools down, no conviction for it")
 	for i: int in Config.CHOICE_SHOW_TICKS + 1:
 		a.step(party)
