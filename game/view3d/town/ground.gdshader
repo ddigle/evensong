@@ -95,9 +95,10 @@ void fragment() {
 			float hang = v - (mix(textureLod(strip, vec2(along, 0.5), 0.0).a, textureLod(beach, vec2(along, 0.5), 0.0).a, shore) - 0.42) * 0.078 + 0.005 * sin(s * 2.17) * sin(s * 0.83 + 1.0);
 			hang -= (mix(-0.018, 0.040, smoothstep(0.24, 0.66, wild)) + 0.018 * (h1(sd * 51.0 + 7.0) - 0.5)) * bank_deep * mix(1.0, 0.7, shore);
 			tone += (crisp(roll, vec2(s / 48.0, clamp(hang / 0.3137, 0.02, 0.98))).r - 0.502) * smoothstep(0.31, 0.24, hang) * (1.0 - 0.6 * smoothstep(0.6, 0.75, tone));    // strokes that follow the slope
-			c = mix(green(tone - 0.13 * smoothstep(fwidth(hang), 0.0, hang - 0.034) * step(0.0, wn.z + 0.2)), olive(tone), lawn.g);
+			float px = v < 0.3 ? max(fwidth(hang), 1e-5) : 1e-5;    // farther in none of the edges it softens is near, and beside EDGE a dot's neighbour has no `hang`
+			c = mix(green(tone - 0.13 * smoothstep(px, 0.0, hang - 0.034) * step(0.0, wn.z + 0.2)), olive(tone), lawn.g);
 			float dark_line = hang - 0.012 - 0.030 * smoothstep(0.10, 0.45, -wn.z);
-			c = mix(c, g0.rgb * 0.62, (0.85 - 0.62 * shore) * smoothstep(fwidth(hang), 0.0, dark_line) * smoothstep(-0.25, 0.10, -wn.z));    // far shores: a dark line where the turf goes down to the water
+			c = mix(c, g0.rgb * 0.62, (0.85 - 0.62 * shore) * smoothstep(px, 0.0, dark_line) * smoothstep(-0.25, 0.10, -wn.z));    // far shores: a dark line where the turf goes down to the water
 			{
 				float rim_ = hang + 0.0045 * (textureLod(turf, uv * vec2(1.0) + vec2(0.13, 0.31), 0.0).r - 0.5), lit_ = smoothstep(0.030, 0.024, rim_) * step(0.0, hang) * smoothstep(-0.45, 0.05, wn.z + 0.35 * abs(wn.x));
 				float gaps = smoothstep(0.30, 0.42, crisp(roll, vec2(s / 11.0, 0.35)).r);
@@ -106,7 +107,6 @@ void fragment() {
 				vec2 gd = floor(UV * 32.0); float fall_ = smoothstep(0.30, 0.0, hang) * step(0.0, hang), blade = h1(gd.x * 3.0 + floor(gd.y / 3.0 + h1(gd.x) * 3.0) * 131.0), clump = textureLod(roll, UV * vec2(0.09, 0.13) + 0.4, 0.0).r;
 				tone = clamp(tone + fall_ * ((blade > 0.80 ? 0.17 : blade < 0.24 ? -0.16 : 0.0) - 0.10 * smoothstep(0.46, 0.56, clump)), 0.0, 1.0); c = mix(c, green(tone), 0.75 * fall_ * (1.0 - lit_ * some));    // short upright strokes and quiet darker patches in the turf behind the lip
 			}
-			float px = max(fwidth(hang), 1e-5);
 			e = mix(st.rgb, under.rgb, (1.0 - 0.45 * shore) * 0.30 * smoothstep(-0.034, -0.016, hang) + (1.0 - 0.35 * shore) * 0.55 * smoothstep(-0.020, -0.012, hang));    // dark line under the rim
 			e = mix(e, under.rgb * 0.8, 0.85 * smoothstep(-0.050, -0.062, v));
 			e *= 1.0 + 0.9 * smoothstep(0.60, 0.45, town_sun.y) * (1.0 - step(0.01, night_fill.g)) + 0.7 * step(0.01, night_fill.g);

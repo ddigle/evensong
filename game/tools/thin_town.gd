@@ -25,6 +25,9 @@ const LARGER: float = 1.4
 const SPARE: float = 1.0
 const STRIDE: int = 20  # a MultiMesh's row: 12 of its place, 4 of its colour, 4 of its own
 
+## Their look lies in their corners' colours, which a coarser mesh loses: the soft shade on the ground jumped as he walked by. Whole they were never drawn coarser.
+const FINE: PackedStringArray = ["under.gdshader"]
+
 var _cut: Dictionary[Mesh, Array] = {}
 
 
@@ -98,6 +101,8 @@ func _sow(scene: Node3D, n: MultiMeshInstance3D) -> void:
 		var one: MultiMeshInstance3D = n.duplicate() as MultiMeshInstance3D
 		one.multimesh = m
 		one.custom_aabb = box[c]
+		if one.visibility_range_end > 0.0:  # counted from its middle: a square is not to go while some of it is still in the picture (it reaches 49 units)
+			one.visibility_range_end += side
 		if sown:
 			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if c.y == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_put(scene, n, one)
@@ -118,7 +123,7 @@ func _carve(scene: Node3D, n: MeshInstance3D) -> void:
 	if maxf(box.x, box.z) < WIDE or m.surface_get_array_index_len(0) < MANY * 3:
 		return
 	if not _cut.has(m):
-		_cut[m] = _pieces(m)
+		_cut[m] = _pieces(m, not FINE.has(_shader(n)))
 	for part: ArrayMesh in _cut[m]:
 		var one: MeshInstance3D = n.duplicate() as MeshInstance3D
 		one.mesh = part
@@ -126,7 +131,7 @@ func _carve(scene: Node3D, n: MeshInstance3D) -> void:
 	n.free()
 
 
-func _pieces(m: ArrayMesh) -> Array[ArrayMesh]:
+func _pieces(m: ArrayMesh, coarser: bool) -> Array[ArrayMesh]:
 	var all: Array = m.surface_get_arrays(0)
 	var at: PackedVector3Array = all[Mesh.ARRAY_VERTEX]
 	var index: PackedInt32Array = all[Mesh.ARRAY_INDEX]
@@ -139,12 +144,12 @@ func _pieces(m: ArrayMesh) -> Array[ArrayMesh]:
 		by[c].append_array(index.slice(t, t + 3))
 	var out: Array[ArrayMesh] = []
 	for c: Vector2i in by:
-		out.append(_part(m, all, by[c]))
+		out.append(_part(m, all, by[c], coarser))
 	return out
 
 
-## The triangles `index` of `m` as a mesh of its own, with coarser ones for farther off as the whole had.
-func _part(m: ArrayMesh, all: Array, index: PackedInt32Array) -> ArrayMesh:
+## The triangles `index` of `m` as a mesh of its own; `coarser`: with coarser ones for farther off as the whole had.
+func _part(m: ArrayMesh, all: Array, index: PackedInt32Array, coarser: bool) -> ArrayMesh:
 	var now: Dictionary[int, int] = {}
 	var old: PackedInt32Array = []
 	var ix: PackedInt32Array = []
@@ -163,7 +168,8 @@ func _part(m: ArrayMesh, all: Array, index: PackedInt32Array) -> ArrayMesh:
 	part[Mesh.ARRAY_INDEX] = ix
 	var shape: ImporterMesh = ImporterMesh.new()
 	shape.add_surface(Mesh.PRIMITIVE_TRIANGLES, part, [], {}, null, "", m.surface_get_format(0) & ~Mesh.ARRAY_FORMAT_INDEX)
-	shape.generate_lods(60.0, 25.0, [])
+	if coarser:
+		shape.generate_lods(60.0, 25.0, [])
 	return shape.get_mesh()
 
 

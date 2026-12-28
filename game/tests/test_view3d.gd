@@ -1480,6 +1480,11 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	check_eq(View3D.eased, LAST_WHOLE, "and stays there once it keeps up")
 	View3D.eased = 0
 	view._ease_begin()
+	for i: int in View3D.EASE_SKIP + View3D.EASE_FRAMES * View3D.EASE_TIMES:
+		view._ease_frame(33.3, 23.5, DUE)
+	check_eq(View3D.eased, 2, "every other frame missed, the card not a frame and a half: at once to the step that will do, too")
+	View3D.eased = 0
+	view._ease_begin()
 	for i: int in 1200:
 		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 200.0 if i % 20 == 7 else 9.0, DUE)
 	check_eq(View3D.eased, 0, "hitches do not bring it down")

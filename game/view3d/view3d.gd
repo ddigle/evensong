@@ -628,7 +628,7 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	var without: PackedStringArray = CliOptions.current().bench_without
 	shade = shade and not without.has("shade")
 	blur = blur and not without.has("blur")
-	set_kinds(shade and _is_new() and eased >= NEW_PLAIN_SHADE, blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
+	set_kinds(shade and _is_new() and (low or eased >= NEW_PLAIN_SHADE), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
 ## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
@@ -714,7 +714,9 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 		return
 	var mean: float = _ease_ms / _ease_n
 	var gpu: float = _ease_gpu / _ease_n
-	var step: int = step_for(eased, _ease_card / _ease_n, due) if far else eased_to(eased, mean, gpu, due)
+	var step: int = eased_to(eased, mean, gpu, due)
+	if far or _is_new() and step > eased and mean > due * EASE_FAR:
+		step = step_for(eased, _ease_card / _ease_n, due)
 	_ease_n = 0
 	_ease_ms = 0.0
 	_ease_gpu = 0.0
