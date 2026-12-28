@@ -2189,7 +2189,7 @@ func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void
 func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
 	if not _at_wall(c.pos, dir, dist, herd.push(c, dir, dist)):
 		return
-	hit_creature(c, _wall_blow(blow), by)
+	hit_creature(c, arrow_on(c, _wall_blow(blow)), by)  # R91: only the archer throws a rare one, and what his snare could take lives
 	herd.stun(c, Config.WALL_HIT_STUN_TICKS)
 	_show_walled(c.pos, dir, by)
 

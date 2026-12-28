@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_stars()
 	_check_no_mark()
 	_check_window_point()
+	_check_rare_at_wall()
 	_check_bulwark()
 	_check_line()
 	_check_leader()
@@ -560,7 +561,7 @@ func _check_stars() -> void:
 	for i: int in Skills.num_i(Skills.STAR_RAIN, "delay_ticks") + 1:
 		a.casts.step(ps)
 	check(second.cast.marks.has(deer.get_instance_id()) and deer.hp == 29 - second.damage, "a beast he hit has one too (%d)" % deer.hp)
-	check(foes[1].stunned(), "a star makes who it hits flinch")
+	check(foes[1].stunned() and deer.stunned(), "a star makes who it hits flinch")
 	var behind: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, -48))
 	for x: int in range(-2, 3):
 		C.wall(d, Vector2i(20 + x, 8))
@@ -602,6 +603,24 @@ func _check_no_mark() -> void:
 		check(landed.cast.met.has(rare.get_instance_id()) and rare.hp == 1, "%s: it is hit and lives (%d)" % [id, rare.hp])
 		a.herd.list.clear()
 		p.action_anim = -1
+
+
+## The herd throws a rare one it left alive against a wall: that does not kill it either.
+func _check_rare_at_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(8, 20):
+		C.wall(d, Vector2i(x, 11))
+	var a: Arena = K.kind_arena(d)
+	a.herd = Creatures.new()
+	a.herd.setup(d, 1, false)
+	var p: Player = player(d, "archer", C.feet(Vector2i(10, 10)), Skills.SPIRIT_HERD)
+	var rare: CreatureSim = a.herd.spawn(&"lamp_fox", p.sim_position + Vector2(50, 2))
+	rare.hp = 5
+	p.action_target = p.sim_position + Vector2(80, 0)
+	Skills.land(p, Skills.SPIRIT_HERD, a, [p] as Array[Player])
+	for i: int in 60:
+		a.casts.step([p] as Array[Player])
+	check(a.stat("walled") == 1 and rare.alive() and rare.hp == 1, "thrown at the wall, alive (%d, %d)" % [a.stat("walled"), rare.hp])
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.
