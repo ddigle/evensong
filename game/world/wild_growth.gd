@@ -11,7 +11,7 @@ extends RefCounted
 ## PROVISIONAL (by count): how many tiles are tried for each thing, and how far two that grow on one morning keep apart at the least (tiles).
 const TRIES: int = 60
 const APART: int = 2
-## The ring's tiles about its middle, how many middles are tried for it (all its tiles must be free), and what grows in it (one kind a ring).
+## PROVISIONAL, these three (by eye and by count): the ring's tiles about its middle, how many middles are tried for it (all its tiles must be free), and what grows in it (one kind a ring).
 const RING: Array[Vector2i] = [Vector2i(3, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-2, 2), Vector2i(-3, 0), Vector2i(-2, -2), Vector2i(0, -3),
 	Vector2i(2, -2)]
 const RING_TRIES: int = 400
@@ -63,7 +63,7 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 
 
 ## The ring of mushrooms of a morning in fog (docs/design/life.md "발굴"), somewhere on the grass; after the day's `edits` were put down. None while
-## there are more mushrooms than a new world has (the last ring still stands), so they never pile up; none where no place takes it whole.
+## there are more mushrooms than a new world has (rings not picked: a few can stand at once), so they never pile up; none where no place takes it whole.
 static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \

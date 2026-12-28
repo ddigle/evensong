@@ -335,7 +335,12 @@ var _rain_said: bool = false
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
+var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
 var _star_said: int = -1
+## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
+var beasts: VillageBeasts
+var _beasts_data: WorldData
+var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -627,6 +632,8 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	_note_ring()
+	step_beasts()
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1715,6 +1722,7 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.STONES
 	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
 	_ring_at = Vector2.INF
+	_ring_due = false
 	for e: EditLog.WorldEdit in ring:
 		land.apply_edit(e)
 	if not ring.is_empty():
@@ -1763,6 +1771,27 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## One tick of the captured creatures that live in the altar's light (VillageBeasts), on any machine that shows the surface; one that has just come is
+## told of.
+func step_beasts() -> void:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	if world.data != _beasts_data:
+		if beasts != null:
+			beasts.clear()
+		beasts = VillageBeasts.new()
+		_beasts_data = world.data
+		_beasts_met = false
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	var here: bool = player.data == world.data and player.vitals.alive()
+	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
+			_ticks_run if day_clock.pinned else -1):
+		if _beasts_met and hud != null:
+			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
+	_beasts_met = true
 
 
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
@@ -1880,9 +1909,16 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
 		_grown = NamesKo.Grown.NONE
-		if _ring_at.is_finite() and current_map == Config.MAP_SURFACE and player != null:
-			hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
-		_ring_at = Vector2.INF
+		_ring_due = true
+		_note_ring()
+
+
+## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+func _note_ring() -> void:
+	if not _ring_due or not _ring_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+		return
+	hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	_ring_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -2525,7 +2561,7 @@ func _on_died(p: Player) -> void:
 		if hud != null:
 			hud.dead_bag = o.ok()
 	if p.gear_on:
-		var worn: int = Gear.wear_on_death(p.inventory)  # M7a: ● §2.6 the gear stays and wears
+		var worn: int = Gear.wear_on_death(p.inventory, p.down_gear)  # M7a: ● §2.6 the gear stays and wears
 		if worn > 0:
 			print("EVENSONG_GEAR death wear who=%s items=%d" % [p.name, worn])
 

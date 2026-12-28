@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_open_land()
 	_check_rain()
+	await _check_ring_told()
 	return failures
 
 
@@ -112,7 +113,7 @@ func _check_ring() -> void:
 			for e: EditLog.WorldEdit in ring:
 				d.set_value(e.layer, e.cell, 0)
 	check(foggy >= 8 and whole >= foggy * 3 / 4, "a ring on most mornings in fog: %d of %d" % [whole, foggy])
-	check_eq(NamesKo.ring_grew(Vector2(0, -50)), "안개 속 북쪽 들에 버섯이 둥글게 돋았습니다", "the note says where")
+	check_eq(NamesKo.ring_grew(Vector2(0, -50)), "안개 낀 아침, 북쪽 들에 버섯이 둥글게 돋았습니다", "the note says where")
 
 
 ## The rules of a tile where no village hides them: its land takes in all the light there is.
@@ -165,3 +166,27 @@ func _check_rain() -> void:
 			wrong += 1 if WildGrowth.rained_on(world_seed, day) != ends_in_rain else 0
 	check_eq(wrong, 0, "a wet morning: the night before ended in rain")
 	check_between(wet, 60, 140, "about a quarter of 400 mornings")
+
+
+## Who spent the foggy morning below hears of the ring as he comes up, once.
+func _check_ring_told() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var home: WorldData = main.player.data
+	var said: String = NamesKo.ring_grew(Vector2(0, -50))
+	main.hud._note_texts.clear()
+	main._ring_at = main.player.sim_position + Vector2(0, -50)
+	main._note_ring()
+	check(not main.hud._note_texts.has(said), "before the morning's fog: not yet")
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	main._note_ring()
+	check(not main.hud._note_texts.has(said) and main._ring_at.is_finite(), "he is below: kept for him")
+	main.player.data = home
+	main._note_ring()
+	main._note_ring()
+	check_eq(main.hud._note_texts.count(said), 1, "up again: told of once")
+	main.queue_free()
+	await await_frames(1)
