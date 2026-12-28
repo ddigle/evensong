@@ -107,6 +107,12 @@ static func _in_fine(mask: int, cx: int, cy: int, box: Rect2) -> bool:
 	return false
 
 
+## Whether what blocks tile `c` (a blocked one: blocked_cells) is in `box`: a fine one may be free just there.
+static func stands_in(data: WorldData, c: Vector2i, box: Rect2) -> bool:
+	var mask: int = _fine_of(data, c)
+	return mask < 0 or _in_fine(mask, c.x, c.y, box)
+
+
 ## The altar's side bands in px (empty without an altar): beside the footprint's west and east
 ## faces, Config.ALTAR_SIDE_CLEARANCE wide, from its top edge down to FEET_HEIGHT above its bottom
 ## edge. A feet box overlaps a band exactly while the feet are strictly between the footprint's top

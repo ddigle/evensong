@@ -3,7 +3,7 @@ extends RefCounted
 ## The wild herbs, mushrooms and stones come back (docs/design/life.md "채집과 농사"): each morning a share of what lies on the surface at a world's
 ## start (Config.GATHER_ON_GRASS, GATHER_ON_ASH) grows again where something was taken, never more than there was at first, so nobody who comes late
 ## finds the fields bare and nobody gets rich on them. After a night that ended in rain the mushrooms come twice as thick.
-## A morning of fog may bring a ring of mushrooms besides (`ring`).
+## A morning of fog may bring a ring of mushrooms besides (`ring`), and one left whole till the next morning herbs in its middle (`kept`).
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (alone: Main.step_day), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
 ## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
@@ -11,11 +11,14 @@ extends RefCounted
 ## PROVISIONAL (by count): how many tiles are tried for each thing, and how far two that grow on one morning keep apart at the least (tiles).
 const TRIES: int = 60
 const APART: int = 2
-## PROVISIONAL, these three (by eye and by count): the ring's tiles about its middle, how many middles are tried for it (all its tiles must be free), and what grows in it (one kind a ring).
+## PROVISIONAL, these three (by eye and by count): the ring's tiles about its middle, how many middles are tried for it (all its tiles must be free, and those of its middle), and what grows in it (one kind a ring).
 const RING: Array[Vector2i] = [Vector2i(3, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-2, 2), Vector2i(-3, 0), Vector2i(-2, -2), Vector2i(0, -3),
 	Vector2i(2, -2)]
 const RING_TRIES: int = 400
 const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
+## PROVISIONAL (by eye): the tiles in a ring where herbs come up, and what (one kind a ring).
+const RING_HEART: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
+const HEART_OF: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison"]
 
 
 ## The morning of day `day` (the one that begins): what grows. `rained`: the night before it ended in rain (rained_on). `bodies`: the feet (px) of who stands on `data`.
@@ -78,17 +81,51 @@ static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 			room -= 1
 	if room < 0:
 		return out
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "ring"])
-	var value: int = WorldItems.value_of(RING_OF[rng.randi_range(0, RING_OF.size() - 1)])
+	var rng: RandomNumberGenerator = _ring_rng(data, day)
+	var value: int = _ring_value(rng)
 	var zone: SafeZone = SafeZone.for_world(data)
 	for i: int in RING_TRIES:
-		var middle: Vector2i = Vector2i(rng.randi_range(0, data.size.x - 1), rng.randi_range(0, data.size.y - 1))
-		if RING.all(func(off: Vector2i) -> bool: return spot_ok(data, middle + off, Terrain.GRASS, zone, bodies)):
+		var middle: Vector2i = _ring_middle(rng, data)
+		if (RING + RING_HEART).all(func(off: Vector2i) -> bool: return spot_ok(data, middle + off, Terrain.GRASS, zone, bodies)):
 			for off: Vector2i in RING:
 				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, value))
 			return out
 	return out
+
+
+## The herbs in the middle of yesterday's ring, if it stood the day and the night: so once a ring. Nothing is stored for it: a ring comes up only on a
+## morning in fog, and yesterday's is of the kind and on one of the places `ring` tried then. Before the day's `edits` are put down. Whoever waits by it sees them come.
+static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \
+			or Weather.kind_of(data.world_seed, day - 1, 0) != Weather.Kind.FOG:
+		return out
+	var rng: RandomNumberGenerator = _ring_rng(data, day - 1)
+	var value: int = _ring_value(rng)
+	var zone: SafeZone = SafeZone.for_world(data)
+	for i: int in RING_TRIES:
+		var middle: Vector2i = _ring_middle(rng, data)
+		if RING.all(func(off: Vector2i) -> bool: return data.get_value(WorldData.Layer.VEGETATION, middle + off) == value):
+			var herb: int = WorldItems.value_of(HEART_OF[rng.randi_range(0, HEART_OF.size() - 1)])
+			for off: Vector2i in RING_HEART:
+				if spot_ok(data, middle + off, Terrain.GRASS, zone):
+					out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, herb))
+			return out
+	return out
+
+
+static func _ring_rng(data: WorldData, day: int) -> RandomNumberGenerator:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "ring"])
+	return rng
+
+
+static func _ring_value(rng: RandomNumberGenerator) -> int:
+	return WorldItems.value_of(RING_OF[rng.randi_range(0, RING_OF.size() - 1)])
+
+
+static func _ring_middle(rng: RandomNumberGenerator, data: WorldData) -> Vector2i:
+	return Vector2i(rng.randi_range(0, data.size.x - 1), rng.randi_range(0, data.size.y - 1))
 
 
 ## &"wild" (the herbs), &"mushroom" or &"stone".

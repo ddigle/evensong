@@ -89,6 +89,8 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
+##   --test-ring                  a ring of mushrooms that was left a day, with its herbs (WildGrowth.kept), at the free place on the surface nearest to
+##                                the local player, and him before it
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
@@ -298,6 +300,7 @@ var test_build: Array[Array] = []
 var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
+var test_ring: bool = false
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
 var test_favour: StringName = &""
@@ -723,6 +726,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-shelter":
 				o.test_shelter = true
+			"test-ring":
+				o.test_ring = true
 			"test-tracks":
 				o.test_tracks = true
 				o.test_tracks_of = StringName(value)
