@@ -230,6 +230,10 @@ func _check_rain_shown() -> void:
 	folk.setup(parent, people, Vector2i.ZERO, _altar())
 	folk.rain_at([Vector2i(10000, 18000)])
 	for i: int in folk.plans.size():
+		var by_number: Villagers.Plan = Villagers.plan(folk._entries[i], folk._home.position)
+		Villagers.keep_dry(by_number, folk._entries[i], [Vector2i(10000, 18000)], i)
+		check(range(10000, 10600, 5).all(func(t: int) -> bool: return folk.plans[i].at(t).pos == by_number.at(t).pos), "%s looks up in its turn" % folk.plans[i].id)
+	for i: int in folk.plans.size():
 		var door: Vector2 = Villagers.feet(Villagers._cell(folk._entries[i]["door"]))
 		check(folk.plans[i].at(15000).pos == door and folk.plans[i].at(15000).outdoors, "%s knows of the rain" % folk.plans[i].id)
 	folk.altar_at(Rect2i())
@@ -1046,7 +1050,7 @@ func _check_main() -> void:
 	CliOptions.current().weather = Weather.Kind.RAIN
 	main._feast_wait = 0
 	main.step_folk()
-	check(main.folk.plans[0].at(9000).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])), "in the rain he is at his door")
+	check(main.folk.plans[0].at(9000).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])) and main.folk.plans[0].at(9000).outdoors, "in the rain he is at his door, in sight")
 	CliOptions.current().weather = -1
 	# the world's own rain
 	var was_day: int = main.world_progress().day
@@ -1111,6 +1115,7 @@ func _check_main() -> void:
 	var ally: Player = main.add_ally("cleric", true)
 	ally.teleport(p.sim_position + Vector2(-6, 0))
 	check(main.revive_wins(p, FKey.Does.VILLAGER) and main.prompt_for(p)[1] == "소생", "beside a downed player F revives")
+	check(main.revive_wins(p, FKey.Does.BEAST), "beside a beast too")
 	main.allies.erase(ally)
 	ally.get_parent().remove_child(ally)
 	ally.free()

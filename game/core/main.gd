@@ -1917,6 +1917,8 @@ func step_tracks() -> void:
 		if not _tracks.is_empty():
 			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
 	world.show_tracks(kind, _tracks, plain)
+
+
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
 ## keeps a closed room from being one. In the altar's light, which heals faster, no word of it.
 func _look_for_shelter() -> void:
@@ -5525,7 +5527,8 @@ func put_test_tracks(kind: StringName) -> void:
 	var by: RareTracks.Print = prints[prints.size() / 2]
 	for off: float in [1.5, -1.5, 2.5, -2.5, 0.0] as Array[float]:
 		var feet: Vector2 = by.at + by.way.orthogonal() * off * Config.TILE
-		if land.data.blocked_grid()[int(feet.y / Config.TILE) * land.data.size.x + int(feet.x / Config.TILE)] == 0:
+		var c: Vector2i = Vector2i((feet / Config.TILE).floor())
+		if land.data.in_bounds(c) and land.data.blocked_grid()[c.y * land.data.size.x + c.x] == 0:
 			player.teleport(feet)
 			camera.follow()
 			break
