@@ -26,7 +26,7 @@ const AGAIN: float = 30.0
 ## Scared off, a herd stays away this long (s); one that flees is gone after so long at most.
 const AWAY: float = 100.0
 const FLEE_SEC: float = 3.6
-## The sparrows of the fields: a square has a flock from so many ripe plots on; how often the fields are looked at (s), how near anybody may be for them to
+## The sparrows of the fields: a field (plots side by side) has a flock from so many ripe plots on; how often the fields are looked at (s), how near anybody may be for them to
 ## come (px), how long they stay away (s), how long they take to come down, and from how far off and how high (px).
 const PLOTS: int = 3
 const LOOK: float = 1.0
@@ -34,7 +34,9 @@ const CLEAR_OF: float = 88.0
 const FIELD_AWAY: float = 40.0
 const LAND_SEC: float = 2.2
 const LANDS_FROM: Vector2 = Vector2(130.0, 78.0)
-## IMPL: a field's flock has its square's number and this in `_near` and `_away`.
+## One whose own plot is picked flutters over to another in this part of LAND_SEC.
+const FLIT: float = 0.2
+## IMPL: a field's flock has the number of a plot (the first, as it came) and this in `_near`; so has every plot of a field it left in `_away`.
 const FIELD_KEY: Vector2i = Vector2i(4096, 4096)
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
@@ -64,7 +66,7 @@ var _mat: ShaderMaterial
 var _near: Dictionary[Vector2i, int] = {}  # the squares whose herd is out, and how many of it
 var _away: Dictionary[Vector2i, float] = {}  # square -> when its herd comes back
 var _now: float = 0.0
-var _ripe: Dictionary[Vector2i, Array] = {}  # square -> its ripe plots (ripe_plots), as last looked
+var _held: Dictionary[Vector2i, Array] = {}  # a field's flock -> the ripe plots it has, as last looked
 var _looked: float = -LOOK
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -99,20 +101,30 @@ static func herd(data: WorldData, zone: SafeZone, q: Vector2i) -> Array[Variant]
 	return []
 
 
-## The ripe plots of `data` that are not withered, by square, row by row.
-static func ripe_plots(data: WorldData) -> Dictionary[Vector2i, Array]:
-	var out: Dictionary[Vector2i, Array] = {}
+## The fields of `data` with something ripe on them, each its ripe plots that are not withered; plots that touch, by a corner too, are one field.
+static func ripe_fields(data: WorldData) -> Array[Array]:
+	var ripe: Dictionary[Vector2i, bool] = {}
 	var grid: PackedByteArray = data.layers[WorldData.Layer.VEGETATION]
 	for kind: int in range(Farming.KIND_NONE + 1, Farming.KIND_COUNT):
 		for flags: int in 4:
 			var v: int = Farming.Field.new(kind, Farming.RIPE_STAGE, flags & 1 != 0, flags & 2 != 0).value()
 			var i: int = grid.find(v)
 			while i >= 0:
-				var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
-				var q: Vector2i = c / SQUARE
-				var plots: Array = out.get_or_add(q, [] as Array[Vector2i])
-				plots.append(c)
+				ripe[Vector2i(i % data.size.x, i / data.size.x)] = true
 				i = grid.find(v, i + 1)
+	var out: Array[Array] = []
+	for c: Vector2i in ripe.keys():
+		if not ripe.erase(c):
+			continue
+		var plots: Array[Vector2i] = [c]
+		var at: int = 0
+		while at < plots.size():
+			for n: int in 9:
+				var by: Vector2i = plots[at] + Vector2i(n % 3 - 1, n / 3 - 1)
+				if ripe.erase(by):
+					plots.append(by)
+			at += 1
+		out.append(plots)
 	return out
 
 
@@ -172,39 +184,71 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 			b.at = home
 
 
-## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, and are off when nothing is left on them.
+## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
+## nothing is left.
 func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool) -> void:
 	if _now - _looked < LOOK:
 		return
 	_looked = _now
-	_ripe = ripe_plots(_data)
-	for b: Beast in beasts:
-		if b.on_field and b.doing != Doing.FLEE and not _ripe.has(b.herd - FIELD_KEY):
-			_scare(b, b.at - Vector2.from_angle(_rng.randf() * TAU) * 10.0)
+	var fields: Array[Array] = ripe_fields(_data)
+	for key: Vector2i in _held.keys():
+		if not _near.has(key):
+			_held.erase(key)
+			continue
+		var had: Array = _held[key]
+		var has: Array[Vector2i] = []
+		for i: int in range(fields.size() - 1, -1, -1):
+			if fields[i].any(func(c: Vector2i) -> bool: return had.has(c)):
+				has.append_array(fields[i])
+				fields.remove_at(i)  # this one has its flock
+		var mine: Array[Beast] = beasts.filter(func(b: Beast) -> bool: return b.herd == key and b.doing != Doing.FLEE)
+		if mine.is_empty():
+			continue
+		if has.is_empty():
+			_scare(mine[0], mine[0].at - Vector2.from_angle(_rng.randf() * TAU) * 10.0)
+			continue
+		_held[key] = has
+		for b: Beast in mine:
+			if not has.has(Vector2i(((b.home if b.doing == Doing.LAND else b.at) / Config.TILE).floor())):
+				_flit(b, has)
 	if asleep:
 		return
-	for q: Vector2i in _ripe:
-		var plots: Array[Vector2i] = _ripe[q]
-		var key: Vector2i = q + FIELD_KEY
-		if plots.size() < PLOTS or _near.has(key) or _now < _away.get(key, 0.0):
+	for plots: Array[Vector2i] in fields:
+		var key: Vector2i = plots[0] + FIELD_KEY
+		if plots.size() < PLOTS or _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
 			continue
-		var home: Vector2 = _perch(plots[plots.size() / 2])
-		var far: float = home.distance_to(middle)
-		if far > seen + BEYOND or who.any(func(w: Vector2) -> bool: return w.distance_to(home) < CLEAR_OF):
+		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
+		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):
 			continue
+		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) < seen + 40.0)
 		var many: int = _rng.randi_range(FLOCK[Kind.BIRD].x, FLOCK[Kind.BIRD].y)
 		_near[key] = many
+		_held[key] = plots
 		var from: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * LANDS_FROM.x
 		for i: int in many:
-			var c: Vector2i = plots[_rng.randi() % plots.size()]
+			var c: Vector2i = there[_rng.randi() % there.size()]
 			var b: Beast = _new_beast(Kind.BIRD, key, _perch(c) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0))
 			b.on_field = true
-			if _now > 3.0 and far < seen + 40.0:  # beyond the picture, and at the first look, they sit there
+			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
 				b.doing = Doing.LAND
 				b.wait = LAND_SEC + _rng.randf_range(0.0, 0.7)
 				b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
 				b.left = b.way.x > 0.0
 				_glide(b)
+
+
+## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground.
+func _flit(b: Beast, plots: Array[Vector2i]) -> void:
+	var to: Vector2i = plots[0]
+	for c: Vector2i in plots:
+		if _perch(c).distance_squared_to(b.at) < _perch(to).distance_squared_to(b.at):
+			to = c
+	b.home = _perch(to) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0)
+	b.wait = maxf(b.wait, LAND_SEC * FLIT) if b.doing == Doing.LAND else LAND_SEC * FLIT
+	b.doing = Doing.LAND
+	b.way = (b.at - b.home) / clampf(b.wait / LAND_SEC, 0.0, 1.0)
+	b.left = b.way.x > 0.0
+	_glide(b)
 
 
 ## Where a bird sits on plot `c`: at the foot of what grows there.
@@ -270,7 +314,7 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 
 ## Whether `at` lies on a ripe plot of the field `b` sits in.
 func _on_ripe(b: Beast, at: Vector2) -> bool:
-	var plots: Array = _ripe.get(b.herd - FIELD_KEY, [])
+	var plots: Array = _held.get(b.herd, [])
 	return plots.has(Vector2i((at / Config.TILE).floor()))
 
 
@@ -278,7 +322,11 @@ func _on_ripe(b: Beast, at: Vector2) -> bool:
 func _scare(b: Beast, of: Vector2, quiet: bool = false) -> void:
 	if b.kind == Kind.BIRD and not quiet:
 		Sfx.play(&"birds_up", b.at)
-	_away[b.herd] = _now + (FIELD_AWAY if b.on_field else AWAY)
+	if b.on_field:
+		for c: Vector2i in _held.get(b.herd, []):
+			_away[c + FIELD_KEY] = _now + FIELD_AWAY
+	else:
+		_away[b.herd] = _now + AWAY
 	for o: Beast in beasts:
 		if o.herd != b.herd or o.doing == Doing.FLEE:
 			continue

@@ -29,6 +29,7 @@ func run() -> Array[String]:
 		_check_herd(d, h)
 	_check_walk(d)
 	_check_fields()
+	_check_field_ends()
 	return failures
 
 
@@ -168,3 +169,56 @@ func _check_fields() -> void:
 	run_for.call(1.1, nobody, 0.0, clear)
 	check(w.beasts.filter(ours).all(func(b: Wild3D.Beast) -> bool: return b.doing == Wild3D.Doing.FLEE), "all picked: off they go")
 	w.free()
+
+
+## A field is what lies side by side, however the squares cut it: one flock. Somebody at its end keeps it empty, and quiet; whose plot is picked goes to another.
+func _check_field_ends() -> void:
+	var ripe: int = Farming.Field.new(1, Farming.RIPE_STAGE, true).value()
+	var clear: Weather = Weather.new()
+	var long: Array[Vector2i] = []
+	for x: int in range(52, 64):
+		long.append_array([Vector2i(x, 40), Vector2i(x, 41)] as Array[Vector2i])
+	for plots: Array[Vector2i] in [long, [Vector2i(50, 40), Vector2i(51, 40), Vector2i(52, 41), Vector2i(53, 41)] as Array[Vector2i]] as Array[Array]:
+		var d: WorldData = WorldData.new(Vector2i(100, 80))
+		d.map_id = Config.MAP_SURFACE
+		for c: Vector2i in plots:
+			d.set_value(WorldData.Layer.VEGETATION, c, ripe)
+		check_eq(Wild3D.ripe_fields(d).size(), 1, "%d plots, one field" % plots.size())
+		var w: Wild3D = Wild3D.new()
+		w._rng.seed = 5
+		w.setup(d, Ground3D.new())
+		var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.on_field
+		for end: Vector2i in [plots[0], plots[plots.size() - 1]] as Array[Vector2i]:
+			var stands: Dictionary[int, Vector2] = {1: Vector2(end * Config.TILE) + Vector2(8.0, 40.0)}
+			var came: int = 0
+			for i: int in 6000:
+				w.follow(stands[1], VIEW, stands, 0.0, clear, 0.05)
+				came += 1 if w.beasts.any(ours) else 0
+			check_eq(came, 0, "somebody stands at %s: no sparrow comes, nor a sound" % end)
+		var middle: Vector2 = Vector2(plots[plots.size() / 2] * Config.TILE)
+		var most: int = 0
+		var nobody: Dictionary[int, Vector2] = {}
+		for i: int in 400:
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+			most = maxi(most, w.beasts.filter(ours).size())
+		check(most >= Wild3D.FLOCK[Wild3D.Kind.BIRD].x and most <= Wild3D.FLOCK[Wild3D.Kind.BIRD].y, "nobody there: one flock (%d)" % most)
+		d.set_value(WorldData.Layer.VEGETATION, plots[0], 0)
+		for i: int in 60:
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		check_eq(w.beasts.filter(ours).size(), most, "its first plot picked: still the one flock")
+		var left: Vector2i = plots[plots.size() - 1]
+		for c: Vector2i in plots:
+			if c != left:
+				d.set_value(WorldData.Layer.VEGETATION, c, 0)
+		var flock: Array[Wild3D.Beast] = w.beasts.filter(ours)
+		var was: Dictionary[Wild3D.Beast, Vector2] = {}
+		for b: Wild3D.Beast in flock:
+			was[b] = b.at
+		w._looked = -Wild3D.LOOK
+		w.follow(middle, VIEW, nobody, 0.0, clear, 0.01)
+		check(flock.all(func(b: Wild3D.Beast) -> bool: return b.at.distance_to(was[b]) < 12.0), "no jump as they rise")
+		for i: int in 60:
+			w.follow(middle, VIEW, nobody, 0.0, clear, 0.05)
+		check(w.beasts.filter(ours).size() == most and flock.all(func(b: Wild3D.Beast) -> bool:
+			return b.doing != Wild3D.Doing.FLEE and b.up == 0.0 and Vector2i((b.at / Config.TILE).floor()) == left), "all but one picked: they sit on that")
+		w.free()

@@ -140,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
-| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다 |
+| Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(혼자 하는 판), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서는 핫바의 갑옷만, 창고·상인 앞에서는 옮기기·팔기) |
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김. 혼자 하는 판에서 `--test-choice`면 선택 스킬이고, 제단 빛 안에서 컬렉션 창(K)으로 바꾼다) |
 | F9 | 지금 저장 |
@@ -162,7 +162,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 호스트(`--host`)도 같다(2-4b). 던전 2 안은 `--start-map=dungeon2`(혼자 할 때만)
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
-"$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
+"$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
@@ -173,7 +173,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 마을에 사는 생물(`world/village_beasts.gd`): 이 월드에서 포획한 희귀 생물이 제단 빛 안에 종류마다 한 마리 산다. 그림일 뿐이라 때리거나 잡을 수 없고, 저장·전송하는 것이 없다(컬렉션, 시드, 날, 시계, 맵에서 나온다). 세션에서도 보인다. F로 쓰다듬고, 밤에 돌아오면 여우가 빛의 가장자리까지 마중 나온다(이 기기의 플레이어에게만). 보기: `--test-collection=5`
 - 들의 채집물(`world/wild_growth.gd`): 아침(날이 넘어가는 틱)마다 약초·버섯·돌이 갈래의 4분의 1까지 다시 난다. 처음 수를 넘지 않고, 밤 끝에 비가 온 아침은 버섯이 두 배다. 안개 낀 아침에는 버섯 여덟이 둥글게 돋는다(들의 버섯이 처음 수보다 많으면 없다). 제단을 들고 있는 아침에는 아무것도 나지 않는다. 자리는 시드와 날에서 나오므로 저장·전송되는 것은 칸의 값뿐이다. 지금은 혼자 하는 판에서만(세션에는 날이 없다)
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
-- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 익은 밭이 세 칸 넘게 있고 곁에 아무도 없으면 참새가 내려앉고, 다가가거나 다 거두면 날아오른다(작물은 줄지 않는다). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
+- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
+- 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다. 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
 - 이름 붙은 정예(`Config.HERETIC_TRICKS`, `Arena.tricks_on`: 혼자 하는 판만): 정예의 절반은 종류의 첫 재주 대신 다른 재주를 쓴다. 번호에서 정해 저장하지 않는다(다시 열면 사제가 이미 일으켰는지와 뿌리가 숨은 횟수는 처음부터다: 저장 7에 칸이 생긴다). 이름은 `NamesKo.TRICKS`(임시), 바닥의 예고는 `Arena.trick_marks`
@@ -304,7 +305,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `combat/` | 아레나(이단·생물·보스·날아가는 것), 스킬, 보스 시뮬레이션과 그림 |
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
-| `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
+| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 가방 옆 "입은 것"(`worn_panel.gd`: 지금 무기와 갑옷, 실제로 막는 수), 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
