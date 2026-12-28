@@ -19,6 +19,7 @@ func run() -> Array[String]:
 		var hit: HereticSim = a.spawn_heretic(h.pos + Vector2(24, 6), HereticSim.ROOT)
 		var weak: HereticSim = a.spawn_heretic(h.pos + Vector2(50, 0), HereticSim.ROOT)
 		var beside: HereticSim = a.spawn_heretic(h.pos + Vector2(24, -20), HereticSim.ROOT)
+		var behind: HereticSim = a.spawn_heretic(h.pos + Vector2(-9, 0), HereticSim.ROOT)
 		weak.hp = 1
 		weak.elite = true
 		var id_was: int = d.new_drop_id()
@@ -30,6 +31,7 @@ func run() -> Array[String]:
 		check_eq(weak.alive(), not runs, "a weak one falls (%s)" % kind)
 		check_eq(a.stat("elite_kills"), 1 if runs else 0, "an elite that falls to it is one elite killed (%s)" % kind)
 		check_eq(d.new_drop_id() - id_was - 1, Config.CORRUPTED_ELITE_DROPS.size() if runs else 0, "with its own reward, once (%s)" % kind)
+		check_eq(behind.hp, behind.max_hp(), "behind it as it sets off: nothing (%s)" % kind)
 		check_eq(beside.hp, beside.max_hp(), "beside its way: nothing (%s)" % kind)
 		check(not runs or h.pos.x - from.x > 80.0, "and it ran on (%.0f px)" % (h.pos.x - from.x))
 		check_eq(hit.threat_of(p.get_instance_id()) > 0, runs, "it counts for him it ran at (%s)" % kind)

@@ -41,7 +41,7 @@ const GOLDEN_SURFACE_FIGHT: String = "3955f730f70b6c73839a58d7c70c1dad/9/9"
 ## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
 ## it has come (HereticSim.home_yet); was 009c083ba23f959f39d66e5b424a5483 (the same without those two changes, checked).
 ## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was 500fd683b414325cd01941c864f89d7f (the same with that off, checked).
-const GOLDEN_DUNGEON1_FIGHT: String = "5e7cd98f3a1ef1b84a5f86ade50ca269/6/6"
+const GOLDEN_DUNGEON1_FIGHT: String = "3543aa110c0eb03b7383ae010f0e40c9/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
@@ -57,7 +57,7 @@ const GOLDEN_DUNGEON1_FIGHT: String = "5e7cd98f3a1ef1b84a5f86ade50ca269/6/6"
 ## Taken again when a bloated one's burst began to hurt its own pack (Config.BURST_HURTS_FOES): with that off the old one (2b0afb9c) comes back.
 ## Then ● spine.md 2: a hound bites for 10, not 8; was 7a0a9e109a6803a7e5039c6ae9b51fb5 (the same with that one number back, checked).
 ## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was 05d70a053613a3d2d96e997624612d23 (the same with that off, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "0374da173e98e271f776a2e0c2c40302/8/9"
+const GOLDEN_DUNGEON2_FIGHT: String = "6a6518fd5ee4e750c70d6533c79e8b25/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}
