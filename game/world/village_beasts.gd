@@ -28,13 +28,14 @@ const TRIES: int = 30
 ## PROVISIONAL (by eye), these and the greeting's and the flare's below: how long a stroked one minds him (ticks), and how near he must be (px).
 const STROKE_TICKS: int = 100
 const STROKE_PX: float = 24.0
-## The fox's greeting: how long he was out of the light, from how far off its edge he is seen (px), how fast it runs (px a second), how long it waits
-## for him at the most, when it looks again if no way led to him (ticks), and how near he comes before it turns home with him (px).
+## The fox's greeting: how long he was out of the light, from how far off its edge he is seen (px: so far that the fox is at the edge as he walks in),
+## how fast it runs (px a second), how long it waits for him and goes up to him at the most, how long at the least from one search of the ways out to
+## the next (ticks), and how near he comes before it turns home with him (px).
 const AWAY_TICKS: int = 20 * 60
-const SEEN_PX: float = 6.0 * Config.TILE
+const SEEN_PX: float = 14.0 * Config.TILE
 const RUN_SPEED: float = 74.0
 const WAIT_TICKS: int = 15 * 60
-const AGAIN_TICKS: int = 2 * 60
+const SEARCH_TICKS: int = 2 * 60
 const MET_PX: float = 2.0 * Config.TILE
 ## A stroked one's glow lights the ground about it too (in the 3D view what glows is on or off): that light's reach (px) and strength at the most.
 const FLARE_PX: int = 40
@@ -100,10 +101,18 @@ class Beast:
 	var greets_at: Vector2 = Vector2.ZERO
 	var homeward: bool = false
 	var waited: int = 0
+	## He is in the light: it leaves its way and goes straight up to him.
+	var to_him: bool = false
+	var met: bool = false
 
 
 var beasts: Array[Beast] = []
-var _away: int = 0  # ticks this machine's player has been out of the light (mind_away), or since the fox last ran out to him
+var _away: int = 0  # ticks this machine's player has been out of the light (mind_away)
+var _called: bool = false  # the fox ran out to him since he was last in the light or on another map: once is enough
+var _ways: Dictionary[Vector2i, Vector2i] = {}  # reach, as last searched; for which seat, light and map (_ways_of), and at what _clock
+var _ways_for: Array = []
+var _ways_at: int = 0
+var searches: int = 0  # how often they were searched (the tests')
 var _clock: int = 0  # the pictures': it goes on while the day's stands (--time)
 
 
@@ -156,9 +165,18 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 
 
 ## One tick of this machine's player's being away from `data`'s light, his feet at `feet` (INF: on another map), whether or not that map is shown: who is
-## long away is greeted (_greet).
+## long away is greeted (_greet), once till he was in the light, or on another map, again.
 func mind_away(data: WorldData, feet: Vector2) -> void:
-	_away = 0 if feet.is_finite() and SafeZone.for_world(data).is_in_safe_zone(feet) else mini(_away + 1, AWAY_TICKS)
+	var back: bool = feet.is_finite() and SafeZone.for_world(data).is_in_safe_zone(feet)
+	if back or not feet.is_finite():
+		_called = false
+	_away = 0 if back or _called else mini(_away + 1, AWAY_TICKS)
+
+
+## The map is not shown: a greeting under way is over (its clock stands: else it would go on another day).
+func rest() -> void:
+	for b: Beast in beasts:
+		b.run.clear()
 
 
 ## --test-greet: this machine's player counts as long away.
@@ -192,51 +210,110 @@ static func _mind(b: Beast, p: Pose, near_feet: Vector2) -> void:
 		p.facing = RigData.facing_toward(p.pos, near_feet)
 
 
-## The fox by night, its pose `p` on its seat: who was long out of the light and comes near its edge is met there, and followed home. Once: he has to be
-## long away again.
+## The fox by night, its pose `p` on its seat: who was long out of the light and comes near its edge is met there; once he is in the light it goes up to
+## him, and then home with him. Once: he has to be long away again.
 func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet: Vector2) -> void:
 	var home: Vector2 = Villagers.feet(b.seat)
 	if b.run.is_empty():
 		if _away < AWAY_TICKS or not feet.is_finite() or DayClock.darkness_at(ticks) < 0.5 or feet.distance_to(zone.center) > zone.radius + SEEN_PX \
 				or p.pos != home or _clock % 10 != 0:
 			return
-		b.run = way_out(data, zone, home, feet)
+		b.run = _edge_way(data, zone, _ways_of(data, zone, home), home, feet, _taken(data, b))
 		if b.run.is_empty():
-			_away -= AGAIN_TICKS  # shut in: looked for again in a while
 			return
+		_called = true
 		_away = 0
 		b.greets_at = home
 		b.next = 1
 		b.homeward = false
+		b.to_him = false
+		b.met = false
 		b.waited = 0
-	if _clock % LOOK_TICKS == 0 and not _is_open_way(data, b.run):
+	if _clock % LOOK_TICKS == 0 and not b.to_him and not _is_open_way(data, b.run):
 		b.run.clear()  # something was built in its way
 		return
+	var here: bool = feet.is_finite() and zone.is_in_safe_zone(feet)
+	if not b.met and (here or b.to_him) and _clock % 10 == 0:
+		var was_to_him: bool = b.to_him
+		var far: float = feet.distance_to(b.greets_at) if here else INF
+		b.met = far <= MET_PX
+		b.to_him = here and not b.met and b.waited < WAIT_TICKS and _is_leg(data, b.greets_at, feet.move_toward(b.greets_at, MET_PX))
+		if b.to_him:
+			b.homeward = false
+		elif was_to_him or not b.homeward and (b.met or b.greets_at == b.run[b.run.size() - 1]):
+			_turn_home(b, data, zone, home)  # with him; or no straight way to him: it may open on the way home
+			if b.run.is_empty():
+				return
 	var was: Vector2 = b.greets_at
-	b.greets_at = was.move_toward(b.run[b.next], RUN_SPEED * (0.6 if b.homeward else 1.0) / Config.NET_TICK_RATE)
+	var to: Vector2 = feet if b.to_him and feet.is_finite() else b.run[b.next]
+	var by: float = RUN_SPEED * (0.6 if b.homeward else 1.0) / Config.NET_TICK_RATE
+	if b.to_him:
+		b.waited += 1
+		by = clampf(was.distance_to(to) - MET_PX, 0.0, by)
+	b.greets_at = was.move_toward(to, by)
 	p.pos = b.greets_at
 	p.walking = p.pos != was
 	p.flits = p.walking and not b.homeward
 	if p.walking:
-		p.facing = RigData.facing_toward(was, b.run[b.next])
-	if p.pos == b.run[b.next] and b.next != (0 if b.homeward else b.run.size() - 1):
+		p.facing = RigData.facing_toward(was, to)
+	elif not b.homeward and feet.is_finite() and not feet.is_equal_approx(p.pos):
+		p.facing = RigData.facing_toward(p.pos, feet)
+	if b.to_him:
+		return
+	if p.pos == to and b.next != (0 if b.homeward else b.run.size() - 1):
 		b.next += -1 if b.homeward else 1
 	elif not p.walking and b.homeward:
 		b.run.clear()
 	elif not p.walking:
 		b.waited += 1
-		if feet.is_finite() and not feet.is_equal_approx(p.pos):
-			p.facing = RigData.facing_toward(p.pos, feet)
 		if b.waited >= WAIT_TICKS or feet.is_finite() and feet.distance_to(p.pos) <= MET_PX and b.waited >= 30:
 			b.homeward = true
 			b.next = maxi(b.run.size() - 2, 0)
 
 
-## The way from `home` to an open tile by the light's edge, the nearest to `feet`'s side one gets to (empty: none), in the light, round houses and the
-## prayer's circle.
-static func way_out(data: WorldData, zone: SafeZone, home: Vector2, feet: Vector2) -> PackedVector2Array:
+## Home from where it stands: by the way it came if it is still on it, else by the ways out (none from there: it fades and is on its seat).
+func _turn_home(b: Beast, data: WorldData, zone: SafeZone, home: Vector2) -> void:
+	b.homeward = true
+	var c: Vector2i = Aim.feet_cell(b.greets_at)
+	var back: Dictionary[Vector2i, Vector2i] = _ways_of(data, zone, home)
+	if not back.has(c):
+		b.run.clear()
+		return
+	b.run = _straight(data, back, c, home)
+	b.run[b.run.size() - 1] = b.greets_at
+	b.next = maxi(b.run.size() - 2, 0)
+
+
+## The tiles it does not wait on: another beast's seat and round it, where a player appears.
+func _taken(data: WorldData, of: Beast) -> Dictionary[Vector2i, bool]:
+	var out: Dictionary[Vector2i, bool] = {}
+	for f: Vector2 in WorldItems.reserved_feet(data):
+		out[Aim.feet_cell(f)] = true
+	for b: Beast in beasts:
+		if b != of and b.seat.x >= 0:
+			for y: int in range(1 - SEATS_APART, SEATS_APART):
+				for x: int in range(1 - SEATS_APART, SEATS_APART):
+					out[b.seat + Vector2i(x, y)] = true
+	return out
+
+
+## `reach`, searched anew only when the seat, the light or the map is another; the map is looked at every SEARCH_TICKS at the most.
+func _ways_of(data: WorldData, zone: SafeZone, home: Vector2) -> Dictionary[Vector2i, Vector2i]:
+	var light: Array = [home, zone.center, zone.radius]
+	if _ways_for.slice(0, light.size()) != light or _clock - _ways_at >= SEARCH_TICKS:
+		_ways_at = _clock
+		var now: Array = light + [hash(data.blocked_grid()), hash(data.layers[WorldData.Layer.VEGETATION]), hash(data.layers[WorldData.Layer.FLOOR])]
+		if now != _ways_for:
+			_ways = reach(data, zone, home)
+			_ways_for = now
+			searches += 1
+	return _ways
+
+
+## The tiles of the light one gets to from `home`, round houses and the prayer's circle: each with the one before it.
+static func reach(data: WorldData, zone: SafeZone, home: Vector2) -> Dictionary[Vector2i, Vector2i]:
 	var from: Vector2i = Aim.feet_cell(home)
-	var back: Dictionary[Vector2i, Vector2i] = {from: from}  # each tile one gets to: the one before it
+	var back: Dictionary[Vector2i, Vector2i] = {from: from}
 	var next: Array[Vector2i] = [from]
 	var at: int = 0
 	while at < next.size():
@@ -247,11 +324,22 @@ static func way_out(data: WorldData, zone: SafeZone, home: Vector2, feet: Vector
 			if not back.has(n) and zone.is_in_safe_zone(Villagers.feet(n)) and _open(data, n) and _is_leg(data, Villagers.feet(c), Villagers.feet(n)):
 				back[n] = c
 				next.append(n)
+	return back
+
+
+## The way from `home` to an open tile by the light's edge, the nearest to `feet`'s side one gets to (empty: none).
+static func way_out(data: WorldData, zone: SafeZone, home: Vector2, feet: Vector2) -> PackedVector2Array:
+	return _edge_way(data, zone, reach(data, zone, home), home, feet, {} as Dictionary[Vector2i, bool])
+
+
+static func _edge_way(data: WorldData, zone: SafeZone, back: Dictionary[Vector2i, Vector2i], home: Vector2, feet: Vector2,
+		taken: Dictionary[Vector2i, bool]) -> PackedVector2Array:
+	var from: Vector2i = Aim.feet_cell(home)
 	var side: float = (feet - zone.center).angle()
 	for aside: float in [0.0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1] as Array[float]:
 		for off: float in [0.6, 1.2, 1.8] as Array[float]:
 			var c: Vector2i = Vector2i(((zone.center + Vector2.from_angle(side + aside) * (zone.radius - off * Config.TILE)) / Config.TILE).floor())
-			if c != from and back.has(c) and is_free(data, zone, c):
+			if c != from and back.has(c) and not taken.has(c) and is_free(data, zone, c):
 				return _straight(data, back, c, home)
 	return []
 
