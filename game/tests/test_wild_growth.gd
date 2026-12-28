@@ -6,6 +6,7 @@ func run() -> Array[String]:
 	_check_full()
 	_check_back()
 	_check_places()
+	_check_ring()
 	return failures
 
 
@@ -77,3 +78,30 @@ func _check_places() -> void:
 	d.set_value(WorldData.Layer.FLOOR_PIECE, c, 0)
 	d.set_value(WorldData.Layer.PLACEABLE, c + Vector2i(1, 3), WorldData.PLACEABLE_STUMP)
 	check(not WildGrowth.spot_ok(d, c, ground, zone), "nor behind a crown")
+
+
+func _check_ring() -> void:
+	var foggy: int = 0
+	var whole: int = 0
+	for world_seed: int in [1, 2, 3]:
+		var d: WorldData = _world(world_seed)
+		var zone: SafeZone = SafeZone.for_world(d)
+		var bodies: Array[Vector2] = [Vector2(d.size) * Config.TILE / 2.0]
+		for day: int in range(2, 22):
+			var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(d, day, bodies)
+			if Weather.kind_of(world_seed, day, 0) != Weather.Kind.FOG:
+				check(ring.is_empty(), "no fog this morning: no ring (day %d)" % day)
+				continue
+			foggy += 1
+			if ring.is_empty():
+				continue
+			whole += 1
+			check(ring.size() == 8 and WildGrowth.count_of(ring, &"mushroom") == 8, "eight mushrooms")
+			for e: EditLog.WorldEdit in ring:
+				check(WildGrowth.spot_ok(d, e.cell, Terrain.GRASS, zone, bodies) and e.value == ring[0].value, "each on a free tile, all of one kind: %s" % e.cell)
+			_apply(d, ring)
+			check(WildGrowth.ring(d, day, bodies).is_empty(), "one stands: no second")
+			for e: EditLog.WorldEdit in ring:
+				d.set_value(e.layer, e.cell, 0)
+	check(foggy >= 8 and whole >= foggy * 3 / 4, "a ring on most mornings in fog: %d of %d" % [whole, foggy])
+	check_eq(NamesKo.ring_grew(Vector2(0, -50)), "안개 속 북쪽 들에 버섯이 둥글게 돋았습니다", "the note says where")

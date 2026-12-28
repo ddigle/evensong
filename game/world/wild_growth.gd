@@ -3,10 +3,16 @@ extends RefCounted
 ## The wild herbs, mushrooms and stones come back (docs/design/life.md "채집과 농사"): each morning a share of what lies on the surface at a world's
 ## start (Config.GATHER_ON_GRASS, GATHER_ON_ASH) grows again where something was taken, never more than there was at first, so nobody who comes late
 ## finds the fields bare and nobody gets rich on them. After a day or a night with rain the mushrooms come twice as thick.
+## A morning of fog may bring a ring of mushrooms besides (`ring`).
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (alone: Main.step_day), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on what was built, or where somebody would see it appear (`bodies`).
 
 const TRIES: int = 60
+## The ring's tiles about its middle, how many middles are tried for it (all its tiles must be free), and what grows in it (one kind a ring).
+const RING: Array[Vector2i] = [Vector2i(3, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-2, 2), Vector2i(-3, 0), Vector2i(-2, -2), Vector2i(0, -3),
+	Vector2i(2, -2)]
+const RING_TRIES: int = 400
+const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 
 
 ## The morning of day `day` (the one that begins): what grows. `rained`: it rained on the day before. `bodies`: the feet (px) of who stands on `data`.
@@ -50,6 +56,34 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 			if c.x >= 0:
 				taken.append(c)
 				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(id)))
+	return out
+
+
+## The ring of mushrooms of a morning in fog (docs/design/life.md "발굴"), somewhere on the grass; after the day's `edits` were put down. None while
+## there are more mushrooms than a new world has (the last ring still stands), so they never pile up; none where no place takes it whole.
+static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if data == null or data.map_id != Config.MAP_SURFACE or Weather.kind_of(data.world_seed, day, 0) != Weather.Kind.FOG:
+		return out
+	var room: int = 0
+	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
+		for id: StringName in counts:
+			room += counts[id] if family(id) == &"mushroom" else 0
+	for v: int in data.layers[WorldData.Layer.VEGETATION]:
+		if v > 0 and v <= WorldItems.GATHERABLES.size() and family(WorldItems.gatherable_for(v)) == &"mushroom":
+			room -= 1
+	if room < 0:
+		return out
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "ring"])
+	var value: int = WorldItems.value_of(RING_OF[rng.randi_range(0, RING_OF.size() - 1)])
+	var zone: SafeZone = SafeZone.for_world(data)
+	for i: int in RING_TRIES:
+		var middle: Vector2i = Vector2i(rng.randi_range(0, data.size.x - 1), rng.randi_range(0, data.size.y - 1))
+		if RING.all(func(off: Vector2i) -> bool: return spot_ok(data, middle + off, Terrain.GRASS, zone, bodies)):
+			for off: Vector2i in RING:
+				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, value))
+			return out
 	return out
 
 

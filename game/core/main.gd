@@ -334,6 +334,7 @@ var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
 ## What came up on the surface this morning, for the morning's note.
 var _grown: NamesKo.Grown = NamesKo.Grown.NONE
+var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _star_said: int = -1
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
@@ -1710,7 +1711,14 @@ func _grow_wild(day: int) -> void:
 		_grown = NamesKo.Grown.AFTER_RAIN
 	elif herbs + mushrooms > 0:
 		_grown = NamesKo.Grown.SOME
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained])
+	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
+	_ring_at = Vector2.INF
+	for e: EditLog.WorldEdit in ring:
+		land.apply_edit(e)
+	if not ring.is_empty():
+		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty()])
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -1870,6 +1878,9 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
 		_grown = NamesKo.Grown.NONE
+		if _ring_at.is_finite() and current_map == Config.MAP_SURFACE and player != null:
+			hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_ring_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
