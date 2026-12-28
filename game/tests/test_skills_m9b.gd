@@ -347,7 +347,7 @@ func _check_class_damage() -> void:
 		var silver: ItemStack = p.inventory.stack_at(at)
 		var whole: int = silver.durability
 		check_eq(_class_blow(a, p, id, meter), base * 2, "%s: the silver one, not the first" % id)
-		check_eq(silver.durability, whole, "%s wears nothing" % id)
+		check_eq(silver.durability, whole - Config.GEAR_WEAR_PER_ATTACK, "%s wears it as an attack would" % id)
 		silver.durability = 0
 		check_eq(_class_blow(a, p, id, meter), base * Config.GEAR_T1_DAMAGE_PCT / 100, "%s: a broken one counts for nothing" % id)
 		p.gear_on = false
@@ -490,7 +490,7 @@ func _check_crushing_blow() -> void:
 	check_eq(ahead.hp, Config.HERETIC_HP - dmg, "the one ahead takes %d on frame %d" % [dmg, Skills.num_i(Skills.CRUSHING_BLOW, "impact")])
 	check(side.hp == Config.HERETIC_HP and far.hp == Config.HERETIC_HP, "outside the 120 degree arc and beyond 28 px: untouched")
 	check(ahead.stunned() and ahead.stun_ticks == stun and not side.stunned(), "stunned for %d ticks" % stun)
-	check_eq(ahead.threat_of(pal.get_instance_id()), dmg, "threat for the paladin")
+	check_eq(ahead.threat_of(pal.get_instance_id()), a.damage_threat(pal.get_instance_id(), dmg), "threat for the paladin")
 	var b: Arena.Burst = burst_of(a, Arena.BurstKind.CRUSH)
 	check(b != null and b.aim == 0 and b.arc_deg == 120.0 and b.radius == 28.0, "an arc burst along the aim")
 	check_eq(pal.skills.cooldown(Skills.Slot.WEAPON), Skills.cooldown_ticks(Skills.CRUSHING_BLOW), "its cooldown")
@@ -1092,7 +1092,7 @@ func _check_rockfall() -> void:
 	check(inside.stunned() and inside.stun_ticks == stun and edge.stunned() and not out.stunned(), "and stunned %d ticks" % stun)
 	check(burst_of(a, Arena.BurstKind.ROCKS) != null, "the rocks' ring where they fell")
 	check_eq(d.content_hash(), hash_before, "no world edit (no rubble, no wall)")
-	check_eq(inside.threat_of(m.get_instance_id()), dmg, "threat for the miner")
+	check_eq(inside.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), dmg), "threat for the miner")
 	# A kill does not stun the corpse.
 	var weak: HereticSim = a.spawn_heretic(point)
 	weak.hp = 5
@@ -1238,7 +1238,7 @@ func _check_threat() -> void:
 	m.action_target = foe.pos
 	Skills.land(m, Skills.ROCKFALL, a, ms)
 	steps(a, ms, Skills.num_i(Skills.ROCKFALL, "delay_ticks"))
-	check_eq(foe.threat_of(m.get_instance_id()), Skills.num_i(Skills.ROCKFALL, "damage"), "the rockfall's threat for the miner")
+	check_eq(foe.threat_of(m.get_instance_id()), a.damage_threat(m.get_instance_id(), Skills.num_i(Skills.ROCKFALL, "damage")), "the rockfall's threat for the miner")
 	var cle: Player = player(d, "cleric", Vector2(350, 400))
 	cle.action_slot = hold(cle, &"holy_light")
 	cle.action_target = foe.pos
