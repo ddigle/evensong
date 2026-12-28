@@ -1388,6 +1388,12 @@ func _check_casts(main: Main, view: View3D) -> void:
 		p.aim.slot = -1
 		view.casts.show_aim(p, a, p.sim_position)
 		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(view.casts._aims[0].visible, "setup: held")
+	view.casts.show_aim(p, Arena.new(), p.sim_position)
+	check(view.casts._aims.all(func(n: MeshInstance3D) -> bool: return not n.visible), "gone to another map with the key down: nothing left of it on this one")
 	p.aim.slot = Skills.Slot.SIGNATURE
 	view.casts.show_aim(p, null, p.sim_position)
 	check(view.casts._aims[0].visible == SkillAim.has_place(p.aim.skill(p)), "in a session too, where Main has no arena")
