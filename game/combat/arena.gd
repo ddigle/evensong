@@ -819,7 +819,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
-		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
+		elif spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
