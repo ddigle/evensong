@@ -162,6 +162,24 @@ func follow() -> bool:
 	return false
 
 
+## What was begun, to its end, and waits for it.
+func finish() -> void:
+	while step != Step.IDLE:
+		match step:
+			Step.LOTS:
+				WorkerThreadPool.wait_for_group_task_completion(_task)
+				_keep()
+				_last()
+				step = Step.IDLE
+			Step.GROUND:
+				WorkerThreadPool.wait_for_task_completion(_task)
+				_task = WorkerThreadPool.add_group_task(_lot, fresh.size(), THREADS, true)
+				step = Step.LOTS
+			Step.AIR:
+				WorkerThreadPool.wait_for_task_completion(_task)
+				step = Step.IDLE
+
+
 ## Before it goes: nobody else waits for the threads.
 func leave() -> void:
 	if step == Step.LOTS:

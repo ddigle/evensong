@@ -70,11 +70,35 @@ func setup(p_cave: CaveView, _drawn: Material) -> void:
 	warn = DeepWarn.new()
 	add_child(warn)
 	warn.setup(Vector2(data.size))
-	DeepWarn.tells = true
 	_materials()
 	_show_new()
 	_under_all()
 	_stairs()
+	DeepWarn.tells = true
+
+
+## Whether it is whole, and may be kept for the next time somebody goes down (View3D).
+func at_rest() -> bool:
+	return work.step == DeepWork.Step.IDLE and _waiting.is_empty()
+
+
+## Goes over to `p_cave` if that is the same dungeon, and says whether it did: a guest gets it as new data each time he goes down. What has been dug
+## there in the meantime is built before it shows.
+func take(p_cave: CaveView) -> bool:
+	var now: WorldData = p_cave.data
+	if now.map_id != data.map_id or now.world_seed != data.world_seed or now.size != data.size:
+		return false
+	cave = p_cave
+	data = now
+	plan.data = now
+	work.begin(plan.changed())
+	if work.step != DeepWork.Step.IDLE:
+		work.finish()
+		_show_new()
+	for c: Vector2i in _crack_was.keys():
+		_crack_gone(c)
+	DeepWarn.tells = true
+	return true
 
 
 func _materials() -> void:
@@ -285,11 +309,15 @@ static func shrine_has(n: Node2D) -> bool:
 
 ## Lays what the flat game draws on the ground besides the dungeon itself over the floor: `flat`'s pictures.
 func lay(flat: Flat3D) -> void:
-	_laid = ShaderMaterial.new()
-	_laid.shader = load("res://view3d/town/laid.gdshader") as Shader
-	_laid.set_shader_parameter(&"nearer", NEARER)
+	var again: bool = _laid != null
+	if not again:
+		_laid = ShaderMaterial.new()
+		_laid.shader = load("res://view3d/town/laid.gdshader") as Shader
+		_laid.set_shader_parameter(&"nearer", NEARER)
 	_laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())
+	if again:
+		return
 	var bag: DeepBag = DeepBag.new()
 	var s: Vector2 = Vector2(data.size)
 	var p: PackedVector3Array = [Vector3(0, OVER, 0), Vector3(s.x, OVER, 0), Vector3(s.x, OVER, s.y), Vector3(0, OVER, s.y)]

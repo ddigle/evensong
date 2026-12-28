@@ -153,6 +153,18 @@ func _check_shown(map: int) -> void:
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(view.delve == null and not DeepWarn.tells, "map %d: up again, gone with its warnings" % map)
+	# down again: the same picture, with what somebody dug there meanwhile
+	var at: Vector2i = _a_wall(delve.plan)
+	main.worlds[map].apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))
+	main.travel(map)
+	await await_frames(3)
+	check(view.delve == delve and DeepWarn.tells, "map %d: kept for the next time" % map)
+	check(delve.plan.dug(at.x, at.y) and delve.at_rest(), "map %d: with the new hole" % map)
+	var fresh: DeepWork = DeepWork.new(DeepPlan.new(delve.data, delve.data.boss_fight.room if delve.data.boss_fight != null else null), delve.look.own("relief").get_image())
+	fresh.first()
+	check(_sum(fresh) == _sum(delve.work), "map %d: as if built anew" % map)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE
@@ -188,17 +200,23 @@ func _check_hit(delve: Deep3D) -> void:
 func _check_edit(main: Main, delve: Deep3D) -> void:
 	var world: GameWorld = main.current_world()
 	var p: DeepPlan = delve.plan
-	var at: Vector2i = Walls.NO_CELL
-	for y: int in range(5, p.size.y - 5):
-		for x: int in range(5, p.size.x - 5):
-			if p.kind(x, y) == DeepPlan.Kind.ROCK and p.kind(x, y + 1) == DeepPlan.Kind.FOOT and not p.held(x, y) and not p.lamp_over(x, y):
-				at = Vector2i(x, y)
+	var at: Vector2i = _a_wall(p)
 	var lots: int = delve.lamps.lamps.size()
 	world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))
 	await _settle(delve)
 	check(not p.rock(at.x, at.y) and p.dug(at.x, at.y), "dug: the plan knows")
 	check(not delve.solid((Vector2(at) + Vector2(0.5, 0.5)) * Config.TILE), "and it is open")
 	check(delve.lamps.lamps.size() == lots, "no lamp went with it")
+
+
+## The last rock over a strip where nothing hangs or stands.
+static func _a_wall(p: DeepPlan) -> Vector2i:
+	var at: Vector2i = Walls.NO_CELL
+	for y: int in range(5, p.size.y - 5):
+		for x: int in range(5, p.size.x - 5):
+			if p.kind(x, y) == DeepPlan.Kind.ROCK and p.kind(x, y + 1) == DeepPlan.Kind.FOOT and not p.held(x, y) and not p.lamp_over(x, y):
+				at = Vector2i(x, y)
+	return at
 
 
 func _settle(delve: Deep3D) -> void:
