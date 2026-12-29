@@ -444,6 +444,7 @@ static func mirror(p_data: WorldData) -> Arena:
 	a.map_id = p_data.map_id
 	a.safe = SafeZone.for_world(p_data)
 	a.spawning = false
+	a.casts.mirror = true
 	a.shrine_hp = Config.SHRINE_HP if a.shrine_rect().has_area() else 0
 	return a
 
@@ -1219,12 +1220,15 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 				h.state_ticks = 0
 				h.cooldown = h.cooldown_ticks()
 			return
+	var resting: int = h.rest_left()
 	if h.cooldown > 0:
 		h.cooldown -= 1
 	h.walking = false
 	if h.lit_out:
 		_walk_out_of_light(h)  # M12b: the altar's wider light reached it
 		return
+	if resting > 0:
+		return  # a hound where its leap ended
 	if h.devout:
 		h.has_target = false
 		_march(h)
@@ -2442,7 +2446,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	elif h.state == HereticSim.State.HURT:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
-	h.stun_ticks = maxi(h.stun_ticks, ticks)
+	h.stun_ticks = maxi(h.stun_ticks, maxi(ticks, h.rest_left()))  # a short one does not cut a hound's rest
 	h.walking = false
 	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")
@@ -2761,6 +2765,10 @@ func announce_skill_events() -> void:
 		if not s.announced:
 			s.announced = true
 			shot_events.append(strike_event(s))
+	for c: ChoiceCasts.Cast in casts.list:
+		if not c.announced:
+			c.announced = true
+			shot_events.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	for z: Zone in zones:
 		if not z.announced:
 			z.announced = true
@@ -2777,6 +2785,8 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	for c: ChoiceCasts.Cast in casts.list:
+		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
 
 

@@ -1133,7 +1133,8 @@ func _foe_ok(e: NetProtocol.ShotEvent, map: int = Config.MAP_SURFACE) -> bool:
 
 
 func _check_foe_events_codec() -> void:
-	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.size() == 24, "the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them)")
+	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.CAST == 24 and EV.size() == 26,
+		"the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them, then the choice skills' two)")
 	check(NetProtocol.FOE_EVENT_NAMES.size() == 7 and NetProtocol.FOE_EVENT_SIZES.size() == 7, "a name and a size for each")
 	var all: Array[NetProtocol.ShotEvent] = _foe_samples()
 	var want: int = 2
@@ -1294,8 +1295,9 @@ func _welcome_sample() -> NetProtocol.Welcome:
 func _check_welcome_codec() -> void:
 	var w: NetProtocol.Welcome = _welcome_sample()
 	var bytes: PackedByteArray = NetProtocol.encode_welcome(w)
-	check_eq(bytes.size(), 74 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 74 B + players (format-29: the dungeons' generator after the generator md5)")
-	check_eq([NetProtocol.WELCOME_FIXED, NetProtocol.WELCOME_DUNGEON_GEN_AT, WorldSave.DUNGEON_GEN], [74, 73, 0], "its fixed part, where the generator's number is, this game's number")
+	check_eq(bytes.size(), 75 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 75 B + players (format-29: the dungeons' generator after the generator md5, then the flags)")
+	check_eq([NetProtocol.WELCOME_FIXED, NetProtocol.WELCOME_DUNGEON_GEN_AT, NetProtocol.WELCOME_FLAGS_AT, WorldSave.DUNGEON_GEN], [75, 73, 74, 0],
+		"its fixed part, where the generator's number and the flags are, this game's number")
 	var back: NetProtocol.Welcome = NetProtocol.decode_welcome(bytes)
 	check(back.ok, "welcome decodes")
 	# format-29: the dungeons' generator (the world file's DGEN). This game's number is taken; any other refuses the welcome, as the file is refused.
@@ -1310,6 +1312,16 @@ func _check_welcome_codec() -> void:
 		check_eq(NetProtocol.encode_welcome(w), other, "(a welcome made with generator %d: that byte and no other)" % gen)
 	w.dungeon_gen = WorldSave.DUNGEON_GEN
 	check_eq(NetProtocol.encode_welcome(w), bytes, "(and with this game's again: the first bytes)")
+	# the choice skills' flag: off it is a 0, on that byte and no other, and a flag this build has not refuses the welcome
+	check(not back.choice_on and bytes[NetProtocol.WELCOME_FLAGS_AT] == 0, "the choice skills do not play: no flag")
+	w.choice_on = true
+	var flagged: PackedByteArray = bytes.duplicate()
+	flagged[NetProtocol.WELCOME_FLAGS_AT] = NetProtocol.WELCOME_FLAG_CHOICE
+	check(NetProtocol.encode_welcome(w) == flagged and NetProtocol.decode_welcome(flagged).ok and NetProtocol.decode_welcome(flagged).choice_on, "they play: its flag")
+	w.choice_on = false
+	for flag: int in [2, 3, 0x80]:
+		flagged[NetProtocol.WELCOME_FLAGS_AT] = flag
+		check(not NetProtocol.decode_welcome(flagged).ok, "flags of %d: refused" % flag)
 	check(back.slot == 3 and back.max_players == 4 and back.tick == 77 and back.bots_started and back.edit_position == 2,
 		"welcome fields")
 	check(back.raw_size == w.raw_size and back.packed_size == w.packed_size and back.chunk_count == w.chunk_count

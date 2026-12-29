@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_skill_codec()
 	_check_marks_codec()
 	_check_events_codec()
+	_check_casts_codec()
 	_check_skills_message_codec()
 	_check_choose_codec()
 	await _check_choose_refused()
@@ -377,6 +378,72 @@ static func _copy_event(e: NetProtocol.ShotEvent) -> NetProtocol.ShotEvent:
 			"ticks", "slots", "pct"]:
 		c.set(prop, e.get(prop))
 	return c
+
+
+func _check_casts_codec() -> void:
+	check_eq([NetProtocol.ShotEvent.Kind.CAST, NetProtocol.ShotEvent.Kind.CAST_MARK, NetProtocol.ShotEvent.Kind.size()], [24, 25, 26], "the last two shot events")
+	var codes: Dictionary[int, bool] = {}
+	for id: StringName in Config.CHOICE_ROWS:
+		var code: int = Skills.choice_code(id)
+		codes[code] = true
+		check(code > 0 and code < 256 and Skills.choice_coded(code) == id, "%s is byte %d both ways" % [id, code])
+	check_eq(codes.size(), Config.CHOICE_ROWS.size(), "a byte each")
+	for code: int in 256:
+		check(codes.has(code) or Skills.choice_coded(code).is_empty(), "byte %d: no skill" % code)
+	check_eq([Skills.choice_code(Skills.JUDGEMENT), Skills.choice_code(&"heal")], [Config.CLASSES.find(PALADIN) << 4 | 2, 0], "the class's place and its row's number; no choice skill: 0")
+	var events: Array[NetProtocol.ShotEvent] = []
+	for id: StringName in [Skills.JUDGEMENT, Skills.UPHEAVAL, Skills.STAR_RAIN]:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.CAST
+		e.id = 5000 + events.size()
+		e.item = id
+		e.owner = 8
+		e.tick = 123456
+		e.pos = Vector2(100.5, 200.25)
+		e.angle = -2.5 if id == Skills.UPHEAVAL else 0.0
+		for i: int in 1 if id == Skills.JUDGEMENT else 6:
+			e.spots.append(Vector2(110.125 + i * 16.0, 200.0))
+			if id == Skills.STAR_RAIN:
+				e.foes.append(Vector2i(i % NetProtocol.CastFoe.size(), 70000 + i))
+		events.append(e)
+	var mark: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	mark.kind = NetProtocol.ShotEvent.Kind.CAST_MARK
+	mark.owner = 1
+	mark.sub = NetProtocol.CastFoe.CREATURE
+	mark.id = 65535
+	mark.tick = 99
+	events.append(mark)
+	var bytes: PackedByteArray = NetProtocol.encode_shots(Config.MAP_DUNGEON, events)
+	check_eq(bytes.size(), 2 + (22 + 8) + (22 + 48) + (22 + 48 + 30) + 11, "a cast: 22 B, 8 a spot, 5 a star's foe; a mark: 11")
+	var back: NetProtocol.ShotEvents = NetProtocol.decode_shots(bytes)
+	check(back.ok and back.map == Config.MAP_DUNGEON and back.events.size() == events.size(), "they read")
+	for i: int in back.events.size():
+		check(back.events[i].same_as(events[i]), "event %d as it was sent" % i)
+	for n: int in bytes.size():
+		check(not NetProtocol.decode_shots(bytes.slice(0, n)).ok, "cut to %d B: refused" % n)
+	var many: NetProtocol.ShotEvent = _copy_event(events[1])
+	many.angle = 0.5
+	for i: int in NetProtocol.CAST_SPOTS_MAX:
+		many.spots.append(Vector2(100 + i, 200))
+	var most: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [many] as Array[NetProtocol.ShotEvent])
+	check(NetProtocol.decode_shots(most).ok, "as many spots as there may be")
+	most[2 + 21] += 1
+	most.append_array(most.slice(most.size() - NetProtocol.CAST_SPOT_SIZE))
+	check(not NetProtocol.decode_shots(most).ok, "one more, all of it there: refused")
+	var star: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [events[2]] as Array[NetProtocol.ShotEvent])
+	var marked: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [mark] as Array[NetProtocol.ShotEvent])
+	var nan: PackedByteArray = PackedFloat32Array([NAN]).to_byte_array()
+	for row: Array in [[star, 5, PackedByteArray([0]), "no skill"], [star, 5, PackedByteArray([0xff]), "a skill of no class"], [star, 6, PackedByteArray([9]), "a caster of no slot"],
+			[star, 21, PackedByteArray([0]), "no spot"], [star, 21, PackedByteArray([NetProtocol.CAST_SPOTS_MAX + 1]), "too many"], [star, 11, nan, "it stood nowhere"],
+			[star, 22 + 8, nan, "a spot nowhere"], [star, 22 + 48, PackedByteArray([3]), "a star for no kind"], [marked, 1, PackedByteArray([9]), "a mark of nobody"],
+			[marked, 1, PackedByteArray([255]), "a mark of no slot"], [marked, 2, PackedByteArray([3]), "a mark on no kind"]]:
+		var whole: PackedByteArray = row[0]
+		var at: int = row[1]
+		var put: PackedByteArray = row[2]
+		var spoiled: PackedByteArray = whole.duplicate()
+		for k: int in put.size():
+			spoiled[2 + at + k] = put[k]
+		check(NetProtocol.decode_shots(whole).ok and not NetProtocol.decode_shots(spoiled).ok, "%s: refused" % row[3])
 
 
 func _check_skills_message_codec() -> void:

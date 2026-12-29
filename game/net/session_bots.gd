@@ -71,6 +71,8 @@ func local_action() -> NetBot.Action:
 			s.bot_shop.emit(a.buy_entry, a.sell_slot, a.sell_all)  # M8b: Main sends BUY / SELL
 		if a.demolish and a.op == null and (p == null or not p.ui_locked):
 			a.op = Main.request(NetProtocol.Op.DEMOLISH)  # M7c: right-click (the frame aims it at the target tile)
+		if a.choose >= 0 and a.op == null:
+			a.op = Main.choose_request(a.choose)
 	else:
 		a.dir = Player.read_input(p != null and p.prayer_role == Prayer.Role.PRAYING)
 		a.mouse = feet
