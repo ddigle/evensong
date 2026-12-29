@@ -1,0 +1,178 @@
+extends "res://tests/base_test.gd"
+## The local player in the village's dance (world/dance_along.gd): who goes round with the ring hops and is counted, once a turn; not who goes the other
+## way, cuts across, stands, dashes, was hit or has something else to do. In the game only his figure moves by it, and he is spoken to once a day.
+
+const MIDDLE: Vector2 = Vector2(400, 300)
+
+
+func run() -> Array[String]:
+	_check_with()
+	_check_without()
+	_check_fights()
+	_check_cost()
+	await _check_main()
+	return failures
+
+
+## Goes through turns `first`..`last` as `at` says (tick, feet -> feet); returns [rounds, the highest hop].
+func _go(d: DanceAlong, first: int, last: int, at: Callable, free: bool = true) -> Array[float]:
+	var feet: Vector2 = Feast.point(MIDDLE, 1.0)
+	var most: float = 0.0
+	var told: int = 0
+	for t: int in range(Feast.TURNS_FROM + first * Feast.TURN_TICKS, Feast.TURNS_FROM + (last + 1) * Feast.TURN_TICKS):
+		feet = at.call(t, feet)
+		told += 1 if d.step(t, feet, MIDDLE, free) else 0
+		most = maxf(most, d.hop)
+	check_eq(told, d.rounds, "each round told of once")
+	return [d.rounds, most]
+
+
+## As the keys take him: eight ways, `speed` px/s.
+func _walk(t: int, feet: Vector2, speed: float, back: bool = false) -> Vector2:
+	var way: Vector2i = DanceAlong.steer(t + (Feast.TURN_TICKS if back else 0), feet, MIDDLE)
+	return feet + Vector2(way).normalized() * speed / Config.NET_TICK_RATE
+
+
+func _check_with() -> void:
+	for speed: float in [Config.WALK_SPEED, Config.VILLAGER_SPEED * Feast.PACE] as Array[float]:
+		var got: Array[float] = _go(DanceAlong.new(), 0, 3, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, speed))
+		check(got[0] == 4.0 and got[1] > DanceAlong.HOP.x and got[1] <= DanceAlong.HOP.y, "with them at %.0f px/s, either way round: %s" % [speed, got])
+	var d: DanceAlong = DanceAlong.new()
+	var feet: Vector2 = Feast.point(MIDDLE, 0.0)
+	var rest: int = Feast.TURNS_FROM + Feast.round_ticks()
+	for t: int in range(Feast.TURNS_FROM, rest) + ([rest + 2, rest + 1, rest + 2, rest + 3] as Array[int]):
+		feet = _walk(t, feet, Config.WALK_SPEED)
+		d.step(t, feet, MIDDLE, true)
+	check_eq(d.rounds, 1, "a clock that leaves out the rest's first tick and goes one back: still one round")
+	d = DanceAlong.new()
+	for t: int in range(Feast.TURNS_FROM, Feast.TURNS_FROM + 200):
+		feet = _walk(t, feet, Config.WALK_SPEED)
+		d.step(t, feet, MIDDLE, true)
+	check(d._much == 1.0, "in step")
+	for t: int in range(Feast.TURNS_FROM + 200, Feast.TURNS_FROM + 230):
+		d.step(t, feet, MIDDLE, true)
+	check(d.hop == 0.0, "he stops while they go on: no more hops")
+	d.rest()
+	check(d.rounds == 0 and d._gone == 0.0, "the dance is over: from the start again")
+	check(Feast.round_ticks() < Feast.TURN_TICKS - 60, "a rest after each round: %d ticks" % (Feast.TURN_TICKS - Feast.round_ticks()))
+
+
+func _check_without() -> void:
+	var none: Array[float] = [0.0, 0.0]
+	check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, Config.WALK_SPEED, true)), none, "the other way round")
+	check_eq(_go(DanceAlong.new(), 0, 3, func(_t: int, feet: Vector2) -> Vector2: return feet), none, "standing there")
+	for lane: float in [0.0, 20.0, 36.0, 40.0, 50.0] as Array[float]:
+		check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, _feet: Vector2) -> Vector2: return MIDDLE + Vector2(pingpong(t * 1.2, 180.0) - 90.0, lane)), none,
+			"across and back, %.0f px off the middle" % lane)
+	check_eq(_go(DanceAlong.new(), 0, 0, func(t: int, _feet: Vector2) -> Vector2: return MIDDLE + _loop((t - Feast.TURNS_FROM) * 1.2)), none, "along a bit of it and back outside, over and over")
+	check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, _feet: Vector2) -> Vector2: return Feast.point(MIDDLE, t * 0.02 * (1 if (t - Feast.TURNS_FROM) / Feast.TURN_TICKS % 2 == 0 else -1)) * 2.0 - MIDDLE), none,
+		"round, but far outside them")
+	check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, _feet: Vector2) -> Vector2: return Feast.point(MIDDLE, t * 0.1 * (1 if (t - Feast.TURNS_FROM) / Feast.TURN_TICKS % 2 == 0 else -1))), none,
+		"faster than one walks")
+	check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, Config.WALK_SPEED), false), none, "something else has him")
+	check_eq(_go(DanceAlong.new(), Feast.turns(), Feast.turns() + 1, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, Config.WALK_SPEED)), none, "after the last turn")
+
+
+## `gone` px along a flat loop: with the ring under the altar, back beyond it.
+static func _loop(gone: float) -> Vector2:
+	var at: float = fposmod(gone, 250.0)
+	if at < 100.0:
+		return Vector2(50.0 - at, 45.0)
+	if at < 125.0:
+		return Vector2(-50.0, 45.0 + at - 100.0)
+	return Vector2(at - 175.0, 70.0) if at < 225.0 else Vector2(50.0, 70.0 - (at - 225.0))
+
+
+## A blow, or a swing of his own, takes him out of it for a while.
+func _check_fights() -> void:
+	var d: DanceAlong = DanceAlong.new()
+	var feet: Vector2 = Feast.point(MIDDLE, 0.0)
+	var hit: int = Feast.TURNS_FROM + 120
+	var hops: float = 0.0
+	for t: int in range(Feast.TURNS_FROM, Feast.TURNS_FROM + 2 * Feast.TURN_TICKS):
+		feet = _walk(t, feet, Config.WALK_SPEED)
+		d.step(t, feet, MIDDLE, true, t == hit)
+		if t >= hit and t < hit + DanceAlong.LET_BE:
+			hops = maxf(hops, d.hop)
+		if t == Feast.TURNS_FROM + Feast.TURN_TICKS:
+			check_eq(d.rounds, 0, "hit in it: that turn is not one")
+	check(hops == 0.0 and d.rounds == 1, "no hop for five seconds, the next turn is one again (%.2f, %d)" % [hops, d.rounds])
+
+
+func _check_cost() -> void:
+	var d: DanceAlong = DanceAlong.new()
+	var from: int = Time.get_ticks_usec()
+	var feet: Vector2 = Feast.point(MIDDLE, 0.0)
+	for t: int in 6000:
+		feet = _walk(Feast.TURNS_FROM + t, feet, Config.WALK_SPEED)
+		d.step(Feast.TURNS_FROM + t, feet, MIDDLE, true)
+	var each: float = (Time.get_ticks_usec() - from) / 6000.0
+	print("EVENSONG_DANCE_COST %.2f us a tick" % each)
+	check(each < 200.0, "next to nothing a tick: %.2f us" % each)
+
+
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var p: Player = main.player
+	p.local_input = false
+	main.world_progress().altar_tier = 2
+	main.raise_village(true)
+	var day: int = 1
+	while not Feast.on(main.world.data.world_seed, day) or not Feast.on(main.world.data.world_seed, day + 1):
+		day += 1
+	var middle: Vector2 = main.world.data.altar_center_px()
+	var said: Array[int] = []
+	var shifted: float = 0.0
+	for k: int in 3:
+		main.world_progress().day = day + k / 2  # two turns on the first evening, one on the next
+		main._feast_wait = 0
+		p.teleport(Feast.point(middle, 0.4))
+		for v: VillagerView in main.folk.views:
+			v.bubble.hush()
+		var heard: Dictionary[String, bool] = {}
+		for t: int in range(Feast.TURNS_FROM + k * Feast.TURN_TICKS, Feast.TURNS_FROM + (k + 1) * Feast.TURN_TICKS):
+			main.day_clock.set_ticks(t)
+			main.step_folk()
+			var was: Vector2 = p.sim_position
+			main.step_dance()
+			check(p.sim_position == was and p.vitals.hp == Config.PLAYER_HP_MAX, "where he is is not the dance's") if p.sim_position != was else null
+			shifted = minf(shifted, p.character.rig.position.y)
+			for v: VillagerView in main.folk.views:
+				if v.bubble.talking():
+					heard[String(v.id)] = true
+			p.tick_controls(DanceAlong.steer(t, p.sim_position, middle), p.sim_position, false, false, false, 1.0 / Config.NET_TICK_RATE)
+		said.append(heard.size())
+	check(main.along.rounds >= 2, "he goes round with his own legs: %d" % main.along.rounds)
+	check_eq(said, [1, 0, 1] as Array[int], "one of them speaks of it, once a day")
+	check(shifted <= -DanceAlong.HOP.x, "his figure hops: %.0f px" % shifted)
+	# what stops it
+	var t: int = Feast.TURNS_FROM + 3 * Feast.TURN_TICKS + 200
+	for why: String in ["panel", "carries", "prays", "hurt", "swings", "dashes"]:
+		main.along._much = 1.0
+		main.along._let_be = 0
+		main.along._turn = 3
+		main.along._gone = 2.0
+		main.day_clock.set_ticks(t)
+		p.ui_locked = why == "panel"
+		p.carrying_altar = why == "carries"
+		p.prayer_role = Prayer.Role.PRAYING if why == "prays" else Prayer.Role.NONE
+		p.vitals.hurt_ticks = 5 if why == "hurt" else 0
+		p.action_anim = RigData.Anim.HURT if why == "swings" else -1
+		p.vitals.dash_ticks = 3 if why == "dashes" else 0
+		main.step_dance()
+		check_eq(main.along._gone, 0.0, "%s: he is out of it" % why)
+	p.vitals.dash_ticks = 0
+	main.along.hop = 2.0
+	main.world.visible = false
+	main.step_folk()
+	main.step_dance()
+	check(p.character.rig.position.y == 0.0 and main.along.rounds == 0, "below ground: he stands as he is")
+	for id: StringName in VillagerTalk.IDS:
+		check(NamesKo.FEAST_ALONG.has(id) and SpeechBubble.lines_of(NamesKo.FEAST_ALONG[id]).size() <= 4, "%s has a word, and it fits" % id)
+	main.queue_free()
+	Village.new_kind = Village.Kind.NONE
+	await await_frames(1)

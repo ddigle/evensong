@@ -603,6 +603,10 @@ const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.",
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
+const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
+	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
+	&"miller": "빙글빙글 잘 도십니다. 풍차가 부러워하겠어요."}
 ## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
 const SHELTER: String = "쉼터"
 const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
