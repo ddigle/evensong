@@ -26,9 +26,12 @@ extends Node
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
 ##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone
+##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
+##            controller on it; _many the planks', more than a row holds
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
-	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two"]
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two",
+	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -55,7 +58,7 @@ static func start(p_main: Main, p_what: String, p_frames: int) -> void:
 
 func set_up() -> void:
 	var p: Player = main.player
-	if what == "shop" or what == "sell":
+	if what == "shop" or what == "sell" or what == "makes_sell":
 		_at_the_merchant.call_deferred()  # he stands only once the start is over
 		return
 	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
@@ -94,6 +97,17 @@ func set_up() -> void:
 			p.test_aim = Vector2(0, -16)
 		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two":
 			_six_parts()
+		"makes", "makes_pad", "makes_many":
+			_silver_for_a_blade()
+			main.hud.set_open(true)
+		"makes_chest":
+			var beside: Array[Rect2i] = _chests_by_the_anvil()
+			if beside.is_empty():
+				return
+			_silver_for_a_blade()
+			p.teleport(_under(beside[0]))
+			main.camera.follow()
+			main.open_chest(beside[0])
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
 			for slot: int in p.inventory.size():
@@ -239,6 +253,8 @@ func _at_the_merchant() -> void:
 	var better: StringName = StringName(String(first) + "_t1")
 	if what == "sell":
 		inv.add(better, 1)
+	elif what == "makes_sell":
+		_silver_for_a_blade()
 	main.open_shop(tile)
 	main.hud.shop.selected = maxi(Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == better), 0)
 
@@ -282,6 +298,16 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what.begins_with("makes"):
+		if what == "makes_pad":
+			Pad.on = true
+			main.hud.relabel()
+		_hover(&"planks" if what == "makes_many" else &"ingot_silver")
+		if what == "makes_pad":
+			main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), main.hud.hover_point))
+			main.hud.pad_enter()
+		if what == "makes_chest" and main.chest_open():
+			main.hud.hover_at(Vector2(main.hud.chest.slot_origin(0)) + Vector2(5, 5))
 	elif what == "slots_pad" and not main.hud.worn.slots().is_empty():
 		Pad.on = true
 		main.hud.relabel()
@@ -308,6 +334,16 @@ func _moment() -> void:
 			main.craft_row(panel.selected)
 
 
+## Silver and planks for one weapon and not for the armour: a card with both kinds on it (InfoCard.icons).
+func _silver_for_a_blade() -> void:
+	var inv: Inventory = main.player.inventory
+	for slot: int in inv.size():
+		if inv.stack_at(slot) != null and inv.stack_at(slot).id in [&"ingot_silver", &"planks"]:
+			inv.slots[slot] = null
+	for i: Crafting.Ingredient in Crafting.recipe(&"sword_t2").inputs:
+		inv.add(i.item, i.count)
+
+
 ## The parts' slots before there are any: the defence is what the design splits today's armour into, so the sum and the blows are the rules' own.
 func _six_parts() -> void:
 	var inv: Inventory = main.player.inventory
@@ -329,7 +365,7 @@ func _six_parts() -> void:
 
 
 func _exit_tree() -> void:
-	if what == "slots_pad":
+	if what == "slots_pad" or what == "makes_pad":
 		Pad.on = false
 
 
