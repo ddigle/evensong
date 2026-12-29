@@ -15,13 +15,17 @@ var slot: int = -1
 
 ## The skill key player `p` presses this tick as far as the game is to know (Skills.Slot, -1: none).
 func read(p: Player) -> int:
-	return step(p, Player.pressed_skill_slot(), Input.is_action_just_pressed(&"dash"), func(s: int) -> bool: return Input.is_action_pressed(ACTIONS[s]))
+	return step(p, Player.pressed_skill_slot(), Input.is_action_just_pressed(&"dash"), key_down)
+
+
+static func key_down(s: int) -> bool:
+	return Input.is_action_pressed(ACTIONS[s])
 
 
 ## The same with the keys given: `pressed` this tick, `dash` this tick, whether a slot's key is `down`.
 func step(p: Player, pressed: int, dash: bool, down: Callable) -> int:
-	if not on or dash or not _free(p):
-		slot = -1  # nothing is let go: a dash, a window, a fall, a blow that staggers call it off
+	if not on or not _free(p) or p.dash_goes(dash):
+		slot = -1  # nothing is let go: a dash that starts, a window, a fall call it off
 		return pressed
 	if pressed >= 0:
 		slot = pressed if ACTIONS.has(pressed) and _holds(p, pressed) else -1
@@ -31,22 +35,24 @@ func step(p: Player, pressed: int, dash: bool, down: Callable) -> int:
 		return -1
 	var let_go: int = slot
 	slot = -1
-	return let_go
+	return -1 if p.vitals.staggered() and pressed < 0 else let_go  # a blow only hides it: held through the stagger it is there again
 
 
-## What is aimed now (&"": nothing).
+## What is aimed now (&"": nothing, or let go now it would be refused).
 func skill(p: Player) -> StringName:
-	return Skills.slot_skill(p, slot) if on and slot >= 0 and _free(p) else &""
+	return Skills.slot_skill(p, slot) if on and slot >= 0 and _free(p) and not p.vitals.staggered() and _holds(p, slot) else &""
 
 
 static func _free(p: Player) -> bool:
-	return not p.ui_locked and not p.presses_gone() and p.vitals.alive() and not p.vitals.staggered() and not p.carrying_altar \
+	return not p.ui_locked and not p.presses_gone() and p.vitals.alive() and not p.carrying_altar \
 		and p.prayer_role != Prayer.Role.PRAYING
 
 
+## Slot `s` would go, but for an action that is still under way.
 static func _holds(p: Player, s: int) -> bool:
 	var id: StringName = Skills.slot_skill(p, s)
-	return p.skills_on and has_place(id) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY] and (id != Skills.STAR_RAIN or p.has_mark())
+	return p.skills_on and has_place(id) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY] and Skills.not_ready(p, s).is_empty() \
+		and (id != Skills.STAR_RAIN or p.has_mark())
 
 
 ## Whether skill `id` comes down on a place of its own: a circle on a point or round him, a line, his marked foes. (A swing or an arrow goes the

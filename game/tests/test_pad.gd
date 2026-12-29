@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_settings_file()
 	await _check_main()
+	await _check_call_card()
 	await _check_title()
 	await _check_settings_panel()
 	Pad.on = false  # no node hears the mouse here any more
@@ -253,10 +254,30 @@ func _check_main() -> void:
 	for i: int in 3:
 		await tree.physics_frame
 	check(Skills.busy(p) and p.action_target == place and place.x > p.sim_position.x, "let go: cast where the stick had it (%s, %s)" % [p.action_target, place])
-	SkillAim.on = false
-	stick(true, Vector2.ZERO)
 	while p.action_anim >= 0:
 		await tree.physics_frame
+	stick(true, Vector2.ZERO)
+	# The keys: each its own slot; a dash with one down, and what is held shows one light at its place.
+	p.skills.cooldowns.fill(0)
+	p.skills.resource = Skills.signature_cost("paladin")
+	for key: Array in [[&"skill_3", Skills.Slot.CHOICE], [&"skill_signature", Skills.Slot.SIGNATURE]]:
+		var name_: StringName = key[0]
+		Input.action_press(name_)
+		for i: int in 3:
+			await tree.physics_frame
+		check_eq([p.aim.slot, Skills.busy(p)], [key[1], false], "%s down: its slot is held" % name_)
+		p.vitals.stamina = Config.DASH_STAMINA
+		p.vitals.dash_cooldown = 0
+		Input.action_press(&"dash")
+		await tree.physics_frame
+		await tree.physics_frame
+		Input.action_release(&"dash")
+		check(p.aim.slot < 0 and p.vitals.dashing(), "%s: a dash calls it off" % name_)
+		Input.action_release(name_)
+		for i: int in Config.DASH_TICKS + Config.INPUT_BUFFER_TICKS:
+			await tree.physics_frame
+			check(p.action_anim < 0, "%s: and nothing goes when it comes up" % name_)
+	SkillAim.on = false
 	p.local_input = false
 	p.skills.choice = &""
 	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
@@ -571,6 +592,29 @@ static func _a_event() -> InputEventJoypadButton:
 	e.button_index = JOY_BUTTON_A
 	e.pressed = true
 	return e
+
+
+## The card of a boss's call says what A does, but not with the pad on an empty slot of the bag: A is the slot's there (Hud._by_the_pad).
+func _check_call_card() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns"]))
+	add_node(main)
+	await await_frames(2)
+	main._start_altar2(CliOptions.parse(PackedStringArray(["--altar2=call"])))
+	var inv: Inventory = main.player.inventory
+	main.open_crafting(Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.RELIC))
+	var panel: CraftingPanel = main.hud.crafting
+	panel.selected = panel.recipes.find(Crafting.recipe(Config.CALL_LEADER))
+	main.hud.hover_at(Hud.NOWHERE)
+	if check(main.crafting_open() and panel.selected >= 0 and main.hud.card_now().says(NamesKo.hint("call")), "setup: the leader can be called, its card says how"):
+		main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
+		Pad.on = false
+		check(inv.stack_at(inv.size() - 1) == null and main.hud.card_now().says(NamesKo.hint("call")), "the mouse on an empty slot: still")
+		Pad.on = true
+		check(not main.hud.card_now().says(NamesKo.hint("call")), "the pad there: no")
+	Pad.on = false
+	main.queue_free()
+	await await_frames(1)
 
 
 ## The start menu: the first button has the focus, the cross and A go on, B back.

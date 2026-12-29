@@ -87,10 +87,10 @@ func note(by: int, what: Object) -> void:
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
 	var c: Cast = plan(id, p, p.action_target)
+	c.id = a.next_id
+	a.next_id += 1  # taken though nobody is found: what the arena makes next is by its number
 	if id == Skills.STAR_RAIN and c.marks.is_empty():
 		return null
-	c.id = a.next_id
-	a.next_id += 1
 	c.damage = damage
 	if id == Skills.STAR_RAIN:
 		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
@@ -132,7 +132,10 @@ static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, ste
 		var stopped: bool = not Combat.ground_clear(data, from, from + dir * float(k))
 		if stopped and k - 1 > last or not stopped and k - last >= step:
 			last = k - 1 if stopped else k
-			out.append((from + dir * last).round())
+			var back: float = last  # a whole px may lie in the wall's own column, where it reaches nobody
+			while back > 0.0 and not Combat.ground_clear(data, from, (from + dir * back).round()):
+				back -= 1.0
+			out.append((from + dir * back).round())
 		if stopped:
 			break
 	if out.is_empty():

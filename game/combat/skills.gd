@@ -314,11 +314,14 @@ static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 		return WHY_PANEL
 	if busy(p):
 		return WHY_BUSY
+	return not_ready(p, slot)
+
+
+## Why slot `slot` itself is not ready, whatever its player does ("" = it is).
+static func not_ready(p: Player, slot: int) -> String:
 	if p.skills.cooldown(slot) > 0:
 		return WHY_COOLDOWN
-	if slot == Slot.SIGNATURE and not can_spend_signature(p):
-		return WHY_RESOURCE
-	return ""
+	return WHY_RESOURCE if slot == Slot.SIGNATURE and not can_spend_signature(p) else ""
 
 
 ## M9 review: the stack in hotbar slot `hotbar_slot` of player `p` (-1 = the selected one; a slot past the hotbar = none).
