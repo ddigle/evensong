@@ -615,6 +615,7 @@ func _check_pin(main: Main, p: Player) -> void:
 	check_eq(hud.crafting.pin_hint(), NamesKo.hint("pin"), "the header says how")
 	main._crafting_input(drop)
 	check_eq(hud.pinned, Crafting.recipe(&"sword_t1"), "the put-down key keeps the selected row")
+	check_eq(hud.crafting.pin_hint(), NamesKo.hint("unpin"), "and how it goes")
 	for words: String in ["pin", "unpin"]:
 		check(hud.crafting.panel_rect().end.x - CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(NamesKo.hint(words))
 			> hud.crafting.header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(Crafting.ANVIL)) + Hud.GAP, "'%s' fits the anvil's header" % words)
@@ -659,12 +660,24 @@ func _check_pin(main: Main, p: Player) -> void:
 	# The header's words fit at every station.
 	var c: CraftingPanel = CraftingPanel.new()
 	add_node(c)
+	c.inventory = Inventory.new()
 	for kind: StringName in NamesKo.STATIONS:
 		c.station = Crafting.StationAt.new()
 		c.station.kind = kind
 		for words: String in ["pin", "unpin"]:
 			check(c.panel_rect().end.x - CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(NamesKo.hint(words))
 				> c.header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(kind)) + Hud.GAP, "'%s' fits %s's header" % [words, kind])
+		var view: Vector2i = Vector2i(480, 270)
+		var rows: Array[Crafting.Recipe] = Crafting.recipes_for(kind)
+		c.recipes.assign(rows)
+		var over: Rect2i = CraftingPanel.panel_rect_for(view, rows.size(), c.inputs_max())
+		over = Rect2i(over.end.x - c.panel_rect().size.x, over.position.y, c.panel_rect().size.x, over.size.y)
+		c.recipes.clear()
+		for i: int in Config.INVENTORY_SLOTS:
+			var slot: Rect2i = Rect2i(Hud.slot_origin(i, Config.HOTBAR_SLOTS, view), Vector2i(Hud.SLOT, Hud.SLOT))
+			if over.intersects(slot):
+				fail("%s's panel %s, as wide as its header, lies over the bag's slot %d %s" % [kind, over, i, slot])
+				break
 	c.free()
 	# Every line fits the middle, whatever is short.
 	var none: Inventory = Inventory.new()

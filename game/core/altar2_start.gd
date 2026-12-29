@@ -3,9 +3,10 @@ extends RefCounted
 ## 2-3, --altar2 (offline, to look at and try the altar's second upgrade): a relic bench and an anvil near the altar and corruption at the
 ## edge of the tier-2 light, put into the world as edits. Main sets the altar's tier, the player and what it holds (Config.ALTAR2_TEST_KIT).
 
-## IMPL: how far from the altar's middle the place by the bench is looked for (tiles, nearest first).
+## IMPL: how far from the altar's middle the place by the bench is looked for (tiles, nearest first), and how far when there is none: the river
+## village's own ground, where nothing is put, reaches 23 tiles from its altar.
 const NEAR: int = 4
-const FAR: int = 16
+const FARS: PackedInt32Array = [16, 28]
 ## IMPL: the open rows wanted below it, tried in turn (a house or a tree close before it would hide the player), all but the last time south
 ## of the altar (the village's church and its great tree stand north of it).
 const CLEAR_ROWS: PackedInt32Array = [3, 2, 0]
@@ -19,26 +20,34 @@ static func set_up(w: GameWorld) -> Vector2i:
 	for at: Vector2i in _corruption_cells(d, mid):
 		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, at, 1))
 		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, at, Terrain.ASH))
-	for rows: int in CLEAR_ROWS:
-		var best: Vector2i = Vector2i(-1, -1)
-		var put: Array[EditLog.WorldEdit] = []
-		for y: int in range(mid.y - FAR, mid.y + FAR + 1):
-			for x: int in range(mid.x - FAR, mid.x + FAR + 1):
-				var f: Vector2i = Vector2i(x, y)
-				var far: int = (f - mid).length_squared()
-				if far < NEAR * NEAR or (best.x >= 0 and far >= (best - mid).length_squared()) or (rows > 0 and y <= d.altar_rect.end.y) \
-						or not _open(d, f, rows):
-					continue
-				var bench: Array[EditLog.WorldEdit] = _station(d, &"relic_bench", f + Vector2i(-1, -1))
-				var anvil: Array[EditLog.WorldEdit] = _station(d, &"anvil", f + Vector2i(2, -1))
-				if not bench.is_empty() and not anvil.is_empty():
-					best = f
-					put = bench + anvil
-		if best.x >= 0:
-			for e: EditLog.WorldEdit in put:
-				w.apply_edit(e)
-			return best
+	for reach: int in FARS:
+		for rows: int in CLEAR_ROWS:
+			var at: Vector2i = _stand(w, mid, reach, rows)
+			if at.x >= 0:
+				return at
 	return Vector2i(-1, -1)
+
+
+## Puts both beside the nearest tile within `reach` that takes them, with `rows` open rows below it; returns it, or (-1, -1).
+static func _stand(w: GameWorld, mid: Vector2i, reach: int, rows: int) -> Vector2i:
+	var d: WorldData = w.data
+	var best: Vector2i = Vector2i(-1, -1)
+	var put: Array[EditLog.WorldEdit] = []
+	for y: int in range(mid.y - reach, mid.y + reach + 1):
+		for x: int in range(mid.x - reach, mid.x + reach + 1):
+			var f: Vector2i = Vector2i(x, y)
+			var far: int = (f - mid).length_squared()
+			if far < NEAR * NEAR or (best.x >= 0 and far >= (best - mid).length_squared()) or (rows > 0 and y <= d.altar_rect.end.y) \
+					or not _open(d, f, rows):
+				continue
+			var bench: Array[EditLog.WorldEdit] = _station(d, &"relic_bench", f + Vector2i(-1, -1))
+			var anvil: Array[EditLog.WorldEdit] = _station(d, &"anvil", f + Vector2i(2, -1))
+			if not bench.is_empty() and not anvil.is_empty():
+				best = f
+				put = bench + anvil
+	for e: EditLog.WorldEdit in put:
+		w.apply_edit(e)
+	return best
 
 
 ## Tile `f` can be stood on, and so can the `rows` rows below it, as wide as the bench and the anvil.

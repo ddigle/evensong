@@ -902,6 +902,50 @@ static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Ches
 	return stored
 
 
+## What a Shift+click would make now: how many times, and whether it leaves off before finer inputs than its first ones (goes_on).
+class Batch:
+	extends RefCounted
+	var times: int = 0
+	var spares: bool = false
+
+
+## Whether a Shift+click goes on to make `r` once more (Main.craft_many), its first one made of inputs of their own grade (`exact`, exact_inputs):
+## while it may be made, and not on to the finer ones.
+static func goes_on(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest],
+		exact: bool) -> bool:
+	return refusal(r, class_id, inv, progress, surface, chests).is_empty() and (not exact or exact_inputs(inv, r, chests))
+
+
+## The Shift+click on `r` tried on copies.
+static func batch(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> Batch:
+	var b: Batch = Batch.new()
+	if not makes_many(r) or not refusal(r, class_id, inv, progress, surface, chests).is_empty():
+		return b
+	var bag: Inventory = copy_of(inv)
+	var boxes: Array[WorldData.Chest] = []
+	for chest: WorldData.Chest in chests:
+		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
+		for i: int in chest.slots.size():
+			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
+		boxes.append(box)
+	var exact: bool = exact_inputs(bag, r, boxes)
+	while b.times == 0 or b.times < Config.CRAFT_MANY and goes_on(r, class_id, bag, progress, surface, boxes, exact):
+		craft(r, class_id, bag, progress, surface, boxes)
+		b.times += 1
+	b.spares = b.times < Config.CRAFT_MANY and refusal(r, class_id, bag, progress, surface, boxes).is_empty()
+	return b
+
+
+## Input `i` of `n` crafts together.
+static func input_of(i: Ingredient, n: int) -> Ingredient:
+	var all: Ingredient = Ingredient.new(i.item, i.count * n, i.grade)
+	all.others = i.others
+	all.or_finer = i.or_finer
+	all.stays = i.stays
+	return all
+
+
 ## A detached copy of `inv` (stacks, selection, what it has seen; M7a: the worn armour) to try a craft on.
 static func copy_of(inv: Inventory) -> Inventory:
 	var c: Inventory = Inventory.new(inv.size(), inv.hotbar_size)
