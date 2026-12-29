@@ -46,21 +46,21 @@ HATS = {
 }
 
 
-def grid(name: str) -> list[str]:
-    pal, text = HATS[name]
+def grid(name: str, pal: dict[str, str], text: str) -> list[str]:
     rows = text.strip("\n").split("\n")
     assert len(rows) == S and all(len(r) == S for r in rows), name
     assert all(c == "." or c in pal for r in rows for c in r), name + ": a letter without a colour"
-    assert all(c == "." for c in rows[0] + rows[-1]) and all(r[0] == "." == r[-1] for r in rows), name + ": one dot of edge is empty"
+    assert all(c == "." for c in rows[0] + rows[-1]) and all(r[0] == "." == r[-1] for r in rows), name + ": one dot of edge is empty (the slot's inner frame)"
     return rows
 
 
-def main() -> None:
+def draw(icons: dict[str, tuple[dict[str, str], str]]) -> None:
+    """Each icon as <name>_f01.png, and with --copy the game's too. All are read first: a typo in the last writes nothing."""
     if any(a != "--copy" for a in sys.argv[1:]):
-        sys.exit("hats: [--copy]")
-    grids = {name: grid(name) for name in HATS}
+        sys.exit("only: [--copy]")
+    grids = {name: grid(name, *icon) for name, icon in icons.items()}
     for name, rows in grids.items():
-        ink = {c: tuple(bytes.fromhex(h)) + (255,) for c, h in HATS[name][0].items()} | {".": (0, 0, 0, 0)}
+        ink = {c: tuple(bytes.fromhex(h)) + (255,) for c, h in icons[name][0].items()} | {".": (0, 0, 0, 0)}
         file = f"{name}_f01.png"
         png(OUT / file, S, S, lambda x, y: ink[rows[y][x]])
         if "--copy" in sys.argv:
@@ -68,4 +68,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    draw(HATS)
