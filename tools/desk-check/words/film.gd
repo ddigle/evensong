@@ -1,9 +1,9 @@
 extends SceneTree
 ## Films the first hour's words: the anvil's line with the merchant's price, what sells when his silver is first short, where a lamp is made, the
-## better weapon before the leader, what would have helped once up again from a fall at his, and in the first dungeon an ore wall met without a
+## better weapon before the leader, what would have helped once up again from a fall at his (_potions: with some, the leader's line), and in the first dungeon an ore wall met without a
 ## pickaxe (a blow, F). For list.txt:
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures
-## Pictures: OUT/words_<village>_<iron | short | lamp | weapon | fell | potions | blow | f>.png
+## Pictures: OUT/words_<village>_<iron | short | lamp | weapon | fell | blow | f>.png
 const Soak := preload("res://tools/soak.gd")
 var _out: String = ""
 var _blind: bool = false
