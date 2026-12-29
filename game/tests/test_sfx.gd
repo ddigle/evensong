@@ -608,6 +608,58 @@ func _check_skills() -> void:
 		view.sync(none)
 		check(SfxEars.BURSTS.has(kind) and heard() == [SfxEars.BURSTS[kind]] and count(SfxEars.BURSTS[kind]) == 1,
 			"burst %s is heard once: %s" % [Arena.BurstKind.find_key(kind), heard()])
+	var p: Player = player(d, "miner", C.feet(Vector2i(12, 10)))
+	for id: StringName in Config.CHOICE_ROWS:
+		forget()
+		_sfx.clock_ms += 3000
+		p.action_target = p.sim_position + Vector2(60, 0)
+		p.skills.choice = id
+		if id == Skills.STAR_RAIN:
+			for i: int in 6:
+				a.casts.note(p.get_instance_id(), a.spawn_heretic(p.action_target))
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		view.sync(none)
+		var up: Array[StringName] = []
+		if SfxEars.CAST_STARTS.has(id):
+			up.append(SfxEars.CAST_STARTS[id])
+		check(heard() == up, "%s: before its blow only what goes up: %s" % [id, heard()])
+		for i: int in c.lands_at(c.spots.size() - 1) + 1:
+			a.casts.step()
+			_sfx.clock_ms += 17
+			view.sync(none)
+		var last: StringName = SfxEars.CAST_ENDS.get(id, SfxEars.CASTS[id])
+		check(count(SfxEars.CASTS[id]) == maxi(Skills.num_i(id, "tolls"), 3 if id == Skills.STAR_RAIN else 1) and (last == SfxEars.CASTS[id] or count(last) == 1), "%s: heard once (a bell at each toll, three of six stars), and its last blow: %s" % [id, _sfx.played])
+		a.casts.clear()
+	forget()
+	_sfx.clock_ms += 3000
+	var healed: Player = player(d, "miner", p.action_target)
+	healed.vitals.hp = 20
+	a.casts.begin(Skills.ROSE_WINDOW, p, 1)
+	for i: int in Skills.num_i(Skills.ROSE_WINDOW, "heal_every"):
+		a.casts.step([healed] as Array[Player])
+	view.sync(none)
+	check(healed.vitals.hp > 20 and count(&"heal") == 0, "a window's heal is a soft beat, not the cleric's chime: %s" % [heard()])
+	a.casts.clear()
+	forget()
+	_sfx.clock_ms += 3000
+	a.casts.begin(Skills.BULWARK, p, 1).broken.append(p.sim_position)
+	view.sync(none)
+	view.sync(none)
+	check_eq(count(&"shot_wall"), 1, "what breaks on a bulwark is heard, once")
+	a.casts.clear()
+	for by: String in ["wall", "bulwark"] as Array[String]:
+		forget()
+		_sfx.clock_ms += 3000
+		var spit: BossFight.Bolt = BossFight.Bolt.new()
+		spit.id = 77
+		spit.pos = p.sim_position
+		a.spits.append(spit)
+		view.sync(none)
+		spit.done = true
+		spit.stopped_by = by
+		a.spits.clear()
+		view.sync(none)
+		check_eq(count(&"spit_hit"), 1 if by == "wall" else 0, "a spit stopped by a %s: %s" % [by, heard()])
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
 	for kind: int in Arena.ZoneKind.values():

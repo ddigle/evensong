@@ -101,8 +101,8 @@ extends RefCounted
 ## (Gear.equip / unequip); CHEST stores or takes one stack at a chest the player stands at (Storage.transfer). All of them pay
 ## the request budget like a pick up ("rate"). The axe's landing frame chops (one Forest per map, forest_of: its stumps grow
 ## back every tick, like the farms). A weapon's hit frame attacks with its tier-1 damage and wears it (Gear.attack_damage /
-## wear_weapon), the worn armour takes its part of a knife hit and wears (Player.take_hit, gear_on), a death wears every item
-## with durability (Gear.wear_on_death): the owner gets its inventory (durability and the armour slot ride in it, NetProtocol
+## wear_weapon), the worn armour takes its part of a knife hit and wears (Player.take_hit, gear_on), a death wears what was
+## on (Gear.in_use, wear_on_death): the owner gets its inventory (durability and the armour slot ride in it, NetProtocol
 ## v8). Built pieces, doors, trees, stumps and stations are cell edits of their map; a chest's contents change by chest slot
 ## edits (EditLog.Kind.CHEST) that go to that map's players, and the snapshot carries every chest's contents, so a late
 ## joiner or a player entering the map gets them. Members are handled in slot order and every edit is applied at once: two
@@ -195,7 +195,7 @@ extends RefCounted
 ## arenas: they read its night); the world message carries it after a welcome, a map entry and at each change of its phase, a client works out
 ## the hour between. `spread` takes its tiles on the game clock (_step_spread, after the prayer, before the farms) as the surface's edits, its
 ## small shrines and the second entrance put down before anyone can join (_setup_spread; --test-no-spread: none of it). The arenas play the
-## kinds (PROVISIONAL: the solo caps, HP and spread speed, not scaled by the players; gameplay-design §9 scales only the bosses): what a heretic
+## kinds (their caps and intervals by the players on the map: Arena.people_pct; PROVISIONAL: HP and spread speed are the solo ones): what a heretic
 ## does rides in its record of the batch, what it lets go or leaves is a shot event at its start and one at an early end
 ## (Arena.foe_snapshot_events for an arriving member, with the original starts). The world file gets the clock and the spread as they are.
 
@@ -1013,7 +1013,7 @@ func _died(m: NetMember) -> void:
 		s.send_stash(m.peer_id, NetProtocol.encode_stash(bag_map, bag_cell))
 	if p.gear_on:
 		# M7c: ● gameplay-design §2.6 R12 the gear stays and wears (Gear.wear_on_death, offline Main._on_died's rule).
-		var worn: int = Gear.wear_on_death(p.inventory)
+		var worn: int = Gear.wear_on_death(p.inventory, p.down_gear)
 		if worn > 0:
 			m.inventory_dirty = true
 			s.log_event("gear", "slot=%d death wear items=%d %s" % [m.slot, worn, _gear_line(p.inventory)])
@@ -1946,7 +1946,10 @@ func _step_arenas() -> void:
 		var players: Array[Player] = players_on(map)
 		var a: Arena = arenas[map]
 		if not players.is_empty():
+			var were: int = a.people
 			var edits: Array[EditLog.WorldEdit] = a.step(players)
+			if a.people != were:
+				s.log_event("people", "map=%d players=%d cap=%d interval=%d" % [map, a.people, a.cap(), a.spawn_interval()])
 			if a.attacks_started > 0:
 				for h: HereticSim in a.heretics:
 					if h.state == HereticSim.State.ATTACK and h.state_ticks == 0:

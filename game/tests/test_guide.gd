@@ -98,6 +98,7 @@ func _check_next_step() -> void:
 			check_eq(Main.next_step(bought).is_empty(), made, "%s worn: the same" % id)
 	_check_tier1_steps()
 	_check_tier2_steps()
+	_check_stored_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
 	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
 		check(line.contains(NamesKo.ANY_STONE), "'%s' says any stone counts" % line)
@@ -202,6 +203,69 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(Inventory.new(), true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "for a newcomer without a bench too")
 
 
+static func box(stacks: Array[ItemStack]) -> WorldData.Chest:
+	var c: WorldData.Chest = WorldData.Chest.new()
+	for i: int in stacks.size():
+		c.slots[i] = stacks[i]
+	return c
+
+
+## A station takes from the chests beside it, so the line counts them: those of the station that uses the thing up, one station's, and only what
+## the bag has held once.
+func _check_stored_steps() -> void:
+	var inv: Inventory = Inventory.new()
+	var ore: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, &"ore_iron")
+	var rock: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, Config.MINED_ROCK_ITEM)
+	var planks: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, &"planks")
+	var one: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_iron", ore.count - 1, ItemDB.Grade.COMMON)])]
+	var two: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])]
+	var by_bench: Dictionary[StringName, Array] = {Crafting.WORKBENCH: [one, two]}
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_anvil(0, ore.count), "iron never held: the bench has no row for it, so it is still to be found")
+	inv.seen[&"ore_iron"] = true
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_anvil(ore.count - 1, ore.count), "the chests of one bench, not of two together")
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, {Crafting.ANVIL: [one]} as Dictionary[StringName, Array]), NamesKo.next_anvil(0, ore.count), "not those by an anvil: it is made at the workbench")
+	inv.add(&"ore_iron", 1)
+	check(Main.station_step(Crafting.ANVIL, inv, false, by_bench) != NamesKo.next_anvil(ore.count, ore.count) and not Main.station_step(Crafting.ANVIL, inv, false, by_bench).contains(NamesKo.item(&"ore_iron")),
+		"with one in the bag: enough")
+	inv.seen[rock.item] = true
+	inv.seen[&"log"] = true
+	one[0].slots[1] = ItemStack.new(rock.item, rock.count, ItemDB.Grade.NONE)
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.item(&"log"), 0, 1), "the stones in it too: on to a log")
+	one[0].slots[2] = ItemStack.new(&"log", 1, ItemDB.Grade.NONE)
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks.count), "a log in it: saw it")
+	inv.seen[&"planks"] = true
+	one[0].slots[3] = ItemStack.new(&"planks", planks.count, ItemDB.Grade.NONE)
+	var progress: WorldProgress = WorldProgress.new()
+	var stood: Array[StringName] = [Crafting.WORKBENCH]
+	check_eq(Main.next_step(inv, true, progress, stood, false, false, false, false, [], by_bench)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: make it")
+	# The relic bench is made, and its ingots smelted, at the anvil; its planks are sawn at the workbench.
+	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
+	inv.seen[&"ore_copper"] = true
+	inv.add(Config.BOSS_RELIC, 1)
+	stood.append(Crafting.ANVIL)
+	var smelt: String = NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 0, copper)
+	var lode: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_copper", 99, ItemDB.Grade.COMMON)])]
+	var by_anvil: Dictionary[StringName, Array] = {Crafting.ANVIL: [lode]}
+	check_eq(Main.next_step(inv, true, progress, stood, false, false, false, false, [], by_anvil)[1], smelt, "copper ore by the anvil: smelt it")
+	check(Main.next_step(inv, true, progress, stood, false, false, false, false, [], {Crafting.WORKBENCH: [lode]} as Dictionary[StringName, Array])[1] != smelt, "by the workbench it is no use")
+	progress.raise_altar()
+	inv.add(Config.SAINT_RELIC, 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, [Crafting.RELIC] as Array[StringName], false, false, by_anvil)[1], smelt, "past the first raise too")
+	# Which chests: a bench's and an anvil's own, as crafting there finds them.
+	var d: WorldData = WorldData.new(Vector2i(40, 20))
+	check(Main.chests_by_station([d]).is_empty(), "no station, no chest")
+	d.put_placeable(Rect2i(Vector2i(4, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
+	d.put_placeable(Rect2i(Vector2i(20, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
+	d.put_placeable(Rect2i(Vector2i(20, 8), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	check(Main.chests_by_station([d]).is_empty(), "no chest yet")
+	for at: Vector2i in [Vector2i(4, 6), Vector2i(20, 6), Vector2i(32, 15)] as Array[Vector2i]:
+		d.put_placeable(Rect2i(at, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+		d.chests[at] = box([])
+	var found: Dictionary[StringName, Array] = Main.chests_by_station([d])
+	check(found.size() == 2 and found[Crafting.WORKBENCH] == [[d.chests[Vector2i(4, 6)]], [d.chests[Vector2i(20, 6)]]] and found[Crafting.ANVIL] == [[d.chests[Vector2i(20, 6)]]],
+		"a list for each station, the far chest in none (%s)" % [found])
+
+
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
 ## bench); over at tier 2.
 func _check_tier2_steps() -> void:
@@ -279,6 +343,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
+			NamesKo.NEXT_PLACE_BENCH_GREEN, NamesKo.next_place(&"relic_bench", true, true),
 			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT,
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
@@ -303,6 +368,7 @@ func _check_main() -> void:
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
+	_check_shot_marks(main)
 	_check_session_friend(main)
 
 
@@ -327,13 +393,30 @@ func _check_next_step_line(main: Main) -> void:
 	hud.show_boss(0.5, 0, false)
 	check(not hud.next_step_shown(), "nor with a boss bar up")
 	hud.show_boss(-1.0, 0, false)
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	check(hud.record_now().size() == 3 and not hud.next_step_shown(), "nor with a won fight's record there")
+	hud.prayer_sent = 0
+	check(hud.record_now().is_empty(), "a prayer has the place before the record")
+	hud.prayer_sent = -1
+	hud._record_until = 1
+	check(hud.next_step_shown(), "back when its time is over")
+	# Won lying down: its time starts once the player is up to read it.
+	main.player.vitals.life = Vitals.Life.DOWN
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	hud._text_key()
+	check(hud.record_now().is_empty() and hud._record_until == 0, "down: the record waits")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	hud._text_key()
+	var left: int = hud._record_until - Time.get_ticks_msec()
+	check(hud.record_now().size() == 3 and left > Config.RECORD_MS - 1000 and left <= Config.RECORD_MS, "up again: all its time from now (%d)" % left)
+	hud._record_until = 1
 	# A note that reaches the middle pushes the line under it; a short one does not.
 	clear_notes(main)
 	var w: int = 120
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
 	hud.note("짧음")
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
-	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 	var at: Vector2i = hud.next_step_at(w)
 	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
 	clear_notes(main)
@@ -357,6 +440,38 @@ func _check_next_step_line(main: Main) -> void:
 	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
 		"put down: the anvil next")
+	# Iron in a chest beside that bench counts, in the dungeon too; not in a session, where the bench takes from the bag alone.
+	var bag: Inventory = main.player.inventory
+	var ground: WorldData = main.world.data
+	var beside: Vector2i = Vector2i(2, 4)
+	bag.seen[&"ore_iron"] = true
+	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	ground.chests[beside] = box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])
+	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
+	check_eq(hud.next_step[1], counted, "iron in the chest beside the bench: counted")
+	main.travel(Config.MAP_DUNGEON)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
+	check_eq(hud.next_step[1], counted, "down in the dungeon too")
+	main.travel(Config.MAP_SURFACE)
+	main.world_progress().altar_tier = 1
+	bag.add(Config.SAINT_RELIC, 1)
+	PM.step_main(main, 1)
+	check_eq(hud.next_step[1], counted, "past the first raise, no anvil standing: the same")
+	main.world_progress().altar_tier = 0
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id == Config.SAINT_RELIC:
+			bag.slots[i] = null
+	check(not main._station_chests.is_empty(), "setup: a chest by the bench")
+	main.net.role = NetSession.Role.HOST
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._stations_gone()
+	check(main._station_chests.is_empty(), "in a session: the bag alone")
+	main.net.role = NetSession.Role.OFFLINE
+	ground.chests.erase(beside)
+	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
+	bag.seen.erase(&"ore_iron")
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	main.travel(Config.MAP_DUNGEON)
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
@@ -542,7 +657,11 @@ func _check_evening(main: Main) -> void:
 	main._show_daylight()
 	clear_notes(main)
 	main.step_day()
-	check_eq(shown(main), PackedStringArray([NamesKo.DAWN]), "the morning")
+	var morning: PackedStringArray = shown(main)
+	if Weather.kind_of(main.world.data.world_seed, 2, 0) == Weather.Kind.FOG:
+		check(morning.size() == 2 and morning[0].contains("둥글게"), "in fog: a ring of mushrooms too (WildGrowth.ring): %s" % morning)
+		morning.remove_at(0)
+	check_eq(morning, PackedStringArray([NamesKo.DAWN]), "the morning")
 	clear_notes(main)
 	main.world_ticks = DayClock.cycle() + 100
 	main.day_clock.set_ticks(Config.DAY_TICKS - Config.DUSK_TICKS - 1)
@@ -639,6 +758,78 @@ func _check_friend_down(main: Main) -> void:
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
 	clear_notes(main)
+
+
+## docs/design/foes.md 2: a crossbow or a root winding up a shot at the player is told to the picture's edge marks, nothing else is.
+func _check_shot_marks(main: Main) -> void:
+	var d: WorldData = preload("res://tests/test_combat.gd").open_world(Vector2i(60, 20))
+	var feet: Vector2 = Vector2(400.0, 160.0)
+	var wall: Vector2i = Vector2i(30, 9)
+	# [kind, elite, how far off, how far beside the player it aims, ticks into its attack, a wall between, warned of]
+	for row: Array in [[HereticSim.ROOT, false, 150.0, 0.0, 1, false, true], [HereticSim.CROSSBOW, false, 110.0, 0.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 112.0, 24.0, 1, false, false], [HereticSim.CROSSBOW, false, 112.0, 0.0, 1, true, false],
+			[HereticSim.ROOT, false, 300.0, 0.0, 1, false, false], [HereticSim.KNIFE, false, 20.0, 0.0, 1, false, false],
+			[HereticSim.ROOT, false, 150.0, 43.0, 1, false, false], [HereticSim.ROOT, true, 150.0, 43.0, 1, false, true],
+			[HereticSim.CROSSBOW, false, 110.0, 0.0, -1, false, false], [HereticSim.CROSSBOW, true, 110.0, 0.0, -1, false, true],
+			[HereticSim.CROSSBOW, true, 110.0, 0.0, -21, false, false]]:
+		var kind: StringName = row[0]
+		var elite: bool = row[1]
+		var off: float = row[2]
+		var beside: float = row[3]
+		var into: int = row[4]
+		var walled: bool = row[5]
+		var h: HereticSim = HereticSim.new()
+		h.make(kind, elite)
+		h.pos = feet + Vector2(off, 0.0)
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = into if into > 0 else h.telegraph() - into  # below 0: ticks after its first shot
+		h.attack_dir = (feet + Vector2(0.0, beside) - h.pos).normalized()
+		for y: int in 3:
+			d.set_value(WorldData.Layer.WALL, wall + Vector2i(0, y), Walls.pack(Walls.KIND_STONE if walled else Walls.KIND_NONE, 0))
+		check_eq(not ShotMarks.aiming_at([h] as Array[HereticSim], feet, d).is_empty(), row[6], "an ember: %s" % str(row))
+	var wide: HereticSim = HereticSim.new()
+	wide.make(HereticSim.CROSSBOW, true)
+	wide.pos = feet + Vector2(110.0, 0.0)
+	wide.state = HereticSim.State.ATTACK
+	wide.state_ticks = 1
+	wide.attack_dir = (feet + Vector2(0.0, 32.0) - wide.pos).normalized()
+	for trick: bool in [false, true]:
+		wide.trick = trick
+		check_eq(not ShotMarks.aiming_at([wide] as Array[HereticSim], feet, d).is_empty(), trick, "aimed beside him: only the wide bow's side bolt comes at him (%s)" % trick)
+	var view: Vector2 = Vector2(480.0, 270.0)
+	var middle: Vector2 = view / 2.0
+	var bar: Rect2 = Hud.bar_covers(Config.HOTBAR_SLOTS, Vector2i(view))
+	check(bar.position.y >= 240.0 and bar.position.y <= 246.0 and bar.has_point(Vector2(240.0, 262.0)) and bar.end.y == view.y, "what the slots cover: %s" % bar)
+	check(ShotMarks.seen(Vector2(240.0, 60.0), view, bar) and ShotMarks.seen(Vector2(40.0, 255.0), view, bar), "seen in the picture: none")
+	check(not ShotMarks.seen(Vector2(240.0, 252.0), view, bar), "behind the slots: not seen")
+	for row: Array in [[Vector2(-200.0, 135.0), middle, Vector2(16.0, 135.0)], [Vector2(900.0, 135.0), middle, Vector2(464.0, 135.0)],
+			[Vector2(240.0, -90.0), middle, Vector2(240.0, 54.0)], [Vector2(240.0, 400.0), middle, Vector2(240.0, 198.0)],
+			[Vector2(280.0, 400.0), Vector2(280.0, 135.0), Vector2(280.0, 198.0)], [Vector2(-60.0, 100.0), Vector2(30.0, 100.0), Vector2(14.0, 100.0)]]:
+		var at: Vector2 = row[0]
+		var from: Vector2 = row[1]
+		check_eq(ShotMarks.marks_at([at], from, view)[0], row[2], "a foe at %s, the player at %s: on the way to him" % [at, from])
+	for all: PackedVector2Array in [PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), PackedVector2Array([Vector2(900, 380), Vector2(905, 384), Vector2(895, 400)]),
+			PackedVector2Array([Vector2(-300, -170), Vector2(-300, -168)])]:
+		var marks: PackedVector2Array = ShotMarks.marks_at(all, middle, view)
+		for m: int in marks.size():
+			for n: int in m:
+				check(marks[m].distance_to(marks[n]) >= ShotMarks.RADIUS * 1.6, "side by side they stand apart: %s" % marks)
+	check(ShotMarks.marks_at(PackedVector2Array([Vector2(230, 400), Vector2(240, 400), Vector2(250, 400)]), middle, view)[1].x == 240.0, "about where they would")
+	var cold: Image = ShotMarks.picture(Vector2.DOWN, 0.0).get_image()
+	var c: int = cold.get_width() / 2
+	check(cold.get_pixel(c, c).is_equal_approx(ShotMarks.COLD) and cold.get_pixel(c, c + ShotMarks.RADIUS) == ShotMarks.RIM and cold.get_pixel(c, c + ShotMarks.RADIUS + ShotMarks.POINT).a > 0.5
+		and cold.get_pixel(c, 0).a == 0.0, "a heart, a rim, a point on his side")
+	check(main.hud.shot_marks.get_index() > main.hud.friend_marks.get_index(), "over a downed friend's lamp")
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	PM.step_main(main, 1)
+	var a: Arena = main.arenas[main.current_map]
+	var near: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(20.0, 0.0), HereticSim.CROSSBOW)
+	near.state = HereticSim.State.ATTACK
+	near.state_ticks = 1
+	near.attack_dir = Vector2.LEFT
+	main._note_shots()
+	check(main.hud.shot_marks.foes.has(near), "Main hands the HUD who aims at the player")
+	a.remove_heretics([near.id] as Array[int])
 
 
 ## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going

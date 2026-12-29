@@ -5,6 +5,7 @@ extends Node3D
 
 ## PROVISIONAL (by eye).
 const PETALS: int = 140
+const MOTES: int = 40
 const HUE: Color = Color(0.34, 0.22, 0.1)
 
 var _petals: MultiMeshInstance3D
@@ -14,6 +15,7 @@ var _rite: Rite3D
 var _round: float = 0.0
 var _way: float = 0.0
 var _turn: int = -1
+var _rounds: int = 0
 
 
 func _init() -> void:
@@ -34,8 +36,13 @@ func setup(ground: Ground3D, rite: Rite3D) -> void:
 		_petals.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), (i + 0.5) / PETALS))
 
 
-## One frame at tick `ticks` of the day; `on`: they dance tonight, round `middle` (world px).
-func follow(on: bool, ticks: int, middle: Vector2, delta: float) -> void:
+## One frame at tick `ticks` of the day; `on`: they dance tonight, round `middle` (world px). `rounds`: how many turns the local player
+## danced with them (DanceAlong): one more is seen as they rest.
+func follow(on: bool, ticks: int, middle: Vector2, delta: float, rounds: int = 0) -> void:
+	if rounds > _rounds:
+		_rite.wave(middle, Feast.RADIUS + 26.0, 1.8, HUE * 1.5, 1.0)
+		_rite.motes(Rect2(middle - Vector2.ONE * Feast.RADIUS, Vector2.ONE * Feast.RADIUS * 2.0), MOTES, HUE * 1.5)
+	_rounds = rounds
 	var much: float = Feast.much(ticks) if on else 0.0
 	_petals.visible = much > 0.0
 	if much <= 0.0:

@@ -28,16 +28,19 @@ func _init() -> void:
 func setup(ground: Ground3D, rite: Rite3D) -> void:
 	_ground = ground
 	_rite = rite
-	_trail = _strip(0.0)
-	_beam = _strip(1.0)
+	_trail = strip(0.0)
+	_beam = strip(1.0)
+	add_child(_trail)
+	add_child(_beam)
 	_lamp = OmniLight3D.new()
 	_lamp.omni_range = 13.0
 	_lamp.shadow_enabled = false
 	_lamp.visible = false
+	_lamp.add_to_group(View3D.DEEDS)
 	add_child(_lamp)
 
 
-func _strip(beam: float) -> MeshInstance3D:
+static func strip(beam: float) -> MeshInstance3D:
 	var uv: PackedVector2Array = [Vector2(0, -0.5), Vector2(1, -0.5), Vector2(1, 0.5), Vector2(0, -0.5), Vector2(1, 0.5), Vector2(0, 0.5)]
 	var pos: PackedVector3Array = []
 	pos.resize(uv.size())
@@ -56,7 +59,6 @@ func _strip(beam: float) -> MeshInstance3D:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))  # the shader puts it
 	n.visible = false
-	add_child(n)
 	return n
 
 

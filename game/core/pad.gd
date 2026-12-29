@@ -11,8 +11,9 @@ extends Node
 ##   the world        left stick = walk (8 ways), right stick = aim (its tilt is how far a thrown or placed skill goes); with the right stick
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
-##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close; the player stands still meanwhile, and a button
-##                    held as the window closes does nothing until it is let go
+##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
+##                    on the screen (PIN), in the chest = stow what is alike; the player stands still meanwhile, and a button held as the window closes does nothing until it
+##                    is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
 ## `on`: the last input was the controller's: the prompts and cards name its buttons (GameSettings.action_label, words) and the mouse
@@ -28,6 +29,8 @@ const BUTTONS: Array[Array] = [
 const STICK: String = "스틱"
 ## Start, like Esc: the pause menu (never picked).
 const START: String = "b:6"
+## PROVISIONAL (R89): in the crafting panel, keeps the framed recipe on the screen (Hud.pin_row); the way of WORDS' A and X: a window's own button.
+const PIN: String = "b:3"
 ## PROVISIONAL (not in the docs): the first layout. Moving and aiming are the sticks'.
 const DEFAULTS: Dictionary[StringName, String] = {
 	&"use_item": "t:5", &"demolish": "t:4", &"interact": "b:0", &"dash": "b:1", &"skill_1": "b:2", &"skill_2": "b:3", &"skill_3": "b:9",
@@ -494,13 +497,41 @@ var _cross: Array[String] = []
 const CROSS: Dictionary[String, Vector2i] = {"b:11": Vector2i(0, -1), "b:12": Vector2i(0, 1), "b:13": Vector2i(-1, 0), "b:14": Vector2i(1, 0)}
 
 
+## The actions whose button closes the window it opened.
+const OPENS: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection"]
+
+
+static func _opens(code: String) -> bool:
+	return OPENS.any(func(action: StringName) -> bool: return binds.get(action, "") == code)
+
+
+## Whether PIN keeps a recipe in the open crafting panel: not when the player put a button there that closes that panel (the collection's does
+## not). (The panel asks for its words.)
+static func can_pin() -> bool:
+	return binds.get(&"toggle_inventory", "") != PIN and binds.get(&"craft_hand", "") != PIN
+
+
+## Likewise in the open chest, where it stows (Main.chest_stow).
+static func can_stow() -> bool:
+	return binds.get(&"toggle_inventory", "") != PIN
+
+
+func pins() -> bool:
+	return main.crafting_open() and can_pin()
+
+
 func _window_button(code: String) -> void:
-	var opens: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection"]
-	if CROSS.has(code) and not opens.any(func(action: StringName) -> bool: return binds.get(action, "") == code):
+	if CROSS.has(code) and not _opens(code):
 		_step_dir = CROSS[code]
 		_step_at = Time.get_ticks_msec() + REPEAT_FIRST_MS
 		main.hud.pad_enter()
 		main.hud.pad_step(_step_dir)
+		return
+	if code == PIN and pins():
+		main.hud.pin_row(main.hud.crafting.selected)
+		return
+	if code == PIN and main.chest_open() and can_stow():
+		main.chest_stow()
 		return
 	match code:
 		"b:0":
@@ -515,7 +546,7 @@ func _window_button(code: String) -> void:
 			_send(turn, true)
 			_send(turn, false)
 		_:
-			for action: StringName in opens:
+			for action: StringName in OPENS:
 				if binds.get(action, "") == code:
 					_send(action, true)  # the button that opened it closes it
 					_send(action, false)

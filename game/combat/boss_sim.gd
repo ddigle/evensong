@@ -87,6 +87,8 @@ var stun_ticks: int = 0
 var stun_immune: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0
+## The weaker one that waits for that to end (Slow): not sent, and not in a save.
+var slow_next: Vector2i = Vector2i.ZERO
 var exposed_ticks: int = 0
 var poison_damage: int = 0
 var poison_ticks: int = 0
@@ -109,8 +111,9 @@ var empty_ticks: int = 0
 ## The heretics it called in phase 2 (their ids in the arena) and whether it called them this fight.
 var adds: Array[int] = []
 var adds_called: bool = false
-## The players on the map when it woke (its HP scaling).
+## The most players on its map this fight, at its waking or since (its HP scaling), and the ticks since it woke.
 var woke_with: int = 0
+var fight_ticks: int = 0
 ## 2-3, the saint: the crosses it made this fight (even: the next is a +, odd: an x) and the ticks its ward still shows after a blow it halved.
 var crosses: int = 0
 var ward_ticks: int = 0
@@ -206,6 +209,22 @@ func stunned() -> bool:
 
 func slowed() -> bool:
 	return alive() and slow_ticks > 0 and slow_pct > 0
+
+
+## One more slow on it, and a tick of what it has (Slow).
+func slow_more(pct: int, ticks: int) -> void:
+	_slowed_by(Slow.add(Vector2i(slow_pct, slow_ticks), slow_next, Vector2i(pct, ticks)))
+
+
+func slow_tick() -> void:
+	if slow_ticks > 0:
+		_slowed_by(Slow.tick(Vector2i(slow_pct, slow_ticks), slow_next))
+
+
+func _slowed_by(both: Array[Vector2i]) -> void:
+	slow_pct = both[0].x
+	slow_ticks = both[0].y
+	slow_next = both[1]
 
 
 func taunted() -> bool:

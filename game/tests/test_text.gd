@@ -170,6 +170,7 @@ func _check_items() -> void:
 	check(NamesKo.item_note(&"hide_worn").begins_with(NamesKo.class_name_of(Config.HUNTER_CLASS) + " 말고"), "the worn hide names who does not get it")
 	check_eq(NamesKo.used_at(&"log"), "손 제작 · 작업대", "the stations that take a log")
 	check_eq(NamesKo.used_at(&"mushroom_a"), "", "a mushroom is no material")
+	check_eq(NamesKo.used_at(ItemDB.MONEY), "", "nor is money: that a boss is called with it is not told before")
 	check_eq(NamesKo.item(&"no_such_item"), "no_such_item", "an unknown id shows as itself")
 
 
@@ -289,6 +290,9 @@ func _check_refusals() -> void:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			_korean(NamesKo.refusal(why, what), "%s: %s" % [what, why])
 			check(NamesKo.refusal(why, what) != NamesKo.refusal(why), "%s: %s says more than the plain line" % [what, why])
+	for why: String in NamesKo.REFUSALS_GREEN:
+		_korean(NamesKo.refusal(why, "", true), "green: %s" % why)
+		check(NamesKo.REFUSALS.has(why) and NamesKo.refusal(why, "", true) != NamesKo.refusal(why), "green: %s is a plain line's reason, said with the greens named" % why)
 
 
 func _scripts(dir: String) -> PackedStringArray:
@@ -408,6 +412,14 @@ func _check_fits() -> void:
 	for row: Array in [["sword", 20], ["sword_t1", 30], ["sword_t2", 40], ["bow_t2", 20]]:
 		var said: String = InfoCard.of_skill("paladin", Skills.Slot.WEAPON, ItemStack.new(StringName(str(row[0])), 1, 0, 50)).blocks[0][0][0]
 		check(said.contains("피해 %d," % row[1]), "the paladin's weapon skill with %s: %s" % [row[0], said])
+	# A skill of keys 1 and R: with the class's best weapon in the bag, held or not (Skills.class_damage).
+	var digger: Player = Player.new()
+	digger.setup(WorldData.new(Vector2i(8, 8)), "miner", Vector2(64, 64))
+	digger.gear_on = true
+	digger.inventory.add(&"pickaxe_t2", 1)
+	var rocks: String = InfoCard.of_skill("miner", Skills.Slot.SIGNATURE, null, digger).blocks[0][0][0]
+	check(rocks.contains("피해 48,"), "the rockfall's card with silver in the bag: %s" % rocks)
+	digger.free()
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -448,6 +460,8 @@ func _check_fits() -> void:
 	for what: String in NamesKo.REFUSALS_FOR:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			widest = _wider(widest, NamesKo.refusal(why, what))
+	for why: String in NamesKo.REFUSALS_GREEN:
+		widest = _wider(widest, NamesKo.refusal(why, "", true))
 	check(UiText.width(widest) <= VIEW.x - 2 * InfoCard.MARGIN, "the widest refusal fits one line: '%s' %d px" % [widest, UiText.width(widest)])
 	_check_milestone_fits()
 
@@ -467,9 +481,24 @@ func _check_milestone_fits() -> void:
 	var prayer: PackedStringArray = [NamesKo.prayer_opens(false), NamesKo.prayer_opens(true), NamesKo.prayer_done(r, true),
 		NamesKo.prayer_done(r, false), NamesKo.PRAYER_DONE_NO_FAITH.format({"lit": 9, "n": 9}), NamesKo.PRAYER_STOPPED, NamesKo.PRAYER_NOBODY,
 		NamesKo.PRAYER_NOBODY_OTHERS, NamesKo.PRAYER_NOBODY_ENDED]
+	var ids: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Storage.STOWED.has(ItemDB.get_def(id).kind):
+			ids.append(id)
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return UiText.width(NamesKo.item(a)) > UiText.width(NamesKo.item(b)))
+	var stowed: Storage.Stowed = Storage.Stowed.new()
+	stowed.full = true
+	for i: int in 12:
+		stowed.items[ids[i]] = 99
+	var stowed_lines: PackedStringArray = [NamesKo.stowed(stowed)]
+	stowed.beside = true
+	stowed_lines.append(NamesKo.stowed(stowed))
+	stowed.full = false
+	stowed_lines.append(NamesKo.stowed(stowed))
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
-		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
+	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
@@ -495,12 +524,12 @@ func _check_prompt_row() -> void:
 	var f: String = GameSettings.action_label(&"interact")
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
-		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
+		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
-		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
+		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
 	var longest: String = ""
 	for id: StringName in ItemDB.ids():
 		for g: int in ItemDB.Grade.size():

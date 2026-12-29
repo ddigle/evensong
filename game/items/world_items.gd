@@ -6,7 +6,7 @@ extends RefCounted
 ## net/session_host.gd; offline: core/main.gd), so the same rules run on the host and alone.
 ##
 ## Gatherables live in the VEGETATION layer: value = 1 + index in GATHERABLES (0 = nothing). Picking
-## one up clears the cell (an ordinary layer edit). There is no regrowth (not in the docs).
+## one up clears the cell (an ordinary layer edit). They grow back in the mornings (WildGrowth).
 ## M5a: a field's crop or wet soil is a VEGETATION value from Config.FIELD_BASE on (items/farming.gd): no gatherable
 ## (gatherable_for gives &""), but "something grows here" for every rule below that reads VEGETATION != 0.
 ## Drops are WorldData.drops: any player may pick up any drop and it is theirs (PROVISIONAL, ○
@@ -72,6 +72,8 @@ const WHY_NO_ROOM: String = "no room for a bag"
 ## (M6b: in a session too; M6a's session refused the table, "alchemy table offline only").
 const WHY_BODY: String = "someone stands there"
 const WHY_TOO_CLOSE: String = "too close to another"
+## As WHY_BODY, where nobody is to be seen: the empty place of a dead boss (BossFight.empty_home).
+const WHY_BOSS_HOME: String = "a dead boss's place"
 ## playtest (craft-2): a blocking placeable would cover only the placer's own feet box (no one else's): he has to step back first.
 const WHY_SELF: String = "the placer's own feet"
 ## playtest (craft-2): a footprint tile is the start village's (PLACEABLE_VILLAGE, _FLOOR, _WATER; ● R68: nothing is put there). The same
@@ -637,6 +639,10 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 			if not tile_why.is_empty():
 				# A chest told to go outside the village would only be refused there: its place is the grass in between.
 				return Storage.WHY_PAVED if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
+	for y5: int in range(rect.position.y, rect.end.y):
+		for x5: int in range(rect.position.x, rect.end.x):
+			if BossFight.awaited_ground(data, Vector2i(x5, y5)):
+				return WHY_BOSS_HOME
 	if WorldData.placeable_blocks(value):
 		for y2: int in range(rect.position.y, rect.end.y):
 			for x2: int in range(rect.position.x, rect.end.x):
@@ -647,7 +653,7 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
-				return WHY_BODY
+				return WHY_BOSS_HOME if BossFight.empty_home(data, px) else WHY_BODY
 		if px.intersects(Movement.feet_box(feet)):
 			return WHY_SELF  # playtest (craft-2): only the placer's own feet: a step back does it
 		var spots: Array[Vector2] = reserved_feet(data)

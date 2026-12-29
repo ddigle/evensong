@@ -450,7 +450,9 @@ func _check_main() -> void:
 	p.inventory.wear(ItemStack.new(&"armor_t1_ice", 1, 0))
 	p.vitals.invuln_ticks = 0
 	var before: int = p.vitals.hp
-	p.take_hit(10, true, false, Element.Hit.SHOT)
-	check_eq(before - p.vitals.hp, maxi(10 - Config.ARMOR_T1_DEFENCE - Config.ELEMENT_ICE_SHOT_DEFENCE - Collection.defence_bonus(p.data), 1), "a bolt on ice")
+	p.take_hit(16, true, false, Element.Hit.SHOT)
+	var guarded: int = Config.ARMOR_T1_DEFENCE + Config.ELEMENT_ICE_SHOT_DEFENCE + Collection.defence_bonus(p.data)
+	check(guarded < 8, "less than half of it, so the ice shows")
+	check_eq(before - p.vitals.hp, 16 - guarded, "a bolt on ice")
 	main.get_parent().remove_child(main)
 	main.free()

@@ -1,0 +1,279 @@
+extends "res://tests/base_test.gd"
+## A villager says hello first (world/villager_hello.gd): once a day, to a player who comes near in its sight, turned to him and standing; not to one who
+## talked to it already, not two at a time, not while he fights or carries the altar; a request nobody heard yet is told of.
+
+const NEAR: Vector2 = Vector2(40, 0)
+
+
+func run() -> Array[String]:
+	_check_words()
+	_check_turn()
+	_check_who()
+	await _check_main()
+	return failures
+
+
+func _check_words() -> void:
+	for id: StringName in VillagerTalk.IDS:
+		var said: Dictionary[String, bool] = {}
+		for day: int in [-1, 0, 1, 2]:
+			for asks: bool in [true, false]:
+				for phase: int in [DayClock.Phase.DAY, DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]:
+					for sky: int in [Weather.Kind.CLEAR, Weather.Kind.RAIN]:
+						var text: String = NamesKo.villager_hello(id, asks, phase, sky, day)
+						check(not text.is_empty() and SpeechBubble.lines_of(text).size() <= 2, "%s: short: %s" % [id, text])
+						said[text] = true
+		check_eq(said.size(), 5, "%s: two that it asks, rain, day, late" % id)
+		var glad: String = NamesKo.VILLAGER_BROUGHT.get(id, "")
+		check(not glad.is_empty() and SpeechBubble.lines_of(glad).size() <= 2, "%s: glad of what he brings: %s" % [id, glad])
+	check(NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 1) != NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 2), "another the next day")
+
+
+## A village of bare floor with the river village's people in it.
+func _folk(at: Node2D) -> VillagerFolk:
+	var l: Village.Layout = Village.layout(Village.Kind.RIVER)
+	var folk: VillagerFolk = VillagerFolk.new()
+	folk.setup(at, l.villagers, Vector2i.ZERO, l.altar)
+	return folk
+
+
+func _bare() -> WorldData:
+	var d: WorldData = WorldData.new(Vector2i(80, 60))
+	d.map_id = Config.MAP_SURFACE
+	return d
+
+
+## The tick at which the farmer walks his way, some way from its ends.
+func _walks(p: Villagers.Plan) -> int:
+	var t: int = p.out_at + 60
+	while not (p.at(t).walking and p.at(t + 200).walking):
+		t += 10
+	return t
+
+
+func _check_turn() -> void:
+	var at: Node2D = Node2D.new()
+	add_node(at)
+	var folk: VillagerFolk = _folk(at)
+	var d: WorldData = _bare()
+	var alone: Array[StringName] = []
+	var hello: VillagerHello = VillagerHello.new()
+	var t: int = _walks(folk.plans[0])
+	var v: VillagerView = folk.views[0]
+	for i: int in 40:
+		folk.step(t, alone)
+		t += 1
+	var feet: Vector2 = v.position + NEAR
+	var id: StringName = &""
+	var waited: int = 0
+	while id.is_empty() and waited < 200:
+		feet = v.position + NEAR
+		folk.step(t, alone, feet)
+		t += 1
+		waited += 1
+		id = hello.step(folk, d, feet, 1)
+	check(id == &"farmer" and waited == VillagerHello.FIRST_TICKS, "the world is up a moment first: %s after %d" % [id, waited])
+	check(v.walking, "he was on his way")
+	folk.hail(id, "안녕하세요!")
+	var stood: Vector2 = v.position
+	var high: float = 0.0
+	for i: int in VillagerHello.TURN_TICKS:
+		folk.step(t, alone, feet)
+		t += 1
+		high = minf(high, v.rig.position.y)
+		if not (v.position == stood and not v.walking and v.facing == RigData.Dir.EAST):
+			check(false, "stands turned to him, tick %d" % i)
+			break
+	check(high == -VillagerHello.HOP_PX and v.rig.position.y == 0.0 and v.bubble.talking(), "one hop, and words: %.1f" % high)
+	for i: int in 60:
+		folk.step(t, alone, feet)
+		t += 1
+	check(v.walking and v.position != stood, "then on his way")
+	folk.clear()
+
+
+func _check_who() -> void:
+	var at: Node2D = Node2D.new()
+	add_node(at)
+	var folk: VillagerFolk = _folk(at)
+	var d: WorldData = _bare()
+	var all: Array[StringName] = [&"inn", &"smithy", &"mill"]
+	var t: int = folk.plans[0].out_at + 100
+	for i: int in 40:
+		folk.step(t, all)
+	var v: VillagerView = folk.views[0]
+	var feet: Vector2 = v.position + NEAR
+	var says: Callable = func(hello: VillagerHello, to: Vector2, day: int, ticks: int) -> StringName:
+		for i: int in ticks:
+			folk.step(t, all, to)
+			var id: StringName = hello.step(folk, d, to, day)
+			if not id.is_empty():
+				return id
+		return &""
+	var many: int = VillagerHello.GAP_TICKS + VillagerHello.FIRST_TICKS + 10
+	var h: VillagerHello = VillagerHello.new()
+	check_eq(says.call(h, Vector2.INF, 1, many), &"", "nobody to greet")
+	check_eq(says.call(h, v.position + Vector2(VillagerHello.REACH_PX + 2.0, 0), 1, many), &"", "too far")
+	check_eq(says.call(h, feet, 1, many), &"farmer", "near")
+	check_eq(says.call(h, feet, 1, many * 2), &"", "once a day")
+	check_eq(says.call(h, feet, 2, many), &"farmer", "and the next day")
+	h.met(&"farmer", 3)
+	check_eq(says.call(h, feet, 3, many), &"", "talked to already")
+	# a wall between them
+	var wall: Vector2i = Aim.feet_cell(v.position + Vector2(24, 0))
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), WorldData.PLACEABLE_TREE)
+	check_eq(says.call(h, feet, 4, many), &"", "a tree between them")
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), 0)
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), WorldData.PLACEABLE_VILLAGE_WATER)
+	check_eq(says.call(h, feet, 5, many), &"farmer", "over the brook he does")
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), 0)
+	check_eq(says.call(VillagerHello.new(), feet, -1, many), &"farmer", "and under a clock that stands still")
+	# another speaks
+	var other: VillagerView = folk.views.filter(func(o: VillagerView) -> bool: return o != v and o.visible)[0]
+	other.bubble.set_process(false)
+	folk.say(other.id, "...")
+	check_eq(says.call(h, feet, 4, many), &"", "not while another speaks")
+	other.bubble.hush()
+	var anyone: Callable = func(_who: StringName) -> bool: return true
+	check_eq(folk.greeter(d, feet, anyone), &"farmer", "now he may")
+	folk.holds[0].tired = true
+	check_eq(folk.greeter(d, feet, anyone), &"", "not who has waited enough")
+	folk.holds[0].tired = false
+	folk._last[0].dances = true
+	check_eq(folk.greeter(d, feet, anyone), &"", "nor who dances")
+	folk._last[0].dances = false
+	folk._last[0].pace = 2.0
+	check_eq(folk.greeter(d, feet, anyone), &"", "nor who runs from the rain")
+	folk._last[0].pace = 1.0
+	folk._last[0].shown = 0.5
+	check_eq(folk.greeter(d, feet, anyone), &"", "nor who is in his door yet")
+	folk._last[0].shown = 1.0
+	check_eq(says.call(h, feet, 4, many), &"farmer", "and then he does")
+	# two of them: one after the other
+	h = VillagerHello.new()
+	folk.views[1].position = v.position + Vector2(-10, 0)
+	folk.views[1].visible = true
+	folk._last[1] = folk.plans[0].at(t)
+	folk._last[1].shown = 1.0
+	h._wait = 0
+	var first: StringName = h.step(folk, d, feet, 1)
+	var after: int = 1
+	while h.step(folk, d, feet, 1).is_empty() and after < 1000:
+		after += 1
+	check(first == &"farmer" and after == VillagerHello.GAP_TICKS, "the nearer first, the other %d ticks on" % after)
+	# one he brings what it asked for goes before a nearer one's hello, and says no hello of its own that day
+	h = VillagerHello.new()
+	h._wait = 0
+	folk._last[0].shown = 1.0
+	var far_one: StringName = &"farmer" if folk.views[0].position.distance_to(feet) > folk.views[1].position.distance_to(feet) else folk.views[1].id
+	var near_one: StringName = folk.views[1].id if far_one == &"farmer" else &"farmer"
+	var his: Callable = func(who: StringName) -> bool: return who == far_one and not h.is_known(who, 1)
+	check(h.step(folk, d, feet, 1, his) == far_one and h.brought, "what he brings first")
+	h.knows(far_one, 1)
+	h._wait = 0
+	check(h.step(folk, d, feet, 1, his) == near_one and not h.brought, "then the other's hello")
+	h._wait = 0
+	check_eq(h.step(folk, d, feet, 1, his), &"", "and no hello from the first")
+	folk.clear()
+
+
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.player.local_input = false
+	main.day_clock.set_ticks(9000)
+	var p: WorldProgress = main.world_progress()
+	var step: Callable = func(n: int) -> String:
+		var v: VillagerView = main.folk.views[0]
+		v.bubble.hush()
+		for i: int in n:
+			main.step_folk()
+			if v.bubble.talking():
+				return "".join(v.bubble.lines).replace(" ", "")
+		return ""
+	var many: int = VillagerHello.GAP_TICKS + VillagerHello.FIRST_TICKS + 60
+	main.put_test_hello(&"farmer")
+	check(main.player.sim_position.distance_to(main.folk.views[0].position) > Config.VILLAGER_TALK_PX, "beyond F's reach")
+	main.player.carrying_altar = true
+	check_eq(step.call(many), "", "not to one with the altar on his back")
+	main.player.carrying_altar = false
+	main.player.vitals.hurt_ticks = 5
+	check_eq(step.call(many), "", "nor to one being hit")
+	main.player.vitals.hurt_ticks = 0
+	var phase: int = main.day_clock.phase()
+	check_eq(step.call(many), NamesKo.villager_hello(&"farmer", true, phase, 0, main.visit.today).replace(" ", ""), "there is a request")
+	check(not main.visit.told(&"farmer", p) and main.visit.open_request(&"farmer", p) != null, "which F still tells")
+	p.day += 1
+	main._feast_wait = 0
+	main.step_folk()
+	main.talk_to(&"farmer")
+	check_eq(step.call(many), "", "talked to first: none that day")
+	p.day += 1
+	p.served.append(&"farmer")
+	main._feast_wait = 0
+	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning: he fades over to his door
+	main.put_test_hello(&"farmer")
+	check_eq(step.call(many), NamesKo.villager_hello(&"farmer", false, phase, main.weather().kind(), p.day).replace(" ", ""), "nothing to ask: a plain hello")
+	# what he brings
+	p.served.clear()
+	p.day += 1
+	main._feast_wait = 0
+	var bag: Inventory = main.player.inventory
+	var full: Callable = func() -> VillagerTalk.Request:
+		var r: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+		bag.add(r.item, r.count - VillagerTalk.held(bag, r.item))
+		return r
+	var spend: Callable = func(r: VillagerTalk.Request) -> void:
+		for slot: int in bag.size():
+			if bag.stack_at(slot) != null and VillagerTalk.answers(r.item).has(bag.stack_at(slot).id):
+				bag.remove(slot, bag.stack_at(slot).count)
+	var glad: String = NamesKo.VILLAGER_BROUGHT[&"farmer"].replace(" ", "")
+	spend.call(main.visit.open_request(&"farmer", p))
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	check(main.visit.told(&"farmer", p), "he has told what he wants")
+	check_eq(step.call(many), "", "short of it: nothing")
+	var r: VillagerTalk.Request = full.call()
+	spend.call(r)
+	check_eq(step.call(many), "", "had it and spent it before he came: nothing")
+	full.call()
+	check_eq(step.call(many), glad, "brings it all")
+	check_eq(step.call(many), "", "once")
+	spend.call(r)
+	step.call(10)
+	full.call()
+	check_eq(step.call(many), "", "spent and got again: he knows")
+	main.talk_to(&"farmer")
+	check(p.served.has(&"farmer") and VillagerTalk.held(bag, r.item) == 0, "F hands it over")
+	bag.add(r.item, r.count)
+	check_eq(step.call(many), "", "served: nothing more")
+	# the next day's: he has it all as he hears of it
+	p.served.clear()
+	p.day += 1
+	main._feast_wait = 0
+	full.call()
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	check_eq(step.call(many), "", "he had it as it was asked for: nothing, F does it")
+	p.day += 1
+	main._feast_wait = 0
+	spend.call(main.visit.open_request(&"farmer", p))
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning too
+	main.put_test_hello(&"farmer")
+	full.call()
+	check_eq(step.call(many), glad, "another day's: again")
+	main.visit.requests = false
+	main.hello = VillagerHello.new()
+	main.hello.met(&"farmer", main.visit.today)
+	check_eq(step.call(many), "", "in a session, where nobody asks: nothing")
+	main.visit.requests = true
+	Village.new_kind = Village.Kind.NONE

@@ -7,11 +7,12 @@ extends Node2D
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
+##     A small green arrow up at the bottom left: better than the gear the player fights with or wears, and for their class.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
 ##     struck bag = no room; "sold out" is the rust 0, "not bought" / "worn out" the struck slot) for FLASH_FRAMES.
-## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack
+## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack (armour: nothing)
 ## (sell_requested); Main does the deal (Shop.buy / sell). Keys (Main): the move keys pick an entry, Enter buys it; Tab, Esc or F
 ## close it.
 
@@ -43,6 +44,14 @@ const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "
 const BAG: Array = [".kk.", "kwwk", "kwwk", ".kk."]
 const BAG_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0x8c, 0x58, 0x30)}
 
+## The mark (bottom left) of gear better than the player's own: a small green arrow up, chosen by eyes new to the
+## game. Its head is wider than its stem of three (with a stem of one and a head of three it was a cross, and a gold one a blessing; with no stem, a
+## part of the blade); not gold, as the tier's star, the fittings and the durability are; not at the top left, where the icons have their tier's stars.
+const BETTER: Array = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]
+const BETTER_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "g": Color8(0xa8, 0xd8, 0x5c)}
+## IMPL (px in the slot): its top left.
+const BETTER_AT: Vector2i = Vector2i(3, 7)
+
 var shop: Shop
 var inventory: Inventory
 ## The merchant's tile and map (Main closes the panel when he is gone or out of reach: Merchant.still_at).
@@ -52,6 +61,10 @@ var map: int = Config.MAP_SURFACE
 var selected: int = 0
 ## 2-3: his restock period in ticks (Main: shorter with the collection's world benefit), for the card.
 var restock: int = Config.SHOP_RESTOCK_TICKS
+## The player's class (Main), for the mark of an offer better than their own gear (Gear.betters).
+var class_id: String = ""
+## As ChestPanel's.
+var needs: Callable
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
 var refused_why: String = ""
 var flash_entry: int = -1
@@ -163,6 +176,9 @@ func click_at(point: Vector2, shift: bool = false) -> bool:
 		return true
 	var s: int = inventory_slot_at(point)
 	if s >= 0:
+		var stack: ItemStack = inventory.stack_at(s)
+		if shift and stack != null and Gear.is_armor(stack.id):
+			return true  # that click puts it on in the bag alone (Hud.wear_clicked): here by habit it would sell what was just bought
 		sell_requested.emit(s, shift)
 		return true
 	return false
@@ -237,13 +253,51 @@ func _draw() -> void:
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + HEADER + 1), BUYS_TOO, UiText.DIM)
 	var all: Array[Shop.Offer] = Shop.offers()
+	var marked: Array[int] = needed()
 	for i: int in all.size():
-		_entry(i, all[i], money)
+		_entry(i, all[i], money, marked.has(i))
 	_sell_marks()
 
 
-## Entry `i` (offer `o`), for a player holding `money`.
-func _entry(i: int, o: Shop.Offer, money: int) -> void:
+## Whether entry `i` is in stock and better than the player's own (BETTER marks it).
+func better(i: int) -> bool:
+	var o: Shop.Offer = Shop.offers()[i]
+	return shop.left_of(o.item) > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id)
+
+
+## The arrow in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): clear of the tier's stars (top left), the durability (under
+## it), an element's stone and a count (bottom right) and what a sale fetches (top right).
+static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
+	var px: Dictionary[Vector2i, Color] = better_px(o)
+	for at: Vector2i in px:
+		ci.draw_rect(Rect2(Vector2(at), Vector2.ONE), px[at])
+
+
+## The px draw_better draws.
+static func better_px(o: Vector2i) -> Dictionary[Vector2i, Color]:
+	var out: Dictionary[Vector2i, Color] = {}
+	for y: int in BETTER.size():
+		var row: String = BETTER[y]
+		for x: int in row.length():
+			if BETTER_COLORS.has(row[x]):
+				out[o + BETTER_AT + Vector2i(x, y)] = BETTER_COLORS[row[x]]
+	return out
+
+
+## The entries in stock the recipe kept on the screen is still short of (Hud.pin_needs). Asked once a drawing, as ChestPanel's.
+func needed() -> Array[int]:
+	var out: Array[int] = []
+	if needs.is_valid():
+		var short: Array[Crafting.Ingredient] = needs.call()
+		var all: Array[Shop.Offer] = Shop.offers()
+		for i: int in all.size():
+			if shop.left_of(all[i].item) > 0 and Crafting.does_any(ItemStack.new(all[i].item, 1, all[i].grade), short):
+				out.append(i)
+	return out
+
+
+## Entry `i` (offer `o`), for a player holding `money`; `marked`: the kept recipe is short of it.
+func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 	var r: Rect2i = entry_rect(i)
 	var o_slot: Vector2i = r.position
 	var sq: Rect2i = Rect2i(o_slot, Vector2i(Hud.SLOT, Hud.SLOT))
@@ -257,6 +311,10 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var left: int = shop.left_of(o.item)
 	if left <= 0:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
+	if better(i):
+		draw_better(self, o_slot)
+	if marked:
+		Hud.draw_needed(self, o_slot)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
 	_map(COIN, coin, COIN_COLORS)

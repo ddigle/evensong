@@ -92,6 +92,11 @@ const WHY_NO_REPAIR: String = "repair is the engineer's work"
 const WHY_TIER_MAX: String = "the altar is at its highest tier"
 const WHY_NO_ALTAR: String = "no altar to raise here"
 ## 2-3: the altar is below the tier this relic raises from, or already past it; nobody has set the altar down.
+## A boss that cannot be called back now: never killed here or in a session, already standing, someone in its room, something built on its places.
+const WHY_NO_CALL: String = "no boss to call back here"
+const WHY_CALLED: String = "the boss stands in its room already"
+const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
+const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
 const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
@@ -147,6 +152,9 @@ class Recipe:
 	func is_repair() -> bool:
 		return not repair.is_empty()
 
+	## The boss it calls back (&"" = none; Config.CALL_LEADER, CALL_SAINT). It outputs no item.
+	var call: StringName = &""
+
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
 		return not upgrade.is_empty()
@@ -195,6 +203,8 @@ class Outcome:
 	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them.
 	var cleansed: Array[Vector2i] = []
 	var edits: Array[EditLog.WorldEdit] = []
+	## How many of the inputs came out of storage chests (chests_near).
+	var stored: int = 0
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -239,7 +249,12 @@ static func _build_chain() -> void:
 	_add_rows(Config.BUILD_RECIPES)  # M7b
 	_add_rows(Config.COLLECTION_RECIPES)  # M11b
 	for rare_item: StringName in Config.GEAR_REPAIR_RARE:
-		_add_repair(rare_item, Config.GEAR_REPAIR_RARE[rare_item])
+		var hides: Array = Config.GEAR_REPAIR_RARE[rare_item]
+		var first: StringName = hides[0]
+		_add_repair(rare_item, first)
+		for k: int in range(1, hides.size()):
+			var other: StringName = hides[k]
+			_recipes[_recipes.size() - 1].inputs[0].others.append(other)
 	_add_upgrades(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier
 	_add_rows(Config.SILVER_RECIPES)  # 2-3
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
@@ -249,6 +264,10 @@ static func _build_chain() -> void:
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
 	_add_enchants()
 	_add_rows(Config.DUST_RECIPES)
+	var before: int = _recipes.size()
+	_add_rows(Config.CALL_RECIPES)
+	for i: int in range(before, _recipes.size()):
+		_recipes[i].call = _recipes[i].output
 
 
 ## R89: one enchant per piece of gear and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
@@ -385,15 +404,63 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
 ## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
-static func shown_recipes(kind: StringName, inv: Inventory) -> Array[Recipe]:
+static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
+		if not r.call.is_empty():
+			if progress != null and progress.fight_for(r.call) != null:
+				out.append(r)  # whoever killed it, whatever this player has held
+			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
 			continue
 		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null:
 			continue
 		out.append(r)
 	return out
+
+
+## What `id` is a material of, for a player of `class_id` with `inv`: [item, whether his class may and the materials are there
+## (with `chests` beside the station)], those first, each once. A full bag is not looked at (refusal copies the bag). A card asks
+## this every frame: it is counted again when the bag, what he has had, his class or the chests changed (_makes_key: what is in them, for a slot is also
+## written without Inventory.changed). The list is shared: not to be changed.
+## Only of the rows the stations show him (shown_recipes: unlocked), and of those what makes an item: no repair, enchant, raise or call.
+static func makes(id: StringName, class_id: String, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[Array]:
+	var key: Array = [id, class_id, inv.seen.hash()]
+	_note_slots(key, inv.slots)
+	for chest: WorldData.Chest in chests:
+		_note_slots(key, chest.slots)
+	if key == _makes_key:
+		return _makes
+	makes_counted += 1
+	var now: Dictionary[StringName, bool] = {}
+	for r: Recipe in recipes():
+		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or not unlocked(r, inv) \
+				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
+			continue
+		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
+	var out: Array[Array] = []
+	for can: bool in [true, false]:
+		for item: StringName in now:
+			if now[item] == can:
+				out.append([item, can])
+	_makes_key = key
+	_makes = out
+	return out
+
+
+static var _makes_key: Array = []
+static var _makes: Array[Array] = []
+## How many times it was counted (tests).
+static var makes_counted: int = 0
+
+
+static func _note_slots(key: Array, slots: Array[ItemStack]) -> void:
+	for s: ItemStack in slots:
+		if s != null:
+			key.append(s.id)
+			key.append(s.count)
+			key.append(s.grade)
+	key.append(-1)
 
 
 ## M7a: the hand "station" on map `map_id` (no fixture: Main.toggle_hand opens it, M7-fix's key C).
@@ -521,14 +588,81 @@ static func still_at(data: WorldData, feet: Vector2, at: StationAt) -> bool:
 	return tiles_to(Aim.feet_cell(feet), at.rect) <= Config.STATION_REACH_TILES
 
 
+## One stack's share of an input: `count` of what lies in `slot` of `chest` (null: of the bag).
+class Take:
+	extends RefCounted
+	var chest: WorldData.Chest = null
+	var slot: int = -1
+	var item: StringName = &""
+	var grade: int = 0
+	var count: int = 0
+
+
+## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
+## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
+## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on (Main, offline); a
+## session's host and its clients pass none.
+static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
+	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
+			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
+		return out
+	return chests_about(data, at.rect)
+
+
+## chests_near's reach and order round footprint `about` (a chest's own: itself first). What a wall hides from either end is hidden from both
+## (the line passes other tiles the other way round), so of two chests each reaches the other or neither does.
+static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
+	var far: Dictionary[Vector2i, int] = {}
+	for key: Vector2i in data.chests:  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
+		if data.get_value(WorldData.Layer.PLACEABLE, key) != WorldData.PLACEABLE_CHEST:
+			continue
+		var rect: Rect2i = data.footprint_at(key)
+		var d: int = _gap(rect, about)
+		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect) or _walled_off(data, rect, about):
+			continue
+		far[key] = d
+	var keys: Array[Vector2i] = far.keys()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return far[a] < far[b] or (far[a] == far[b] and _before(a, b)))
+	for key: Vector2i in keys:
+		out.append(data.chests[key])
+	return out
+
+
+## Tiles (Chebyshev) between footprints `a` and `b`, as tiles_to counts them.
+static func _gap(a: Rect2i, b: Rect2i) -> int:
+	var dx: int = maxi(maxi(a.position.x - (b.end.x - 1), b.position.x - (a.end.x - 1)), 0)
+	var dy: int = maxi(maxi(a.position.y - (b.end.y - 1), b.position.y - (a.end.y - 1)), 0)
+	return maxi(dx, dy)
+
+
+## Whether a wall, a door or something of the village (a house, its walls) stands between the middles of footprints `a` and `b`. An open door as a
+## shut one, its face below it too (Walls.blocks lets both through): what can be made does not change with it.
+## Furniture does not count: the station and the chests block a line themselves (Combat.blocks_line).
+static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
+	var t: float = float(Config.TILE)
+	for c: Vector2i in Combat.cells_on_line((Vector2(a.position) + Vector2(a.size) / 2.0) * t, (Vector2(b.position) + Vector2(b.size) / 2.0) * t):
+		if Walls.is_wall(data, c) or Walls.is_face(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+			return true
+	return false
+
+
+## What `r` may take from `chests`: an altar's raise nothing (the relic is brought in the bag: the guide's words, Main._next_step), nor a boss's
+## call (money, out of the bag).
+static func stores(r: Recipe, chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
+	var none: Array[WorldData.Chest] = []
+	return none if r == null or r.is_upgrade() or not r.call.is_empty() else chests
+
+
 ## How many of `item` at `grade` (-1 = any) `inv` holds.
 static func have(inv: Inventory, item: StringName, grade: int) -> int:
 	return inv.count_of(item, grade)
 
 
-## M11b: how many `inv` holds of what will do for input `i`.
-static func have_input(inv: Inventory, i: Ingredient) -> int:
-	var n: int = 0
+## M11b: how many `inv` holds of what will do for input `i`, with what `chests` hold of it.
+static func have_input(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] = []) -> int:
+	var n: int = chests_have(i, chests)
 	for id: StringName in i.items():
 		n += _have_for(inv, id, i)
 	if i.stays and inv.armor != null and i.items().has(inv.armor.id):
@@ -536,12 +670,115 @@ static func have_input(inv: Inventory, i: Ingredient) -> int:
 	return n
 
 
-## R83: whether `inv` holds every input of `r` at its own grade (no finer one standing in: Ingredient.or_finer).
-static func exact_inputs(inv: Inventory, r: Recipe) -> bool:
+## How many `chests` hold of what will do for input `i`. Never gear: a piece to put an element on is the player's own (stays), and what wears
+## is not taken out unseen.
+static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
+	var n: int = 0
+	if i.stays:
+		return n
+	for chest: WorldData.Chest in chests:
+		for s: ItemStack in chest.slots:
+			if _does(s, i):
+				n += s.count
+	return n
+
+
+## The inputs of `r` (null: none) `inv` and `chests` have too little of.
+static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	if r != null and inv != null:
+		for i: Ingredient in r.inputs:
+			if have_input(inv, i, chests) < i.count:
+				out.append(i)
+	return out
+
+
+## The ore the bars of `short` (short_of) that are short melt from, as much as makes them good; none of it when `inv` and `chests` have that much. One
+## step back, and of bars alone: a plank's log is not told of; nor of a melting the furnace does not list yet (unlocked).
+static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	for i: Ingredient in short:
+		for r: Recipe in recipes():
+			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_") or not unlocked(r, inv):
+				continue
+			var ore: Ingredient = Ingredient.new(r.inputs[0].item, ceili(float(i.count - have_input(inv, i, chests)) / r.out_count) * r.inputs[0].count)
+			if have_input(inv, ore, chests) < ore.count:
+				out.append(ore)
+	return out
+
+
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
+static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
+
+
+## Whether stack `s` of a chest does for input `i`.
+static func _does(s: ItemStack, i: Ingredient) -> bool:
+	return s != null and (s.id == i.item or i.others.has(s.id)) and s.max_durability() <= 0 \
+		and (_grade_fits(i, s.grade, false) or i.or_finer and _grade_fits(i, s.grade, true))
+
+
+## Which stacks input `i` is taken from: those of the exact grade in the bag, then in `chests`, then the finer ones (R83: Ingredient.or_finer) in
+## the bag, then in `chests`. In each the input's items in turn, the nearest chest first, the last slot first. Short of it all: what there is.
+## Counts, refusals, pictures and the taking itself all go by this.
+static func plan(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] = []) -> Array[Take]:
+	var out: Array[Take] = []
+	if i.stays:
+		return out
+	var bag: Array[WorldData.Chest] = [null]
+	var need: int = i.count
+	for finer: bool in [false, true]:
+		if finer and not i.or_finer:
+			break
+		need = _plan_from(out, bag, inv, i, need, finer)
+		need = _plan_from(out, chests, inv, i, need, finer)
+	return out
+
+
+## plan's one pass over `from` (null: the bag `inv`) for `need`, of the exact grade or the `finer`; returns what is still short.
+static func _plan_from(out: Array[Take], from: Array[WorldData.Chest], inv: Inventory, i: Ingredient, need: int, finer: bool) -> int:
+	if need == 0:
+		return 0
+	for id: StringName in i.items():
+		for chest: WorldData.Chest in from:
+			var slots: Array[ItemStack] = chest.slots if chest != null else inv.slots
+			for slot: int in range(slots.size() - 1, -1, -1):
+				var s: ItemStack = slots[slot]
+				if s == null or s.id != id or not _grade_fits(i, s.grade, finer) or (chest != null and not _does(s, i)):
+					continue
+				var t: Take = Take.new()
+				t.chest = chest
+				t.slot = slot
+				t.item = id
+				t.grade = s.grade
+				t.count = mini(need, s.count)
+				out.append(t)
+				need -= t.count
+				if need == 0:
+					return 0
+	return need
+
+
+## How many of input `i` come out of `chests` (plan).
+static func from_chests(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest]) -> int:
+	var n: int = 0
+	if not chests.is_empty():
+		for t: Take in plan(inv, i, chests):
+			n += t.count if t.chest != null else 0
+	return n
+
+
+## R83: whether every input of `r` is met at its own grade (no finer one standing in: Ingredient.or_finer).
+static func exact_inputs(inv: Inventory, r: Recipe, chests: Array[WorldData.Chest] = []) -> bool:
 	for i: Ingredient in r.inputs:
 		var n: int = 0
 		for id: StringName in i.items():
 			n += have(inv, id, i.grade)
+		if n >= i.count:
+			continue
+		n = 0
+		for t: Take in plan(inv, i, chests):
+			n += t.count if i.grade < 0 or t.grade == i.grade else 0
 		if n < i.count:
 			return false
 	return true
@@ -564,26 +801,45 @@ static func _grade_fits(i: Ingredient, g: int, finer: bool) -> bool:
 	return g > i.grade if finer else g == i.grade
 
 
-## M11b: the item a panel shows for input `i`: the first one `inv` holds, else the first one.
-static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
+## M11b: the item a panel shows for input `i`: the first one `inv` holds, else the first in `chests`, else the first one.
+static func shown_input(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] = []) -> StringName:
 	if i.stays:
 		var piece: ItemStack = Gear.to_enchant(inv, i.items())
 		return piece.id if piece != null else i.item
-	for id: StringName in i.items():
-		if _have_for(inv, id, i) > 0:
-			return id
-	return i.item
+	var takes: Array[Take] = plan(inv, i, chests)
+	return takes[0].item if not takes.is_empty() else i.item
+
+
+## What input `i` would take, [item, count] by item (plan's order); short of it: the whole count of the one a panel shows.
+static func parts(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] = []) -> Array[Array]:
+	var of: Dictionary[StringName, int] = {}
+	var need: int = i.count
+	for t: Take in plan(inv, i, chests):
+		of[t.item] = of.get(t.item, 0) + t.count
+		need -= t.count
+	if need > 0:
+		return [[shown_input(inv, i, chests), i.count]] as Array[Array]
+	var out: Array[Array] = []
+	for id: StringName in of:
+		out.append([id, of[id]])
+	return out
 
 
 ## Why a player of `class_id` with `inv` may not craft `r` now ("" = it may). Checks the class, the inputs
 ## and the room for the output after the inputs are out. M7a: a repair needs a worn one of its item (no room needed).
 ## M12a: an upgrade needs `progress` (the world's) at the tier it raises from (no room needed: no item out). 2-3: one that cleanses also the
-## altar standing on `surface` (the surface's data).
-static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null) -> String:
+## altar standing on `surface` (the surface's data). `chests`: what the bag lacks may come from them (chests_near); the output goes into the bag.
+static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> String:
 	if r == null:
 		return WHY_BAD_RECIPE
+	chests = stores(r, chests)
 	if r.is_repair() and not Gear.repair_on:
 		return WHY_NO_REPAIR  # M7-fix: Config.GEAR_REPAIR_AT_ANVIL off
+	if not r.call.is_empty():
+		var fight: BossFight = progress.fight_for(r.call) if progress != null else null
+		var no: String = fight.call_refusal() if fight != null else WHY_NO_CALL
+		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):
@@ -597,7 +853,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
 		return WHY_HAS_ELEMENT  # the row stays after it was made
 	for i: Ingredient in r.inputs:
-		if have_input(inv, i) < i.count:
+		if have_input(inv, i, chests) < i.count:
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
@@ -606,10 +862,22 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)
-	_take_inputs(r, trial)
+	_take_inputs(r, trial, chests, true)  # the bag's share of the same plan: what comes from a chest frees no room
 	if trial.room_for(r.output, r.out_grade) < r.out_count:
 		return WHY_NO_ROOM
 	return ""
+
+
+## Whether a Shift+click makes `r` several times (Config.CRAFT_MANY): a material, potion or piece to build with; never gear, a repair, an
+## enchant, an altar's raise or a boss's call, nor what one of is enough: a tool of the hand (a slot each), what is put down once (a station, a chest).
+static func makes_many(r: Recipe) -> bool:
+	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty() or Gear.max_durability(r.output) > 0:
+		return false
+	var made: ItemDB.ItemDef = ItemDB.get_def(r.output)
+	if made.stack_max <= 1:
+		return false
+	var puts: int = made.place
+	return not STATION_OF.has(puts) and puts != WorldData.PLACEABLE_CHEST
 
 
 ## Why upgrade `r` may not raise the altar of `progress` now ("" = it may, if the relic is there).
@@ -634,11 +902,20 @@ static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldD
 ## full durability; nothing is added.
 ## M12a: an upgrade takes its inputs (the one relic) and raises `progress` (WorldProgress.raise_altar); `item` is what it raised. 2-3: one that
 ## cleanses also says which tiles of `surface` go clean and by which edits (nothing is changed on the data here).
-static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null) -> Outcome:
+static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> Outcome:
 	var o: Outcome = Outcome.new()
-	o.why = refusal(r, class_id, inv, progress, surface)
+	o.why = refusal(r, class_id, inv, progress, surface, chests)
 	if not o.ok():
 		return o
+	if not r.call.is_empty():
+		_take_inputs(r, inv)
+		progress.fight_for(r.call).call_back()
+		progress.note_call()
+		o.item = r.call
+		o.count = 1
+		return o
+	chests = stores(r, chests)
 	if r.is_upgrade():
 		_take_inputs(r, inv)
 		progress.raise_altar()
@@ -650,7 +927,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if r.is_repair():
 		var target: ItemStack = Gear.most_worn(inv, r.repair)
-		_take_inputs(r, inv)
+		o.stored = _take_inputs(r, inv, chests)
 		target.durability = target.max_durability()
 		inv.changed.emit()
 		o.item = target.id
@@ -659,13 +936,13 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
-		_take_inputs(r, inv)
+		o.stored = _take_inputs(r, inv, chests)
 		piece.id = r.output  # where it is and as worn as it is
 		inv.note_seen(r.output)
 		o.item = r.output
 		o.count = 1
 		return o
-	_take_inputs(r, inv)
+	o.stored = _take_inputs(r, inv, chests)
 	var left: int = inv.add(r.output, r.out_count, r.out_grade)
 	assert(left == 0, "refusal() checked the room")
 	o.item = r.output
@@ -674,23 +951,72 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	return o
 
 
-## Takes `r`'s inputs out of `inv` (checked before): each from the last matching slot first. M11b: an input of several items takes the
-## first of them while there is any.
-static func _take_inputs(r: Recipe, inv: Inventory) -> void:
+## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`. `trial`: what
+## `inv` gives goes, the chests stay as they are.
+static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = [], trial: bool = false) -> int:
+	var stored: int = 0
 	for i: Ingredient in r.inputs:
-		if i.stays:
-			continue
-		var need: int = i.count
-		for id: StringName in i.items():
-			for finer: bool in [false, true]:  # R83: the exact grade first, then a finer one (Ingredient.or_finer)
-				if finer and not i.or_finer:
-					continue
-				for slot: int in range(inv.size() - 1, -1, -1):
-					if need == 0:
-						break
-					var s: ItemStack = inv.stack_at(slot)
-					if s != null and s.id == id and _grade_fits(i, s.grade, finer):
-						need -= inv.remove(slot, mini(need, s.count))
+		var short: int = 0 if i.stays else i.count
+		for t: Take in plan(inv, i, chests):
+			short -= t.count
+			if t.chest == null:
+				inv.remove(t.slot, t.count)
+				continue
+			if trial:
+				continue
+			var s: ItemStack = t.chest.slots[t.slot]
+			s.count -= t.count
+			if s.count <= 0:
+				t.chest.slots[t.slot] = null
+			stored += t.count
+		assert(short == 0, "refusal() checked the inputs")
+	if stored > 0:
+		inv.changed.emit()  # the panels count the chests too
+	return stored
+
+
+## What a Shift+click would make now: how many times, and whether it leaves off before finer inputs than its first ones (goes_on).
+class Batch:
+	extends RefCounted
+	var times: int = 0
+	var spares: bool = false
+
+
+## Whether a Shift+click goes on to make `r` once more (Main.craft_many), its first one made of inputs of their own grade (`exact`, exact_inputs):
+## while it may be made, and not on to the finer ones.
+static func goes_on(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest],
+		exact: bool) -> bool:
+	return refusal(r, class_id, inv, progress, surface, chests).is_empty() and (not exact or exact_inputs(inv, r, chests))
+
+
+## The Shift+click on `r` tried on copies.
+static func batch(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> Batch:
+	var b: Batch = Batch.new()
+	if not makes_many(r) or not refusal(r, class_id, inv, progress, surface, chests).is_empty():
+		return b
+	var bag: Inventory = copy_of(inv)
+	var boxes: Array[WorldData.Chest] = []
+	for chest: WorldData.Chest in chests:
+		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
+		for i: int in chest.slots.size():
+			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
+		boxes.append(box)
+	var exact: bool = exact_inputs(bag, r, boxes)
+	while b.times == 0 or b.times < Config.CRAFT_MANY and goes_on(r, class_id, bag, progress, surface, boxes, exact):
+		craft(r, class_id, bag, progress, surface, boxes)
+		b.times += 1
+	b.spares = b.times < Config.CRAFT_MANY and refusal(r, class_id, bag, progress, surface, boxes).is_empty()
+	return b
+
+
+## Input `i` of `n` crafts together.
+static func input_of(i: Ingredient, n: int) -> Ingredient:
+	var all: Ingredient = Ingredient.new(i.item, i.count * n, i.grade)
+	all.others = i.others
+	all.or_finer = i.or_finer
+	all.stays = i.stays
+	return all
 
 
 ## A detached copy of `inv` (stacks, selection, what it has seen; M7a: the worn armour) to try a craft on.

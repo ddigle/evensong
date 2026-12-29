@@ -8,6 +8,7 @@ extends "res://tests/base_test.gd"
 func run() -> Array[String]:
 	_check_ground()
 	_check_meshes()
+	_check_places()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	await _check_game()
 	Village.new_kind = Village.Kind.NONE
@@ -34,6 +35,287 @@ func _check_ground() -> void:
 				far = INF
 	check(high > 0.1 and far < 0.01, "px -> 3D -> px, and by a ray (heights to %.2f, %.4f px off)" % [high, far])
 	check_eq(g.height(corner - Vector2(Ground3D.FADE_PX + 1.0, 0.0)), 0.0, "past the village's edge it is flat")
+
+
+## Every instance uniform of a shader, its includes' too, has a place (instance_index) of its own, and what one mesh is drawn with (a card and
+## its half-clear px) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
+func _check_places() -> void:
+	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader"])]
+	for dir: String in ["res://view3d", "res://view3d/town", "res://view3d/deep", "res://view3d/casts"]:
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".gdshader"):
+				shaders.append(PackedStringArray([dir.path_join(f)]))
+	var most: int = 0
+	for together: PackedStringArray in shaders:
+		var of: Dictionary[int, String] = {}
+		var clash: PackedStringArray = []
+		for path: String in together:
+			_places(path, of, clash, {})
+		most = maxi(most, of.size())
+		check(clash.is_empty(), "%s: two instance uniforms on one place: %s" % [" + ".join(together), ", ".join(clash)])
+	check(shaders.size() > 50 and most >= 6, "the shaders were read (%d, at most %d places)" % [shaders.size(), most])
+
+
+func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray, seen: Dictionary[String, bool]) -> void:
+	if seen.has(path):
+		return
+	seen[path] = true
+	var text: String = FileAccess.get_file_as_string(path)
+	check(text != "", "%s can be read" % path)
+	for m: RegExMatch in RegEx.create_from_string("(?m)^\\s*#include\\s+\"([^\"]+)\"").search_all(text):
+		var to: String = m.get_string(1)
+		_places(to if to.begins_with("res://") else path.get_base_dir().path_join(to), of, clash, seen)
+	for m: RegExMatch in RegEx.create_from_string("(?m)^\\s*instance uniform \\w+ (\\w+)[^;/]*instance_index\\((\\d+)\\)").search_all(text):
+		var at: int = m.get_string(2).to_int()
+		if of.get_or_add(at, m.get_string(1)) != m.get_string(1):
+			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
+
+
+## A player takes no more lamplight than so much, but all of a flash; with 0, and where there is less, all there is. So does a friend; no foe.
+func _check_calm(main: Main, view: View3D) -> void:
+	var options: CliOptions = CliOptions.current()
+	var was: float = options.test_hero_light
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var before: Vector2 = view.light_on(card.at)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 4.0
+	lamp.light_energy = 4.0
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, 1.0, 0.6)
+	view._lamps[-1] = lamp  # only within this function: _light() would put it out
+	var bright: Vector2 = view.light_on(card.at)
+	check(bright.x > before.x + 2.0 and bright.y == before.y, "setup: a lamp before him (%s, %s without)" % [bright, before])
+	card.mesh.set_instance_shader_parameter(&"calm", 1.0)
+	options.test_hero_light = 0.0
+	view._calm_folk()
+	check(_calm_of(card) == 1.0, "0: he takes all of it")
+	options.test_hero_light = -1.0
+	var friend: Player = Player.new()
+	friend.process_mode = Node.PROCESS_MODE_DISABLED
+	view.world.entities.add_child(friend)
+	friend.setup(view.world.data, "miner", main.player.position)
+	view.cards._dress(friend)
+	view.cards._of[friend].at = card.at  # as View3D._follow has it
+	view._calm_folk()
+	check(absf(_calm_of(card) * (bright.x + bright.y) - View3D.HERO_MOST - bright.y) < 0.02 and lamp.light_energy == 4.0,
+		"he takes HERO_MOST (%.2f of %s), the lamp stays" % [_calm_of(card), bright])
+	check(_calm_of(view.cards._of[friend]) < 0.9, "and so does a friend (%.2f)" % _calm_of(view.cards._of[friend]))
+	friend.free()
+	view._deeds[-1] = true
+	var deed: Vector2 = view.light_on(card.at)
+	check(is_equal_approx(deed.x, before.x) and deed.y > before.y + 2.0, "a boss's fire is no lamp (%s)" % deed)
+	view._deeds.erase(-1)
+	var flash: OmniLight3D = view.casts.lamp(lamp.position, Color.WHITE, 3.0, 4.0)
+	flash.visible = true  # the cheap picture has none
+	check(view.light_on(card.at).y > before.y + 1.0, "nor is a skill's flash (%s)" % view.light_on(card.at))
+	flash.free()
+	check(is_equal_approx(View3D.calm(3.0, 0.0, 1.5), 0.5) and is_equal_approx(View3D.calm(3.0, 5.0, 1.5) * 8.0, 6.5) and View3D.calm(1.4, 9.0, 1.5) == 1.0,
+		"of the lamps the bound, of the flash all")
+	view._lamps.erase(-1)
+	lamp.free()
+	options.test_hero_light = was
+	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
+	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
+
+
+## Only a lamp that throws shadows is behind something, and only behind the rock; what comes of a step out of its shadow takes a moment.
+func _check_shade(main: Main, view: View3D, map: int) -> void:
+	var d: WorldData = view.world.data
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var up: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	for id: int in view._lamps:
+		var n: Node = instance_from_id(id) as Node
+		if n == null:  # freed: it dies down
+			continue
+		var from: Node = n.get_parent()
+		check(view._deeds.has(id) == (view.cards.lights().has(n) and not from is Player and not from.has_meta(&"shrine_rect")),
+			"dungeon %d: a lamp or a deed: %s" % [map, from.name])
+	var shrines: Array[Node] = view.world.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_meta(&"shrine_rect") and n.has_node(^"FireLight"))
+	if check(shrines.size() == (1 if map == Config.MAP_DUNGEON else 0), "setup: the first dungeon's shrine (%d)" % shrines.size()) and not shrines.is_empty():
+		var shrine: Node2D = shrines[0]
+		var light: Node2D = shrine.get_node(^"FireLight")
+		var off: Vector2 = light.global_position - shrine.global_position
+		var fire: Vector3 = view.ground.at(shrine.position, maxf(-off.y, View3D.LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5)  # as _light has it
+		var base: Vector2 = Ground3D.px_of(fire)
+		var stood: int = 0
+		var hid: PackedVector2Array = []
+		for y: int in range(-10, 11):
+			for x: int in range(-10, 11):
+				var p: Vector2 = base + Vector2(x, y) * 4.0
+				if Movement.can_stand(d, p) and not Combat.line_clear(d, p, base, Rect2i(Aim.cell_of(base), Vector2i.ONE)):
+					stood += 1
+					if not view.cave.clear(view.ground.at(p) + up, fire):
+						hid.append(p)
+		check(stood > 10 and hid.is_empty(), "its stand hides its fire from nobody round it (%d places, hidden: %s)" % [stood, hid.slice(0, 4)])
+	# a lamp low behind rock
+	var at: Vector2 = Vector2.INF
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			var c: Vector2i = Vector2i(x, y)
+			if at == Vector2.INF and not Movement.is_blocked(d, c) and Movement.can_stand(d, Arena.spawn_feet(c)) and range(1, 4).all(func(i: int) -> bool: return Walls.is_natural(d, c + Vector2i(i, 0)) \
+				and Walls.is_natural(d, c + Vector2i(i, -1)) and Walls.is_natural(d, c + Vector2i(i, 1))):
+				at = Arena.spawn_feet(c)
+	if not check(at != Vector2.INF, "setup: a place with rock to its east"):
+		return
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.position = view.ground.at(at + Vector2(44, 0)) + up
+	var bare: float = view.light_on(at).x
+	view._lamps[-1] = lamp
+	check(view.light_on(at).x > bare + 0.2, "a lamp with no shadow shines through the rock, as the picture has it")
+	lamp.shadow_enabled = true
+	check(is_equal_approx(view.light_on(at).x, bare), "one with a shadow does not (%.2f, %.2f)" % [view.light_on(at).x, bare])
+	lamp.position.y = Cave3D.up * Ground3D.PX + 4.0
+	check(view.light_on(at).x > bare, "but over it")
+	lamp.position.y = view.ground.at(at).y + View3D.CHEST
+	var was: Vector2 = card.at
+	card.at = at
+	view._calm_folk()
+	lamp.position = view.ground.at(at) + up + Vector3(0.0, 0.0, 1.5)
+	if view.cave.clear(view.ground.at(at) + up, lamp.position):
+		view._calm_folk(View3D.SHADE_SEC / 5.0)
+		var some: float = card.shares[-1].x
+		view._calm_folk()
+		check(some < 0.21 and card.shares[-1].x == 1.0, "out of the shadow it comes over him by and by (%.2f)" % some)
+		var whole: float = view.light_on(at).x
+		for frames: int in [1, 4, 9]:  # of a sixtieth: 0.15 s in all
+			card.shares[-1] = Vector2.ZERO
+			for i: int in frames:
+				view._calm_folk(1.0 / 60.0)
+			var has: float = lerpf(bare, whole, minf(frames / 9.0, 1.0))
+			var asked: float = CliOptions.current().test_hero_light
+			check(whole > View3D.HERO_MOST and absf(_calm_of(card) - View3D.calm(has, view.light_on(at).y, asked if asked >= 0.0 else View3D.HERO_MOST)) < 0.01,
+				"after %d frames his card has %.2f of %.2f" % [frames, has, whole])
+		card.shares[-1] = Vector2.ZERO
+		card.shared_at = at + Vector2(40, 0)
+		view._calm_folk(0.001)
+		check(card.shares[-1].x == 1.0, "put somewhere else, at once")
+	else:
+		check(false, "setup: open ground south of %s" % (at / Config.TILE))
+	card.at = was
+	card.shares.clear()
+	view._lamps.erase(-1)
+	lamp.free()
+	# who is no player keeps all of his light
+	var a: Arena = main.arenas[map]
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(20, 0), &"knife")
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var folk: Array[Cards3D.Card] = view.cards._alive.filter(func(c: Cards3D.Card) -> bool: return is_instance_valid(c.node) and c.node is Heretic)
+	check(not folk.is_empty() and folk.all(func(c: Cards3D.Card) -> bool: return _calm_of(c) == 1.0), "a heretic beside him takes all of it (%d)" % folk.size())
+	a.heretics.erase(h)
+
+
+## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
+func _check_wall_shade(view: View3D) -> void:
+	var d: WorldData = view.world.data
+	var c: Vector2i = Vector2i(-1, -1)
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			var free: bool = c.x < 0
+			for dy: int in range(-2, 4):
+				for dx: int in range(-2, 3):
+					free = free and not Movement.is_blocked(d, Vector2i(x + dx, y + dy)) and not Cave3D.rock(d, Vector2i(x + dx, y + dy))
+			c = Vector2i(x, y) if free else c
+	if not check(c.x >= 0, "setup: open ground for a wall"):
+		return
+	var kept: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	var up: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	view._lamps[-1] = lamp
+	var wrong: PackedStringArray = []
+	var foot: Rect2 = Rect2()
+	for built: bool in [false, true]:
+		if built:
+			d.layers[WorldData.Layer.WALL][c.y * d.size.x + c.x] = Walls.KIND_STONE
+			foot = Walls3D.foot_of(d, c)
+		for y: int in range(c.y * Config.TILE - 8, (c.y + 2) * Config.TILE + 9, 2):
+			var here: Vector2 = Vector2(c.x * Config.TILE - 9.0, y + 0.5)
+			lamp.position = view.ground.at(here + Vector2(34.0, 0.0)) + up
+			view._lamps.erase(-1)
+			var bare: float = view.light_on(here).x
+			view._lamps[-1] = lamp
+			var hidden: bool = view.light_on(here).x < bare + 0.01
+			if hidden != (built and y + 0.5 > foot.position.y and y + 0.5 < foot.end.y):
+				wrong.append("%d %s" % [y - c.y * Config.TILE, "hidden" if hidden else "lit"])
+	check(foot.size.y > Config.TILE and wrong.is_empty(), "a wall hides the lamp over its %.0f px, no more and no less (wrong: %s)" % [foot.size.y, wrong])
+	d.layers[WorldData.Layer.WALL] = kept
+	view._lamps.erase(-1)
+	lamp.free()
+
+
+## Of five players three at most are looked at a frame, and each of them within two frames; between, his light still moves on.
+func _check_crowd(main: Main, view: View3D) -> void:
+	view.set_process(false)
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, View3D.CHEST, 1.5)
+	view._lamps[-1] = lamp
+	var friends: Array[Player] = []
+	for i: int in 4:
+		var friend: Player = Player.new()
+		friend.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(friend)
+		friend.setup(view.world.data, "miner", main.player.position)
+		view.cards._dress(friend)
+		view.cards._of[friend].at = card.at
+		friends.append(friend)
+	var folk: Array[Player] = view.cards.folk()
+	check(folk.size() == 5, "setup: five of them (%d)" % folk.size())
+	view._calm_folk()
+	var looks: Dictionary[Player, int] = {}
+	var most: int = 0
+	var still: int = 0
+	for frame: int in 4:
+		await await_frames(1)
+		for p: Player in folk:
+			view.cards._of[p].shares[-1] = Vector2(0.0, 0.5)  # what no look gives: the lamp is seen whole, or by thirds
+		view._calm_folk(0.015)
+		var now: int = 0
+		for p: Player in folk:
+			var share: Vector2 = view.cards._of[p].shares[-1]
+			now += int(share.y != 0.5)
+			looks[p] = looks.get(p, 0) + int(share.y != 0.5)
+			still += int(not is_equal_approx(share.x, 0.1))
+		most = maxi(most, now)
+	check(most <= 3 and folk.all(func(p: Player) -> bool: return looks[p] == 2), "looked at in turn (%d at most, %s in four frames)" % [most, looks.values()])
+	check(still == 0, "all of them move on every frame (%d did not)" % still)
+	for friend: Player in friends:
+		friend.free()
+	view._lamps.erase(-1)
+	card.shares.clear()
+	lamp.free()
+	view.set_process(true)
+
+
+## Every 3D light there is a lamp of the map (View3D's own, the town's, a wide dungeon's) or one of DEEDS: a new one that is neither would not count.
+func _check_grouped(view: View3D) -> void:
+	var lost: PackedStringArray = []
+	for n: Node in view.find_children("*", "OmniLight3D", true, false):
+		var l: OmniLight3D = n as OmniLight3D
+		if l != view.near_lamp and l != view.altar_lamp and not view._lamps.values().has(l) and not l.is_in_group(View3D.DEEDS) and not l.is_queued_for_deletion() \
+			and (view.town == null or not view.town.is_ancestor_of(l)) and (view.delve == null or not view.delve.is_ancestor_of(l)):
+			lost.append(str(view.get_path_to(l)))
+	check(lost.is_empty(), "every light is a lamp or a deed (not: %s)" % ", ".join(lost))
+	# and where one is made only for a moment, by the code
+	for file: String in DirAccess.get_files_at("res://view3d"):
+		if file.ends_with(".gd") and not file in ["view3d.gd", "town3d.gd"]:
+			var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
+			check(code.count("OmniLight3D.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
+
+
+static func _calm_of(c: Cards3D.Card) -> float:
+	var v: Variant = c.mesh.get_instance_shader_parameter(&"calm")
+	if v == null:
+		return 1.0
+	var much: float = v
+	return much
 
 
 func _check_meshes() -> void:
@@ -271,6 +553,75 @@ func _check_ice(view: View3D) -> void:
 
 
 
+static func _bursts(view: View3D) -> int:
+	return view.debris.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).size()
+
+
+## A crop springs up as it grows and throws leaves as it ripens, a seed's earth flies; a whole field at once no more than so much, none of it out of the
+## window or in a world just taken over.
+func _check_grows(view: View3D) -> void:
+	var g: Grows3D = view.grows
+	var w: GameWorld = view.world
+	var veg: int = WorldData.Layer.VEGETATION
+	var here: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
+	var kept: PackedByteArray = w.data.layers[veg].duplicate()
+	var cells: Array[Vector2i] = []
+	for y: int in range(-5, 6):
+		for x: int in range(-9, 10):
+			cells.append(here + Vector2i(x, y))
+	var put: Callable = func(c: Vector2i, stage: int) -> void: w.apply_edit(EditLog.WorldEdit.new(veg, c, Farming.Field.new(Farming.KIND_HEALING, stage).value()))
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, 0))
+	g.since = Time.get_ticks_msec()
+	var before: int = _bursts(view)
+	put.call(here, 0)
+	put.call(here, 1)
+	check(g.plots.is_empty() and _bursts(view) == before, "what comes in with a world just taken over did not grow now")
+	g.since -= Grows3D.FRESH_MSEC
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, 0))
+	await await_frames(1)
+	before = _bursts(view)
+	put.call(here, 0)
+	check(g.plots.is_empty() and _bursts(view) == before + 1, "a seed: earth flies, nothing springs")
+	put.call(here, 1)
+	check(g.plots.has(here) and _bursts(view) == before + 1, "its next stage: it springs")
+	g.plots[here] = 0.0
+	g.follow(view, Grows3D.SEC * 0.3)
+	var card: Cards3D.Card = _card_of(view, w.fields.crops[here])
+	if card == null:
+		view.cards._dress(w.fields.crops[here])
+		card = _card_of(view, w.fields.crops[here])
+	g.follow(view, 0.0)
+	var high: float = card.mesh.scale.y
+	g.follow(view, Grows3D.SEC)
+	check(g.plots.is_empty() and high > card.mesh.scale.y * 1.05, "higher than it is, then as it is (%.3f, %.3f)" % [high, card.mesh.scale.y])
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, Farming.Field.new(Farming.KIND_HEALING, 1, true).value()))
+	check(g.plots.is_empty(), "it is watered: it does not spring")
+	put.call(here + Vector2i(17, 0), 1)
+	check(g.plots.is_empty(), "out of the window: nothing")
+	w.apply_edit(EditLog.WorldEdit.new(veg, here + Vector2i(17, 0), kept[(here.y * w.data.size.x) + here.x + 17]))
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE - 1)
+	g.plots.clear()
+	await await_frames(1)
+	before = _bursts(view)
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE)
+	var all: int = g.plots.size()
+	g.follow(view, 0.0)
+	check(all > Grows3D.MOST and g.plots.size() == Grows3D.MOST and g._leaves.size() == Grows3D.MOST_BITS, "a field of %d ripens at once: %d spring, %d throw leaves" % [
+		all, g.plots.size(), g._leaves.size()])
+	for i: int in 60:
+		view.debris._frame = -1  # as another frame
+		g.follow(view, 0.02)
+	var thrown: int = _bursts(view) - before
+	check(g.plots.is_empty() and thrown == Grows3D.MOST_BITS, "each once (%d)" % thrown)
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, kept[c.y * w.data.size.x + c.x]))
+	g.plots.clear()
+	await await_frames(1)
+
+
 ## A wall that breaks, comes down or goes up throws stone or dust; a door that opens does not.
 func _check_debris(view: View3D) -> void:
 	var rock: int = Walls.KIND_ROCK
@@ -394,6 +745,21 @@ func _check_sails(view: View3D) -> void:
 				var n: MeshInstance3D = view.solids.shown[e]
 				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
 	check(view.solids.rising.is_empty(), "and stands")
+	# the sails go round by the wind there is, the view's sky
+	var sails: Node3D = view.solids.shown[parts[0] if parts[0].spec.what == &"sails" else parts[1]]
+	var went: Array[float] = []
+	for blows: float in [0.0, 0.5, 1.0] as Array[float]:
+		view.solids.wind = blows
+		var was: Basis = sails.basis.orthonormalized()
+		view.solids.follow(0.1)
+		went.append((was.inverse() * sails.basis.orthonormalized()).get_rotation_quaternion().get_angle())
+	check(absf(went[0] - 0.1 * Solids3D.SAIL_SPEED) < 0.002 and went[0] < went[1] and went[1] < went[2] and absf(went[2] - 0.1 * Solids3D.SAIL_GALE) < 0.002,
+		"the sails turn as ever in a calm, faster the more it blows (%s)" % [went])
+	view.solids.wind = 0.0
+	view._sky.wind = 1.0
+	view._process(0.0)
+	check(view.solids.wind > 0.9, "the wind the sails go by is the sky's (%.2f)" % view.solids.wind)
+	view._sky = Weather.new()
 	var early: PackedStringArray = []
 	view._light(0.0)
 	for l: Node in view.world.lighting.torches.get_children():
@@ -516,6 +882,7 @@ func _check_game() -> void:
 	await _check_props(main, view)
 	_check_jetty(view)
 	_check_ice(view)
+	await _check_key_aim(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()
@@ -605,6 +972,7 @@ func _check_game() -> void:
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
 	_check_rite(view)
 	_check_debris(view)
+	await _check_grows(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
 		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
@@ -620,6 +988,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
 	var trunk: Node3D = view.solids.shown[felled]
@@ -692,6 +1061,17 @@ func _check_game() -> void:
 	view.cards._dress(old_altar)
 	check(view.cards._of.has(old_altar) and view.cards._of[old_altar].mesh.layers & view.altar_lamp.shadow_caster_mask == 0, "an altar that is a picture throws no shadow of its own light")
 	old_altar.free()
+	# the dark ones give off some of their own colours at night, nobody else does
+	for n: Node2D in [Heretic.new(), CreatureView.new()] as Array[Node2D]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(n)
+		view.cards._dress(n)
+		var own: Variant = view.cards._of[n].mesh.get_instance_shader_parameter(&"own")
+		check_eq(own, Cards3D.own_light(false) if n is Heretic else null, "own light: %s" % ("a heretic" if n is Heretic else "a beast"))
+		n.free()
+	check(Cards3D.own_light(false) == Vector2(Cards3D.OWN_LIGHT, 0.0) and Cards3D.own_light(true) == Vector2(0.0, Cards3D.OWN_LIGHT), "by the night above ground, always below")
+	var glow: CliOptions = CliOptions.parse(PackedStringArray(["--test-night-glow=0.6"]))
+	check(glow.errors.is_empty() and glow.test_night_glow == 0.6 and not CliOptions.parse(PackedStringArray(["--test-night-glow=x"])).errors.is_empty(), "--test-night-glow")
 	# and aside of the middle it stays over the head, which leans outward there
 	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away
@@ -838,6 +1218,10 @@ func _check_game() -> void:
 	view.set_process(true)
 	await await_frames(2)
 	check(View3D.live == view, "on again")
+	_check_grouped(view)
+	view._calm_folk()
+	check(view._deeds.is_empty() and _calm_of(view.cards._of[main.player]) == 1.0 and view.light_on(main.player.position).x < 1.0,
+		"by day above ground nothing of him is taken (%s)" % view.light_on(main.player.position))
 	CliOptions.current().weather = Weather.Kind.RAIN
 	await await_frames(2)
 	check(view._sky.damp > 0.0 and view._sky.rain > 0.0, "rain over the surface")
@@ -847,6 +1231,7 @@ func _check_game() -> void:
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(View3D.live == view and view.cave == null and view.world == world and view.sun.visible, "and the surface in 3D again")
+	check(view._deeds.keys().all(func(id: int) -> bool: return view._lamps.has(id)), "nothing kept of the dungeon's fires")
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
@@ -925,7 +1310,13 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	await _check_drips(main, view, map)
 	_check_fall(main, view, map)
 	_check_glints(main, view)
+	_check_casts(main, view)
 	_check_takes(main, view)
+	_check_calm(main, view)
+	_check_shade(main, view, map)
+	_check_wall_shade(view)
+	await _check_crowd(main, view)
+	_check_grouped(view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -1198,7 +1589,12 @@ func _check_takes(main: Main, view: View3D) -> void:
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, bare), 0), Debris3D.WATER, "watered")
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, bare), ripe), Debris3D.LEAF, "harvested")
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, 0), bare).a, 0.0, "dried: nothing flies")
+	check(Debris3D.takes(EditLog.WorldEdit.new(veg, c, bare), ripe) and not Debris3D.takes(EditLog.WorldEdit.new(veg, c, bare), 0), "cut: the bits of a thing taken; watered: not")
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, ripe), Farming.Field.new(Farming.KIND_HEALING, 3).value()).a, 0.0, "grown: nothing")
+	for wild: StringName in WorldItems.GATHERABLES:
+		var its: int = WorldItems.value_of(wild)
+		check(Debris3D.takes(EditLog.WorldEdit.new(veg, c, 0), its), "%s picked: bits of it fly" % wild)
+		check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, its), 0).a, 0.0, "%s grown again in the morning: nothing" % wild)
 	t._took(p.position)
 	p.inventory.add(&"log", 9)
 	t.follow(p, 0.0)
@@ -1229,6 +1625,169 @@ func _check_takes(main: Main, view: View3D) -> void:
 
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
+## A choice skill's picture begins with its cast, comes down with its blow and leaves nothing behind it; the light it took comes back.
+func _check_casts(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var p: Player = main.player
+	var was: Vector2 = Vector2(view.sun.light_energy, view.env.ambient_light_energy)
+	var had: int = view.casts.get_child_count()
+	for id: StringName in Config.CHOICE_ROWS:
+		p.action_target = p.sim_position + Vector2(48, 0)
+		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target) if id == Skills.STAR_RAIN else null
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		view.casts.follow(a, true, 0.01)
+		if id == Skills.BULWARK:
+			c.broken.append(p.sim_position + Vector2(c.radius, 0))
+		check(c.spots.size() > 0 and (c.every > 0 or view.casts.get_child_count() > had), "%s: it shows before it lands" % id)
+		for i: int in c.lands_at(c.spots.size() - 1) + 2:
+			a.casts.step()
+			view.casts.follow(a, true, 0.016)
+		check(view.casts._shows[c.id].done == c.spots.size(), "%s: every blow of it was seen" % id)
+		check(view.casts._shows[c.id].seen == c.broken.size(), "%s: and what broke on it" % id)
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._shows.is_empty(), "%s: over" % id)
+		var full: int = view.casts.get_child_count()
+		if struck != null:
+			a.casts.note(p.get_instance_id(), struck)
+		var cut: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		check(view.casts.get_child_count() == full + 1 and cut.spots.size() > 0, "%s: one node holds all of it" % id)
+		var its: Node3D = view.casts._shows[cut.id].root
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+		a.heretics.erase(struck)
+	p.skills.choice = &""
+	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
+	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+	p.action_target = held.pos
+	var wood: ChoiceCasts.Cast = a.casts.begin(Skills.NIGHT_FOREST, p, 1)
+	for i: int in wood.lands_at(0) + 1:
+		a.casts.step()
+	view.casts.follow(a, true, 0.016)
+	check_eq(view.casts._coils.size(), 1, "roots round the foe it met")
+	a.casts.clear()
+	held.pos += Vector2(16, 0)
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.size() == 1 and view.casts._coils[0].node.position.is_equal_approx(view.casts.over(held.pos)), "they walk with it")
+	held.slow_ticks = 0
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "and let go with the slow")
+	for i: int in 2:
+		view.casts._bind(held.pos, held, held.pos, 70, 1.0)
+	check_eq(view.casts._coils.size(), 1, "two forests on one foe: one root round it")
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "gone too")
+	a.heretics.erase(held)
+	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
+		var dir: Vector2 = way[0]
+		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
+	# a skill held back shows its place, one strip for a line, and nothing once it is let go
+	SkillAim.on = true
+	for id: StringName in [Skills.JUDGEMENT, Skills.SPIRIT_HERD, Skills.EVENING_BELL] as Array[StringName]:
+		p.skills.choice = id
+		p.aim.slot = Skills.Slot.CHOICE
+		view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+		var lit: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+		check(lit.size() == 1 and view.casts._shows.is_empty(), "%s: its place is shown (%d)" % [id, lit.size()])
+		p.aim.slot = -1
+		view.casts.show_aim(p, a, p.sim_position)
+		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(view.casts._aims[0].visible, "setup: held")
+	view.casts.show_aim(p, Arena.new(), p.sim_position)
+	check(view.casts._aims.all(func(n: MeshInstance3D) -> bool: return not n.visible), "gone to another map with the key down: nothing left of it on this one")
+	p.aim.slot = Skills.Slot.SIGNATURE
+	view.casts.show_aim(p, null, p.sim_position)
+	check(view.casts._aims[0].visible == SkillAim.has_place(p.aim.skill(p)), "in a session too, where Main has no arena")
+	p.skills.choice = Skills.STAR_RAIN
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	var marked: Array[HereticSim] = []
+	for i: int in 3:
+		marked.append(a.spawn_heretic(p.sim_position + Vector2(20 + 12 * i, 0)))
+		a.casts.note(p.get_instance_id(), marked[i])
+	view.casts.show_aim(p, a, p.sim_position)
+	var under: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible).map(func(n: MeshInstance3D) -> Vector3: return n.position)
+	check(under.size() == 3 and marked.all(func(h: HereticSim) -> bool: return under.has(view.casts.over(h.pos, 0.04))), "three marked: a light under each (%s)" % [under])
+	var spot: MeshInstance3D = view.casts._aims[0]
+	var small: float = Casts3D.AIM_FOE_PX * Casts3D.PX
+	check_eq(spot.get_instance_shader_parameter(&"reach"), small, "a marked foe's light")
+	check(spot.scale.is_equal_approx(Vector3(small * 2.1, 1.0, small * 2.1 / Ground3D.A)), "small, on a sheet that holds it (%s)" % spot.scale)
+	for h: HereticSim in marked:
+		a.heretics.erase(h)
+	a.casts.clear()
+	# a line: one strip from its first point to its last, as wide as it hits, cut where it ends
+	p.skills.choice = Skills.SPIRIT_HERD
+	view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+	var herd: ChoiceCasts.Cast = a.casts.plan(Skills.SPIRIT_HERD, p, Skills.point_for(p, Skills.SPIRIT_HERD, p.sim_position + Vector2(60, 0)))
+	var strip: MeshInstance3D = view.casts._aims[0]
+	var mid: Vector2 = (herd.spots[0] + herd.spots[-1]) / 2.0
+	check(herd.spots.size() > 1 and strip.position.is_equal_approx(view.casts.over(mid, 0.04)), "the strip lies on the middle of the line")
+	check_eq(strip.get_instance_shader_parameter(&"kind"), CastFx.Mark.AIM, "its own look")
+	check_eq(strip.get_instance_shader_parameter(&"mid"), strip.global_position, "drawn round there")
+	check_eq(strip.get_instance_shader_parameter(&"reach"), herd.radius * Casts3D.PX, "as wide as it hits")
+	check_eq(strip.get_instance_shader_parameter(&"along"), (herd.spots[-1] - herd.spots[0]) * Casts3D.PX, "from the first point to the last")
+	var long: Vector2 = ((herd.spots[-1] - herd.spots[0]) * Casts3D.PX).abs() + Vector2.ONE * herd.radius * Casts3D.PX * 2.1
+	check(strip.scale.is_equal_approx(Vector3(long.x, 1.0, long.y / Ground3D.A)), "its sheet holds all of it (%s)" % strip.scale)
+	var cut_at: float = strip.get_instance_shader_parameter(&"cut")
+	check(is_equal_approx(cut_at, (herd.reach - (mid - herd.from).dot(herd.dir)) * Casts3D.PX), "and cut where nobody is hit any more")
+	p.aim.slot = -1
+	SkillAim.on = false
+	p.skills.choice = &""
+	var key: InputEventAction = InputEventAction.new()
+	key.action = &"skill_3"
+	key.pressed = true
+	var shown: bool = main.hud.choice.visible
+	var chose: StringName = p.skills.choice
+	for there: bool in [true, false]:
+		main.hud.choice.visible = there
+		p._keys_taken = -1
+		main._collection_input(key)
+		check_eq(p._keys_taken, Engine.get_physics_frames() if there else -1, "key 3 is the panel's alone where there is one, else the slot says why not (%s)" % there)
+	p.skills.choice = chose
+	main.hud.choice.visible = shown
+	view._darken(0.3)
+	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
+	view._darken(0.0)
+	check(Vector2(view.sun.light_energy, view.env.ambient_light_energy).is_equal_approx(was), "and comes back as it was")
+
+
+## The game running, the key itself down (SkillAim): one light on the ground, where the skill would come down.
+func _check_key_aim(main: Main, view: View3D) -> void:
+	var p: Player = main.player
+	var was: Array = [p.local_input, p.test_aim, p.skills.choice, p.controls]
+	SkillAim.on = true
+	p.skills.choice = Skills.JUDGEMENT
+	p.local_input = true
+	p.controls = true
+	p.test_aim = Vector2(50, 10)
+	Input.action_press(&"skill_3")
+	for i: int in 3:
+		await tree.physics_frame
+	await await_frames(2)
+	var on_ground: Array[MeshInstance3D] = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+	check(on_ground.size() == 1 and on_ground[0].position.is_equal_approx(view.casts.over(Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world()), 0.04)),
+		"key 3 down in the running game: one light, where it would come down (%d)" % on_ground.size())
+	p.aim.slot = -1  # nothing is cast here
+	Input.action_release(&"skill_3")
+	await tree.physics_frame
+	SkillAim.on = false
+	p.local_input = was[0]
+	p.test_aim = was[1]
+	p.skills.choice = was[2]
+	p.controls = was[3]
+
+
 func _check_glints(main: Main, view: View3D) -> void:
 	var feet: Vector2 = main.player.position
 	check_eq(view.glints.lit(), 0, "no hit, no light")
@@ -1258,9 +1817,32 @@ func _check_glints(main: Main, view: View3D) -> void:
 	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
 	view.glints.follow(1.0)
 	Glints3D.splash(view.world, feet, Potions.Effect.POISON)
-	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP)
+	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP, 26.0)
 	view.glints.follow(0.01)
 	check_eq(view.glints.lit(), int(Feel.shown(view.world)), "a potion breaks with a light, a plain swing has none")
+	for row: Array in [[Arena.BurstKind.SLAM, "ground_slam", &"sword"], [Arena.BurstKind.HOLY, "holy_burst", &"holy_light"]]:
+		var skill: StringName = StringName(str(row[1]))
+		var item: StringName = row[2]
+		var kind: int = row[0]
+		var small: float = Glints3D.share(kind, ThirdHit.num(item, "show_px"), true)
+		check_eq(Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false), 1.0, "%s lights as before" % skill)
+		check(small > 0.0 and small <= Glints3D.BLOW_MOST, "the %s's third blow, with its picture, less (%s)" % [item, small])
+		check(small < Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false) / 2.0, "less than half of it")
+	check(is_equal_approx(Glints3D.share(Arena.BurstKind.SLAM, 14.0, true), 0.35), "by how wide it is")
+	check_eq(Glints3D.share(Arena.BurstKind.CAPTURE, 16.0, false), 1.0, "one with no strip of its own: as it is")
+	view.glints.follow(1.0)
+	var cv: CombatView = main._combat_view_of(main.current_map)
+	if check(cv != null and Feel.shown(cv.entities), "setup: the map's fights are shown"):
+		var lights: PackedFloat32Array = []
+		for blow: bool in [false, true]:
+			var at: int = view.glints._next
+			var b: Arena.Burst = cv.arena.add_burst(Arena.BurstKind.HOLY, feet, 24.0)
+			b.blow = blow
+			cv.sync([] as Array[Player])
+			lights.append(view.glints._most[at])
+			cv.arena.bursts.erase(b)
+		cv.sync([] as Array[Player])
+		check(lights[0] > 0.0 and is_equal_approx(lights[1], lights[0] * Glints3D.BLOW_MOST), "a basic blow's burst lights the ground less (%s)" % lights)
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
@@ -1514,3 +2096,22 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	view._wait_label.queue_free()
 	view._wait_label = null
 	view._waited = 0.0
+
+
+## The local player went a round with the village's dance: one more light and motes as they rest, once for each round.
+func _check_danced(view: View3D) -> void:
+	var middle: Vector2 = view.world.data.altar_center_px()
+	var rest: int = Feast.TURNS_FROM + Feast.TURN_TICKS + Feast.round_ticks()
+	view.feast.follow(true, rest, middle, 0.016)
+	var kids: int = view.rite.get_child_count()
+	view.feast.follow(true, rest + 1, middle, 0.016, 1)
+	check_eq(view.rite.get_child_count(), kids + 2, "a round danced: a light and its motes")
+	view.feast.follow(true, rest + 2, middle, 0.016, 1)
+	check_eq(view.rite.get_child_count(), kids + 2, "once")
+	view.feast.follow(false, rest + 3, middle, 0.016)
+	view.feast.follow(true, rest + 4, middle, 0.016, 0)
+	check(view.feast._rounds == 0, "the next evening from the start")
+	view.main.along.rounds = 1
+	view._follow(0.016)
+	check_eq(view.feast._rounds, 1, "the game's own frame tells it of the rounds")
+	view.main.along.rounds = 0

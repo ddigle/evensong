@@ -1,0 +1,7 @@
+script|film.gd|--map=new --seed=8 --time=9000 --test-hello=farmer --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=8 --time=9000 --test-hello=farmer:north --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=2 --time=40000 --test-altar-tier=2 --test-hello=farmer:north --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=8 --time=9000 --weather=rain --test-hello=farmer --test-no-spawns --test-no-creatures
+script|film.gd|--village=near --seed=8 --time=9000 --test-altar-tier=2 --test-hello=miller --test-no-spawns --test-no-creatures
+script|brought.gd|--map=new --seed=8 --time=9000 --test-hello=farmer --test-no-spawns --test-no-creatures
+script|brought.gd|--map=new --seed=2 --time=40000 --test-altar-tier=2 --test-hello=innkeeper --test-no-spawns --test-no-creatures

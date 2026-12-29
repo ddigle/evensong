@@ -47,6 +47,17 @@ const ARROW_RAIN: StringName = &"arrow_rain"
 const BLESSING: StringName = &"blessing"
 const ROCKFALL: StringName = &"rockfall"
 const HEALING_MIST: StringName = &"healing_mist"
+## The choice skills (slot 3, Config.CHOICE_SKILLS). Not in ALL, whose order is on the wire.
+const JUDGEMENT: StringName = &"judgement"
+const UPHEAVAL: StringName = &"upheaval"
+const SPIRIT_HERD: StringName = &"spirit_herd"
+const NIGHT_FOREST: StringName = &"night_forest"
+const BULWARK: StringName = &"bulwark"
+const STAR_RAIN: StringName = &"star_rain"
+const EVENING_BELL: StringName = &"evening_bell"
+const ROSE_WINDOW: StringName = &"rose_window"
+const BRIGHT_VEIN: StringName = &"bright_vein"
+const MOON_CAPS: StringName = &"moon_caps"
 ## M9b: the skills aimed at a point (prepare() puts the cursor, pulled in by reach_point, into Prepared.throw_to).
 const POINT_SKILLS: Array[StringName] = [&"holy_burst", &"arrow_rain", &"rockfall", &"healing_mist"]
 ## M9c: every skill of the slice in a fixed order (its index names it on the wire: a skill's shot event, NetProtocol).
@@ -54,8 +65,12 @@ const ALL: Array[StringName] = [&"taunt", &"piercing_arrow", &"heal", &"ground_s
 	&"fan_shot", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain", &"blessing", &"rockfall",
 	&"healing_mist"]
 
+## The damaging identity skills and signatures: they take the class's best weapon in the bag (class_damage).
+const CLASS_GEAR_SKILLS: Array[StringName] = [&"piercing_arrow", &"ground_slam", &"arrow_rain", &"rockfall"]
+
 ## Why a skill key was refused (logs, tests; the HUD shows a mark, it has no font).
 const WHY_LOCKED: String = "the choice slot is not in the slice"
+const WHY_NO_LIGHT: String = "not in the altar's light"
 const WHY_LATER: String = "not built yet"
 const WHY_NO_SKILL: String = "no skill in that slot"
 const WHY_NO_WEAPON: String = "hold your class weapon"
@@ -70,6 +85,7 @@ const WHY_NO_ALLY: String = "no ally near the cursor"
 const WHY_ALLY_FAR: String = "that ally is out of range"
 const WHY_ALLY_DOWN: String = "that ally is down"
 const WHY_FULL_HP: String = "full hp"
+const WHY_NO_MARK: String = "hit a foe first"
 const WHY_NO_ARENA: String = "no arena"
 ## M9b: the held class weapon is broken while Gear.broken_unusable (Config.GEAR_BROKEN_UNUSABLE, off: a broken weapon works as its
 ## base, so its skill does too).
@@ -92,6 +108,49 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: neither the choice nor
+## that slot's cooldown is on the wire yet.
+static func slot_skill(p: Player, slot: int) -> StringName:
+	if slot != Slot.CHOICE:
+		return kit_skill(p.class_id(), slot)
+	return &"" if p.skills_clock_external else p.skills.choice
+
+
+## The skills class `class_id` can choose for slot 3, the first one first.
+static func choices(class_id: String) -> Array[StringName]:
+	var out: Array[StringName] = []
+	var kit: Array = Config.CHOICE_SKILLS.get(class_id, [])
+	out.assign(kit)
+	return out
+
+
+## The choice skill of `class_id` with number `n` (its row's "number"); &"": none of this build's.
+static func choice_numbered(class_id: String, n: int) -> StringName:
+	for id: StringName in choices(class_id):
+		if num_i(id, "number") == n:
+			return id
+	return &""
+
+
+static func is_choice(id: StringName) -> bool:
+	return Config.CHOICE_ROWS.has(id)
+
+
+## Skill `id` is aimed at a point (else along the aim or round the caster): POINT_SKILLS, and a choice skill with a range.
+static func at_point(id: StringName) -> bool:
+	return POINT_SKILLS.has(id) or is_choice(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
+
+
+## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may). `in_light`: it stands in the altar's light. A running cooldown
+## refuses it too: the slot's, whichever skill started it, and it keeps the change out of a fight.
+static func choose_refusal(p: Player, id: StringName, in_light: bool) -> String:
+	if not choices(p.class_id()).has(id):
+		return WHY_NO_SKILL
+	if not in_light:
+		return WHY_NO_LIGHT
+	return WHY_COOLDOWN if p.skills.cooldown(Slot.CHOICE) > 0 else ""
+
+
 ## The slot skill `id` sits in for class `class_id` (-1 = not in its kit).
 static func slot_of(class_id: String, id: StringName) -> int:
 	for slot: int in SkillState.SLOT_COUNT:
@@ -100,9 +159,15 @@ static func slot_of(class_id: String, id: StringName) -> int:
 	return -1
 
 
-## Skill `id` has its numbers (Config.SKILLS) and so is built.
+## Skill `id`'s numbers (Config.SKILLS, a choice skill's Config.CHOICE_ROWS); empty for none.
+static func row_of(id: StringName) -> Dictionary:
+	var row: Dictionary = Config.CHOICE_ROWS.get(id, {})
+	return row if not row.is_empty() else Config.SKILLS.get(id, {})
+
+
+## Skill `id` has its numbers (row_of) and so is built.
 static func built(id: StringName) -> bool:
-	return not id.is_empty() and Config.SKILLS.has(id)
+	return not id.is_empty() and not row_of(id).is_empty()
 
 
 ## An action played with `item` is skill `id`'s (Player.action_item holds the skill id for a skill's action; the herbalist's
@@ -112,13 +177,13 @@ static func is_skill(item: StringName) -> bool:
 
 
 static func num_i(id: StringName, key: String) -> int:
-	var row: Dictionary = Config.SKILLS.get(id, {})
+	var row: Dictionary = row_of(id)
 	var v: int = row.get(key, 0)
 	return v
 
 
 static func num_f(id: StringName, key: String) -> float:
-	var row: Dictionary = Config.SKILLS.get(id, {})
+	var row: Dictionary = row_of(id)
 	var v: float = row.get(key, 0.0)
 	return v
 
@@ -216,13 +281,13 @@ static func spend_signature(p: Player) -> int:
 
 # --- when a skill may start ---------------------------------------------------------------------------------
 
-## Why player `p` may not start the skill of slot `slot` now ("" = it may): the choice slot is locked (not in the slice); the
+## Why player `p` may not start the skill of slot `slot` now ("" = it may): the choice slot with nothing in it is locked; the
 ## weapon slot without the class weapon held (M9b: or with it broken while Gear.broken_unusable); no skill or not built; down,
 ## dead, carrying the altar, a panel open, mid-action (an action that will still play, a dash, a stagger), cooling down, not
 ## enough resource (the signature). M9 review: `hotbar_slot` = the hotbar slot the press holds (-1 = the selected one; the host
 ## passes a SKILL request's slot, the one its sender's machine had selected, NetProtocol SKILL).
 static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
-	if slot == Slot.CHOICE:
+	if slot == Slot.CHOICE and slot_skill(p, slot).is_empty():
 		return WHY_LOCKED
 	var class_id: String = p.class_id()
 	if slot == Slot.WEAPON:
@@ -232,7 +297,7 @@ static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 			return WHY_NO_WEAPON
 		if p.gear_on and Gear.unusable(held):
 			return WHY_BROKEN  # M9b: like the basic attack (Config.GEAR_BROKEN_UNUSABLE)
-	var id: StringName = kit_skill(class_id, slot)
+	var id: StringName = slot_skill(p, slot)
 	if id.is_empty():
 		return WHY_NO_SKILL
 	if not built(id):
@@ -249,11 +314,14 @@ static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 		return WHY_PANEL
 	if busy(p):
 		return WHY_BUSY
+	return not_ready(p, slot)
+
+
+## Why slot `slot` itself is not ready, whatever its player does ("" = it is).
+static func not_ready(p: Player, slot: int) -> String:
 	if p.skills.cooldown(slot) > 0:
 		return WHY_COOLDOWN
-	if slot == Slot.SIGNATURE and not can_spend_signature(p):
-		return WHY_RESOURCE
-	return ""
+	return WHY_RESOURCE if slot == Slot.SIGNATURE and not can_spend_signature(p) else ""
 
 
 ## M9 review: the stack in hotbar slot `hotbar_slot` of player `p` (-1 = the selected one; a slot past the hotbar = none).
@@ -323,6 +391,40 @@ static func weapon_damage(p: Player, base: int) -> int:
 	if not p.gear_on:
 		return base
 	return Gear.attack_damage(weapon_stack(p), base)
+
+
+## The damage a skill that is not swung or shot with the weapon in hand (CLASS_GEAR_SKILLS) lands for player `p`, of base damage `base`:
+## that of the best unbroken weapon of his class in his bag (docs/design/combat.md §2; with `gear_on`), else `base`. wear_class_weapon: its wear.
+static func class_damage(p: Player, base: int) -> int:
+	return best_damage(p.inventory, p.class_id(), base) if p.gear_on else base
+
+
+## What choice skill `id` of player `p` does before the zeal: its damage with the class's best weapon; a poison's is its own.
+static func choice_damage(p: Player, id: StringName) -> int:
+	return class_damage(p, num_i(id, "damage")) if num_i(id, "poison_ticks") == 0 else num_i(id, "damage")
+
+
+static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
+	var i: int = best_slot(inv, class_id)
+	return Gear.attack_damage(inv.stack_at(i), base) if i >= 0 else base
+
+
+## The slot of `inv` with the class's best unbroken weapon (-1: none is better than bare damage).
+static func best_slot(inv: Inventory, class_id: String) -> int:
+	var at: int = -1
+	var best: int = 100
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.attack_damage(s, 100) > best:
+			best = Gear.attack_damage(s, 100)
+			at = i
+	return at
+
+
+## The weapon class_damage took its damage from wears as by one attack. Returns whether it wore.
+static func wear_class_weapon(p: Player) -> bool:
+	var i: int = best_slot(p.inventory, p.class_id()) if p.gear_on else -1
+	return i >= 0 and Gear.wear_weapon(p.inventory, i, p.inventory.stack_at(i).id) != null
 
 
 ## M9b: a weapon skill's use wear (like an attack: Gear.wear_weapon once, with `gear_on`). Returns whether it wore.
@@ -464,7 +566,7 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 		hint: Player = null) -> Prepared:
 	var r: Prepared = Prepared.new()
 	r.slot = slot
-	r.id = kit_skill(p.class_id(), slot)
+	r.id = slot_skill(p, slot)
 	r.why = refusal(p, slot, hotbar_slot)
 	if not r.ok():
 		return r
@@ -497,9 +599,17 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_target(origin, Combat.body_point(r.target.sim_position)).round()
 			else:
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
-	if POINT_SKILLS.has(r.id):
-		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST)  # M9b
+	if r.id == STAR_RAIN and not p.has_mark():
+		r.why = WHY_NO_MARK
+	elif at_point(r.id) or is_choice(r.id):
+		r.throw_to = point_for(p, r.id, cursor)
 	return r
+
+
+## Where a skill aimed at a point comes down with the cursor there (M9b); a choice skill of another shape: the cursor, its line runs over the
+## ground toward it (ChoiceCasts.plan).
+static func point_for(p: Player, id: StringName, cursor: Vector2) -> Vector2:
+	return reach_point(p.data, p.sim_position, cursor, num_f(id, "range_px"), id != HEALING_MIST and id != ROSE_WINDOW) if at_point(id) else cursor.round()
 
 
 # --- landing ------------------------------------------------------------------------------------------------
@@ -524,6 +634,7 @@ class Landed:
 	var warded: int = 0
 	var strike: Arena.Strike
 	var zone: Arena.Zone
+	var cast: ChoiceCasts.Cast
 	var damage: int = 0
 	var wore: bool = false
 	var edits: Array[EditLog.WorldEdit] = []
@@ -559,10 +670,12 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			# 2-3 R73: with the heretic kinds (offline) the taunt reaches the ones that keep their distance (pull_radius_px)
 			var reach: float = num_f(TAUNT, "pull_radius_px") if arena.kinds_on else num_f(TAUNT, "radius_px")
 			r.taunted = arena.taunt(p, reach, num_i(TAUNT, "taunt_ticks"))
+			p.skills.on_taunted(p.class_id(), r.taunted)
 		PIERCING_ARROW:
 			r.shot = arena.skill_shot(p, PIERCING_ARROW, p.action_aim,
-				Prayer.zeal_damage(Collection.arrow_damage(num_i(PIERCING_ARROW, "damage"), p), p),
+				Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(PIERCING_ARROW, "damage")), p), p),
 				num_f(PIERCING_ARROW, "reach_px"), num_f(PIERCING_ARROW, "speed"), true, owner_slot)
+			r.wore = wear_class_weapon(p)
 		HEAL:
 			var t: Player = null
 			for q: Player in party:
@@ -581,8 +694,9 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			arena.add_burst(Arena.BurstKind.HEAL, t.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, t.get_instance_id(),
 				p.get_instance_id())
 		GROUND_SLAM:
-			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(num_i(GROUND_SLAM, "damage"), p),
+			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(class_damage(p, num_i(GROUND_SLAM, "damage")), p),
 				num_f(GROUND_SLAM, "push_px"))
+			r.wore = wear_class_weapon(p)
 		CRUSHING_BLOW, HEAVY_STRIKE, SWEEP:
 			# M9b: a melee arc along the aim the action started with (the sword, the pickaxe, the sickle); never mines or harvests.
 			var kinds: Dictionary[StringName, int] = {CRUSHING_BLOW: Arena.BurstKind.CRUSH, HEAVY_STRIKE: Arena.BurstKind.HEAVY,
@@ -590,6 +704,8 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(id, "damage")), p)  # M10a: the zeal on top
 			r.hits = arena.melee_skill(p, p.action_aim, r.damage, num_f(id, "reach_px"), num_f(id, "arc_deg"),
 				num_i(id, "stun_ticks"), num_i(id, "slow_pct"), num_i(id, "slow_ticks"), kinds[id], r.edits)
+			if id == HEAVY_STRIKE:
+				p.skills.on_pick_hit(p.class_id(), arena.foes_met)
 			r.wore = wear_weapon(p)
 		FAN_SHOT:
 			r.damage = Prayer.zeal_damage(Collection.arrow_damage(weapon_damage(p, num_i(FAN_SHOT, "damage")), p), p)
@@ -599,6 +715,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		HOLY_BURST:
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(HOLY_BURST, "damage")), p)
 			r.hits = arena.area_hit(p, p.action_target, num_f(HOLY_BURST, "radius_px"), r.damage, Arena.BurstKind.HOLY)
+			p.skills.on_burst_hit(p.class_id(), arena.foes_met)
 			r.doused = arena.douse_fires(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # 2-3 R73
 			r.cleansed = arena.cleanse_pools(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # R75
 			r.wore = wear_weapon(p)
@@ -610,10 +727,20 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 				r.why = WHY_RESOURCE
 				return r
 			_land_signature(p, id, arena, party, r)
+		JUDGEMENT, UPHEAVAL, SPIRIT_HERD, NIGHT_FOREST, BULWARK, STAR_RAIN, EVENING_BELL, ROSE_WINDOW, BRIGHT_VEIN, MOON_CAPS:
+			r.damage = choice_damage(p, id)
+			if num_i(id, "poison_ticks") == 0 or Config.ZEAL_COUNTS_POISON:
+				r.damage = Prayer.zeal_damage(r.damage, p)
+			r.cast = arena.casts.begin(id, p, r.damage)
+			if r.cast == null:
+				r.why = WHY_NO_MARK  # as a heal on one at full HP: nothing spent, no cooldown
+				return r
+			if num_i(id, "poison_ticks") == 0:
+				r.wore = wear_class_weapon(p)
 		_:
 			r.why = WHY_NO_SKILL
 			return r
-	var slot: int = p.action_skill_slot if p.action_skill_slot >= 0 else slot_of(p.class_id(), id)
+	var slot: int = p.action_skill_slot if p.action_skill_slot >= 0 else (Slot.CHOICE if is_choice(id) else slot_of(p.class_id(), id))
 	p.skills.start_cooldown(slot, cooldown_ticks(id))
 	return r
 
@@ -637,14 +764,16 @@ static func _land_signature(p: Player, id: StringName, arena: Arena, party: Arra
 			arena.add_burst(Arena.BurstKind.OATH, p.sim_position, radius, pid, pid)
 			arena.note_ward(warded)  # M9c: a session's clients draw the shield over each of them
 		ARROW_RAIN:
-			r.damage = Prayer.zeal_damage(Collection.arrow_damage(num_i(ARROW_RAIN, "damage")
-				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100, p), p)
+			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(ARROW_RAIN, "damage")
+				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100), p), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ARROWS, p.action_target, num_f(ARROW_RAIN, "radius_px"),
 				num_i(ARROW_RAIN, "delay_ticks"), r.damage, 0, pid)
+			r.wore = wear_class_weapon(p)
 		ROCKFALL:
-			r.damage = Prayer.zeal_damage(num_i(ROCKFALL, "damage"), p)
+			r.damage = Prayer.zeal_damage(class_damage(p, num_i(ROCKFALL, "damage")), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ROCKS, p.action_target, num_f(ROCKFALL, "radius_px"),
 				num_i(ROCKFALL, "delay_ticks"), r.damage, num_i(ROCKFALL, "stun_ticks"), pid)
+			r.wore = wear_class_weapon(p)
 		BLESSING:
 			r.zone = arena.add_zone(Arena.ZoneKind.BLESSING, p.sim_position, num_f(BLESSING, "radius_px"),
 				num_i(BLESSING, "duration_ticks"), num_i(BLESSING, "interval_ticks"), num_i(BLESSING, "heal_hp"), pid, pid)
