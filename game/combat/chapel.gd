@@ -16,6 +16,10 @@ var flock: Array[HereticSim] = []
 var prayed: int = 0
 var rest: int = 0
 var _fell: bool = false
+## The priests a saved world was read with that an earlier flock's may be (elite, or with the crystal): nobody rests for one who has not fallen, and the
+## file's rest may be over, so his death starts it here too, or saving and opening would bring the next at once. Looked for once, at the first step.
+var _read: Array[HereticSim] = []
+var _looked: bool = false
 var _hp: Dictionary[int, int] = {}
 var _events: Array[StringName] = []
 
@@ -41,6 +45,13 @@ func take_events() -> Array[StringName]:
 
 
 func step(a: Arena, players: Array[Player]) -> void:
+	if not _looked:
+		_looked = true
+		_read = a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.kind == HereticSim.PRIEST and (h.elite or h.bearer) and not gathered())
+	for h: HereticSim in _read:
+		if not h.alive():
+			a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	_read = _read.filter(func(h: HereticSim) -> bool: return h.alive())
 	if gathered() and not a.heretics.has(priest) and flock.all(func(h: HereticSim) -> bool: return not a.heretics.has(h)):
 		_over()  # taken off the map whole
 	if not gathered():
