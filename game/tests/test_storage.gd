@@ -375,6 +375,64 @@ func _check_stow() -> void:
 		check(UiText.width(ChestPanel.TITLE) + 6 + UiText.width(words) + 6 + UiText.width("16/16") <= w, "'%s' fits the header" % words)
 
 
+## In a session (this machine a guest; the host's part played here, Storage.stow_at): the key sends one STOW that names the slots, the bag stays as it is
+## till the answer, and the note says what truly went.
+func _check_stow_asked(main: Main, slot: int) -> void:
+	var p: Player = main.player
+	var chest: WorldData.Chest = main.hud.chest.chest
+	var was: Array[ItemStack] = Storage.copy_slots(chest)
+	var had: String = p.inventory.describe()
+	var stone: String = NamesKo.item(&"stone_a")
+	var data: WorldData = main.world.data
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
+	main.hud._note_texts.clear()
+	main.chest_stow()
+	main.chest_stow()
+	if not check(main.net.local_ops.size() == 1 and p.inventory.describe() == had, "one request however often the key is pressed, nothing moved yet"):
+		return
+	var f: NetProtocol.InputFrame = main.net.local_ops[0]
+	check_eq([f.op, f.map, f.cell, f.count, f.slot], [NetProtocol.Op.STOW, main.current_map, main.hud.chest.rect.position, 0b11 << (slot - p.inventory.hotbar_size), 0],
+		"the chest, and the two slots with something to put away: %s" % f.describe_op())
+	main._await_stow()
+	check(main.hud._note_texts.is_empty() and main._stow_asked != null, "no word before the answer")
+	var done: Storage.Stowed = Storage.stow_at(data, p.sim_position, p.inventory, f.cell, f.count)
+	check_eq([done.edits.size(), done.items.get(&"stone_a", 0)], [1, 9], "the host's part: %s" % done.items)
+	main.net.local_ops.clear()  # answered (over a link: _check_stow_flow of test_net_build)
+	main._await_stow()
+	check(main.hud._note_texts.has("넣음: %s 9" % stone) and main._stow_asked == null, "the answer is here: the note at once (%s)" % main.hud._note_texts)
+	# A friend was first: only 4 find room, or none; or the request never came there.
+	for case: String in ["part", "none", "lost"]:
+		p.inventory.slots[slot] = ItemStack.new(&"stone_a", 9, 0)
+		for i: int in chest.slots.size():
+			chest.slots[i] = was[i].copy() if was[i] != null else null
+		main.hud._note_texts.clear()
+		main.hud._refused = ""
+		main.chest_stow()
+		f = main.net.local_ops[0]
+		if case != "lost":
+			for i: int in chest.slots.size():
+				chest.slots[i] = ItemStack.new(&"stone_a", ItemDB.get_def(&"stone_a").stack_max, 0)
+			chest.slots[0].count -= 4 if case == "part" else 0
+			Storage.stow_at(data, p.sim_position, p.inventory, f.cell, f.count)
+		main.net.local_ops.clear()
+		main._await_stow()
+		var said: bool = main.hud.refused_now() == NamesKo.refusal(Storage.WHY_ALIKE_FULL) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_ALIKE_FULL))
+		check_eq([main.hud._note_texts.has("넣음: %s 4 · 일부 남음" % stone), said, main._stow_asked], [case == "part", case == "none", null], "%s: told as it went (%s)" % [case, main.hud._note_texts])
+	# What cannot go is said without asking the host.
+	main.hud.chest.stays = [&"stone_a"]
+	main.chest_stow()
+	check(main.net.local_ops.is_empty() and main._stow_asked == null and (main.hud.refused_now() == NamesKo.refusal(Storage.WHY_LEFT) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_LEFT))),
+		"all of it to stay: said here, no request")
+	main.hud.chest.stays = []
+	main.hud._note_texts.clear()
+	main.net.role = NetSession.Role.OFFLINE
+	p.inventory.slots[slot] = ItemStack.new(&"stone_a", 9, 0)
+	for i: int in chest.slots.size():
+		chest.slots[i] = was[i]
+	check_eq(p.inventory.describe(), had, "(the bag as it was)")
+
+
 ## In the open chest: the right click on a bag slot, the ribbon, the card's line and the key; and what is picked by hand goes all the same.
 func _check_stay_click(main: Main, slot: int) -> void:
 	var p: Player = main.player
@@ -400,11 +458,9 @@ func _check_stay_click(main: Main, slot: int) -> void:
 	check(panel.stays.size() == 1 and main.hud.refused_now() == NamesKo.refusal(Storage.WHY_STAYS_ANYWAY), "a sword never goes at once: said so")
 	main.net.role = NetSession.Role.CLIENT
 	main.chest_stay(0)
-	check(panel.stays.size() == 1, "in a session, where the key does nothing: neither does this")
-	panel.stows = false
-	_right_click(main, Vector2(Hud.slot_origin(0, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
-	check(panel.stays.size() == 1 and not panel.ribboned(p.inventory.slots[0]), "nor the click, and no ribbon there")
-	panel.stows = true
+	check(panel.stays.is_empty() and main.net.local_ops.is_empty(), "in a session too, and the host hears nothing of it")
+	main.chest_stay(0)
+	check(panel.stays.size() == 1 and panel.ribboned(p.inventory.slots[0]), "on again")
 	main.net.role = NetSession.Role.OFFLINE
 	main.hud.hover_at(Vector2(-9, -9))
 	await await_frames(2)  # the ribbon and the slots drawn once
@@ -462,7 +518,6 @@ func _check_stays() -> void:
 ## The line under a bag slot's card in the chest: every material's card still ends over the hotbar, with the mouse and with the controller.
 func _check_stay_cards() -> void:
 	var p: ChestPanel = ChestPanel.new()
-	p.stows = true
 	var inv: Inventory = Inventory.new()
 	var tallest: int = 0
 	var lines: int = 0
@@ -486,8 +541,6 @@ func _check_stay_cards() -> void:
 				lines += 1
 	Pad.on = false
 	check(lines > 100 and tallest <= InfoCard.BAG_MAX_H, "the tallest of %d: %d of %d px" % [lines, tallest, InfoCard.BAG_MAX_H])
-	p.stows = false
-	check_eq(p.stay_hint(ItemStack.new(&"stone_a", 1, 0)), "", "where nothing is put away at once (a session): no line")
 	p.free()
 
 
@@ -684,10 +737,7 @@ func _check_main() -> void:
 	InputMap.action_erase_events(&"drop")
 	for ev: InputEvent in keys:
 		InputMap.action_add_event(&"drop", ev)
-	main.net.role = NetSession.Role.CLIENT
-	main.chest_stow()
-	check_eq(p.inventory.count_of(&"stone_a"), 13, "not in a session")
-	main.net.role = NetSession.Role.OFFLINE
+	_check_stow_asked(main, alike)
 	main._chest_input(_action_event(&"drop"))
 	check(p.inventory.stack_at(alike) == null and p.inventory.slots[0].count == 4 and p.inventory.count_of(&"planks") == 5 and panel.chest.slots[3].count == 10,
 		"the bag's stones in, the hotbar's and the planks stay")
@@ -710,7 +760,7 @@ func _check_main() -> void:
 	main.close_chest()
 	main.net.role = NetSession.Role.CLIENT
 	main.open_chest(open_at)
-	check_eq(panel.told(), ChestPanel.SHARED, "in a session the header offers nothing")
+	check_eq(panel.told(), "%s: 같은 것 넣기" % GameSettings.action_label(&"drop"), "in a session the header names the key too")
 	main.close_chest()
 	main.net.role = NetSession.Role.OFFLINE
 	main.open_chest(open_at)

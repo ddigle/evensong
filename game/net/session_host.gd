@@ -868,6 +868,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_swap(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.CHEST:
 		_chest(m, frame)
+	elif frame.op == NetProtocol.Op.STOW:
+		_stow(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.BUY:
 		_buy(m, frame)  # M8b
 	elif frame.op == NetProtocol.Op.SELL:
@@ -1482,8 +1484,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if (frame.op == NetProtocol.Op.SELECT or frame.op == NetProtocol.Op.SWAP) and m.gate != null:
-		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps)
+	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW] and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's too
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
@@ -2977,6 +2979,28 @@ func _chest(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var key: Vector2i = moved.edits[0].cell if not moved.edits.is_empty() else frame.cell
 	s.log_event("chest", "slot=%d map=%d %s item=%s count=%d left=%d at=%d,%d" % [m.slot, m.map_id,
 		"take" if frame.chest_take else "store", moved.item, moved.count, moved.left, key.x, key.y])
+
+
+## STOW (the put-down key in the open chest panel): request rate, then Storage.stow_at on the member's map: what lies in the slots its sender
+## names, each into the chests about that already hold its like. All of it in one frame, so of two at one chest the second finds what the first
+## left, as with CHEST. Nothing that goes: refused, nothing changed (its sender's screen had another chest than this one now is).
+func _stow(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	var done: Storage.Stowed = Storage.stow_at(p.data, p.sim_position, p.inventory, frame.cell, frame.count)
+	if done.items.is_empty():
+		_refuse_op(m, frame, done.why if not done.why.is_empty() else Storage.WHY_ALIKE_FULL if done.full else Storage.WHY_NOTHING_ALIKE)
+		return
+	for e: EditLog.WorldEdit in done.edits:
+		apply_world_edit(e, m.map_id, true)
+	chest_moves += 1
+	m.count_done("stow")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("chest", "slot=%d map=%d stow items=%s full=%s edits=%d at=%d,%d" % [m.slot, m.map_id, done.items, done.full, done.edits.size(),
+		frame.cell.x, frame.cell.y])
 
 
 ## The forest of map `map` (made when missing, or when the map got other data); null for a map this session has none of.
