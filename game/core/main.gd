@@ -4871,6 +4871,7 @@ func close_crafting() -> void:
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
 	_await_blow()
+	_await_stow()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
@@ -5253,7 +5254,6 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
-	hud.chest.stows = not _in_session()
 	hud.chest.class_id = player.class_id()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
@@ -5357,28 +5357,87 @@ func _chest_input(event: InputEvent) -> void:
 		select_hotbar(1)
 
 
-## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
-## one slot a request.
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). In a session the host does it (a STOW request
+## that names the slots, SessionHost._stow); why nothing goes is said here at once, what went once the bag shows it (_await_stow).
 func chest_stow() -> void:
-	if not chest_open() or _in_session():
+	if not chest_open() or _stow_asked != null:
 		return
-	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays)
+	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
+	var m: Storage.Stowed = Storage.stow_look(player.inventory, about, hud.chest.stays) if _in_session() \
+		else Storage.stow(player.inventory, about, hud.chest.stays)
 	if m.items.is_empty():
-		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
-		if hud.card_now() != null:
-			say_refused(why)
-		else:
-			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+		_say_not_stowed(m)
+		return
+	if _in_session():
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.STOW, 0, Storage.stow_mask(player.inventory, hud.chest.stays))
+		f.map = current_map
+		f.cell = hud.chest.rect.position
+		net.queue_op(f)
+		_stow_asked = f
+		_stow_look = m
+		_stow_had = _past_the_hotbar(m)
+		print("EVENSONG_CHEST stow request %s slots=%04x" % [m.items, f.count])
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
 
 
+## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
+## each of those the bag held then.
+var _stow_asked: NetProtocol.InputFrame = null
+var _stow_look: Storage.Stowed = null
+var _stow_had: Dictionary[StringName, int] = {}
+
+
+## How many of each item in `m` the bag holds past the hotbar.
+func _past_the_hotbar(m: Storage.Stowed) -> Dictionary[StringName, int]:
+	var out: Dictionary[StringName, int] = {}
+	for id: StringName in m.items:
+		out[id] = 0
+		for i: int in range(player.inventory.hotbar_size, player.inventory.size()):
+			var s: ItemStack = player.inventory.stack_at(i)
+			if s != null and s.id == id:
+				out[id] += s.count
+	return out
+
+
+## In a session: once the last STOW is answered (NetSession.swap_waits: the host sends the bag whether anything went or not, or it is given up), says
+## what truly left the bag. Less than was asked (a friend was first at the chest): some stayed. Nothing at all: why, by the chests as they are now.
+func _await_stow() -> void:
+	if _stow_asked == null or net.swap_waits(_stow_asked):
+		return
+	_stow_asked = null
+	var now: Dictionary[StringName, int] = _past_the_hotbar(_stow_look)
+	var went: Storage.Stowed = Storage.Stowed.new()
+	went.beside = _stow_look.beside
+	went.full = _stow_look.full
+	for id: StringName in _stow_look.items:
+		var n: int = clampi(_stow_had[id] - now[id], 0, _stow_look.items[id])
+		went.full = went.full or n < _stow_look.items[id]
+		if n > 0:
+			went.items[id] = n
+	if not went.items.is_empty():
+		print("EVENSONG_CHEST stowed %s full=%s" % [went.items, went.full])
+		hud.note(NamesKo.stowed(went))
+	elif chest_open():
+		var look: Storage.Stowed = Storage.stow_look(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays)
+		if look.items.is_empty():
+			_say_not_stowed(look)
+
+
+## Says why nothing of `m` went.
+func _say_not_stowed(m: Storage.Stowed) -> void:
+	var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
+	if hud.card_now() != null:
+		say_refused(why)
+	else:
+		hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+
+
 ## A right click on inventory slot `slot` while the chest is open: that item is to stay in the bag when chest_stow puts its like away, or no
-## longer. A click on it, half of it, a sale and a recipe take it all the same: there it is picked by hand. Where chest_stow does nothing (a session)
-## there is nothing to say.
+## longer. A click on it, half of it, a sale and a recipe take it all the same: there it is picked by hand. This machine's alone, in a session too.
 func chest_stay(slot: int) -> void:
-	if not chest_open() or _in_session():
+	if not chest_open():
 		return
 	var s: ItemStack = player.inventory.stack_at(slot)
 	if s == null:
@@ -5432,6 +5491,7 @@ func _connect_skills(p: Player) -> void:
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	p.mark_provider = _has_mark.bind(p)
+	p.arena_provider = arena_here
 	for pair: Array in [[p.skill_refused, _on_skill_refused], [p.skill_started, _on_skill_started],
 			[p.prayer_refused, _on_prayer_refused]]:  # M10a: a use, a throw or Space while praying (logged)
 		var sig: Signal = pair[0]
@@ -5487,6 +5547,8 @@ func skill_impact(p: Player, id: StringName) -> void:
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
 		if r.why == Skills.WHY_NO_MARK:
 			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
+		elif id == Thief.FINISHER:
+			p._refuse_skill(Skills.Slot.SIGNATURE, id, r.why)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		current_world().apply_edit(e)
