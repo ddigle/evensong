@@ -437,7 +437,7 @@ static func _ints(v: Variant) -> Variant:
 
 
 ## format-29: the keys of file object `root` this build has no word for (not in KEYS), to be written back as they are (Sheet.kept): all of
-## them, or none with a note in `fitted` when together they are more than KEPT_MAX_BYTES of text, or would not read back from a file as
+## them, or none with a note in `fitted` when together they are more than KEPT_MAX_BYTES of text (or half a file as it is written), or would not read back from a file as
 ## the values they are (a control character in a string, which _read_root refuses; a number of more digits than JSON.stringify writes).
 static func _kept_of(root: Dictionary, fitted: PackedStringArray) -> Dictionary:
 	var kept: Dictionary = {}
@@ -448,7 +448,8 @@ static func _kept_of(root: Dictionary, fitted: PackedStringArray) -> Dictionary:
 		return kept
 	var text: String = _ascii(JSON.stringify(kept, "", false))
 	var json: JSON = JSON.new()
-	var plain: bool = text.length() <= KEPT_MAX_BYTES
+	# the file is written with tabs: lists deep inside lists grow by them, and a file over CHARACTER_FILE_MAX_BYTES is never written
+	var plain: bool = text.length() <= KEPT_MAX_BYTES and _ascii(JSON.stringify(kept, "\t", false)).length() <= Config.CHARACTER_FILE_MAX_BYTES / 2
 	for i: int in text.length() if plain else 0:
 		plain = plain and text.unicode_at(i) >= 0x20 and text.unicode_at(i) <= 0x7e
 	if plain and json.parse(text) == OK and typeof(json.data) == TYPE_DICTIONARY:
