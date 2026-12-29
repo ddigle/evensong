@@ -94,7 +94,8 @@ extends RefCounted
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
-##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest)
+##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
+##                                Nothing when he starts on another map
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
