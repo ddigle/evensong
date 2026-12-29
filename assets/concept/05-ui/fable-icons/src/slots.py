@@ -154,8 +154,9 @@ def main() -> None:
     if any(a != "--copy" for a in args):
         sys.exit("slots: [--copy] [--sheet <file>]")
     copy = "--copy" in args
+    grids = {name: grid(name) for name in SLOTS}  # all of them first: a typo in the last stops before anything is written
     for name in SLOTS:
-        rows = grid(name)
+        rows = grids[name]
         if sheet is not None and not copy:
             continue  # a look only: the tracked files stay as they are
         png(OUT / f"slot_{name}_f01.png", S, S, lambda x, y: DIM if rows[y][x] == "#" else (0, 0, 0, 0))
