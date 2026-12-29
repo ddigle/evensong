@@ -300,7 +300,9 @@ func call_refusal(id: StringName, class_id: String) -> String:
 	if not called:
 		return fight.call_refusal() if fight != null else ""
 	var bit: int = 1 << Config.CLASSES.find(class_id)
-	if paid_by(boss) == 0 or paid_by(boss) & bit != 0:  # 0: a call from before payments were kept
+	if paid_by(boss) & bit != 0:
+		return Crafting.WHY_CALL_PAID
+	if paid_by(boss) == 0:  # a call from before payments were kept
 		return Crafting.WHY_CALLED
 	return Crafting.WHY_CALL_AWAKE if fight != null and fight.sim.awake() else ""
 

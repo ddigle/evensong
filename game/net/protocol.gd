@@ -689,7 +689,7 @@ const SHOT_EVENTS_MAX: int = 255
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
 ## TOMB_WARNED's number is the slot of who pressed. RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
-## CALL_*: of the boss of the map it names, told on every map (REFUSED: the payer's). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
+## CALL_*: of the boss of the map it names, told on every map (REFUSED: on the payer's machine alone). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
 ## the tile's x is which of Crafting.CALL_WHYS; SHARE_LEFT: the class (Config.CLASSES) that paid and was not there.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT }

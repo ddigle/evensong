@@ -1299,7 +1299,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
 	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_HAS_ELEMENT: "이미 이 원소를 입혔습니다",
 	Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
-	Crafting.WHY_NO_CALL: "여기서는 아직 부를 수 없습니다", Crafting.WHY_CALLED: "이미 제 방에서 기다립니다", Crafting.WHY_CALL_AWAKE: "싸우는 중입니다 · 잠들면 낼 수 있습니다",
+	Crafting.WHY_NO_CALL: "여기서는 아직 부를 수 없습니다", Crafting.WHY_CALLED: "이미 제 방에서 기다립니다", Crafting.WHY_CALL_PAID: "값을 이미 냈습니다 · 제 방에서 기다립니다", Crafting.WHY_CALL_AWAKE: "싸우는 중입니다 · 잠들면 낼 수 있습니다",
 	Crafting.WHY_ROOM_TAKEN: "그 방에 누가 있습니다 · 나온 다음 부르세요", Crafting.WHY_ROOM_BUILT: "방 주인과 기둥이 설 자리에 놓인 것을 치우세요",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",

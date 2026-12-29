@@ -1160,7 +1160,16 @@ func _check_called_back() -> void:
 		main._physics_process(1.0 / 60.0)
 		check_eq(_boss_in_file(id), WorldSave.BOSS_ASLEEP, "and so is the call")
 		inv.add(ItemDB.MONEY, r.inputs[0].count)
-		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_CALLED, "not twice")
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_CALL_PAID, "not twice")
+		var boss: int = WorldProgress.boss_of_call(id)
+		for v: Crafting.Recipe in Crafting.recipes_for(Crafting.RELIC).filter(func(row: Crafting.Recipe) -> bool: return row.call == id and not row.vow.is_empty()):
+			check_eq(Crafting.refusal(v, "paladin", inv, progress), Crafting.WHY_CALL_PAID, "nor by the row of a vow (%s)" % v.vow)
+			var other: Inventory = Inventory.new()
+			other.add(ItemDB.MONEY, r.inputs[0].count)
+			var o: Crafting.Outcome = Crafting.craft(v, "archer", other, progress)
+			check(o.ok() and not o.first and f.stat("resets") == resets and progress.paid_by(boss) == 1 << Config.CLASSES.find("paladin") | 1 << Config.CLASSES.find("archer"),
+				"another class pays for his own by it: it is not called over again")
+			progress.set_paid(boss, 1 << Config.CLASSES.find("paladin"))
 		f.wake([main.player] as Array[Player])
 		f.hit(50, main.player.get_instance_id())
 		f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)
@@ -1175,7 +1184,7 @@ func _check_called_back() -> void:
 		progress = main.world_progress()
 		inv = main.player.inventory
 		check(f.called and f.sim.state == BossSim.State.SLEEP and (progress.boss2_defeated if saint else progress.boss_defeated), "opened again: it still waits")
-		check_eq([progress.paid_by(WorldProgress.boss_of_call(id)), Crafting.refusal(r, "paladin", inv, progress)], [1 << Config.CLASSES.find("paladin"), Crafting.WHY_CALLED],
+		check_eq([progress.paid_by(WorldProgress.boss_of_call(id)), Crafting.refusal(r, "paladin", inv, progress)], [1 << Config.CLASSES.find("paladin"), Crafting.WHY_CALL_PAID],
 			"and who paid is known")
 		# A session's fight on the same file waits there too; what it writes is what it was given.
 		var rec: WorldSave.BossRecord = WorldSave.boss_record(f)

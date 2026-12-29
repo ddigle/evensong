@@ -1256,10 +1256,8 @@ func _keep_progress(data: WorldData) -> void:
 ## (WorldProgress.tales, road). The day and what goes with it: _run_day.
 func _keep_tales(c: NetProtocol.WorldState) -> void:
 	progress.road = c.road
-	if progress.paid != c.paid or progress.heard_calls != c.called:
-		progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call, and which stand called back (the relic bench)
-		progress.heard_calls = c.called
-		progress.revision += 1
+	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call, and which stand called back (the relic bench); _run_day moves
+	progress.heard_calls = c.called  # the revision for every message
 	for i: int in VillagerTalk.IDS.size():
 		if c.tale_at(i) > 0:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)

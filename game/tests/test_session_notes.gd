@@ -3,6 +3,8 @@ extends "res://tests/base_test.gd"
 ## changes on its machine, where offline the same words come from Main's own steps. One process: main.tscn offline, then made a client
 ## (NetSession.role, a SessionClient with nothing on the wire) and ticked through Main's session branch (_physics_process).
 
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+
 
 func run() -> Array[String]:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -189,9 +191,14 @@ func _check_call(main: Main, p: Player) -> void:
 	main._calls_owed = 0
 	main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [1, Main.CALL_SAVE_TICKS - 1], "paid now: written shortly after")
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_notes_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.saves = SaveStore.new(dir)
+	main.save_writes = true
 	for i: int in 2 * Main.CALL_SAVE_TICKS:
 		main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [1, 0], "once")
+	check(FileAccess.file_exists(main.saves.character_path("guest")), "and it is written")
 	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
 	main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: the same")
@@ -200,6 +207,9 @@ func _check_call(main: Main, p: Player) -> void:
 	check_eq(main._call_save_in, 0, "and once")
 	main._character_live = false
 	main.character_name = ""
+	main.save_writes = false
+	main.saves = null
+	SaveWorldTest._remove_dir(dir)
 
 
 ## start-7, night-8: a session's evening and morning say what they mean (since 2-4a a client runs the host's hour from its world message, and

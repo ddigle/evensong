@@ -4300,6 +4300,8 @@ func _go_offline_combat() -> void:
 	# allowed place around it (PROVISIONAL README "M5c 호스트를 잃었을 때 제단"), before the offline arena takes its light.
 	if not world.data.altar_rect.has_area() and not player.carrying_altar:
 		restore_altar(world, bodies_on(Config.MAP_SURFACE))
+	world_progress().heard_calls = -1  # no host any more to pay for a boss's call: the bench has the row where a fight of this machine's own is
+	world_progress().revision += 1
 	_take_over_spread()  # 2-4a: before the arenas (the surface's hits its shrines); the clock (day_clock) goes on from the host's hour
 	setup_combat()
 	# M5a: and farming (the fields the host's world had, with fresh timers: Farm.setup).
