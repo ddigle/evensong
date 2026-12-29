@@ -10,6 +10,7 @@ const STEEPEST: float = 0.11
 ## The same for a step over a ramp's side, from its top or its foot onto the ground beside it.
 const RAMP_SIDE: float = 0.41
 const HEIGHTS: String = "res://tests/fixtures/river_heights.json"
+const ThinTown := preload("res://tools/thin_town.gd")
 
 
 func _init() -> void:
@@ -114,6 +115,7 @@ func _check_yard(d: WorldData) -> void:
 				(yard if c.x >= d.altar_rect.end.x else green).append(c)
 	_check_green(d, green)
 	check_eq(yard.size(), 6, "the store yard's cells of grass (%s)" % [yard])
+	_check_mown(d, green + yard)
 	var chests: int = 0
 	var fields: int = 0
 	var first: WorldData = oak()
@@ -125,6 +127,44 @@ func _check_yard(d: WorldData) -> void:
 			fields += 1 if Farming.till_refusal(first, Arena.spawn_feet(c + by), c).is_empty() else 0
 	check(chests >= 2, "a chest goes down there (%d ways)" % chests)
 	check_eq(fields, 12, "and every cell of it is tilled once the altar has its first tier")
+
+
+## What the picture's tool mows (tools/thin_town.gd) is the ground where things are put down, and what it leaves there is a lawn.
+func _check_mown(d: WorldData, bare: Array[Vector2i]) -> void:
+	var open: Dictionary[Vector2i, bool] = ThinTown.open_cells()
+	var mine: Array[Vector2i] = []
+	for c: Vector2i in bare:
+		mine.append(c - Village.origin_of(d))
+	check(open.size() == mine.size() and open.has_all(mine), "it mows the %d cells where one may put things down (%d)" % [mine.size(), open.size()])
+	var atlas: Image = Image.create_empty(32, 16, false, Image.FORMAT_RGBA8)
+	atlas.fill_rect(Rect2i(0, 0, 16, 16), Color8(128, 0, 0))  # leaves
+	atlas.fill_rect(Rect2i(16, 0, 16, 16), Color8(128, 64, 0))  # petals
+	var look: ShaderMaterial = ShaderMaterial.new()
+	look.shader = load("res://view3d/town/plants.gdshader")
+	look.set_shader_parameter(&"atlas", ImageTexture.create_from_image(atlas))
+	var land: VillageLand = Village.layout(Village.Kind.RIVER).land
+	var on: Vector2 = Vector2(mine[0]) - land.middle
+	var off: Vector2 = Vector2(Village.layout(Village.Kind.RIVER).floor_cells[0]) - land.middle
+	var rows: PackedFloat32Array = []
+	for p: Array in [[on, 9, 0], [on, 10, 0], [on, 6, 16], [on, 8, 16], [off, 14, 0], [off, 14, 16]]:  # where, dots high, x in the atlas
+		var at: Vector2 = p[0]
+		var high: int = p[1]
+		var from: int = p[2]
+		rows.append_array([0.25, 0, 0, at.x, 0, high / ThinTown.DOTS, 0, 0, 0, 0, 1, at.y, 1, 1, 1, 1, from, 0, 0, 0])
+	var n: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	n.multimesh = MultiMesh.new()
+	n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	n.multimesh.use_colors = true
+	n.multimesh.use_custom_data = true
+	n.multimesh.instance_count = 6
+	n.multimesh.buffer = rows
+	n.material_override = look
+	check_eq(ThinTown.mow(n, open), 2, "the tall grass and the flower go")
+	var left: Array[int] = []
+	for i: int in n.multimesh.instance_count:
+		left.append(roundi(n.multimesh.buffer[i * ThinTown.STRIDE + 5] * ThinTown.DOTS))
+	check_eq(left, [9, 6, 14, 14] as Array[int], "short grass and buds stay, and all beside the cells")
+	n.free()
 
 
 ## The green (river.py's "green"): lawn south of the plaza that is nothing either, for the stations and their chests. A chest stands only in the village or the
