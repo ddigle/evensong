@@ -111,6 +111,9 @@ var march: PackedVector2Array = []
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
+## Its own place in the wave's room ((-1, -1): none), and whether it is off its march to look where it last saw its prey (Arena._seek): then back there.
+var post: Vector2i = Vector2i(-1, -1)
+var seeking: bool = false
 ## How often it lost sight of its prey on its march since it last struck, and where it last saw it.
 var losses: int = 0
 var seen_at: Vector2 = Vector2.ZERO

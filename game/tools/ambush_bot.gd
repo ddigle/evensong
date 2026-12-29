@@ -6,7 +6,8 @@ extends SceneTree
 ## with nobody in sight back in the middle or in the corner it chose: lived or not; and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
-## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks a minute after he is gone.
+## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
+## or stands outside the room, a minute after he is gone.
 
 const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
@@ -163,6 +164,7 @@ func _stand(world_seed: int) -> void:
 	var idle: PackedStringArray = []
 	var fro: PackedStringArray = []
 	var paced: PackedStringArray = []
+	var outside: PackedStringArray = []
 	for place: Ambush.Place in a.ambush.places:
 		for at: Vector2 in _places(a, place.floor):
 			stands += 1
@@ -225,10 +227,12 @@ func _stand(world_seed: int) -> void:
 					if t >= 60 * 60 and h.walking:
 						walked[h.id] = walked.get(h.id, 0) + 1
 			for h: HereticSim in a.heretics:
+				if h.alive() and not place.floor.has_point(Aim.feet_cell(h.pos)):
+					outside.append("%s %s" % [spot, h.kind])
 				if h.alive() and not h.has_target and walked.has(h.id):
 					walking.append("%s %s" % [spot, h.kind])
-	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s" % [map, world_seed, stands,
-		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6)])
+	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [map, world_seed, stands,
+		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6), outside.size(), outside.slice(0, 6)])
 	_close(main)
 
 
