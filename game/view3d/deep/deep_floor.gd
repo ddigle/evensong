@@ -1,7 +1,7 @@
 class_name DeepFloor
 extends RefCounted
 ## What lies on a wide dungeon's floor (Deep3D): the sheet the paving is drawn on (ground.gdshader), the footing of worked stones under the walls, and small
-## things: bones and chips by rule, and the first dungeon's litter where the game lays it (DecorView.pick_cave).
+## things: bones and chips by rule, the second's fallen heaps (DeepSpots), and the first dungeon's litter where the game lays it (DecorView.pick_cave).
 
 ## By DecorView.CAVE_DECOR's pictures.
 const LITTER: Array[StringName] = [&"pebbles_a", &"pebbles_b", &"stone_a", &"rubble_a", &"ashes", &"bone", &"scraps", &"bones", &"ribs", &"pots", &"skull", &"horned"]
@@ -9,6 +9,7 @@ const LITTER: Array[StringName] = [&"pebbles_a", &"pebbles_b", &"stone_a", &"rub
 const LOOKERS: Array[StringName] = [&"skull", &"horned", &"ribs"]
 const SWEPT: Array[StringName] = [&"bones", &"skull", &"scraps", &"bone", &"ribs", &"pots", &"horned", &"ashes"]
 const FALLEN: Array[StringName] = [&"pebbles_a", &"stone_a", &"stone_b", &"chips"]
+const SPLINTERS: int = 7  ## PROVISIONAL (by eye): about a fallen heap
 const DOT: float = DeepCut.DOT
 ## IMPL (the shapes the art was made for), in units: the stones of the footing are so long, their worn edge; what is lower than LOW stands wholly out of the
 ## floor, a higher thing sinks in by FIGURE times the rest (people walk through it).
@@ -82,6 +83,10 @@ func _put(what: StringName, p: Vector2, hx: int, hy: int, up: float = 0.0) -> vo
 func _lies_about(x: int, y: int, k: DeepPlan.Kind) -> void:
 	if _plan.held(x, y) or _plan.dug(x, y):
 		return
+	var spot: DeepSpots.Spot = _plan.spots.by_tile.get(Vector2i(x, y))
+	if spot != null and spot.what == DeepSpots.What.FALL:
+		_heap(spot, x, y)
+		return
 	var a: float = DeepPlan.hash01(x + 1201, y + 77)
 	var b: float = DeepPlan.hash01(x + 55, y + 1409)
 	var c: float = DeepPlan.hash01(x + 903, y + 311)
@@ -113,6 +118,19 @@ func _lies_about(x: int, y: int, k: DeepPlan.Kind) -> void:
 		_put(what, side, x, y)
 	elif broken > 0.42 and broken < 0.8 and a > 0.72:
 		_put(&"chips" if b < 0.6 else &"pebbles_b", p, x, y)
+
+
+## What fell from the vault, and its splinters about it.
+func _heap(s: DeepSpots.Spot, x: int, y: int) -> void:
+	_put(&"rubble_a", s.at + Vector2(-0.35, -0.1), x, y)
+	_put(&"rubble_b", s.at + Vector2(0.45, 0.15), x + 3, y)
+	_put(&"stone_a", s.at + Vector2(-0.05, 0.5), x + 5, y)
+	for i: int in SPLINTERS:
+		var way: Vector2 = Vector2.from_angle(TAU * (i + 0.7 * DeepPlan.hash01(x + i * 17, y + 5)) / SPLINTERS) * Vector2(1.0, 0.75)
+		var p: Vector2 = s.at + way * s.reach * (0.95 + 0.5 * DeepPlan.hash01(x + 9, y + i * 23))
+		if _plan.made_open(floori(p.x), floori(p.y)):
+			var pick: float = DeepPlan.hash01(x + i * 31, y + 77)
+			_put(&"stone_a" if pick < 0.25 else &"stone_b" if pick < 0.5 else &"chips" if pick < 0.75 else &"pebbles_a", p, x + i, y)
 
 
 func _on_footing(x: int, y: int, at: Vector2, a: float, b: float, c: float, pods: StringName) -> void:
