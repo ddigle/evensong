@@ -84,7 +84,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 	var before: Vector2 = at + Vector2(0.0, 0.5 * Config.TILE)  # its face, two tiles down
 	if v.main.player == null or Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE:
 		return
-	v.grows.edited(v, e, was)
+	if v.grows != null:
+		v.grows.edited(v, e, was)
 	if e.layer == WorldData.Layer.ORE and was > Walls.ORE_NONE and e.value == Walls.ORE_NONE:
 		v.debris.burst(at, HIT_BITS * 2, ORES[mini(was, ORES.size() - 1)], false)
 	elif e.layer == WorldData.Layer.PLACEABLE:

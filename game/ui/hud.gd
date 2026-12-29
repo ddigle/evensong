@@ -300,6 +300,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
+## What is worn off all the gear of that bag.
+var _snd_gone: int = 0
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
@@ -597,10 +599,10 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		o.x += PEEK_STEP
 
 
-## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
+## 2-1a: shows what key `key` does here (`words`); with neither the prompt hides, words without a key stand alone (a crop that grows).
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
-	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
@@ -618,6 +620,22 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
+func recount(head: String, text: String, last: bool = false) -> void:
+	for i: int in _note_texts.size():
+		if not _note_texts[i].begins_with(head):
+			continue
+		if last:
+			_note_texts.remove_at(i)
+			_note_until.remove_at(i)
+			break
+		_note_texts[i] = text
+		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		_redraw_soon()
+		return
+	note(text)
 
 
 ## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it
@@ -1018,6 +1036,9 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var gone: int = 0
+	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
 		_relic_told.clear()
@@ -1029,11 +1050,14 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
+	_snd_gone = gone
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
@@ -1043,10 +1067,10 @@ func _draw_text() -> void:
 	if inventory != null and not open:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
-			var key: String = key_tag(prompt[0])
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
-			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
-			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if not prompt[0].is_empty():
+				UiText.draw(canvas, Vector2i(x, y), key_tag(prompt[0]), UiText.GOLD)
+			UiText.draw(canvas, Vector2i(x + _key_width(prompt[0]), y), prompt[1])
 			if peeking:
 				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
@@ -1090,8 +1114,13 @@ func _draw_hold_bar() -> void:
 ## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
 ## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
-	var w: int = UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width(words)
+	var w: int = _key_width(key) + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## How far the words stand from the line's left: past the key and its gap (0 without a key).
+static func _key_width(key: String) -> int:
+	return 0 if key.is_empty() else UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP
 
 
 ## Review (12-12): key `key` as the prompt and the next step's line show it: in [ ], or in < > when its name has a bracket (GameSettings.

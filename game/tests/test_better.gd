@@ -3,8 +3,9 @@ extends "res://tests/base_test.gd"
 ## the card of the same slot says so too.
 
 const C := preload("res://tests/test_combat.gd")
-## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the slot's px.
-const TIER_STARS: Rect2i = Rect2i(1, 1, 4, 8)
+## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the icon's px (the slot's less one).
+const TIER_STARS: Array[String] = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]  # build.py's MARK2, both tiers' place
+const ARROW: Array[String] = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]  # as it was chosen
 const CLASSES: Array[String] = ["paladin", "archer", "cleric", "miner", "herbalist"]
 
 
@@ -173,6 +174,7 @@ static func _clear(arrow: Array[Vector2i], r: Rect2i) -> bool:
 
 ## The arrow (eyes new to the game chose it): its place, its green in a dark rim, a head wider than its stem. No other mark's px are under it.
 func _check_corner() -> void:
+	check_eq(ShopPanel.BETTER, ARROW as Array, "the shape chosen")
 	check_eq(ShopPanel.BETTER_AT, Vector2i(3, 7), "where it stands in the slot")
 	check_eq(ShopPanel.BETTER_COLORS["g"], Color8(0xa8, 0xd8, 0x5c), "green: gold read as a blessing")
 	check(ShopPanel.BETTER_COLORS["k"].get_luminance() < 0.15, "a dark rim")
@@ -194,7 +196,9 @@ func _check_corner() -> void:
 					check(px.has(Vector2i(100, 50) + at + by), "(%d, %d): green within the rim" % [x, y])
 	check_eq(px.size(), arrow.size(), "and nothing else drawn")
 	check_eq(wide, [0, 1, 3, 5, 3, 3, 0] as Array[int], "a head of five on a stem of three, rows of the rim alone over and under it")
-	check(_clear(arrow, TIER_STARS), "clear of the tier's stars")
+	for y: int in TIER_STARS.size():
+		for x: int in TIER_STARS[y].length():
+			check(TIER_STARS[y][x] == "." or not arrow.has(Vector2i(x + 1, y + 1)), "(%d, %d): no star's px" % [x + 1, y + 1])
 	check(_clear(arrow, Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
 	check(_clear(arrow, Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "clear of the corner of what is needed")
 	var starred: int = 0
@@ -202,7 +206,10 @@ func _check_corner() -> void:
 		if Config.WEAPON_ATTACKS.has(Gear.base(id)) and Element.of(id).is_empty() and id != Gear.base(id):
 			starred += 1
 			var img: Image = ItemIcons.texture_for(id).get_image()
-			check(img.get_pixelv(Vector2i(2, 2)).get_luminance() > 0.7 and img.get_pixelv(Vector2i(1, 2)).a8 == 255 and img.get_pixelv(Vector2i(3, 2)).a8 == 255, "%s: its tier's star is where TIER_STARS says" % id)
+			for y: int in TIER_STARS.size() if String(Gear.base(id)) + "_t2" == String(id) else 4:
+				for x: int in TIER_STARS[y].length():
+					var there: Color = img.get_pixel(x, y)
+					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > (0.95 if TIER_STARS[y][x] == "W" and id.ends_with("_t2") else 0.6), "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
 	check(starred >= 10, "setup: %d with stars" % starred)
 	var stone: int = ItemIcons.ELEMENT_MARK.size()
 	check(_clear(arrow, Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
