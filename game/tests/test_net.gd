@@ -30,11 +30,19 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_style": NetProtocol.CH_CONTROL,  # 2-4a: a joiner's look, before its hello
 	"_rpc_sign": NetProtocol.CH_CONTROL, "_rpc_roster": NetProtocol.CH_CONTROL,  # v21: a joiner's name, the room's names
 	"_rpc_stash": NetProtocol.CH_CONTROL,  # v21: where a client's death bag fell
+	"_rpc_world_rows": NetProtocol.CH_CONTROL,  # format-29 (v29): the collection message (the rows that changed)
+	"_rpc_worn": NetProtocol.CH_CONTROL,  # format-29 (v29): a player's worn look
 }
 ## M10-fix: the RPCs a version refusal needs, at the numbers every build since v9 gives them (Godot numbers a node's RPCs by their
 ## sorted names): an older or newer client's hello must reach the host's `_rpc_hello` and the host's refusal its `_rpc_refused`, so a
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
+## format-29 (docs/design/format.md "접속"): every RPC of protocol v28 in the order Godot numbers them (their sorted names). A new RPC's name
+## sorts after the last of these (v29: `_rpc_world_rows`, `_rpc_worn`), so each of them keeps its number.
+const RPC_V28: PackedStringArray = ["_rpc_done", "_rpc_edit", "_rpc_enemies", "_rpc_enemy_keyframe", "_rpc_finish", "_rpc_go", "_rpc_hello",
+	"_rpc_input", "_rpc_inventory", "_rpc_joined", "_rpc_keyframe", "_rpc_left", "_rpc_map", "_rpc_refused", "_rpc_roster", "_rpc_sheet",
+	"_rpc_shots", "_rpc_sign", "_rpc_skills", "_rpc_stash", "_rpc_state", "_rpc_style", "_rpc_tally", "_rpc_vespers", "_rpc_welcome", "_rpc_wild",
+	"_rpc_wild_keyframe", "_rpc_world"]
 ## Only these may be called by clients; everything else only by the host (authority).
 const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style", "_rpc_sign"]
 const UNRELIABLE: PackedStringArray = ["_rpc_input", "_rpc_state", "_rpc_enemies", "_rpc_wild"]
@@ -46,6 +54,7 @@ func run() -> Array[String]:
 	_check_states_codec()
 	_check_welcome_codec()
 	_check_sheet_codec()  # M13b
+	_check_worn_codec()  # format-29
 	_check_look_codec()  # 2-4a
 	_check_refusal_codec()  # M13b
 	_check_inventory_seen()  # M13b
@@ -281,9 +290,35 @@ func _check_states_codec() -> void:
 	var bad_held: PackedByteArray = bytes.duplicate()
 	bad_held[NetProtocol.STATE_HEADER + 15] = ItemDB.count() + 1
 	check(not NetProtocol.decode_states(bad_held).ok, "an unknown held item is rejected")
+	# v29: the held-item byte is the item's index + 1 and nothing else; 255 is never an item, whatever the table holds.
+	check_eq(bytes[NetProtocol.STATE_HEADER + 15], 1, "v29: slot 0 holds item 0: its held-item byte is 1")
+	check_eq(bytes[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE * 7 + 15], 15, "v29: slot 7 holds item 14: 15")
+	check(NetProtocol.ITEMS_MAX == 254 and NetProtocol.HELD_NEVER == 255 and ItemDB.count() <= NetProtocol.ITEMS_MAX,
+		"v29: at most 254 items (%d now), 255 is none" % ItemDB.count())
+	bad_held[NetProtocol.STATE_HEADER + 15] = NetProtocol.HELD_NEVER
+	check(not NetProtocol.decode_states(bad_held).ok, "v29: a held-item byte of 255 is rejected")
 	var bad_map: PackedByteArray = bytes.duplicate()
 	bad_map[NetProtocol.STATE_HEADER + 16] = Config.MAP_COUNT
 	check(not NetProtocol.decode_states(bad_map).ok, "M3b: a map id that does not exist is rejected")
+	# v29: the map byte: bits 0-3 the map, bits 4-6 spare (set: refused), bit 7 the altar carrier's flag.
+	var map_at: int = NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 16  # slot 1, on the dungeon
+	check(Config.MAP_COUNT <= NetProtocol.STATE_MAP_MASK + 1 and NetProtocol.STATE_MAP_MASK == 0x0F and NetProtocol.STATE_MAP_SPARE == 0x70
+		and NetProtocol.CARRYING_FLAG == 0x80, "v29: the maps fit the map byte's four bits beside the spare bits and the carrier's")
+	check_eq(bytes[map_at], Config.MAP_DUNGEON, "v29: nobody carries the altar: the map byte is the map")
+	for bit: int in [4, 5, 6]:
+		var spare: PackedByteArray = bytes.duplicate()
+		spare[map_at] |= 1 << bit
+		check(not NetProtocol.decode_states(spare).ok, "v29: bit %d of the map byte is spare: a state with it set is rejected" % bit)
+	var lifted: PackedByteArray = bytes.duplicate()
+	lifted[map_at] |= NetProtocol.CARRYING_FLAG
+	var lb: NetProtocol.StateBatch = NetProtocol.decode_states(lifted)
+	check(lb.ok and lb.states[1].carrying and lb.states[1].map == Config.MAP_DUNGEON and lb.states[1].held == states[1].held
+		and not lb.states[0].carrying, "v29: bit 7 of the map byte says who carries the altar, the map and the held item as they were")
+	lifted[map_at] = NetProtocol.CARRYING_FLAG | Config.MAP_COUNT
+	check(not NetProtocol.decode_states(lifted).ok, "v29: a carrier on a map that does not exist is rejected")
+	states[1].carrying = true
+	check_eq(NetProtocol.encode_states(123456, states)[map_at], NetProtocol.CARRYING_FLAG | Config.MAP_DUNGEON, "v29: a carrier's map byte as written")
+	states[1].carrying = false
 	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_DUNGEON2 and b.states[3].map == Config.MAP_SURFACE,
 		"M3b: the map round trips (2-4b: the second dungeon too)")
 	check(NetProtocol.decode_states(NetProtocol.encode_states(9, [] as Array[NetProtocol.PlayerState])).ok,
@@ -321,6 +356,8 @@ static func rich_sheet(class_id: String = "archer") -> CharacterSave.Sheet:
 	c.class_id = class_id
 	c.selected = 3
 	c.stacks[0] = ItemStack.new(&"bow_t1", 1, ItemDB.Grade.NONE, 17)
+	c.stacks[0].rune = 6  # format-29 (review): a marked piece goes through every join that brings this character
+	c.stacks[0].tempered = 4
 	c.stacks[1] = ItemStack.new(&"money", 250, ItemDB.Grade.NONE)
 	c.stacks[3] = ItemStack.new(&"wild_healing", 7, ItemDB.Grade.FINE)
 	c.stacks[23] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 0)
@@ -342,11 +379,9 @@ func _check_sheet_codec() -> void:
 		var same: bool = back != null and back.class_id == class_id and back.name == "bob-2" and back.selected == 3
 		if back != null:
 			for i: int in Config.INVENTORY_SLOTS:
-				var a: ItemStack = c.stacks[i]
-				var b: ItemStack = back.stacks[i]
-				same = same and ((a == null and b == null) or (a != null and b != null and a.id == b.id and a.count == b.count
-					and a.grade == b.grade and a.durability == b.durability))
-			same = same and back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 33
+				same = same and Storage.same_stack(c.stacks[i], back.stacks[i])  # format-29 (review): the bow's rune and tempered uses too
+			same = same and back.stacks[0] != null and back.stacks[0].rune == 6 and back.stacks[0].tempered == 4
+			same = same and back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 33 and Storage.same_stack(back.armor, c.armor)
 			same = same and back.seen.size() == c.seen.size()
 			for id: StringName in c.seen:
 				same = same and back.seen.has(id)
@@ -360,7 +395,13 @@ func _check_sheet_codec() -> void:
 	biggest.seen = ItemDB.ids()
 	var big: PackedByteArray = NetProtocol.encode_sheet(biggest)
 	check(big.size() <= Config.NET_SHEET_MAX_BYTES and NetProtocol.decode_sheet(big).ok,
-		"the largest character (24 worn items, armour, every item seen, a 32-letter name) fits: %d B" % big.size())
+		"the largest character (24 worn items, armour, every item seen, a 32-letter name) fits: %d B (format-29: five empty parts and the flags, 16 B more)" % big.size())
+	biggest.name = "가".repeat(Config.SAVE_NAME_MAX)  # R83: three bytes a syllable
+	var big_ko: PackedByteArray = NetProtocol.encode_sheet(biggest)
+	check(big_ko.size() <= Config.NET_SHEET_MAX_BYTES and NetProtocol.decode_sheet(big_ko).ok and big_ko.size() == big.size() + 2 * Config.SAVE_NAME_MAX,
+		"the same with a Hangul name of %d syllables fits too: %d B" % [Config.SAVE_NAME_MAX, big_ko.size()])
+	note("the largest character on the wire: %d B with a %d-letter name, %d B with a Hangul one (at most %d)" % [big.size(), Config.SAVE_NAME_MAX,
+		big_ko.size(), Config.NET_SHEET_MAX_BYTES])
 	var cut_ok: bool = true
 	for n: int in good.size():
 		var m2: NetProtocol.SheetMsg = NetProtocol.decode_sheet(good.slice(0, n))
@@ -384,13 +425,38 @@ func _check_sheet_codec() -> void:
 	_check_sheet_refused(_patched(good, 5, ItemDB.count() + 1), "unknown item", "an unknown item")
 	_check_sheet_refused(_patched(good, 5, 255), "unknown item", "item byte 255")
 	_check_sheet_refused(_patched(good, 6, 0), "count 0", "a count of 0")
-	var money_at: int = 5 + 5  # the bow's 5 bytes, then the money's 3
+	var money_at: int = 5 + NetProtocol.GEAR_SLOT_BYTES  # the bow's 7 bytes (format-29: its inscription and tempered uses after the durability), then the money's 3
 	_check_sheet_refused(_patched(good, money_at + 1, 251), "count 251", "money 251 (past the stack)")
 	_check_sheet_refused(_patched(good, money_at + 1, 255), "count 255", "a negative count written as a byte (255)")
 	_check_sheet_refused(_patched(good, 7, ItemDB.Grade.FINE), "grade", "a grade the bow cannot have")
 	var dur: PackedByteArray = good.duplicate()
 	dur.encode_u16(8, ItemDB.get_def(&"bow_t1").durability + 1)
 	_check_sheet_refused(dur, "durability", "durability past full")
+	# format-29: the bow's inscription (offset 10) and tempered uses (11): a round trip, and what no piece can have.
+	var cells: CharacterSave.Sheet = rich_sheet()
+	cells.stacks[0].rune = ItemStack.RUNE_MAX
+	cells.stacks[0].element2 = ItemStack.ELEMENT2_MAX
+	cells.stacks[0].tempered = Config.HAMMER_KEEPS
+	cells.stacks[23].tempered = 2
+	cells.armor.rune = 4
+	cells.armor.tempered = 1
+	var cells_bytes: PackedByteArray = NetProtocol.encode_sheet(cells)
+	var cells_msg: NetProtocol.SheetMsg = NetProtocol.decode_sheet(cells_bytes)
+	var cells_back: CharacterSave.Sheet = cells_msg.to_sheet() if cells_msg.ok else null
+	var bare: CharacterSave.Sheet = rich_sheet()
+	bare.stacks[0].rune = 0
+	bare.stacks[0].tempered = 0
+	var bare_bytes: PackedByteArray = NetProtocol.encode_sheet(bare)
+	check(cells_bytes.size() == good.size() and cells_bytes[10] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4) and cells_bytes[11] == Config.HAMMER_KEEPS
+		and good[10] == 6 and good[11] == 4 and bare_bytes.size() == good.size() and bare_bytes[10] == 0 and bare_bytes[11] == 0,
+		"a piece's cells are two bytes after its durability (the rich character's bow: rune 6, 4 uses), 0 when it has none")
+	check(cells_back != null and Storage.same_stack(cells_back.stacks[0], cells.stacks[0]) and Storage.same_stack(cells_back.stacks[23], cells.stacks[23])
+		and Storage.same_stack(cells_back.armor, cells.armor) and cells_back.stacks[0].rune == ItemStack.RUNE_MAX and cells_back.stacks[0].element2 == ItemStack.ELEMENT2_MAX
+		and cells_back.stacks[0].tempered == Config.HAMMER_KEEPS and cells_back.armor.rune == 4 and not cells_back.stacks[1].marked(),
+		"a sheet carries rune 15, second element 3 and tempered uses, in the bag and on the worn piece (%s)" % cells_msg.why)
+	_check_sheet_refused(_patched(good, 10, 0x40), "inscription", "an inscription with bit 6 set")
+	_check_sheet_refused(_patched(good, 10, 0x80), "inscription", "an inscription with bit 7 set")
+	_check_sheet_refused(_patched(good, 11, Config.HAMMER_KEEPS + 1), "tempered", "more tempered uses than the most")
 	_check_sheet_refused(_patched(good, money_at + 3 + 1, 5), "empty slot", "an empty slot with a count")
 	var sword_in_armour: CharacterSave.Sheet = rich_sheet()
 	sword_in_armour.armor = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 9)
@@ -446,6 +512,190 @@ static func _patched(bytes: PackedByteArray, at: int, value: int) -> PackedByteA
 	var out: PackedByteArray = bytes.duplicate()
 	out[at] = value
 	return out
+
+
+## format-29 (docs/design/format.md, the row of commit 3): what is worn on the wire. Six slots and a byte of flags where the one armour slot
+## was (a joiner's sheet, the inventory message), a u16 worn look in a player info, the worn message, the ARMOR request's two bytes. No item
+## of this build is of a part other than the top, so five armours are called a hat, gloves, a bottom, shoes and a cloak for the length of
+## the test (ItemDB's defs, put back at the end): on a real wire the five slots are empty and the worn look 0.
+const PART_PIECES: Array[StringName] = [&"armor_t2", &"armor_rare", &"armor_t1_fire", &"armor_t1_ice", &"armor_t1_earth"]
+
+
+static func as_parts(on: bool) -> void:
+	for i: int in PART_PIECES.size():
+		ItemDB.get_def(PART_PIECES[i]).part = i + 1 if on else Gear.PART_TOP
+
+
+func _check_worn_codec() -> void:
+	var none: Array[ItemStack] = [null, null, null, null, null]
+	var plain: PackedByteArray = NetProtocol.encode_sheet(rich_sheet())
+	var seen_at: int = plain.size() - 1 - 1 - rich_sheet().name.length() - 1 - NetProtocol.seen_bytes()
+	var worn_at: int = seen_at - 1 - 5 * NetProtocol.INVENTORY_SLOT_BYTES - NetProtocol.GEAR_SLOT_BYTES
+	check_eq([plain[worn_at], plain.slice(worn_at + NetProtocol.GEAR_SLOT_BYTES, seen_at)],
+		[ItemDB.index_of(&"armor_t1") + 1, PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
+		"a sheet: the top where the armour slot was, then five empty slots (3 B each) and the flags, 0")
+	as_parts(true)
+	for id: StringName in PART_PIECES:
+		check(Gear.max_durability(id) > 0, "setup: %s wears (a slot of %d B)" % [id, NetProtocol.GEAR_SLOT_BYTES])
+	var c: CharacterSave.Sheet = rich_sheet()
+	for i: int in PART_PIECES.size():
+		c.worn[i] = ItemStack.new(PART_PIECES[i], 1, ItemDB.Grade.NONE, 10 + i)
+	c.worn[0].rune = 5
+	c.worn[4].tempered = 2
+	c.hide_hat = true
+	var bytes: PackedByteArray = NetProtocol.encode_sheet(c)
+	check_eq(bytes.size(), plain.size() + 5 * (NetProtocol.GEAR_SLOT_BYTES - NetProtocol.INVENTORY_SLOT_BYTES), "five pieces that wear: 4 B more each")
+	var flags_at: int = worn_at + 6 * NetProtocol.GEAR_SLOT_BYTES
+	check_eq([bytes[flags_at], NetProtocol.WORN_HIDE_HAT], [1, 1], "the flags after the six slots: bit 0, the hat is not shown")
+	var m: NetProtocol.SheetMsg = NetProtocol.decode_sheet(bytes)
+	var back: CharacterSave.Sheet = m.to_sheet() if m.ok else CharacterSave.Sheet.new()
+	var same: bool = m.ok and Storage.same_stack(back.armor, c.armor) and back.hide_hat
+	for i: int in PART_PIECES.size():
+		same = same and Storage.same_stack(back.worn[i], c.worn[i]) and back.worn[i] != c.worn[i]
+	check(same and back.worn[0].rune == 5 and back.worn[4].tempered == 2, "a sheet carries all six parts, each piece's cells, and the hidden hat (%s)" % m.why)
+	c.hide_hat = false
+	var shown: NetProtocol.SheetMsg = NetProtocol.decode_sheet(NetProtocol.encode_sheet(c))
+	check(shown.ok and not shown.hide_hat and not shown.to_sheet().hide_hat, "and a hat that is shown")
+	c.hide_hat = true
+	# The largest sheet: every slot and every part a piece that wears, every item seen, the longest name.
+	var biggest: CharacterSave.Sheet = rich_sheet()
+	biggest.name = "가".repeat(Config.SAVE_NAME_MAX)
+	for i: int in Config.INVENTORY_SLOTS:
+		biggest.stacks[i] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 5)
+	for i: int in PART_PIECES.size():
+		biggest.worn[i] = ItemStack.new(PART_PIECES[i], 1, ItemDB.Grade.NONE, 5)
+	biggest.seen = ItemDB.ids()
+	var big: PackedByteArray = NetProtocol.encode_sheet(biggest)
+	check(big.size() <= Config.NET_SHEET_MAX_BYTES and NetProtocol.decode_sheet(big).ok and big.size() > 320,
+		"the largest character with six worn pieces fits the new limit and is past the old 320: %d B of %d" % [big.size(), Config.NET_SHEET_MAX_BYTES])
+	check_eq(Config.NET_SHEET_MAX_BYTES, 512, "the limit")
+	note("format-29: the largest character on the wire, six worn pieces: %d B (at most %d); with %d items it would be %d B" % [big.size(),
+		Config.NET_SHEET_MAX_BYTES, NetProtocol.ITEMS_MAX, big.size() - NetProtocol.seen_bytes() + ceili(NetProtocol.ITEMS_MAX / 8.0)])
+	# What no sheet may say.
+	var cut_ok: bool = true
+	for n: int in bytes.size():
+		var cut: NetProtocol.SheetMsg = NetProtocol.decode_sheet(bytes.slice(0, n))
+		cut_ok = cut_ok and not cut.ok and not cut.why.is_empty()
+	check(cut_ok, "every truncation of it is refused with a reason")
+	for flags: int in [2, 3, 0x80, 0xff]:
+		_check_sheet_refused(_patched(bytes, flags_at, flags), "worn flags %d" % flags, "flags %d (only bit 0 is this game's)" % flags)
+	var swapped: CharacterSave.Sheet = rich_sheet()
+	swapped.worn[0] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 9)
+	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "hat holds armor_t1, which is worn as armor", "a top where the hat goes")
+	swapped.worn[0] = null
+	swapped.worn[3] = ItemStack.new(PART_PIECES[0], 1, ItemDB.Grade.NONE, 9)
+	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "shoes holds armor_t2, which is worn as hat", "a hat where the shoes go")
+	swapped.worn[3] = null
+	swapped.armor = ItemStack.new(PART_PIECES[4], 1, ItemDB.Grade.NONE, 9)
+	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "armor holds armor_t1_earth, which is worn as cloak", "a cloak where the top goes")
+	swapped.armor = null
+	swapped.worn[2] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 9)
+	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "bottom holds sword_t1, which is no armour", "a sword as a bottom")
+	swapped.worn[2] = ItemStack.new(&"stone_a", 3, ItemDB.Grade.NONE)
+	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "bottom holds stone_a, which is no armour", "three stones as a bottom")
+	_check_sheet_refused(_patched(bytes, worn_at + NetProtocol.GEAR_SLOT_BYTES + 5, 0x40), "hat: ", "a hat's inscription with bit 6 set: the slot's own refusal, named by its part")
+	# The inventory message: the same six slots and flags after the bag's.
+	var inv: Inventory = Inventory.new()
+	c.to_inventory(inv)
+	var told: PackedByteArray = NetProtocol.encode_inventory(inv, 77)
+	var state: NetProtocol.InventoryState = NetProtocol.decode_inventory(told)
+	var took: bool = state.ok and Storage.same_stack(state.armor, c.armor) and state.hide_hat
+	var mine: Inventory = Inventory.new()
+	mine.worn[1] = ItemStack.new(&"armor_t1", 1, 0)
+	if state.ok:
+		SessionClient.take_inventory(mine, state, state.selected)
+	for i: int in PART_PIECES.size():
+		took = took and Storage.same_stack(state.worn[i], c.worn[i]) and Storage.same_stack(mine.worn[i], c.worn[i]) and mine.worn[i] != state.worn[i] \
+			and mine.has_seen(PART_PIECES[i])
+	check(took and mine.hide_hat and Storage.same_stack(mine.armor, c.armor), "the inventory message carries them and a client takes them: every part, the hidden hat, each had")
+	var bare: Inventory = Inventory.new()
+	var bare_bytes: PackedByteArray = NetProtocol.encode_inventory(bare, 0)
+	check_eq(bare_bytes.size(), NetProtocol.INVENTORY_HEADER + NetProtocol.INVENTORY_SLOT_BYTES * (Config.INVENTORY_SLOTS + Gear.PARTS.size()) + 1 + 1 + NetProtocol.seen_bytes(),
+		"an empty inventory: 6 B + 3 B x (24 slots + 6 parts) + the flags + the seen bits")
+	var bare_state: NetProtocol.InventoryState = NetProtocol.decode_inventory(bare_bytes)
+	check(bare_state.ok and bare_state.armor == null and bare_state.worn == none and not bare_state.hide_hat, "it reads: nothing worn, the hat shown")
+	var inv_flags_at: int = bare_bytes.size() - 1 - NetProtocol.seen_bytes() - 1
+	for flags: int in [2, 0x80]:
+		check(not NetProtocol.decode_inventory(_patched(bare_bytes, inv_flags_at, flags)).ok, "inventory refused: worn flags %d" % flags)
+	check(NetProtocol.decode_inventory(_patched(bare_bytes, inv_flags_at, 1)).hide_hat, "(flags 1 there is the hidden hat)")
+	var wrong: Inventory = Inventory.new()
+	wrong.worn[0] = ItemStack.new(&"armor_t1", 1, 0)
+	check(not NetProtocol.decode_inventory(NetProtocol.encode_inventory(wrong, 0)).ok, "inventory refused: a top where the hat goes")
+	wrong.worn[0] = null
+	wrong.armor = ItemStack.new(PART_PIECES[0], 1, 0)
+	check(not NetProtocol.decode_inventory(NetProtocol.encode_inventory(wrong, 0)).ok, "inventory refused: a hat where the top goes")
+	wrong.armor = ItemStack.new(&"armor_t1", 2, 0)
+	check(not NetProtocol.decode_inventory(NetProtocol.encode_inventory(wrong, 0)).ok, "inventory refused: two tops in the one place")
+	var short_ok: int = 0
+	for n: int in told.size():
+		short_ok += int(NetProtocol.decode_inventory(told.slice(0, n)).ok)
+	check_eq(short_ok, 0, "every truncated inventory with six worn pieces is refused")
+	as_parts(false)
+	check(not NetProtocol.decode_sheet(bytes).ok and NetProtocol.decode_sheet(bytes).why == "hat holds armor_t2, which is worn as armor"
+		and not NetProtocol.decode_inventory(told).ok, "with the items as they are no sheet and no inventory message can hold a hat: every armour is a top")
+	# A player info: a u16 worn look after the look; any value is taken (its bits are gear's to name).
+	var info: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
+	info.class_index = 2
+	info.look = NetProtocol.look_code(1, 2)
+	info.state.slot = 3
+	var zero: PackedByteArray = NetProtocol.encode_info(info)
+	check_eq([NetProtocol.INFO_SIZE, NetProtocol.INFO_WORN_AT, NetProtocol.INFO_STATE_AT, zero.size(), zero.decode_u16(NetProtocol.INFO_WORN_AT)], [21, 2, 4, 21, 0],
+		"a player info is 21 B: class, look, u16 worn look, state; nothing worn to show is 0")
+	for look: int in [1, 0xBEEF, 0xFFFF]:
+		info.worn = look
+		var ib: PackedByteArray = NetProtocol.encode_info(info)
+		var got: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
+		check(ib.size() == zero.size() and ib.decode_u16(NetProtocol.INFO_WORN_AT) == look and ib.slice(NetProtocol.INFO_STATE_AT) == zero.slice(NetProtocol.INFO_STATE_AT)
+			and ib.slice(0, 2) == zero.slice(0, 2) and got != null and got.worn == look and got.look == info.look and got.class_index == 2 and got.state.slot == 3,
+			"worn look 0x%04x round trips, nothing else moved" % look)
+	var w: NetProtocol.Welcome = _welcome_sample()
+	w.players[1].worn = 0x1234
+	var wb: NetProtocol.Welcome = NetProtocol.decode_welcome(NetProtocol.encode_welcome(w))
+	check(wb.ok and wb.players.size() == 2 and wb.players[0].worn == 0 and wb.players[1].worn == 0x1234, "a welcome's player infos carry it")
+	# The worn message.
+	check_eq(NetProtocol.WORN_SIZE, 3, "the worn message: u8 slot, u16 worn look")
+	for row: Vector2i in [Vector2i(0, 0), Vector2i(Config.MAX_PLAYERS - 1, 0xFFFF), Vector2i(4, 0x0102)]:
+		var wm: PackedByteArray = NetProtocol.encode_worn(row.x, row.y)
+		check_eq([wm.size(), NetProtocol.decode_worn(wm)], [3, row], "worn %s round trips" % row)
+	check_eq(NetProtocol.encode_worn(4, 0x0102), PackedByteArray([4, 2, 1]), "as written: the slot, the look's low byte first")
+	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([1, 2]), PackedByteArray([1, 2, 3, 4]), NetProtocol.encode_worn(Config.MAX_PLAYERS, 1),
+			NetProtocol.encode_worn(255, 1)]:
+		check_eq(NetProtocol.decode_worn(bad), Vector2i(-1, 0), "a worn message of %d B / slot %s is none" % [bad.size(), bad[0] if not bad.is_empty() else -1])
+	# The ARMOR request: two bytes, what and its value.
+	check_eq([NetProtocol.OP_SIZES[NetProtocol.Op.ARMOR], NetProtocol.ARMOR_OFF, NetProtocol.ARMOR_HAT], [2, 255, 254], "ARMOR: 2 B; 255 takes off, 254 is the hat")
+	var good: Array[Vector2i] = [Vector2i(0, 0), Vector2i(Config.HOTBAR_SLOTS, 0), Vector2i(Config.INVENTORY_SLOTS - 1, 0)]
+	for part: int in Gear.PARTS.size():
+		good.append(Vector2i(NetProtocol.ARMOR_OFF, part))
+	good.append_array([Vector2i(NetProtocol.ARMOR_HAT, 0), Vector2i(NetProtocol.ARMOR_HAT, 1)])
+	for row: Vector2i in good:
+		var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, row.x, row.y)
+		f.seq = 10
+		var fb: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(fb)
+		check(fb.size() == NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 2 and fb[fb.size() - 2] == row.x and fb[fb.size() - 1] == row.y and p.ok and p.frames.size() == 1
+			and p.frames[0].op == NetProtocol.Op.ARMOR and p.frames[0].slot == row.x and p.frames[0].count == row.y and p.frames[0].same_request(f),
+			"ARMOR what=%d value=%d round trips (%s)" % [row.x, row.y, f.describe_op()])
+	# The SWAP request: a slot of the bag past the hotbar, then the hotbar's in hand; neither may be the other's.
+	check_eq([NetProtocol.Op.SWAP, NetProtocol.OP_SIZES[NetProtocol.Op.SWAP], NetProtocol.op_has_map(NetProtocol.Op.SWAP)], [25, 2, false], "SWAP: request 25, 2 B, no map")
+	for row: Array in [[Config.HOTBAR_SLOTS, 0, true], [Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS - 1, true], [Config.HOTBAR_SLOTS - 1, 0, false],
+			[Config.INVENTORY_SLOTS, 0, false], [255, 0, false], [Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, false], [Config.HOTBAR_SLOTS, 255, false]]:
+		var bag: int = row[0]
+		var hand: int = row[1]
+		var sf: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SWAP, bag, hand)
+		sf.seq = 10
+		var sb: PackedByteArray = NetProtocol.encode_inputs([sf] as Array[NetProtocol.InputFrame])
+		var sp: NetProtocol.InputPacket = NetProtocol.decode_inputs(sb)
+		check_eq([sb.slice(sb.size() - 3), sp.ok], [PackedByteArray([25, bag, hand]), row[2]], "%s: its bytes, and whether it is a request" % sf.describe_op())
+		check(not sp.ok or (sp.frames[0].same_request(sf) and not sp.frames[0].same_request(Main.request(NetProtocol.Op.SWAP, bag, hand ^ 1))),
+			"%s round trips, and another hand is another request" % sf.describe_op())
+	var other: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
+	check(not other.same_request(Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP)), "the part tells two requests to take off apart")
+	for row: Vector2i in [Vector2i(Config.INVENTORY_SLOTS, 0), Vector2i(100, 0), Vector2i(253, 0), Vector2i(0, 1), Vector2i(Config.INVENTORY_SLOTS - 1, 255),
+			Vector2i(NetProtocol.ARMOR_OFF, Gear.PARTS.size()), Vector2i(NetProtocol.ARMOR_OFF, 255), Vector2i(NetProtocol.ARMOR_HAT, 2), Vector2i(NetProtocol.ARMOR_HAT, 255)]:
+		var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, row.x, row.y)
+		f.seq = 10
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame]))
+		check(not p.ok or p.frames.is_empty() or p.frames[0].op != NetProtocol.Op.ARMOR, "ARMOR what=%d value=%d is no request" % [row.x, row.y])
 
 
 ## M13b: the refusal's payload: one byte for every reason but two (a version refusal stays what any build reads), the classes taken for
@@ -594,7 +844,8 @@ func _check_enemy_codec() -> void:
 		h.flash_ticks = i % (Config.HIT_FLASH_TICKS + 1)
 		list.append(NetProtocol.enemy_of(h, 70000 + i))
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(70005, Config.MAP_DUNGEON, 77, list)
-	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_SIZE * 6, "enemy batch = 8 B + 17 B per heretic")
+	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_SIZE * 6, "enemy batch = 8 B + 19 B per heretic")
+	check_eq([NetProtocol.ENEMY_HEADER, NetProtocol.ENEMY_SIZE, NetProtocol.ENEMY_KIND_AT], [8, 19, 18], "format-29: 19 B a heretic, its kind the last")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	var same: bool = b.ok and b.enemies.size() == 6 and b.tick == 70005 and b.map == Config.MAP_DUNGEON and b.shrine_hp == 77
 	for i: int in mini(b.enemies.size(), 6):
@@ -642,7 +893,9 @@ func _check_enemy_codec() -> void:
 
 ## 2-4a (v18): every kind idle, attacking and dead, ordinary and elite: its bytes, its tail, the round trip and what is refused.
 func _check_enemy_kinds_codec() -> void:
-	check(HereticSim.KINDS.size() <= NetProtocol.MARK_KIND_MASK + 1, "the kinds fit the marks byte's three bits (a ninth: a longer record)")
+	check(HereticSim.KINDS.size() <= 256, "format-29: the kinds fit their byte")
+	check_eq(NetProtocol.MARKS_SPARE, 0x38, "format-29: the marks byte's bits 3-5, where the kind was, are spare")
+	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARKS_SPARE | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED, 0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
 	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
@@ -677,7 +930,7 @@ func _check_enemy_kinds_codec() -> void:
 				want += NetProtocol.ENEMY_SIZE + tail
 				list.append(e)
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(900, Config.MAP_SURFACE, 0, list)
-	check_eq(bytes.size(), want, "18 B a heretic and its tail")
+	check_eq(bytes.size(), want, "19 B a heretic and its tail")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	var same: bool = b.ok and b.enemies.size() == list.size()
 	for i: int in mini(b.enemies.size(), list.size()):
@@ -695,6 +948,7 @@ func _check_enemy_kinds_codec() -> void:
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_enemies(more).ok, "a byte more is refused")
+	_check_enemy_kind_byte()
 	# The refusals that read the kind.
 	for k: StringName in HereticSim.KINDS:
 		for elite: bool in [false, true]:
@@ -716,6 +970,65 @@ func _check_enemy_kinds_codec() -> void:
 			dead.shielded = false
 			dead.bursting = true
 			check_eq(_one_enemy_ok(dead), k == HereticSim.BLOATED, "%s: only a bloated one's body bursts" % k)
+
+
+## format-29: the record's bytes written out by hand (an elite root, slowed, attacking: its kind in the 19th byte, nothing of it in the marks
+## byte, its tail after the kind), each kind by its place in HereticSim.KINDS, and what the two bytes refuse: a kind the table has not, a
+## spare bit of the marks byte (bits 3-5: where the kind was until v28).
+func _check_enemy_kind_byte() -> void:
+	var e: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+	e.id = 0x01020304
+	e.pos = Vector2(2.0, -1.0)
+	e.facing = 1
+	e.walking = true
+	e.state = HereticSim.State.ATTACK
+	e.since = 0x1234
+	e.hp = 5
+	e.flash = 2
+	e.kind = HereticSim.ROOT
+	e.elite = true
+	e.slowed = true
+	e.angle = PI / 2.0
+	var hand: PackedByteArray = PackedByteArray([0x0D, 0x0C, 0x0B, 0x0A, 1, 7, 0, 1,
+		0x04, 0x03, 0x02, 0x01, 0, 0, 0, 0x40, 0, 0, 0x80, 0xBF, 1 | 4 | (HereticSim.State.ATTACK << 3), 0x34, 0x12, 5, 2,
+		NetProtocol.MARK_SLOWED | NetProtocol.MARK_ELITE, 7, 0x00, 0x40])
+	var bytes: PackedByteArray = NetProtocol.encode_enemies(0x0A0B0C0D, Config.MAP_DUNGEON, 7, [e] as Array[NetProtocol.EnemyState])
+	check_eq(bytes, hand, "format-29: an elite root's record, these 19 bytes after the header and its angle after them")
+	var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(hand)
+	check(back.ok and back.enemies.size() == 1 and back.enemies[0].same_as(e) and back.enemies[0].kind == HereticSim.ROOT and back.enemies[0].elite
+		and back.enemies[0].slowed and not back.enemies[0].stunned, "and those bytes read as that")
+	var kind_at: int = NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_KIND_AT
+	var marks_at: int = NetProtocol.ENEMY_HEADER + 17
+	for i: int in HereticSim.KINDS.size():
+		var one: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+		one.kind = HereticSim.KINDS[i]
+		one.hp = 1
+		var b: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [one] as Array[NetProtocol.EnemyState])
+		check_eq([b[kind_at], b[marks_at]], [i, 0], "%s: its kind's byte is its place in KINDS, and the marks byte has nothing of it" % one.kind)
+		var read: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(b)
+		check(read.ok and read.enemies[0].kind == one.kind, "%s: read back as its kind" % one.kind)
+		var other: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+		other.kind = HereticSim.KINDS[(i + 1) % HereticSim.KINDS.size()]
+		other.hp = 1
+		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
+	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+	knife.hp = 1
+	var plain: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [knife] as Array[NetProtocol.EnemyState])
+	for k: int in [HereticSim.KINDS.size(), HereticSim.KINDS.size() + 1, 32, 255]:
+		var unknown: PackedByteArray = plain.duplicate()
+		unknown[kind_at] = k
+		check(not NetProtocol.decode_enemies(unknown).ok, "format-29: kind %d, none of the table's, is refused" % k)
+	for bit: int in [0x08, 0x10, 0x20, 0x38]:
+		var spare: PackedByteArray = plain.duplicate()
+		spare[marks_at] = bit
+		check(not NetProtocol.decode_enemies(spare).ok, "format-29: the marks byte's spare bits (%d) are refused" % bit)
+	var marked: PackedByteArray = plain.duplicate()
+	marked[marks_at] = NetProtocol.MARKS_SKILL | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED
+	check(NetProtocol.decode_enemies(marked).ok, "(every bit with a meaning is taken)")
+	# v28's record (18 B, the kind in the marks byte) is no record of now: one of them is a byte short, and two are refused by what they say.
+	var v28: PackedByteArray = plain.slice(0, plain.size() - 1)
+	v28[marks_at] = 7 << 3
+	check(not NetProtocol.decode_enemies(v28).ok, "format-29: v28's 18 B record is refused")
 
 
 static func _one_enemy_ok(e: NetProtocol.EnemyState) -> bool:
@@ -981,9 +1294,22 @@ func _welcome_sample() -> NetProtocol.Welcome:
 func _check_welcome_codec() -> void:
 	var w: NetProtocol.Welcome = _welcome_sample()
 	var bytes: PackedByteArray = NetProtocol.encode_welcome(w)
-	check_eq(bytes.size(), 73 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 73 B + players")
+	check_eq(bytes.size(), 74 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 74 B + players (format-29: the dungeons' generator after the generator md5)")
+	check_eq([NetProtocol.WELCOME_FIXED, NetProtocol.WELCOME_DUNGEON_GEN_AT, WorldSave.DUNGEON_GEN], [74, 73, 0], "its fixed part, where the generator's number is, this game's number")
 	var back: NetProtocol.Welcome = NetProtocol.decode_welcome(bytes)
 	check(back.ok, "welcome decodes")
+	# format-29: the dungeons' generator (the world file's DGEN). This game's number is taken; any other refuses the welcome, as the file is refused.
+	check(back.dungeon_gen == WorldSave.DUNGEON_GEN and bytes[NetProtocol.WELCOME_DUNGEON_GEN_AT] == WorldSave.DUNGEON_GEN and bytes[72] == 0xff,
+		"the welcome names this game's generator, in the byte after the generator md5's last")
+	for gen: int in [1, 2, 0x80, 255]:
+		var other: PackedByteArray = bytes.duplicate()
+		other[NetProtocol.WELCOME_DUNGEON_GEN_AT] = gen
+		var other_read: NetProtocol.Welcome = NetProtocol.decode_welcome(other)
+		check(not other_read.ok and other_read.dungeon_gen == gen, "format-29: a welcome naming generator %d, which this game has not, is refused" % gen)
+		w.dungeon_gen = gen
+		check_eq(NetProtocol.encode_welcome(w), other, "(a welcome made with generator %d: that byte and no other)" % gen)
+	w.dungeon_gen = WorldSave.DUNGEON_GEN
+	check_eq(NetProtocol.encode_welcome(w), bytes, "(and with this game's again: the first bytes)")
 	check(back.slot == 3 and back.max_players == 4 and back.tick == 77 and back.bots_started and back.edit_position == 2,
 		"welcome fields")
 	check(back.raw_size == w.raw_size and back.packed_size == w.packed_size and back.chunk_count == w.chunk_count
@@ -2024,6 +2350,13 @@ func _check_rpc_table() -> void:
 	names.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
 	for method: String in RPC_STABLE:
 		check_eq(names.find(method), RPC_STABLE[method], "%s keeps its RPC number across versions (sorted names)" % method)
+	# format-29: the first RPCs since v28 came. Every older one is where it was, the new ones after them.
+	check_eq(RPC_V28.size(), 28, "protocol v28 had 28 RPCs")
+	var sorted: PackedStringArray = []
+	for n: Variant in names:
+		sorted.append(str(n))
+	check_eq(sorted.slice(0, RPC_V28.size()), RPC_V28, "every RPC of v28 keeps its number")
+	check_eq(sorted.slice(RPC_V28.size()), PackedStringArray(["_rpc_world_rows", "_rpc_worn"]), "and v29's come after them")
 
 
 ## M10-fix: the link simulation's reliable path (LinkSim.delay, the prayer messages): late by half the round trip; with the loss

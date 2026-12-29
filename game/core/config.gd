@@ -973,7 +973,9 @@ const MERCHANT_BLOCKS: bool = true
 ## raises the altar at (● game-concept §9.3 R49 "아처가 없는 파티의 진행이 막힌다"; ● gameplay-design §3.0 R11 "어떤 클래스가 비어도 진행은 되지만",
 ## the miner's 대체 수단 "상점의 저급 광석 소량"). M8a's "the lower of the slice's two ores" reading is superseded for iron: its stock (3) is exactly
 ## the anvil's 2 and the relic bench's 1 per restock; its price above what he pays (4) and low enough that the tier-1 gear stays dearer
-## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45).
+## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
+## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
+## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -989,6 +991,9 @@ const SHOP_SELLS: Array = [
 	[&"hide_worn", 10, 3],
 	[&"meat", 6, 4],
 	[&"ore_iron", 10, 3],
+	[&"crystal_fire", 20, 1],
+	[&"crystal_ice", 20, 1],
+	[&"crystal_earth", 20, 1],
 ]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
@@ -1009,6 +1014,21 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
 }
+## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
+## past the last: the last's). One purse for the whole world, full again at dawn (WorldProgress.bought); the thing that reaches the end of it is still
+## bought at its price. Every SHOP_BUYS item is in one lane. The names are in the world files (SOLD) and their order is the lanes' numbers: only ever
+## added to, at the end.
+const SHOP_LANES: Dictionary[StringName, Array] = {
+	&"stone": [&"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould"],
+	&"mushroom": [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"],
+	&"herb": [&"wild_healing", &"wild_buff", &"wild_poison"],
+	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
+	&"wood": [&"log", &"planks"],
+	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
+}
+const SHOP_DAY_BUYS: Array[int] = [100, 200]
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1867,6 +1887,34 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
+## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
+## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
+## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
+## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together (with that many they do not come). They come from a shrine PROCESSION_FAR_TILES
+## from there before a nearer one, and wait while somebody is within PROCESSION_HOLD_PX of it, PROCESSION_HOLD_LOOKS seconds at most. The first search
+## for the way goes over PROCESSION_WAY_TILES at most (in vain that takes some 30 ms); a strayed one looks for it every PROCESSION_LOOK_TICKS, and
+## after PROCESSION_LOOKS in vain no more. They count toward the night's cap, and come when it is full too.
+## Measured with tools/procession_bot.gd (one player alone who waits at the very place, three potions; five classes, eight seeds): the novice, who never
+## dodges, stopped 38 of 40 with the basic gear (the archer 6 of 8) and all 40 with the iron, the ordinary hand all 80, in 7 to 20 seconds. What
+## there is to it is to find the place in time.
+const PROCESSION_FROM_DAY: int = 3
+const PROCESSION_EVERY_DAYS: int = 3
+const PROCESSION_GUARDS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"knife"]
+const PROCESSION_GAP_TICKS: int = 36
+const PROCESSION_PRAYER_TICKS: int = 40 * 60
+const PROCESSION_BLOW_TICKS: int = 60
+const PROCESSION_FAR_TILES: float = 16.0
+const PROCESSION_HOLD_PX: float = 48.0
+const PROCESSION_HOLD_LOOKS: int = 5  # a second apart
+const PROCESSION_NEAR_TILES: int = 3
+const PROCESSION_THERE_PX: float = 20.0
+const PROCESSION_ASH_TILES: int = 2
+const PROCESSION_ASH_MOST: int = 60
+const PROCESSION_LOOK_TICKS: int = 3 * 60
+const PROCESSION_WAY_TILES: int = 8000
+const PROCESSION_LOOKS: int = 3
+const PROCESSION_TORCH_RADIUS_PX: int = 40
+const PROCESSION_TORCH_ENERGY: float = 0.8
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -1894,10 +1942,10 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
 ## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
-## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
-## HERETIC_DAY_LEAVE_PX.
+## leaves all the same. None leaves in anybody's picture: HOUND_PICTURE about the feet, to the sides the slanted camera's far corners (346 px off, 201 to
+## the north: MapCam) and a little more, to the north HERETIC_DAY_LEAVE_PX.
 const HOUND_OFF_TICKS: int = 30 * 60
-const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
+const HOUND_PICTURE: Rect2 = Rect2(-376.0, -HERETIC_DAY_LEAVE_PX, 752.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2339,6 +2387,9 @@ const NET_OP_BURST: int = 4
 ## IMPL (M2b): local requests (keys, --give) waiting for a frame (NetSession.queue_op); one beyond
 ## this is dropped and logged. A client's --give list of the debug kit's items fits.
 const NET_LOCAL_OPS_MAX: int = 64
+## PROVISIONAL (not in the docs): how long a client takes no second click on the bag slot it asked to change with its hand (2 s, as
+## NET_LEAVE_WAIT_TICKS): the answer comes within a round trip, and a request lost for good must not close the slot.
+const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## IMPL (M2b): the host logs a member's refused requests per reason: the first this many, then every
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
@@ -2573,10 +2624,12 @@ const CHARACTER_FILE_MAX_BYTES: int = 64 * 1024
 ## IMPL (M13a): the exit code of a start whose world or character file does not load (every candidate refused: the file, its .tmp, its .bak).
 ## Bad flags stay 2 (core/cli.gd), and so does a --class or --seed that conflicts with the file.
 const EXIT_SAVE_REFUSED: int = 3
-## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most about
-## 175 B (24 slots of 5 B, the armour, the seen bits, the name; R83: a Hangul name up to 64 B more). The host refuses a bigger one as
+## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most
+## 310 B (format-29: 24 slots and the armour of 7 B each when every one is a piece that wears, the five other parts empty (3 B each) and
+## the worn flags, the seen bits, a Hangul name of 32 syllables, R83; 246 B with a 32-letter one). With a piece that wears on every part it
+## is 330 B, and 347 B with 254 items (tests/test_net.gd prints them): past the 320 this was, so 512. The host refuses a bigger one as
 ## "character" without reading it.
-const NET_SHEET_MAX_BYTES: int = 320
+const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
 

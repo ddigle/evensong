@@ -23,7 +23,9 @@ extends RefCounted
 const SLOT_COUNT: int = 4
 
 var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
-## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill).
+## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill), and only in a game started with
+## --test-choice (Main._choice_plays): there what was chosen is kept in the world's collection (Collection.chosen_at) and Main puts it here
+## (Main.keep_choice, _fill_choice). Without the flag Main neither fills nor keeps it: the slot stays empty, so key 3 is locked.
 var choice: StringName = &""
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0

@@ -28,8 +28,10 @@ TALL = ray.BMID / math.cos(mesh3d.PITCH)      # the models match the sprites whe
 def models(): return {k: f for m in (pillars, shrine, exits, relics) for k, f in m.ALL.items()}
 
 
-def solid(f):
-    s = ray.S(); f(s); M = mesh3d.mesh(s); M.pos = np.array(M.pos) * (1, TALL, 1); n = np.array(M.nrm) / (1, TALL, 1); M.nrm = n / np.linalg.norm(n, axis=1, keepdims=True); return M
+def solid(f, fine=1, wheel=False):
+    """wheel: it turns on a level axle, so it keeps its height (stretched, it would swell and shrink) and its undersides"""
+    tall = 1 if wheel else TALL; under, mesh3d.UNDER = mesh3d.UNDER, -2 if wheel else mesh3d.UNDER
+    s = ray.S(); f(s); M = mesh3d.mesh(s); mesh3d.UNDER = under; M.pos = np.array(M.pos) * (1, tall, 1) / fine; n = np.array(M.nrm) / (1, tall, 1); M.nrm = n / np.linalg.norm(n, axis=1, keepdims=True); return M
 
 
 def pack():
@@ -42,9 +44,10 @@ def pack():
     _, im, AT.at, AT.size = best; return im
 
 
-def write(name, models, extra=None):
-    """bakes the models {key: function(s)} to game/art/hd2d/<name>.{png,bin,json}; extra: further fields of the json (hd2d-props uses this too)"""
-    meshes = {k: solid(f) for k, f in models.items()}; im = pack(); W, H = AT.size; blob, info = bytearray(), {}
+def write(name, models, extra=None, fine={}, wheels=()):
+    """bakes the models {key: function(s)} to game/art/hd2d/<name>.{png,bin,json}; extra: further fields of the json (hd2d-props uses this too);
+    fine: how many dots of its model go to a px, by key (1); wheels: the keys of those that turn on a level axle (solid)"""
+    meshes = {k: solid(f, fine.get(k, 1), k in wheels) for k, f in models.items()}; im = pack(); W, H = AT.size; blob, info = bytearray(), {}
     for k, M in meshes.items():
         uv = (np.array(M.uv, float) + np.array([AT.at[q] for q in M.patch], float)) / (W, H); info[k] = dict(at=len(blob), verts=len(M.pos), tris=len(M.idx) // 3)
         for a, d in ((M.pos, np.float32), (M.nrm, np.float32), (uv, np.float32), (M.ex, np.float32), (M.tint, np.float32), (M.idx, np.int32)): blob += np.asarray(a, d).tobytes()

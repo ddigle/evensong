@@ -391,14 +391,22 @@ static func _against(inv: Inventory, mine: ItemStack) -> String:
 static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> Array:
 	if r.is_upgrade() or inv == null or Gear.max_durability(r.output) <= 0:
 		return []
+	# format-29: the piece after is the piece itself with only what the craft changes (Crafting.craft): what is cut into it and its tempered
+	# uses stay, as they do when it is made.
 	if r.is_repair():
 		var worn: ItemStack = Gear.most_worn(inv, r.repair)
-		return compare(NamesKo.COMPARE_REPAIR, worn, ItemStack.new(worn.id, 1, worn.grade), who) if worn != null else []
+		if worn == null:
+			return []
+		var mended: ItemStack = worn.copy()
+		mended.durability = mended.max_durability()
+		return compare(NamesKo.COMPARE_REPAIR, worn, mended, who)
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
 		if piece == null or Element.working(piece).is_empty():  # nothing lost: the card's name says what it gets
 			return []
-		return compare(NamesKo.COMPARE_ENCHANT, piece, ItemStack.new(r.output, 1, piece.grade, piece.durability), who)
+		var enchanted: ItemStack = piece.copy()
+		enchanted.id = r.output
+		return compare(NamesKo.COMPARE_ENCHANT, piece, enchanted, who)
 	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
 	var mine: ItemStack = _rival(inv, made, who)
 	return compare(_against(inv, mine), mine, made, who)
@@ -603,8 +611,8 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	return c
 
 
-## A stack of the player's at the merchant: the item and what it sells for.
-static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> Content:
+## A stack of the player's at the merchant: the item, what it sells for and, with `day` (ShopPanel.day), what he still buys of its lane.
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day: WorldProgress = null) -> Content:
 	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
@@ -613,10 +621,18 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> 
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
 		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
+	var still: int = Shop.still_buys(s.id, day)
+	if still <= 0:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), 0), BAD)
+		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		return c
+	var n: int = mini(s.count, Shop.takes(still, each))
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
-		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
+		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], [("모두 %d" if n == s.count else "%d개에 %%d" % n) % (each * n), UiText.GOLD]])
+	if day != null:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
 	_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c

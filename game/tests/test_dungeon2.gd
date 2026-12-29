@@ -1113,7 +1113,7 @@ static func corrupted_by(d: WorldData, zone: int) -> int:
 func _check_format3() -> void:
 	var old: PackedByteArray = FileAccess.get_file_as_bytes(FIXTURE_V3)
 	var v3: WorldSave.Saved = WorldSave.read(old)
-	if not check(old.decode_u16(4) == 3 and v3.ok() and v3.fitted.is_empty() and v3.maps.size() == 2 and v3.spread.sources.size() == 4,
+	if not check(old.decode_u16(4) == 3 and v3.ok() and SaveWorldTest.only_his_goods(v3) and v3.maps.size() == 2 and v3.spread.sources.size() == 4,
 			"the format 3 fixture reads exactly, without a second dungeon: %s %s" % [v3.error, " ".join(v3.fitted)]):
 		return
 	var path: String = SaveStore.new(_dir).world_path("Three")
