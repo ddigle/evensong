@@ -84,9 +84,10 @@ func set_up() -> void:
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
 		"peek":
-			var there: Rect2i = _chest_by_the_anvil()
-			if not there.has_area():
+			var by: Array[Rect2i] = _chests_by_the_anvil()
+			if by.is_empty():
 				return
+			var there: Rect2i = by[0]
 			var kept: WorldData.Chest = main.current_world().data.chest_at(there.position)
 			for id: StringName in [&"planks", &"stone_a", &"stone_a", &"hide_fine"] as Array[StringName]:
 				Storage.put_in(kept.slots, ItemStack.new(id, 40, 0), 40)
@@ -101,17 +102,17 @@ func set_up() -> void:
 				if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == iron:
 					p.inventory.slots[slot] = null
 			p.inventory.stack_at(p.inventory.selected).durability = 40
-			_chest_by_the_anvil(&"repair_sword_t1")
+			_chests_by_the_anvil(1, &"repair_sword_t1", true)
 			open_on(&"repair_sword_t1")
 		"stow", "beside":
-			var rect: Rect2i = _chest_by_the_anvil()
-			if not rect.has_area():
+			var rects: Array[Rect2i] = _chests_by_the_anvil(2 if what == "beside" else 1)
+			if rects.is_empty():
 				return
-			if what == "beside":
-				var other: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil().position)
-				if other != null:
-					other.slots.fill(null)
-					other.slots[0] = ItemStack.new(&"planks", 1, 0)
+			var rect: Rect2i = rects[0]
+			if rects.size() > 1:
+				var other: WorldData.Chest = main.current_world().data.chest_at(rects[1].position)
+				other.slots.fill(null)
+				other.slots[0] = ItemStack.new(&"planks", 1, 0)
 			for slot: int in range(p.inventory.hotbar_size, p.inventory.size()):
 				p.inventory.slots[slot] = null
 			var slot_to: int = p.inventory.hotbar_size
@@ -131,12 +132,15 @@ func set_up() -> void:
 					if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == i.item:
 						p.inventory.slots[slot] = null
 				p.inventory.add(i.item, i.count)
-			var ores: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil(&"ingot_silver").position)
+			var stores: Array[Rect2i] = _chests_by_the_anvil(1, &"ingot_silver", true)
+			if stores.is_empty():
+				return
+			var ores: WorldData.Chest = main.current_world().data.chest_at(stores[0].position)
 			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
 				Storage.put_in(ores.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 			open_on(&"ingot_silver")
 		"chest":
-			_chest_by_the_anvil()
+			_chests_by_the_anvil(1, &"armor_t2", true)
 			open_on(&"armor_t2")
 		"first":
 			p.inventory.add(&"ingot_silver", 10)
@@ -160,44 +164,74 @@ func set_up() -> void:
 				_blade.id = Element.variant(_blade.id, Element.FIRE)
 
 
-## A chest with recipe `of`'s inputs in it (the armour's silver), where the placing rules take one: as near the anvil as they do.
-func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
+## `n` chests with recipe `of`'s inputs in them (the armour's silver), where the placing rules take them, as near the anvil as they do and in reach
+## of it and of each other; `stays`: clear of him, who is not moved before the first (the others are opened or looked at). None when there is no such place.
+func _chests_by_the_anvil(n: int = 1, of: StringName = &"armor_t2", stays: bool = false) -> Array[Rect2i]:
 	var d: WorldData = main.current_world().data
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(d, main.player.sim_position, Crafting.ANVIL)
 	if at == null:
-		return Rect2i()
+		return []
 	var spots: Array[Vector2i] = []
 	for y: int in range(at.rect.position.y - Config.CRAFT_CHEST_TILES, at.rect.end.y + Config.CRAFT_CHEST_TILES):
 		for x: int in range(at.rect.position.x - Config.CRAFT_CHEST_TILES, at.rect.end.x + Config.CRAFT_CHEST_TILES):
-			spots.append(Vector2i(x, y))
+			var c: Vector2i = Vector2i(x, y)
+			var rect: Rect2i = _chest_rect(c)
+			if stays and Rect2(rect.position * Config.TILE, rect.size * Config.TILE).intersects(Movement.feet_box(main.player.sim_position)):
+				continue
+			if _linked(d, at.rect, rect) and Movement.can_stand(d, _under(rect)) and not _placed(c).is_empty():  # not in a village's hedge (the river one's green is ragged)
+				spots.append(c)
 	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - at.rect.position).length_squared() < (b - at.rect.position).length_squared())
-	for c: Vector2i in spots:
-		var hand: Inventory = Inventory.new()
-		hand.add(&"storage_chest", 1)
-		var feet: Vector2 = Arena.spawn_feet(c + Vector2i(0, 1))
-		var rect: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_CHEST, c, feet)
-		if not Movement.can_stand(d, Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y))):
-			continue  # the scenes stand him under its middle: not in a village's hedge (the river one's green is ragged)
-		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, feet, hand, 0, c).edits
-		if edits.is_empty():
+	for first: Vector2i in spots:
+		var a: Rect2i = _chest_rect(first)
+		var both: Array[Vector2i] = [first]
+		for c: Vector2i in spots if n > 1 else [] as Array[Vector2i]:
+			var b: Rect2i = _chest_rect(c)
+			if not b.intersects(a) and not b.has_point(Aim.feet_cell(_under(a))) and _linked(d, a, b):
+				both.append(c)
+				break
+		if both.size() < n:
 			continue
-		for e: EditLog.WorldEdit in edits:
-			main.current_world().apply_edit(e)
-		var chest: WorldData.Chest = d.chest_at(c)
-		if chest == null:
-			continue
-		for i: Crafting.Ingredient in Crafting.recipe(of).inputs:
-			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
-		if Crafting.chests_near(d, at).has(chest):
-			return d.footprint_at(c)
-	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # a village whose ground takes none where the anvil went (the river one, before its green)
-	return Rect2i()
+		var out: Array[Rect2i] = []
+		for c: Vector2i in both:
+			for e: EditLog.WorldEdit in _placed(c):
+				main.current_world().apply_edit(e)
+			var chest: WorldData.Chest = d.chest_at(c)
+			if chest == null:
+				break
+			for i: Crafting.Ingredient in Crafting.recipe(of).inputs:
+				Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
+			out.append(d.footprint_at(c))
+		if out.size() == n:
+			return out
+		break
+	print("EVENSONG_GEAR %s: no %d chests may stand by the anvil here" % [what, n])  # a village whose ground takes none where the anvil went
+	return []
+
+
+## The footprint of a chest put at `c`, the feet of who stands under its middle, and what putting it there changes (none: refused).
+static func _chest_rect(c: Vector2i) -> Rect2i:
+	return WorldItems.place_rect_from(WorldData.PLACEABLE_CHEST, c, Arena.spawn_feet(c + Vector2i(0, 1)))
+
+
+static func _under(rect: Rect2i) -> Vector2:
+	return Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y))
+
+
+func _placed(c: Vector2i) -> Array[EditLog.WorldEdit]:
+	var hand: Inventory = Inventory.new()
+	hand.add(&"storage_chest", 1)
+	return WorldItems.place(main.current_world().data, Arena.spawn_feet(c + Vector2i(0, 1)), hand, 0, c).edits
+
+
+## Whether crafting at footprint `a` reaches a chest at `b` (Crafting.chests_about, before it is there).
+static func _linked(d: WorldData, a: Rect2i, b: Rect2i) -> bool:
+	return Crafting._gap(b, a) <= Config.CRAFT_CHEST_TILES and not Crafting._walled_off(d, a, b) and not Crafting._walled_off(d, b, a)
 
 
 func _at_the_merchant() -> void:
 	var inv: Inventory = main.player.inventory
 	var tile: Vector2i = Merchant.tile_of(main.world.data)
-	main.player.teleport(Arena.spawn_feet(tile + Vector2i(0, 1)))
+	main.player.teleport(Arena.spawn_feet(_before(tile)))
 	main.camera.follow()
 	var first: StringName = Combat.class_weapon(main.player.class_id())
 	for i: int in inv.hotbar_size:
@@ -209,6 +243,17 @@ func _at_the_merchant() -> void:
 		inv.add(better, 1)
 	main.open_shop(tile)
 	main.hud.shop.selected = maxi(Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == better), 0)
+
+
+## The tile before the merchant at `tile` where one can stand, the one under him first (a village has a stall there).
+func _before(tile: Vector2i) -> Vector2i:
+	var d: WorldData = main.world.data
+	for down: int in range(1, Config.STATION_REACH_TILES + 1):
+		for aside: int in [0, -1, 1]:
+			var c: Vector2i = tile + Vector2i(aside, down)
+			if Movement.can_stand(d, Arena.spawn_feet(c)) and Merchant.near(d, Arena.spawn_feet(c)) == tile:
+				return c
+	return tile + Vector2i(0, 1)
 
 
 ## The anvil's panel, on the row of recipe `id`.
