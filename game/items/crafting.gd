@@ -683,6 +683,21 @@ static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
 	return n
 
 
+## The inputs of `r` (null: none) `inv` and `chests` have too little of.
+static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	if r != null and inv != null:
+		for i: Ingredient in r.inputs:
+			if have_input(inv, i, chests) < i.count:
+				out.append(i)
+	return out
+
+
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
+static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
+
+
 ## Whether stack `s` of a chest does for input `i`.
 static func _does(s: ItemStack, i: Ingredient) -> bool:
 	return s != null and (s.id == i.item or i.others.has(s.id)) and s.max_durability() <= 0 \

@@ -96,6 +96,7 @@ test_oak_village.gd 5538
 test_pad.gd 4256
 test_parallel.gd 15205
 test_pillars.gd 1848
+test_pin_finds.gd 1950
 test_potions.gd 909
 test_prayer.gd 970
 test_prayer_main.gd 2601

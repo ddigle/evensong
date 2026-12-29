@@ -1,0 +1,135 @@
+extends "res://tests/base_test.gd"
+## What the recipe kept on the screen is still short of, where it lies: first in the look at a shut chest (Main.peek_for, Storage.most_of), its slots
+## marked in an open chest and at the merchant's (Hud.pin_needs, ChestPanel.needed, ShopPanel.needed). With none kept all is as it was.
+
+const NONE: Array[Crafting.Ingredient] = []
+
+
+func run() -> Array[String]:
+	_check_first()
+	_check_short()
+	_check_corner()
+	for what: String in ["find", "find_chest", "find_shop"]:
+		await _check_show(what)
+	return failures
+
+
+func _chest(rows: Array[Array]) -> WorldData.Chest:
+	var c: WorldData.Chest = WorldData.Chest.new()
+	for i: int in rows.size():
+		var id: StringName = rows[i][0]
+		var n: int = rows[i][1]
+		var grade: int = rows[i][2]
+		c.slots[i] = ItemStack.new(id, n, grade)
+	return c
+
+
+## The kept recipe's first, in its order, then the most; three in all, each once, each with all the chest has of it.
+func _check_first() -> void:
+	var c: WorldData.Chest = _chest([[&"stone_a", 40, 0], [&"planks", 30, 0], [&"hide_fine", 20, 0], [&"ingot_silver", 2, 0], [&"ingot_silver", 1, 0], [&"log", 9, 0]])
+	var plain: Array[StringName] = [&"stone_a", &"planks", &"hide_fine"]
+	check_eq(Storage.most_of(c, 3).keys(), plain, "none kept: the most")
+	check_eq(Storage.most_of(c, 3, NONE), Storage.most_of(c, 3), "nothing short: the same")
+	var inv: Inventory = Inventory.new()
+	var silver: Dictionary[StringName, int] = Storage.most_of(c, 3, Crafting.short_of(Crafting.recipe(&"armor_t2"), inv, []))
+	check_eq(silver.keys(), [&"ingot_silver", &"stone_a", &"planks"] as Array[StringName], "the silver armour: silver, then the most")
+	check_eq(silver[&"ingot_silver"], 3, "both stacks of it")
+	var sword: Array[Crafting.Ingredient] = Crafting.short_of(Crafting.recipe(&"sword_t2"), inv, [])
+	check_eq(Storage.most_of(c, 3, sword).keys(), [&"ingot_silver", &"planks", &"stone_a"] as Array[StringName], "its sword: silver, planks (once), then the most")
+	check_eq(Storage.most_of(c, 1, sword).keys(), [&"ingot_silver"] as Array[StringName], "room for one")
+	check_eq(Storage.most_of(c, 3, Crafting.short_of(Crafting.recipe(&"ingot_iron"), inv, [])).keys(), plain, "none of it here: the most")
+	check(Storage.most_of(null, 3, sword).is_empty(), "no chest")
+
+
+## Short of what the line on the screen counts as short: the bag and the chests beside its station; by grade where a recipe asks for one.
+func _check_short() -> void:
+	var r: Crafting.Recipe = Crafting.recipe(&"sword_t2")
+	var inv: Inventory = Inventory.new()
+	check_eq(_short(r, inv), [&"ingot_silver", &"planks"] as Array[StringName], "an empty bag: both")
+	inv.add(&"planks", 1)
+	inv.add(&"ingot_silver", 3)
+	check_eq(_short(r, inv), [&"ingot_silver"] as Array[StringName], "one bar short")
+	check_eq(_short(r, inv, [_chest([[&"ingot_silver", 1, 0]])] as Array[WorldData.Chest]), [] as Array[StringName], "it lies beside the station: nothing")
+	inv.add(&"ingot_silver", 1)
+	check_eq(_short(r, inv), [] as Array[StringName], "all there")
+	check(Crafting.short_of(null, inv, []).is_empty() and Crafting.short_of(r, null, []).is_empty(), "none kept, no bag")
+	var graded: int = 0
+	for one: Crafting.Recipe in Crafting.recipes():
+		if not Hud.can_pin(one, one.classes[0] if not one.classes.is_empty() else "paladin"):
+			continue
+		for i: Crafting.Ingredient in one.inputs:
+			check(not i.items().any(func(id: StringName) -> bool: return Gear.max_durability(id) > 0), "%s: no gear in what may be kept: the arrow of better gear and the corner are never on one slot" % one.id)
+			var needs: Array[Crafting.Ingredient] = [i]
+			if i.grade == ItemDB.Grade.FINE:
+				graded += 1
+				check(not Crafting.does_any(ItemStack.new(i.item, 1, ItemDB.Grade.COMMON), needs), "%s: common %s does not do" % [one.id, i.item])
+			check(i.items().all(func(id: StringName) -> bool: return Crafting.does_any(ItemStack.new(id, 1, maxi(i.grade, 0)), needs)), "%s: any of its items does" % one.id)
+	check(graded > 0 and not Crafting.does_any(null, Crafting.short_of(r, Inventory.new(), [])), "setup: some ask for a grade; an empty slot is nothing")
+
+
+func _short(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for i: Crafting.Ingredient in Crafting.short_of(r, inv, chests):
+		out.append(i.item)
+	return out
+
+
+func _check_corner() -> void:
+	var corner: Rect2i = Rect2i(Vector2i(Hud.SLOT - 2 - Hud.NEEDED, 2), Vector2i(Hud.NEEDED, Hud.NEEDED))
+	var arrow: Rect2i = Rect2i(Vector2i(2, 2), Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
+	check(not corner.intersects(arrow) and corner.end.x <= Hud.SLOT - 2, "clear of the arrow, inside the frame")
+	check(corner.end.y <= Hud.SLOT - 3 - 5 + 1, "and of the count under it")
+
+
+func _check_show(what: String) -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+	await await_frames(GearShow.AFTER + 3)
+	var hud: Hud = main.hud
+	check(hud.pinned != null and main.chest_open() == (what == "find_chest") and main.shop_open() == (what == "find_shop"), "%s: where" % what)
+	if what == "find":
+		main._show_prompt()
+		check(hud.peeking and hud.peek.keys() == ([&"ingot_silver", &"stone_a", &"planks"] as Array[StringName]), "aimed at: the silver first: %s" % [hud.peek])
+		hud._pin(null)
+		main._show_prompt()
+		check_eq(hud.peek.keys(), [&"stone_a", &"planks", &"hide_fine"] as Array[StringName], "no longer kept: the most")
+	elif what == "find_chest":
+		check_eq(_in_chest(hud.chest, hud.chest.needed), [&"ingot_silver"] as Array[StringName], "open: the silver's slot")
+		check_eq(_in_chest(hud.chest, hud.chest.better), [&"sword_t2"] as Array[StringName], "and the arrow on the sword's")
+		main.player.inventory.add(&"ingot_silver", 6)
+		check(_in_chest(hud.chest, hud.chest.needed).is_empty(), "six in the bag: no more")
+		for slot: int in main.player.inventory.size():
+			if main.player.inventory.stack_at(slot) != null and main.player.inventory.stack_at(slot).id == &"ingot_silver":
+				main.player.inventory.remove(slot, 99)
+		check(not _in_chest(hud.chest, hud.chest.needed).is_empty(), "gone again: marked again")
+		hud.pin_chests = [_chest([[&"ingot_silver", 6, 0]])] as Array[WorldData.Chest]
+		check(_in_chest(hud.chest, hud.chest.needed).is_empty() and hud._pin_full(), "six beside the anvil: none, as the line on the screen says")
+		hud._pin(null)
+		check(_in_chest(hud.chest, hud.chest.needed).is_empty(), "none kept: none")
+	else:
+		check_eq(_offers(hud.shop), [&"ore_copper"] as Array[StringName], "the merchant's copper ore")
+		hud.shop.shop.stock[&"ore_copper"] = 0
+		check(_offers(hud.shop).is_empty(), "sold out: no mark")
+		hud._pin(null)
+		check(_offers(hud.shop).is_empty(), "none kept: none")
+	main.queue_free()
+	await await_frames(2)
+
+
+func _in_chest(panel: ChestPanel, asks: Callable) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for i: int in panel.chest.slots.size():
+		if asks.call(i):
+			out.append(panel.chest.slots[i].id)
+	return out
+
+
+func _offers(panel: ShopPanel) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for i: int in ShopPanel.entries():
+		if panel.needed(i):
+			out.append(Shop.offers()[i].item)
+	return out

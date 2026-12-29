@@ -326,8 +326,10 @@ func _init() -> void:
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
+	chest.needs = pin_needs
 	add_child(chest)
 	shop = ShopPanel.new()
+	shop.needs = pin_needs
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
@@ -555,6 +557,8 @@ var peek: Dictionary[StringName, int] = {}
 var peeking: bool = false
 ## IMPL (px): how many, their icons' step, and the room left before the skill row and after the prompt.
 const PEEKS: int = 3
+## IMPL (px): the side of the gold corner on a slot with what the kept recipe is short of (draw_needed).
+const NEEDED: int = 6
 const PEEK_STEP: int = 18
 const PEEK_GAP: int = 6
 
@@ -729,6 +733,8 @@ func _pin(r: Crafting.Recipe) -> void:
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
 	_pin_seen = _pin_look()
 	crafting.queue_redraw()
+	chest.queue_redraw()
+	shop.queue_redraw()
 	_redraw_soon()
 
 
@@ -742,6 +748,21 @@ func _pin_look() -> Vector2i:
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
+
+
+## What the kept recipe is still short of (none kept: nothing), by the count its line shows: what a chest or the merchant has of it is marked
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
+func pin_needs() -> Array[Crafting.Ingredient]:
+	return Crafting.short_of(pinned, inventory, pin_chests)
+
+
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
+static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in NEEDED:
+		var from: int = SLOT - 2 - NEEDED + y
+		ci.draw_rect(Rect2(Vector2(o + Vector2i(from, 2 + y)), Vector2.ONE), FRAME_DARK)
+		if y < NEEDED - 1:
+			ci.draw_rect(Rect2(Vector2(o + Vector2i(from + 1, 2 + y)), Vector2(NEEDED - 1 - y, 1)), SELECT)
 
 
 func _pin_full() -> bool:
