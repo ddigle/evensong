@@ -1,0 +1,1 @@
+script|keys.gd|--save-dir=C:/Dev/evensong-check/keysaves --character=newone --world=newworld --class=paladin --weather=clear

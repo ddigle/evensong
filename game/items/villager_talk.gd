@@ -78,7 +78,7 @@ class Errand:
 class Visit:
 	extends RefCounted
 	var world_seed: int = 0
-	## Played alone: a request is filled here and now, and the pilgrims' road is there to be spoken of (VillageDeeds).
+	## Played alone: a request is filled here and now.
 	var alone: bool = true
 	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
 	var data: WorldData = null
@@ -155,7 +155,7 @@ class Visit:
 			return  # carried: all that lives by its light is away
 		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
-		var now: Array[StringName] = _eyes.look(data, alone)
+		var now: Array[StringName] = _eyes.look(data)
 		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day)
 		for deed: StringName in now:
 			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
@@ -189,6 +189,12 @@ class Visit:
 	## Whether `id` told its request today.
 	func told(id: StringName, p: WorldProgress) -> bool:
 		return p != null and _told.get(id, 0) == p.day
+
+	## The innkeeper's table tells what everybody wants today (VillageTales): as good as told by each himself.
+	func read_all(p: WorldProgress) -> void:
+		for id: StringName in IDS:
+			if p != null and VillagerTalk.lives(data, id):
+				_told[id] = p.day
 
 	## Whether bag `inv` has all that `id` asked for today and told of, and still waits for.
 	func brings(id: StringName, p: WorldProgress, inv: Inventory) -> bool:
@@ -332,14 +338,18 @@ static func given(id: StringName, r: Request, p: WorldProgress) -> Reply:
 	return out
 
 
-## Whether one who stands at `feet` (px) of surface `data` may be by `id`: it lives there by now, and he is in the village or the altar's light, where it
-## goes. A session's host asks no more: where a villager is to the step is each machine's (Villagers.Hold).
-static func may_meet(data: WorldData, id: StringName, feet: Vector2) -> bool:
+## Whether `id` lives in the village of surface `data` by now: its house stands.
+static func lives(data: WorldData, id: StringName) -> bool:
 	if data == null or data.map_id != Config.MAP_SURFACE or not Village.present(data):
 		return false
 	return Village.layout_of(data).villagers.any(func(e: Dictionary) -> bool:
-		return StringName(str(e["id"])) == id and Village.raised(data, StringName(str(e.get("group", ""))))) \
-		and (Village.near(data, Aim.feet_cell(feet), NEAR_TILES) or SafeZone.for_world(data).is_in_safe_zone(feet))
+		return StringName(str(e["id"])) == id and Village.raised(data, StringName(str(e.get("group", "")))))
+
+
+## Whether one who stands at `feet` (px) of surface `data` may be by `id`: it lives there by now, and he is in the village or the altar's light, where it
+## goes. A session's host asks no more: where a villager is to the step is each machine's (Villagers.Hold).
+static func may_meet(data: WorldData, id: StringName, feet: Vector2) -> bool:
+	return lives(data, id) and (Village.near(data, Aim.feet_cell(feet), NEAR_TILES) or SafeZone.for_world(data).is_in_safe_zone(feet))
 
 
 ## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).

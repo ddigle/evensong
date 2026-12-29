@@ -1574,23 +1574,50 @@ const STACK_SNARE: int = 20
 ## PROVISIONAL (game-concept §4 ● units 자원 / 생물 / 업적, §12 "항목 5~10개"; which entries is not in the docs; names are placeholders): the
 ## collection, one row per entry in the panel's order: `id`, `unit` ("creature", "resource", "achievement"), `how` it is registered and
 ## `what`: "hunt" = a kill of that prey kind, by anyone; "capture" = a capture of that rare kind; "item" = a player of the world held that
-## item for the first time; "kills" = `count` creatures of any kind killed, by anyone (a capture is no kill).
+## item for the first time; "kills" = `count` creatures of any kind killed, by anyone (a capture is no kill); "deed" = `count` times what players of
+## the row's class did (Collection.did: `what`). `page`: whose page it is on ("": everybody's) and `tier`: the altar's tier it is meant for
+## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
+## (Collection.settle: a world with none left has the row, whatever was counted).
+## The rows' numbers are what files and messages hold: new ones go at the end.
 const COLLECTION_ENTRIES: Array = [
-	{"id": &"hunt_hare", "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
-	{"id": &"hunt_deer", "unit": "creature", "how": "hunt", "what": &"deer", "count": 1},
-	{"id": &"take_lamp_fox", "unit": "creature", "how": "capture", "what": &"lamp_fox", "count": 1},
-	{"id": &"take_silver_stag", "unit": "creature", "how": "capture", "what": &"silver_stag", "count": 1},
-	{"id": &"take_ash_owl", "unit": "creature", "how": "capture", "what": &"ash_owl", "count": 1},
-	{"id": &"first_hide_fine", "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
-	{"id": &"first_rare_essence", "unit": "resource", "how": "item", "what": &"rare_essence", "count": 1},
-	{"id": &"hunted_ten", "unit": "achievement", "how": "kills", "what": &"", "count": 10},
+	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
+	{"id": &"hunt_deer", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"deer", "count": 1},
+	{"id": &"take_lamp_fox", "page": "archer", "tier": 1, "unit": "creature", "how": "capture", "what": &"lamp_fox", "count": 1},
+	{"id": &"take_silver_stag", "page": "archer", "tier": 2, "unit": "creature", "how": "capture", "what": &"silver_stag", "count": 1},
+	{"id": &"take_ash_owl", "page": "archer", "tier": 2, "unit": "creature", "how": "capture", "what": &"ash_owl", "count": 1},
+	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
+	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
+	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10, "pic": &"meat"},
+	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
+		"left": &"corruption"},
+	{"id": &"paladin_taunt", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 30, "pic": &"taunt"},
+	{"id": &"paladin_elite", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t1"},
+	{"id": &"miner_dig", "page": "miner", "tier": 1, "unit": "resource", "how": "deed", "what": &"dig", "count": 600, "pic": &"pickaxe"},
+	{"id": &"miner_iron", "page": "miner", "tier": 1, "unit": "resource", "how": "deed", "what": &"iron", "count": 8, "pic": &"ore_iron", "left": &"iron"},
+	{"id": &"miner_slam", "page": "miner", "tier": 1, "unit": "achievement", "how": "deed", "what": &"slam", "count": 30, "pic": &"ground_slam"},
+	{"id": &"cleric_heal", "page": "cleric", "tier": 1, "unit": "achievement", "how": "deed", "what": &"heal", "count": 300, "pic": &"heal"},
+	{"id": &"cleric_pray", "page": "cleric", "tier": 1, "unit": "achievement", "how": "deed", "what": &"pray", "count": 3, "pic": &"holy_light"},
+	{"id": &"cleric_burst", "page": "cleric", "tier": 1, "unit": "achievement", "how": "deed", "what": &"burst", "count": 30, "pic": &"holy_burst"},
+	{"id": &"herbalist_gather", "page": "herbalist", "tier": 1, "unit": "resource", "how": "deed", "what": &"gather", "count": 30, "pic": &"wild_healing"},
+	{"id": &"herbalist_brew", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"brew", "count": 10, "pic": &"potion_healing"},
+	{"id": &"herbalist_throw", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"throw", "count": 20, "pic": &"potion_throw"},
 ]
+## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
+## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.
+const COLLECTION_TEST_ENTRIES: Array = [
+	{"id": &"thief_run", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"run", "count": 5, "pic": &"flurry"},
+	{"id": &"thief_behind", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"behind", "count": 30, "pic": &"slip_behind"},
+	{"id": &"thief_finish", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"finish", "count": 10, "pic": &"finisher"},
+]
+## IMPL: how often (ticks) the rows of what a world runs out of are looked at, and the least time between two messages that only bring counts.
+const COLLECTION_LOOK_TICKS: int = 60
+const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits. &"class": COLLECTION_CLASS's arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
+## of the three benefits (of every page for the last two). &"class": of COLLECTION_CLASS's own page (docs/design/spine.md 41: five); its arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
 ## rounded to nearest, at least 1. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
 ## applies defence. &"world": the merchant restocks every COLLECTION_RESTOCK_TICKS of game time, not SHOP_RESTOCK_TICKS (the clock already
 ## running is kept, so one past the new time restocks on the next tick); Collection.world_benefit is what M12 can read.
-const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 3, &"all": 5, &"world": 8}
+const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
 const COLLECTION_DEFENCE: int = 1
@@ -1739,22 +1766,27 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
 ## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
-## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, the thief too: the time is the fastest
-## third's in silver; without a bottle, or in iron, nearly all are won, so the blows are what is hard (each half second in burning ground is one): the
-## number nearest one fight in three, 27 to 47 % of them; between 2 and 3 the 3.
+## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
+## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
+## one): the number nearest one fight in three, 28 to 42 % of them.
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
-	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 5},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 6}}
+	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
+## The vows a session has too (○ docs/design/gear-late.md): the host counts nobody's bottles yet (Player.bottles_used).
+const VOWS_IN_SESSION: Array[StringName] = [&"few_wounds", &"stepped_aside"]
+## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
+## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
+const VOW_SHARE_PCT: int = 50
 ## PROVISIONAL: how near the boss's room, still outside it, one is told what would break his vow as he goes in (tiles).
 const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
-	&"short_night": {"cleric": {"ticks": 87 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 90 * 60}},
-	&"dry_flask": {"paladin": {"blows": 4}, "archer": {"blows": 3}, "cleric": {"blows": 3}, "thief": {"blows": 6}},
-	&"remembers_iron": {"paladin": {"blows": 4}, "archer": {"blows": 4}, "cleric": {"blows": 3}, "herbalist": {"blows": 7}, "thief": {"blows": 8}}}
+	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
+	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
+	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -1853,9 +1885,10 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
-## Named elites (○ docs/design/foes.md, 발굴 1; offline only so far, Arena.tricks_on): half the elites of each kind have this trick in place of the
+## Named elites (○ docs/design/foes.md, 발굴 1; Arena.tricks_on): half the elites of each kind have this trick in place of the
 ## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
-##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
+##   knife      after its slash it leaps leap_px back over leap ticks (the crouch and the leap fit into the slash's own frames: NetCombat.sample_foe counts on
+##              that) and is ready again after `cooldown`
 ##   crossbow   `shots` bolts at once, spread_deg apart
 ##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
 ##              before the next ones
@@ -1996,7 +2029,7 @@ const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
-## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
@@ -2010,7 +2043,7 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
-## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
+## PROVISIONAL (○ docs/design/foes.md, 발굴 3): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
 ## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
 ## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
 ## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together (with that many they do not come). They come from a shrine PROCESSION_FAR_TILES
@@ -2038,7 +2071,7 @@ const PROCESSION_WAY_TILES: int = 8000
 const PROCESSION_LOOKS: int = 3
 const PROCESSION_TORCH_RADIUS_PX: int = 40
 const PROCESSION_TORCH_ENERGY: float = 0.8
-## PROVISIONAL (○ docs/design/foes.md, 발굴; offline only so far): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
+## PROVISIONAL (○ docs/design/foes.md, 발굴): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
 ## RUNNER_FELL_TICKS and RUNNER_NEAR_PX of him make it a fight; he looks for somebody who has seen nobody at most RUNNER_WAY_TILES of walking away
 ## (over RUNNER_LOOK_TILES tiles, RUNNER_LOOK_STEP a tick), stands for RUNNER_SHOUT_TICKS (the time to go for him), runs at RUNNER_SPEED (a player: WALK_SPEED) for RUNNER_TICKS at most and calls those within
 ## RUNNER_NEAR_PX of him once he is RUNNER_THERE_PX from the one he ran to.
@@ -2554,6 +2587,12 @@ const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
 const NET_REFUSAL_LOG_EVERY: int = 60
+## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a boss, gone within
+## NET_SHARE_BACK_TICKS (ENet lets a dead line go after 5 to 30 s) without having left: the share never reached it and lies where the boss stood.
+const NET_SHARE_SURE_TICKS: int = 60
+const NET_SHARE_BACK_TICKS: int = 35 * 60
+## IMPL: the same reason for a refused call is told its sender again after so long, however often he asks.
+const NET_REFUSAL_SAY_TICKS: int = 120
 ## IMPL (M3-fix): the host keeps at most this many finished streams (joins and map entries,
 ## SessionHost.streams_done) and a client at most this many left maps (SessionClient.left_maps) for
 ## the test results; older ones are dropped, so a client travelling up and down all session long does

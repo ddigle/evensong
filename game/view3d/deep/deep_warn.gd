@@ -46,8 +46,10 @@ func setup(size: Vector2) -> void:
 	custom_aabb = AABB(Vector3(0, -1, 0), Vector3(size.x, 6, size.y))
 
 
-## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody).
-func follow(a: Arena, me: Vector2) -> void:
+## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody); `lit`: whether the light of the skills'
+## pictures lies about (CastFx.lit): the signs hide more of it than of the bare stones.
+func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:
+	(material_override as ShaderMaterial).set_shader_parameter(&"lit", lit)
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)

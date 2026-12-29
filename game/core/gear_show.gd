@@ -39,10 +39,10 @@ extends Node
 ##            _tool there with the pickaxe in hand: his iron sword beside the first one on the hotbar, not the silver one behind it
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
-##   vow      the relic bench on the leader's call with a vow; _fight the fight with how it stands under his bar, _broken the moment it breaks,
+##   vow      the relic bench on the leader's call with a vow; _many its card as in a session; _fight the fight with how it stands under his bar, _broken the moment it breaks,
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_saint", "vow_told", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_saint", "vow_told", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -85,7 +85,7 @@ func set_up() -> void:
 	p.teleport(p.sim_position + Vector2(Config.TILE, 0))  # from the bench to the anvil (Altar2Start.set_up)
 	main.camera.follow()
 	match what:
-		"vow", "vow_fight", "vow_broken", "vow_kept":
+		"vow", "vow_many", "vow_fight", "vow_broken", "vow_kept":
 			_call_with_a_vow()
 		"vow_saint", "vow_told":
 			_call_the_saint()
@@ -400,8 +400,9 @@ func _call_with_a_vow() -> void:
 		return
 	main.open_crafting(at)
 	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(Crafting.recipe(&"few_wounds")), 0)
+	main.hud.crafting.shared = what == "vow_many"  # the card as a session's player reads it
 	main.hud.crafting.queue_redraw()
-	if what == "vow":
+	if what in ["vow", "vow_many"]:
 		return
 	main.craft_row(main.hud.crafting.selected)
 	main.close_crafting()

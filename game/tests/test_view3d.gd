@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_meshes()
 	_check_places()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	_check_title()
 	await _check_game()
 	Village.new_kind = Village.Kind.NONE
 	return failures
@@ -38,9 +39,9 @@ func _check_ground() -> void:
 
 
 ## Every instance uniform of a shader, its includes' too, has a place (instance_index) of its own, and what one mesh is drawn with (a card and
-## its half-clear px) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
+## its half-clear px, a heretic where he is hidden) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
 func _check_places() -> void:
-	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader"])]
+	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader", "res://view3d/card_behind.gdshader"])]
 	for dir: String in ["res://view3d", "res://view3d/town", "res://view3d/deep", "res://view3d/casts"]:
 		for f: String in DirAccess.get_files_at(dir):
 			if f.ends_with(".gdshader"):
@@ -112,6 +113,8 @@ func _check_calm(main: Main, view: View3D) -> void:
 	flash.visible = true  # the cheap picture has none
 	check(view.light_on(card.at).y > before.y + 1.0, "nor is a skill's flash (%s)" % view.light_on(card.at))
 	flash.free()
+	_check_share(view.casts)
+	_check_held(view.casts)
 	check(is_equal_approx(View3D.calm(3.0, 0.0, 1.5), 0.5) and is_equal_approx(View3D.calm(3.0, 5.0, 1.5) * 8.0, 6.5) and View3D.calm(1.4, 9.0, 1.5) == 1.0,
 		"of the lamps the bound, of the flash all")
 	view._lamps.erase(-1)
@@ -119,6 +122,55 @@ func _check_calm(main: Main, view: View3D) -> void:
 	options.test_hero_light = was
 	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
+
+
+## The skills' lights that hang in one place are together as bright as the brightest of them; one alone, or across the room, is as it was made.
+func _check_share(casts: Casts3D) -> void:
+	var were: int = casts._glows.size()
+	var glows: Array[CastFx.Glow] = []
+	for at: Vector3 in [Vector3(500.0, 0.0, 0.0), Vector3(500.5, 0.0, 0.0), Vector3(540.0, 0.0, 0.0)] as Array[Vector3]:
+		glows.append(casts.lamp(at, Color.WHITE, 3.0, 6.0))
+	glows[1].bright = 9.0
+	casts.share_light()
+	var both: float = glows[0].light_energy + glows[1].light_energy
+	check(is_equal_approx(both, 9.0) and is_equal_approx(glows[1].light_energy, 3.0 * glows[0].light_energy), "two in one place are one (%.2f)" % both)
+	check(glows[2].light_energy == 3.0, "one across the room is itself")
+	glows[1].bright = 0.0
+	casts.share_light()
+	check(glows[0].light_energy == 3.0, "and the other has its own again when it goes out")
+	for g: CastFx.Glow in glows:
+		g.free()
+	check(casts._glows.size() == were, "none is kept")
+
+
+## One player's skills shine as they were made, however many go on; three players' in one place are held down, and across the room they are not. Every sheet of
+## light knows of it, and once all is over so do the warnings.
+func _check_held(casts: Casts3D) -> void:
+	var by: Callable = func(owners: PackedInt32Array, apart: float) -> Array[float]:
+		var list: Array[ChoiceCasts.Cast] = []
+		for i: int in owners.size():
+			var c: ChoiceCasts.Cast = ChoiceCasts.Cast.new()
+			c.owner_id = owners[i]
+			c.from = Vector2(apart * i, 0.0)
+			list.append(c)
+		casts.crowded(list, [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], CastFx.CROWD_SEC)
+		return [casts.crowd, casts.lit]
+	check_eq(by.call([7, 7, 7], 10.0), [0.0, 1.0] as Array[float], "one player's three")
+	check_eq(by.call([7, 8], 10.0), [0.5, 1.0] as Array[float], "two players'")
+	check_eq(by.call([7, 8, 9, 10, 11], 10.0), [1.0, 1.0] as Array[float], "five players'")
+	for path: String in [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR]:
+		var code: String = casts.shader(path).shader.code
+		check_eq(casts.shader(path).get_shader_parameter(&"crowd"), 1.0, path)
+		check(code.contains("ALBEDO = held(") and code.contains("ALPHA = gives_way(ALBEDO)"), path)
+	check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS), "the specks too")
+	check_eq(casts.shader(CastFx.SOLID).get_shader_parameter(&"crowd"), 1.0, "what is solid")
+	var glow: CastFx.Glow = casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+	casts.share_light()
+	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
+	glow.free()
+	check_eq(by.call([7, 8, 9], CastFx.CROWD_PX + 1.0), [0.0, 1.0] as Array[float], "each somewhere else")
+	check_eq(by.call([], 0.0), [0.0, 0.0] as Array[float], "nobody's")
+	check(CastFx._bit_mat(false).albedo_color == Color.WHITE, "and all as it was")
 
 
 ## Only a lamp that throws shadows is behind something, and only behind the rock; what comes of a step out of its shadow takes a moment.
@@ -208,6 +260,84 @@ func _check_shade(main: Main, view: View3D, map: int) -> void:
 	var folk: Array[Cards3D.Card] = view.cards._alive.filter(func(c: Cards3D.Card) -> bool: return is_instance_valid(c.node) and c.node is Heretic)
 	check(not folk.is_empty() and folk.all(func(c: Cards3D.Card) -> bool: return _calm_of(c) == 1.0), "a heretic beside him takes all of it (%d)" % folk.size())
 	a.heretics.erase(h)
+	check(view.cards.embers == null, "no coals down here")
+
+
+## Out at night each heretic is seen by the coal he carries, on the side he looks to; the dead put theirs out, and a root has none.
+func _check_coal(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.ROOT] as Array[StringName]:
+		a.spawn_heretic(main.player.sim_position + Vector2(20 + a.heretics.size() * 24, 0), kind)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var lit: Dictionary[StringName, Vector3] = {}
+	var one: Heretic = null
+	for c: Cards3D.Card in view.cards._alive:
+		if is_instance_valid(c.node) and c.node is Heretic and a.heretics.any(func(h: HereticSim) -> bool: return h.id == (c.node as Heretic).sim_id):
+			lit[(c.node as Heretic).kind] = c.brand
+			one = c.node if (c.node as Heretic).kind == HereticSim.KNIFE else one
+	check(view.cards.embers.multimesh.visible_instance_count == 2 and lit.size() == 3 and lit[HereticSim.KNIFE].z == Embers3D.ON_HIM and lit[HereticSim.ROOT].z == 0.0,
+		"a coal for the knife, its red for the hound, none for a root (%d, %s)" % [view.cards.embers.multimesh.visible_instance_count, lit])
+	if one != null:
+		one.facing = RigData.Dir.EAST
+		var east: Vector2 = Embers3D.place(one)
+		one.facing = RigData.Dir.WEST
+		check(east.x > 0.0 and Embers3D.place(one) == Vector2(-east.x, east.y), "it hangs on the side he looks to (%s)" % east)
+		one.kind = HereticSim.FIREBOMB
+		var side: Vector2 = Embers3D.place(one)
+		one.facing = RigData.Dir.SOUTH
+		check(side == Vector2(-east.x, east.y) and Embers3D.place(one) == Vector2(Embers3D.TORCH.x, -Embers3D.TORCH.y),
+			"who throws fire has a coal only while his torch is not drawn (%s)" % side)
+		one.anim = HereticSim.Anim.DEATH
+		check_eq(Embers3D.on(one), 0.0, "the dead have none")
+		check(view.cards._of[one].mesh.material_overlay == view.cards._behind and view.cards._of[main.player].mesh.material_overlay == null, "his shape shows where he is hidden")
+		var marks: String = view.cards._sheet_mat.shader.code
+		check(marks.contains("stencil_mode write") and marks.count("#include") == marks.count("#include \"res://view3d/") and not marks.contains("view3d/res:"),
+			"and over nobody's card: the sheet's shader marks them")
+	a.heretics.assign(had)
+
+
+## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
+## the player. By day it gives nothing, and takes nothing of him.
+func _check_torches(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	for by: Vector2 in [Vector2(12, -2), Vector2(-12, -2), Vector2(4, -12)] as Array[Vector2]:
+		a.spawn_heretic(main.player.sim_position + by, HereticSim.KNIFE).torch = true
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var sky: Lighting = view.world.lighting
+	var was: float = sky.daylight_shown
+	for hour: float in [1.0, 0.0] as Array[float]:
+		sky.show_daylight(hour)
+		view._light(0.0)
+		check_eq(view._hour, hour, "setup: the hour")
+		for c: Cards3D.Card in view.cards._alive:
+			c.mesh.visible = c.mesh.visible or c.node is Heretic  # they have only just come, and fade in
+		view._calm_folk()
+		var bearers: int = 0
+		for c: Cards3D.Card in view.cards._alive:
+			if is_instance_valid(c.node) and c.node is Heretic and (c.node as Heretic).torch != null:
+				var gets: Vector2 = view.light_on(c.at)
+				bearers += 1
+				check(gets.y == 0.0 and (hour == 0.0 or gets.x > View3D.HERO_MOST + 0.3) and absf(gets.x * _calm_of(c) * view.lift - minf(gets.x * view.lift, View3D.HERO_MOST)) < 0.01 and (hour > 0.0 or _calm_of(c) == 1.0),
+					"at %.0f his own torch gives him no more than HERO_MOST (%s, %.2f of it)" % [hour, gets, _calm_of(c)])
+		check_eq(bearers, 3, "setup: three bear torches")
+		var mine: Vector2 = view.light_on(view.cards._of[main.player].at)
+		check(mine.y == 0.0 and (hour == 0.0 or mine.x > View3D.HERO_MOST) and mine.x * _calm_of(view.cards._of[main.player]) * view.lift <= View3D.HERO_MOST + 0.01, "nor the player more than HERO_MOST (%s)" % mine)
+	sky.show_daylight(1.0)
+	for c: Cards3D.Card in view.cards._alive:
+		if is_instance_valid(c.node) and c.node is Heretic:
+			(c.node as Heretic)._show_torch(false)  # he falls: a guest draws once more before his light is freed
+	view._light(0.0)
+	check_eq(view.light_on(view.cards._of[main.player].at).y, 0.0, "a torch that goes out is still a lamp")
+	sky.show_daylight(was)
+	view._light(0.0)
+	a.heretics.assign(had)
+	main._physics_process(1.0 / 60.0)
 
 
 ## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
@@ -311,7 +441,7 @@ func _check_grouped(view: View3D) -> void:
 	for file: String in DirAccess.get_files_at("res://view3d"):
 		if file.ends_with(".gd") and not file in ["view3d.gd", "town3d.gd"]:
 			var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
-			check(code.count("OmniLight3D.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
+			check(code.count("OmniLight3D.new()") + code.count("Glow.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
 
 
 ## Only the river village's day lifts the light on people: whatever it was, the hour puts it back.
@@ -823,6 +953,9 @@ func _check_sails(view: View3D) -> void:
 
 ## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
 func _check_pinwheel(main: Main, view: View3D) -> void:
+	var pot: Array = Cards3D.bodies().get(load(Cards3D.EVENING_POT), [&""])
+	var is_a: StringName = pot[0]
+	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRE_AT.has(is_a), "the evening's pot is a solid, its fire before it")
 	var thing: Node2D = Node2D.new()
 	var sp: Sprite2D = Sprite2D.new()
 	sp.texture = VillageView.TALES[&"miller"]
@@ -860,6 +993,24 @@ func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 		out[n.get_instance_id()] = (n as CanvasItem).visibility_layer
 	for c: Node in n.get_children():
 		_items_of(c, out)
+
+
+## Behind the start menu lies the village that new worlds get, if its picture is there; its lights are in the picture, which fills any window.
+func _check_title() -> void:
+	var was: Village.Kind = Village.new_kind as Village.Kind
+	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.RIVER] as Array[Village.Kind]:
+		Village.new_kind = kind
+		var back: TitleBack = TitleBack.new()
+		var river: bool = kind == Village.Kind.RIVER and ResourceLoader.exists(TitleBack.RIVER)
+		check_eq(back.picture.resource_path, TitleBack.RIVER if river else TitleBack.PICTURE.resource_path, "kind %d: its picture lies behind the menu" % kind)
+		check_eq(back.lights, TitleBack.RIVER_LIGHTS if river else TitleBack.LIGHTS, "kind %d: with its lights" % kind)
+		for view: Vector2 in [Vector2(1920, 1080), Vector2(1280, 960), Vector2(3440, 1440)] as Array[Vector2]:
+			for t: float in [0.0, TitleBack.DRIFT_SEC * 0.25, TitleBack.DRIFT_SEC * 0.75] as Array[float]:
+				check(TitleBack.picture_rect(back.picture.get_size(), view, t).encloses(Rect2(Vector2.ZERO, view)), "kind %d: it fills %s at second %.0f" % [kind, view, t])
+		back.free()
+	Village.new_kind = was
+	for l: Vector4 in TitleBack.LIGHTS + TitleBack.RIVER_LIGHTS:
+		check(Rect2(0, 0, 1, 1).has_point(Vector2(l.x, l.y)) and l.z > 0.0 and l.w > 0.0, "the light %s is in its picture" % l)
 
 
 func _check_game() -> void:
@@ -933,6 +1084,8 @@ func _check_game() -> void:
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
+	_check_coal(main, view)
+	_check_torches(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE

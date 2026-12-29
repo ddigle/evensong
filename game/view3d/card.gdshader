@@ -13,8 +13,9 @@ instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
 instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
-instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's less, by the lamps round him (View3D.calm)
+instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
+instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 const int FEET = 16;    // Decor3D.FEET
@@ -91,7 +92,10 @@ void fragment() {
 	if (rim > 0.0 && c.a >= 0.5) {
 		vec2 here = floor(px) + 0.5;
 		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
-		EMISSION += vec3(0.42, 0.48, 0.66) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
+		vec2 off = here - box.xy - brand.xy;
+		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
+		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
+		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

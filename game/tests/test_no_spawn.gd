@@ -140,7 +140,7 @@ func _check_root() -> void:
 	check(not a._comes_up(h, c), "in a shelter it may not")
 
 
-## The lantern's card tells of the road where the rule is in force, of a lit room elsewhere (a session: Main has no arenas there).
+## The lantern's card tells of the road where the rule is in force, of a lit room elsewhere. (A session: the rule is its host's, Main has no arenas there.)
 func _check_words() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_no_spawn"), "--no-save"]))

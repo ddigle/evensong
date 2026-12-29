@@ -238,6 +238,8 @@ var collection: CollectionPanel
 var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
+## What the card says while no panel is open (Main.read_table; null: nothing).
+var board: InfoCard.Content
 var worn: WornPanel
 var hover_point: Vector2 = NOWHERE
 var _selected_seen: Vector2i = Vector2i.ZERO
@@ -562,8 +564,9 @@ func _process(_delta: float) -> void:
 		_keys_rev = rev
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
+		_watch_first_keys()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s|%d" % [time_phase, effects_key(), signs(), _blink_step()]
+			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -1055,6 +1058,38 @@ func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
 
 
+## What a character made just now is told of the keys (Main._write_new; null: nothing, or he has done it all).
+var first_keys: FirstKeys = null
+
+
+## Its lines as they show now: where the effects and the signs would stand, so only while there are none; none beside a panel or a boss's bar.
+func first_key_lines() -> Array[Array]:
+	if first_keys == null or not _top_middle_free() or not signs().is_empty() or not effect_kinds(player).is_empty():
+		return []
+	return first_keys.lines()
+
+
+func _watch_first_keys() -> void:
+	if first_keys == null or player == null or not is_instance_valid(player):
+		return
+	first_keys.look(player, Time.get_ticks_msec())
+	if first_keys.over():
+		first_keys = null
+
+
+func _draw_first_keys() -> void:
+	var its: Array[Array] = first_key_lines()
+	for i: int in its.size():
+		var name_of: String = its[i][0]
+		var words: String = its[i][1]
+		var key: String = key_tag(name_of)
+		var at: Vector2i = effect_icon_at(i) + Vector2i(NOTE_PAD - 1, 1)
+		var w: int = UiText.width(key) + Config.PROMPT_KEY_GAP + UiText.width(words)
+		canvas.draw_rect(Rect2(at.x - NOTE_PAD, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+		UiText.draw(canvas, at, key, UiText.GOLD)
+		UiText.draw(canvas, at + Vector2i(UiText.width(key) + Config.PROMPT_KEY_GAP, 0), words, UiText.GOLD if its[i][2] else UiText.INK)
+
+
 ## The player rests in a shelter (Main._look_for_shelter): a gold word under the effects.
 func show_shelter(on: bool) -> void:
 	sheltered = on
@@ -1296,7 +1331,7 @@ func card_now() -> InfoCard.Content:
 	if skill >= 0:
 		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack(), player)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
-		return null
+		return board
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():
@@ -1831,6 +1866,7 @@ func _draw_hud() -> void:
 	_draw_boss_bar()  # M12a
 	_draw_next_step()  # playtest: guide
 	_draw_pin()
+	_draw_first_keys()
 	_draw_text()  # 2-1a
 	_draw_hold_bar()  # playtest (start-3)
 	if not trial.is_empty():
@@ -2198,8 +2234,10 @@ func pad_targets() -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	var view: Vector2i = view_size()
 	if collection.is_open():
-		for i: int in Collection.total():
+		for i: int in Collection.page_rows(collection.page).size():
 			out.append(CollectionPanel.cell_rect(i, view))
+		for j: int in collection.pages().size():
+			out.append(CollectionPanel.tab_rect(j, view))
 		for i: int in (choice.ids.size() if choice.visible else 0):
 			out.append(ChoicePanel.row_rect(i, view))
 		return out
@@ -2337,7 +2375,10 @@ func pad_click(shift: bool) -> void:
 	if pad_at != NOWHERE and choice.visible and not choice.at(pad_at).is_empty():
 		choice.chosen.emit(choice.at(pad_at))
 		return
-	if pad_at == NOWHERE or collection.is_open():
+	if pad_at == NOWHERE:
+		return
+	if collection.is_open():
+		collection.click_at(pad_at)
 		return
 	if crafting.is_open() and crafting.click_at(pad_at, shift) >= 0:
 		return

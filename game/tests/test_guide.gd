@@ -11,6 +11,7 @@ const VIEW: Vector2i = Vector2i(480, 270)
 func run() -> Array[String]:
 	_check_start_weapon()
 	_check_next_step()
+	_check_first_keys()
 	_check_bag_words()
 	_check_words_fit()
 	await _check_main()
@@ -34,6 +35,41 @@ func _check_start_weapon() -> void:
 	p.inventory.select(2)
 	Main.give_start_weapon(p, true)
 	check_eq(p.inventory.selected, 2, "a weapon already there: the selection stays")
+
+
+## A character made just now is told of three keys, each till he has done it once.
+func _check_first_keys() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(), "paladin", Arena.spawn_feet(Vector2i(10, 10)))
+	add_node(p)
+	var keys: FirstKeys = FirstKeys.new()
+	keys.look(p, 0)
+	check_eq(keys.lines().size(), 3, "walk, strike, dodge")
+	check_eq(keys.lines()[0], ["WASD", NamesKo.KEYS_WALK, false] as Array, "the four walking keys as one word")
+	p.sim_position += Vector2(400.0, 0.0)
+	p.walking = true
+	keys.look(p, 10)
+	check_eq(keys.lines()[0][2], false, "carried to another place: he has not walked")
+	for i: int in ceili(FirstKeys.WALK_PX):
+		p.sim_position.x += 1.0
+		keys.look(p, 20)
+	check_eq(keys.lines().map(func(l: Array) -> bool: return l[2]), [true, false, false] as Array, "walked: its line is lit a moment")
+	p.walking = false
+	keys.look(p, 20 + FirstKeys.DONE_MS)
+	check_eq(keys.lines().map(func(l: Array) -> String: return l[1]), [NamesKo.KEYS_STRIKE, NamesKo.KEYS_DODGE] as Array, "and gone")
+	p.action_item = &"torch"
+	p.action_anim = RigData.Anim.THROW
+	keys.look(p, 2000)
+	check_eq(keys.lines()[0][2], false, "something set down is no blow")
+	p.action_item = &"sword"
+	keys.look(p, 2000)
+	p.action_anim = -1
+	p.vitals.dash_ticks = 1
+	keys.look(p, 2000)
+	p.vitals.dash_ticks = 0
+	check(not keys.over(), "lit first")
+	keys.look(p, 2000 + FirstKeys.DONE_MS)
+	check(keys.over() and keys.lines().is_empty(), "all three done: nothing more to say")
 
 
 ## start-1: the steps from the bag, the counts the recipes'.
@@ -843,13 +879,17 @@ func _check_friend_down(main: Main) -> void:
 	check_eq(shown(main), PackedStringArray([NamesKo.friend_down("archer")]), "far off and down: said")
 	PM.step_main(main, 3)
 	check_eq(shown(main).size(), 1, "once")
-	check_eq(main.hud.friend_marks.friends, [a] as Array[Player], "and marked at the picture's edge (FriendMarks) while down")
+	check_eq(main.hud.friend_marks.friends, [a] as Array[Player], "and marked (FriendMarks) while down")
 	var view: Vector2 = Vector2(480, 270)
 	for at: Vector2 in [Vector2(5000, 135), Vector2(-900, -4000), Vector2(240, 280), Vector2(-3, 100)] as Array[Vector2]:
 		var mark: Vector2 = FriendMarks.edge(at, view)
 		check(not FriendMarks.seen(at, view) and Rect2(FriendMarks.INSET, view - 2.0 * FriendMarks.INSET).grow(0.01).has_point(mark)
 			and (mark - view / 2.0).normalized().dot((at - view / 2.0).normalized()) > 0.999, "a friend at %s of the picture: the mark at %s" % [at, mark])
-	check(FriendMarks.seen(Vector2(240, 135), view), "in the picture: no mark")
+	for at: Vector2 in [Vector2(240, 135), Vector2(8, 12), Vector2(470, 260)] as Array[Vector2]:
+		var mark: Vector2 = FriendMarks.over(at, false, view)
+		check(FriendMarks.seen(at, view) and Rect2(Vector2.ZERO, view).grow(-FriendMarks.RADIUS).has_point(mark), "in the picture at %s: whole in it, at %s" % [at, mark])
+	check_eq([FriendMarks.over(Vector2(240, 135), false, view), FriendMarks.over(Vector2(240, 135), true, view)],
+		[Vector2(240, 135 - FriendMarks.OVER), Vector2(240, 135 - FriendMarks.OVER - FriendMarks.OVER_NAME)], "over them, and over their name")
 	PM.clear_allies(main)
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")

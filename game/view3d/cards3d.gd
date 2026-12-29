@@ -34,7 +34,11 @@ const TURN_MUSHROOM: float = 0.35
 const LOW_PX: float = 33.0
 ## Where a solid's fire burns (px toward the camera from its origin, FLAME in the models' src): the picture with the flame lies that deep, so that it
 ## stays on its wick from every side.
-const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0}
+const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
+	&"evening_pot": -2.7}
+## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
+## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
+const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
 ## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
@@ -86,6 +90,8 @@ class Card:
 	var glides: bool = false  # GLIDE
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
+	var brand: Vector3 = Vector3.ZERO  # too
+	var calm: float = 1.0  # too: a heretic's (View3D._calm_foes)
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -97,6 +103,9 @@ var solids: Solids3D
 var cave: Cave3D  # null on the surface
 var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
+var embers: Embers3D = null  # on the surface only
+var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
+static var _marks: Shader = null
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -164,6 +173,14 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	solids = p_solids
 	_entities = entities
 	_sheet_mat = material(sheet.get_texture(), 0.0)
+	if cave == null and deep == null:
+		embers = Embers3D.new()
+		add_child(embers)
+		_sheet_mat.shader = _marking()
+		_behind = ShaderMaterial.new()
+		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
+		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
+		_behind.render_priority = 1
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -333,6 +350,8 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
+		_prop(load(EVENING_POT) as Texture2D, &"evening_pot")
+		_prop(VillageView.TALES[&"innkeeper"], &"long_table")
 		for id: String in ItemView.FABLE_WORLD:
 			if not id.begins_with("wild_"):
 				_prop(ItemView.world_picture(StringName(id)), StringName(id))
@@ -586,6 +605,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		var by: Vector2 = -up_of(c.node.position, c.high)
 		var big: float = as_there(c.node.position) if c.high == 0.0 else 1.0  # a burst and a splash cover ground, a bar does not
 		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(Vector2(big, 0.0), Vector2(0.0, big), by + c.node.position * (1.0 - big)))
+	if embers != null:
+		embers.begin()
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -623,12 +644,40 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.mesh.set_instance_shader_parameter(&"there", there)
 		c.mesh.visible = there > 0.02
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
+		if embers != null and n is Heretic:
+			_brand(c, n as Heretic, at, Vector2(foot), there)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
 		if ash != c.gone:
 			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
+	if embers != null:
+		embers.end()
+
+
+## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
+## the leaves that hide him instead cost a sixth more of a frame in a new village (measured).
+static func _marking() -> Shader:
+	if _marks == null:
+		_marks = Shader.new()
+		_marks.code = View3D.shader("res://view3d/card.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, 1;").replace(
+			"#include \"", "#include \"res://view3d/")
+	return _marks
+
+
+## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
+func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> void:
+	var much: float = Embers3D.on(h)
+	var where: Vector2 = foot + Embers3D.place(h)
+	var brand: Vector3 = Vector3(where.x, where.y, much)
+	if c.mesh.material_overlay == null:
+		c.mesh.material_overlay = _behind
+	if brand != c.brand:
+		c.brand = brand
+		c.mesh.set_instance_shader_parameter(&"brand", brand)
+	if much > 0.0:
+		embers.carry(h, _foot(c, at), there)
 
 
 ## How much of `n` is drawn, for one who fades: whole in the picture (its px would be cut off below a half), thinned out by card.gdshader.
@@ -683,6 +732,15 @@ func folk() -> Array[Player]:
 	for c: Card in _alive:
 		if is_instance_valid(c.node) and c.node is Player:
 			out.append(c.node as Player)
+	return out
+
+
+## The cards of the heretics there are to see.
+func foes() -> Array[Card]:
+	var out: Array[Card] = []
+	for c: Card in _alive:
+		if c.mesh.visible and is_instance_valid(c.node) and c.node is Heretic:
+			out.append(c)
 	return out
 
 

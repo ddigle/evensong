@@ -20,7 +20,7 @@ extends RefCounted
 ##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
-##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
+##   --sfx-tour[=<event>,...]     2-3: instead of the game, every sound effect (or those named) one after another by name (core/sfx_tour.gd)
 ##   --transport=<enet|steam>     session transport (default enet; steam is a placeholder in M1)
 ##   --bot=<script>               scripted input for the local player (net/net_bot.gd)
 ## Session test flags (tests/test_net_session.gd uses them; a human does not need them):
@@ -98,6 +98,7 @@ extends RefCounted
 ##   --test-grindstone            the same of the smith's: his new grindstone and the note, the local player before it (with --test-altar-tier=1 or
 ##                                more, which has the smithy up)
 ##   --test-pinwheel              the same of the miller's: his pinwheel (with --test-altar-tier=2, which has the mill up)
+##   --test-long-table            the same of the innkeeper's: the table with the day's requests (with --test-altar-tier=1 or more, which has the inn up)
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
 ##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
 ##                                Nothing when he starts on another map
@@ -146,7 +147,7 @@ extends RefCounted
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
-##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
 ##                                made whole (MapCam.letter; without it 4.6, to the next whole one of the drawn picture)
 ## M12a (offline; screenshots and tests):
@@ -251,6 +252,7 @@ var map_new: bool = false
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
+var sfx_tour_only: Array[StringName] = []
 var keep_running: bool = false
 var transport: String = Transports.DEFAULT_KIND
 var bot: String = ""
@@ -333,6 +335,7 @@ var test_sown: bool = false
 var test_scarecrow: bool = false
 var test_grindstone: bool = false
 var test_pinwheel: bool = false
+var test_long_table: bool = false
 var test_dance: bool = false
 var test_dance_px: float = 0.0
 var test_tracks: bool = false
@@ -525,6 +528,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dummies = true
 			"sfx-tour":
 				o.sfx_tour = true
+				for ev: String in value.split(",", false):
+					o.sfx_tour_only.append(StringName(ev))
+					if not SfxTable.EVENTS.has(StringName(ev)):
+						o.errors.append("%s: no sound %s (core/sfx_table.gd)" % [raw, ev])
 			"keep-running":
 				o.keep_running = true
 			"test-perturb-generator":
@@ -780,6 +787,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_grindstone = true
 			"test-pinwheel":
 				o.test_pinwheel = true
+			"test-long-table":
+				o.test_long_table = true
 			"test-dance":
 				o.test_dance = true
 				o.test_dance_px = value.to_float()

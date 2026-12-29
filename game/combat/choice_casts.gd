@@ -481,7 +481,7 @@ func _land(c: Cast, at: Vector2) -> void:
 	if by != null and by.vitals.alive():
 		by.skills.gain(by.class_id(), mini(foes * Skills.num_i(c.skill, "endurance"), Skills.num_i(c.skill, "endurance_max")))
 		if c.skill == Thief.CHAIN and foes > 0:
-			Thief.grow(by.skills, Config.THIEF_RUN_PER_BLADE)
+			Thief.grow(by, Config.THIEF_RUN_PER_BLADE)
 	a.count("cast_hits", c.hits - was)
 
 

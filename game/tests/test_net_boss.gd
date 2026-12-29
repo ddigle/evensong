@@ -93,6 +93,11 @@ func _mirror(r: Rig, c: Client) -> BossFight:
 	return c.s.client.combat.arena.boss
 
 
+## Whether mirror `mf` sleeps in its room as the host's called boss `f` does.
+static func _waits(mf: BossFight, f: BossFight) -> bool:
+	return mf.sim.state == BossSim.State.SLEEP and mf.sim.pos == f.sim.home and mf.sim.hp == f.sim.hp and mf.sim.hp_max == f.sim.hp_max
+
+
 ## The pillars' picture states of fight `f` ("0123").
 static func looks(f: BossFight) -> String:
 	return SessionHost._looks(f)
@@ -368,8 +373,8 @@ func _check_event_codec() -> void:
 
 
 func _check_world_codec() -> void:
-	check_eq([NetProtocol.WORLD_SIZE_MIN, NetProtocol.world_size(0, 0), NetProtocol.world_size(2, 3), NetProtocol.WORLD_ROAD_SIZE], [30, 30, 37, 2],
-		"the world message: 30 B with nothing in its two lists (format-29: the bosses' cells before the tick, the day's after the clock, the road's two bytes last), two bytes a lane, one a villager")
+	check_eq([NetProtocol.WORLD_SIZE_MIN, NetProtocol.world_size(0, 0), NetProtocol.world_size(2, 3), NetProtocol.WORLD_ROAD_SIZE, NetProtocol.WORLD_PILGRIM_SIZE], [32, 32, 39, 2, 2],
+		"the world message: 32 B with nothing in its two lists (format-29: the bosses' cells before the tick, the day's after the clock, the road's two bytes and its pilgrim's last), two bytes a lane, one a villager")
 	check_eq([NetProtocol.WORLD_TIER_AT, NetProtocol.WORLD_DEFEATED_AT, NetProtocol.WORLD_BOSSES_AT, NetProtocol.WORLD_TICK_AT, NetProtocol.WORLD_CLOCK_AT,
 		NetProtocol.WORLD_DAY_AT, NetProtocol.WORLD_DAY_TIER_AT, NetProtocol.WORLD_SERVED_AT, NetProtocol.WORLD_LANES_AT], [0, 1, 2, 11, 15, 19, 23, 24, 26],
 		"its cells' places")
@@ -438,12 +443,12 @@ func _check_world_codec() -> void:
 	hand.defeat_boss2()
 	var hour: DayClock = DayClock.new()
 	hour.set_ticks(0x1234)
-	var saint_only: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	var saint_only: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0), saint_only,
-		"review: tier 1, the saint alone, nobody called, tick 0x0A0B0C0D, clock 0x1234, the first day with nothing of it: these 30 bytes")
+		"review: tier 1, the saint alone, nobody called, tick 0x0A0B0C0D, clock 0x1234, the first day with nothing of it: these 32 bytes")
 	var read: NetProtocol.WorldState = NetProtocol.decode_world(saint_only)
 	check(read.ok and read.tier == 1 and read.saint_defeated and not read.defeated and read.tick == 0x0A0B0C0D and read.clock == 0x1234 and not read.pinned,
-		"review: and those 30 bytes read as that")
+		"review: and those 32 bytes read as that")
 	_check_world_bosses(saint_only)
 	# format-29: the day's cells, every one with a value of its own: day 0x01020304, begun at tier 1, the farmer and the smith served (bits 0
 	# and 2), the innkeeper's 7 favours and the miller's 255 (the farmer's and the smith's 0 between them), the first road repaid to its place
@@ -457,16 +462,16 @@ func _check_world_codec() -> void:
 	hand.bought[&"cheese"] = 300  # no lane of the table: not sent
 	hand.mark(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS)  # the host's alone: not sent
 	check(hand.set_road_place(0, 14) and hand.set_road_place(1, 0) and hand.set_road_place(2, 9) and hand.set_road_place(3, 3), "setup: all four roads repaid")
-	var lived: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 0x04, 0x03, 0x02, 0x01, 1, 0x05, 0, 0, 4, 0, 7, 0, 255, 0xF1, 0xC6])
-	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0), lived, "format-29: a day with every cell its own: these 34 bytes")
+	var lived: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 0x04, 0x03, 0x02, 0x01, 1, 0x05, 0, 0, 4, 0, 7, 0, 255, 0xF1, 0xC6, 0x68, 0x97])
+	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0, 0x9768), lived, "format-29: a day with every cell its own, its pilgrim set out at 0x9768: these 36 bytes")
 	var was: NetProtocol.WorldState = NetProtocol.decode_world(lived)
 	check(was.ok and was.tier == 1 and was.tick == 0x0A0B0C0D and was.clock == 0x1234 and was.day == 0x01020304 and was.day_tier == 1
-		and was.served == 0x05 and was.bought.is_empty() and was.tales == PackedByteArray([0, 7, 0, 255]) and was.road == 0xC6F1,
-		"format-29: and those 34 bytes read as that (the road %x)" % was.road)
+		and was.served == 0x05 and was.bought.is_empty() and was.tales == PackedByteArray([0, 7, 0, 255]) and was.road == 0xC6F1 and was.set_out == 0x9768,
+		"format-29: and those 36 bytes read as that (the road %x)" % was.road)
 	check_eq([was.tale_at(1), was.tale_at(3), was.tale_at(0), was.tale_at(4), was.tale_at(-1)], [7, 255, 0, 0, 0], "a villager's favours by its place, none past the list")
 	hand.tales.erase(&"miller")
 	var two: PackedByteArray = NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0)
-	check_eq(two.slice(NetProtocol.WORLD_LANES_AT), PackedByteArray([0, 2, 0, 7, 0xF1, 0xC6]), "the favours' list ends at the last who has had any (the innkeeper: two)")
+	check_eq(two.slice(NetProtocol.WORLD_LANES_AT), PackedByteArray([0, 2, 0, 7, 0xF1, 0xC6, 0, 0]), "the favours' list ends at the last who has had any (the innkeeper: two)")
 	hand.tales[&"miller"] = 255
 	hand.bought[&"stone"] = 300
 	hand.bought[&"herb"] = 7
@@ -475,16 +480,16 @@ func _check_world_codec() -> void:
 	hand.bought[&"hunt"] = 70000
 	var spent: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0))
 	check(spent.ok and spent.bought == PackedInt32Array([300, 0, 7, 0, 0, 0, WorldProgress.SOLD_MAX]), "and all seven, a number past the cell's at its end (%s)" % [spent.bought])
-	for bad_lanes: PackedByteArray in [PackedByteArray([1, 0, 0, 0, 0, 0]), PackedByteArray([8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0])] as Array[PackedByteArray]:
+	for bad_lanes: PackedByteArray in [PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0]), PackedByteArray([8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0])] as Array[PackedByteArray]:
 		var odd: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
 		odd.append_array(bad_lanes)
 		check(not NetProtocol.decode_world(odd).ok, "%d lanes, the last with %d: refused" % [bad_lanes[0], bad_lanes[2 * bad_lanes[0] - 1]])
 	# A message that names lanes: walked by its counts and taken as its numbers.
 	var lanes: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
-	lanes.append_array(PackedByteArray([2, 0x2C, 0x01, 7, 0, 1, 9, 0x1F, 0x2E]))
+	lanes.append_array(PackedByteArray([2, 0x2C, 0x01, 7, 0, 1, 9, 0x1F, 0x2E, 0, 0]))
 	var named: NetProtocol.WorldState = NetProtocol.decode_world(lanes)
 	check(named.ok and named.bought == PackedInt32Array([300, 7]) and named.tales == PackedByteArray([9]) and named.road == 0x2E1F and named.day == 0x01020304,
-		"format-29: two lanes' money (300, 7), one villager's favours, the road's two bytes after them")
+		"format-29: two lanes' money (300, 7), one villager's favours, the road's two bytes and its pilgrim's after them")
 	check_eq(lanes.size(), NetProtocol.world_size(2, 1), "its size by its counts")
 	# The walk: a count past what the message holds, a count short of it, a byte after the road.
 	var at_m: int = NetProtocol.WORLD_LANES_AT + 1  # `lived`'s count of villagers (no lanes before it)
@@ -505,15 +510,17 @@ func _check_world_codec() -> void:
 	long.append(0)
 	var long_lanes: PackedByteArray = lanes.duplicate()
 	long_lanes.append(0)
-	check(not NetProtocol.decode_world(long).ok and not NetProtocol.decode_world(long_lanes).ok, "format-29: a byte after the road is refused")
-	# The road with one byte, as the message had it before the fourth road: a byte short, refused (and no road's value refuses: all 65536 name places).
+	check(not NetProtocol.decode_world(long).ok and not NetProtocol.decode_world(long_lanes).ok, "format-29: a byte after the end is refused")
+	# A byte short at its end: refused (and no value of the road's refuses: all 65536 name places).
 	check(not NetProtocol.decode_world(lived.slice(0, lived.size() - 1)).ok and not NetProtocol.decode_world(saint_only.slice(0, saint_only.size() - 1)).ok,
-		"format-29: a message with one byte of road is refused")
+		"format-29: a message with one byte of its pilgrim's is refused")
 	for cell: int in [0, 0x00F0, 0x0F00, 0xF000, 0xFFFF]:
 		var any: PackedByteArray = lived.duplicate()
-		any.encode_u16(any.size() - NetProtocol.WORLD_ROAD_SIZE, cell)
+		any.encode_u16(any.size() - NetProtocol.WORLD_TAIL_SIZE, cell)
 		var any_read: NetProtocol.WorldState = NetProtocol.decode_world(any)
 		check(any_read.ok and any_read.road == cell, "the road %x is taken as it is" % cell)
+		any.encode_u16(any.size() - NetProtocol.WORLD_PILGRIM_SIZE, cell)
+		check(NetProtocol.decode_world(any).set_out == cell, "and the tick the pilgrim set out at (%d), a day's or none" % cell)
 	# Its values: a day that is none, a day's tier past the altar's, a villager the table has not (a served bit, a favour), a list ending in 0.
 	for d: int in [0, NetProtocol.WORLD_DAY_MAX + 1, 0xFFFFFFFF]:
 		var no_day: PackedByteArray = lived.duplicate()
@@ -535,12 +542,12 @@ func _check_world_codec() -> void:
 	every.encode_u16(NetProtocol.WORLD_SERVED_AT, (1 << VillagerTalk.IDS.size()) - 1)
 	check(NetProtocol.decode_world(every).ok, "(all four served is taken)")
 	var five: PackedByteArray = lived.slice(0, at_m)
-	five.append_array(PackedByteArray([5, 1, 1, 1, 1, 1, 0, 0]))
+	five.append_array(PackedByteArray([5, 1, 1, 1, 1, 1, 0, 0, 0, 0]))
 	check(five.size() == NetProtocol.world_size(0, 5) and not NetProtocol.decode_world(five).ok, "format-29: a fifth villager's favours are refused")
 	var ends_0: PackedByteArray = lived.slice(0, at_m)
-	ends_0.append_array(PackedByteArray([2, 3, 0, 0, 0]))
+	ends_0.append_array(PackedByteArray([2, 3, 0, 0, 0, 0, 0]))
 	check(ends_0.size() == NetProtocol.world_size(0, 2) and not NetProtocol.decode_world(ends_0).ok, "format-29: a favours' list ending in 0 is refused")
-	ends_0[ends_0.size() - 1 - NetProtocol.WORLD_ROAD_SIZE] = 1
+	ends_0[ends_0.size() - 1 - NetProtocol.WORLD_TAIL_SIZE] = 1
 	check(NetProtocol.decode_world(ends_0).ok, "(ending in 1 it is taken)")
 	# What a message says of the villagers goes by VillagerTalk.IDS' order (tests/test_villagers.gd pins the names in it).
 	for i: int in VillagerTalk.IDS.size():
@@ -577,8 +584,8 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 	check_eq([p.paid_by(0), p.paid_by(1), p.paid_by(2), p.paid_by(3), p.paid_by(-1)], [0x09, 0x1F, 0x04, 0, 0], "who paid for whose call")
 	var hour: DayClock = DayClock.new()
 	hour.set_ticks(0x1234)
-	var hand: PackedByteArray = PackedByteArray([0, 4, 0, 0x09, 0, 1, 0x1F, 0, 1, 0x04, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-	check_eq(NetProtocol.encode_world(p, 0x0A0B0C0D, hour, 0x06), hand, "format-29: the bosses' cells, every one its own: these 30 bytes")
+	var hand: PackedByteArray = PackedByteArray([0, 4, 0, 0x09, 0, 1, 0x1F, 0, 1, 0x04, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	check_eq(NetProtocol.encode_world(p, 0x0A0B0C0D, hour, 0x06), hand, "format-29: the bosses' cells, every one its own: these 32 bytes")
 	var w: NetProtocol.WorldState = NetProtocol.decode_world(hand)
 	check(w.ok and w.third_defeated and not w.defeated and not w.saint_defeated and w.called == 0x06 and w.paid == PackedInt32Array([0x09, 0x1F, 0x04])
 		and w.tick == 0x0A0B0C0D and w.clock == 0x1234, "and those bytes read as that")
@@ -1290,9 +1297,8 @@ func _check_boss_late_join() -> void:
 	_free_rig(r)
 
 
-## format-29: a boss called back while its world was played alone lies dead in a session and waits (BossFight.called). The world message
-## says so, and who paid for the call: a client's mirror fight follows it whichever came first, the mirror or the message, so the rubble
-## that takes nothing on the host (BossFight.awaited_ground) takes nothing in the client's preview either.
+## The world message says which boss is called back and who paid for it: a client's mirror fight follows it whichever came first, the mirror or the
+## message: the dead boss stands asleep in its room again on every machine (the payments themselves: tests/test_net_call.gd).
 func _check_called_boss() -> void:
 	var r: Rig = _boss_rig(MINER)
 	var f: BossFight = r.host.boss_fight()
@@ -1309,25 +1315,22 @@ func _check_called_boss() -> void:
 			"setup: killed, drawn dead on the client, nobody called (%s, %s, %s)" % [f.defeated(), mf != null and mf.sim.state == BossSim.State.DEAD, c.hour != null]):
 		_free_rig(r)
 		return
-	var rubble: Vector2i = f.pillars[0].tile
-	check(not BossFight.awaited_ground(r.dungeon.data, rubble) and not BossFight.awaited_ground(first.dungeon.data, rubble),
-		"its pillar's ground waits for nothing, on the host or the client")
 	check(r.host.called_bits() == 0 and c.hour.called == 0 and c.hour.paid == PackedInt32Array([0, 0, 0]), "and the world message said so")
 	_tick(r, 2 * r.delay + 4)
 	var msgs: int = c.tally_msgs
 	_tick(r, 2 * r.delay + 4)
 	check_eq(c.tally_msgs, msgs, "nothing changes: no world message")
-	f.call_back()  # what a file with "killed, its fight asleep" does to a session's fight (WorldSave.apply_boss)
-	check(f.called and f.defeated() and r.host.called_bits() == 1 << WorldProgress.BOSS_LEADER, "called back in a session: it lies there, the call kept")
+	f.call_back()
+	check(f.called and f.sim.state == BossSim.State.SLEEP and r.host.called_bits() == 1 << WorldProgress.BOSS_LEADER, "called back in a session: it sleeps in its room")
 	_tick(r, 2 * r.delay + 4)
 	check(c.tally_msgs == msgs + 1 and c.hour.called == 1 and c.hour.called_at(WorldProgress.BOSS_LEADER) and not c.hour.called_at(WorldProgress.BOSS_SAINT),
 		"one world message says so (%d, %d)" % [c.tally_msgs - msgs, c.hour.called])
-	check(c.combat.arena.boss == mf and mf.called and BossFight.awaited_ground(first.dungeon.data, rubble) and BossFight.awaited_ground(r.dungeon.data, rubble),
-		"the mirror that was there follows: its pillar's ground waits as the host's")
+	check(c.combat.arena.boss == mf and mf.called and _waits(_mirror(r, first), f) and _mirror(r, first).pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole()),
+		"the mirror that was there follows: asleep, whole, its pillars standing (%s %d)" % [BossSim.STATE_NAMES[mf.sim.state], mf.sim.hp])
 	check(r.host.world_progress().set_paid(WorldProgress.BOSS_LEADER, 0x09), "setup: the call paid for by two classes")
 	_tick(r, 2 * r.delay + 4)
-	check(c.tally_msgs == msgs + 2 and c.hour.paid == PackedInt32Array([0x09, 0, 0]) and c.progress.paid == PackedInt32Array([0x09, 0, 0]) and mf.called,
-		"who paid: one message more, kept in the client's progress (%s)" % [c.progress.paid])
+	check(c.tally_msgs == msgs + 2 and c.hour.paid == PackedInt32Array([0x09, 0, 0]) and c.progress.paid == PackedInt32Array([0x09, 0, 0])
+		and c.progress.heard_calls == 1 and mf.called, "who paid: one message more, kept in the client's progress (%s)" % [c.progress.paid])
 	# The message first, the mirror after it: a joiner is told on the surface and then goes down.
 	var late: Client = _join(r, 104, ARCHER)
 	_tick(r, 2 * r.delay + 4)
@@ -1336,19 +1339,34 @@ func _check_called_boss() -> void:
 		check(lc.combat == null or lc.combat.arena.boss == null, "(on the surface it has no mirror fight)")
 		_down(r, late, r.dungeon.arrival_point())
 		var late_mf: BossFight = _mirror(r, late)
-		check(late_mf != null and late_mf.called and late_mf.sim.state == BossSim.State.DEAD and BossFight.awaited_ground(late.dungeon.data, rubble),
-			"going down, its new mirror lies called back")
+		check(late_mf != null and late_mf.called and _waits(late_mf, f), "going down, its new mirror sleeps in its room")
 		# A mirror made anew takes the call from the last message at once: the message that follows a map entry is still on its way then.
 		var told: int = lc.tally_msgs
 		lc._combat_on(Config.MAP_DUNGEON, late.dungeon)
 		var anew: BossFight = lc.combat.arena.boss
-		check(anew != null and anew != late_mf and anew.called and lc.tally_msgs == told and BossFight.awaited_ground(late.dungeon.data, rubble),
-			"its mirror made anew lies called back before any message comes")
-	f.called = false
-	_tick(r, 2 * r.delay + 4)
-	check(c.tally_msgs == msgs + 3 and c.hour.called == 0 and not mf.called and not BossFight.awaited_ground(first.dungeon.data, rubble),
-		"the call gone on the host: a message, and the mirror follows")
-	check(lc.combat != null and lc.combat.arena.boss != null and not lc.combat.arena.boss.called, "the joiner's too")
+		check(anew != null and anew != late_mf and anew.called and lc.tally_msgs == told and _waits(anew, f), "its mirror made anew sleeps there before any message comes")
+	# Awake and killed: dead on both, one who had not a body of the fight too.
+	f.wake(r.host.players_on(Config.MAP_DUNGEON))
+	f.hit(f.sim.hp, r.s.local.player.get_instance_id())
+	_tick(r, NetProtocol.boss_death_ticks() + 2 * r.delay + 10)
+	check(c.hour.called == 0 and c.hour.paid == PackedInt32Array([0, 0, 0]) and c.progress.heard_calls == 0 and not mf.called and _mirror(r, first).sim.state == BossSim.State.DEAD
+		and lc.combat != null and not lc.combat.arena.boss.called and _mirror(r, late).sim.state == BossSim.State.DEAD, "killed again: dead on every machine, the payments gone")
+	# The call and its end heard with no body between (every batch of the fight lost), then a body of the first death come late.
+	var nb: NetBoss = lc.combat.boss
+	nb.on_called(true)
+	check(nb.last.state == BossSim.State.SLEEP, "called: asleep")
+	nb.on_called(false)
+	check(nb.last.state == BossSim.State.DEAD, "called no more: dead")
+	nb.on_called(true)
+	for since: int in [5, 0]:
+		var dying: NetProtocol.BossState = NetProtocol.BossState.new()
+		dying.state = BossSim.State.DEAD
+		dying.since = since
+		dying.hp_max = 100
+		nb.on_body(nb.last_tick, dying)
+		nb.on_rest(nb.last_tick)
+		check(nb.last.state == BossSim.State.SLEEP, "a late body (%d) of the death before the call: asleep all the same" % since)
+	nb.on_called(false)
 	# What a file whose BOS3 says "killed" gives a host's progress (no map has a third boss yet): the clients are told.
 	var hp: WorldProgress = r.host.world_progress()
 	hp.boss3_defeated = true
@@ -1460,8 +1478,8 @@ func _check_relics_at_a_leave() -> void:
 	_tick(r, 8)
 	check(not f.sim.alive() and r.host.world_progress().boss_defeated, "leave: the paladin's frame killed it, the flag set")
 	check_eq(told, [0, 1] as Array[int], "leave: the host, on the surface, hears nothing of a fight he was not in; the paladin does")
-	check(not Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return not x.call.is_empty()),
-		"leave: no row to call it back in a session")
+	check(Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return x.call == Config.CALL_LEADER),
+		"leave: the row to call it back")
 	var rel: Array = relics_by_slot(r)
 	var wrong: int = 0
 	for row: Array in rel:

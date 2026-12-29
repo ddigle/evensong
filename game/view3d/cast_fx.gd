@@ -9,9 +9,26 @@ const MARK: String = "res://view3d/casts/mark.gdshader"
 const GHOST: String = "res://view3d/casts/ghost.gdshader"
 const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
+## share_light: as much of the smaller reach of two lights as they may be apart and still count as in one place. PROVISIONAL.
+const NEAR: float = 0.4
+## crowded: how near each other (px) two players' skills are in one place, what is left among them of the specks' light (they glow over 1) and of the
+## lamps', and how fast (sec) all of it comes and goes. PROVISIONAL (by eye).
+const CROWD_PX: float = 240.0
+const CROWD_BITS: float = 0.42
+const CROWD_LAMPS: float = 0.4
+const CROWD_SEC: float = 0.25
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
+
+## A light in the air. `bright` is its own strength, what is set and eased; it shines with its share of that (share_light).
+class Glow:
+	extends OmniLight3D
+	var bright: float = 0.0:
+		set(v):
+			bright = v
+			light_energy = v * share
+	var share: float = 1.0
 
 ## One cast's picture.
 class Show:
@@ -22,7 +39,7 @@ class Show:
 	var blade: MeshInstance3D
 	var ring: MeshInstance3D
 	var sky: MeshInstance3D
-	var glow: OmniLight3D
+	var glow: Glow
 	var rocks: Array[MeshInstance3D] = []
 	var yoke: Node3D
 	## What has struck it and was shown.
@@ -34,6 +51,11 @@ var ground: Ground3D
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## What everything made now hangs on: one node a cast, gone with it (null: this).
 var home: Node3D
+var _glows: Array[Glow] = []  # those that are lit
+## 0: one player's skills at the most, and they shine as they were made; 1: three players' in one place or more, all under a lower ceiling
+## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
+var crowd: float = 0.0
+var lit: float = 0.0
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
@@ -79,10 +101,10 @@ func shader(path: String) -> ShaderMaterial:
 
 
 ## A light in the air. The cheap picture (the Surface's) has none: what glows glows by itself.
-func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0, shadow: bool = false) -> OmniLight3D:
-	var l: OmniLight3D = OmniLight3D.new()
+func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0, shadow: bool = false) -> Glow:
+	var l: Glow = Glow.new()
 	l.light_color = hue
-	l.light_energy = energy
+	l.bright = energy
 	l.omni_range = reach
 	l.omni_attenuation = 1.1
 	l.shadow_enabled = shadow
@@ -90,13 +112,48 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 	l.position = at
 	put(l)
 	l.add_to_group(View3D.DEEDS)
+	_glows.append(l)
+	l.tree_exiting.connect(_glows.erase.bind(l))
 	if sec > 0.0:
-		ease_to(l, ^"light_energy", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
+		ease_to(l, ^"bright", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
 		drop(l, sec)
 	return l
 
 
+## Of the lights that hang near each other all together are as bright as the brightest: one alone is as it was, and five players' skills in one place light
+## its ground and those on it no more than one of them. The farther apart, the less it counts, so that nothing flickers for what goes on across the room.
+func share_light() -> void:
+	for l: Glow in _glows:
+		var sum: float = 0.0
+		var most: float = 0.0
+		for o: Glow in _glows:
+			var reach: float = minf(l.omni_range, o.omni_range)
+			var its: float = o.bright * smoothstep(reach, reach * NEAR, l.position.distance_to(o.position))
+			sum += its
+			most = maxf(most, its)
+		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd)
+	for l: Glow in _glows:
+		l.bright = l.bright
+
+
 ## Light on the ground round world px `at`.
+## `sheets`: the shaders that know of it; `list`: the skills that go on.
+func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float) -> void:
+	var most: int = 0
+	for c: ChoiceCasts.Cast in list:
+		var who: Dictionary[int, bool] = {}
+		for o: ChoiceCasts.Cast in list:
+			if o.from.distance_to(c.from) <= CROWD_PX:
+				who[o.owner_id] = true
+		most = maxi(most, who.size())
+	crowd = move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
+	for path: String in sheets:
+		shader(path).set_shader_parameter(&"crowd", crowd)
+	var left: float = lerpf(1.0, CROWD_BITS, crowd)
+	_bit_mat(false).albedo_color = Color(left, left, left)
+
+
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = _sheet("ground")
