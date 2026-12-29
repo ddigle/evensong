@@ -63,6 +63,9 @@ extends RefCounted
 ##                                                                                  M11c: a click with the snare at a creature
 ##                 CHOOSE  u8 map, u8 choice (0 none, 1..3: the number of one of the sender's class's choice skills)
 ##                                                                                  v29: the skill of key 3 (refused by this build's host)
+##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
+##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (refused by this
+##                                                                                  build's host: a session's villagers ask for nothing)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
 ##               healing or buff potion, throws at the ally nearest the cursor (● gameplay-design §2.1 R42, Skills.pick_ally).
@@ -190,7 +193,8 @@ extends RefCounted
 ##               lit, u8 participants, u8 zeal %, u8 faith spent; 0 % and 0 faith = it gave nothing: 9 B), 7 MEDITATE (u8 slot, u8
 ##               facing: 7 B), 8 MEDITATED (u8 slot: 6 B), 9 BROKEN (u8 slot, u8 why: Prayer.LEAVE_WHYS: 7 B), 10 ZEAL (u8 slot, u8
 ##               zeal %, u16 ticks left at that tick, u8 1 = a prayer's / 0 = only a meditation's (M10-fix: only a prayer's
-##               blocks a new prayer); 0 / 0 = it ended early (a death): 10 B). The prayer's kinds go to the clients
+##               blocks a new prayer); 0 / 0 = it ended early (a death): 10 B), format-29: 11 FOOD (u8 slot, u8 the food, u16 ticks left
+##               at that tick; 0 / 0 = its effect ended: 9 B; nothing sends it yet). The prayer's kinds go to the clients
 ##               on the surface (the altar's map), ZEAL to every client; a welcome and an entry to the surface are followed by the
 ##               prayer under way (or still shown) as its events since its START with their own ticks, the meditations under way
 ##               and every player's zeal (SessionHost.send_prayer_snapshot).
@@ -206,7 +210,8 @@ extends RefCounted
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
 ##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
-##               without it (WORLD_SIZE 10 B): the history list below, "29".
+##               without it, with the day's cells after its clock (WORLD_SIZE_MIN 20 B and what its two lists hold): the history list
+##               below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
 ##               home, or lying dead, as the last block or the snapshot's progress said, so a heretic fight beside a resting boss sends v13's
@@ -346,7 +351,7 @@ extends RefCounted
 ## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
 ## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in
 ## byte i / 8 at bit i % 8), 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (Collection). It left the world message
-## (`_rpc_tally`: WORLD_SIZE 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock) for a message of its own, the
+## (`_rpc_tally`: then 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock; "The day" below) for a message of its own, the
 ## collection message (new RPC `_rpc_world_rows`, reliable): u32 kills, 16 x u8 a class's chosen skill, u8 k, k x (u8 the row in bits 0-6 with
 ## bit 7 = registered, u16 its count): ROWS_HEADER_SIZE 21 B + ROWS_ROW_SIZE 3 B a row, the rows ascending. Right after a welcome or a map
 ## entry it names every row of the table (45 B with today's eight), after that only the rows that changed (a kill alone: none). A row or a
@@ -359,6 +364,18 @@ extends RefCounted
 ## its own: the collection message carries every class's chosen skill. This build's host refuses every CHOOSE as it refuses key 3
 ## (Skills.WHY_LOCKED) and no skill is in that slot in a session (Skills.slot_skill), so the cooldown it sends there is always 0: the casts
 ## of the choice skills are not on the wire, and the session's part comes with them and the next version.
+## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
+## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
+## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
+## had any: no 0 at the end), u8 the pilgrim road (WorldProgress.road): WORLD_SIZE_MIN 20 B + 2 n + m. The day's marks are the host's alone
+## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
+## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
+## refuse it. No lane has a number yet, so this build sends n = 0 (a message that names some is walked and taken as its numbers). A new
+## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte), which this build's host refuses every time
+## (VillagerTalk.WHY_SESSION: a session's villagers ask for nothing). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
+## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. Nothing a session shows or decides reads any of
+## these: no host passes a day, and a client keeps the day, its tier and who was served beside its clock (SessionClient.hour), not in its
+## progress (only the favours and the road go there, which nothing reads: SessionClient._keep_tales).
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -378,16 +395,19 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
-## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame).
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame). HAND (a villager's
+## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
+## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
-	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose"]
+	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
+	"hand"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
-## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0, 2]
+## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -477,8 +497,11 @@ const SKILLS_FOCUS_AT: int = SKILLS_DECAY_AT + 1
 const SKILLS_FLAGS_AT: int = SKILLS_FOCUS_AT + 1
 const SKILLS_SIZE: int = SKILLS_FLAGS_AT + 1
 ## M10b: the prayer message's events by PrayerEvent.Kind (the kind byte and the tick included), and the most one message carries.
-const PRAYER_EVENT_SIZES: PackedInt32Array = [8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10]
+## format-29: FOOD, 9 B.
+const PRAYER_EVENT_SIZES: PackedInt32Array = [8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10, 9]
 const PRAYER_EVENTS_MAX: int = 255
+## format-29: the longest a FOOD event's effect has left (18 minutes; its cell is a u16).
+const FOOD_TICKS_MAX: int = 18 * 60 * 60  # PROVISIONAL: docs/design/format.md "음식" (18분까지); life's foods set their own times under it
 ## M9c: a skills message's flags.
 const SKILLS_WAS_MOVING: int = 0x01
 const SKILLS_MOVING: int = 0x02
@@ -519,11 +542,21 @@ const ROW_REGISTERED: int = 0x80
 ## its kind byte), why a fire bolt stopped, the boss stop event's bits, the pillar event's flags, the most pillars a site or an event names, a
 ## pillar not breaking, an angle's units (a whole turn), the boss block's phase bit and marks.
 ## 2-4a: the world message + the host tick and the surface's clock at it, the clock's "stands still" bit, the defeated byte's bits.
+## format-29: + the day's cells after the clock, each named from the one before it (a cell put in front of the tick moves WORLD_TICK_AT and
+## nothing else): the day, the altar's tier at its start, the villagers served on it, then the two lists and the road, whose places move
+## with the lists (the count of the first is at WORLD_LANES_AT; decode_world walks from there). WORLD_SIZE_MIN: a message with nothing in
+## either list (world_size: with n lanes and m villagers).
 const WORLD_TIER_AT: int = 0
 const WORLD_DEFEATED_AT: int = 1
 const WORLD_TICK_AT: int = 2
-const WORLD_CLOCK_AT: int = 6
-const WORLD_SIZE: int = WORLD_CLOCK_AT + 4
+const WORLD_CLOCK_AT: int = WORLD_TICK_AT + 4
+const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
+const WORLD_DAY_TIER_AT: int = WORLD_DAY_AT + 4
+const WORLD_SERVED_AT: int = WORLD_DAY_TIER_AT + 1
+const WORLD_LANES_AT: int = WORLD_SERVED_AT + 2
+const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 3
+## format-29: the last day a world message names (the world file's FOLK has the same end).
+const WORLD_DAY_MAX: int = 0x7FFFFFFF
 const CLOCK_PINNED: int = 0x80000000
 const DEFEATED_LEADER: int = 0x01
 const DEFEATED_SAINT: int = 0x02
@@ -611,9 +644,11 @@ class InputFrame:
 	var dir: Vector2i = Vector2i.ZERO
 	var look: int = -1
 	var op: int = Op.NONE
-	## The hotbar or bag slot a request names; a BUY's offer; v29: a CHOOSE's choice (0 = none, 1..Collection.CHOICE_MAX).
+	## The hotbar or bag slot a request names; a BUY's offer; v29: a CHOOSE's choice (0 = none, 1..Collection.CHOICE_MAX), a HAND's villager
+	## (its place in VillagerTalk.IDS).
 	var slot: int = 0
 	var cell: Vector2i = Vector2i.ZERO
+	## How many a request names; v29: a HAND's day (the low byte of the day its sender asked on).
 	var count: int = 0
 	var item_index: int = 0
 	var grade: int = 0
@@ -725,6 +760,8 @@ class InputFrame:
 				return "leave"
 			Op.CHOOSE:
 				return "choose map=%d choice=%d" % [map, slot]
+			Op.HAND:
+				return "hand map=%d villager=%d day=%d" % [map, slot, count]
 			Op.CHANNEL:
 				return "channel map=%d" % map
 			Op.ALTAR_LIFT:
@@ -1030,6 +1067,19 @@ class WorldState:
 	var tick: int = 0
 	var clock: int = 0
 	var pinned: bool = false
+	## format-29 (WorldProgress): the day it is, the altar's tier at its start, the villagers served on it (bit i = VillagerTalk.IDS[i]).
+	var day: int = 1
+	var day_tier: int = 0
+	var served: int = 0
+	## format-29: the money the merchant bought today, a number a lane (no lane has a number yet: empty from this build's host), the
+	## favours each villager has had (VillagerTalk.IDS' order; whoever is past its end has had none), the pilgrim road (WorldProgress.road).
+	var bought: PackedInt32Array = PackedInt32Array()
+	var tales: PackedByteArray = PackedByteArray()
+	var road: int = 0
+
+	## How many favours villager `i` of VillagerTalk.IDS has had.
+	func tale_at(i: int) -> int:
+		return tales[i] if i >= 0 and i < tales.size() else 0
 
 
 ## M4b: a shot let go (SPAWN) or stopped (END). M6b: a potion thrown (THROW) or broken (SPLASH). M9c: the skills' events (a skill's
@@ -1102,7 +1152,7 @@ class ShotEvents:
 ## M10b: one event of the prayer message (see the class comment; the fields a kind does not carry stay as they are).
 class PrayerEvent:
 	extends RefCounted
-	enum Kind { START, JOIN, LEAVE, STOP, TURN, RESULT, END, MEDITATE, MEDITATED, BROKEN, ZEAL }
+	enum Kind { START, JOIN, LEAVE, STOP, TURN, RESULT, END, MEDITATE, MEDITATED, BROKEN, ZEAL, FOOD }
 	var kind: int = Kind.START
 	## The host's prayer clock it happened at.
 	var tick: int = 0
@@ -1124,14 +1174,19 @@ class PrayerEvent:
 	var faith: int = 0
 	## ZEAL: the zeal % (pct) and its ticks left at `tick` (0 / 0: it ended early); M10-fix: a prayer's zeal (true) or only a
 	## meditation's (SkillState.zeal_from_prayer: whose zeal blocks a new prayer, kept should a client go on alone).
+	## format-29: FOOD: its ticks left at `tick` too (FOOD_TICKS_MAX the most).
 	var ticks: int = 0
 	var prayer_zeal: bool = false
+	## format-29: FOOD: the food `slot` has eaten, its number in the foods' table (life's to make: any 1..255 is carried as it is); 0 = its
+	## effect ended (then `ticks` is 0 too). Nothing sends or plays the event yet.
+	var food: int = 0
 
 	func describe() -> String:
-		return "%s tick=%d slot=%d n=%d face=%d why=%d turn=%d dir=%d lit=%d par=%d pct=%d faith=%d ticks=%d%s" % [
+		return "%s tick=%d slot=%d n=%d face=%d why=%d turn=%d dir=%d lit=%d par=%d pct=%d faith=%d ticks=%d%s%s" % [
 			NetProtocol.PRAYER_KIND_NAMES[kind] if kind >= 0 and kind < NetProtocol.PRAYER_KIND_NAMES.size() else "?", tick, slot,
 			number, face, why, turn, dir, lit, participants, pct, faith, ticks,
-			(" from=%s" % ("prayer" if prayer_zeal else "meditation")) if kind == Kind.ZEAL and pct > 0 else ""]
+			(" from=%s" % ("prayer" if prayer_zeal else "meditation")) if kind == Kind.ZEAL and pct > 0 else "",
+			(" food=%d" % food) if kind == Kind.FOOD else ""]
 
 
 ## M10b: a decoded prayer message (ok = false when malformed).
@@ -1198,7 +1253,7 @@ class RowsState:
 
 ## M10b: PrayerEvent.Kind's names (logs, results).
 const PRAYER_KIND_NAMES: PackedStringArray = ["start", "join", "leave", "stop", "turn", "result", "end", "meditate", "meditated",
-	"broken", "zeal"]
+	"broken", "zeal", "food"]
 
 
 ## M9c: a player's own skill state as the host sends it to that player (the skills message): the host tick, its SkillState then
@@ -1247,7 +1302,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE or op == Op.CHOOSE
+		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND
 
 
 static func valid_map(map: int) -> bool:
@@ -1392,6 +1447,9 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_u16(at + 6, f.capture_id & 0xFFFF)
 		Op.CHOOSE:
 			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the choice
+		Op.HAND:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the villager
+			out.encode_u8(at + 1, f.count & 0xFF)  # the day's low byte
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1494,6 +1552,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 		Op.CHOOSE:
 			f.slot = bytes.decode_u8(at)  # v29: whether the sender's class has that choice is the host's to say
 			return f.slot <= Collection.CHOICE_MAX
+		Op.HAND:
+			f.slot = bytes.decode_u8(at)  # v29: whether it is still that day is the host's to say
+			f.count = bytes.decode_u8(at + 1)
+			return f.slot < VillagerTalk.IDS.size()
 	return false
 
 
@@ -3339,11 +3401,16 @@ static func encode_prayer(events: Array[PrayerEvent]) -> PackedByteArray:
 				out.encode_u8(at + 1, clampi(e.pct, 0, 255))
 				out.encode_u16(at + 2, clampi(e.ticks, 0, 65535))
 				out.encode_u8(at + 4, 1 if e.prayer_zeal and e.pct > 0 else 0)
+			PrayerEvent.Kind.FOOD:
+				out.encode_u8(at, clampi(e.slot, 0, 255))
+				out.encode_u8(at + 1, clampi(e.food, 0, 255))
+				out.encode_u16(at + 2, clampi(e.ticks, 0, 65535))
 	return out
 
 
 ## The prayer message, or ok = false (its size, a kind, a slot that is no player's, a facing, a why, a turn or direction out of
-## range, an end past its rule's numbers, a zeal past the longest or with only one of its % and its time).
+## range, an end past its rule's numbers, a zeal past the longest or with only one of its % and its time; format-29: a food's time past
+## FOOD_TICKS_MAX, or only one of its food and its time).
 static func decode_prayer(bytes: PackedByteArray) -> PrayerEvents:
 	var r: PrayerEvents = PrayerEvents.new()
 	if bytes.is_empty():
@@ -3405,6 +3472,11 @@ static func decode_prayer(bytes: PackedByteArray) -> PrayerEvents:
 				e.prayer_zeal = from == 1
 				good = e.slot < Config.MAX_PLAYERS and e.pct <= 100 and e.ticks <= max_zeal and (e.pct == 0) == (e.ticks == 0) \
 					and from <= 1 and (from == 0 or e.pct > 0)
+			PrayerEvent.Kind.FOOD:
+				e.slot = bytes.decode_u8(f)
+				e.food = bytes.decode_u8(f + 1)
+				e.ticks = bytes.decode_u16(f + 2)
+				good = e.slot < Config.MAX_PLAYERS and e.ticks <= FOOD_TICKS_MAX and (e.food == 0) == (e.ticks == 0)
 		if not good:
 			return r
 		r.events.append(e)
@@ -3591,24 +3663,70 @@ static func decode_rows(bytes: PackedByteArray) -> RowsState:
 	return c
 
 
-## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
-## 2-4a: the surface's clock `day` as it stands after host tick `tick`.
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+## format-29: a world message's size with `lanes` lanes' money and `villagers` villagers' favours in it.
+static func world_size(lanes: int, villagers: int) -> int:
+	return WORLD_SIZE_MIN + 2 * lanes + villagers
+
+
+## format-29: the villagers served on `progress`'s day as the world message's bits (bit i = VillagerTalk.IDS[i]; someone the table has
+## not has no bit).
+static func served_bits(progress: WorldProgress) -> int:
+	var bits: int = 0
+	if progress == null:
+		return bits
+	for i: int in VillagerTalk.IDS.size():
+		if progress.served.has(VillagerTalk.IDS[i]):
+			bits |= 1 << i
+	return bits
+
+
+## format-29: the favours the villagers have had as the world message's list: one of VillagerTalk.IDS a byte, in its order, up to the last
+## who has had any (nobody: empty).
+static func tale_list(progress: WorldProgress) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(WORLD_SIZE)
+	if progress == null:
+		return out
+	for i: int in VillagerTalk.IDS.size():
+		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX)
+		if n > 0:
+			out.resize(i + 1)
+			out[i] = n
+	return out
+
+
+## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
+## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
+## no favours, no road); no lane's money (n = 0: no lane has a number yet).
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+	var tales: PackedByteArray = tale_list(progress)
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(world_size(0, tales.size()))
 	out.encode_u8(WORLD_TIER_AT, progress.altar_tier if progress != null else 0)
 	out.encode_u8(WORLD_DEFEATED_AT, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
 		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
 	out.encode_u32(WORLD_TICK_AT, tick)
 	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
+	out.encode_u32(WORLD_DAY_AT, progress.day if progress != null else 1)
+	out.encode_u8(WORLD_DAY_TIER_AT, progress.day_tier if progress != null else 0)
+	out.encode_u16(WORLD_SERVED_AT, served_bits(progress))
+	var at: int = WORLD_LANES_AT
+	out.encode_u8(at, 0)
+	at += 1
+	out.encode_u8(at, tales.size())
+	for i: int in tales.size():
+		out.encode_u8(at + 1 + i, tales[i])
+	at += 1 + tales.size()
+	out.encode_u8(at, progress.road if progress != null else 0)
 	return out
 
 
 ## M12c: the world message, or ok = false (its size, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is no boss's; 2-4a: an hour past
-## the day's end).
+## the day's end). format-29: its size is walked by its two counts (too short for its fixed cells, for the lanes it counts or for the
+## villagers it counts, or a byte after its road: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
+## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any).
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
-	if bytes.size() != WORLD_SIZE:
+	if bytes.size() < WORLD_SIZE_MIN:
 		return w
 	w.tier = bytes.decode_u8(WORLD_TIER_AT)
 	var bosses: int = bytes.decode_u8(WORLD_DEFEATED_AT)
@@ -3618,7 +3736,27 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0
 	w.clock = clock & ~CLOCK_PINNED
-	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle()
+	w.day = bytes.decode_u32(WORLD_DAY_AT)
+	w.day_tier = bytes.decode_u8(WORLD_DAY_TIER_AT)
+	w.served = bytes.decode_u16(WORLD_SERVED_AT)
+	var at: int = WORLD_LANES_AT
+	var lanes: int = bytes.decode_u8(at)
+	at += 1
+	if at + 2 * lanes + 2 > bytes.size():
+		return w  # not the lanes it counts, the villagers' count and the road
+	for i: int in lanes:
+		w.bought.append(bytes.decode_u16(at + 2 * i))
+	at += 2 * lanes
+	var villagers: int = bytes.decode_u8(at)
+	at += 1
+	if at + villagers + 1 != bytes.size():
+		return w  # not the villagers it counts and the road, or a byte after it
+	w.tales = bytes.slice(at, at + villagers)
+	w.road = bytes.decode_u8(at + villagers)
+	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle() \
+		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
+		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
+		and (villagers == 0 or w.tales[villagers - 1] != 0)
 	return w
 
 

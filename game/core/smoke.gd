@@ -1771,14 +1771,15 @@ static func _check_net_boss(r: Report) -> void:
 		"M12c: killed: drawn dead, one relic, the flag")
 	var progress: WorldProgress = WorldProgress.new()
 	var o: Crafting.Outcome = Crafting.craft(Crafting.recipe(Config.ALTAR_UPGRADE), "miner", p.inventory, progress)
-	var world: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(progress, t, DayClock.new()))
+	var world_bytes: PackedByteArray = NetProtocol.encode_world(progress, t, DayClock.new())
+	var world: NetProtocol.WorldState = NetProtocol.decode_world(world_bytes)
 	r.expect(o.ok() and world.ok and world.tier == 1, "M12c: the upgrade's tier in the world message")
 	var sizes: PackedInt32Array = []
 	for kind: int in [NetProtocol.ShotEvent.Kind.BOSS_ATTACK, NetProtocol.ShotEvent.Kind.BOLT, NetProtocol.ShotEvent.Kind.CIRCLE,
 			NetProtocol.ShotEvent.Kind.PILLAR]:
 		sizes.append(NetProtocol.boss_event_size(kind))
 	r.fields.append("boss_wire=%dB/%dB/%dB/%dB/%dB/%dB site=%dB boss_net=%d/%d/%s:%s relics=%d tier=%d" % [NetProtocol.BOSS_SIZE, sizes[0], sizes[1],
-		sizes[2], sizes[3], NetProtocol.WORLD_SIZE, site, nc.boss.last.hp if nc.boss.last != null else -1, f.sim.hp, nc.boss.looks(),
+		sizes[2], sizes[3], world_bytes.size(), site, nc.boss.last.hp if nc.boss.last != null else -1, f.sim.hp, nc.boss.looks(),
 		SessionHost._looks(f), relics, world.tier])
 	p.free()
 

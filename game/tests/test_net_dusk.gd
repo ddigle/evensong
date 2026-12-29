@@ -100,7 +100,9 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	if check(not first.is_empty(), "a joiner is sent the world message"):
 		var w: NetProtocol.WorldState = NetProtocol.decode_world(first[first.size() - 1])
 		check(w.ok and w.clock - w.tick == r.host.day.ticks - r.s.tick and not w.pinned, "with the hour (%d at %d)" % [w.clock, w.tick])
-		check_eq(first[first.size() - 1].size(), NetProtocol.WORLD_SIZE, "format-29: its 10 B, without the collection")
+		check_eq(first[first.size() - 1].size(), NetProtocol.WORLD_SIZE_MIN, "format-29: its 20 B, without the collection, with a new world's day")
+		check(w.day == 1 and w.day_tier == 0 and w.served == 0 and w.bought.is_empty() and w.tales.is_empty() and w.road == 0,
+			"format-29: the first day, nobody served, nothing bought, no favours, no road")
 	# format-29: and the collection message, once, naming every row of the table.
 	var told: Array[PackedByteArray] = _payloads(arrived, "rows")
 	if check(told.size() == 1, "format-29: a joiner is sent one collection message (%d)" % told.size()):

@@ -1153,6 +1153,22 @@ func _keep_progress(data: WorldData) -> void:
 		s.world.data.progress = progress  # the surface's world kept while this client is below (its light reads the tier)
 
 
+## format-29: what world message `c` says of the villagers' favours and the pilgrim road, into this client's copy of the progress
+## (WorldProgress.tales, road). Nothing in the game reads either yet, so nothing is to be redrawn (no revision). The cells something reads
+## stay out of the progress, beside the clock they came with (`hour`: its day, day_tier, served, bought), so that what a session shows and
+## decides is what it was: the villagers' remarks begin at a line of the progress' day (VillagerTalk.lines_for), which stays the first here,
+## and a client that plays on alone after its host is lost is asked the requests of the progress' day, tier and served (VillagerTalk.Visit),
+## which stay a new world's. A client's day is the day it was told and the dawns since (docs/design/life.md), life's to count when a host
+## passes one; the money bought today has no lane's name to be kept under.
+func _keep_tales(c: NetProtocol.WorldState) -> void:
+	progress.road = c.road
+	for i: int in VillagerTalk.IDS.size():
+		if c.tale_at(i) > 0:
+			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
+		else:
+			progress.tales.erase(VillagerTalk.IDS[i])
+
+
 ## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is
 ## said twice). What the first message after the welcome brings, the world had already.
 func _tell_collection() -> void:
@@ -1203,6 +1219,7 @@ func on_tally(payload: PackedByteArray) -> void:
 		_run_clock()
 	if progress == null:
 		return
+	_keep_tales(c)
 	if c.defeated != progress.boss_defeated:
 		progress.boss_defeated = c.defeated
 		progress.revision += 1

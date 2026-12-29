@@ -168,6 +168,9 @@ func _check_restart() -> void:
 	a.prayer.prayers = 3  # prayers made (the next one's directions)
 	a.world_progress().pass_time(1, 0)  # R92: the second morning, the farmer served on it
 	a.world_progress().serve(&"farmer")
+	a.world_progress().bought[&"stone"] = 60  # format-29: the day's cells nothing in play sets yet (the favour's count is the farmer's, above)
+	a.world_progress().mark(WorldProgress.MARK_LAMPS | 0x80)
+	a.world_progress().set_road_place(1, 3)
 	a.note_collection()
 	var spot: Vector2i = a.world.data.altar_rect.position + Vector2i(-6, 6)
 	a.world.apply_edit(Building.edit_for(&"stone_wall", spot))
@@ -197,6 +200,10 @@ func _check_restart() -> void:
 	var on_disk: WorldSave.Saved = WorldSave.load_from(_world_file("keep"))
 	check(on_disk.ok() and on_disk.hashes[Config.MAP_SURFACE] == saved_hash, "quitting wrote the world as it was")
 	check_eq(on_disk.ticks, 32, "with its 32 ticks of play")
+	var first_file: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("keep")))
+	check_eq(first_file.get("TALE"), PackedByteArray([1, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 1]), "format-29: the favour done is in the file: TALE, 'farmer' 1")
+	check_eq([first_file.get("SOLD"), first_file.get("LIFE")], [PackedByteArray([1, 1, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 60, 0]), PackedByteArray([1, 0x82, 0xC0])],
+		"format-29: with the money bought today (SOLD) and the day's marks and the pilgrim road (LIFE)")
 	var b: Main = await _open(["--world=keep", "--character=hero"])
 	if not check(b.loaded != null and b.player != null, "the world and the character open again"):
 		_quit(b)
@@ -209,6 +216,11 @@ func _check_restart() -> void:
 	check(b.world_progress().day == 2 and b.world_progress().day_tier == 1 and b.world_progress().served == ([&"farmer"] as Array[StringName]),
 		"R92: the villagers' day and whom it served, no day gone by on loading")
 	check(b.world_progress() == b.worlds[Config.MAP_DUNGEON].data.progress, "one progress on both maps again")
+	var wp: WorldProgress = b.world_progress()
+	check(wp.tales == ({&"farmer": 1} as Dictionary[StringName, int]) and wp.bought == ({&"stone": 60} as Dictionary[StringName, int])
+		and wp.marks == (WorldProgress.MARK_LAMPS | 0x80) and wp.road_place(1) == 3 and wp.road_place(0) == -1,
+		"format-29: the farmer's one favour, the money bought today, the day's marks and the pilgrim road survived the restart (%s %s %d %d)" % [
+		wp.tales, wp.bought, wp.marks, wp.road])
 	var fb: BossFight = b.boss_fight()
 	check(b.world_progress().boss_defeated and fb != null and fb.sim.state == BossSim.State.DEAD, "the boss stays dead")
 	var pillars_after: Array = []
@@ -243,6 +255,9 @@ func _check_restart() -> void:
 		var shown: Dictionary[String, int] = b.worlds[m].view_check()
 		check(shown["mismatches"] == 0 and shown["missing"] == 0 and shown["cells"] > 0, "map %d: the loaded world is drawn as its data (%s)" % [m, str(shown)])
 	_quit(b)
+	var second_file: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("keep")))
+	check_eq([second_file.get("SOLD"), second_file.get("TALE"), second_file.get("LIFE")], [first_file.get("SOLD"), first_file.get("TALE"), first_file.get("LIFE")],
+		"format-29: quitting again wrote the three sections as they were")
 
 
 ## A character carried from world A into world B: its inventory comes along, A's chest does not.

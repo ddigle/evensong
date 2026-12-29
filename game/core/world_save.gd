@@ -72,6 +72,15 @@ extends RefCounted
 ## written back as 7. A 7 file whose slot holds more tempered uses than this build's most is cut with a note; an inscription with bit 6 or 7 set,
 ## or either on an item that does not wear, refuses the map (the snapshot decoder). A 7 file's collection rows past this build's table (a
 ## registered bit, a count) and a chosen skill this build's class has not are left out with a note each (fit_raw); the wire refuses them.
+## format-29 (version 7), three sections of the surface's progress (items/world_progress.gd), each beginning u8 1:
+##   SOLD  the money the merchant bought today: u8 n + n x (u8 len + a lane's name, u16 the money). WorldProgress.bought
+##   TALE  the favours each villager has had: u8 n + n x (u8 len + a villager's name, u8 how many, 255 the most). WorldProgress.tales
+##   LIFE  u8 the day's marks (WorldProgress.marks: every bit as it is, the six without a meaning too), u8 the pilgrim road
+##         (WorldProgress.road: every value names two places or none)
+## SOLD and TALE are written by name, in the order the progress holds them, and read back as they are: a lane or a villager this build
+## does not know is kept, not left out (no note, nothing fitted: the same bytes when it is saved again). A name twice, no name, a first
+## byte other than 1, a section cut short or with bytes after it refuse the file. A file of version 1 to 6 reads without them: nothing
+## bought, no favours, no marks, no road. None of them is in a map's bytes or its content hash, so a client's hash does not see them.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -101,9 +110,13 @@ const TAGS_V5: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2"]
 const TAGS_V6: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
-## format-29: version 7's sections (the same as 6's until the branch's later commits add theirs).
+## format-29: version 7's sections: 6's and the surface's progress cells (SOLD, TALE, LIFE; the branch's later commits add theirs).
 const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
-	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK", "SOLD", "TALE", "LIFE"]
+## format-29: the first version with SOLD, TALE and LIFE.
+const FORMAT_LIFE: int = 7
+## format-29: the most names a SOLD or a TALE section holds (its count is a u8).
+const NAMED_MAX: int = 255
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
 ## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAP).
@@ -477,6 +490,9 @@ static func capture(live: Live) -> PackedByteArray:
 	saint.put(_record_bytes(boss_record(saint_arena.boss) if saint_arena != null and saint_arena.boss != null else live.boss2))
 	sections["BOS2"] = saint.bytes  # 2-3
 	sections["FOLK"] = _folk_bytes(WorldProgress.of(surface))  # R92
+	sections["SOLD"] = _named_bytes(WorldProgress.of(surface), "SOLD")  # format-29
+	sections["TALE"] = _named_bytes(WorldProgress.of(surface), "TALE")
+	sections["LIFE"] = _life_bytes(WorldProgress.of(surface))
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -741,6 +757,37 @@ static func _folk_bytes(p: WorldProgress) -> PackedByteArray:
 	return w.bytes
 
 
+## format-29: SOLD or TALE (`tag`) of progress `p` (the class comment's: the money bought today by lane, a u16 each; the favours each
+## villager has had, a u8 each), in the order the progress holds them. A world without progress: none.
+static func _named_bytes(p: WorldProgress, tag: String) -> PackedByteArray:
+	var named: Dictionary[StringName, int] = {}
+	if p != null:
+		named = p.bought if tag == "SOLD" else p.tales
+	var w: Writer = Writer.new()
+	w.u8(1)
+	w.u8(mini(named.size(), NAMED_MAX))
+	var left: int = NAMED_MAX
+	for id: StringName in named:
+		if left == 0:
+			break
+		left -= 1
+		w.text(String(id))
+		if tag == "SOLD":
+			w.u16(named[id])
+		else:
+			w.u8(named[id])
+	return w.bytes
+
+
+## format-29: the day's marks and the pilgrim road (the class comment's LIFE).
+static func _life_bytes(p: WorldProgress) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u8(1)
+	w.u8(p.marks if p != null else 0)
+	w.u8(p.road if p != null else 0)
+	return w.bytes
+
+
 # --- reading -------------------------------------------------------------------------------------------------------
 
 static func _refused(why: String) -> Saved:
@@ -816,6 +863,12 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_boss2(sections["BOS2"], s)  # 2-3 (a file before it: the saint asleep, not defeated)
 	if why.is_empty():
 		why = _read_folk(sections["FOLK"] if version >= 6 else PackedByteArray([0]), s)  # R92 (a file before it: the first day)
+	if why.is_empty() and version >= FORMAT_LIFE:
+		why = _read_named(sections["SOLD"], "SOLD", s)  # format-29 (a file before them: nothing bought, no favours, no marks, no road)
+	if why.is_empty() and version >= FORMAT_LIFE:
+		why = _read_named(sections["TALE"], "TALE", s)
+	if why.is_empty() and version >= FORMAT_LIFE:
+		why = _read_life(sections["LIFE"], s)
 	if not why.is_empty():
 		return _refused(why)
 	_refit_village(s)
@@ -872,6 +925,58 @@ static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
 		surface.progress.day = day
 		surface.progress.day_tier = tier
 		surface.progress.served = served
+	return ""
+
+
+## format-29: the surface's progress for a cell of SOLD, TALE or LIFE to go into (made when the world has none; null: no surface).
+static func _progress_for(s: Saved) -> WorldProgress:
+	var surface: WorldData = s.maps.get(Config.MAP_SURFACE, null)
+	if surface == null:
+		return null
+	if surface.progress == null:
+		surface.progress = WorldProgress.new()
+	return surface.progress
+
+
+## format-29: SOLD or TALE (`tag`): names with a number each (a u16 of money, a u8 of favours), into the surface's progress as they are, in
+## their order. A name this build does not know is kept (the class comment).
+static func _read_named(bytes: PackedByteArray, tag: String, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var has: int = r.u8()
+	var n: int = r.u8()
+	var read: Dictionary[StringName, int] = {}
+	for i: int in n:
+		var id: StringName = StringName(r.text())
+		var v: int = r.u16() if tag == "SOLD" else r.u8()
+		if not r.ok or id.is_empty() or read.has(id):
+			return "%s is not one" % tag
+		read[id] = v
+	if has != 1 or not r.done():
+		return "%s is not one" % tag
+	if read.is_empty():
+		return ""  # nothing to keep: a world without progress stays without
+	var p: WorldProgress = _progress_for(s)
+	if p != null and tag == "SOLD":
+		p.bought = read
+	elif p != null:
+		p.tales = read
+	return ""
+
+
+## format-29: LIFE: the day's marks and the pilgrim road, into the surface's progress as they are (no bit of either is refused or cleared).
+static func _read_life(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var has: int = r.u8()
+	var marks: int = r.u8()
+	var road: int = r.u8()
+	if has != 1 or not r.done():
+		return "LIFE is not one"
+	if marks == 0 and road == 0:
+		return ""
+	var p: WorldProgress = _progress_for(s)
+	if p != null:
+		p.marks = marks
+		p.road = road
 	return ""
 
 

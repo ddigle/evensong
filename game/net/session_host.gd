@@ -827,6 +827,11 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		# v29: the request is on the wire, the choice skills' casts are not: every one is refused as key 3 is, whatever it names and however
 		# its sender stands, and nothing changes (the session's part takes it into the checks below).
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
+	elif frame.op == NetProtocol.Op.HAND:
+		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
+		# that, whoever it names, whatever day it says and however its sender stands, and nothing changes (life's part takes it into the
+		# checks below with the day it names).
+		_refuse_op(m, frame, VillagerTalk.WHY_SESSION)
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():

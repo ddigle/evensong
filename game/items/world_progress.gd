@@ -19,10 +19,29 @@ var boss_defeated: bool = false
 var boss2_defeated: bool = false
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
-## (WorldSave "FOLK"); never on the wire or in a snapshot (● R92 "혼자 하는 판 먼저").
+## (WorldSave "FOLK"); never in a snapshot (● R92 "혼자 하는 판 먼저"). format-29: the world message carries them (NetProtocol.encode_world), and a
+## client keeps what it is told beside its clock, not here (SessionClient.hour, _keep_tales): no host passes a day yet.
 var day: int = 1
 var day_tier: int = 0
 var served: Array[StringName] = []
+## format-29 (docs/design/format.md, the world file's SOLD): the money the merchant bought today, by the name of its lane, in the order the
+## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). Nothing fills it yet: the lanes are life's to make (a name is kept as the file
+## has it, whatever this build knows).
+var bought: Dictionary[StringName, int] = {}
+## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
+## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
+var tales: Dictionary[StringName, int] = {}
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, and six bits that mean nothing yet and
+## are kept as they are read (the one place a bit with no meaning is not refused: a day's mark is gone by the next dawn). The host's alone:
+## never sent, so marking moves no `revision`.
+var marks: int = 0
+## What `marks` was before the last dawn cleared it. This run's memory only (not saved, not sent; 0 in a world just opened): Main.step_day
+## grows the wild after pass_time, and what grows that morning may ask what was done the day before.
+var marks_yesterday: int = 0
+## format-29 (LIFE): the pilgrim road's byte: ROADS roads, four bits each (road 0 the low four), the outermost place repaid on it as
+## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place). Nothing in play
+## sets it yet.
+var road: int = 0
 ## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's (a session has none yet: no row, no
 ## call). Held weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
@@ -30,6 +49,18 @@ var fights: Dictionary[StringName, WeakRef] = {}
 var calls: int = 0
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
+
+## format-29: the most a lane's money bought in a day and a villager's favours come to in their cells (a u16, a u8).
+const SOLD_MAX: int = 0xFFFF
+const TALE_MAX: int = 255
+## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done.
+const MARK_LED: int = 0x01
+const MARK_LAMPS: int = 0x02
+## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
+## place is 1..15, and 0 is "none yet").
+const ROADS: int = 2
+const ROAD_PLACE_MAX: int = 14
+const ROAD_NONE_AFTER: int = 15
 
 
 ## The progress of the world `d` belongs to (null: none).
@@ -93,21 +124,70 @@ func defeat_boss2() -> bool:
 
 
 ## R92: the clock went from tick `was` to `now` in one tick of play: past its end a new day begins (true), nobody served on it yet.
+## format-29: and the day's own cells go with the day: its marks are cleared, all of them (what they were stays in `marks_yesterday` until
+## the next dawn), and the merchant has bought nothing yet. The villagers' favours (`tales`) and the pilgrim road stay.
 func pass_time(was: int, now: int) -> bool:
 	if now >= was:
 		return false
 	day += 1
 	day_tier = altar_tier
 	served.clear()
+	marks_yesterday = marks
+	marks = 0
+	bought.clear()
 	revision += 1
 	return true
 
 
-## R92: villager `id` was served today (once; false when it already was).
+## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`).
 func serve(id: StringName) -> bool:
 	if served.has(id):
 		return false
 	served.append(id)
+	tales[id] = mini(tale(id) + 1, TALE_MAX)
+	revision += 1
+	return true
+
+
+## format-29: how many favours villager `id` has had (0: none, or nobody of that name).
+func tale(id: StringName) -> int:
+	return tales.get(id, 0)
+
+
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS) are set until dawn. No client is told (no `revision`).
+func mark(bits: int) -> void:
+	marks |= bits & 0xFF
+
+
+## format-29: whether all of the day's marks `bits` are set today.
+func marked(bits: int) -> bool:
+	return bits != 0 and (marks & bits) == bits
+
+
+## format-29: whether all of `bits` were set on the day the last dawn ended (false in a world just opened: `marks_yesterday`).
+func marked_yesterday(bits: int) -> bool:
+	return bits != 0 and (marks_yesterday & bits) == bits
+
+
+## format-29: the outermost place repaid on pilgrim road `which` (0 .. ROADS - 1), counted from the dungeon's entrance from 0; -1: none yet
+## (or no such road).
+func road_place(which: int) -> int:
+	if which < 0 or which >= ROADS:
+		return -1
+	var cell: int = (road >> (4 * which)) & 0x0F
+	return ROAD_NONE_AFTER - cell if cell > 0 else -1
+
+
+## format-29: the outermost place repaid on pilgrim road `which` is `place` (from the dungeon's entrance, 0 first; one past ROAD_PLACE_MAX is
+## kept as that; below 0: none yet). False when there is no such road or nothing changed.
+func set_road_place(which: int, place: int) -> bool:
+	if which < 0 or which >= ROADS:
+		return false
+	var cell: int = ROAD_NONE_AFTER - mini(place, ROAD_PLACE_MAX) if place >= 0 else 0
+	var now: int = (road & ~(0x0F << (4 * which))) | (cell << (4 * which))
+	if now == road:
+		return false
+	road = now
 	revision += 1
 	return true
 

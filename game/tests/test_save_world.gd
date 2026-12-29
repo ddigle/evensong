@@ -1513,10 +1513,14 @@ static func collection_at(raw: PackedByteArray) -> int:
 ## WorldData.content_hash did not change). A map that is not there (one byte) and every other section go as they are: good for the versions
 ## 2 to 6 (a version 1 file's
 ## heretic record is older than this build's ARNn, and nothing here lowers that). Empty (rebuilt, it reads as no file) when the old shape
-## cannot hold what a section has.
+## cannot hold what a section has. A section the version has not at all is left out, whatever it holds (SOLD, TALE and LIFE before 7, FOLK
+## before 6, ...: a world of then had no such thing to lose, and a file of then with a favour done is this one without its TALE).
 static func as_old(sections: Dictionary[String, PackedByteArray], version: int) -> Dictionary[String, PackedByteArray]:
 	var out: Dictionary[String, PackedByteArray] = {}
+	var had: PackedStringArray = tags_of(version)
 	for tag: String in sections:
+		if not had.has(tag):
+			continue
 		var payload: PackedByteArray = sections[tag]
 		if tag.begins_with("MAP") and payload.size() > 1:
 			var parts: Dictionary = map_parts(payload)
@@ -1528,6 +1532,13 @@ static func as_old(sections: Dictionary[String, PackedByteArray], version: int) 
 			payload = map_payload(parts)
 		out[tag] = payload
 	return out
+
+
+## The sections a world file of format `version` has (WorldSave.FORMAT_VERSION_MIN .. FORMAT_VERSION).
+static func tags_of(version: int) -> PackedStringArray:
+	var all: Array[PackedStringArray] = [WorldSave.TAGS_V1, WorldSave.TAGS_V2, WorldSave.TAGS_V3, WorldSave.TAGS_V4, WorldSave.TAGS_V5,
+		WorldSave.TAGS_V6, WorldSave.TAGS]
+	return all[clampi(version, WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_VERSION) - 1]
 
 
 ## Every file under FIXTURES (its folders too) whose name ends with `suffix`, sorted.

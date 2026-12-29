@@ -30,6 +30,9 @@ func run() -> Array[String]:
 	_check_skills_message_codec()
 	_check_choose_codec()
 	await _check_choose_refused()
+	_check_hand_codec()
+	await _check_hand_refused()
+	await _check_day_cells()
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_ally_after_travel()
@@ -449,13 +452,13 @@ func _check_skills_message_codec() -> void:
 ## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
 func _check_choose_codec() -> void:
 	var op: int = NetProtocol.Op.CHOOSE
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 24],
-		"CHOOSE is request 23, the last: its map and the choice (2 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 25],
+		"CHOOSE is request 23, of 25 (HAND came after it): its map and the choice (2 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	# A request is its number on the wire: the names in their order, a new one at the end only.
 	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
-		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose"]),
-		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE after them")
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE and HAND after them")
 	var keys: PackedStringArray = []
 	for key: String in NetProtocol.Op.keys():
 		keys.append(key.to_lower())
@@ -490,7 +493,183 @@ func _check_choose_codec() -> void:
 		check(not NetProtocol.decode_inputs(b).ok, "a CHOOSE of %d is refused (the whole packet)" % past)
 	var none_such: PackedByteArray = good.duplicate()
 	none_such[at - 1] = NetProtocol.Op.size()
-	check(not NetProtocol.decode_inputs(none_such).ok, "request 24 is none yet")
+	check(not NetProtocol.decode_inputs(none_such).ok, "request 25 is none yet")
+
+
+## v29: the HAND request (a villager's request handed over): request 24, the last, 3 B: its map, the villager's place in VillagerTalk.IDS, the
+## low byte of the day it was asked on.
+func _check_hand_codec() -> void:
+	var op: int = NetProtocol.Op.HAND
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 25],
+		"HAND is request 24, the last: its map, the villager and the day's low byte (3 B)")
+	check(NetProtocol.op_has_map(op), "it names its map")
+	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 villager, u8 day
+	for i: int in VillagerTalk.IDS.size():
+		var day: int = [1, 255, 256, 0x1234][i % 4]
+		var f: NetProtocol.InputFrame = Main.request(op, i, day)
+		f.seq = 50
+		f.map = Config.MAP_SURFACE if i % 2 == 0 else Config.MAP_DUNGEON
+		var bytes: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		check_eq([bytes.size(), bytes[at], bytes[at + 1], bytes[at + 2]], [at + 3, f.map, i, day & 0xFF], "a HAND to villager %d on day %d: its three bytes" % [i, day])
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
+		check(p.ok and p.frames.size() == 1 and p.frames[0].op == op and p.frames[0].map == f.map and p.frames[0].slot == i
+			and p.frames[0].count == day & 0xFF, "a HAND to villager %d round trips, its day as the low byte" % i)
+		check_eq(p.frames[0].describe_op() if p.ok else "", "hand map=%d villager=%d day=%d" % [f.map, i, day & 0xFF], "its log line")
+		var other: NetProtocol.InputFrame = Main.request(op, (i + 1) % VillagerTalk.IDS.size(), day)
+		other.map = f.map
+		var later: NetProtocol.InputFrame = Main.request(op, i, day + 1)
+		later.map = f.map
+		check(not f.same_request(other) and not f.same_request(later), "another villager's, another day's: another request")
+	var literal: NetProtocol.InputFrame = Main.request(op, 2, 0x0A0B)
+	literal.map = Config.MAP_SURFACE
+	var good: PackedByteArray = NetProtocol.encode_inputs([literal] as Array[NetProtocol.InputFrame])
+	check_eq(good.slice(at - 1), PackedByteArray([24, 0, 2, 0x0B]), "a HAND on the surface to villager 2 on day 0x0A0B: 24, 0, 2, 0x0B")
+	check(NetProtocol.decode_inputs(good).ok, "(what is spoiled below is taken whole)")
+	check(not NetProtocol.decode_inputs(good.slice(0, good.size() - 1)).ok, "a HAND a byte short is refused")
+	var long: PackedByteArray = good.duplicate()
+	long.append(0)
+	check(not NetProtocol.decode_inputs(long).ok, "a HAND a byte long is refused")
+	var no_map: PackedByteArray = good.duplicate()
+	no_map[at] = Config.MAP_COUNT
+	check(not NetProtocol.decode_inputs(no_map).ok, "a HAND naming no map is refused")
+	for past: int in [VillagerTalk.IDS.size(), 255]:
+		var b: PackedByteArray = good.duplicate()
+		b[at + 1] = past
+		check(not NetProtocol.decode_inputs(b).ok, "a HAND to villager %d, whom the table has not, is refused (the whole packet)" % past)
+	for day: int in [0, 255]:
+		var b2: PackedByteArray = good.duplicate()
+		b2[at + 2] = day
+		check(NetProtocol.decode_inputs(b2).ok, "any day's low byte is one (%d)" % day)
+
+
+## v29: a session's villagers ask for nothing, so the host refuses every HAND with that (VillagerTalk.WHY_SESSION), whoever it names,
+## whatever day it says and however its sender stands; nobody is served, no favour is counted, no world message goes out for it.
+func _check_hand_refused() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	var am: NetMember = hm(r, ac)
+	_tick(r, 4)
+	var progress: WorldProgress = r.host.world_progress()
+	if not check(progress != null and progress.served.is_empty() and progress.tales.is_empty(), "setup: the session's world has its progress, nobody served"):
+		_free_rig(r)
+		return
+	var revision: int = progress.revision
+	var told: int = ac.s.client.tally_msgs
+	var why: String = VillagerTalk.WHY_SESSION
+	var refused: int = am.refused(why)
+	ac.s.queue_op(Main.request(NetProtocol.Op.HAND, 2, progress.day))
+	_tick(r, 2 * r.delay + 4)
+	check_eq(am.refused(why) - refused, 1, "a client's HAND reaches the host and is refused: a session's villagers ask for nothing")
+	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d hand map=%d villager=2 day=%d: %s" % [
+		am.slot, Config.MAP_SURFACE, progress.day & 0xFF, why])), "said so in the host's log, with the villager and the day it named")
+	var own: int = r.s.local.refused(why)
+	r.s.queue_op(Main.request(NetProtocol.Op.HAND, 0, progress.day))
+	_tick(r, 4)
+	check_eq(r.s.local.refused(why) - own, 1, "the host's own HAND too")
+	# Every one: each villager, another day's, another map's, a downed player's. That answer comes before any other.
+	refused = am.refused(why)
+	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
+	var budget: int = am.op_budget
+	var sent: int = 0
+	for i: int in VillagerTalk.IDS.size():
+		r.host.run_frame(am, _hand(Config.MAP_SURFACE, i, progress.day))
+		sent += 1
+	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day + 1))
+	r.host.run_frame(am, _hand(Config.MAP_DUNGEON, 1, progress.day))
+	am.player.take_hit(Config.PLAYER_HP_MAX)
+	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day))
+	sent += 3
+	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(why) - refused == sent
+		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
+		"each villager, another day's, another map's, a downed player's: that answer each time, never another, no budget spent (%s)" % [am.ops_refused])
+	_tick(r, 2 * r.delay + 4)
+	check(progress.served.is_empty() and progress.tales.is_empty() and progress.revision == revision and ac.s.client.tally_msgs == told,
+		"nothing changed: nobody served, no favour counted, the progress' revision, no world message for it")
+	_free_rig(r)
+
+
+## A HAND request on map `map` to villager `i` of VillagerTalk.IDS, asked on day `day`.
+static func _hand(map: int, i: int, day: int) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, i, day)
+	f.map = map
+	return f
+
+
+## v29: the day's cells of the world message in a session. A world played alone to its fifth day, with villagers served, favours counted, a
+## pilgrim road repaid and the day marked, is hosted: the joiner is told all of it but the marks, keeps the favours and the road in its
+## progress, and the day, its tier and who was served beside its clock only: its progress stays a new world's there, so its villagers say
+## what they said before these cells were sent. A favour more on the host (none can be done in a session: set here) is one message more;
+## a mark is none.
+func _check_day_cells() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var p: WorldProgress = r.host.world_progress()
+	if not check(p != null and p.day == 1, "setup: the session's world has its progress"):
+		_free_rig(r)
+		return
+	p.day = 5
+	p.day_tier = 1
+	p.serve(&"farmer")
+	p.serve(&"miller")
+	p.tales[&"farmer"] = 3
+	p.tales[&"miller"] = 255
+	p.tales[&"baker"] = 4
+	p.bought[&"stone"] = 120
+	p.set_road_place(0, 2)
+	p.set_road_place(1, 20)
+	p.mark(WorldProgress.MARK_LAMPS)
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	_tick(r, 2 * r.delay + 4)
+	var c: SessionClient = ac.s.client
+	var hour: NetProtocol.WorldState = c.hour
+	if not check(hour != null and hour.ok and c.progress != null and c.bad_tally == 0, "the joiner took the world message"):
+		_free_rig(r)
+		return
+	check(hour.day == 5 and hour.day_tier == 1 and hour.served == 0b1001 and hour.bought.is_empty() and hour.tales == PackedByteArray([3, 0, 0, 255])
+		and hour.road == p.road and p.road == 0x1D, "it was told the day, its tier, the farmer and the miller served, their favours, both roads (%d %d %d %s %d)" % [
+		hour.day, hour.day_tier, hour.served, hour.tales, hour.road])
+	check(c.progress.tales == ({&"farmer": 3, &"miller": 255} as Dictionary[StringName, int]) and c.progress.road == 0x1D
+		and c.progress.road_place(0) == 2 and c.progress.road_place(1) == WorldProgress.ROAD_PLACE_MAX,
+		"its progress keeps the favours of the villagers the table has and the road (%s %d)" % [c.progress.tales, c.progress.road])
+	check(c.progress.day == 1 and c.progress.day_tier == 0 and c.progress.served.is_empty() and c.progress.bought.is_empty()
+		and c.progress.marks == 0 and c.progress.marks_yesterday == 0,
+		"and is a new world's in what something reads: the first day, tier 0, nobody served; nothing bought, no marks")
+	# What that keeps as it was: a villager's lines begin at a line of the progress' day, so with the host's day they would begin elsewhere.
+	var fresh: WorldProgress = WorldProgress.new()
+	var told: WorldProgress = WorldProgress.new()
+	told.day = hour.day
+	var differ: int = 0
+	for id: StringName in VillagerTalk.IDS:
+		check_eq(VillagerTalk.lines_for(id, DayClock.Phase.DAY, c.progress, ac.s.world.data, Weather.Kind.CLEAR, false, false),
+			VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false), "%s says to the joiner what it said to one before" % id)
+		if VillagerTalk.lines_for(id, DayClock.Phase.DAY, told, ac.s.world.data, Weather.Kind.CLEAR, false, false) \
+				!= VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false):
+			differ += 1
+	check(differ > 0, "(with the day taken into the progress %d of them would begin at another line: why it is not)" % differ)
+	if ac.s.day == null:
+		ac.s.day = DayClock.new()  # this rig's joiner has no clock of its own, and without one no sky
+	check(ac.s.sky_day() == Weather.session_key(hour.clock, hour.tick, c.host_now()) and ac.s.sky_day() >= Weather.SESSION_DAYS,
+		"the joiner's sky goes by the session's key as before (%d), not by the day it was told" % ac.s.sky_day())
+	# Later: a favour more is a message more (the progress moved), a mark is none (the host's alone).
+	var msgs: int = c.tally_msgs
+	p.mark(WorldProgress.MARK_LED)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(c.tally_msgs, msgs, "a mark of the day sends nothing")
+	p.served.clear()
+	p.serve(&"smith")
+	p.tales.erase(&"miller")
+	_tick(r, 2 * r.delay + 4)
+	check(c.tally_msgs == msgs + 1 and c.hour.served == 0b0100 and c.hour.tales == PackedByteArray([3, 0, 1])
+		and c.progress.tales == ({&"farmer": 3, &"smith": 1} as Dictionary[StringName, int]) and c.progress.served.is_empty(),
+		"the smith served and the miller's favours gone on the host: one message, the joiner's favours follow (%s)" % [c.progress.tales])
+	check(p.set_road_place(0, -1) and p.road_place(0) == -1, "setup: the first road's repaid place taken back")
+	_tick(r, 2 * r.delay + 4)
+	check(c.tally_msgs == msgs + 2 and c.progress.road == p.road and c.progress.road_place(0) == -1 and c.progress.road_place(1) == 14, "the road too")
+	check_eq(c.bad_tally, 0, "no world message was refused")
+	_free_rig(r)
 
 
 ## v29: no host takes a choice yet. A world whose classes chose while it was played alone is hosted with those cells as they are; nobody's
