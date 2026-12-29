@@ -34,8 +34,8 @@ const CHOICE_MAX: int = 3
 ## The number of the first of Config.COLLECTION_TEST_ENTRIES: the table stays below it.
 const TEST_ROWS_AT: int = 112
 
-## Those rows (tests put others here).
-static var test_entries: Array = Config.COLLECTION_TEST_ENTRIES
+## Those rows, in a game that tries the class only (ItemDB.set_trial; tests put others here): no other file or message holds one.
+static var test_entries: Array = []
 ## Entries since the caller last took them (Main's log).
 var fresh: Array[StringName] = []
 ## And the benefits lit since (the logs).

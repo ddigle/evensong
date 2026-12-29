@@ -1603,8 +1603,12 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"herbalist_throw", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"throw", "count": 20, "pic": &"potion_throw"},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
-## that they never take a number of the table's. They count for no benefit.
-const COLLECTION_TEST_ENTRIES: Array = []
+## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.
+const COLLECTION_TEST_ENTRIES: Array = [
+	{"id": &"thief_run", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"run", "count": 5, "pic": &"flurry"},
+	{"id": &"thief_behind", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"behind", "count": 30, "pic": &"slip_behind"},
+	{"id": &"thief_finish", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"finish", "count": 10, "pic": &"finisher"},
+]
 ## IMPL: how often (ticks) the rows of what a world runs out of are looked at, and the least time between two messages that only bring counts.
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60

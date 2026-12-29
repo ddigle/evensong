@@ -147,6 +147,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
@@ -191,6 +192,9 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
 	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
 	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"run": "{thief}가 연계를 {run_most}까지 {need}번 채웁니다. 다 쓰거나 끊긴 뒤에 다시 채워야 셉니다.",
+	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
+	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",
 }
 ## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
@@ -300,6 +304,8 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
+	out[Thief.ID] = THIEF
+	out["run_most"] = Config.THIEF_RUN_MOST
 	for class_id: String in CLASSES:
 		out[class_id] = CLASSES[class_id]
 		# R85 (사람이 정함): anyone uses any weapon; the card says whose it is at the start ("팔라딘이 처음 드는 무기")
