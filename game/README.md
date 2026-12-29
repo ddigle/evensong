@@ -89,6 +89,7 @@ timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.g
 - 던전 2·타락 3종(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py --copy`(`art/fable/dungeon2/`) → `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy`(`art/fable/corrupted/`) → 임포트 → 위 타일셋 명령(`dungeon2_fable.tres`). 칸·기준점은 `corrupted_f01.json`, 효과 크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도. 기록은 각 폴더 prompts.md
 - 아이템 아이콘(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → 임포트(`art/fable/icons/<id>_f01.png`, 채집물 그림을 바꿨으면 그 뒤에). 기록은 그 폴더 prompts.md
 - 스킬 아이콘·효과(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py all --copy`(`art/fable/skills/<id>_f01.png`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy`(`art/fable/skills/vfx/<이름>_f01.png`, 칸 수·크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도) → 임포트. 기록은 두 폴더 prompts.md
+- 선택 스킬 열 개(3번 키)의 아이콘: 손으로 찍은 지도 `assets/concept/05-ui/fable-skills/src/choice.py`를 고치고 `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py choice --copy` → 임포트. 새 선택 스킬을 더하면 지도도 하나 더한다(`test_skill_art`가 본다)
 - 표시·투사체(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-marks/src/build.py --copy`(`art/fable/marks/`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-shots/src/build.py --copy`(`art/fable/shots/`, 칸 수·크기가 바뀌면 `combat/shot_art.gd` `SHOTS`와 `tests/test_mark_art.gd` `FILES`도) → 임포트
 - 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
 - 캐릭터 기준점 표: 몸 시트(`art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors_fable.gd`(생성 파일)를 커밋
@@ -163,6 +164,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
+"$GODOT" --headless --path game --script res://tools/hound_bot.gd -- --where=night --gears=iron --seeds=1,2,3   # 개 셋 앞의 한 사람 (`--where=dungeon2|night`, 솜씨 `--hands=novice,ordinary`, 반응 `--react=20`, 물약 `--potions=3`, 약초사의 독 `--poison=3`)
 "$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, `--gear=iron`, 스킬 하나를 쓰게 하려면 `--skill=ground_slam`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
@@ -193,6 +195,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 줍는 손맛(`Debris3D.PICKED`): 들의 약초, 버섯, 돌을 주우면 그 자리에서 제 빛깔의 조각이 튄다(밭에서 거둘 때와 같은 튐). 월드의 편집을 보고 그리므로 세션에서는 남이 주울 때도 보이고, 아침에 다시 돋을 때는 튀지 않는다. 촬영은 `tools/desk-check/pick/`
 - 줍거나 거둘 때의 조각(`Debris3D.taken`)은 괭이의 흙이나 물뿌리개의 물보다 높고 넓게 튀고, 제 빛깔을 흰 쪽으로 당긴다(`TAKEN_LIGHT`): 땅 위에서 묻히지 않게. 눈으로 고르기: `--test-bits=<밝기 0..1>[:<크기>]`
 - 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다(화면에 많아야 두 무리, 가까운 밭부터). 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
+- 첫 한 시간의 말: 광석이 든 벽을 곡괭이 없이 치거나 F를 누르면 무엇으로 캐고 누가 파는지 말한다(`Mining.unmined`, `Main._say_ore`: 친 것은 10초에 한 번, 이단이 곁에 있으면 조용히). 다른 플레이어 가운데 광부가 없으면 모루의 줄은 상인과 값만 말한다(`Main._digger_about`). 은화가 처음 모자랄 때 한 번, 가방에서 가장 돈이 될 것으로 파는 법을 말한다(`Main.best_to_sell`). 촬영은 `tools/desk-check/words/`
+- 지도자 앞의 한 단계(`Main.weapon_wanted`, `NamesKo.NEXT_WEAPON`): 모루 다음의 목표 줄이 자기 클래스의 1단계 무기를 마련하라고 한다. 그 무기나 더 나은 것을 가진 적이 있거나, 이번에 켠 뒤 지도자의 방에 들어갔거나, 지도자가 쓰러졌으면 건너뛴다. 그 방에서(나온 뒤 10초까지) 처음 쓰러졌다가 일어나면 들어갈 때 없던 것(철 갑옷, 회복 물약)을 한 번 말한다(`Main._watch_leader`)
 - 언제 익는지 보이는 밭(`Farm.ripe_in`·`wet_for`, `NamesKo.crop_grows`): 젖은 채 자라는 작물을 바라보면 핫바 위에 "익기까지 1분 40초"가 나오고, 물이 그보다 먼저 마르면 " · 물은 20초"가 붙는다(10초 단위로 올림, 임시). 비가 오는 동안에는 물을 말하지 않는다. 시든 작물에는 없다. 밭의 시계는 세션에서 호스트만 알아서 지금은 혼자 하는 판에서만. 누를 키가 없는 말이라 `Hud.show_prompt("", 말)`로 키 없이 띄운다. 보기: `tools/desk-check/ripe/`
 - 마을 안의 참새(`Wild3D.by_houses`): 냇가 마을은 땅이 모두 마을 바닥이라 풀밭에 사는 참새가 마을 안에 없었다. 그런 마을에서는 주민의 길과 집터를 뺀 바닥에도 앉는다(월드마다 세 무리쯤, 다른 마을은 그대로). 날아간 뒤 100초쯤 지나고 곁에 아무도 없으면 다시 날아와 앉는다. 이 지도에서 생활의 기능이 저마다 자리를 얻는지는 `tests/test_life_new_map.gd`가 본다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
@@ -336,7 +340,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, `pack_bot.gd`, 개 세 마리와 싸우는 `hound_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`, 예배 방의 사제에게 가는 `chapel_bot.gd`), 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, `pack_bot.gd`, 한 사람처럼 노는 봇 `player_bot.gd`(초보는 피하지 않고 보통은 예고를 보고 피한다. 나머지는 같다)와 그것으로 싸움을 벌이고 표를 찍는 틀 `fight_bot.gd`, 그 틀로 개 세 마리와 싸우는 `hound_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`, 예배 방의 사제에게 가는 `chapel_bot.gd`), 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
