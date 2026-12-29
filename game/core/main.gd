@@ -358,6 +358,7 @@ var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
+var _scarecrow_at: Vector2 = Vector2.INF  # where the farmer's new scarecrow has stood since this morning (VillageTales)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -1805,9 +1806,11 @@ func step_day() -> void:
 	day_clock.step()
 	if loaded != null and WorldProgress.day_began(was, day_clock.ticks):
 		loaded.procession = null  # format-29: the file's procession was that night's (set at dusk, alive until the dawn is over): none from here
+	var stood: bool = VillageTales.stands(world_progress(), &"farmer")  # the day's end takes away who was served on it
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
+		_seed_morning(world_progress().day, stood)
 		if shop_open():
 			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -1821,6 +1824,17 @@ func step_day() -> void:
 			if hud != null:
 				hud.note(NamesKo.road_gift(e.drop.item), Config.NOTE_GOAL_MS)
 	_show_daylight()
+
+
+## The morning of day `day`: the farmer's seed by his scarecrow (VillageTales); `stood`: that one stood the day before.
+func _seed_morning(day: int, stood: bool) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	for e: EditLog.WorldEdit in VillageTales.morning(land.data, day):
+		land.apply_edit(e)
+		print("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
+	_scarecrow_at = Vector2.INF if stood or not VillageTales.stands(land.data.progress, &"farmer") else VillageTales.scarecrow_foot(land.data)
 
 
 ## The morning of day `day`: what was picked on the surface grows again, a part of it (WildGrowth). The morning's note tells of it (_note_daylight).
@@ -2000,6 +2014,7 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.mind(world_progress())
+		world.village.show_scarecrow(VillageTales.stands(world_progress(), &"farmer", not _in_session()))
 	if visit != null:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
@@ -2293,7 +2308,7 @@ func talk_to(id: StringName) -> void:
 	if visit.brings(id, world_progress(), player.inventory):
 		hello.knows(id, world_progress().day)
 	var favour: String = _favour(id) if r.gave != null else ""
-	folk.say(id, r.text if favour.is_empty() else favour)
+	folk.say(id, r.text if favour.is_empty() or r.ends else favour)
 	if not favour.is_empty() and VillageFavour.is_told(id):
 		visit.told_favour(id, world_progress())
 	if hud != null:
@@ -2305,6 +2320,8 @@ func talk_to(id: StringName) -> void:
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
+		if not r.gifts.is_empty():
+			hud.note(NamesKo.tale_gift(r.gifts), Config.NOTE_GOAL_MS)
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -2398,14 +2415,18 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_road_morning()
 
 
-## This morning's ring of mushrooms, and the one herbs came up in, and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+## This morning's ring of mushrooms, the one herbs came up in and the farmer's new scarecrow, and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _scarecrow_at.is_finite() or hud == null or player == null or world == null \
+			or player.data != world.data:
 		return
 	if _ring_at.is_finite():
 		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
 	if _kept_at.is_finite():
 		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _scarecrow_at.is_finite():
+		hud.note(NamesKo.scarecrow_new(_scarecrow_at - player.sim_position), Config.NOTE_GOAL_MS)
+	_scarecrow_at = Vector2.INF
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
 
@@ -6402,6 +6423,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_scarecrow:
+		put_test_scarecrow()
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -6493,6 +6516,26 @@ func put_test_sown() -> void:
 			player.teleport(Arena.spawn_feet(c))
 			camera.follow()
 			return
+
+
+## --test-scarecrow: the morning after the farmer's seventh favour (VillageTales): his new scarecrow, the seed and the note, the local player before them.
+func put_test_scarecrow() -> void:
+	if player.data != world.data or world_progress() == null or not VillageTales.scarecrow_foot(world.data).is_finite():
+		print("EVENSONG_TEST_SCARECROW no village here")
+		return
+	world_progress().tales[&"farmer"] = VillageTales.GIVES
+	world_progress().served.erase(&"farmer")
+	_seed_morning(world_progress().day, false)
+	var at: Vector2i = VillageTales.spots(world.data)[0]
+	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
+		if not Movement.is_blocked(world.data, at + off):
+			player.teleport(Arena.spawn_feet(at + off))
+			camera.follow()
+			break
+	_feast_wait = 0
+	_ring_due = true
+	_note_ring()
+	print("EVENSONG_TEST_SCARECROW foot=%s seed=%s at=%s" % [VillageTales.scarecrow_foot(world.data), at, Aim.feet_cell(player.sim_position)])
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a
