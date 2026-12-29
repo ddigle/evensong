@@ -77,7 +77,7 @@ func _check_lists() -> void:
 	check(some > 0 and kept_back > 0, "setup: some shown (%d), some kept back (%d)" % [some, kept_back])
 	var silver: Inventory = Inventory.new()
 	silver.seen[SILVER] = true
-	check_eq(_named(Crafting.makes(SILVER, "paladin", silver)), [&"armor_t2"] as Array[StringName], "no planks yet: the armour, no word of the weapons")
+	check_eq(_named(Crafting.makes(SILVER, "paladin", silver)), [&"armor_t2", &"hat_t2"] as Array[StringName], "no planks yet: the armour and its hat, no word of the weapons")
 	check(Crafting.makes(SILVER, "paladin", Inventory.new()).is_empty(), "nothing had yet: nothing")
 	check(Crafting.makes(ItemDB.MONEY, "paladin", _all_seen()).is_empty(), "money calls a boss: a secret till then")
 
@@ -109,7 +109,10 @@ func _check_bright() -> void:
 	check([&"snare", true] in Crafting.makes(&"log", "archer", hunter) and [&"snare", false] in Crafting.makes(&"log", "paladin", hunter), "the archer's snare: dim for another")
 	_check_counted()
 	var silver: Array[Array] = Crafting.makes(SILVER, "paladin", inv)
-	check([&"sword_t2", true] in silver and [&"armor_t2", false] in silver, "silver for a sword: %s" % [silver])
+	check([&"sword_t2", true] in silver and [&"armor_t2", true] in silver and [&"hat_t2", true] in silver, "silver for any one: %s" % [silver])
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SILVER), 2)
+	silver = Crafting.makes(SILVER, "paladin", inv)
+	check([&"sword_t2", false] in silver and [&"armor_t2", false] in silver and silver[0] == [&"hat_t2", true], "two bars left: the hat, first: %s" % [silver])
 	var store: WorldData.Chest = WorldData.Chest.new()
 	Storage.put_in(store.slots, ItemStack.new(SILVER, 10, 0), 10)
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv, [store] as Array[WorldData.Chest]), "a chest's silver beside the open station counts")
@@ -122,15 +125,15 @@ func _check_counted() -> void:
 	var store: WorldData.Chest = WorldData.Chest.new()
 	store.slots[0] = ItemStack.new(SILVER, 1, 0)
 	var chests: Array[WorldData.Chest] = [store]
-	inv.slots[3] = ItemStack.new(SILVER, 4, 0)
+	inv.slots[3] = ItemStack.new(SILVER, 2, 0)
 	var last: Array[Array] = Crafting.makes(SILVER, "paladin", inv, chests)
 	var n: int = Crafting.makes_counted
 	check(Crafting.makes(SILVER, "paladin", inv, chests) == last and Crafting.makes_counted == n, "the same: not counted again")
-	check([&"armor_t2", false] in last, "setup: five of six")
+	check([&"armor_t2", false] in last, "setup: three of four")
 	store.slots[0].count = 2
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv, chests), "one more in the chest")
 	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "without the chest")
-	inv.slots[3].count = 6
+	inv.slots[3].count = 4
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv), "the stack grown")
 	inv.slots[3] = null
 	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "the slot emptied")
@@ -142,7 +145,7 @@ func _check_counted() -> void:
 	Crafting.makes(&"wild_healing", "herbalist", herbs)
 	check(Crafting.makes_counted == n + 1 and not common.is_empty(), "another grade: counted again")
 	inv.seen.erase(&"planks")
-	check_eq(_named(Crafting.makes(SILVER, "paladin", inv)), [&"armor_t2"] as Array[StringName], "had other things")
+	check_eq(_named(Crafting.makes(SILVER, "paladin", inv)), [&"armor_t2", &"hat_t2"] as Array[StringName], "had other things")
 
 
 ## On which cards, that they fit with it whole, and that it is the first to go.
@@ -317,7 +320,7 @@ func _check_shows() -> void:
 		elif what.begins_with("makes_log"):
 			check(_named(got).has(&"snare") == (what == "makes_log") and _named(got).has(&"planks"), "%s: the archer's snare: %s" % [what, got])
 		else:
-			check([&"sword_t2", true] in got and [&"armor_t2", false] in got, "%s: both kinds: %s" % [what, got])
+			check([&"hat_t2", true] in got and [&"armor_t2", false] in got, "%s: both kinds: %s" % [what, got])
 		check(c.says("만드는 것") == (what == "makes_named"), "%s: words before them only there" % what)
 		check(main.hud.card.visible and main.hud.card.rect.position.y >= 0, "%s: on the screen" % what)
 		main.queue_free()

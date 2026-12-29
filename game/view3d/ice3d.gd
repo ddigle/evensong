@@ -47,7 +47,7 @@ func follow(delta: float) -> void:
 		var p: MeshInstance3D = MeshInstance3D.new()
 		p.mesh = _one
 		var m: ShaderMaterial = ShaderMaterial.new()
-		m.shader = load("res://view3d/ice.gdshader") as Shader
+		m.shader = View3D.shader("res://view3d/ice.gdshader")
 		m.set_shader_parameter(&"plate", dust.plates[c].texture)
 		p.material_override = m
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

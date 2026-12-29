@@ -124,7 +124,8 @@ func _check_game(cam: MapCam) -> void:
 	await await_frames(3)
 	if not check(View3D.live == view and MapCam.now == cam and Ground3D.A == DEEP, "drawn: the map's own depth"):
 		return
-	check(View3D._floor_key.has(DEEP), "the kept floor is of this depth")
+	var floor_of: Array = View3D._floors[Config.MAP_SURFACE][0]
+	check(floor_of.has(DEEP), "the kept floor is of this depth")
 	var home: Vector2 = main.player.position
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var size: Vector2 = main.camera.get_viewport_rect().size

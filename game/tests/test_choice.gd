@@ -22,6 +22,8 @@ func run() -> Array[String]:
 	_check_caps()
 	_check_bell()
 	_check_window()
+	_check_raise()
+	await _check_raise_main()
 	_check_stars()
 	_check_no_mark()
 	await _check_no_mark_main()
@@ -654,13 +656,13 @@ func _check_window() -> void:
 	h.stun_ticks = 400
 	var lasts: int = Skills.num_i(Skills.ROSE_WINDOW, "delay_ticks")
 	cast(p, a, ps, at, lasts - 2)
-	check(h.hp == h.max_hp() and hurt.vitals.hp > 40, "it heals while it stands, and strikes nobody yet")
+	check(h.hp == h.max_hp() and hurt.vitals.hp > 40 and down.vitals.life == Vitals.Life.DOWN, "it heals while it stands, and strikes nobody and gets nobody up yet")
 	a.step(ps)
 	a.step(ps)
 	var pulses: int = lasts / Skills.num_i(Skills.ROSE_WINDOW, "heal_every")
 	check_eq([hurt.vitals.hp - 40, away.vitals.hp - 40, p.skills.resource], [pulses * Skills.num_i(Skills.ROSE_WINDOW, "heal_hp"), 0, 0],
 		"the one in it, not the one beside it, and no faith for it")
-	check(down.vitals.life == Vitals.Life.DOWN and down.vitals.hp == 0, "one that is down stays down (F is for that)")
+	check(down.vitals.alive() and down.vitals.hp == Config.REVIVE_HP and a.stat("cast_raised") == 1, "as it ends the one that was down in it is up, as from F")
 	check(h.max_hp() - h.hp == Skills.class_damage(p, Skills.num_i(Skills.ROSE_WINDOW, "damage")) and h.stunned(), "then the blow")
 	var healed: int = hurt.vitals.hp
 	for i: int in 60:
@@ -975,6 +977,123 @@ func _check_no_mark_main() -> void:
 		main._go_offline_combat()
 		check_eq([main.choice_on, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE), main.world_collection().chosen_at(archer)],
 			[shared, Skills.STAR_RAIN if shared else &"", "" if shared else Skills.WHY_LOCKED, 2], "the host lost, the choice skills in its game: %s" % shared)
+
+
+## ● R116: whom the window gets up as it ends: of those down in it then, the nearest to its middle; never its caster, who may be down by then.
+func _check_raise() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var at: Vector2 = C.feet(Vector2i(16, 10))
+	var wide: float = Skills.num_f(Skills.ROSE_WINDOW, "radius_px")
+	var all: int = Skills.impact_tick(Skills.ROSE_WINDOW) + Skills.num_i(Skills.ROSE_WINDOW, "delay_ticks")
+	for row: Array in [["both in it: the nearer", 12.0, 30.0, 0, "near"], ["he got up by F meanwhile: the other", 12.0, 30.0, -1, "far"], ["he died meanwhile: the other", 12.0, 30.0, all - 20, "far"],
+			["on its rim", wide, wide + 40.0, 0, "near"], ["both out of it", wide + 1.0, wide + 9.0, 0, ""], ["the caster falls: her light still does, not for her", 12.0, 30.0, -2, "near"],
+			["and with nobody else down, for nobody", 12.0, 30.0, -3, ""]]:
+		var said: String = row[0]
+		var off_near: float = row[1]
+		var off_far: float = row[2]
+		var what: int = row[3]
+		var who_up: String = row[4]
+		var a: Arena = K.kind_arena(d)
+		var p: Player = player(d, "cleric", at - Vector2(80, 0), Skills.ROSE_WINDOW)
+		var near: Player = player(d, "miner", at + Vector2(off_near, 0))
+		var far: Player = player(d, "archer", at - Vector2(0, off_far))
+		var ps: Array[Player] = [p, far, near]
+		for who: Player in ([] if what == -3 else [near, far]) as Array[Player]:
+			who.take_hit(Config.PLAYER_HP_MAX * 2)
+		if what > 0:
+			near.vitals.life_ticks = Config.DOWN_TICKS - what
+		var party: Array[Player] = [p, near, far]
+		if what >= 0:
+			var aimed: Player = Skills.raise_target(p, party, at)
+			check(aimed == (near if who_up == "near" else far if who_up == "far" else null), "%s: the ring says so before the press" % said)
+		cast(p, a, ps, at, 60)
+		if what > 0:
+			near.vitals.life_ticks += Skills.impact_tick(Skills.ROSE_WINDOW) + 60  # cast() moves only the caster
+		if what == -1:
+			near.revive_now()
+		elif what < -1:
+			p.teleport(at)
+			p.take_hit(Config.PLAYER_HP_MAX * 2)
+		var bars: Array[float] = [a.casts.raising(near, ps), a.casts.raising(far, ps), a.casts.raising(p, ps)]
+		var full: Array[bool] = [who_up == "near", who_up == "far", false]
+		check(range(3).all(func(i: int) -> bool: return absf(bars[i] - (1.0 / 3.0 if full[i] else 0.0)) < 0.02), "%s: his bar fills (%s)" % [said, bars])
+		var up_at: int = -1
+		for i: int in 180:
+			for who: Player in [near, far] as Array[Player]:
+				if who.vitals.life != Vitals.Life.ALIVE:
+					P.tick(who)
+			a.step(ps)
+			if up_at < 0 and a.stat("cast_raised") > 0:
+				up_at = i
+		check_eq([near.vitals.alive(), far.vitals.alive()], [who_up == "near" or what in [-1, -3], who_up == "far" or what == -3], said)
+		check(what > -2 or p.vitals.life == Vitals.Life.DOWN, "%s: she lies there" % said)
+		check(up_at == (-1 if who_up.is_empty() else 118), "%s: on the tick the light ends (%d)" % [said, up_at])
+	# The ring: gold on whom it would get up, grey on the one the mouse is over when the light would not come that far or he has not that long.
+	var c: Player = player(d, "cleric", C.feet(Vector2i(6, 10)), Skills.ROSE_WINDOW)
+	var friend: Player = player(d, "miner", c.sim_position + Vector2(100, 0))
+	var two: Array[Player] = [c, friend]
+	var over: Vector2 = friend.sim_position
+	check(Skills.raise_target(c, two, over) == null and Skills.raise_target(c, two, over, true) == null, "nobody down: no ring")
+	friend.take_hit(Config.PLAYER_HP_MAX * 2)
+	check(Skills.raise_target(c, two, over) == friend and Skills.raise_target(c, two, c.sim_position) == null and Skills.raise_target(c, two, c.sim_position, true) == null,
+		"down: with the mouse there, not with it elsewhere")
+	friend.vitals.life_ticks = Config.DOWN_TICKS - all
+	check(Skills.raise_target(c, two, over) == null and Skills.raise_target(c, two, over, true) == friend, "he has not that long: grey")
+	friend.vitals.life_ticks -= 1
+	check(Skills.raise_target(c, two, over) == friend, "a tick more and he has")
+	friend.teleport(c.sim_position + Vector2(Skills.num_f(Skills.ROSE_WINDOW, "range_px") + wide + 4.0, 0))
+	check(Skills.raise_target(c, two, friend.sim_position) == null and Skills.raise_target(c, two, friend.sim_position, true) == friend, "too far for it: grey")
+	friend.teleport(over)
+	for why: String in ["resting", "a window", "the bell", "down"]:
+		c.skills.start_cooldown(Skills.Slot.CHOICE, 60 if why == "resting" else 0)
+		c.ui_locked = why == "a window"
+		c.skills.choice = Skills.EVENING_BELL if why == "the bell" else Skills.ROSE_WINDOW
+		if why == "down":
+			c.take_hit(Config.PLAYER_HP_MAX * 2)
+		check(Skills.raise_target(c, two, over) == null and Skills.raise_target(c, two, over, true) == null, "%s: no ring" % why)
+
+
+## The same through Main: the words, the ring under him, the bars, and he is up.
+func _check_raise_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.spawn("cleric")
+	var p: Player = main.player
+	p.local_input = false
+	p.skills.choice = Skills.ROSE_WINDOW
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	a.spawning = false
+	var ally: Player = main.add_ally("paladin", false)
+	ally.teleport(p.sim_position + Vector2(48, 0))
+	ally.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check(main.hud._note_texts.has(NamesKo.friend_down("paladin", true, true)) and NamesKo.friend_down("paladin", true, true).contains(NamesKo.skill(Skills.ROSE_WINDOW)),
+		"main: she is told that key 3 reaches him (%s)" % [main.hud._note_texts])
+	p.aim_point = ally.sim_position
+	main._show_rings()
+	check(main.raise_mark.visible and main.raise_mark.target == ally and not main.raise_mark.dim and main.raise_mark.position == ally.position, "main: the gold ring round him")
+	check(not main.ally_mark.visible or main.ally_mark.target != ally, "main: the heal's ring is not his")
+	ally.vitals.life_ticks = Config.DOWN_TICKS - 60
+	main._show_rings()
+	check(main.raise_mark.visible and main.raise_mark.dim, "main: a second left: grey")
+	ally.vitals.life_ticks = 0
+	p.action_target = ally.sim_position
+	main.skill_impact(p, Skills.ROSE_WINDOW)
+	main._show_rings()
+	check(a.casts.list.size() == 1 and not main.raise_mark.visible, "main: it is cast, and rests: no ring")
+	for i: int in 90:
+		a.step(main.players_on(Config.MAP_SURFACE))
+	main.combat_views[Config.MAP_SURFACE].sync(main.players_on(Config.MAP_SURFACE))
+	var bar: Node2D = main.combat_views[Config.MAP_SURFACE]._bars.get(ally.get_instance_id(), null)
+	var full_by: float = bar.get_meta(&"revive", 0.0) if bar != null else 0.0
+	check(absf(full_by - 0.5) < 0.02, "main: his bar is half full")
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	check(not main.nobody_to_raise(ally) and main.nobody_to_raise(p), "main: she falls: he is not given up, she is")
+	for i: int in 90:
+		a.step(main.players_on(Config.MAP_SURFACE))
+	check(ally.vitals.alive() and ally.vitals.hp == Config.REVIVE_HP and not main.nobody_to_raise(p), "main: he is up, and could go to her")
+	main.free()
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.

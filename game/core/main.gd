@@ -234,6 +234,8 @@ var shop_on: bool = false
 var merchant_moves: int = 0
 ## M9a (offline): the ring under the ally a heal or buff would go to; skills landed (logs, tests).
 var ally_mark: AllyMark
+## ● R116: the ring round the fallen friend a rose window put down now would get up.
+var raise_mark: AllyMark
 var skills_landed: int = 0
 ## M10a (offline): the surface altar's prayer and its circle; the F press waiting to be a tap (pressed, ticks held, taken by
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
@@ -439,6 +441,9 @@ func _ready() -> void:
 	ally_mark = AllyMark.new()
 	world.add_child(ally_mark)
 	world.move_child(ally_mark, world.entities.get_index())  # M9a: who a heal or buff would go to
+	raise_mark = AllyMark.new(true)
+	world.add_child(raise_mark)
+	world.move_child(raise_mark, world.entities.get_index())
 	prayer_view = PrayerView.new()
 	world.add_child(prayer_view)
 	world.move_child(prayer_view, world.entities.get_index())  # M10a: the prayer circle (the surface's altar)
@@ -603,12 +608,14 @@ func _show_map(to: int) -> void:
 			w.add_child(build_ghost)
 		w.move_child(build_ghost, w.entities.get_index())  # M7b: the build ghost goes with the local player's map
 		build_ghost.hide_ghost()
-	if ally_mark != null:
-		if ally_mark.get_parent() != w:
-			ally_mark.get_parent().remove_child(ally_mark)
-			w.add_child(ally_mark)
-		w.move_child(ally_mark, w.entities.get_index())  # M9a: the ally ring goes with the local player's map
-		ally_mark.show_for(null)
+	for ring: AllyMark in [ally_mark, raise_mark] as Array[AllyMark]:
+		if ring == null:
+			continue
+		if ring.get_parent() != w:
+			ring.get_parent().remove_child(ring)
+			w.add_child(ring)
+		w.move_child(ring, w.entities.get_index())  # M9a: the ally rings go with the local player's map
+		ring.show_for(null)
 
 
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
@@ -693,7 +700,7 @@ func _physics_process(delta: float) -> void:
 		_redraw_chest()  # M7c: the host's chest slot edits change an open panel
 		_redraw_shop()  # M8b: the host's shop stock edits change an open panel
 		_show_merchant()  # M8b (M8: and which way he looks)
-		ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9c: as this machine sees the players
+		_show_rings()  # M9c: as this machine sees the players
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
@@ -730,7 +737,7 @@ func _physics_process(delta: float) -> void:
 	_show_purify()
 	_show_build_ghost()  # M7b
 	_show_merchant()  # M8a (M8: and which way he looks)
-	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	_show_rings()
 	_show_boss_bar()  # M12a
 	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
@@ -2955,18 +2962,19 @@ func _start_altar2(options: CliOptions) -> void:
 static func ready_kit(p: Player, gear: String = "iron") -> void:
 	var inv: Inventory = p.inventory
 	var suffix: String = Config.READY_GEAR[gear][0]
-	var armor: StringName = Config.READY_GEAR[gear][1]
+	var pieces: Array = Config.READY_GEAR[gear].slice(1)  # what is worn
 	var weapon: StringName = StringName(String(Combat.class_weapon(p.class_id())) + suffix)
 	var kit: Dictionary[StringName, int] = Config.BOSS2_TEST_KIT.duplicate()
 	kit[weapon] = 1
-	if inv.armor == null:
-		kit[armor] = 1
+	for piece: StringName in pieces:
+		if inv.piece(Gear.part_of(piece)) == null:
+			kit[piece] = 1
 	for id: StringName in kit:
 		inv.add(id, maxi(kit[id] - inv.count_of(id), 0))
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
-		if st != null and st.id == armor and inv.armor == null:
-			Gear.equip(inv, i)
+		if st != null and pieces.has(st.id) and inv.piece(Gear.part_of(st.id)) == null:
+			Gear.equip(inv, i, true)
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
 		if st != null and st.id == weapon:
@@ -3411,6 +3419,7 @@ func _guide_tick() -> void:
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
+	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
 	_note_friends_down()
 	_note_shots()
@@ -3442,8 +3451,17 @@ func _note_loaded_bag() -> void:
 	_bag_map = -1
 
 
-## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
+## How far a rose window's light over the fallen player `p` of this machine's map has come (ChoiceCasts.raising).
+func _light_over(p: Player) -> float:
+	var a: Arena = arena_here()
+	return a.casts.raising(p, players_on(p.data.map_id)) if a != null and p.data.map_id == current_map else 0.0
+
+
+## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it (nor
+## does a light that a cleric put over it before she fell).
 func nobody_to_raise(p: Player) -> bool:
+	if _light_over(p) > 0.0:
+		return false
 	for o: Player in players_on(p.data.map_id):
 		if o != p and o.vitals.alive():
 			return false
@@ -3571,7 +3589,7 @@ static func _made(kind: StringName, inv: Inventory, met: Array[StringName], gone
 
 ## Whether bag `inv` holds (or wears) any gear of tier 2 (Gear.tier: the silver gear and the rare armour, both made at a station).
 static func has_silver_gear(inv: Inventory) -> bool:
-	if inv.armor != null and Gear.tier(inv.armor.id) > 1:
+	if Gear.wearing(inv).any(func(s: ItemStack) -> bool: return Gear.tier(s.id) > 1):
 		return true
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
@@ -4041,7 +4059,7 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
+			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
 
 
@@ -4792,13 +4810,13 @@ func close_crafting() -> void:
 
 
 ## Closes the panel when the player is no longer at its station (down, another map, the table gone). M7a: the chest
-## panel likewise (Storage.still_at). playtest2 base-2: a blow (the flinch, Vitals.staggered) closes the crafting, chest and shop panels (review
+## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
-	if player.vitals.staggered() and (crafting_open() or chest_open() or shop_open() or collection_open()):
+	if player.vitals.struck() and (crafting_open() or chest_open() or shop_open() or collection_open()):
 		print("EVENSONG_CRAFT panels closed: hit")
 		if collection_open():
 			close_collection()
@@ -5071,15 +5089,19 @@ func wear_slot(i: int) -> void:
 		equip_armor(i, true)
 
 
-## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
-func unequip_armor() -> void:
+## A click on the armour slot of the open inventory or on a part's slot beside it: take the piece of `part` off (Gear.PARTS' place; -1: the one
+## the armour slot shows). Gear.unequip.
+func unequip_armor(part: int = -1) -> void:
 	if player == null or not player.gear_on:
 		return
+	if part < 0:
+		var on: ItemStack = Gear.frailest(player.inventory)
+		part = Gear.part_of(on.id) if on != null else Gear.PART_TOP
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP))  # M7c; format-29: the part to take off
+		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, part))  # M7c; format-29: the part to take off
 		print("EVENSONG_GEAR unequip request")
 		return
-	var why: String = Gear.unequip(player.inventory)
+	var why: String = Gear.unequip(player.inventory, part)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
 	say_refused(why)
 
@@ -5317,6 +5339,17 @@ func _connect_skills(p: Player) -> void:
 func _has_mark(p: Player) -> bool:
 	var arena: Arena = arena_here()
 	return arena != null and arena.casts.marked(p)
+
+
+## Every tick: the rings under the friends the skill keys would go to now.
+func _show_rings() -> void:
+	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	if not player.skills_on:
+		raise_mark.show_for(null)
+		return
+	var party: Array[Player] = _local_party()
+	var fallen: Player = Skills.raise_target(player, party, player.aim_point)
+	raise_mark.show_for(fallen if fallen != null else Skills.raise_target(player, party, player.aim_point, true), fallen == null)
 
 
 ## M9a: the ally the ring goes under (Player.skill_aim_target), or null. M9c: null too when that player is gone (left the session:
@@ -6940,6 +6973,9 @@ func open_saves(flags: CliOptions) -> bool:
 				"" if r.skipped.is_empty() else " (skipped %s)" % r.skipped])
 			if not r.fitted.is_empty():
 				print("EVENSONG_SAVE character fitted name=%s to this game's values: %s" % [character_name, "; ".join(r.fitted)])
+			var hat: StringName = CharacterSave.give_hat(character)
+			if not hat.is_empty():
+				print("EVENSONG_SAVE character given name=%s hat=%s (it is from before the hats)" % [character_name, hat])
 		elif flags.class_id.is_empty():
 			return _refuse_start("character %s does not exist: making it needs --class (its class is fixed for good)" % character_name,
 				2)
@@ -7053,6 +7089,7 @@ func _write_new() -> void:
 		character.hair = player.character.hair_color  # 2-2
 		character.outfit = player.character.outfit_color
 		character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
+		character.gifts = PackedStringArray([CharacterSave.HAT_GIFT])  # made with the hats there: nothing to make up for
 	if save_writes:
 		if not _save_files("new", not world_name.is_empty() and loaded == null, new_character) and hud != null:
 			hud.note(_unsaved_words())  # at once, not at the first autosave
@@ -7252,6 +7289,8 @@ func _character_part(why: String) -> SaveStore.Part:
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)
+	else:
+		character.gifts = PackedStringArray([CharacterSave.HAT_GIFT])  # a guest's new character: as _write_new's
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

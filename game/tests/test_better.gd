@@ -108,12 +108,12 @@ func _check_cards() -> void:
 							if s == null or Gear.base(s.id) != own and not Gear.is_armor(s.id):
 								check(not marks.has(i), "%s: nothing on slot %d" % [who, i])
 								continue
-							var says: int = _says_more(InfoCard.of_gear(s, inv, p))
+							var says: int = _more_of(InfoCard.of_gear(s, inv, p), s, inv)
 							check((says > 0) == marks.has(i) or says == 0 and Gear.rival(inv, s, who) == null, "%s, slot %d in hand, %s of %s: arrow %s, the card %d" % [who, hand, s.id, marks, marks.has(i), says])
 							with_arrow += int(marks.has(i))
 							without += int(says < 0)
 							var there: ItemStack = s.copy()  # the like of it in a chest
-							says = _says_more(InfoCard.of_gear(there, inv, p))
+							says = _more_of(InfoCard.of_gear(there, inv, p), there, inv)
 							check(Gear.betters(inv, there, who) == (says > 0) or says == 0 and Gear.rival(inv, there, who) == null, "%s: %s in a chest" % [who, s.id])
 						var more: int = 0
 						for k: int in Shop.offers().size():
@@ -133,6 +133,13 @@ static func _says_more(c: InfoCard.Content) -> int:
 			if text.contains("→") and (text.begins_with("피해 ") or text.begins_with("방어 ")):
 				return 1 if seg[1] == UiText.GOLD else -1 if seg[1] == InfoCard.BAD else 0
 	return 0
+
+
+## The arrow on armour `s` whose defence is that of the one worn: it does something more, and its card says so in its own words (Gear.has_trait).
+static func _more_of(c: InfoCard.Content, s: ItemStack, inv: Inventory) -> int:
+	var says: int = _says_more(c)
+	var on: ItemStack = Gear.rival(inv, s) if Gear.is_armor(s.id) else null
+	return 1 if says == 0 and on != null and Gear.has_trait(s) and not Gear.has_trait(on) and c.says(NamesKo.item_does(s.id)) else says
 
 
 ## A row's card at the anvil sets what it makes beside the same: with the pickaxe in hand the first sword on the hotbar, not the silver one behind.
