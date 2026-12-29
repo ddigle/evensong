@@ -2839,8 +2839,7 @@ func _vows_open() -> Array[StringName]:
 		_forget_stale_vow()
 		var other: StringName = Vow.boss_of(vow.taken) if vow.world == world_name else &""  # one vow at a time: another boss's waits for that fight
 		for id: StringName in Config.VOWS:
-			var no: PackedStringArray = Config.VOW_NOT.get(id, PackedStringArray())
-			if not vow.names.has(id) and (other.is_empty() or Vow.boss_of(id) == other) and not no.has(player.class_id()):
+			if not vow.names.has(id) and (other.is_empty() or Vow.boss_of(id) == other):
 				out.append(id)
 	return out
 

@@ -250,11 +250,7 @@ func _check_saint() -> void:
 		check(card.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(id, p))})), "%s: its card says what breaks it now" % id)
 		check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: and is no taller for it" % id)
 
-	for class_id: String in [Thief.ID, "paladin"]:
-		var was: String = p.character.class_id
-		p.character.class_id = class_id
-		check_eq(main._vows_open().has(DRY), class_id != Thief.ID, "%s: the saint's are offered or not" % class_id)
-		p.character.class_id = was
+	check_eq(main._vows_open(), [FEW, ASIDE, &"short_night", DRY, IRON] as Array[StringName], "none held, none kept: all are offered")
 
 	# Told as he takes it, comes to the dungeon and to the room; then it breaks as he wakes the saint.
 	_call(main, IRON)

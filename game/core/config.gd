@@ -1735,23 +1735,22 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
 ## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
-## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, to be counted again (the bot then stood in the
-## burning ground, each half second of it a blow): the time is the fastest third's in silver; without a bottle, or in iron, nearly all are won, so the
-## blows are what is hard: 5 at most without a bottle in 27 to 60 %, 8 at most in iron (the paladin 5) in 27 to 40 %.
+## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, the thief too: the time is the fastest
+## third's in silver; without a bottle, or in iron, nearly all are won, so the blows are what is hard (each half second in burning ground is one): the
+## number nearest one fight in three, 27 to 47 % of them; between 2 and 3 the 3.
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 5},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 8}}
-## Classes a vow is not offered to: nobody has measured the thief with the saint's yet.
-const VOW_NOT: Dictionary[StringName, PackedStringArray] = {&"short_night": ["thief"], &"dry_flask": ["thief"], &"remembers_iron": ["thief"]}
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 6}}
 ## PROVISIONAL: how near the boss's room, still outside it, one is told what would break his vow as he goes in (tiles).
 const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
-	&"short_night": {"cleric": {"ticks": 90 * 60}, "miner": {"ticks": 95 * 60}, "herbalist": {"ticks": 120 * 60}},
-	&"remembers_iron": {"paladin": {"blows": 5}}}
+	&"short_night": {"cleric": {"ticks": 87 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 90 * 60}},
+	&"dry_flask": {"paladin": {"blows": 4}, "archer": {"blows": 3}, "cleric": {"blows": 3}, "thief": {"blows": 6}},
+	&"remembers_iron": {"paladin": {"blows": 4}, "archer": {"blows": 4}, "cleric": {"blows": 3}, "herbalist": {"blows": 7}, "thief": {"blows": 8}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
