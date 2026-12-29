@@ -43,7 +43,7 @@ ICONS = {
     "potion_healing": "a24", "potion_buff": "a25", "potion_poison": "a26",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
-    "holy_water": "c43",
+    "holy_water": "hand",
     "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",
     "workbench": "b22", "anvil": "b24", "relic_bench": "c18", "storage_chest": "b53",
     "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "t1:holy_light", "pickaxe_t1": "t1:pickaxe",

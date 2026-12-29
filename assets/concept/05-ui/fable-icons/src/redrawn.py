@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Icons that people who did not know them could not name, drawn anew by hand: no generation. armor_t1 (a face, a bug), wild_healing (a face), snare (the letter Q),
-hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore).
+hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore),
+holy_water (a dagger, point down).
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
 snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
-hide_fine's, with a bite out of one side and no hole (with one it is a stump)."""
+hide_fine's, with a bite out of one side and no hole (with one it is a stump); the holy water has square shoulders and blue water, as no potion has, and the four-pointed
+star of the holy light (no cross: an upside down one is the saint's)."""
 from hats import draw
 
 REDRAWN = {
@@ -126,6 +128,24 @@ REDRAWN = {
 ..kkiiiikmmmkk..
 ....kkiikmkk....
 ......kkkk......
+................"""),
+    "holy_water": ({"k": "1f2432", "n": "414e5e", "g": "a7b6c4", "G": "e6e5f4", "w": "5b93b8", "W": "93c3d8", "d": "3c6488", "y": "8c521d", "Y": "d09902", "Z": "f6bd13",
+        "S": "f9edd5"}, """
+................
+......kkkk......
+.....kZSZyk.....
+.....kYZYyk.....
+......kGgk......
+...kkkkGgkkkk...
+..kGGGGgggggnk..
+..kGWWWWWWWwnk..
+..kGWwwSwwwdnk..
+..kGWwSSSwwdnk..
+..kGwSSSSSwdnk..
+..kGwwSSSwwdnk..
+..kGwwwSwwddnk..
+..kgwwwwwdddnk..
+...kkkkkkkkkk...
 ................"""),
 }
 
