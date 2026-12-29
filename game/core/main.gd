@@ -352,13 +352,16 @@ const ROAD_WORDS: Dictionary[Pilgrim.Night, String] = {Pilgrim.Night.DARK: Names
 	Pilgrim.Night.LATE: NamesKo.ROAD_LATE, Pilgrim.Night.COMES: NamesKo.ROAD_COMES}
 const ROAD_LOOK_TICKS: int = 30
 const ROAD_TILES_TICKS: int = 300
-## The pilgrims' road (PilgrimRoad, Pilgrim; solo play only): this night's pilgrim, where lamps are wanted now (Road3D shows them), and what was
+## The pilgrims' road (PilgrimRoad, Pilgrim): this night's pilgrim, where lamps are wanted now (Road3D shows them), and what was
 ## last told of it.
 var pilgrim: Pilgrim = Pilgrim.new()
 var road_wanted: Array[Vector2i] = []
 var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
+var _thanked_in: WorldProgress = null  # the world whose pilgrim's thanks were last seen, those (WorldProgress.road), and the day of one still to be told of
+var _thanked_for: int = 0
+var _thanked_on: int = 0
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
 var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale brought this morning (VillageTales), by whose it is, and where it stands
@@ -512,6 +515,7 @@ func _ready() -> void:
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
 		net.loaded = loaded
 		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
+		net.pilgrim = pilgrim
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
@@ -698,6 +702,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
+	_note_thanks()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
 		_note_errands()
@@ -707,7 +712,7 @@ func _physics_process(delta: float) -> void:
 	step_beasts()
 	_name_one()
 	step_tracks()
-	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
+	NamesKo.road_on = net.role == NetSession.Role.CLIENT or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1950,8 +1955,6 @@ func step_day() -> void:
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
-			if hud != null:
-				hud.note(NamesKo.road_gift(e.drop.item), Config.NOTE_GOAL_MS)
 	_show_daylight()
 
 
@@ -2009,13 +2012,12 @@ func _look_for_morning() -> void:
 		_ring_due = true
 		net.client.sprung.clear()
 		_note_ring()
+		_note_road_morning()
 
 
-## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
+## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road (alone) the world's own, for a screenshot too.
 func _road_day() -> int:
-	if _in_session():
-		return -1
-	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null else sky_day()
+	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null and not _in_session() else sky_day()
 
 
 ## One tick of the pilgrims' road on the surface shown: the pilgrim, and twice a second where a lamp is wanted: on a day he is due till nightfall, and
@@ -2032,7 +2034,8 @@ func step_road() -> void:
 		_road_places.clear()
 		return
 	var here: Vector2 = player.sim_position if player.data == land.data and player.vitals.alive() else Vector2.INF
-	pilgrim.step(land.entities, land.data, day, day_clock.ticks, here)
+	var from: int = net.client.pilgrim_from(day) if net.role == NetSession.Role.CLIENT and net.client != null else Pilgrim.OWN
+	pilgrim.step(land.entities, land.data, day, day_clock.ticks, here, from)
 	if _ticks_run % ROAD_LOOK_TICKS != 0:
 		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
@@ -2048,6 +2051,24 @@ func step_road() -> void:
 			if c.x >= 0:
 				road_wanted.append(c)
 	_note_road(all, day)
+
+
+## What the pilgrim left as he went (PilgrimRoad.thank), alone, on a host and on a guest: the world remembers one more place he thanked for. Whichever map
+## is shown (a guest who has no surface yet hears of it there).
+func _note_thanks() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	if p != _thanked_in:
+		_thanked_on = 0
+	elif p.road != _thanked_for:
+		_thanked_on = p.day
+	_thanked_in = p
+	_thanked_for = p.road
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _thanked_on > 0 and land != null and land.data != null and hud != null:
+		hud.note(NamesKo.road_gift(Pilgrim.crystal(land.data.world_seed, _thanked_on)), Config.NOTE_GOAL_MS)
+		_thanked_on = 0
 
 
 ## The road's words: a lamp of it that was set up, and by night whether the pilgrim comes (the morning's: _note_road_morning).
@@ -2074,7 +2095,7 @@ func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
 ## The morning of a day the pilgrim is due: how many lamps are wanted, and which way.
 func _note_road_morning() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
-	if _in_session() or land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
+	if land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
 		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	if all.is_empty():

@@ -2,8 +2,10 @@ class_name Pilgrim
 extends RefCounted
 ## The pilgrim who comes in by the lamps of the road (PilgrimRoad; docs/design/life.md "발굴", ○): on the evening of a day he is due and a stretch is
 ## lit whole (or later that night, when one gets lit) he appears at its last lamp, walks in from lamp to lamp to the altar, stands there through the night, and as it dawns leaves a crystal on
-## the ground and goes the way he came. He says a line to whoever comes near. A picture, like the villagers: nothing hits him and he hits nothing; all of
-## him follows from the map, the day and the clock, and only what he leaves is put into the world (`gift`, by the lone player's game).
+## the ground, if lamps stand where none he was thanked for stood yet (WorldProgress.road_place), and goes the way he came. He says a line to whoever comes
+## near. A picture, like the villagers: nothing hits him and he hits nothing; all of him follows from the map, the day and the clock, and only what he
+## leaves is put into the world (`gift`, by the lone player's game or a session's host). A guest is told when he set out (`set_out`): who comes in at night
+## cannot tell it from the lamps that stand by then.
 
 ## PROVISIONAL, all of these: how long after nightfall he sets out (ticks), how near one must come for his line and how far go for the next (px).
 const SETS_OUT: int = Config.DAY_TICKS + 10 * 60
@@ -13,6 +15,9 @@ const FORGETS_PX: float = 96.0
 const SAYS_AGAIN: int = 60 * 60
 const SAYS_MOST: int = 4
 const LEAVES: int = Config.DAY_TICKS + Config.NIGHT_TICKS - Config.DAWN_TICKS
+
+## For `follow`: nobody else says when he sets out, it is worked out here.
+const OWN: int = -1
 
 ## IMPL: ticks between two looks at a road still dark, and at a way still barred; how long before he leaves he must be there, to set out late (ticks).
 const LOOK_TICKS: int = 60
@@ -31,15 +36,18 @@ var since: int = SETS_OUT
 var day: int = -1
 var _at: int = -1  # the tick last looked at: the two who follow him in a tick (Main.step_day, step) search once
 var _marks: PackedFloat32Array = []
+var _came_by: int = 0  # the outermost lamp of his way (PilgrimRoad.place_of)
 var _tried: Array[Vector2i] = []  # the lamps no way led along
+var _told: int = 0  # what a guest was told last of when he set out
 var _spoke: bool = false
 var _said: int = 0
 var _said_at: int = 0
 var _telling: bool = false  # his first line of the night, the tale, is up
 
 
-## One tick on surface `data`, shown or not: whether and by which way he comes tonight. Day `p_day` (-1: none) stands at `ticks`.
-func follow(data: WorldData, p_day: int, ticks: int) -> void:
+## One tick on surface `data`, shown or not: whether and by which way he comes tonight. Day `p_day` (-1: none) stands at `ticks`. `from`: when he set out,
+## as a session's host told it (0: he has not; OWN: played alone, and the host).
+func follow(data: WorldData, p_day: int, ticks: int, from: int = OWN) -> void:
 	if ticks < SETS_OUT or not PilgrimRoad.comes(p_day):
 		clear()
 		return
@@ -47,12 +55,28 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	if first:
 		clear()
 		day = p_day
+	if from > 0 and from != _told:
+		_told = from
+		_tried = []
+		first = true
 	if way.is_empty() and (first or ticks < LEAVES and ticks % LOOK_TICKS == 0 and ticks != _at):
 		_at = ticks
-		_look(data, SETS_OUT if first else ticks)
+		_look(data, from if from > 0 else SETS_OUT if first else ticks, from > 0)
+		if from == 0 and night == Night.COMES:
+			way = []  # the word that he set out is on its way
+			night = Night.NONE
+		elif from > 0 and way.size() < 2:
+			night = Night.NONE  # he came by lamps that are gone since: nothing to be told of
+		if since >= LEAVES:
+			since = 0  # no time to set out at: he is there
 
 
-func _look(data: WorldData, from: int) -> void:
+## When he set out tonight (the day's tick), 0: he has not. What a session's host tells its guests.
+func set_out() -> int:
+	return since if way.size() > 1 else 0
+
+
+func _look(data: WorldData, from: int, told: bool) -> void:
 	var lamps: Array[PilgrimRoad.Post] = PilgrimRoad.followed(PilgrimRoad.posts(data), day)
 	var tiles: Array[Vector2i] = []
 	for p: PilgrimRoad.Post in lamps:
@@ -69,15 +93,16 @@ func _look(data: WorldData, from: int) -> void:
 		_marks.append(_marks[i - 1] + way[i - 1].distance_to(way[i]))
 	since = from
 	road = lamps[0].road
+	_came_by = PilgrimRoad.place_of(PilgrimRoad.posts(data), lamps[-1])
 	night = Night.COMES if way.size() > 1 else Night.BARRED
-	if way.size() > 1 and from > SETS_OUT and from + _marks[-1] / Config.VILLAGER_SPEED * Config.NET_TICK_RATE > LEAVES - STAYS:
+	if way.size() > 1 and not told and from > SETS_OUT and from + _marks[-1] / Config.VILLAGER_SPEED * Config.NET_TICK_RATE > LEAVES - STAYS:
 		way = []
 		night = Night.LATE
 
 
 ## One tick on surface `data` shown under `parent`: follow, and his picture. `me`: this machine's player there (INF: not).
-func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 = Vector2.INF) -> void:
-	follow(data, p_day, ticks)
+func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 = Vector2.INF, from: int = OWN) -> void:
+	follow(data, p_day, ticks, from)
 	if way.size() < 2:
 		hide()
 		return
@@ -126,16 +151,17 @@ func spot(data: WorldData, ticks: int) -> Villagers.Spot:
 	return s
 
 
-## What he leaves as he sets out for home at `ticks` (empty: another tick, he did not come, the lamps he came by are out, or the map holds all the drops it
-## may).
+## What he leaves as he sets out for home at `ticks`, and the world remembers for which lamps (empty: another tick, he did not come, the lamps he came by
+## are out or he has left something for each of them before, or the map holds all the drops it may): a crystal for each stretch lit since.
 func gift(data: WorldData, ticks: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if ticks != LEAVES or way.size() < 2 or data.drops.size() >= Config.MAX_DROPS:
 		return out
-	if PilgrimRoad.lit(PilgrimRoad.posts(data), road).is_empty():
+	var n: int = PilgrimRoad.thank(data, road, _came_by)
+	if n == 0:
 		return out
 	var c: Vector2i = Vector2i((way[way.size() - 1] / Config.TILE).floor())
-	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, day), 1, ItemDB.Grade.NONE,
+	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, day), n, ItemDB.Grade.NONE,
 		c * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2)))
 	return out
 
@@ -159,6 +185,7 @@ func clear() -> void:
 	since = SETS_OUT
 	day = -1
 	_at = -1
+	_told = 0
 	_tried = []
 	_spoke = false
 	_telling = false

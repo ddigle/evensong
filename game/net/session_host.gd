@@ -336,6 +336,7 @@ var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
 ## log lines.
 var _progress_sent: int = -1
+var _set_out_sent: int = 0  # when tonight's pilgrim set out, as the world message said it last
 var _boss_kills_seen: Dictionary[int, int] = {}
 var upgrades: int = 0
 var boss_lines: int = 0
@@ -2052,6 +2053,7 @@ func _setup_combat() -> void:
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
 		if map == Config.MAP_SURFACE:
+			a.road_on = true
 			a.herd = Creatures.new()
 			a.herd.setup(w.data, w.data.world_seed, not s.options.test_no_creatures)
 			w.show_rare_zone()
@@ -2388,6 +2390,10 @@ func _step_day() -> void:
 		star.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
+		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
+			apply_world_edit(e, Config.MAP_SURFACE)
+			s.log_event("pilgrim", "day=%d item=%s n=%d road=%x" % [s.sky_day(), e.drop.item, e.drop.count, w.data.progress.road])
 
 
 ## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.
@@ -3790,11 +3796,12 @@ func _send_world() -> void:
 	var progress: WorldProgress = world_progress()
 	var progress_rev: int = progress.revision if progress != null else -1
 	var calls: int = called_bits()
-	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent:
+	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent:
 		_progress_sent = progress_rev
 		_phase_sent = day.phase()
 		_calls_sent = calls
-		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls)
+		_set_out_sent = s.pilgrim.set_out()
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent)
 		for peer: int in remote_peers():
 			s.send_tally(peer, payload)
 	_send_collection()
@@ -3824,7 +3831,7 @@ func _send_collection() -> void:
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits()))
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out()))
 	if collection() != null:
 		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
 		collection_msgs_sent += 1

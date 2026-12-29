@@ -6,6 +6,7 @@ extends "res://tests/test_net_shop.gd"
 ##   - the smith's grindstone: once a day for each, for who stands by it with something that wears; who left and came back has had his
 ##   - the villagers' requests: one each a day for all who play, the same on both machines; who brings it first has the silver, the farmer waters
 ##   - a dish: the host has it work, its eater's machine shows how long it still does and why there is no second one
+##   - the pilgrim walks in at the same place for every machine, who came late too, and what he leaves lies there for all, once for the lamps he thanks for
 ##   - the merchant's money for the day is one purse for all who play, larger with more of them, and whole again at dawn
 
 
@@ -15,6 +16,7 @@ func run() -> Array[String]:
 	await _check_grindstone()
 	await _check_favours()
 	await _check_dishes()
+	await _check_pilgrim()
 	return failures
 
 
@@ -383,3 +385,54 @@ static func _stone() -> NetProtocol.InputFrame:
 	f.map = Config.MAP_SURFACE
 	f.thing = true
 	return f
+
+
+## The clock at `ticks` on the host, and the guests told of it.
+func _at(r: Rig, ticks: int) -> void:
+	r.host.day.set_ticks(ticks)
+	r.host._phase_sent = -1
+	_tick(r, 2 * r.delay + 6)
+
+
+func _check_pilgrim() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	p.day = PilgrimRoad.FIRST_DAY
+	var early: Client = _join(r, 101, "archer", null, false)
+	_at(r, Pilgrim.SETS_OUT - 60)
+	_tick(r, 70)
+	check(r.host.arenas[Config.MAP_SURFACE].road_on, "a lit road is safe in a session too")
+	check(r.s.pilgrim.night == Pilgrim.Night.DARK and early.s.client.hour.day == p.day and early.s.client.pilgrim_from(p.day) == 0, "a dark road: nobody sets out")
+	for post: PilgrimRoad.Post in PilgrimRoad.wanted(PilgrimRoad.posts(d)):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, post), WorldData.PLACEABLE_LANTERN), Config.MAP_SURFACE)
+	_tick(r, Pilgrim.LOOK_TICKS + 2 * r.delay + 6)
+	var from: int = r.s.pilgrim.set_out()
+	check(from > Pilgrim.SETS_OUT and early.s.client.pilgrim_from(p.day) == from, "lit that night: he sets out, and the guest is told when (%d, %d)" % [from, early.s.client.pilgrim_from(p.day)])
+	var late: Client = _join(r, 102, "miner", null, false)
+	_tick(r, 2 * r.delay + 6)
+	check_eq(late.s.client.pilgrim_from(p.day), from, "who comes in later is told too")
+	check(early.s.client.pilgrim_from(p.day + 1) == 0, "of that night's only")
+	var where: Villagers.Spot = r.s.pilgrim.spot(d, r.host.day.ticks)
+	for c: Client in [early, late] as Array[Client]:
+		var his: Pilgrim = Pilgrim.new()
+		his.follow(c.surface.data, p.day, r.host.day.ticks, c.s.client.pilgrim_from(p.day))
+		check(his.way.size() > 1 and his.spot(c.surface.data, r.host.day.ticks).pos == where.pos, "in one place on every machine (%s)" % where.pos)
+	var lay: int = d.drops.size()
+	_at(r, Pilgrim.LEAVES - 3)
+	check(d.drops.size() == lay + 1 and p.road_place(r.s.pilgrim.road) >= 0, "what he leaves lies there, and the world remembers for which lamps")
+	for c: Client in [early, late] as Array[Client]:
+		check(c.surface.data.drops.size() == lay + 1 and c.s.client.progress.road == p.road and c.surface.data.content_hash() == d.content_hash(), "and so on the guests'")
+		check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
+	p.day = PilgrimRoad.FIRST_DAY + PilgrimRoad.COMES_EVERY
+	p.revision += 1
+	r.s.pilgrim.clear()
+	_at(r, Pilgrim.SETS_OUT)
+	check(early.s.client.pilgrim_from(p.day) == Pilgrim.SETS_OUT, "his next night, by the same lamps: he comes")
+	_at(r, Pilgrim.LEAVES - 3)
+	check_eq(d.drops.size(), lay + 1, "and leaves nothing: he thanked for them")
+	_free_rig(r)

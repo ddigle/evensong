@@ -5,7 +5,8 @@ extends RefCounted
 ## set way apart from the entrance inwards, over ground that takes a lantern (a village's paving takes none), and end at the altar's light. A light grown
 ## larger, or an altar set down nearer, takes some in: those are asked for no more, the others stay where they are and in the stretch they were. Every COMES_EVERY days a pilgrim comes in by the lamps that stand (Pilgrim). Round the
 ## lamps he would come by nobody of the night is to rise: `guards` answers that for the arena's spawns.
-## Pure: from the map as it is, the altar's tier and the day; nothing is stored or sent (what is kept here is looked up again as soon as it may differ).
+## Pure: from the map as it is, the altar's tier and the day; only what the pilgrim thanked for is stored and sent (thank). What is kept here is looked up
+## again as soon as it may differ.
 ## The lamps are lanterns like any other.
 
 ## PROVISIONAL, all of these: how far apart the places are, how far from the altar's light and from an entrance the first and the last lie (tiles), how far
@@ -181,6 +182,29 @@ static func followed(all: Array[Post], day: int) -> Array[Post]:
 	var turn: int = (day - FIRST_DAY) / COMES_EVERY % 2
 	var out: Array[Post] = lit(all, turn)
 	return out if not out.is_empty() else lit(all, 1 - turn)
+
+
+## Which place of its road `p` (one of `all`: posts()) is, counted from the way down: 0 the outermost. An altar that takes the inner ones in changes none.
+static func place_of(all: Array[Post], p: Post) -> int:
+	var on: Array[Post] = all.filter(func(o: Post) -> bool: return o.road == p.road)
+	return on.size() - 1 - on.find_custom(func(o: Post) -> bool: return o.at == p.at)
+
+
+## The pilgrim's thanks for the lamps of road `road` that are lit and that he came by, the outermost at place `by`: how many stretches among them he never
+## thanked for, and `data`'s world remembers the outermost of them (WorldProgress.road_place). 0: none is new.
+static func thank(data: WorldData, road: int, by: int) -> int:
+	var all: Array[Post] = posts(data)
+	var before: int = data.progress.road_place(road) if data.progress != null else -1
+	var fresh: Dictionary[int, bool] = {}
+	var out: int = WorldProgress.ROAD_PLACE_MAX + 1
+	for p: Post in lit(all, road):
+		var place: int = mini(place_of(all, p), WorldProgress.ROAD_PLACE_MAX)
+		if place >= by and (before < 0 or place < before):
+			fresh[p.stretch] = true
+			out = mini(out, place)
+	if not fresh.is_empty() and data.progress != null:
+		data.progress.set_road_place(road, out)
+	return fresh.size()
 
 
 ## Where a lantern for `p` may be built: the free tile nearest to its place that lights it and no other ((-1, -1): none, something fills it all).
