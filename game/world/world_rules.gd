@@ -31,6 +31,23 @@ static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) 
 	return lines
 
 
+## Puts the sealed tomb (Tomb) down in the second dungeon's world `w` if it has none yet (a new world, a file from before it), off whoever the file
+## opened has there. Offline only so far. Returns the log's line ("": it was there).
+static func place_tomb(w: GameWorld, saved: WorldSave.Saved) -> String:
+	if Tomb.on(w.data).has_area():
+		return ""
+	var bodies: Array[Vector2] = []
+	var ar: WorldSave.ArenaRecord = saved.arenas.get(Config.MAP_DUNGEON2, null) if saved != null else null
+	if ar != null:
+		for h: WorldSave.HereticRecord in ar.heretics:
+			bodies.append(h.pos)
+			bodies.append(h.home)
+	var at: Rect2i = Tomb.spot(w.data, QuietRooms.tombs(w.data.world_seed, w.data.size, Config.MAP_DUNGEON2), bodies)
+	for e: EditLog.WorldEdit in Tomb.edits(at, WorldData.PLACEABLE_TOMB_SEALED):
+		w.apply_edit(e)
+	return "EVENSONG_MAP tomb placed at=%d,%d" % [at.position.x, at.position.y] if at.has_area() else "EVENSONG_MAP tomb found no place"
+
+
 ## R92: raises what the oak village on surface `w` is due at the altar's tier now and nothing is in the way of (Village.raise_edits, whose `bodies`,
 ## `players` and `predicted` these are), each edit through `put` (GameWorld.apply_edit, or a host's own that sends it). Returns the log's line, "" when
 ## nothing changed. Cheap to ask every second: a village with all its due plots standing, the front one and none at all end at once.

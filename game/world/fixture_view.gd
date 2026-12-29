@@ -124,6 +124,12 @@ const ASH_SHRINE_BROKEN: Texture2D = preload("res://art/env/ash_shrine_broken_f0
 const ASH_SHRINE_BOTTOM_ROW: int = 30
 const ASH_SHRINE_CENTRE_X: int = 16
 const ASH_SHRINE_FIRE_AT: Vector2i = Vector2i(23, 10)
+## The sealed tomb (Tomb; drawn from its model, assets/concept/04-env/hd2d-props), shut and open (fought over or empty): 64x48, the foot of its steps at
+## TOMB_FOOT_AT, on the middle of its footprint's front edge. Shut, its candles give one small light between the front two.
+const TOMB_SEALED: Texture2D = preload("res://art/env/tomb_sealed_f01.png")
+const TOMB_OPEN: Texture2D = preload("res://art/env/tomb_open_f01.png")
+const TOMB_FOOT_AT: Vector2i = Vector2i(32, 40)
+const TOMB_LIGHT_UP_PX: int = 12
 ## Playtest dungeon1-1 / dungeon2-2: a small light at each dungeon's arrival (under the exit stairs), so the first screen is never black when
 ## the wall torches stand far off. View only (light, never safety; no tile, so the generated dungeon stays), with the torches' lights (Lighting's
 ## Torches: dimmed, hidden with the darkness), but not one of light_nodes (verify counts the torches'). PROVISIONAL (by eye): a little under a
@@ -198,6 +204,7 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 	refresh_entrance2()  # 2-3
 	_add_shrines()
 	_add_tables()
+	refresh_tomb()
 	_add_village_lamp()
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	for i: int in grid.size():
@@ -240,6 +247,9 @@ func update_cell(c: Vector2i) -> void:
 		return
 	if p == WorldData.PLACEABLE_ENTRANCE2 or _anchor_with(&"entrance2_rect", c) != Walls.NO_CELL:
 		refresh_entrance2()  # 2-3: put down as two tile edits; each redraws it
+		return
+	if Tomb.VALUES.has(p) or _anchor_with(&"tomb_rect", c) != Walls.NO_CELL:
+		refresh_tomb()
 		return
 	if FURNITURE_NAMES.has(p) or _anchor_with(&"table_rect", c) != Walls.NO_CELL:
 		_add_tables()  # M6a: a table is three tile edits; each redraws the tables (M7a: every station and chest)
@@ -802,6 +812,30 @@ func _add_ash_shrine(c: Vector2i, broken: bool) -> void:
 	light_nodes[c] = l
 
 
+## (Re)draws the tomb as its first tile says (its edits come a tile at a time).
+func refresh_tomb() -> void:
+	var rect: Rect2i = Tomb.on(data)
+	for old: Vector2i in nodes.keys():
+		if nodes[old].has_meta(&"tomb_rect"):
+			_free(nodes[old])
+			nodes.erase(old)
+			if light_nodes.has(old):
+				_free(light_nodes[old])
+				light_nodes.erase(old)
+	if not rect.has_area():
+		return
+	var foot: Vector2 = foot_of(rect)
+	var shut: bool = Tomb.sealed_at(data, rect.position)
+	var n: Node2D = _node(rect.position, "TombSealed" if shut else "TombOpen", foot)
+	n.set_meta(&"tomb_rect", rect)
+	_sprite(n, TOMB_SEALED if shut else TOMB_OPEN, foot - Vector2(TOMB_FOOT_AT), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	if shut:
+		var l: PointLight2D = TorchLight.make(Config.TOMB_LIGHT_RADIUS_PX, Config.TOMB_LIGHT_ENERGY, foot - Vector2(0, TOMB_LIGHT_UP_PX))
+		l.name = &"TombLight"
+		lights.add_child(l)
+		light_nodes[rect.position] = l
+
+
 ## 2-3: the small shrine node `n` (a standing one: _add_ash_shrine) shows its cracked picture (`cracked`) or its whole one. CombatView
 ## calls it every frame from the shrine's HP (idempotent).
 static func show_ash_shrine_cracked(n: Node2D, cracked: bool) -> void:
@@ -959,6 +993,12 @@ func verify() -> Dictionary[String, int]:
 		if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
 				or nodes[rect.position].name != entrance2_name(data):
 			bad += 1
+	for v: int in Tomb.VALUES:
+		for rect: Rect2i in data.footprints(v):
+			want += 1
+			var shut: bool = v == WorldData.PLACEABLE_TOMB_SEALED
+			if not nodes.has(rect.position) or nodes[rect.position].name != (&"TombSealed" if shut else &"TombOpen") or light_nodes.has(rect.position) != shut:
+				bad += 1
 	var torches: int = 0
 	var bags: int = 0
 	var trees: int = 0
