@@ -21,7 +21,7 @@ static var _known: Dictionary[Vector4i, Picks] = {}
 
 ## The floors of dungeon `map`'s ambush rooms (`size`: DungeonGen.build's).
 static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
-	return _of(world_seed, size, map).ambushes
+	return _of(world_seed, size, map).ambushes.duplicate()
 
 
 ## The floor of dungeon `map`'s chapel (Chapel).

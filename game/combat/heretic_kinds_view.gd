@@ -167,7 +167,7 @@ func sync() -> void:
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
 	_step_pool_dim()  # playtest dungeon2-9
-	var any: bool = arena.chapel != null and arena.chapel.ring_px() > 0.0
+	var any: bool = prayer_ring() > 0.0
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
 	var key: Array = _ground_key()  # perf [4]: the fires, pools and bombs redraw only when what they show changes
@@ -184,6 +184,11 @@ func sync() -> void:
 		_heard.erase(k)
 	for k: String in _heard:
 		_heard[k] = false
+
+
+## The ring drawn here round the priest at prayer (px; 0: none, or DeepWarn draws it).
+func prayer_ring() -> float:
+	return arena.chapel.ring_px() if arena.chapel != null and not DeepWarn.tells else 0.0
 
 
 ## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
@@ -393,10 +398,11 @@ func _draw_ground() -> void:
 		_draw_pool_art(ground, pool, true)
 	if DeepWarn.tells:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
-	if arena.chapel != null and arena.chapel.ring_px() > 0.0:
-		BossFightView._ring(ground, arena.chapel.priest.pos, arena.chapel.ring_px() + 1.0, AIM_EDGE, 1.0)
-		BossFightView._ring(ground, arena.chapel.priest.pos, arena.chapel.ring_px(), PRAYER, 1.0)
-		BossFightView._ring(ground, arena.chapel.priest.pos, arena.chapel.ring_px() - 1.0, PRAYER, 1.0)
+	var prayer: float = prayer_ring()
+	if prayer > 0.0:
+		BossFightView._ring(ground, arena.chapel.priest.pos, prayer + 1.0, AIM_EDGE, 1.0)
+		BossFightView._ring(ground, arena.chapel.priest.pos, prayer, PRAYER, 1.0)
+		BossFightView._ring(ground, arena.chapel.priest.pos, prayer - 1.0, PRAYER, 1.0)
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:

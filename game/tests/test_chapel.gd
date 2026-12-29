@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## them, the prayer broken off and done, its rest, no elite near the arrival, and what the solo game says.
 
 const K := preload("res://tests/test_kinds.gd")
+const C := preload("res://tests/test_combat.gd")
 
 var _nodes: Array[Node] = []
 
@@ -30,6 +31,12 @@ func run() -> Array[String]:
 	_check_wakes(deep)
 	_check_unseen(deep)
 	_check_read_back(deep)
+	_check_floor(deep)
+	_check_rests(deep)
+	_check_awake()
+	_check_walled()
+	_check_far()
+	_check_rings()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -115,7 +122,7 @@ func _check_gather(s: int, deep: bool) -> void:
 		var off: Vector2 = h.pos - priest.pos
 		check(h == priest or absf(off.angle_to(Vector2(a.chapel.door))) > PI / 6.0, "nobody between the door and the priest")
 	check_eq(a.alive_heretics(), 0, "and the map's cap is left as it was")
-	check(a.elite_rest > 0, "the elites rest after it")
+	check_eq(a.elite_rest, 0, "the elites do not rest for their coming: an ambush waits for nobody")
 	K.ticks(a, ps, 60)
 	check_eq(a.chapel.prayed, 0, "unseen: the prayer waits")
 	check(_stand_off(a, p, 4), "a place to watch from")
@@ -157,7 +164,7 @@ func _check_done(s: int) -> void:
 	K.ticks(a, ps, 1)
 	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "done")
 	for h: HereticSim in a.chapel._all():
-		check(h.shield > 0 and not h.praying, "every one of them awake, with a shield")
+		check(h.shield == priest_num("shield_hp") and h.shield_ticks == priest_num("shield_ticks") and not h.praying, "every one of them awake, with a shield")
 	check_eq(a.chapel.fill(), 0.0, "no ring any more")
 
 
@@ -200,8 +207,8 @@ func _check_unseen(s: int) -> void:
 			if feet.distance_to(middle) > far and Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
 				far = feet.distance_to(middle)
 				p.sim_position = feet
-	# the farthest he sees it from: the distance any spawn keeps (spawn_ok) is not what holds them back
-	var min_ok: bool = a.spawn_ok(middle, ps)
+	# the farthest he sees it from: the distance any spawn keeps (stands_ok) is not what holds them back
+	var min_ok: bool = a.stands_ok(middle, ps)
 	for t: int in 3 * Config.NET_TICK_RATE:
 		a.chapel.rest = 0
 		a.elite_rest = 0
@@ -239,6 +246,168 @@ func _check_read_back(s: int) -> void:
 	check(a.chapel.gathered(), "they are gone: they gather")
 
 
+static func priest_num(key: String) -> int:
+	return roundi(HereticSim.kind_num(HereticSim.PRIEST, key))
+
+
+## Nobody else comes up on its floor, by whichever way they come: in a world read back they had filled it before the elites had rested.
+func _check_floor(s: int) -> void:
+	var d: WorldData = DungeonGen.generate(s)
+	var a: Arena = _arena(d)
+	var none: Array[Player] = []
+	var floor: Array[Vector2i] = []
+	for y: int in range(a.chapel.floor.position.y, a.chapel.floor.end.y):
+		for x: int in range(a.chapel.floor.position.x, a.chapel.floor.end.x):
+			floor.append(Vector2i(x, y))
+	floor.sort()
+	a.spawn_cells = floor
+	var c: Chapel = a.chapel
+	for with: bool in [false, true]:
+		a.chapel = c if with else null
+		var came: int = 0
+		for i: int in 40:
+			came += int(a.try_spawn(none) != null)
+			a.heretics.clear()
+		var may: int = floor.filter(func(at: Vector2i) -> bool: return a.spawn_ok(Arena.spawn_feet(at), none)).size()
+		check(came == 0 and may == 0 if with else came > 0 and may > 0, "the chapel's floor (kept: %s): %d of 40 came up, %d tiles free to an ambush or a pack" % [with, came, may])
+	var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(c.floor.get_center()), HereticSim.HOUND)
+	check_eq(a.spawn_pack(lead, none), 0, "nor the rest of a pack")
+
+
+## They gather only once the elites have rested; those rest again from the elite priest's death on, once, and not from their coming.
+func _check_rests(s: int) -> void:
+	var made: Array = _gathered(s)
+	var a: Arena = made[0]
+	var ps: Array[Player] = made[2]
+	a.heretics.clear()
+	K.ticks(a, ps, 1)
+	a.chapel.rest = 0
+	a.elite_rest = 5 * Config.NET_TICK_RATE
+	K.ticks(a, ps, 4 * Config.NET_TICK_RATE)
+	check(not a.chapel.gathered(), "while the elites rest they do not gather")
+	K.ticks(a, ps, 3 * Config.NET_TICK_RATE)
+	check(a.chapel.gathered() and a.elite_rest == 0, "then they do")
+	a.hit_heretic(a.chapel.priest, 100000)
+	K.ticks(a, ps, 1)
+	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "the priest dead: the elites rest")
+	check(a.chapel.prayed == -1 and not a.chapel._praying() and a.chapel.flock.all(func(h: HereticSim) -> bool: return not h.stunned()), "dead before anybody saw them pray: the others wake, not stunned, no prayer")
+	check(a.chapel.take_events().is_empty(), "and nothing is said of it")
+	K.ticks(a, ps, 100)
+	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS - 100, "from his death on, once")
+
+
+## An open dungeon with a chapel round tile (20, 12), gathered, its door to the south; the player far off.
+func _open(walls: Array[Vector2i] = []) -> Array:
+	var d: WorldData = C.open_world(Vector2i(60, 24))
+	for c: Vector2i in walls:
+		C.wall(d, c)
+	var a: Arena = K.kind_arena(d)
+	a.chapel = Chapel.new()
+	a.chapel.floor = Rect2i(17, 9, 7, 7)
+	a.chapel._gather(a, [] as Array[Player])
+	var p: Player = Player.new()
+	p.setup(d, "paladin", C.feet(Vector2i(55, 12)))
+	_nodes.append(p)
+	return [a, p, [p] as Array[Player]]
+
+
+## Awake they pray on: the ring closes, and the prayer is done as if nobody had come.
+func _check_awake() -> void:
+	var made: Array = _open()
+	var a: Arena = made[0]
+	var ps: Array[Player] = made[2]
+	ps[0].sim_position = C.feet(Vector2i(20, 18))
+	K.ticks(a, ps, 1)
+	a.chapel.flock[0].hp -= 1
+	K.ticks(a, ps, 1)
+	check(not a.chapel._praying() and a.chapel.prayed == 2, "awake after two ticks (%d)" % a.chapel.prayed)
+	ps[0].sim_position = C.feet(Vector2i(55, 12))
+	var ring: float = a.chapel.ring_px()
+	K.ticks(a, ps, 100)
+	check(a.chapel.prayed == 102 and a.chapel.ring_px() < ring, "the prayer goes on (%d), seen or not" % a.chapel.prayed)
+	K.ticks(a, ps, Config.CHAPEL_PRAYER_TICKS - 102)
+	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "to its end")
+
+
+## Close by behind a wall wakes nobody.
+func _check_walled() -> void:
+	for walled: bool in [false, true]:
+		var walls: Array[Vector2i] = []
+		for x: int in (range(10, 31) if walled else []):
+			walls.append(Vector2i(x, 14))
+		var made: Array = _open(walls)
+		var a: Arena = made[0]
+		var ps: Array[Player] = made[2]
+		ps[0].sim_position = C.feet(Vector2i(20, 15))
+		var near: float = INF
+		for h: HereticSim in a.chapel._all():
+			near = minf(near, h.pos.distance_to(ps[0].sim_position))
+		K.ticks(a, ps, 5)
+		check(near <= Config.CHAPEL_WAKE_PX and a.chapel._praying() == walled, "%.0f px away, a wall between: %s" % [near, walled])
+
+
+## Seen from CHAPEL_SEEN_PX, no farther.
+func _check_far() -> void:
+	for more: float in [2.0, -2.0]:
+		var made: Array = _open()
+		var a: Arena = made[0]
+		var ps: Array[Player] = made[2]
+		ps[0].sim_position = a.chapel.priest.pos + Vector2(Config.CHAPEL_SEEN_PX + more, 0)
+		K.ticks(a, ps, 5)
+		check_eq(a.chapel.prayed > 0, more < 0.0, "%.0f px away" % (Config.CHAPEL_SEEN_PX + more))
+
+
+## The gold ring is drawn by one of the two pictures and never by both, closes tick by tick, and is gone with the prayer.
+func _check_rings() -> void:
+	var was: bool = DeepWarn.tells
+	for deep: bool in [false, true]:
+		for end: String in ["done", "broken"]:
+			DeepWarn.tells = deep
+			var made: Array = _open()
+			var a: Arena = made[0]
+			var ps: Array[Player] = made[2]
+			var ground: Node2D = Node2D.new()
+			var figures: Node2D = Node2D.new()
+			add_node(ground)
+			add_node(figures)
+			var flat: HereticKindsView = HereticKindsView.new()
+			flat.setup(a, figures, ground)
+			var wide: DeepWarn = DeepWarn.new()
+			add_node(wide)
+			_shows(a, flat, wide, deep, 0.0, "not seen yet")
+			ps[0].sim_position = C.feet(Vector2i(20, 18))
+			K.ticks(a, ps, 1)
+			var last: float = INF
+			for i: int in 3:
+				var ring: float = a.chapel.ring_px()
+				check(ring < last and ring > 0.0, "it closes")
+				_shows(a, flat, wide, deep, ring, "at prayer")
+				last = ring
+				K.ticks(a, ps, 1)
+			if end == "done":
+				a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS - 1
+			else:
+				a.hit_heretic(a.chapel.priest, 100000)
+			K.ticks(a, ps, 1)
+			check_eq(a.chapel.prayed, -1, end)
+			_shows(a, flat, wide, deep, 0.0, end)
+			flat.clear()
+	DeepWarn.tells = was
+
+
+func _shows(a: Arena, flat: HereticKindsView, wide: DeepWarn, deep: bool, ring: float, what: String) -> void:
+	flat._drawn_any = ring <= 0.0
+	flat.sync()
+	check(flat.prayer_ring() == (0.0 if deep else ring) and flat._drawn_any == (ring > 0.0 and not deep), "%s: the flat picture draws %.1f px, anew each tick (deep: %s)" % [what, flat.prayer_ring(), deep])
+	if not deep:
+		return
+	wide.follow(a, Vector2.INF)
+	var gold: Array[DeepSign] = DeepWarn.signs(a).filter(func(g: DeepSign) -> bool: return g.shape == DeepSign.Shape.RING)
+	check(gold.size() == int(ring > 0.0) and wide.multimesh.visible_instance_count >= gold.size(), "%s: %d gold rings in the deep picture" % [what, gold.size()])
+	if ring > 0.0:
+		check(gold[0].at == a.chapel.priest.pos and is_equal_approx(gold[0].wide, ring) and wide.multimesh.visible_instance_count == 1, "%s: round the priest" % what)
+
+
 func _check_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_chapel")]))
@@ -272,5 +441,12 @@ func _check_main() -> void:
 	check(not DeepWarn.tells and flat != null and flat.arena == a and flat._drawn_any, "the ordinary dungeon's ground is drawn anew while they pray")
 	check(is_equal_approx(rings[0].wide, a.chapel.ring_px()) and a.chapel.ring_px() > Config.TILE / 2.0 and a.chapel.ring_px() <= Config.CHAPEL_RING_PX, "the ring closes (%.1f px)" % a.chapel.ring_px())
 	check(rings.size() == 1 and rings[0].fill == 1.0 and DeepSign.ring(Vector2.ZERO, 10.0).fill == 0.0, "its ring is the gold one, not the player's")
+	# held still by --test-no-spawns they pray on all the same; and a world without a chapel says so
+	a.spawning = false
+	var so_far: int = a.chapel.prayed
+	main._physics_process(1.0 / 60.0)
+	check_eq(a.chapel.prayed, so_far + 1, "with --test-no-spawns too")
+	a.chapel = null
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))
 	main.get_parent().remove_child(main)
 	main.free()
