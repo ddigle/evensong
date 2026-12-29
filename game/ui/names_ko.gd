@@ -1196,6 +1196,9 @@ const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단�
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
+## It wakes with more than one on its map (임시 글; docs/design/spine.md 7): who counts, and its HP against a lone player's.
+const BOSS_GROWN: String = "사람이 {n}이라 {boss}의 체력이 {times}배입니다"
+const PEOPLE: PackedStringArray = ["하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉"]
 const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 우두머리와 사람에게 잔해가 떨어집니다"
 ## The first time in a fight the saint stands on a pool (● R77: the blows on him are cut to {n}%), and what to do (two lines).
 const SAINT_WARDED_NOTE: String = "성자가 웅덩이 위에 있으면 받는 피해가 {n}%입니다"
@@ -1232,6 +1235,11 @@ static func entrance2_side(way: Vector2i) -> String:
 ## The boss (`saint`) went home and is whole again.
 static func boss_reset(saint: bool) -> String:
 	return BOSS_RESET.format({"boss": boss(saint)})
+
+
+## The boss (`saint`) woke with `n` players on its map, `times` as strong as for one.
+static func boss_grown(saint: bool, n: int, times: float) -> String:
+	return BOSS_GROWN.format({"boss": boss(saint), "n": PEOPLE[clampi(n, 1, PEOPLE.size()) - 1], "times": "%.1f" % times})
 
 
 ## The saint's ward, once a fight (its pool's cut of the blows).

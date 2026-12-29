@@ -3258,7 +3258,8 @@ var _watched_pillars: Array[Vector2i] = []
 
 ## Playtest 12-11 in a session (dungeon1-4, dungeon1-12): the host drains its boss's events in net/ (_log_boss reads them offline only), so the
 ## fight this machine draws (`f`: the host's own, a client's mirror) says what _log_boss says from how it changes: back home whole after
-## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight. A fight seen for the first
+## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight; and, as it wakes, how much
+## stronger it is for more than one. A fight seen for the first
 ## time (entering its map: the mirror is new) only takes its state.
 func _watch_boss(f: BossFight) -> void:
 	if f == null or f.sim == null or hud == null:
@@ -3283,6 +3284,8 @@ func _watch_boss(f: BossFight) -> void:
 	_watched_dead = dead
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
+		if not asleep and b.woke_for() > 1:
+			hud.note(NamesKo.boss_grown(f.saint(), b.woke_for(), float(b.hp_max) / b.own_hp_for(1)))
 	if b.awake() and b.hp < b.hp_max:
 		_watched_hurt = true
 	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
