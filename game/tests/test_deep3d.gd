@@ -220,7 +220,7 @@ func _check_over(main: Main, view: View3D) -> void:
 	for away: Vector2 in [Vector2.ZERO, Vector2(0, -90), Vector2(30, 60), Vector2(-90, -40)] as Array[Vector2]:
 		var at: Vector2 = main.player.position + away
 		var drawn: Vector2 = at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) + BossFightView.moved(at, Config.SHOT_DRAW_LIFT_PX)
-		var shown: Vector2 = view.cam.unproject_position(Vector3(drawn.x * Ground3D.PX, cards.floor_at, cards.written_z(drawn.y)))
+		var shown: Vector2 = view.cam.unproject_position(cards.lies(drawn))
 		var there: Vector2 = view.cam.unproject_position(view.ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise))
 		check(shown.distance_to(there) < 1.5 * px, "a bolt %s off is drawn where it is (%.1f px away)" % [away, shown.distance_to(there) / px])
 
