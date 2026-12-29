@@ -156,6 +156,13 @@ const PINWHEEL_SAYS: Array[String] = [
 	"바람개비: 내일 아침은 맑겠습니다", "바람개비: 내일 아침은 비가 오겠습니다",
 	"바람개비: 내일 아침은 안개가 끼겠습니다", "바람개비: 내일 아침은 바람이 세겠습니다",
 ]
+## F at the innkeeper's table: what everybody wants today, how much of it is in the bag and what it pays. PROVISIONAL words.
+const TABLE: String = "오늘의 부탁 보기"
+const TABLE_SHUT: String = "닫기"
+const BOARD: String = "오늘의 부탁"
+const BOARD_DONE: String = "들어주었습니다"
+const BOARD_PAYS: String = "은화 {money}닢"
+const BOARD_HOW: String = "찾아가서 건네주세요"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -732,7 +739,7 @@ const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
-	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차",
+	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차", &"innkeeper": "여관 주인이 식탁에 오늘의 부탁을 적어 두었습니다 · {way} 여관",
 }
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
@@ -816,14 +823,6 @@ static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
 
 
-static func procession_comes(way: Vector2) -> String:
-	return PROCESSION_COMES.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
-
-
-static func procession_said(event: StringName, way: Vector2) -> String:
-	return PROCESSION[event].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
-
-
 ## What the pilgrim left: crystal `id`, or `silver`.
 static func road_gift(id: StringName, silver: int = 0) -> String:
 	return ROAD_GIFT.format({"item": ROAD_SILVER.format({"n": silver}) if silver > 0 else josa(item(id), "을", "를")})
@@ -876,7 +875,7 @@ static func room_joined(name: String, class_id: String) -> String:
 static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
-		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)])})
+		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
 
 
 static func friend_name(name: String, class_id: String) -> String:
@@ -1120,9 +1119,10 @@ const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## The procession (Procession; 임시 글).
 const PROCESSION_COMES: String = "제단의 {way} 사당에서 불빛이 움직입니다 · 밤에 이단의 행렬이 옵니다"
-const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬이 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다",
-	&"stopped": "이단의 행렬이 멈췄습니다 · 땅은 무사합니다", &"done": "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다",
-	&"none": "이단의 행렬은 오지 않았습니다"}
+const PROCESSION_PRAYS: String = "이단의 행렬이 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다"
+const PROCESSION_STOPPED: String = "이단의 행렬이 멈췄습니다 · 땅은 무사합니다"
+const PROCESSION_DONE: String = "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"
+const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 ## The chapel (Chapel; 임시 글).
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
@@ -1150,7 +1150,9 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
-	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE}
+	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
+	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
+	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
@@ -1811,6 +1813,11 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 		VillageTales.GIVES: "풍차 곁에 바람개비를 세웠습니다. 도는 모양을 보면 내일 아침 날씨를 알 수 있어요.",
 		VillageTales.ENDS: "바람이 멎은 날을 이제 세지 않습니다. 멎으면 멎은 대로 수프를 끓이면 되더군요. 식기 전에 가져가세요.",
 	},
+	&"innkeeper": {
+		VillageTales.BEGINS: "위층에 비워 둔 방이 하나 있어요. 곧 돌아온다던 손님이 짐을 두고 갔거든요.",
+		VillageTales.GIVES: "여관 앞 식탁에 오늘의 부탁을 모두 적어 두었어요. 나서기 전에 한번 들여다보세요.",
+		VillageTales.ENDS: "그 방을 오늘 다른 손님에게 내드렸어요. 짐은 제가 맡아 두려고요. 스튜가 넉넉하니 가져가세요.",
+	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
@@ -1888,6 +1895,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["모두 제단에 모여 기도하는 저녁이 저는 제일 좋아요.", {"at": _LATE, "home": true}],
 		["날이 맑으니 오늘 저녁엔 다들 춤추러 나올 거예요. 해 질 녘에 제단 앞으로 오세요.", {"feast": true, "at": _LIT, "sky": [Weather.Kind.CLEAR, Weather.Kind.WIND]}],
 		["여관을 비워 두고 나왔어요. 이런 밤에 방에 있을 손님은 없으니까요.", {"feast": true, "at": _LATE}],
+		["떠나는 손님에게는 언제 오시는지 꼭 여쭤봐요. 대답을 못 들은 적이 있어서요.", {"tale": VillageTales.BEGINS}],
+		["식탁의 부탁은 새벽마다 새로 써요. 글씨가 삐뚤어도 봐주세요.", {"tale": VillageTales.GIVES + 1}],
+		["그 방 창에 불이 켜지니까 여관이 꽉 찬 것 같아요.", {"tale": VillageTales.ENDS}],
 	],
 	&"smith": [
 		["장비는 부서지기 전에 고치세요. 모루에 주괴만 있으면 됩니다.", {}],
@@ -2067,7 +2077,12 @@ static func errand_of(who: Array[StringName]) -> String:
 
 
 static func errand(who: Array[StringName], item_id: StringName, have: int, need: int) -> String:
-	return errand_of(who) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
+	return errand_of(who) + wanted_of(item_id, have, need) + (ERRAND_WHOLE if have >= need else "")
+
+
+## "회복 약초 3/5"
+static func wanted_of(item_id: StringName, have: int, need: int) -> String:
+	return ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need})
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

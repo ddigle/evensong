@@ -9,9 +9,11 @@ extends RefCounted
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
 ## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
-## host's to give in a session (SessionHost._hone), the second on this machine only. TOMB: the second dungeon's tomb, shut (Tomb.press; in a session the
+## host's to give in a session (SessionHost._hone), the second on this machine only. TABLE: the innkeeper's, likewise (Main.read_table). TOMB: the second dungeon's tomb, shut (Tomb.press; in a session the
 ## host's, asked for as a pick up).
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB }
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE }
+## What F does at a villager's new thing (VillageTales.PRESSED), by whose it is.
+const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"miller": Does.PINWHEEL, &"innkeeper": Does.TABLE}
 
 
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82), the tomb,
@@ -41,7 +43,7 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.PICK_UP
 	if things.has(c) and d.map_id == Config.MAP_SURFACE and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE \
 			and not AltarMove.is_altar_cell(d, c):  # in the river village its tile is open: the altar may stand on it
-		return Does.GRINDSTONE if things[c] == &"smith" else Does.PINWHEEL
+		return THINGS[things[c]]
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \

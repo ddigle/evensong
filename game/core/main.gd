@@ -1300,6 +1300,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.PINWHEEL:
 		read_pinwheel()
 		return true
+	if does == FKey.Does.TABLE:
+		read_table()
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1421,6 +1424,27 @@ func read_pinwheel() -> void:
 	hud.clear_refusal()
 	if not hud.noting(says):
 		hud.note(says)
+
+
+## F at the innkeeper's table (VillageTales): the card says what everybody in the village wants today, and all of it is as good as told. It stays until F once
+## more, a few steps away or a window. In a session as alone: the requests are in the seed and the day, and who was served is on every machine.
+func read_table() -> void:
+	_reads_table = not _reads_table
+	hud.set_open(false)
+	hud.clear_refusal()
+	print("EVENSONG_VILLAGE table %s" % ("read" if _reads_table else "left"))
+	_step_table(true)
+
+
+var _reads_table: bool = false
+
+
+func _step_table(here: bool) -> void:
+	_reads_table = _reads_table and here and visit != null and not hud.open and VillageTales.reached(world.data, &"innkeeper", player.sim_position)
+	if _reads_table:
+		visit.read_all(world_progress())
+	if hud != null:
+		hud.board = InfoCard.of_table(visit, world_progress(), player.inventory) if _reads_table else null
 
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
@@ -1565,6 +1589,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
+		FKey.Does.TABLE:
+			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -1861,8 +1887,6 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
-	if id == Config.MAP_SURFACE:
-		a.procession = Procession.new()
 	a.told.connect(_on_told.bind(id))
 	a.third.on = true
 	a.road_on = true
@@ -2175,6 +2199,7 @@ func step_folk() -> void:
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
+		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
 	folk.altar_at(world.data.altar_rect)
@@ -2193,6 +2218,7 @@ func step_folk() -> void:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
 
@@ -3788,14 +3814,14 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
-## Dusk: whether a procession sets out tonight, and from where (Procession; alone only so far).
+## Dusk: whether a procession sets out tonight, and from where (Procession; in a session SessionHost._step_day).
 func _call_procession() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
 	if a == null or a.procession == null:
 		return
 	var from: Vector2 = a.procession.call_up(a.spread, world_seed(), sky_day())
 	if from != Vector2.ZERO:
-		hud.note(NamesKo.procession_comes(from), Config.NOTE_GOAL_MS)
+		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
 ## What a procession came to: said on any map.
@@ -3804,9 +3830,7 @@ func _note_procession() -> void:
 	if a == null or a.procession == null:
 		return
 	for e: StringName in a.procession.take_events():
-		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
-		if e == &"done" and current_map == Config.MAP_SURFACE:
-			Sfx.play(&"dark_prayer", a.procession.place)
+		_on_told(Procession.NOTES[e], a.procession.told_at(e), Procession.compass(a.procession.place - a.data.altar_center_px()), Config.MAP_SURFACE)
 
 
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
@@ -3854,7 +3878,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		Sfx.play(&"tomb_open", (Vector2(cell) + Vector2(Config.TOMB_FOOTPRINT) / 2.0) * Config.TILE)
 	elif note == NetProtocol.Note.CALL_STANDS:
 		Sfx.ui(&"boss_called")  # to everybody, wherever he is
-	elif note == NetProtocol.Note.CHAPEL_DONE and map == current_map:
+	elif note in [NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_DONE] and map == current_map:
 		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
 		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
@@ -3887,7 +3911,7 @@ func _update_trick_names() -> void:
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
-		if not h.elite or not h.alive() or h.devout:  # a procession's priest prays, he has no trick to tell
+		if not h.elite or not h.alive() or h.torch:  # a procession's priest prays, he has no trick to tell
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -6084,7 +6108,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -7179,6 +7203,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tale(&"smith")
 	if options.test_pinwheel:
 		put_test_tale(&"miller")
+	if options.test_long_table:
+		put_test_tale(&"innkeeper")
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -7275,7 +7301,7 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone, --test-pinwheel: the morning after the seventh favour of the farmer, the smith or the miller (`id`; VillageTales): his
+## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the seventh favour of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
 ## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
@@ -7291,7 +7317,7 @@ func put_test_tale(id: StringName) -> void:
 	_tales_new = Morning.new_tales(world.data, before)
 	var its: Array[Vector2i] = VillageTales.tiles(world.data, id)
 	var at: Vector2i = its[0] if VillageTales.PRESSED.has(id) and not its.is_empty() else VillageTales.spots(world.data)[0]
-	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
+	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i.ZERO] as Array[Vector2i]:
 		if not Movement.is_blocked(world.data, at + off):
 			player.teleport(Arena.spawn_feet(at + off))
 			player.aim_sector = Aim.sector(Vector2(-off))

@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+#include "res://view3d/casts/ceiling.gdshaderinc"
 #include "res://view3d/zone.gdshaderinc"
 // Casts3D: light drawn on the ground in the ground's own px. Its reach is measured as the rules do, in the flat map's px, so a circle's edge is
 // where the skill's is. mid: the middle in the world (units).
@@ -99,6 +100,6 @@ void fragment() {
 	}
 	ivec2 b = ivec2(abs(px)) % 4;
 	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0;
-	ALBEDO = hue * a;
-	ALPHA = there * step(r, 1.02);
+	ALBEDO = held(hue * a * there * step(r, 1.02));
+	ALPHA = gives_way(ALBEDO);
 }

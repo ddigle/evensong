@@ -4,11 +4,14 @@ extends RefCounted
 ## still stands to the edge of the altar's light, or of the village where that is wider, torches in hand, the priest last. He minds
 ## nobody, the guards fight for him. There he prays; done, the land round him goes to ash (never what
 ## CorruptionSpread keeps clean, never more than Config.PROCESSION_ASH_MOST tiles at a time, and purification takes it back). The priest dead, or
-## the night over: nothing happens. No shrine left standing: they never come. Called at dusk (Main), stepped by the surface's arena while someone is
+## the night over: nothing happens. No shrine left standing: they never come. Called at dusk (Main; a session's host), stepped by the surface's arena while someone is
 ## there. The world file has the night's (record, WorldSave's PROC): opened again they go on. Called, it answers once: stopped, done, or at
 ## daybreak that it did not come.
 
 const SALT: int = 0x9E0C
+## What each word of take_events is on the wire and in NamesKo.TOLD.
+const NOTES: Dictionary[StringName, int] = {&"prays": NetProtocol.Note.PROCESSION_PRAYS, &"stopped": NetProtocol.Note.PROCESSION_STOPPED,
+	&"done": NetProtocol.Note.PROCESSION_DONE, &"none": NetProtocol.Note.PROCESSION_NONE}
 ## The sides of a shrine they come out of, in this order.
 const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]
 ## The CORRUPTION value of the land its prayers took: no source's own (nothing creeps on from it), so that it can be counted (ash_taken).
@@ -73,6 +76,16 @@ func take_events() -> Array[StringName]:
 	var out: Array[StringName] = _events
 	_events = []
 	return out
+
+
+## The tile event `e` is about: where he prays.
+func told_at(e: StringName) -> Vector2i:
+	return Walls.NO_CELL if e == &"none" else Aim.feet_cell(place)
+
+
+## Which of NamesKo.COMPASS `way` points to.
+static func compass(way: Vector2) -> int:
+	return posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())
 
 
 func under_way() -> bool:
@@ -205,6 +218,7 @@ func _over() -> void:
 	if priest != null:
 		priest.praying = false
 		priest.devout = false
+		priest.prayer = 0
 	source = -1
 	priest = null
 	guards.clear()
