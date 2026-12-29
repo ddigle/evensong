@@ -489,7 +489,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if batch != null and batch.times == 0:
 		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
-	c.line(NamesKo.recipe_does(r))
+	c.line(NamesKo.recipe_does(r, class_id))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
 		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
