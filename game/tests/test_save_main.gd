@@ -825,6 +825,23 @@ func _check_choice_kept() -> void:
 	b2._fill_choice(b2.player)
 	check(b2.player.skills.choice == &"" and not b2.keep_choice(b2.player, Skills.BULWARK) and b2.world_collection().chosen_at(paladin) == 2
 		and b2.player.skills.choice == &"", "in a session the slot is not filled from the world and nothing is kept")
+	# review: nor does K open the choice panel there, though the flag is on (set by hand: no session's start reads it).
+	b2.toggle_collection()
+	check(b2.choice_on and b2.hud.collection.is_open() and not b2.hud.choice.visible, "in a session K opens the collection without the choice panel")
+	b2.close_collection()
+	# review: what Main asks the host for is a choice the wire has (0 to Collection.CHOICE_MAX). Another number is not sent: past the most
+	# it would not decode and the packet it rides in would be refused whole, a negative one would go out as 0.
+	b2.net.local_ops.clear()
+	for n: int in [-1, Collection.CHOICE_MAX + 1, 255, 256]:
+		b2.ask_choice(n)
+	check(b2.net.local_ops.is_empty(), "a choice of -1, %d, 255 or 256 is not asked for (%d requests waiting)" % [Collection.CHOICE_MAX + 1, b2.net.local_ops.size()])
+	b2.ask_choice(0)
+	b2.ask_choice(Collection.CHOICE_MAX)
+	var asked: Array[int] = []
+	for f: NetProtocol.InputFrame in b2.net.local_ops:
+		asked.append(f.slot if f.op == NetProtocol.Op.CHOOSE else -1)
+	check_eq(asked, [0, Collection.CHOICE_MAX] as Array[int], "none (0) and the last choice are: a CHOOSE each, the choice in its cell")
+	b2.net.local_ops.clear()
 	b2.net.role = NetSession.Role.OFFLINE
 	b2._fill_choice(b2.player)
 	check_eq(b2.player.skills.choice, Skills.JUDGEMENT, "(alone again: from the world)")

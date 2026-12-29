@@ -2069,16 +2069,63 @@ func _check_lift_refusals(bytes: PackedByteArray) -> void:
 			var got: WorldSave.Saved = WorldSave.read(rebuild(file, tags[v - 2], v))
 			check(not got.ok() and got.maps.is_empty() and got.error == "map surface does not decode",
 				"this build's surface under the number %d, %d slots a chest: refused whole (%s %s)" % [v, 255 if lying else slots, got.error, " ".join(got.fitted)])
-	# Known and left (docs/design/format.md): under its own number a slot count that lies changes nothing. The bytes are this build's, too
-	# short for a walk by 255 slots, so they are read as they are and checked against the file's hash.
-	var lying_parts: Dictionary = map_parts(sections["MAP0"])
-	lying_parts["chest_slots"] = 255
-	var lying_7: Dictionary[String, PackedByteArray] = sections.duplicate()
-	lying_7["MAP0"] = map_payload(lying_parts)
-	var same: WorldSave.Saved = WorldSave.read(rebuild(lying_7, order))
+	# review (N1): that refusal leans on five facts of this build's tables, not on a rule of the lift: walked the old way, this build's
+	# bytes have to come out as something the strict decoder refuses. Each fact is pinned here, so that tuning one says so and the refusals
+	# above are looked at again: the shop has 14 offers, a piece is tempered 10 times at the most (fewer than the offers), what wears does
+	# not stack, item 0 neither wears nor has a grade, a boss site has eight pillars at the most.
+	check_eq(Shop.offers().size(), 14, "review: the shop's 14 offers")
+	check(Config.HAMMER_KEEPS == 10 and Config.HAMMER_KEEPS < Shop.offers().size(), "review: a piece is tempered 10 times at the most, fewer than the shop's offers (%d)" % Config.HAMMER_KEEPS)
+	var stacking: PackedStringArray = []
+	for i: int in ItemDB.count():
+		var def: ItemDB.ItemDef = ItemDB.get_def(ItemDB.id_at(i))
+		if def.durability > 0 and def.stack_max != 1:
+			stacking.append(String(def.id))
+	check_eq(stacking, PackedStringArray(), "review: what wears does not stack")
+	var zero: ItemDB.ItemDef = ItemDB.get_def(ItemDB.id_at(0))
+	check(zero.durability == 0 and not zero.graded, "review: item 0 (%s) neither wears nor has a grade" % zero.id)
+	check_eq(NetProtocol.PILLARS_MAX, 8, "review: a boss site's eight pillars at the most")
+	# review (N2): an old file whose section names another slot count than its bytes have (16 slots of five bytes, called 1, 5, 17, 18 or
+	# 255) is refused: the lift walks by the count the section names. main opened such a file; no build ever wrote one.
+	for named: int in [1, 5, 17, 18, 255]:
+		var miscounted: Dictionary[String, PackedByteArray] = old.duplicate()
+		var old_parts: Dictionary = map_parts(old["MAP0"])
+		old_parts["chest_slots"] = named
+		miscounted["MAP0"] = map_payload(old_parts)
+		var no_file: WorldSave.Saved = WorldSave.read(rebuild(miscounted, WorldSave.TAGS_V6, 6))
+		check(not no_file.ok() and no_file.maps.is_empty(), "review: a format 6 surface of 16 slots a chest that names %d: refused whole (%s %s)" % [
+			named, no_file.error, " ".join(no_file.fitted)])
+	# Known and left (docs/design/format.md): under its own number a slot count that lies reads as it is or is refused. Where the fitting's
+	# walk by the named count stops (255: the bytes are too short; 5, 17: the shop's offers are not where it looks), the bytes are read as
+	# they are and checked against the file's hash; where it runs to the end, what it made is refused. review (N3): and a file that opens
+	# that way opens with no note: the fitting hands its notes over with fitted bytes only ("chests had 5 slots, now 16" came alone before).
 	var plain: WorldSave.Saved = WorldSave.read(bytes)
-	check(same.ok() and same.fitted.is_empty() and same.hashes == plain.hashes and same.maps[Config.MAP_SURFACE].chests_bytes() == plain.maps[Config.MAP_SURFACE].chests_bytes(),
-		"this build's surface under the number %d with 255 slots named: the same world, nothing fitted (%s %s)" % [WorldSave.FORMAT_VERSION, same.error, " ".join(same.fitted)])
+	var opened: PackedInt32Array = []
+	for named: int in [1, 5, 17, 18, 255]:
+		var lying_parts: Dictionary = map_parts(sections["MAP0"])
+		lying_parts["chest_slots"] = named
+		var lying_7: Dictionary[String, PackedByteArray] = sections.duplicate()
+		lying_7["MAP0"] = map_payload(lying_parts)
+		var same: WorldSave.Saved = WorldSave.read(rebuild(lying_7, order))
+		if same.ok():
+			opened.append(named)
+			check(same.fitted.is_empty() and same.hashes == plain.hashes and same.maps[Config.MAP_SURFACE].chests_bytes() == plain.maps[Config.MAP_SURFACE].chests_bytes(),
+				"this build's surface under the number %d with %d slots named: the same world, nothing fitted and no note (%s)" % [
+				WorldSave.FORMAT_VERSION, named, " ".join(same.fitted)])
+		else:
+			check(same.maps.is_empty() and same.fitted.is_empty(), "this build's surface under the number %d with %d slots named: refused whole (%s)" % [
+				WorldSave.FORMAT_VERSION, named, same.error])
+	check(opened.has(255) and opened.has(5) and opened.has(17), "with 5, 17 and 255 named it opens as it is (opened with %s)" % [opened])
+	note("format-29: this build's surface with another slot count named opens as it is for %s of [1, 5, 17, 18, 255], is refused for the rest" % [opened])
+	# The fitting itself: a walk that stops hands back the bytes as they are and no note; one that fits hands its notes with the fitted bytes.
+	var offer_ids: Array[StringName] = []
+	for o: Shop.Offer in Shop.offers():
+		offer_ids.append(o.item)
+	for named: int in [5, 17]:
+		var said: PackedStringArray = []
+		check(WorldSave.fit_raw(now_raw, named, offer_ids, said) == now_raw and said.is_empty(), "the fitting of this build's surface by %d slots: the bytes as they are, no note (%s)" % [
+			named, " ".join(said)])
+	var honest_said: PackedStringArray = []
+	check(WorldSave.fit_raw(now_raw, slots, offer_ids, honest_said) == now_raw and honest_said.is_empty(), "(by its own 16 slots: nothing to fit, no note)")
 
 
 

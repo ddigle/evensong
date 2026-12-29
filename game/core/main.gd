@@ -2812,7 +2812,8 @@ func choose_skill(id: StringName) -> void:
 
 ## Whether key 3's choice skills are in this game: played alone, with --test-choice. Without the flag nothing of them is: the slot is not
 ## filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the game is not decided yet).
-## A session has none (no host takes a choice, choose_request).
+## A session has none (no host takes a choice, choose_request), and a game begun as one never reads the flag (_apply_test_options is the
+## lone start's): a client that lost its host plays on with key 3 locked. The slot is filled where the flag is read and where he chooses.
 func _choice_plays() -> bool:
 	return choice_on and not _in_session()
 
@@ -4434,11 +4435,15 @@ static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
 
 ## v29: a CHOOSE request for choice `n` of the sender's class (its choice skill's "number"; 0 = none), and the local player's asking the
 ## host for it. Nothing in play asks yet: this build's host refuses every one (SessionHost.run_frame) and a session opens no choice panel.
+## ask_choice sends none for a number that is no choice (review: the byte holds 0..255, a number past Collection.CHOICE_MAX does not decode
+## and the whole packet it rides in is refused; a negative one would go out as 0, "none").
 static func choose_request(n: int) -> NetProtocol.InputFrame:
 	return request(NetProtocol.Op.CHOOSE, n)
 
 
 func ask_choice(n: int) -> void:
+	if n < 0 or n > Collection.CHOICE_MAX:
+		return
 	net.queue_op(choose_request(n))
 
 
@@ -4758,7 +4763,6 @@ func _on_potion_refused(what: String, why: String) -> void:
 ## Player `p` (the local one) gets the skill kit: `skills_on`, the near-cursor pick over the players on its map, the logs.
 func _connect_skills(p: Player) -> void:
 	p.skills_on = true
-	_fill_choice(p)
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	p.mark_provider = _has_mark.bind(p)

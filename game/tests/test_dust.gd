@@ -185,7 +185,7 @@ func _check_not_saved(w: GameWorld) -> void:
 	put(d, t, WorldData.PLACEABLE_BURNT)
 	var saved: WorldSave.Saved = WorldSave.Saved.new()
 	saved.world_seed = d.world_seed
-	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_SURFACE, saved), "", "the file's map reads")
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_SURFACE, saved, WorldSave.FORMAT_VERSION), "", "the file's map reads")
 	check(saved.maps[Config.MAP_SURFACE].content_hash() == clean and saved.hashes[Config.MAP_SURFACE] == clean, "and holds the stream and the tree")
 	check(at(d, t) == WorldData.PLACEABLE_BURNT, "the game's own world goes on as it is")
 	var opened: WorldData = saved.maps[Config.MAP_SURFACE]

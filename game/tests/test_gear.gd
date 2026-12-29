@@ -1355,6 +1355,19 @@ func _check_worn_panel(main: Main) -> void:
 	main.toggle_collection()
 	await _hud_looks()
 	check(hud.choice.visible and hud.collection.is_open() and not hud.worn.visible, "the collection and key 3's choice open: gone")
+	# review: a click on a row of it chooses (Main connects ChoicePanel.chosen to choose_skill as it opens the panel): in the altar's light
+	# the skill is his, out of it the panel says why not. Either way Main answered in the panel.
+	var choice_before: StringName = p.skills.choice
+	var cell_before: int = main.world_collection().chosen_at(Config.CLASSES.find(p.class_id()))
+	var choice_row: int = 1 if hud.choice.ids[1] != choice_before and not hud.choice.ids[1].is_empty() else 0
+	var clicked: StringName = hud.choice.ids[choice_row]
+	var lit: bool = main.arenas[main.current_map].in_light(p.sim_position)
+	hud.choice._said_until = 0
+	await _mouse_click(Vector2(ChoicePanel.row_rect(choice_row, hud.view_size()).get_center()))
+	check(not clicked.is_empty() and clicked != choice_before and hud.choice._said_until > 0, "a click on the choice panel's row %d (%s) reaches Main" % [choice_row, clicked])
+	check_eq(p.skills.choice == clicked, lit, "chosen in the altar's light, not out of it (lit %s, in the slot '%s')" % [lit, p.skills.choice])
+	main.keep_choice(p, Skills.choice_numbered(p.class_id(), cell_before))  # as it was: the world's cell, then the slot
+	p.skills.choice = choice_before
 	main.toggle_collection()
 	hud.set_open(true)
 	await _hud_looks()

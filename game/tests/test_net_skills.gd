@@ -407,6 +407,18 @@ func _check_skills_message_codec() -> void:
 	check_eq(cooldowns, [12, 345, longest_choice, 678] as Array[int], "a u16 a slot in the slots' order, the choice slot's third")
 	var k: NetProtocol.SkillsState = NetProtocol.decode_skills(bytes)
 	check(k.ok and k.tick == 4321 and k.state.same_clock(st) and k.moving and not k.alive, "the skills message round trips")
+	# review: all 18 bytes by hand. Tick 4321, the meter 77, the four slots resting 12, 345, 1800 and 678 ticks, 120 ticks since hurt,
+	# decay 7, focus 3, moved the tick before, moving, not alive.
+	var by_hand: PackedByteArray = PackedByteArray([0xE1, 0x10, 0x00, 0x00, 0x4D, 0x0C, 0x00, 0x59, 0x01, 0x08, 0x07, 0xA6, 0x02, 0x78, 0x00, 0x07, 0x03, 0x03])
+	check_eq(longest_choice, 1800, "setup: the longest choice skill rests 1800 ticks")
+	check_eq(bytes, by_hand, "the skills message's 18 bytes")
+	var read: NetProtocol.SkillsState = NetProtocol.decode_skills(by_hand)
+	var rests: Array[int] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		rests.append(read.state.cooldown(slot))
+	check(read.ok and read.tick == 4321 and read.state.resource == 77 and read.state.since_hurt == 120 and read.state.decay_tick == 7
+		and read.state.focus_tick == 3 and read.state.was_moving and read.moving and not read.alive, "and those bytes read as that")
+	check_eq(rests, [12, 345, 1800, 678] as Array[int], "each slot's rest in its cell")
 	check_eq(k.state.cooldown(Skills.Slot.CHOICE), longest_choice, "the longest choice skill's rest in the choice slot's cell is taken")
 	for n: int in bytes.size():
 		if NetProtocol.decode_skills(bytes.slice(0, n)).ok:

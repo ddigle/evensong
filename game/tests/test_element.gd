@@ -386,7 +386,7 @@ func _check_saved() -> void:
 	EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(4, 5), WorldData.PLACEABLE_CIRCLE))
 	var saved: WorldSave.Saved = WorldSave.Saved.new()
 	saved.world_seed = d.world_seed
-	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_DUNGEON, saved), "", "the world file's map opens")
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_DUNGEON, saved, WorldSave.FORMAT_VERSION), "", "the world file's map opens")
 	check_eq(saved.maps[Config.MAP_DUNGEON].get_value(WorldData.Layer.PLACEABLE, Vector2i(4, 5)), WorldData.PLACEABLE_CIRCLE, "with its circle")
 
 

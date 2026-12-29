@@ -1062,7 +1062,9 @@ static func _read_items(bytes: PackedByteArray) -> String:
 	return ""
 
 
-static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int = FORMAT_VERSION) -> String:
+## The map of section MAP<m> (`bytes`) into `s`, or why not. `version`: the file's, which says the shape of the map's bytes (lift_raw). It has
+## no default (review): a caller that left it out would read an old file's bytes as this build's.
+static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int) -> String:
 	if m == OPTIONAL_MAP and bytes.size() == 1 and bytes[0] == NO_MAP:
 		return ""  # 2-3: a world without a second dungeon
 	var r: Reader = Reader.new(bytes)
@@ -1136,8 +1138,12 @@ static func too_many_chests(n: int) -> bool:
 ## and the counts of such rows, and a chosen skill this build's class has not), the tier
 ## and the pillars' hits cut. Each change goes into `notes`. The layout is checked as it is walked; bytes that are not that layout come back
 ## as they are (the strict snapshot decoder then refuses them: damage stays a refusal). The late-join snapshot itself stays strict.
+## format-29 (review): the notes come with the fitted bytes only. Where the walk stops and `raw` comes back as it is, nothing was changed
+## and `notes` gets nothing: a map of this build's shape whose section names another slot count (5, 17) walked its chests the wrong way,
+## noted "chests had 5 slots" and stopped at the shop, and the file then opened unchanged with that note alone.
 static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[StringName], notes: PackedStringArray) -> PackedByteArray:
 	var hs: int = WorldSnapshot.HEADER_SIZE
+	var said: PackedStringArray = []  # what was changed: handed over with the fitted bytes only (the comment above)
 	if raw.size() < hs or raw.decode_u8(20) != WorldData.LAYER_COUNT or chest_slots < 1:
 		return raw
 	var size: Vector2i = Vector2i(raw.decode_u16(0), raw.decode_u16(2))
@@ -1165,7 +1171,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 			cut[0] += 1
 		out.append_array(d)
 	if drops > kept:
-		notes.append("%d drops past the most (%d) left out" % [drops - kept, Config.MAX_DROPS])
+		said.append("%d drops past the most (%d) left out" % [drops - kept, Config.MAX_DROPS])
 	at += WorldData.DROP_BYTES * drops
 	# The chests (u16 n + per chest u16 x, u16 y, chest_slots stacks).
 	var chests: int = raw.decode_u16(at)
@@ -1207,7 +1213,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		for st: PackedByteArray in slots:
 			out.append_array(st)
 	if chest_slots != Config.CHEST_SLOTS:
-		notes.append("chests had %d slots, now %d%s" % [chest_slots, Config.CHEST_SLOTS,
+		said.append("chests had %d slots, now %d%s" % [chest_slots, Config.CHEST_SLOTS,
 			" (%d stacks found no slot and are lost)" % lost if lost > 0 else ""])
 	at += chest_bytes * chests
 	# The shop (u8 offers + a count each), matched to this build's offers by item.
@@ -1229,7 +1235,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		out.append(stock.size())
 		out.append_array(stock)
 		if changed:
-			notes.append("the shop's stock matched to this game's %d offers (%d saved)" % [now.size(), offers])
+			said.append("the shop's stock matched to this game's %d offers (%d saved)" % [now.size(), offers])
 	at += offers
 	# The rare zone (copied), the collection (entries past this build's table dropped).
 	if raw.size() < at + 1:
@@ -1260,9 +1266,9 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 				col.encode_u16(count_at, 0)
 				counts_out += 1
 		if entries_out > 0:
-			notes.append("collection entries past this game's %d left out" % Collection.total())
+			said.append("collection entries past this game's %d left out" % Collection.total())
 		if counts_out > 0:
-			notes.append("%d collection counts past this game's %d rows left out" % [counts_out, Collection.total()])
+			said.append("%d collection counts past this game's %d rows left out" % [counts_out, Collection.total()])
 		var chosen_out: int = 0
 		for i: int in Collection.CLASSES:
 			var chosen_at: int = 1 + NetProtocol.COLLECTION_CHOSEN_AT + i
@@ -1270,7 +1276,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 				col[chosen_at] = 0
 				chosen_out += 1
 		if chosen_out > 0:
-			notes.append("%d chosen skills this game's classes do not have left out" % chosen_out)
+			said.append("%d chosen skills this game's classes do not have left out" % chosen_out)
 	out.append_array(col)
 	at = col_end
 	# The progress (the tier cut to this build's top), the boss site (each pillar's hits cut to its broken state).
@@ -1280,7 +1286,7 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		return raw
 	var progress: PackedByteArray = raw.slice(at, progress_end)
 	if has_progress == 1 and progress[1] > Config.ALTAR_TIER_MAX:
-		notes.append("the altar's tier %d cut to %d" % [progress[1], Config.ALTAR_TIER_MAX])
+		said.append("the altar's tier %d cut to %d" % [progress[1], Config.ALTAR_TIER_MAX])
 		progress[1] = Config.ALTAR_TIER_MAX
 	out.append_array(progress)
 	at = progress_end
@@ -1297,14 +1303,15 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 				site[p + 4] = broken if site[p + 5] == 1 else mini(site[p + 4], broken)
 				pillars_cut += 1
 		if pillars_cut > 0:
-			notes.append("%d boss pillars' hits cut to this game's broken state (%d)" % [pillars_cut, broken])
+			said.append("%d boss pillars' hits cut to this game's broken state (%d)" % [pillars_cut, broken])
 	out.append_array(site)
 	if cut[0] > 0:
-		notes.append("%d stacks cut to their stack size" % cut[0])
+		said.append("%d stacks cut to their stack size" % cut[0])
 	if cut[1] > 0:
-		notes.append("%d stacks' durability cut to full" % cut[1])
+		said.append("%d stacks' durability cut to full" % cut[1])
 	if cut[2] > 0:
-		notes.append("%d stacks' tempered uses cut to this game's most (%d)" % [cut[2], Config.HAMMER_KEEPS])
+		said.append("%d stacks' tempered uses cut to this game's most (%d)" % [cut[2], Config.HAMMER_KEEPS])
+	notes.append_array(said)
 	return out
 
 
@@ -1403,7 +1410,8 @@ static func _on_map(p: Vector2, data: WorldData) -> bool:
 	return p.x >= 0.0 and p.y >= 0.0 and p.x <= size.x and p.y <= size.y
 
 
-static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int = FORMAT_VERSION) -> String:
+## The arena of section ARN<m> (`bytes`) into `s`, or why not. `version`: the file's (no default, as _read_map's).
+static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int) -> String:
 	var r: Reader = Reader.new(bytes)
 	var has: int = r.u8()
 	if has == 0:

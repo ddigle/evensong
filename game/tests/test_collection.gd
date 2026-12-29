@@ -204,6 +204,27 @@ func _check_cells() -> void:
 	check(not copy.has(&"hunt_hare") and not copy.has(&"hunted_ten") and copy.count_at(last) == 1 and copy.has(&"hunt_deer") and copy.kills == 5
 		and copy.chosen() == Collection.new().chosen(), "goes, its count the host's; the kills and the chosen skills are the message's; the rows not named stay")
 	check(copy.take_from(Collection.new()) and copy.count() == 0 and copy.counts() == Collection.new().counts() and copy.kills == 0, "absolute: an empty state empties it")
+	# review: what a session's report says of the counts and the chosen skills (hunt_result compares the host's and every client's by these
+	# words): "row:count" and "class:number", in the rows' and the classes' order, nothing for a 0. Before, only a session's test read them.
+	var told: Collection = Collection.new()
+	check_eq([told.describe_counts(), told.describe_chosen()], ["", ""], "a new collection: no count and no chosen skill to tell")
+	check(told.put_count(4, 65535) and told.put_count(0, 3) and told.put_count(1, 7) and told.put_count(1, 0), "setup: counts on rows 4 and 0, one put and taken back on row 1")
+	check_eq(told.describe_counts(), "0:3,4:65535", "its counts, by row")
+	var want: PackedStringArray = []
+	for i: int in Config.CLASSES.size():
+		for n: int in range(Collection.CHOICE_MAX, 0, -1):  # the class's last skill: a number past 1 where it has one
+			if want.size() < 2 and Collection.choice_known(i, n):
+				check(told.choose(i, n), "setup: class %d chooses its skill %d" % [i, n])
+				want.append("%d:%d" % [i, n])
+				break
+	if check(not want.is_empty(), "setup: a class of this build has a choice skill"):
+		check_eq(told.describe_chosen(), ",".join(want), "its chosen skills, by class (%d of them)" % want.size())
+		check_eq(told.describe_counts(), "0:3,4:65535", "the counts' words do not tell of the chosen skills")
+		var other: Collection = Collection.new()
+		check(other.take_from(told) and other.describe_counts() == told.describe_counts() and other.describe_chosen() == told.describe_chosen(),
+			"a copy that took the state says the same of both")
+		check(other.put_count(4, 65534) and other.describe_counts() != told.describe_counts() and other.describe() == told.describe(),
+			"and one count apart tells in these words, not in the entries' (describe)")
 
 
 func _check_triggers() -> void:
