@@ -261,7 +261,7 @@ func _check_fields_codec() -> void:
 	info.state = s
 	var ib: PackedByteArray = NetProtocol.encode_info(info)
 	var ig: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
-	check(ig != null and ig.state.same_as(s) and ib.size() == NetProtocol.INFO_SIZE, "a channelling player's info (19 B)")
+	check(ig != null and ig.state.same_as(s) and ib.size() == NetProtocol.INFO_SIZE, "a channelling player's info (format-29: 21 B)")
 	check(Config.PURIFY_CHANNEL_TICKS <= 256, "the channel's ticks fit the action-frames byte (%d)" % Config.PURIFY_CHANNEL_TICKS)
 	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "v29: an item's index + 1 fits the held-item byte below 255 (%d of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
 

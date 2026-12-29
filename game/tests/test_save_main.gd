@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	await _check_collection_carry()
 	await _check_choice_kept()
 	await _check_foes_carried()
+	await _check_character_kept()
 	await _check_cut_write()
 	await _check_down_quit()
 	await _check_processes()
@@ -1045,6 +1046,72 @@ func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
 
 ## M13 review: a crash in the very first write of a name leaves only its .tmp (no file, no backup): the name is new again (the .tmp set aside
 ## as .tmp.broken), not refused for good.
+## format-29 (docs/design/format.md "캐릭터 저장 2", the row of commit 3): what a character's file holds beside its bag goes through a run
+## and its saves. The recipe kept on the screen ("pinned") is the screen's; the gifts it has had and a later build's keys are the file's
+## (nothing in this build reads or changes them: Main carries them from save to save); the hidden hat and a worn piece of another part are
+## the inventory's. No item of this build is a hat and no key hides one, so the file is written by hand and one piece called a hat for
+## the length of the test (ItemDB's def, put back at the end).
+func _check_character_kept() -> void:
+	var a: Main = await _open(["--world=kept", "--character=keeper", "--class=paladin"])
+	_step(a, 1)
+	_quit(a)
+	var path: String = _character_file("keeper")
+	var fresh: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check_eq([JSON.stringify(fresh.get("worn")), fresh.get("hide_hat"), fresh.get("gifts"), fresh.has("pinned")],
+		[JSON.stringify({"hat": null, "gloves": null, "bottom": null, "shoes": null, "cloak": null}), false, [], false],
+		"a new character's file: five parts with nothing on them, the hat shown, no gifts, nothing kept on the screen")
+	var pin: Crafting.Recipe = null
+	for r: Crafting.Recipe in Crafting.recipes():
+		if pin == null and Crafting.pinnable(r, "paladin") and not r.is_upgrade():
+			pin = r
+	if not check(pin != null, "setup: a recipe a paladin may keep on the screen"):
+		return
+	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
+	def.part = Gear.PART_HAT
+	var later: Dictionary = {"records": {"leader": [1200, 4294967295]}, "keep": [3, 17]}
+	fresh["worn"] = {"hat": {"item": "armor_t2", "count": 1, "durability": 31, "rune": 7}}
+	fresh["hide_hat"] = true
+	fresh["pinned"] = String(pin.id)
+	fresh["gifts"] = ["hat", "spring_2"]
+	for key: Variant in later:
+		fresh[key] = later[key]
+	var by_hand: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	by_hand.store_string(JSON.stringify(fresh, "\t", false))
+	by_hand.close()
+	var b: Main = await _open(["--world=kept", "--character=keeper"])
+	_step(b, 1)
+	var inv: Inventory = b.player.inventory
+	check_eq([b.hud.pinned.id if b.hud.pinned != null else &"", inv.hide_hat, inv.piece(Gear.PART_HAT).durability if inv.piece(Gear.PART_HAT) != null else -1,
+		inv.piece(Gear.PART_HAT).rune if inv.piece(Gear.PART_HAT) != null else -1],
+		[pin.id, true, 31, 7], "opened: the recipe is on the screen again, the hat hidden, the piece on its part")
+	check(b.hud.pin_station == null and b.hud.pin_chests.is_empty() and not b.crafting_open(), "(no panel opened for it: its station is found when one is)")
+	check(b.save_now("test"), "a save in play")
+	_step(b, 3)
+	var mid: CharacterSave.Result = CharacterSave.load_from(path)
+	if check(mid.ok() and mid.fitted.is_empty(), "the file it wrote reads with nothing fitted: %s %s" % [mid.error, mid.fitted]):
+		check_eq([mid.character.pinned, mid.character.hide_hat, mid.character.gifts, mid.character.kept, mid.character.worn[0].durability if mid.character.worn[0] != null else -1],
+			[pin.id, true, PackedStringArray(["hat", "spring_2"]), later, 31], "and holds all of it: the recipe, the hidden hat, the gifts, the later build's keys, the worn hat")
+	# The screen lets the recipe go, the hat is shown and taken off: the next file says so, and still carries what is not this build's to change.
+	b.hud.pin_saved(null)
+	inv.set_hide_hat(false)
+	check_eq(Gear.unequip(inv, Gear.PART_HAT), "", "the hat taken off")
+	_quit(b)
+	var end: CharacterSave.Result = CharacterSave.load_from(path)
+	var end_text: String = FileAccess.get_file_as_string(path)
+	if check(end.ok() and end.fitted.is_empty(), "quitting wrote a file that reads with nothing fitted: %s %s" % [end.error, end.fitted]):
+		check_eq([end.character.pinned, end_text.contains("\"pinned\""), end.character.hide_hat, end.character.worn[0] == null, _held(path, &"armor_t2")],
+			[&"", false, false, true, 1], "no recipe kept (no \"pinned\" in the file), the hat shown, nothing on the head, the piece in the bag")
+		check_eq([end.character.gifts, end.character.kept], [PackedStringArray(["hat", "spring_2"]), later], "the gifts and the later build's keys as they were")
+		check(end_text.contains("4294967295") and not end_text.contains("4294967295."), "its whole number still whole")
+	# A third run that touches nothing: the file's own text again (but its time).
+	var c: Main = await _open(["--world=kept", "--character=keeper"])
+	_step(c, 1)
+	check(c.hud.pinned == null and c.character != null and c.character.gifts.size() == 2, "opened again: nothing on the screen, the gifts known")
+	_quit(c)
+	check_eq(SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(path)), SaveWorldTest.unsaved(end_text.to_ascii_buffer()), "a run that changes nothing writes the same file")
+	def.part = Gear.PART_TOP
+
+
 func _check_cut_write() -> void:
 	var path: String = _world_file("cutw")
 	SaveWorldTest._write(path + SaveStore.TMP_EXT, "EVSW cut off".to_ascii_buffer())

@@ -710,7 +710,7 @@ static func _low(s: ItemStack) -> bool:
 
 ## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair, an enchant or a call.
 static func can_pin(r: Crafting.Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)
+	return Crafting.pinnable(r, class_id)
 
 
 ## Row `i` of the open crafting panel is kept on the screen, or no more if it was; one at a time.
@@ -723,6 +723,12 @@ func pin_row(i: int) -> void:
 		return
 	_pin(null if r == pinned else r)
 	Sfx.ui(&"select")
+
+
+## format-29: the recipe a character's file kept (CharacterSave.Sheet.pinned; null: none) is on the screen again, as pin_row leaves it. No
+## panel is open: its station and the chests near it are found when one is (Main.open_crafting).
+func pin_saved(r: Crafting.Recipe) -> void:
+	_pin(r)
 
 
 func _pin(r: Crafting.Recipe) -> void:
@@ -744,7 +750,9 @@ func _pin_look() -> Vector2i:
 		return Vector2i.ZERO
 	var out: Vector2i = Vector2i.ZERO
 	if not pinned.is_upgrade():
-		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
+		out.x = inventory.count_of(pinned.output)
+		for part: int in Gear.PARTS.size():  # format-29: worn on any part
+			out.x += int(inventory.piece(part) != null and inventory.piece(part).id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
@@ -1108,12 +1116,12 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
-		if Gear.is_armor(stack.id) and (bag_swaps or slot < inventory.hotbar_size):
-			c2.line(NamesKo.hint("wear"), UiText.DIM)
+		if Gear.is_armor(stack.id):
+			c2.line(NamesKo.hint("wear"), UiText.DIM)  # format-29: from any slot of the bag, in a session too
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
-		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG  # format-29: in a session too
 		return InfoCard.of_armor(inventory.armor, from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))

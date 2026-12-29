@@ -83,6 +83,9 @@ class ItemDef:
 	## R89: the element on it and the item it is without (&"" = none; items/element.gd).
 	var element: StringName = &""
 	var plain: StringName = &""
+	## format-29: the part an armour is worn on (Gear.PARTS: 0 the top, then hat, gloves, bottom, shoes, cloak). Every armour of this build
+	## is a top: the other five have their places (Inventory.worn, the character's file, the wire) and no piece yet.
+	var part: int = 0
 
 	func _init(p_id: StringName, p_kind: int, p_stack: int, p_graded: bool = false, p_action: int = -1) -> void:
 		id = p_id
@@ -99,6 +102,7 @@ class ItemDef:
 		d.tier = tier
 		d.element = p_element
 		d.plain = id
+		d.part = part
 		return d
 
 	func is_tool() -> bool:

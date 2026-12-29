@@ -341,8 +341,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	for info: NetProtocol.PlayerInfo in w.players:
-		var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-			info.state.facing, info.state.map, info.look)
+		var m: NetMember = _member_of(info)
 		_came_in(m, info.state)
 		if info.state.slot == w.slot:
 			s.local = m
@@ -531,6 +530,26 @@ func on_refused(payload: PackedByteArray) -> void:
 	s.end_session("refused: %s" % r.describe(), NetSession.EXIT_REFUSED)
 
 
+## The member a player info (a welcome's, a joined's) tells of, added to the session: its class, where it stands, its colours and
+## (format-29) what it is seen to wear.
+func _member_of(info: NetProtocol.PlayerInfo) -> NetMember:
+	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
+		info.state.facing, info.state.map, info.look)
+	m.worn_look = info.worn
+	return m
+
+
+## format-29: a player's worn look changed (the worn message). One of another size, or of a player who is not here, is counted and dropped.
+func on_worn(payload: PackedByteArray) -> void:
+	if not s.active:
+		return
+	var w: Vector2i = NetProtocol.decode_worn(payload)
+	if w.x < 0 or not s.members.has(w.x):
+		s.bad_messages += 1
+		return
+	s.members[w.x].worn_look = w.y
+
+
 func on_joined(payload: PackedByteArray) -> void:
 	if not s.active or s.bots.finish_wait >= 0:
 		return
@@ -538,8 +557,7 @@ func on_joined(payload: PackedByteArray) -> void:
 	if info == null or payload.size() != NetProtocol.info_size_at(payload, 0) or s.members.has(info.state.slot):
 		s.bad_messages += 1
 		return
-	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-		info.state.facing, info.state.map, info.look)
+	var m: NetMember = _member_of(info)
 	_came_in(m, info.state)
 	_as_remote(m, info.state)
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
@@ -731,7 +749,7 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 
 ## The host's inventory `inv` into `mine` with hotbar slot `selected`. M6b: what it holds counts as had here (the
 ## recipes' unlock, Inventory.seen) before the load tells the crafting panel to read it again. M7c: the stacks keep the
-## host's durability, and the armour worn is the host's.
+## host's durability, and the armour worn is the host's. format-29: and what is worn on the five other parts, and whether the hat is hidden.
 static func take_inventory(mine: Inventory, inv: NetProtocol.InventoryState, selected: int) -> void:
 	for st: ItemStack in inv.stacks:
 		if st != null:
@@ -741,6 +759,11 @@ static func take_inventory(mine: Inventory, inv: NetProtocol.InventoryState, sel
 	for id: StringName in inv.seen:
 		mine.seen[id] = true  # M13b: the host's (what the character file keeps)
 	mine.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in mine.worn.size():
+		mine.worn[i] = inv.worn[i].copy() if i < inv.worn.size() and inv.worn[i] != null else null
+		if mine.worn[i] != null:
+			mine.seen[mine.worn[i].id] = true
+	mine.hide_hat = inv.hide_hat
 	mine.load_state(inv.stacks, selected)
 
 

@@ -33,6 +33,14 @@ var seen: Dictionary[StringName, bool] = {}
 var gained: Dictionary[StringName, bool] = {}
 ## M7a: the armour worn (null = none).
 var armor: ItemStack = null
+## format-29 (docs/design/format.md): what is worn on the five other parts (Gear.PARTS from PART_HAT on: hat, gloves, bottom, shoes, cloak;
+## null = nothing there; piece, put_on). No item of this build is of one of them, so nothing gets there in play and no rule reads them
+## yet (defence, wear, repair, what a death wears: gear's to write with its pieces). They have their places: the character's file, a
+## joiner's sheet and the inventory message carry them.
+var worn: Array[ItemStack] = [null, null, null, null, null]
+## format-29: the hat is worn but not shown (the character's file "hide_hat", the sheet's and the inventory message's flags; set_hide_hat).
+## Nothing draws a hat yet.
+var hide_hat: bool = false
 
 
 func _init(size: int = Config.INVENTORY_SLOTS, hotbar: int = Config.HOTBAR_SLOTS) -> void:
@@ -147,8 +155,26 @@ func room_for_stack(stack: ItemStack) -> int:
 
 ## M7a: puts `stack` in the armour slot (the one there, if any, is returned; null = none). Emits changed.
 func wear(stack: ItemStack) -> ItemStack:
-	var old: ItemStack = armor
-	armor = stack
+	return put_on(Gear.PART_TOP, stack)
+
+
+## format-29: what is worn on part `part` (Gear.PARTS' place; null: nothing, or no such part).
+func piece(part: int) -> ItemStack:
+	if part == Gear.PART_TOP:
+		return armor
+	return worn[part - 1] if part >= 1 and part <= worn.size() else null
+
+
+## format-29: puts `stack` on part `part` (the one there, if any, is returned; null = none; no such part: nothing happens, null). Whether
+## it is a piece of that part is the caller's to know (Gear.worn_refusal). Emits changed.
+func put_on(part: int, stack: ItemStack) -> ItemStack:
+	if part < 0 or part > worn.size():
+		return null
+	var old: ItemStack = piece(part)
+	if part == Gear.PART_TOP:
+		armor = stack
+	else:
+		worn[part - 1] = stack
 	if stack != null:
 		seen[stack.id] = true
 	changed.emit()
@@ -248,10 +274,17 @@ func count_of(id: StringName, grade: int = -1) -> int:
 	return n
 
 
+## format-29: the hat shown or not (nothing else of it changes). Emits changed.
+func set_hide_hat(hide: bool) -> void:
+	hide_hat = hide
+	changed.emit()
+
+
 func clear() -> void:
 	for i: int in slots.size():
 		slots[i] = null
 	armor = null
+	worn.fill(null)
 	changed.emit()
 
 

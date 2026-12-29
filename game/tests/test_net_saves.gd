@@ -91,13 +91,27 @@ func _holds(inv: Inventory, c: CharacterSave.Sheet) -> bool:
 		var b: ItemStack = c.stacks[i]
 		if not Storage.same_stack(a, b):  # format-29 (review): every field of a piece, its inscription and tempered uses too
 			return false
-	return Storage.same_stack(inv.armor, c.armor)
+	for i: int in c.worn.size():
+		if not Storage.same_stack(inv.worn[i], c.worn[i]):  # format-29: the five other parts
+			return false
+	return Storage.same_stack(inv.armor, c.armor) and inv.hide_hat == c.hide_hat
 
 
 func _check_join_with_character() -> void:
 	var r: Rig = _rig(PALADIN)
 	var bob: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
+	# format-29: a hat it hides, and something on every part (five armours called a hat, gloves, a bottom, shoes and a cloak while this joins:
+	# no item of this build is of one of those parts, so a real joiner brings five empty parts).
+	TestNet.as_parts(true)
+	for i: int in TestNet.PART_PIECES.size():
+		bob.worn[i] = ItemStack.new(TestNet.PART_PIECES[i], 1, ItemDB.Grade.NONE, 20 + i)
+	bob.worn[1].tempered = 2
+	bob.hide_hat = true
 	var c: Client = _join_as_client(r, 101, ARCHER, bob)
+	TestNet.as_parts(false)
+	check(member_of_peer(r, 101) != null and member_of_peer(r, 101).player.inventory.worn[0] != null and c.s.local != null
+		and c.s.local.player.inventory.worn[4] != null and c.s.local.player.inventory.worn[4].durability == 24 and c.s.local.player.inventory.hide_hat,
+		"format-29: what it wears on every part and its hidden hat reached the host and came back (the checks below compare each)")
 	var m: NetMember = member_of_peer(r, 101)
 	if not check(c.s.active and m != null, "a client with its character is welcomed (%s)" % c.s.end_reason):
 		_free_rig(r)
@@ -176,9 +190,17 @@ func _check_hostile_characters() -> void:
 	var too_many: PackedByteArray = good.duplicate()
 	too_many[5 + NetProtocol.GEAR_SLOT_BYTES + 1] = 255  # the money slot's count (after the bow's slot): past its stack (a negative count written as a byte)
 	var older: PackedByteArray = NetProtocol.encode_sheet(TestNet.rich_sheet(ARCHER), NetProtocol.VERSION - 1)
+	# format-29: a piece on a part that is not its own (every armour of this build is a top: none can be a hat), a worn flag this build has not.
+	var hat_top: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
+	hat_top.worn[0] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 9)
+	var flagged: PackedByteArray = good.duplicate()
+	var flags_at: int = good.size() - 1 - 1 - TestNet.rich_sheet(ARCHER).name.length() - 1 - NetProtocol.seen_bytes() - 1
+	check_eq(good[flags_at], 0, "setup: the worn flags are where the test expects them, 0")
+	flagged[flags_at] = 2
 	var cases: Array = [
 		[huge, ARCHER, "bytes, at most"], [unknown, ARCHER, "unknown item"], [too_many, ARCHER, "count 255"],
 		[good, CLERIC, "the character's class is archer, the hello says cleric"], [older, ARCHER, "version %d" % (NetProtocol.VERSION - 1)],
+		[NetProtocol.encode_sheet(hat_top), ARCHER, "hat holds armor_t1, which is worn as armor"], [flagged, ARCHER, "worn flags 2"],
 	]
 	var peer: int = 120
 	var drops: int = r.surface.data.drops.size()

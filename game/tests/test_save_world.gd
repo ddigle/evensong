@@ -221,6 +221,7 @@ func run() -> Array[String]:
 	_check_foes_cells(bytes)
 	_check_character_file()
 	_check_character_marks()
+	_check_character_parts()
 	_check_fixture(bytes)
 	_check_r114()
 	_check_every_world_fixture()
@@ -2764,6 +2765,271 @@ func _check_collection_cells(bytes: PackedByteArray) -> void:
 			"it plays and saves again as this build's file (nothing to fit), its counts kept")
 	note("format-29: the collection's block is %d B in a file (6 before, lifted); 65535 in row %d and chosen skill %s come back; %d stray cells left out with a note" % [
 		WorldSnapshot.COLLECTION_BYTES, last, has, strays.size()])
+
+
+## format-29 (docs/design/format.md "캐릭터 저장 2", the row of commit 3): the keys of version 2 beside a stack's. "worn" (the five parts
+## beside "armor"), "hide_hat", "pinned", "gifts", and the keys this build has no word for, which it keeps and writes back. No item of this
+## build is of a part other than the top, so a worn piece is reached by calling one a hat for the length of the test (ItemDB's def, put
+## back at the end): the file of a real game always has five nulls there.
+func _check_character_parts() -> void:
+	var none: Array[ItemStack] = [null, null, null, null, null]
+	var plain: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	plain.name = "parts"
+	plain.class_id = "paladin"
+	var plain_bytes: PackedByteArray = CharacterSave.encode(plain)
+	var plain_json: Dictionary = JSON.parse_string(plain_bytes.get_string_from_ascii())
+	check_eq(JSON.stringify(plain_json.get("worn")), JSON.stringify({"hat": null, "gloves": null, "bottom": null, "shoes": null, "cloak": null}),
+		"a character that wears nothing: \"worn\" names the five parts beside \"armor\", each null")
+	check_eq([plain_json.get("hide_hat"), plain_json.get("gifts"), plain_json.has("pinned")], [false, [], false],
+		"\"hide_hat\": false, \"gifts\": [], and no \"pinned\" while nothing is kept on the screen")
+	var pr: CharacterSave.Result = CharacterSave.read(plain_bytes)
+	check(pr.ok() and pr.fitted.is_empty() and pr.character.worn == none and not pr.character.hide_hat and pr.character.pinned.is_empty()
+		and pr.character.gifts.is_empty() and pr.character.kept.is_empty(), "it reads as it was, nothing fitted: %s" % pr.error)
+	# The recipes a paladin may keep on the screen, and two it may not.
+	var pin: Crafting.Recipe = null
+	var others: Crafting.Recipe = null
+	var repair: Crafting.Recipe = null
+	for r: Crafting.Recipe in Crafting.recipes():
+		if pin == null and Crafting.pinnable(r, "paladin"):
+			pin = r
+		if others == null and not r.allows("paladin") and Crafting.pinnable(r, r.classes[0]):
+			others = r
+		if repair == null and r.is_repair():
+			repair = r
+	if not check(pin != null and others != null and repair != null, "setup: a recipe a paladin may keep, another class's, a repair"):
+		return
+	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
+	def.part = Gear.PART_HAT
+	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	c.name = "parts"
+	c.class_id = "paladin"
+	c.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 12)
+	c.worn[0] = ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE, 31)
+	c.worn[0].rune = 7
+	c.worn[0].tempered = 1
+	c.hide_hat = true
+	c.seen = [&"armor_t1", &"armor_t2"]
+	c.pinned = pin.id
+	c.gifts = PackedStringArray(["hat", "second_gift_2"])
+	c.kept = {"records": {"leader": [1200, 4294967295], "saint": [0.5, -3]}, "keep": [3, 17], "note": "a later build's \"words\"", "flag": true, "nil": null}
+	var first: PackedByteArray = CharacterSave.encode(c)
+	var text: String = first.get_string_from_ascii()
+	var json: Dictionary = JSON.parse_string(text)
+	var worn_json: Dictionary = json["worn"]
+	var hat_json: Dictionary = {}
+	if typeof(worn_json.get("hat")) == TYPE_DICTIONARY:
+		hat_json = worn_json["hat"]
+	check(str(hat_json.get("item")) == "armor_t2" and _number(hat_json.get("durability")) == 31 and _number(hat_json.get("rune")) == 7
+		and _number(hat_json.get("tempered")) == 1 and worn_json.size() == 5 and typeof(worn_json["cloak"]) == TYPE_NIL,
+		"the hat under \"worn\" as a stack is written anywhere, the other four null (%s)" % JSON.stringify(worn_json))
+	check_eq([json.get("hide_hat"), json.get("pinned"), json.get("gifts")], [true, String(pin.id), ["hat", "second_gift_2"]],
+		"\"hide_hat\": true, \"pinned\": the recipe's id, \"gifts\": the names in their order")
+	check(text.contains("4294967295") and not text.contains("4294967295.") and text.contains("0.5"), "a later build's whole number past 2^30 is written whole")
+	check(text.find("\"records\"") > text.find("\"gifts\"") and text.find("\"records\"") > text.find("\"pinned\"") and text.find("\"nil\"") > text.find("\"records\""),
+		"a later build's keys come after this build's own, in their order")
+	var r1: CharacterSave.Result = CharacterSave.read(first)
+	if not check(r1.ok() and r1.fitted.is_empty(), "it reads with nothing fitted: %s %s" % [r1.error, " ".join(r1.fitted)]):
+		def.part = Gear.PART_TOP
+		return
+	var b: CharacterSave.Sheet = r1.character
+	check(Storage.same_stack(b.worn[0], c.worn[0]) and b.worn.slice(1) == none.slice(1) and Storage.same_stack(b.armor, c.armor) and b.hide_hat
+		and b.pinned == pin.id and b.gifts == c.gifts, "every one comes back (%s, %s, %s, %s)" % [b.worn[0], b.hide_hat, b.pinned, b.gifts])
+	check_eq(JSON.stringify(b.kept), JSON.stringify(c.kept), "and the keys it has no word for, as they were")
+	check_eq(unsaved(CharacterSave.encode(b)), unsaved(first), "written again the same text")
+	# Into an inventory and out of it; over the wire as a joiner's sheet and back as the host's inventory message.
+	var inv: Inventory = Inventory.new()
+	inv.worn[3] = ItemStack.new(&"armor_t1", 1, 0)
+	b.to_inventory(inv)
+	check(Storage.same_stack(inv.piece(Gear.PART_HAT), c.worn[0]) and inv.worn[0] != b.worn[0] and inv.worn.slice(1) == none.slice(1) and inv.hide_hat
+		and inv.has_seen(&"armor_t2"), "into an inventory: the hat on its part (a copy), nothing of what was worn there before, hidden, and had")
+	var out: CharacterSave.Sheet = CharacterSave.from_inventory("parts", "paladin", inv)
+	check(Storage.same_stack(out.worn[0], c.worn[0]) and out.worn[0] != inv.worn[0] and out.hide_hat and out.pinned.is_empty() and out.gifts.is_empty()
+		and out.kept.is_empty(), "and out of it; what an inventory does not hold (the recipe on the screen, the gifts, a later build's keys) is Main's to carry")
+	var sheet: NetProtocol.SheetMsg = NetProtocol.decode_sheet(NetProtocol.encode_sheet(b))
+	check(sheet.ok and Storage.same_stack(sheet.worn[0], c.worn[0]) and sheet.worn.slice(1) == none.slice(1) and sheet.hide_hat
+		and Storage.same_stack(sheet.armor, c.armor), "a joiner's sheet carries the six parts and the hidden hat: %s" % sheet.why)
+	var hosts: Inventory = Inventory.new()
+	sheet.to_sheet().to_inventory(hosts)
+	var told: NetProtocol.InventoryState = NetProtocol.decode_inventory(NetProtocol.encode_inventory(hosts, 9))
+	var mine: Inventory = Inventory.new()
+	mine.worn[2] = ItemStack.new(&"armor_t1", 1, 0)
+	if check(told.ok, "the host's inventory message of it reads"):
+		SessionClient.take_inventory(mine, told, told.selected)
+	var back: CharacterSave.Sheet = CharacterSave.from_inventory("parts", "paladin", mine)
+	back.pinned = b.pinned
+	back.gifts = b.gifts
+	back.kept = b.kept
+	check(Storage.same_stack(mine.piece(Gear.PART_HAT), c.worn[0]) and mine.worn.slice(1) == none.slice(1) and mine.hide_hat and mine.has_seen(&"armor_t2"),
+		"the client's inventory from the host's message: the hat, hidden, nothing else worn")
+	check_eq(unsaved(CharacterSave.encode(back)), unsaved(first), "file -> sheet -> host -> inventory message -> client -> file: the same text")
+	# By hand. Version 2 reads the four keys; version 1 does not look at them (the builds that wrote it did not), and keeps what it has no word for.
+	var hand: Dictionary = {"format": "evensong-character", "version": 2, "class": "paladin", "slots": [],
+		"armor": {"item": "armor_t1", "count": 1}, "worn": {"hat": {"item": "armor_t2", "count": 1, "durability": 5}}, "hide_hat": true,
+		"pinned": String(pin.id), "gifts": ["hat", "b_2", "hat"], "later": {"a": 1}}
+	var h: CharacterSave.Result = CharacterSave.read(JSON.stringify(hand).to_ascii_buffer())
+	check(h.ok() and h.fitted.is_empty() and h.character.worn[0] != null and h.character.worn[0].durability == 5 and h.character.worn.slice(1) == none.slice(1)
+		and h.character.hide_hat and h.character.pinned == pin.id and h.character.gifts == PackedStringArray(["hat", "b_2"])
+		and JSON.stringify(h.character.kept) == JSON.stringify({"later": {"a": 1}}),
+		"a hand-written file: a part left out is nothing worn, a gift named twice is one gift, a key it has no word for is kept: %s %s" % [h.error, h.fitted])
+	for empty: Variant in [null, {}]:
+		var bare: Dictionary = hand.duplicate(true)
+		bare["worn"] = empty
+		var bare_r: CharacterSave.Result = CharacterSave.read(JSON.stringify(bare).to_ascii_buffer())
+		check(bare_r.ok() and bare_r.fitted.is_empty() and bare_r.character.worn == none, "\"worn\": %s is nothing worn" % JSON.stringify(empty))
+	var one: Dictionary = hand.duplicate(true)
+	one["version"] = 1
+	one["worn"] = "nonsense"
+	one["hide_hat"] = "yes"
+	one["pinned"] = 3
+	one["gifts"] = 7
+	var v1: CharacterSave.Result = CharacterSave.read(JSON.stringify(one).to_ascii_buffer())
+	if check(v1.ok() and v1.fitted.is_empty() and v1.character.worn == none and not v1.character.hide_hat and v1.character.pinned.is_empty()
+			and v1.character.gifts.is_empty() and JSON.stringify(v1.character.kept) == JSON.stringify({"later": {"a": 1}}),
+			"a version 1 file: none of the four is read, whatever they say; a key no build had a word for is kept all the same: %s" % v1.error):
+		var up: Dictionary = JSON.parse_string(CharacterSave.encode(v1.character).get_string_from_ascii())
+		check(_number(up.get("version")) == 2 and JSON.stringify(up.get("worn")) == JSON.stringify(plain_json.get("worn")) and JSON.stringify(up.get("hide_hat")) == "false"
+			and not up.has("pinned") and JSON.stringify(up.get("later")) == JSON.stringify({"a": 1.0}), "saved, it is a version 2 file with the four as this build has them")
+	# What is fitted with a note, never a refusal: a hat neither hidden nor shown, a recipe this build's paladin may not keep.
+	for row: Array in [["hide_hat", "yes"], ["hide_hat", 1], ["hide_hat", null], ["pinned", "no_such_recipe"], ["pinned", String(repair.id)],
+			["pinned", String(others.id)], ["pinned", 5], ["pinned", null]]:
+		var noted: Dictionary = hand.duplicate(true)
+		noted[row[0]] = row[1]
+		var n: CharacterSave.Result = CharacterSave.read(JSON.stringify(noted).to_ascii_buffer())
+		var key: String = row[0]
+		var what: String = "\"%s\": %s" % [key, JSON.stringify(row[1])]
+		if check(n.ok() and n.fitted.size() == 1 and n.fitted[0].begins_with(key + " ") and n.character.hide_hat == (key != "hide_hat")
+				and n.character.pinned == (pin.id if key != "pinned" else &""), "%s: read without it, with one note (%s %s)" % [what, n.error, n.fitted]):
+			var again: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(n.character))
+			check(again.ok() and again.fitted.is_empty(), "%s: and what this build writes of it needs no fitting (the save's guard)" % what)
+	# What is refused, each with its words.
+	var many: Array = []
+	for i: int in CharacterSave.GIFTS_MAX + 1:
+		many.append("g%d" % i)
+	var refusals: Array[Array] = [
+		["worn", [], "worn is not an object"], ["worn", "hat", "worn is not an object"],
+		["worn", {"ring": null}, "worn has a part 'ring', which this game has not (the top is \"armor\")"],
+		["worn", {"armor": null}, "worn has a part 'armor', which this game has not (the top is \"armor\")"],
+		["worn", {"hat": {"item": "armor_t1", "count": 1}}, "hat holds armor_t1, which is worn as armor"],
+		["worn", {"gloves": {"item": "armor_t2", "count": 1}}, "gloves holds armor_t2, which is worn as hat"],
+		["worn", {"cloak": {"item": "sword_t1", "count": 1}}, "cloak holds sword_t1, which is no armour"],
+		["worn", {"hat": {"item": "no_such", "count": 1}}, "worn hat: unknown item 'no_such'"],
+		["worn", {"hat": 3}, "worn hat is not a stack"],
+		["worn", {"hat": {"item": "armor_t2", "count": 1, "rune": 16}}, "worn hat: armor_t2 rune must be a whole number 0..15"],
+		["armor", {"item": "armor_t2", "count": 1}, "armor holds armor_t2, which is worn as hat"],
+		["armor", {"item": "sword_t1", "count": 1}, "armor holds sword_t1, which is no armour"],
+		["gifts", "hat", "gifts is not a list"], ["gifts", null, "gifts is not a list"],
+		["gifts", many, "gifts has %d entries, at most %d" % [CharacterSave.GIFTS_MAX + 1, CharacterSave.GIFTS_MAX]],
+		["gifts", ["Hat"], "gifts has 'Hat', which is no gift's name (1..32 of a-z, 0-9 and _)"],
+		["gifts", [""], "gifts has '', which is no gift's name (1..32 of a-z, 0-9 and _)"],
+		["gifts", ["a b"], "gifts has 'a b', which is no gift's name (1..32 of a-z, 0-9 and _)"],
+		["gifts", ["hat", 3], "gifts has '3.0', which is no gift's name (1..32 of a-z, 0-9 and _)"],
+		["gifts", ["x".repeat(CharacterSave.GIFT_NAME_MAX + 1)], "gifts has '%s', which is no gift's name (1..32 of a-z, 0-9 and _)" % "x".repeat(CharacterSave.GIFT_NAME_MAX)],
+	]
+	for row: Array in refusals:
+		var bad: Dictionary = hand.duplicate(true)
+		bad[row[0]] = row[1]
+		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(bad).to_ascii_buffer())
+		check_eq([got.character == null, got.error], [true, row[2]], "\"%s\": %s is refused, and says why" % [row[0], JSON.stringify(row[1]).left(60)])
+	var old_top: Dictionary = hand.duplicate(true)
+	old_top["version"] = 1
+	old_top["armor"] = {"item": "armor_t2", "count": 1}
+	check_eq(CharacterSave.read(JSON.stringify(old_top).to_ascii_buffer()).error, "armor holds armor_t2, which is worn as hat",
+		"a version 1 file with a hat in \"armor\" is refused too (no build that wrote version 1 had one)")
+	many.resize(CharacterSave.GIFTS_MAX)
+	many[0] = "x".repeat(CharacterSave.GIFT_NAME_MAX)
+	var full: Dictionary = hand.duplicate(true)
+	full["gifts"] = many
+	var full_r: CharacterSave.Result = CharacterSave.read(JSON.stringify(full).to_ascii_buffer())
+	check(full_r.ok() and full_r.fitted.is_empty() and full_r.character.gifts.size() == CharacterSave.GIFTS_MAX
+		and CharacterSave.read(CharacterSave.encode(full_r.character)).character.gifts == full_r.character.gifts,
+		"%d gifts, one with a name of %d letters: the most, read and written back" % [CharacterSave.GIFTS_MAX, CharacterSave.GIFT_NAME_MAX])
+	def.part = Gear.PART_TOP
+	check_eq(Gear.part_of(&"armor_t2"), Gear.PART_TOP, "(the piece is a top again)")
+	var real: Dictionary = hand.duplicate(true)
+	check_eq(CharacterSave.read(JSON.stringify(real).to_ascii_buffer()).error, "hat holds armor_t2, which is worn as armor",
+		"with the items as they are, no file of this build can hold a hat: every armour is a top")
+	_check_character_kept_keys(hand)
+
+
+## format-29: the keys of a character's file this build has no word for (docs/design/format.md: a later build's, added after the format was
+## frozen). Kept as they are read and written back; all of them or, past CharacterSave.KEPT_MAX_BYTES or with text a file cannot hold,
+## none with a note. Whatever was read, the file this build writes of it reads back with nothing fitted (the save's guard) and the same keys.
+func _check_character_kept_keys(hand: Dictionary) -> void:
+	var base: Dictionary = hand.duplicate(true)
+	base.erase("worn")
+	base.erase("later")
+	var fits: int = CharacterSave.KEPT_MAX_BYTES - "{\"big\":\"\"}".length()
+	var cases: Array[Array] = [
+		["every kind of value", {"n": 3, "f": 0.25, "s": "words", "t": true, "z": null, "list": [1, [2, {"deep": [3]}]], "obj": {"a": {"b": {"c": -7}}}}, true],
+		["a number past 2^32", {"ticks": 9007199254740992}, true],
+		["a large and a small number", {"big": 1e21, "small": 1.5e-9, "tenth": 0.1, "half": 4294967296.5}, true],
+		["a key that differs from this build's by a capital", {"Worn": {"hat": null}, "GIFTS": ["x"]}, true],
+		["a Hangul name and a Hangul word", {"\uae30\ub85d": "\uac00\uc7a5 \ube60\ub978"}, true],
+		["a string the size of the most (%d B together)" % CharacterSave.KEPT_MAX_BYTES, {"big": "x".repeat(fits)}, true],
+		["one byte more than the most", {"big": "x".repeat(fits + 1)}, false],
+		["many keys that together are too much", {"a": "x".repeat(3000), "b": "y".repeat(3000), "c": "z".repeat(3000)}, false],
+	]
+	for row: Array in cases:
+		var file: Dictionary = base.duplicate(true)
+		var extra: Dictionary = row[1]
+		for key: Variant in extra:
+			file[key] = extra[key]
+		var kept_want: bool = row[2]
+		_check_kept(str(row[0]), CharacterSave._ascii(JSON.stringify(file)).to_ascii_buffer(), extra, kept_want)
+	# What a JSON file may say that is not plain text or a short number. A letter past U+FFFF (two escapes) is kept as the letter it is. A
+	# control character and a number of more digits than this build writes cannot be written back as they are: none of the keys is kept,
+	# with a note. (A NUL is the engine's U+FFFD before this build sees it.) Whatever was read, the file written reads back the same.
+	for row: Array in [["a letter past U+FFFF", "\"face\": \"\\ud83d\\ude00\"", true], ["a control character", "\"ctl\": \"a\\u0001b\"", false],
+			["a number of seventeen digits", "\"pi\": 3.1415926535897931", false], ["a number past what a float writes out", "\"huge\": 1e300", false],
+			["a number of fifteen digits", "\"pi\": 3.14159265358979", true]]:
+		var raw: String = "{\"format\": \"evensong-character\", \"version\": 2, \"class\": \"paladin\", \"slots\": [], %s, \"keep\": [1, 2]}" % row[1]
+		var odd: CharacterSave.Result = CharacterSave.read(raw.to_ascii_buffer())
+		if not check(odd.ok(), "%s in a key this build has no word for: the character still opens (%s)" % [row[0], odd.error]):
+			continue
+		var kept_want: bool = row[2]
+		check_eq([odd.character.kept.size(), odd.fitted.size()], [2, 0] if kept_want else [0, 1],
+			"%s: %s (%s)" % [row[0], "both such keys kept, no note" if kept_want else "neither kept, one note", odd.fitted])
+		var again: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(odd.character))
+		check(again.ok() and again.fitted.is_empty() and again.character.kept == odd.character.kept,
+			"%s: what this build writes of it reads back the same, nothing fitted (%s %s)" % [row[0], again.error, again.fitted])
+		if odd.character.kept.has("face"):
+			check_eq(str(odd.character.kept["face"]).unicode_at(0), 0x1f600, "the letter is the one the file named")
+	# A sheet whose kept keys name one of this build's own (no file read gives such a sheet: by hand): the build's own value is what is written.
+	var own: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	own.name = "own"
+	own.class_id = "paladin"
+	own.kept = {"name": "another", "version": 9, "gifts": ["x"], "pinned": "sword_t1", "later": 4}
+	var own_json: Dictionary = JSON.parse_string(CharacterSave.encode(own).get_string_from_ascii())
+	check_eq([own_json.get("name"), _number(own_json.get("version")), own_json.get("gifts"), own_json.has("pinned"), _number(own_json.get("later"))],
+		["own", CharacterSave.VERSION, [], false, 4], "a kept key with the name of one of this build's is not written over it (nor in its place when it writes none)")
+	# Leaving a world takes its place out of the file and leaves a later build's keys where they were (it always did: the whole object is rewritten).
+	var placed: Dictionary = base.duplicate(true)
+	placed["place"] = {"world": "w", "map": 1}
+	placed["records"] = {"leader": [1200, 4294967295]}
+	var left: PackedByteArray = CharacterSave.without_world(JSON.stringify(placed).to_ascii_buffer(), "w")
+	var left_r: CharacterSave.Result = CharacterSave.read(left)
+	check(left_r.ok() and left_r.fitted.is_empty() and left_r.character.place_world.is_empty()
+		and JSON.stringify(left_r.character.kept) == JSON.stringify({"records": {"leader": [1200, 4294967295]}})
+		and left.get_string_from_ascii().contains("4294967295") and not left.get_string_from_ascii().contains("4294967295."),
+		"a character taken out of a world keeps a later build's keys, its whole numbers whole")
+
+
+## One file with keys this build has no word for (`extra`): kept or (`kept_want` false) none of them with one note; the character opens either
+## way, and the file this build writes of it reads back with nothing fitted and the same keys, twice the same text.
+func _check_kept(what: String, bytes: PackedByteArray, extra: Dictionary, kept_want: bool) -> void:
+	var r: CharacterSave.Result = CharacterSave.read(bytes)
+	if not check(r.ok(), "%s: the character opens (%s)" % [what, r.error]):
+		return
+	if kept_want:
+		check(r.fitted.is_empty() and r.character.kept == extra, "%s: kept as read, without a note (%s)" % [what, r.fitted])
+	else:
+		check(r.character.kept.is_empty() and r.fitted.size() == 1 and r.fitted[0].begins_with("%d keys this game does not know (" % extra.size())
+			and r.fitted[0].length() < 300, "%s: none is kept, and one note says so (%s)" % [what, r.fitted])
+	var first: PackedByteArray = CharacterSave.encode(r.character)
+	var again: CharacterSave.Result = CharacterSave.read(first)
+	check(again.ok() and again.fitted.is_empty() and again.character.kept == r.character.kept
+		and unsaved(CharacterSave.encode(again.character)) == unsaved(first) and first.size() <= Config.CHARACTER_FILE_MAX_BYTES,
+		"%s: what this build writes of it reads back the same with nothing fitted, and is written the same again (%s %s)" % [what, again.error, again.fitted])
 
 
 ## format-29: a character file of version 2: a piece's rune, second element and tempered uses in a slot and on the worn armour are written,

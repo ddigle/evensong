@@ -61,7 +61,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			if f.recipe >= 0 and f.recipe < all.size():
 				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface)
 		NetProtocol.Op.ARMOR:
-			why = _armor(p.inventory, f.slot)
+			why = _armor(p.inventory, f)
 		NetProtocol.Op.CHEST:
 			why = _chest(p, f)
 		NetProtocol.Op.ALTAR_PLACE:
@@ -169,10 +169,13 @@ static func _travel(p: Player, c: Vector2i) -> String:
 	return why[0] if to < 0 and not why.is_empty() else ""
 
 
-static func _armor(inv: Inventory, slot: int) -> String:
-	if slot != NetProtocol.ARMOR_OFF:
-		return Gear.equip_refusal(inv, slot)
-	if inv.armor == null:
+## format-29: the frame's slot is any of the bag, its count the part to take off; showing or hiding the hat is never refused.
+static func _armor(inv: Inventory, f: NetProtocol.InputFrame) -> String:
+	if f.slot == NetProtocol.ARMOR_HAT:
+		return ""
+	if f.slot != NetProtocol.ARMOR_OFF:
+		return Gear.equip_refusal(inv, f.slot, true)
+	if inv.piece(f.count) == null:
 		return Gear.WHY_NO_ARMOR
 	return "" if inv.free_slots() > 0 else Gear.WHY_FULL
 

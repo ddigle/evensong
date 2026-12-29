@@ -664,6 +664,14 @@ func _rpc_world_rows(payload: PackedByteArray) -> void:
 		client.on_world_rows(payload)
 
 
+## Client (format-29, v29): a player's worn look (NetProtocol.encode_worn), to everyone when it changes. Its name sorts after
+## `_rpc_world_rows`, so no older RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_worn(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_worn(payload)
+
+
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_go() -> void:
 	if role == Role.CLIENT:
@@ -790,6 +798,10 @@ func send_tally(peer: int, payload: PackedByteArray) -> void:
 
 func send_world_rows(peer: int, payload: PackedByteArray) -> void:
 	_rpc_world_rows.rpc_id(peer, payload)
+
+
+func send_worn(peer: int, payload: PackedByteArray) -> void:
+	_rpc_worn.rpc_id(peer, payload)
 
 
 func send_go(peer: int) -> void:

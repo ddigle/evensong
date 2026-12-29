@@ -218,6 +218,8 @@ var _respawn_waiting: Dictionary[int, bool] = {}
 const RESPAWN_LATE_TICKS: int = 60
 var _respawn_due: int = 0
 var _gave: bool = false
+## format-29: the recipe the character's file kept on the screen was put back (once, _bind): from then on the screen's is what a save writes.
+var _pin_restored: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
 var _last_tool_slot: int = -1
@@ -901,6 +903,10 @@ func _bind(p: Player) -> void:
 	p.controls = true
 	hud.bind(p.inventory)
 	hud.bind_player(p)
+	if not _pin_restored:
+		_pin_restored = true  # format-29: before the first save, which writes what the screen keeps
+		if character != null and character.class_id == p.class_id() and not character.pinned.is_empty():
+			hud.pin_saved(Crafting.recipe(character.pinned))
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -4614,17 +4620,17 @@ func equip_armor(slot: int, bag: bool = false) -> void:
 		net.queue_op(request(NetProtocol.Op.ARMOR, slot))
 		print("EVENSONG_GEAR equip request slot=%d" % slot)
 		return
+	var piece: ItemStack = player.inventory.stack_at(slot)
 	var why: String = Gear.equip(player.inventory, slot, bag)
 	if why.is_empty():
-		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [player.inventory.armor.id, player.inventory.armor.durability,
-			player.inventory.armor.max_durability()])
+		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [piece.id, piece.durability, piece.max_durability()])  # format-29: the piece put on, whatever its part
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
 		say_refused(why)
 
 
 ## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
-## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
+## click with it in hand is (the host's SessionHost._armor). format-29: in a session from any slot of the bag too (the ARMOR request names it).
 func wear_slot(i: int) -> void:
 	if player == null or not player.vitals.alive() or not player.gear_on:
 		return
@@ -4634,8 +4640,6 @@ func wear_slot(i: int) -> void:
 		say_refused(AltarMove.WHY_CARRYING)
 	elif player.to_sim().busy_next():
 		say_refused(SessionHost.WHY_BUSY)
-	elif _in_session() and i >= player.inventory.hotbar_size:
-		hud.refuse(NamesKo.WEAR_SESSION)
 	else:
 		equip_armor(i, true)
 
@@ -4645,7 +4649,7 @@ func unequip_armor() -> void:
 	if player == null or not player.gear_on:
 		return
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF))  # M7c
+		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP))  # M7c; format-29: the part to take off
 		print("EVENSONG_GEAR unequip request")
 		return
 	var why: String = Gear.unequip(player.inventory)
@@ -6762,6 +6766,15 @@ func _character_part(why: String) -> SaveStore.Part:
 	elif before != null and not before.place_world.is_empty() and before.place_world != world_name:
 		character.place_world = before.place_world
 		character.place_map = before.place_map
+	# format-29: what the inventory does not hold. The recipe kept on the screen is the screen's (the file's until it was put back: _bind);
+	# the gifts it has had and a later build's keys are the file's, and go on as they were read.
+	if hud != null and _pin_restored:
+		character.pinned = hud.pinned.id if hud.pinned != null else &""
+	elif before != null:
+		character.pinned = before.pinned
+	if before != null:
+		character.gifts = before.gifts.duplicate()
+		character.kept = before.kept.duplicate(true)
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

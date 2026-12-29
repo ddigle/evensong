@@ -1025,4 +1025,13 @@ static func copy_of(inv: Inventory) -> Inventory:
 	c.load_state(inv.slots, inv.selected)
 	c.seen = inv.seen.duplicate()
 	c.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in inv.worn.size():
+		c.worn[i] = inv.worn[i].copy() if inv.worn[i] != null else null  # format-29: the other parts
+	c.hide_hat = inv.hide_hat
 	return c
+
+
+## Whether a player of `class_id` may keep `r` on the screen (Hud.can_pin; the character's file "pinned"): a thing it can make or an
+## altar's raise, not a repair, an enchant or a call.
+static func pinnable(r: Recipe, class_id: String) -> bool:
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)

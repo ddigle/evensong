@@ -1264,6 +1264,17 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.USE, 3, here)[0], Building.WHY_COST, "one wall is too few out of the light")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 0, here)[0], Gear.WHY_NOT_ARMOR, "a torch is no armour")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0], Gear.WHY_NO_ARMOR, "none worn")
+	# format-29: the request names any slot of the bag and the part to take off; showing or hiding the hat is never refused.
+	p.inventory.slots[20] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], "", "format-29: armour in the bag may be put on from there")
+	p.inventory.slots[20] = null
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], Gear.WHY_EMPTY, "an empty slot of the bag")
+	p.inventory.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq([Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT), around))[0],
+		Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP), around))[0]], [Gear.WHY_NO_ARMOR, ""],
+		"a top on and no hat: nothing to take off the head, the top may come off")
+	p.inventory.armor = null
+	check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_HAT, 1), around))[0], "", "hiding the hat is never refused")
 	check_eq(_hint(p, around, NetProtocol.Op.CHEST, 0, here)[0], Storage.WHY_NO_CHEST, "no chest")
 	check_eq(_hint(p, around, NetProtocol.Op.PRAY, 0, here)[0], Prayer.WHY_NO_ALTAR, "no altar to pray at")
 	# loop 12-23: G (solo always said why; a session's player, the host's own too, heard nothing)

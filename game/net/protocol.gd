@@ -39,6 +39,8 @@ extends RefCounted
 ##                         host takes it down only while it is still the top piece (else `the top piece changed`)
 ##                 DOOR    u8 map, s16 x, s16 y (a door or its face tile)      M7c: F on a door (open / close it)
 ##                 ARMOR   u8 hotbar slot (put on the armour there) or 255 (ARMOR_OFF: take it off)   M7c: the armour click
+##                         v29: u8 what, u8 value: what 0..23 a slot of the bag, the hotbar's or not (put on what is there; value 0),
+##                         255 take off (value: the part, 0..5 in Gear.PARTS' order), 254 the hat (ARMOR_HAT; value 0 show it, 1 hide it)
 ##                 CHEST   u8 map, s16 x, s16 y (a tile of the chest), u8 move (0 = store, 1 = take), u8 slot (store:
 ##                         the inventory slot, take: the chest slot)                M7c: a click in the open chest panel
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
@@ -105,12 +107,15 @@ extends RefCounted
 ##               v29: the held-item byte is the item's index + 1 in the whole byte (0 = empty hand, 1..ITEMS_MAX; HELD_NEVER 255 is
 ##               refused) and the carrier's flag is bit 7 of the map byte: bits 0-3 the map (STATE_MAP_MASK), bits 4-6 zero or the
 ##               state is refused (STATE_MAP_SPARE: bits 4-5 are kept for the held item's first element), bit 7 CARRYING_FLAG.
-## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets) + state (19, 35 or 42 B), in
-##               welcome and joined
+## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets), v29: u16 the worn look (what
+##               the others see of what it wears, Gear.look_of: any value) + state (21, 37 or 44 B), in welcome and joined
+## Worn          host -> clients (v29, reliable, new RPC `_rpc_worn`): u8 slot, u16 that player's worn look, to everyone when it changes
+##               (WORN_SIZE 3 B). The bits' meaning is gear's to give: any value is taken, and nothing changes it yet
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
-##               per slot the inventory message's slot form (below), the armour slot in that form, u8 seen bytes (seen_bytes()) + the seen
+##               per slot the inventory message's slot form (below), the armour slot in that form (v29: the six worn slots and the flags,
+##               as the inventory message has them), u8 seen bytes (seen_bytes()) + the seen
 ##               bits (bit i of byte i / 8 = ItemDB index i: Inventory.seen), u8 name length (0..Config.SAVE_NAME_MAX) + the name (a-z
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
@@ -143,6 +148,8 @@ extends RefCounted
 ##               M7c: an item with durability (ItemDB.ItemDef.durability > 0: the tier-1 gear) adds u16 durability left
 ##               after its grade (v29: then u8 inscription, u8 tempered uses); after the slots the armour slot in the same form (u8 item 0 =
 ##               none worn; armour only)
+##               v29: six worn slots where the one was, in Gear.PARTS' order (the top, which is that armour slot, then hat, gloves, bottom,
+##               shoes, cloak: each a piece of its part or none), then u8 flags (bit 0 the hat is not shown; bits 1-7 zero)
 ##               M13b (v15): after the armour slot u8 seen bytes + the seen bits (the sheet's form): what the player has ever held as the
 ##               host has it, so the character a client writes is the host's (Inventory.seen unlocks recipes)
 ## Map entry     host -> the player who went to another map (M3b), after that map's world chunks:
@@ -394,6 +401,13 @@ extends RefCounted
 ## welcome that names another than this build's (WorldSave.DUNGEON_GEN, 0) is refused, and the client ends as on any bad welcome. It is
 ## not in a snapshot: a snapshot's bytes are the file's map bytes and are hashed, and the seed they begin with is every dungeon's alike.
 ## The pilgrim road is a u16 (four roads of four bits) in the world message as in the file's LIFE.
+## What is worn (the format's row 3). Six parts where one armour slot was (Gear.PARTS: the top, hat, gloves, bottom, shoes, cloak): the
+## inventory message and the sheet have six slots there and a byte of flags after them (WORN_HIDE_HAT; write_worn, read_worn: a piece that
+## is not of its part, a flag this build has not refuse the message). The largest sheet is past the old 320 B, so
+## Config.NET_SHEET_MAX_BYTES is 512. An ARMOR request is 2 B (what, value: above) and names any slot of the bag, a part to take off, or
+## the hat to show or hide. A player info is 21 B (INFO_SIZE): a u16 worn look after the look (INFO_WORN_AT), and a new message tells
+## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). No item of this build is of a part other than the
+## top and Gear.look_of is 0, so the five slots are empty, the worn look 0 and the worn message never sent; the hat's flag travels.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -425,14 +439,22 @@ const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", 
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3]
+## v29: ARMOR 2 (what, value).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
 ## M8 review: a SELL's item byte when its sender showed nothing in the slot (Main never sends one; tests and old frames may).
 const SELL_SEEN_NONE: int = 255
 ## M7c: an ARMOR request's slot that takes the worn armour off (any other is the hotbar slot whose armour goes on).
+## v29: InputFrame.slot is what it asks (a slot of the bag below Config.INVENTORY_SLOTS, ARMOR_OFF or ARMOR_HAT) and InputFrame.count its
+## value: for a slot 0, for ARMOR_OFF the part to take off (Gear.PARTS' place), for ARMOR_HAT whether the hat is hidden (0 shown, 1 hidden).
 const ARMOR_OFF: int = 255
+const ARMOR_HAT: int = 254
+## v29: the flags after the six worn slots of a sheet and an inventory message: bit 0 the hat is not shown; the others zero.
+const WORN_HIDE_HAT: int = 0x01
+## v29: the worn message (u8 slot, u16 worn look).
+const WORN_SIZE: int = 3
 ## M7c: a CHEST request's move byte.
 const CHEST_STORE: int = 0
 const CHEST_TAKE: int = 1
@@ -457,9 +479,11 @@ const INPUT_HEADER: int = 5
 const STATE_HEADER: int = 5
 ## A state without its vitals block (and with it: STATE_SIZE + VITALS_SIZE, M4b).
 const STATE_SIZE: int = 17
-const INFO_SIZE: int = 19
-## 2-4a: where a player info's state starts (after the class and the look), and the style message.
-const INFO_STATE_AT: int = 2
+## v29: 21 B (the worn look).
+const INFO_SIZE: int = 21
+## 2-4a: where a player info's state starts (after the class and the look; v29: and the worn look, a u16 at INFO_WORN_AT), and the style message.
+const INFO_STATE_AT: int = 4
+const INFO_WORN_AT: int = 2
 const STYLE_SIZE: int = 1
 ## v21: the stash message's size, and its map byte when no bag fell.
 const STASH_SIZE: int = 5
@@ -681,7 +705,8 @@ class InputFrame:
 	## (its place in VillagerTalk.IDS).
 	var slot: int = 0
 	var cell: Vector2i = Vector2i.ZERO
-	## How many a request names; v29: a HAND's day (the low byte of the day its sender asked on).
+	## How many a request names; v29: a HAND's day (the low byte of the day its sender asked on), an ARMOR's value (the part to take off, the
+	## hat hidden or not).
 	var count: int = 0
 	var item_index: int = 0
 	var grade: int = 0
@@ -807,7 +832,9 @@ class InputFrame:
 			Op.DOOR:
 				return "door map=%d at=%d,%d" % [map, cell.x, cell.y]
 			Op.ARMOR:
-				return "armor off" if slot == ARMOR_OFF else "armor slot=%d" % slot
+				if slot == ARMOR_HAT:
+					return "armor hat %s" % ("hidden" if count != 0 else "shown")
+				return "armor off part=%d" % count if slot == ARMOR_OFF else "armor slot=%d" % slot
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -859,6 +886,8 @@ class PlayerInfo:
 	var class_index: int = 0
 	## 2-4a: the body's colours (NetProtocol.look_code; 0 = the drawn ones).
 	var look: int = 0
+	## v29: what the others see of what it wears (Gear.look_of: sixteen bits, any value).
+	var worn: int = 0
 	var state: PlayerState = PlayerState.new()
 
 
@@ -933,6 +962,9 @@ class InventoryState:
 	var stacks: Array[ItemStack] = []
 	## M7c: the armour worn (null = none). Every stack keeps its durability.
 	var armor: ItemStack = null
+	## v29: what is worn on the five other parts (Inventory.worn) and whether the hat is hidden.
+	var worn: Array[ItemStack] = [null, null, null, null, null]
+	var hide_hat: bool = false
 	## M13b: every item the player has ever held, as the host has it (Inventory.seen), in ItemDB order.
 	var seen: Array[StringName] = []
 
@@ -948,6 +980,9 @@ class SheetMsg:
 	var selected: int = 0
 	var stacks: Array[ItemStack] = []
 	var armor: ItemStack = null
+	## v29: what is worn on the five other parts (CharacterSave.Sheet.worn) and whether the hat is hidden.
+	var worn: Array[ItemStack] = [null, null, null, null, null]
+	var hide_hat: bool = false
 	var seen: Array[StringName] = []
 	var name: String = ""
 	## R82 (p2-base-q2): the HP it was saved with.
@@ -966,6 +1001,9 @@ class SheetMsg:
 			c.stacks[i] = stacks[i].copy() if stacks[i] != null else null
 		c.selected = selected
 		c.armor = armor.copy() if armor != null else null
+		for i: int in c.worn.size():
+			c.worn[i] = worn[i].copy() if worn[i] != null else null  # v29
+		c.hide_hat = hide_hat
 		c.seen = seen.duplicate()
 		c.hp = hp
 		return c
@@ -1437,6 +1475,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_u8(at, f.slot)
 		Op.ARMOR:
 			out.encode_u8(at, clampi(f.slot, 0, 255))
+			out.encode_u8(at + 1, clampi(f.count, 0, 255))  # v29: its value
 		Op.CHEST:
 			out.encode_s16(at, f.cell.x)
 			out.encode_s16(at + 2, f.cell.y)
@@ -1524,7 +1563,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			return f.piece < Building.PIECE_CODES.size()
 		Op.ARMOR:
 			f.slot = bytes.decode_u8(at)
-			return f.slot < Config.HOTBAR_SLOTS or f.slot == ARMOR_OFF
+			f.count = bytes.decode_u8(at + 1)  # v29: any slot of the bag with value 0, a part to take off, the hat shown or hidden
+			if f.slot == ARMOR_OFF:
+				return f.count < Gear.PARTS.size()
+			return f.count <= 1 if f.slot == ARMOR_HAT else f.slot < Config.INVENTORY_SLOTS and f.count == 0
 		Op.CHEST:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			var move: int = bytes.decode_u8(at + 4)
@@ -1785,6 +1827,7 @@ static func encode_info(info: PlayerInfo) -> PackedByteArray:
 	out.resize(INFO_STATE_AT + state_size(info.state))
 	out.encode_u8(0, info.class_index)
 	out.encode_u8(1, info.look & 0xFF)  # 2-4a
+	out.encode_u16(INFO_WORN_AT, info.worn & 0xFFFF)  # v29
 	_put_state(out, INFO_STATE_AT, info.state)
 	return out
 
@@ -1796,6 +1839,7 @@ static func decode_info(bytes: PackedByteArray, at: int = 0) -> PlayerInfo:
 	var info: PlayerInfo = PlayerInfo.new()
 	info.class_index = bytes.decode_u8(at)
 	info.look = bytes.decode_u8(at + 1)
+	info.worn = bytes.decode_u16(at + INFO_WORN_AT)  # v29: any value (its bits are gear's to name)
 	if class_name_of(info.class_index).is_empty() or not valid_look(info.look):
 		return null
 	var s: PlayerState = _get_state(bytes, at + INFO_STATE_AT)
@@ -1805,7 +1849,7 @@ static func decode_info(bytes: PackedByteArray, at: int = 0) -> PlayerInfo:
 	return info
 
 
-## M4b: the size of the info at `at` (19, 35 or 42 B), or -1.
+## M4b: the size of the info at `at` (v29: 21, 37 or 44 B), or -1.
 static func info_size_at(bytes: PackedByteArray, at: int) -> int:
 	var n: int = state_size_at(bytes, at + INFO_STATE_AT)
 	return INFO_STATE_AT + n if n > 0 else -1
@@ -2100,7 +2144,7 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	out.encode_u8(4, Config.INVENTORY_SLOTS)
 	for i: int in Config.INVENTORY_SLOTS:
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
-	write_slot(out, c.armor)
+	write_worn(out, c.armor, c.worn, c.hide_hat)  # v29: six parts and the flags where the armour slot was
 	write_seen(out, c.seen)
 	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
@@ -2141,22 +2185,25 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 		m.why = "%d slots, not %d" % [slots, Config.INVENTORY_SLOTS]
 		return m
 	var at: int = 5
-	for i: int in slots + 1:
-		var where: String = "slot %d" % (i + 1) if i < slots else "armour"
+	for i: int in slots:
 		var got: Array = read_slot(bytes, at)
 		var n: int = got[1]
 		if n < 0:
-			m.why = "%s: %s" % [where, slot_refusal(bytes, at)]
+			m.why = "slot %d: %s" % [i + 1, slot_refusal(bytes, at)]
 			return m
 		var st: ItemStack = got[0]
 		at += n
-		if i < slots:
-			m.stacks.append(st)
-		elif st != null and (not Gear.is_armor(st.id) or st.count != 1):
-			m.why = "armour holds %s, which is no armour" % st.id
-			return m
-		else:
-			m.armor = st
+		m.stacks.append(st)
+	var worn_got: Array = read_worn(bytes, at)  # v29
+	var worn_n: int = worn_got[2]
+	if worn_n < 0:
+		m.why = worn_got[3]
+		return m
+	var pieces: Array[ItemStack] = worn_got[0]
+	m.armor = pieces[0]
+	m.worn = pieces.slice(1)
+	m.hide_hat = worn_got[1]
+	at += worn_n
 	var seen_got: Array = read_seen(bytes, at)
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2334,11 +2381,61 @@ static func encode_inventory(inv: Inventory, ack: int) -> PackedByteArray:
 	out.encode_u8(5, inv.size())
 	for i: int in inv.size():
 		write_slot(out, inv.stack_at(i))
-	write_slot(out, inv.armor)  # M7c: the armour slot after the slots
+	write_worn(out, inv.armor, inv.worn, inv.hide_hat)  # M7c: the armour slot after the slots; v29: the six parts and the flags
 	var seen: Array[StringName] = []
 	seen.assign(inv.seen.keys())
 	write_seen(out, seen)  # M13b: what it has ever held (the character a client writes is the host's)
 	return out
+
+
+## v29: what is worn, after the slots of a sheet and of an inventory message, at the end of `out`: six slots in Gear.PARTS' order (the
+## top `top`, then `worn`: hat, gloves, bottom, shoes, cloak; each in write_slot's form) and u8 flags (WORN_HIDE_HAT).
+static func write_worn(out: PackedByteArray, top: ItemStack, worn: Array[ItemStack], hide_hat: bool) -> void:
+	write_slot(out, top)
+	for i: int in Gear.PARTS.size() - 1:
+		write_slot(out, worn[i] if i < worn.size() else null)
+	out.append(WORN_HIDE_HAT if hide_hat else 0)
+
+
+## v29: what is worn at `at`: [the six pieces (Array[ItemStack] in Gear.PARTS' order, null = none), whether the hat is hidden, the size in
+## bytes, ""], or [.., .., -1, why] for a malformed one: a slot that does not read, a piece that is not of its part (Gear.worn_refusal:
+## one piece of armour of that part), a flag this build has not, too few bytes.
+static func read_worn(bytes: PackedByteArray, at: int) -> Array:
+	var pieces: Array[ItemStack] = []
+	var from: int = at
+	for part: int in Gear.PARTS.size():
+		var got: Array = read_slot(bytes, at)
+		var n: int = got[1]
+		if n < 0:
+			return [pieces, false, -1, "%s: %s" % [Gear.PARTS[part], slot_refusal(bytes, at)]]
+		var st: ItemStack = got[0]
+		var why: String = Gear.worn_refusal(st, part)
+		if not why.is_empty():
+			return [pieces, false, -1, why]
+		pieces.append(st)
+		at += n
+	if bytes.size() < at + 1:
+		return [pieces, false, -1, "the worn flags are cut short"]
+	if bytes[at] & ~WORN_HIDE_HAT:
+		return [pieces, false, -1, "worn flags %d: only %d is this game's" % [bytes[at], WORN_HIDE_HAT]]
+	return [pieces, bytes[at] == WORN_HIDE_HAT, at + 1 - from, ""]
+
+
+## v29: the worn message: player `slot`'s worn look.
+static func encode_worn(slot: int, look: int) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(WORN_SIZE)
+	out.encode_u8(0, clampi(slot, 0, 255))
+	out.encode_u16(1, look & 0xFFFF)
+	return out
+
+
+## v29: the worn message in `bytes`: Vector2i(slot, worn look), or (-1, 0) for one of another size or a slot there is none of (any look
+## is taken: its bits are gear's to name).
+static func decode_worn(bytes: PackedByteArray) -> Vector2i:
+	if bytes.size() != WORN_SIZE or bytes.decode_u8(0) >= Config.MAX_PLAYERS:
+		return Vector2i(-1, 0)
+	return Vector2i(bytes.decode_u8(0), bytes.decode_u16(1))
 
 
 ## M7c: one slot (u8 item + 1 or 0, u8 count, u8 grade; for an item with durability u16 durability, v29: u8 inscription, u8 tempered uses) at
@@ -2389,32 +2486,36 @@ static func read_slot(bytes: PackedByteArray, at: int) -> Array:
 
 
 ## The inventory, or ok = false for a malformed one (slot count, selection, a malformed slot; M7c: an armour slot holding
-## something that is no armour, bytes left over).
+## something that is no armour, bytes left over; v29: read_worn's reasons).
 static func decode_inventory(bytes: PackedByteArray) -> InventoryState:
 	var inv: InventoryState = InventoryState.new()
 	if bytes.size() < INVENTORY_HEADER:
 		return inv
 	var slots: int = bytes.decode_u8(5)
-	if slots != Config.INVENTORY_SLOTS or bytes.size() < INVENTORY_HEADER + INVENTORY_SLOT_BYTES * (slots + 1):
+	if slots != Config.INVENTORY_SLOTS or bytes.size() < INVENTORY_HEADER + INVENTORY_SLOT_BYTES * (slots + Gear.PARTS.size()) + 1:
 		return inv
 	inv.ack = bytes.decode_u32(0)
 	inv.selected = bytes.decode_u8(4)
 	if inv.selected >= Config.HOTBAR_SLOTS:
 		return inv
 	var at: int = INVENTORY_HEADER
-	for i: int in slots + 1:
+	for i: int in slots:
 		var got: Array = read_slot(bytes, at)
 		var n: int = got[1]
 		if n < 0:
 			return inv
 		var st: ItemStack = got[0]
 		at += n
-		if i < slots:
-			inv.stacks.append(st)
-		elif st != null and not Gear.is_armor(st.id):
-			return inv
-		else:
-			inv.armor = st
+		inv.stacks.append(st)
+	var worn_got: Array = read_worn(bytes, at)  # v29: six parts and the flags where the armour slot was
+	var worn_n: int = worn_got[2]
+	if worn_n < 0:
+		return inv
+	var pieces: Array[ItemStack] = worn_got[0]
+	inv.armor = pieces[0]
+	inv.worn = pieces.slice(1)
+	inv.hide_hat = worn_got[1]
+	at += worn_n
 	var seen_got: Array = read_seen(bytes, at)  # M13b
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:

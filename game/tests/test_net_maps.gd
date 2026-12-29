@@ -96,6 +96,9 @@ class CaptureSession:
 	func send_world_rows(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "rows", payload])  # format-29: the collection message
 
+	func send_worn(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "worn", payload])  # format-29: a player's worn look
+
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
 

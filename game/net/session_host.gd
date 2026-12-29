@@ -397,6 +397,7 @@ func on_opened() -> void:
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
+		s.local.worn_look = Gear.look_of(s.local.player.inventory)  # format-29: what a joiner's welcome says of it
 		s.local.player.vitals.hp = s.character.hp  # R82 (p2-base-q2): the HP it left with
 		s.local.player.entered()
 		characters_in += 1
@@ -549,6 +550,7 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	else:
 		character_names[slot] = "new"
 	_ready_kit(m)  # 2-4c: --boss2 readies every member, on top of what it brought
+	m.worn_look = Gear.look_of(m.player.inventory)  # format-29: in its joined and in later welcomes
 	broadcast.note_activity(s.tick)
 	var stream: Stream = _stream(peer_id, slot, Config.MAP_SURFACE, false)
 	streams[peer_id] = stream
@@ -1603,6 +1605,21 @@ func _send_inventories() -> void:
 		s.send_inventory(m.peer_id, NetProtocol.encode_inventory(m.player.inventory, m.gate.last_seq))
 
 
+## format-29: everyone is told a member's worn look when it is not what they were last told (the worn message). Looked at every tick, so
+## whatever changes what is worn (a request, a death, a piece that breaks) is seen here and not in each of those places. Gear.look_of is 0
+## for every inventory of this build: nothing is ever sent.
+func _send_worn() -> void:
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		var look: int = Gear.look_of(m.player.inventory)
+		if look == m.worn_look:
+			continue
+		m.worn_look = look
+		var payload: PackedByteArray = NetProtocol.encode_worn(slot, look)
+		for peer: int in remote_peers():
+			s.send_worn(peer, payload)
+
+
 # --- movement --------------------------------------------------------------------------------
 
 ## A client's input frames.
@@ -1704,6 +1721,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_send_prayer()  # M10b
 	_send_world()  # M11c: the collection; M12c: and the world's progress
 	_send_inventories()
+	_send_worn()  # format-29
 	if batch_tick:
 		_send_skills()  # M9c
 	s.bots.host_after_tick(now)
@@ -2822,11 +2840,19 @@ func _door(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 ## ARMOR: request rate, then put the armour in that hotbar slot on (Gear.equip: alive, no action playing, not carrying the
 ## altar: offline the click only puts it on then) or take it off (ARMOR_OFF, Gear.unequip: a free slot). The owner gets its
-## inventory.
+## inventory. format-29: the slot is any of the bag (a Shift+click there, Main.wear_slot), taking off names the part (the frame's count:
+## Gear.PARTS' place), and ARMOR_HAT shows or hides the hat (the count 0 / 1; in any state: nothing moves).
 func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
+		return
+	if frame.slot == NetProtocol.ARMOR_HAT:
+		p.inventory.set_hide_hat(frame.count != 0)
+		m.count_done("armor_hat")
+		m.inventory_dirty = true
+		_changed = true
+		s.log_event("armor", "slot=%d hat %s" % [m.slot, "hidden" if p.inventory.hide_hat else "shown"])
 		return
 	var off: bool = frame.slot == NetProtocol.ARMOR_OFF
 	var why: String = ""
@@ -2837,7 +2863,7 @@ func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif not off and p.to_sim().busy_next():  # dashing or staggered it may, as offline: the click was lost without a word
 		why = WHY_BUSY
 	else:
-		why = Gear.unequip(p.inventory) if off else Gear.equip(p.inventory, frame.slot)
+		why = Gear.unequip(p.inventory, frame.count) if off else Gear.equip(p.inventory, frame.slot, true)
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return
