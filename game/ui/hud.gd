@@ -822,7 +822,7 @@ func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (bottom left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (on the left edge) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
