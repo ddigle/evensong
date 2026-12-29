@@ -1,8 +1,9 @@
 extends SceneTree
-## Whether a pool on a wide dungeon's floor is seen wherever it lies: a pool beside the player in every room of both, each looked for in the picture where it
-## should be. For list.txt:
+## Whether what lies on a wide dungeon's floor is seen wherever it is: pools, then burning ground, beside the player in every room of both, each looked for in
+## the picture where it should be. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --time=day
-## Prints POOLS lines: the pools not seen, and how many were. Pictures of the first few not seen: OUT/unseen_<map>_<room>.png. Without the dungeon's art there are none.
+## Prints POOLS lines: those not seen, and how many were. Pictures of the first few not seen: OUT/unseen_<pools|fires>_<map>_<room>.png. Without the dungeon's
+## art there are none.
 const BESIDE: Array[Vector2] = [Vector2(-52, -8), Vector2(52, -8), Vector2(0, 40)]
 const NEAR: int = 34  # px of the picture round the pool's middle that are compared
 const ENOUGH: int = 200  # px that must be others with the pool there
@@ -31,12 +32,14 @@ func _go() -> void:
 		if View3D.live.delve == null:
 			print("POOLS the dungeon's art is not in this build")
 			break
-		await _map(main, out)
+		for fires: bool in [false, true]:
+			await _map(main, out, fires)
 	quit()
 
 
-func _map(main: Main, out: String) -> void:
+func _map(main: Main, out: String, fires: bool) -> void:
 	var a: Arena = main.arenas[main.current_map]
+	var what: String = "fires" if fires else "pools"
 	var rooms: Array[Rect2i] = View3D.live.delve.plan.rooms
 	var seen: int = 0
 	var all: int = 0
@@ -44,12 +47,16 @@ func _map(main: Main, out: String) -> void:
 	for i: int in rooms.size():
 		var spot: Vector2 = Arena.spawn_feet(rooms[i].get_center() + Vector2i(0, 1))
 		a.pools.clear()
+		a.fires.clear()
 		await _stand(main, a, spot, 40)
 		var bare: Image = await _shot()
 		var laid: Array[Vector2] = []
 		for off: Vector2 in BESIDE:
 			if a.add_pool(spot + off, 20.0, 90000, 90000, 0):
 				laid.append(spot + off)
+		if fires:
+			a.fires.assign(a.pools)
+			a.pools.clear()
 		await _stand(main, a, spot, 6)
 		var with: Image = await _shot()
 		var gone: PackedStringArray = []
@@ -61,12 +68,13 @@ func _map(main: Main, out: String) -> void:
 			else:
 				gone.append(str(p))
 		if not gone.is_empty():
-			print("POOLS map %d room %d at %s: not seen %s" % [main.current_map, i, spot, ", ".join(gone)])
+			print("POOLS map %d %s, room %d at %s: not seen %s" % [main.current_map, what, i, spot, ", ".join(gone)])
 			if kept < 3:
 				kept += 1
-				with.save_png("%s/unseen_%d_%02d.png" % [out, main.current_map, i])
+				with.save_png("%s/unseen_%s_%d_%02d.png" % [out, what, main.current_map, i])
 	a.pools.clear()
-	print("POOLS map %d: %d of %d seen" % [main.current_map, seen, all])
+	a.fires.clear()
+	print("POOLS map %d: %d of %d %s seen" % [main.current_map, seen, all, what])
 
 
 ## How many px round `at` are clearly others in `b` than in `a`.
