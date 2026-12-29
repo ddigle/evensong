@@ -8,6 +8,7 @@ func run() -> Array[String]:
 	_check_places()
 	_check_ring()
 	_check_kept()
+	_check_sown()
 	_check_open_land()
 	_check_rain()
 	await _check_ring_told()
@@ -194,9 +195,10 @@ func _check_ring_told() -> void:
 	await await_frames(1)
 
 
-## A ring left whole for a day has herbs in its middle the next morning, once; one that is picked from has none.
+## A ring left whole for a day has herbs in its middle the next morning; one that is picked from has none.
 func _check_kept() -> void:
 	var seen: int = 0
+	var kinds: Dictionary[int, bool] = {}
 	for world_seed: int in [1, 2, 3, 4]:
 		var d: WorldData = _world(world_seed)
 		for day: int in range(2, 30):
@@ -209,7 +211,8 @@ func _check_kept() -> void:
 			var middle: Vector2i = ring[0].cell - WildGrowth.RING[0]
 			check(WildGrowth.kept(d, day).is_empty(), "the morning it came: nothing yet")
 			var herbs: Array[EditLog.WorldEdit] = WildGrowth.kept(d, day + 1)
-			check(herbs.size() == WildGrowth.RING_HEART.size() and WildGrowth.count_of(herbs, &"wild") == herbs.size(), "the next: %d herbs" % herbs.size())
+			kinds[herbs[0].value if not herbs.is_empty() else 0] = true
+			check(herbs.size() == 3 and WildGrowth.count_of(herbs, &"wild") == herbs.size(), "the next: %d herbs" % herbs.size())
 			for e: EditLog.WorldEdit in herbs:
 				check((e.cell - middle).length() < 2.0 and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_for(e.value)) and e.value == herbs[0].value, "common ones, of a kind, in its middle: %s" % (e.cell - middle))
 			check(_same(herbs, WildGrowth.kept(d, day + 1)), "the same herbs whoever asks")
@@ -219,14 +222,17 @@ func _check_kept() -> void:
 			d.altar_rect = altar
 			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, 0)
 			check(WildGrowth.kept(d, day + 1).is_empty(), "one picked: none")
+			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, WorldItems.value_of(WildGrowth.RING_OF[0 if ring[3].value != WorldItems.value_of(WildGrowth.RING_OF[0]) else 1]))
+			check(WildGrowth.kept(d, day + 1).is_empty(), "another mushroom in its place: none")
 			d.set_value(WorldData.Layer.VEGETATION, ring[3].cell, ring[3].value)
 			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_LANTERN)
 			check_eq(WildGrowth.kept(d, day + 1).size(), herbs.size() - 1, "a lantern in it: none on that tile")
 			d.set_value(WorldData.Layer.PLACEABLE, middle + WildGrowth.RING_HEART[0], WorldData.PLACEABLE_NONE)
-			check(WildGrowth.kept(d, day + 2).is_empty(), "the morning after that: once a ring")  # picked or not
+			check(WildGrowth.kept(d, day + 2).is_empty(), "the morning after that: none, as nearly always")
 			for e: EditLog.WorldEdit in ring:
 				d.set_value(e.layer, e.cell, 0)
 	check(seen >= 20, "rings enough to tell: %d" % seen)
+	check_eq(kinds.size(), WildGrowth.HEART_OF.size(), "one ring has these herbs, another those")
 	# an old ring that stands by chance where one would have come up yesterday, had there been fog
 	var d: WorldData = _world(1)
 	var clear: int = 2
@@ -240,6 +246,61 @@ func _check_kept() -> void:
 	for off: Vector2i in WildGrowth.RING:
 		d.set_value(WorldData.Layer.VEGETATION, at + off, value)
 	check(WildGrowth.kept(d, clear + 1).is_empty(), "no fog yesterday: it is an old one, none")
+
+
+## After a windy afternoon or night one sprout stands on a bare plot in the light, of what grows there already; not while one waits for water.
+func _check_sown() -> void:
+	var seen: int = 0
+	var spots: Dictionary[Vector2i, bool] = {}
+	for world_seed: int in [1, 2, 3]:
+		for kind: int in [Farming.KIND_NONE, Farming.KIND_BUFF, Farming.KIND_POISON]:
+			var d: WorldData = _world(world_seed)
+			var soil: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL)
+			if kind != Farming.KIND_NONE:
+				d.set_value(WorldData.Layer.VEGETATION, soil[0], Farming.Field.new(kind, 3).value())
+			for day: int in range(2, 22):
+				var got: Array[EditLog.WorldEdit] = WildGrowth.sown(d, day)
+				var blew: bool = Weather.kind_of(world_seed, day - 1, 2) == Weather.Kind.WIND or Weather.kind_of(world_seed, day - 1, 3) == Weather.Kind.WIND
+				check_eq(got.size(), 1 if blew else 0, "seed %d day %d, wind %s: sprouts" % [world_seed, day, blew])
+				if got.is_empty():
+					continue
+				seen += 1
+				var c: Vector2i = got[0].cell
+				spots[c] = true
+				var f: Farming.Field = Farming.Field.of(got[0].value)
+				check(Farming.is_tilled(d, c) and d.get_value(WorldData.Layer.VEGETATION, c) == 0 and Farming.withers_at(d, c).is_empty(), "on a bare plot where it lives: %s" % c)
+				check(f.stage == WildGrowth.SPROUT_STAGE and not f.wet and not f.withered and f.kind == (Farming.KIND_BUFF if kind == Farming.KIND_BUFF else Farming.KIND_HEALING),
+					"a sprout of what grows there, never the herbalist's: %s" % f.describe())
+				check(_same(got, WildGrowth.sown(d, day)), "the same whoever asks")
+				var by: Array[Vector2] = [(Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE]
+				var other: Array[EditLog.WorldEdit] = WildGrowth.sown(d, day, by)
+				check(other.is_empty() or other[0].cell != c, "not under somebody's feet")
+				var altar: Rect2i = d.altar_rect
+				d.altar_rect = Rect2i()
+				check(WildGrowth.sown(d, day).is_empty(), "the altar carried: none")
+				d.altar_rect = altar
+				# all but that plot sown or wet: a wet one keeps its water; one that waits for water keeps others away
+				var was: PackedByteArray = d.layers[WorldData.Layer.VEGETATION].duplicate()
+				for s: Vector2i in soil:
+					d.set_value(WorldData.Layer.VEGETATION, s, Farming.Field.new(0, 0, true).value() if s == c else Farming.Field.new(1, 2).value())
+				var last: Array[EditLog.WorldEdit] = WildGrowth.sown(d, day)
+				check(last.size() == 1 and last[0].cell == c and Farming.Field.of(last[0].value).wet, "on wet soil it is wet")
+				d.set_value(WorldData.Layer.VEGETATION, soil[1] if soil[1] != c else soil[2], Farming.Field.new(1, 1).value())
+				check(WildGrowth.sown(d, day).is_empty(), "one waits for water: no more")
+				for s: Vector2i in soil:
+					d.set_value(WorldData.Layer.VEGETATION, s, Farming.Field.new(1, 2).value())
+				check(WildGrowth.sown(d, day).is_empty(), "no plot is bare: none")
+				d.set_value(WorldData.Layer.VEGETATION, c, 0)
+				d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_BAG)
+				check(WildGrowth.sown(d, day).is_empty(), "a bag lies on the only bare one: none")
+				d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE)
+				d.set_value(WorldData.Layer.CORRUPTION, c + Vector2i.RIGHT, 1)
+				check(WildGrowth.sown(d, day).is_empty(), "corruption beside it: it would wither, none")
+				d.set_value(WorldData.Layer.CORRUPTION, c + Vector2i.RIGHT, 0)
+				for i: int in was.size():
+					if d.layers[WorldData.Layer.VEGETATION][i] != was[i]:
+						d.set_value(WorldData.Layer.VEGETATION, Vector2i(i % d.size.x, i / d.size.x), was[i])
+	check(seen >= 30 and spots.size() >= 5, "often enough, and not always there: %d on %d plots" % [seen, spots.size()])
 
 
 func _same(a: Array[EditLog.WorldEdit], b: Array[EditLog.WorldEdit]) -> bool:
@@ -269,7 +330,22 @@ func _check_kept_told() -> void:
 	main._note_ring()
 	check_eq(main.hud._note_texts.count(said), 1, "told of once")
 	check(not "\n".join(main.hud._note_texts).contains("둥글게"), "no new ring to tell of")
+	# the wind's sprout: the farm takes it up, and it grows once watered
+	var blown: int = 2
+	while not WildGrowth.blew_on(d.world_seed, blown - 1):
+		blown += 1
+	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	main.farms[Config.MAP_SURFACE].plots.clear()
+	main._grow_wild(blown)
+	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
+	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	main.put_test_sown()
+	var sprouts: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL).filter(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.VEGETATION, c) != 0)
+	check(sprouts.size() == 1 and (sprouts[0] - Aim.feet_cell(main.player.sim_position)).length() <= 2.0, "--test-sown: he stands beside the one: %s" % [sprouts])
 	main.hud._note_texts.clear()
+	main._ring_due = false
 	main.put_test_ring()
 	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
 	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")

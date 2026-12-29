@@ -355,7 +355,7 @@ var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
-var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
+var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -1779,8 +1779,13 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty(), kept.size()])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
+	for e: EditLog.WorldEdit in sown:
+		land.apply_edit(e)
+		if farms.has(Config.MAP_SURFACE):
+			farms[Config.MAP_SURFACE].sync_cell(e.cell)
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size(), sown.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -5821,6 +5826,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_sown:
+		put_test_sown()
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
@@ -5874,6 +5881,26 @@ func put_test_ring() -> void:
 	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
 	_ring_due = true
 	_note_ring()
+
+
+## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
+func put_test_sown() -> void:
+	var day: int = world_progress().day + 1
+	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
+		day += 1
+	var got: Array[EditLog.WorldEdit] = WildGrowth.sown(world.data, day)
+	print("EVENSONG_TEST_SOWN at=%s" % (got[0].cell if not got.is_empty() else Vector2i(-1, -1)))
+	if got.is_empty():
+		return
+	world.apply_edit(got[0])
+	if ensure_farm(Config.MAP_SURFACE):
+		farms[Config.MAP_SURFACE].sync_cell(got[0].cell)
+	for off: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)] as Array[Vector2i]:
+		var c: Vector2i = got[0].cell + off
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c):
+			player.teleport(Arena.spawn_feet(c))
+			camera.follow()
+			return
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a
