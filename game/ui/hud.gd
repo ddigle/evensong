@@ -270,6 +270,8 @@ var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
+var _under_way: Dictionary[StringName, bool] = {}  # of those: not all of it yet
+var _note_long: Dictionary[String, int] = {}  # msec: the notes said to stay another time than Config.NOTE_MS
 ## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
@@ -615,18 +617,51 @@ func show_prompt(key: String, words: String = "") -> void:
 ## to go next stays Config.NOTE_GOAL_MS; each stands on a dark plate (_draw_text).
 func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	Sfx.ui(&"note")
+	while _note_texts.size() >= Config.NOTES_SHOWN:
+		var out: int = _note_to_drop()
+		_note_texts.remove_at(out)
+		_note_until.remove_at(out)
+	for gone: String in _note_long.keys():
+		if not _note_texts.has(gone):
+			_note_long.erase(gone)
+	if ms == Config.NOTE_MS:
+		_note_long.erase(text)
+	else:
+		_note_long[text] = ms
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + ms)
-	if _note_texts.size() > Config.NOTES_SHOWN:
-		_note_texts.resize(Config.NOTES_SHOWN)
-		_note_until.resize(Config.NOTES_SHOWN)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
+## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
+## The older of two alike.
+func _note_to_drop() -> int:
+	var counts: Array[String] = []
+	for what: StringName in _under_way:
+		counts.append(_counted[what])
+	var now: int = Time.get_ticks_msec()
+	var out: int = -1
+	var out_counts: bool = false
+	var least: float = INF
+	for i: int in range(_note_texts.size() - 1, -1, -1):
+		var c: bool = counts.has(_note_texts[i])
+		var left: float = float(_note_until[i] - now) / _note_long.get(_note_texts[i], Config.NOTE_MS)
+		if out < 0 or (c and not out_counts) or (c == out_counts and left < least):
+			out = i
+			out_counts = c
+			least = left
+	return out
 
 
 ## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
 func recount(what: StringName, text: String, last: bool = false) -> void:
 	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
 	_counted[what] = text
+	if last:
+		_under_way.erase(what)
+	else:
+		_under_way[what] = true
 	if i >= 0 and not last:
 		_note_texts[i] = text
 		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS

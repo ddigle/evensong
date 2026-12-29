@@ -231,6 +231,49 @@ func _check_errands(main: Main, spend: Callable) -> void:
 	p.served.clear()
 	spend.call(r)
 	_check_same_errand(main, spend)
+	_check_notes_make_room(main.hud)
+
+
+## A fifth note: a count under way makes room, then the one with the least time left; a goal's note and a whole count stay.
+func _check_notes_make_room(hud: Hud) -> void:
+	var clear: Callable = func() -> void:
+		hud._note_texts.clear()
+		hud._note_until.clear()
+	clear.call()
+	hud.note("goal", Config.NOTE_GOAL_MS)
+	for i: int in Config.NOTES_SHOWN:
+		hud.recount("c%d" % i, "c%d 1" % i)
+	check_eq(hud._note_texts, PackedStringArray(["c3 1", "c2 1", "c1 1", "goal"]), "the oldest count went, not the goal's note under it")
+	hud._note_until[2] += 1000  # counted on since
+	hud.note("news")
+	check_eq(hud._note_texts, PackedStringArray(["news", "c3 1", "c1 1", "goal"]), "the count that stood still the longest")
+	hud.recount("c2", "c2 2")
+	check_eq(hud._note_texts, PackedStringArray(["c2 2", "news", "c1 1", "goal"]), "one that went is there again at its next")
+	clear.call()
+	hud.recount("whole", "whole 1")
+	hud.recount("whole", "whole 2", true)
+	hud.recount("count", "count 1")
+	hud.note("a")
+	hud.note("b")
+	hud.note("c")
+	check_eq(hud._note_texts, PackedStringArray(["c", "b", "a", "whole 2"]), "all of it is no count: the newer one under way went before it")
+	hud.note("d")
+	check_eq(hud._note_texts, PackedStringArray(["d", "c", "b", "a"]), "no count, all as long: the oldest")
+	clear.call()
+	hud.note("goal", Config.NOTE_GOAL_MS)
+	for text: String in ["a", "b", "c"] as Array[String]:
+		hud.note(text)
+	hud._note_until[3] -= 1000  # said a second ago, the others nearly two
+	for i: int in 3:
+		hud._note_until[i] -= 1900 + i
+	hud.note("d")
+	check_eq(hud._note_texts, PackedStringArray(["d", "c", "b", "goal"]), "no count: the one most read, not the oldest")
+	hud._note_until[3] = Time.get_ticks_msec() + 4500  # more left than any short one has, but read for longer
+	hud._note_until[2] = Time.get_ticks_msec() + 3000
+	hud._note_until[1] = Time.get_ticks_msec() + 3000
+	hud.note("e")
+	check_eq(hud._note_texts, PackedStringArray(["e", "d", "c", "b"]), "a short one just said is not thrown away for a goal's read long since")
+	clear.call()
 
 
 ## Two ask for the same thing: one note, all of it only when there is enough for both, and what is left after one has his.
