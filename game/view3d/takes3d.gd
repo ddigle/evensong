@@ -2,6 +2,7 @@ class_name Takes3D
 extends Node3D
 ## View only: what the player takes from the world (picks up, picks, mines, fells, takes down) hops off its place and flies into their hands.
 ## Seen from two things that come in either order, offline and in a session: the edit that took it away, and the bag that holds more.
+## What he hands to someone flies the other way (handed), and what he is given for it comes back from there.
 
 ## PROVISIONAL (by eye): how long after each other the two may come (ms), how far away the place may be (px), how long the flight is (s), how
 ## high the hop (px), what flies at once at most, and how much later each next one starts (s).
@@ -13,6 +14,8 @@ const MOST: int = 6
 const EACH: int = 3
 const NEXT: float = 0.07
 const HAND_UP: float = 11.0
+## PROVISIONAL (by eye): how long after a thing was handed over what is given for it sets out (s): it has just arrived.
+const BACK: float = 0.45
 const MOST_PLACES: int = 9
 const DRINK_SIZE: float = 0.5
 
@@ -29,12 +32,14 @@ var _places: PackedVector2Array = []  # where something was taken last: a miner'
 var _place_at: int = -APART_MSEC
 var _more: Dictionary[StringName, int] = {}  # what came into the bag and has no place yet
 var _more_at: int = 0
+var _late: float = 0.0  # so much later (s) what comes next sets out
 
 
 class Flight:
 	extends RefCounted
 	var pic: Sprite3D
 	var from: Vector2
+	var to: Vector2 = Vector2.INF  # INF: into the player's hands, wherever he goes
 	var t: float = 0.0  # below 0: it waits
 
 
@@ -57,6 +62,18 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit) -> void:
 static func _grows(v: int) -> bool:
 	var f: Farming.Field = Farming.Field.of(v)
 	return v != 0 and (f == null or f.kind != Farming.KIND_NONE)
+
+
+## The player at `feet` hands `n` of `id` to someone at `to` (world px), before his bag has what he gets for it.
+static func handed(id: StringName, n: int, feet: Vector2, to: Vector2) -> void:
+	var v: View3D = View3D.live
+	if v == null or v.takes == null:
+		return
+	for i: int in mini(n, EACH):
+		v.takes._throw(id, feet, to)
+	v.takes._places.clear()
+	v.takes._took(to)
+	v.takes._late = BACK
 
 
 func _took(at: Vector2) -> void:
@@ -101,7 +118,8 @@ func follow(p: Player, delta: float) -> void:
 		f.pic.visible = f.t >= 0.0
 		if f.t >= 0.0:
 			var way: float = f.t * f.t * (3.0 - 2.0 * f.t)
-			f.pic.position = _ground.at(f.from.lerp(p.position, way), lerpf(5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + Vector3(0.0, 0.0, 0.3)
+			var out: bool = f.to.is_finite()
+			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + Vector3(0.0, 0.0, 0.3)
 			f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
 
 
@@ -123,6 +141,8 @@ func _look(p: Player) -> void:
 				_more_at = ms
 	_bag = bag
 	_had = now
+	if ms - _place_at > APART_MSEC:
+		_late = 0.0  # he got nothing for it
 	if _more.is_empty():
 		return
 	if ms - _more_at > APART_MSEC:
@@ -135,6 +155,7 @@ func _look(p: Player) -> void:
 				n += 1
 		_more.clear()
 		_places.clear()  # what comes next has a place of its own
+		_late = 0.0
 
 
 ## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty).
@@ -187,7 +208,7 @@ func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	return pic
 
 
-func _throw(id: StringName, from: Vector2) -> void:
+func _throw(id: StringName, from: Vector2, to: Vector2 = Vector2.INF) -> void:
 	var tex: Texture2D = ItemIcons.texture_for(id)
 	if flying.size() >= MOST or tex == null:
 		return
@@ -195,5 +216,11 @@ func _throw(id: StringName, from: Vector2) -> void:
 	f.pic = _picture(tex, 0.7)
 	f.pic.visible = false
 	f.from = from + Vector2(randf_range(-4.0, 4.0), 0.0)
-	f.t = -flying.size() * NEXT / SEC
+	f.to = to
+	f.t = -(flying.size() * NEXT if _late == 0.0 else _late + _coming() * NEXT) / SEC
 	flying.append(f)
+
+
+## How many are on their way to the player.
+func _coming() -> int:
+	return flying.filter(func(f: Flight) -> bool: return not f.to.is_finite()).size()

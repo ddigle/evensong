@@ -2129,10 +2129,19 @@ func talk_to(id: StringName) -> void:
 		hud.clear_refusal()
 	if r.gave == null:
 		return
+	_hand_over(id, r.gave)
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d" % [id, r.gave.item, r.gave.count, r.gave.reward])
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
+
+
+## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
+func _hand_over(id: StringName, r: VillagerTalk.Request) -> void:
+	for v: VillagerView in folk.views:
+		if v.id == id:
+			Takes3D.handed(r.item, r.count, player.position, v.position)
+	folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
 ## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
@@ -5860,7 +5869,8 @@ func put_test_hello(id: StringName) -> void:
 
 
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
-func put_test_favour(id: StringName) -> void:
+## `hands`: false leaves him before that, with it in his bag.
+func put_test_favour(id: StringName, hands: bool = true) -> void:
 	raise_village(true)
 	step_folk()
 	var its: Array[VillagerView] = []
@@ -5881,7 +5891,8 @@ func put_test_favour(id: StringName) -> void:
 			break
 	player.inventory.add(r.item, r.count)
 	talk_to(id)
-	talk_to(id)
+	if hands:
+		talk_to(id)
 	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
 
 

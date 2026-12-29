@@ -27,7 +27,7 @@ var _rains: Array[Vector2i] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
-## Who says hello (VillagerHello), by number: for how many ticks now.
+## Who says hello (VillagerHello) or is glad of what he got, by number: for how many ticks now (below 0: he will hop).
 var _hails: Dictionary[int, int] = {}
 
 
@@ -222,7 +222,12 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 
 ## Villager `id` says hello with `text`: it stops, turns to the player and hops.
 func hail(id: StringName, text: String) -> void:
+	hop(id)
+	say(id, text)
+
+
+## Villager `id` hops, in `wait` ticks, and stands turned to the player meanwhile.
+func hop(id: StringName, wait: int = 0) -> void:
 	for i: int in views.size():
 		if is_instance_valid(views[i]) and views[i].id == id:
-			_hails[i] = 0
-	say(id, text)
+			_hails[i] = -wait

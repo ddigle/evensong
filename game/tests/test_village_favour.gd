@@ -102,9 +102,12 @@ func _check_told(main: Main, id: StringName) -> void:
 	var silver: int = main.player.inventory.count_of(ItemDB.MONEY)
 	for again: String in ["handed over", "asked again"] as Array[String]:
 		its[0].bubble.hush()
+		main.folk._hails.clear()
 		main.talk_to(id)
 		check_eq(its[0].bubble.lines, SpeechBubble.lines_of(words), "%s, %s" % [id, again])
 		check(its[0].bubble.visible, "%s, %s: said" % [id, again])
+		var glad: Array[int] = main.folk._hails.values().filter(func(age: int) -> bool: return age < 0)
+		check_eq(glad.size(), 1 if again == "handed over" else 0, "%s, %s: hops once he has it" % [id, again])
 	check_eq(main.player.inventory.count_of(ItemDB.MONEY), silver + r.reward, "%s pays once" % id)
 	main.talk_to(id)
 	check(its[0].bubble.lines != SpeechBubble.lines_of(words), "%s: and then as ever" % id)
