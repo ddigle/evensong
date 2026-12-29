@@ -85,6 +85,10 @@ const EFFECT_ICON_GAP: int = 3
 ## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
 const EFFECT_ROW: int = 13
 const EFFECT_WORDS_MS: int = 5000
+## IMPL: the rows the effects and then the signs have under the bars: a card at the left of the grid may begin right below. A sign past them stands
+## right of the bars and the hour's mark (sign_at), so far apart (px).
+const SIGN_ROWS: int = 4
+const SIGN_GAP: int = 6
 ## 2-3 (IMPL): the refused key's line (refuse): how long it shows (the same words again start over) and how far over the prompt it stands
 ## (clear of the skill row's own line).
 const REFUSED_MS: int = 2200
@@ -540,7 +544,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s|%d" % [time_phase, effects_key(), sheltered, _blink_step()]
+			+ "|%d|%s|%s|%d" % [time_phase, effects_key(), signs(), _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -1037,6 +1041,28 @@ func show_shelter(on: bool) -> void:
 	sheltered = on
 
 
+## The lines under the effects, each with its colour: the shelter he rests in, and how long a soup still works (dim while it rests: Meal).
+func signs() -> Array[Array]:
+	var out: Array[Array] = []
+	if sheltered:
+		out.append([NamesKo.SHELTER, UiText.GOLD])
+	if player != null and is_instance_valid(player) and player.meal.soup > 0:
+		out.append([NamesKo.fed(player.meal.soup), UiText.DIM if player.meal.wait > 0 else UiText.INK])
+	return out
+
+
+## Where line `i` of signs() stands while `effects` effects are shown.
+func sign_at(i: int, effects: int) -> Vector2i:
+	if effects + i < SIGN_ROWS:
+		return effect_icon_at(effects + i) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2)
+	var at: Vector2i = BAR_AT + Vector2i(HP_BAR.x + 4 + TIME_MARK + SIGN_GAP, -2)
+	var its: Array[Array] = signs()
+	for k: int in range(maxi(SIGN_ROWS - effects, 0), i):
+		var text: String = its[k][0]
+		at.x += UiText.width(text) + SIGN_GAP
+	return at
+
+
 ## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
@@ -1047,7 +1073,7 @@ func notes_at() -> Vector2i:
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
-	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size() + (1 if sheltered else 0)).y)
+	var at: Vector2i = Vector2i(4, effect_icon_at(mini(_effect_since.size() + signs().size(), maxi(_effect_since.size(), SIGN_ROWS))).y)
 	var rows: PackedStringArray = note_rows()[0]
 	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
@@ -2316,8 +2342,11 @@ func _draw_vitals() -> void:
 		UiText.draw(canvas, at + Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP, (EffectMarks.FABLE_SIZE - 9) / 2), effect_words(player, kinds[i]))
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(EffectMarks.FABLE_SIZE, 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
-	if sheltered:
-		UiText.draw(canvas, effect_icon_at(kinds.size()) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2), NamesKo.SHELTER, UiText.GOLD)
+	var its: Array[Array] = signs()
+	for i: int in its.size():
+		var text: String = its[i][0]
+		var color: Color = its[i][1]
+		UiText.draw(canvas, sign_at(i, kinds.size()), text, color)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.

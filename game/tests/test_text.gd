@@ -171,7 +171,7 @@ func _check_items() -> void:
 		check(not hunted.any(func(row: Array) -> bool: return row[0] == &"hide_worn"), "no archer's %s gives the worn hide, as its card says" % kind)
 	check(NamesKo.item_note(&"hide_worn").begins_with(NamesKo.class_name_of(Config.HUNTER_CLASS) + " 말고"), "the worn hide names who does not get it")
 	check_eq(NamesKo.used_at(&"log"), "손 제작 · 작업대", "the stations that take a log")
-	check_eq(NamesKo.used_at(&"mushroom_a"), "", "a mushroom is no material")
+	check_eq([NamesKo.used_at(&"mushroom_a"), NamesKo.used_at(&"herb_clump")], ["작업대", ""], "a mushroom goes into the soup, a clump of grass into nothing")
 	check_eq(NamesKo.used_at(ItemDB.MONEY), "", "nor is money: that a boss is called with it is not told before")
 	check_eq(NamesKo.item(&"no_such_item"), "no_such_item", "an unknown id shows as itself")
 
@@ -328,8 +328,8 @@ func _check_fits() -> void:
 	var shop: Shop = Shop.new()
 	for i: int in Shop.offers().size():
 		tallest = maxi(tallest, _card_fits(InfoCard.of_offer(shop, inv, i, Config.SHOP_RESTOCK_TICKS), "offer %d" % i))
-	# The effects' rows (the four the HUD can show at once) stay readable over a card at the left of the grid.
-	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2  # the larger of the two sets
+	# The effects' rows (the four the HUD can show at once; the signs fill them up and then stand elsewhere: Hud.sign_at) stay readable over a card at the left of the grid.
+	var effects_end: int = Hud.effect_icon_at(Hud.SIGN_ROWS - 1).y + EffectMarks.FABLE_SIZE + 2  # the larger of the two sets
 	check(grid - tallest - UiText.LINE >= effects_end, "the tallest card (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
 		tallest, grid - tallest - UiText.LINE, effects_end])
 	check(InfoCard.MARGIN + InfoCard.WIDTH <= Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x, "and ends left of the grid")

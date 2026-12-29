@@ -60,6 +60,11 @@ var altar_hold: int = 0
 var respawn_wait_logged: bool = false
 ## Host (M13 review): its LEAVE request ran (SessionHost._leave): nothing of it runs any more; it is gone once its client disconnects.
 var leaving: bool = false
+## Host: the piece of this member's last repair while the one more blow on it may come (Hammer; null: none), that repair, and the host tick it was
+## done at (SessionHost._strike).
+var hot: ItemStack = null
+var hot_recipe: Crafting.Recipe = null
+var hot_at: int = 0
 var combat: Dictionary[String, int] = {}
 ## Host (M9c): this member's client's copy of its skill state as the host works it out (the last skills message's state run on with
 ## its moving / up flags, SessionHost._tick_skills: what the client shows now) and how many skills messages it got

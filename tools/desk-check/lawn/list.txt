@@ -1,0 +1,2 @@
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --test-altar-tier=2
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night --test-altar-tier=2
