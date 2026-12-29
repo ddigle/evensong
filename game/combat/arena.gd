@@ -444,6 +444,7 @@ static func mirror(p_data: WorldData) -> Arena:
 	a.map_id = p_data.map_id
 	a.safe = SafeZone.for_world(p_data)
 	a.spawning = false
+	a.casts.mirror = true
 	a.shrine_hp = Config.SHRINE_HP if a.shrine_rect().has_area() else 0
 	return a
 
@@ -2767,6 +2768,10 @@ func announce_skill_events() -> void:
 		if not s.announced:
 			s.announced = true
 			shot_events.append(strike_event(s))
+	for c: ChoiceCasts.Cast in casts.list:
+		if not c.announced:
+			c.announced = true
+			shot_events.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	for z: Zone in zones:
 		if not z.announced:
 			z.announced = true
@@ -2783,6 +2788,8 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	for c: ChoiceCasts.Cast in casts.list:
+		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
 
 

@@ -24,6 +24,8 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 ## M13b: the rig's host allows two players of one class (--test-duplicate-classes): these files were written before ● R54. tests/
 ## test_net_saves.gd sets it false and checks the rule.
 var rig_duplicates: bool = true
+## The host was started with --test-choice (NetSession.choice_on).
+var rig_choice: bool = false
 ## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
 var rig_spread: bool = false
 ## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
@@ -400,6 +402,7 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 		r.s.worlds[Config.MAP_DUNGEON2] = r.dungeon2
 	r.s.options = CliOptions.new()
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
+	r.s.options.test_choice = rig_choice
 	r.s.options.class_id = host_class
 	r.s.options.test_no_spawns = not spawns
 	r.s.options.test_no_creatures = not creatures  # M11c: these are the fights' checks; tests/test_net_wild.gd turns the herd on
