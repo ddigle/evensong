@@ -5,7 +5,7 @@ extends RefCounted
 ## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. Nothing here adds
 ## damage or defence. Offline Main's only (Main._watch_vow, _vow_won); the character file keeps it (CharacterSave "deeds").
 
-## The deeds done, in the order they were; the last is the one shown.
+## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
 ## The one taken with a call and neither kept nor broken yet (&"" = none), the world it was taken in, and whether its fight has begun: opened again after
 ## that the boss sleeps whole, so the vow is broken (nobody gets a second try by leaving).
@@ -32,10 +32,22 @@ func keep() -> void:
 	drop()
 
 
-## The last one this build has a name for.
+## Those this build has a name for.
+func known() -> Array[StringName]:
+	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id))
+
+
 func shown() -> StringName:
-	var known: Array[StringName] = names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id))
-	return known[-1] if not known.is_empty() else &""
+	var all: Array[StringName] = known()
+	return all[-1] if not all.is_empty() else &""
+
+
+## The next of its names is the one shown: the one not shown for the longest, so that each has its turn.
+func turn() -> void:
+	var all: Array[StringName] = known()
+	if all.size() > 1:
+		names.erase(all[0])
+		names.append(all[0])
 
 
 func copy() -> Vow:

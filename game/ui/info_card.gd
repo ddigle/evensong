@@ -444,6 +444,17 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	return c
 
 
+## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, and the other names it may have.
+static func of_names(vow: Vow, weapon: ItemStack, class_id: String) -> Content:
+	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, vow.shown(), class_id), weapon.id)
+	c.line(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(vow.shown(), class_id)}))
+	var others: Array = vow.known().filter(func(id: StringName) -> bool: return id != vow.shown()).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
+	if not others.is_empty():
+		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
+		c.line(NamesKo.hint("rename"), UiText.DIM)
+	return c
+
+
 ## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
 static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, chests: Array[WorldData.Chest] = []) -> Content:
 	if worn == null:

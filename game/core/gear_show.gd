@@ -40,8 +40,8 @@ extends Node
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
 ##   vow      the relic bench on the leader's call with a vow; _fight the fight with how it stands under his bar, _broken the moment it breaks,
-##            _kept he has fallen and the silver weapon goes by its new name
-const SHOWS: PackedStringArray = ["vow", "vow_fight", "vow_broken", "vow_kept", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from
+const SHOWS: PackedStringArray = ["vow", "vow_fight", "vow_broken", "vow_kept", "vow_names", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -86,6 +86,10 @@ func set_up() -> void:
 	match what:
 		"vow", "vow_fight", "vow_broken", "vow_kept":
 			_call_with_a_vow()
+		"vow_names":
+			main.vow.names.assign(Config.VOWS.keys())
+			p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			main.hud.set_open(true)
 		"compare":
 			open_on(&"armor_t2")
 		"pin", "pinned":
@@ -438,7 +442,9 @@ func _process(_delta: float) -> void:
 func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
-	if what.begins_with("vow_"):
+	if what == "vow_names":
+		main.hud.hover_at(Vector2(main.hud.worn.named().get_center()))
+	elif what.begins_with("vow_"):
 		_in_the_fight()
 	elif what == "sell":  # now: the card leaves a slot when the offer picked changes
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))

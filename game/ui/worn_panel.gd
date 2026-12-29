@@ -10,6 +10,7 @@ const WIDTH: int = InfoCard.WIDTH
 const PAD: int = 4
 const HEADER: int = 16
 const PIECE: int = 25
+const NAME_ROOM: int = WIDTH - 2 * PAD - Hud.SLOT - 4 - InfoCard.RIM
 ## The parts as they are shown, from head to foot (not the order they are saved and sent in, whose first is the top), by their names in the character's file (docs/design/format.md; "armor" is the top).
 const PARTS: Array[StringName] = [&"hat", &"armor", &"gloves", &"bottom", &"shoes", &"cloak"]
 ## How several parts are shown (○, docs/design/gear.md): six icons in a line and their sum under them, or each beside its name and defence, two in
@@ -27,6 +28,8 @@ var _lines: Array[Array] = []
 var _who: Player = null
 var _seen: String = ""
 var _worn: Dictionary[StringName, ItemStack] = {}
+## The deeds the weapon may go by (Hud.vow).
+var vow: Vow = Vow.new()
 ## --test-gear=slots...: parts there are no slots for yet (worn_of's place), what each would add to the defence, and the look.
 var test_worn: Dictionary[StringName, ItemStack] = {}
 var test_defence: Dictionary[StringName, int] = {}
@@ -56,7 +59,7 @@ func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	h += _lines.size() * UiText.LINE
 	rect = Rect2i(at - Vector2i(WIDTH, h), Vector2i(WIDTH, h))
 	visible = true
-	var key: String = "%s|%s|%s" % [rect, _lines, Pad.on]
+	var key: String = "%s|%s|%s|%s" % [rect, _lines, Pad.on, vow.shown()]
 	for s: ItemStack in [_weapon] + _worn.values():
 		key += "|" + ("" if s == null else "%s %d %d %s" % [s.id, s.durability, s.tempered, said(p, s)])
 	if key != _seen:
@@ -100,6 +103,19 @@ func slots() -> Array[Rect2i]:
 	for i: int in (shown().size() if visible else 0):
 		out.append(slot_rect(rect, look, i))
 	return out
+
+
+## The weapon's row, where it goes by a deed's name (no area: it does not): its card tells which others there are, a click takes the next.
+func named() -> Rect2i:
+	if not visible or _weapon == null or vow.shown().is_empty() or not Vow.names_it(_weapon.id, _who.class_id()):
+		return Rect2i()
+	return Rect2i(rect.position + Vector2i(PAD - 1, PAD + HEADER - 1), Vector2i(WIDTH - 2 * PAD + 2, PIECE))
+
+
+## The weapon's name in its row, by its deed; without its element, which the icon shows too, where both have no room.
+func called(s: ItemStack) -> String:
+	var whole: String = NamesKo.item_of_deed(s.id, s.grade, vow.shown(), _who.class_id())
+	return whole if UiText.width(whole) <= NAME_ROOM or not named().has_area() else NamesKo.item_of_deed(Element.plain(s.id), s.grade, vow.shown(), _who.class_id())
 
 
 ## The part whose slot is at view px `point` (&"": none).
@@ -268,7 +284,7 @@ func _piece(at: Vector2i, s: ItemStack) -> void:
 		Hud.draw_durability(self, slot.position, s.durability, s.max_durability())
 	else:
 		Hud.draw_tempered(self, slot.position, s)
-	UiText.draw(self, Vector2i(x, at.y), NamesKo.item(s.id, s.grade))
+	UiText.draw(self, Vector2i(x, at.y), called(s), UiText.GOLD if named().has_area() else UiText.INK)
 	UiText.draw(self, Vector2i(x, at.y + UiText.LINE), said(_who, s), InfoCard.BAD if s.max_durability() > 0 and InfoCard._low(s) else UiText.DIM)
 
 
