@@ -26,6 +26,7 @@ class Lamp:
 	var reach: float
 	var force: float
 	var phase: float
+	var deed: bool = false  ## no lamp: what somebody does (View3D.light_on)
 
 	func _init(p_at: Vector3, p_tint: Color, p_reach: float, p_force: float) -> void:
 		at = p_at
@@ -51,6 +52,7 @@ var others: Array[Lamp] = []
 var own: OmniLight3D
 var shining: int = 0
 var _bulbs: Array[OmniLight3D] = []
+var _in: Array[Lamp] = []  # what burns in each of them
 var _second: bool
 var _burns: Dictionary[int, Lamp] = {}  # by the flat light's instance id: it may be freed first
 var _much: Dictionary[int, float] = {}
@@ -78,28 +80,29 @@ func _bulb() -> OmniLight3D:
 	return l
 
 
-## What burns besides: begin(), also() or of_boss() for each, done().
+## What burns besides: begin(), also() (a `deed`: it is no lamp) or of_boss() for each, done().
 func begin() -> void:
 	_seen.clear()
 
 
-func also(l: PointLight2D, at: Vector3) -> void:
+func also(l: PointLight2D, at: Vector3, deed: bool = false) -> void:
 	var wide: float = l.texture.get_width() * l.texture_scale / 2.0 / Config.WALL_TORCH_LIGHT_RADIUS_PX
-	_burn(l.get_instance_id(), at, l.color, clampf(TORCH.x * wide, REACHES.x, REACHES.y), TORCH.y * l.energy / Config.WALL_TORCH_LIGHT_ENERGY)
+	_burn(l.get_instance_id(), at, l.color, clampf(TORCH.x * wide, REACHES.x, REACHES.y), TORCH.y * l.energy / Config.WALL_TORCH_LIGHT_ENERGY, deed)
 
 
 func of_boss(l: PointLight2D, feet: Vector3) -> void:
 	var b: Vector2 = BOSS[int(_second)]
-	_burn(l.get_instance_id(), feet + BOSS_AT, BOSS_LIGHT[int(_second)], b.x, b.y)
+	_burn(l.get_instance_id(), feet + BOSS_AT, BOSS_LIGHT[int(_second)], b.x, b.y, true)
 
 
-func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float) -> void:
+func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float, deed: bool) -> void:
 	if not _burns.has(id):
 		_burns[id] = Lamp.new(at, tint, reach, 0.0)
 		_much[id] = 0.0
 	_burns[id].at = at
 	_burns[id].tint = tint
 	_burns[id].reach = reach
+	_burns[id].deed = deed
 	_full[id] = force
 	_seen[id] = true
 
@@ -136,6 +139,7 @@ func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) ->
 	var cut: float = far[near[free]] if near.size() > free else 1.0  # more than may shine: the reach shrinks for real and painted light alike
 	paint.set_shader_parameter(&"reach", Vector4(REACH.x * cut, REACH.y * cut, REACH.z * cut, REACH.w))
 	shining = mini(near.size(), free)
+	_in = near.slice(0, shining)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	for i: int in _bulbs.size():
 		_bulbs[i].visible = i < shining
@@ -145,6 +149,15 @@ func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) ->
 			_bulbs[i].light_color = l.tint
 			_bulbs[i].omni_range = l.reach
 			_bulbs[i].light_energy = l.force * (1.0 - smoothstep(REACH.w, 1.0, far[l] / cut)) * (1.0 + 0.05 * sin(t * 5.3 + l.phase * 40.0) + 0.03 * sin(t * 11.7 + l.phase * 90.0))
+
+
+## The light on a card at `at`, as View3D.light_on has it: x of the lamps and the player's own (through the rock too, which keeps it off a friend behind it), y
+## of what somebody does.
+func on_card(at: Vector3) -> Vector2:
+	var sum: Vector2 = Vector2(View3D.falls(own, own.position, at), 0.0)
+	for i: int in _in.size():
+		sum[int(_in[i].deed)] += View3D.falls(_bulbs[i], _bulbs[i].position, at)
+	return sum
 
 
 ## How much lamplight lies on the floor at `at`, as fire.gdshaderinc has it; the player's own left out.
