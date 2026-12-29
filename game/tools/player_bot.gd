@@ -201,7 +201,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 			fight.cast[item] = fight.cast.get(item, 0) + 1)
 
 
-## The iron sets with one of the two pieces left out.
+## The iron set's weapon alone, and what is worn of it alone.
 const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron"}
 
 
@@ -213,6 +213,7 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 		Main.ready_kit(p, whole)
 	if gear == "iron-weapon":
 		inv.armor = null
+		inv.worn.fill(null)
 	elif gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
 			if inv.stack_at(i) != null and inv.stack_at(i).id != Combat.class_weapon(p.class_id()) and Gear.base(inv.stack_at(i).id) == Combat.class_weapon(p.class_id()):

@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ## the game sends (its own cap, pace and elites), and starts again whole and with his potions where he fell. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
 ##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] (and fight_bot.gd's flags)
-## Its lines end with the wear of his weapon (a point a swing, hit or miss) and of his armour (a point a hit), without what a fall costs, how many fell,
+## Its lines end with the wear of his weapon (a point a swing, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites, how often he fell and what he drank.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
@@ -70,6 +70,7 @@ func _gear() -> Array[ItemStack]:
 		if s != null and s.id != Combat.class_weapon(_player.class_id()) and Gear.base(s.id) == Combat.class_weapon(_player.class_id()):
 			out[0] = s
 	out.append(_player.inventory.armor)
+	out.append_array(_player.inventory.worn)
 	return out.filter(func(s: ItemStack) -> bool: return s != null and s.max_durability() > 0)
 
 
