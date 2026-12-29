@@ -18,8 +18,10 @@ var called: bool = false
 var people: int = 1
 ## Player node instance id -> their numbers, by Did.
 var by: Dictionary[int, PackedInt32Array] = {}
-## The same -> what Player had counted when the fight first saw them: (blows, ward).
-var _from: Dictionary[int, Vector2i] = {}
+## The same, those on its map at the last tick -> what Player had counted by then: (blows, ward). A blow taken on another map is none of this fight's.
+var _seen: Dictionary[int, Vector2i] = {}
+## Class -> the node it fights as: a guest who dropped out and came back is another one, and goes on with his numbers.
+var _as: Dictionary[String, int] = {}
 
 
 func add(id: int, what: Did, n: int = 1) -> void:
@@ -40,19 +42,34 @@ func of(id: int, what: Did) -> int:
 func step(players: Array[Player]) -> void:
 	ticks += 1
 	people = maxi(people, players.size())
+	var here: Dictionary[int, Vector2i] = {}
 	for p: Player in players:
-		if not _from.has(p.get_instance_id()):
-			_from[p.get_instance_id()] = Vector2i(p.blows_taken, p.ward_saved)
+		here[p.get_instance_id()] = _count(p)
+	_seen = here
 
 
-## It fell: what the players counted themselves.
+## It fell, with `players` there.
 func finish(players: Array[Player], again: bool) -> void:
 	called = again
 	for p: Player in players:
-		var id: int = p.get_instance_id()
-		var from: Vector2i = _from.get(id, Vector2i(p.blows_taken, p.ward_saved))
-		add(id, Did.BLOWS, p.blows_taken - from.x)
-		add(id, Did.WARDED, p.ward_saved - from.y)
+		_count(p)
+
+
+## Adds what `p` counted since the last tick, if he was here then, and returns what he had counted by now.
+func _count(p: Player) -> Vector2i:
+	var id: int = p.get_instance_id()
+	var was: int = _as.get(p.class_id(), id)
+	if was == id or not is_instance_id_valid(was):  # one of each class in a room (● R54)
+		_as[p.class_id()] = id
+		if was != id and by.has(was):
+			for what: int in DID_COUNT:
+				add(id, what, of(was, what))
+			by.erase(was)
+	var now: Vector2i = Vector2i(p.blows_taken, p.ward_saved)
+	var since: Vector2i = now - _seen.get(id, now)
+	add(id, Did.BLOWS, since.x)
+	add(id, Did.WARDED, since.y)
+	return now
 
 
 ## Remembers this fight's time for `class_id` if it is the best, and returns the best before it (0: none).

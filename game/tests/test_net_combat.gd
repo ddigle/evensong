@@ -242,6 +242,8 @@ func run() -> Array[String]:
 	await _check_late_join_mid_fight()
 	await _check_four_fight()
 	await _check_telegraph_window()
+	await _check_near_miss_shown()
+	await _check_third_left_behind()
 	await _check_silent_client()
 	# M4-fix
 	await _check_two_revivers()
@@ -1384,6 +1386,51 @@ func _note_near_miss(r: Rig, c: Client, m: NetMember, passed: bool, label: Strin
 	var ahead: int = 1 + 2 * r.delay / Config.STAMINA_REGEN_TICKS  # the client is that much further in getting it back
 	check(absi(mine.stamina - m.player.vitals.stamina) <= ahead, label + ": the same stamina on both (%d, the host's %d)" % [mine.stamina, m.player.vitals.stamina])
 	check_prediction(label, c)
+
+
+## When a guest's screen shows and sounds a near miss, once: his own as soon as he hears of it, another's as the dash he sees drawn gets there.
+func _check_near_miss_shown() -> void:
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	sfx.clock_ms = 1000
+	var r: Rig = _rig("cleric")
+	await await_frames(1)
+	var c: Client = _join(r, 101, "miner", spot(r))
+	_tick(r, 3)
+	var late: int = roundi(SessionClient.interp_delay_ticks())
+	var tick: int = r.s.tick + 10
+	for slot: int in [c.s.local.slot, r.s.local.slot] as Array[int]:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+		e.owner = slot
+		e.tick = tick
+		c.s.client.combat._on_skill_event(e)
+		var heard: Array[int] = []
+		for t: int in range(-2, late + 3):
+			sfx.clock_ms += 1000
+			sfx.played.clear()
+			c.s.client._draw_combat(float(tick + t))
+			if sfx.played.has(&"near_miss"):
+				heard.append(t)
+		check_eq(heard, [0 if slot == c.s.local.slot else late] as Array[int], "a near miss of slot %d on the screen of slot %d" % [slot, c.s.local.slot])
+	_free_rig(r)
+
+
+## Up or down the stairs the count of the third blow starts over, though somebody stays behind (Arena forgets all when nobody does).
+func _check_third_left_behind() -> void:
+	var r: Rig = _rig("cleric")
+	await await_frames(1)
+	var c: Client = _join(r, 101, "miner", spot(r))
+	_tick(r, 3)
+	var m: NetMember = hm(r, c)
+	var third: ThirdHit = r.host.arenas[Config.MAP_SURFACE].third
+	var ids: Array[int] = [m.player.get_instance_id(), r.s.local.player.get_instance_id()]
+	for id: int in ids:
+		check(third.on and not third.landed(id) and not third.landed(id), "setup: two blows")
+	r.host.move_to_map(m, Config.MAP_DUNGEON)
+	r.host.move_to_map(m, Config.MAP_SURFACE)
+	check_eq(ids.map(third.landed), [false, true], "the next is his first; of the one who stayed it is the third")
+	_free_rig(r)
 
 
 # --- the host's clock for a silent client --------------------------------------------------------
