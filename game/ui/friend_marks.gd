@@ -1,8 +1,8 @@
 class_name FriendMarks
 extends Node2D
 ## R107 (화면 갈래, view only): a friend who lies down on this map has a small lamp that goes out, with a point toward them: out of sight at the picture's
-## edge on their side, in sight over them, over all that is drawn there (with five players' skills about, three of ten asked did not find who lay among
-## the foes, their bar covered). Its rim runs down with the time they have left and it beats faster near the end.
+## edge on their side, in sight over them, over all that is drawn there (with five players' skills about, in three pictures of ten nobody was seen to lie
+## there: beside the boss, the bar covered). Its rim runs down with the time they have left and it beats faster near the end.
 
 const LAMP: PackedStringArray = [
 	"...o...",
