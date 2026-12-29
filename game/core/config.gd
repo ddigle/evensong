@@ -370,7 +370,9 @@ const START_WEAPON_SLOT: int = 7
 ## frame, repeated while held).
 const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	&"sword": [0, 14, 26.0, 120.0, 2, 0.0],  # playtest 12-24 (사람이 정함: a shorter wind-up): was frame 4; the swing is as long as before
-	&"pickaxe": [0, 10, 22.0, 90.0, 3, 0.0],
+	# 120, as wide as the sickle's (it was 90): at 90 the hounds of the dungeon 2 ambush slipped beside it, and the miner alone lived through 93
+	# of ambush_bot's 160, now 138 (the herbalist 133). Mining looks at the marked tile only; what counts as aimed at a foe: PICK_POINT_ARC_DEG.
+	&"pickaxe": [0, 10, 22.0, 120.0, 3, 0.0],
 	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
 	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
@@ -470,6 +472,9 @@ const BODY_HIT_HEIGHT_PX: float = 28.0
 ## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
 ## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
 const PICK_POINT_INSET_PX: float = 1.0
+## PROVISIONAL (not in docs): and how wide around the aim that figure's feet may be, the pickaxe's old swing. Its blow is wider now
+## (WEAPON_ATTACKS); with that here too, a swing at a wall that mined would turn on somebody at the miner's side.
+const PICK_POINT_ARC_DEG: float = 90.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 
