@@ -1643,6 +1643,10 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.show_aim(p, a, p.sim_position)
 	var under: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible).map(func(n: MeshInstance3D) -> Vector3: return n.position)
 	check(under.size() == 3 and marked.all(func(h: HereticSim) -> bool: return under.has(view.casts.over(h.pos, 0.04))), "three marked: a light under each (%s)" % [under])
+	var spot: MeshInstance3D = view.casts._aims[0]
+	var small: float = Casts3D.AIM_FOE_PX * Casts3D.PX
+	check_eq(spot.get_instance_shader_parameter(&"reach"), small, "a marked foe's light")
+	check(spot.scale.is_equal_approx(Vector3(small * 2.1, 1.0, small * 2.1 / Ground3D.A)), "small, on a sheet that holds it (%s)" % spot.scale)
 	for h: HereticSim in marked:
 		a.heretics.erase(h)
 	a.casts.clear()
@@ -1657,6 +1661,8 @@ func _check_casts(main: Main, view: View3D) -> void:
 	check_eq(strip.get_instance_shader_parameter(&"mid"), strip.global_position, "drawn round there")
 	check_eq(strip.get_instance_shader_parameter(&"reach"), herd.radius * Casts3D.PX, "as wide as it hits")
 	check_eq(strip.get_instance_shader_parameter(&"along"), (herd.spots[-1] - herd.spots[0]) * Casts3D.PX, "from the first point to the last")
+	var long: Vector2 = ((herd.spots[-1] - herd.spots[0]) * Casts3D.PX).abs() + Vector2.ONE * herd.radius * Casts3D.PX * 2.1
+	check(strip.scale.is_equal_approx(Vector3(long.x, 1.0, long.y / Ground3D.A)), "its sheet holds all of it (%s)" % strip.scale)
 	var cut_at: float = strip.get_instance_shader_parameter(&"cut")
 	check(is_equal_approx(cut_at, (herd.reach - (mid - herd.from).dot(herd.dir)) * Casts3D.PX), "and cut where nobody is hit any more")
 	p.aim.slot = -1
