@@ -266,11 +266,11 @@ static func effect_event(pred: Vitals, host: Vitals) -> bool:
 		or host.poison_damage > pred.poison_damage
 
 
-## A blow passed this player in their dash (Arena.near_miss, the host's to judge): the host has them at more stamina than the prediction, by no more
-## than that gives, and at nothing else otherwise.
+## A blow passed this player in their dash (Arena.near_miss, the host's to judge): the host has them at more stamina than the prediction, by just
+## what that gives, and at nothing else otherwise. Only while the dash's own wait keeps stamina from coming back: past it a difference is the
+## regeneration out of step, the prediction's mistake.
 static func near_miss_event(pred: Vitals, host: Vitals) -> bool:
-	var more: int = host.stamina - pred.stamina
-	if more <= 0 or more > Config.NEAR_MISS_STAMINA:
+	if host.stamina - pred.stamina != Config.NEAR_MISS_STAMINA or Config.NEAR_MISS_STAMINA <= 0 or pred.stamina_wait <= 0:
 		return false
 	var without: Vitals = host.copy()
 	without.stamina = pred.stamina
