@@ -27,7 +27,7 @@ var map_id: int = Config.MAP_SURFACE
 var player: Player
 ## Host: input check of a remote client's frames.
 var gate: InputGate
-## Host: the tick a packet of a remote client's frames last came (one who stands still sends none), and what a called boss's fall last put into its
+## Host: the tick a packet of a remote client's frames last came (one who stands still sends none), and what a boss's fall last put into its
 ## bag ([item, count] rows), when and on which map: for SessionHost._share_back.
 var heard_tick: int = 0
 var share: Array = []
