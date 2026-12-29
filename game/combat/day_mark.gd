@@ -29,16 +29,18 @@ var _looked: bool = false
 
 
 ## Where the elite of day `day` stands in the first dungeon (`size`: DungeonGen.build's), its kind and its trick: the same on every machine (null: no place
-## for it). The places come by turns, so that two days running are not the same one while there are two.
+## for it). The places come by turns, one for each request for a crystal (VillagerTalk.crystals_asked), so that the next one who asks sends him elsewhere
+## while there are two; no priest: alone he hurts nobody and has nobody to show his tricks on.
 static func of(world_seed: int, size: Vector2i, day: int) -> Spot:
 	var places: Array[Vector2i] = QuietRooms.marks(world_seed, size, Config.MAP_DUNGEON)
 	if places.is_empty() or day < 0:
 		return null
 	var kinds: Array[StringName] = []
 	kinds.assign(Config.HERETIC_MIX["dungeon"].keys())
+	kinds.erase(HereticSim.PRIEST)
 	var out: Spot = Spot.new()
 	out.day = day
-	out.cell = places[posmod(hash([world_seed, "mark"]) + day, places.size())]
+	out.cell = places[posmod(hash([world_seed, "mark"]) + VillagerTalk.crystals_asked(world_seed, day), places.size())]
 	out.kind = kinds[posmod(hash([world_seed, day, "kind"]), kinds.size())]
 	out.trick = posmod(hash([world_seed, day, "trick"]), 2) == 1
 	out.way = Procession.compass(Vector2(out.cell - QuietRooms.arrival(world_seed, size, Config.MAP_DUNGEON)))

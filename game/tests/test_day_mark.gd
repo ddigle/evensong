@@ -34,15 +34,32 @@ func _check_places() -> void:
 					and not QuietRooms.ambushes(s, size, Config.MAP_DUNGEON).any(func(r: Rect2i) -> bool: return r.has_point(c)), "%s: %s is deep, free and in no other's room" % [name_of, c])
 				check(not a.boss.room.holds(Arena.spawn_feet(c)), "%s: %s is not the leader's" % [name_of, c])
 			var kinds: Dictionary[String, bool] = {}
-			var last: DayMark.Spot = null
 			for day: int in range(1, 120):
 				var spot: DayMark.Spot = DayMark.of(s, size, day)
 				var again: DayMark.Spot = DayMark.of(s, size, day)
 				check(cells.has(spot.cell) and spot.cell == again.cell and spot.kind == again.kind and spot.trick == again.trick and spot.way == again.way, "%s, day %d: the same however often it is worked out" % [name_of, day])
-				check(last == null or cells.size() < 2 or last.cell != spot.cell, "%s, day %d: not where it was yesterday" % [name_of, day])
+				check(spot.kind != HereticSim.PRIEST, "%s, day %d: one that fights alone" % [name_of, day])
 				kinds["%s %s" % [spot.kind, spot.trick]] = true
-				last = spot
-			check_eq(kinds.size(), 2 * (Config.HERETIC_MIX["dungeon"] as Dictionary).size(), "%s: every kind with both its tricks in four months" % name_of)
+			check_eq(kinds.size(), 2 * ((Config.HERETIC_MIX["dungeon"] as Dictionary).size() - 1), "%s: every other kind with both its tricks in four months" % name_of)
+			_check_turns(s, size, cells.size(), name_of)
+
+
+## On the days somebody asks for a crystal, and no others are played: each time another place, every one of them visited.
+func _check_turns(s: int, size: Vector2i, places: int, name_of: String) -> void:
+	var last: DayMark.Spot = null
+	var seen: Dictionary[Vector2i, int] = {}
+	for day: int in range(1, 100):
+		var asked: int = 0
+		for id: StringName in VillagerTalk.IDS:
+			asked += int(VillagerTalk.request(id, s, day, 1) != null and VillagerTalk.request(id, s, day, 1).item == &"crystal_fire")
+		check_eq(VillagerTalk.crystals_asked(s, day) - VillagerTalk.crystals_asked(s, day - 1), asked, "%s, day %d: the requests counted" % [name_of, day])
+		if asked == 0:
+			continue
+		var spot: DayMark.Spot = DayMark.of(s, size, day)
+		check(last == null or places < 2 or asked > 1 or last.cell != spot.cell, "%s, day %d: not where the last one was" % [name_of, day])
+		seen[spot.cell] = seen.get(spot.cell, 0) + 1
+		last = spot
+	check_eq(seen.size(), places, "%s: every place in its turn" % name_of)
 
 
 ## Dungeon 1 of seed `s` as Main and the host set it up, nobody coming of itself, the leader in his room.
@@ -188,6 +205,13 @@ func _check_words() -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"crystal_ice", 1)
 	check_eq(VillagerTalk.held(bag, &"crystal_fire"), 1, "any crystal does")
+	var given: WorldProgress = _progress(1)
+	while visit.open_request(&"smith", given).item != &"crystal_fire":
+		given.day += 1
+	var wants: VillagerTalk.Request = visit.open_request(&"smith", given)
+	bag.add(&"crystal_earth", 1)
+	check(VillagerTalk.hand_over(&"smith", wants, bag, given).is_empty() and VillagerTalk.held(bag, &"crystal_fire") == 1 and bag.count_of(ItemDB.MONEY) == wants.reward, "one of two is taken, and paid for")
+	check(VillagerTalk.hand_over(&"smith", wants, bag, given) == VillagerTalk.WHY_SERVED and bag.count_of(ItemDB.MONEY) == wants.reward, "once a day")
 
 
 func _check_main() -> void:
@@ -231,6 +255,11 @@ func _check_main() -> void:
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=mark"])))
 	check(a.mark.foe != null and main.player.sim_position.distance_to(a.mark.foe.pos) < 11.0 * Config.TILE and Combat.line_clear(a.data, Combat.body_point(main.player.sim_position), Combat.body_point(a.mark.foe.pos)),
 		"--test-room=mark: it is in sight")
+	main.player.sim_position = a.mark.foe.pos + (main.player.sim_position - a.mark.foe.pos).normalized() * 2.0 * Config.TILE
+	main._physics_process(1.0 / 60.0)
 	main._update_trick_names()
+	var node: Heretic = main._combat_view_of(Config.MAP_DUNGEON).heretics.get(a.mark.foe.id, null)
+	var told: String = NamesKo.villager_ask(&"smith", &"crystal_fire", 1, 18, a.mark.spot)
+	check(main._named_elite == a.mark.foe.id and node != null and node.trick_name != null and told.contains(NamesKo.trick(a.mark.foe)), "come near, its trick's name shows, as the smith says it")
 	main.get_parent().remove_child(main)
 	main.free()

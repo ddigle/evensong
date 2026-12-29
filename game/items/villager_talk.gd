@@ -436,7 +436,7 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	var rows: Array[Array] = rows_at(id, tier)
 	if rows.is_empty():
 		return null
-	var row: Array = _turn_of(id, rows, _mix("%d %s" % [world_seed, id]) + day)
+	var row: Array = _turn_of(id, rows, _first_turn(id, world_seed) + day)
 	var least: int = row[2]
 	var most: int = row[3]
 	var each: int = row[4]
@@ -445,6 +445,22 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	r.count = least + _mix("%d %s %d" % [world_seed, id, day]) % (most - least + 1)
 	r.reward = r.count * each
 	return r
+
+
+static func _first_turn(id: StringName, world_seed: int) -> int:
+	return _mix("%d %s" % [world_seed, id])
+
+
+## How many requests for a crystal the villagers of world `world_seed` have had up to day `day`, counted from some day long before the first: one more
+## with each.
+static func crystals_asked(world_seed: int, day: int) -> int:
+	var n: int = 0
+	for id: StringName in Config.VILLAGER_REQUESTS:
+		var rows: Array = Config.VILLAGER_REQUESTS[id]
+		for i: int in rows.size():
+			if Element.CRYSTALS.has(rows[i][0]):
+				n += (_first_turn(id, world_seed) + day - i) / rows.size()
+	return n
 
 
 ## Whose turn it is of `id`'s rows, `rows` being those open now: the turns go over all of them, so that a tier's new row does not shift them (the
