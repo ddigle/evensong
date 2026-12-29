@@ -297,7 +297,8 @@ const TRICK_MARK_PX: float = 12.0
 var shrine_hp: int = 0
 var shrine_flash: int = 0
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
-## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
+## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
 var spawn_cells: Array[Vector2i] = []:
 	get:
 		if _spawn_cells_due:
@@ -3032,7 +3033,7 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
-	var cells: Array[Vector2i] = spawn_cells  # sorted
+	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
