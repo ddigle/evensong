@@ -571,6 +571,9 @@ var peeking: bool = false
 const PEEKS: int = 3
 ## IMPL (px): the side of the gold corner on a slot with what the kept recipe is short of (draw_needed).
 const NEEDED: int = 6
+## IMPL (px): the ribbon on a bag slot whose stack is to stay (draw_ribbon): a hymn book's, its end cut to two points.
+const RIBBON: Array[String] = ["krrrk", "krlrk", "krlrk", "krlrk", "krrrk", "krkrk", ".k.k."]
+const RIBBON_COLORS: Dictionary[String, Color] = {"k": FRAME_DARK, "r": HP_FILL, "l": Color8(0xd9, 0x6a, 0x4a)}
 const PEEK_STEP: int = 18
 const PEEK_GAP: int = 6
 
@@ -840,6 +843,13 @@ func pin_saved(r: Crafting.Recipe) -> void:
 	_pin(r)
 
 
+## Item `id` is to stay in the bag when the chest's key puts its like away, or no longer (Main.chest_stay).
+func toggle_stay(id: StringName) -> void:
+	chest.toggle_stay(id)
+	Sfx.ui(&"select")
+	_redraw_soon()
+
+
 func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
@@ -883,6 +893,16 @@ static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 		ci.draw_rect(Rect2(Vector2(o + Vector2i(from, 2 + y)), Vector2.ONE), FRAME_DARK)
 		if y < NEEDED - 1:
 			ci.draw_rect(Rect2(Vector2(o + Vector2i(from + 1, 2 + y)), Vector2(NEEDED - 1 - y, 1)), SELECT)
+
+
+## The red ribbon on the bag's slot at `o` of `ci`, whose stack is to stay (ChestPanel.ribboned): top right, over the frame, clear of a fine
+## one's mark (top left) and a count (bottom right). The gold corner there is the chest's and the merchant's slots', never the bag's.
+static func draw_ribbon(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in RIBBON.size():
+		var row: String = RIBBON[y]
+		for x: int in row.length():
+			if RIBBON_COLORS.has(row[x]):
+				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - 1 - row.length() + x, y)), Vector2.ONE), RIBBON_COLORS[row[x]])
 
 
 func _pin_full() -> bool:
@@ -1242,6 +1262,8 @@ func card_now() -> InfoCard.Content:
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
+			if there == null and not chest.stay_hint(stack).is_empty():
+				c.line(chest.stay_hint(stack), UiText.DIM)
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
@@ -1746,6 +1768,8 @@ func _draw_hud() -> void:
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
+		if chest.ribboned(inventory.stack_at(i)):
+			draw_ribbon(canvas, o)
 	for i: int in better_slots():
 		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:

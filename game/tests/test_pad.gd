@@ -408,7 +408,22 @@ func _check_main() -> void:
 	check(main.chest_open() and main.hud.chest.told() == "%s: 같은 것 넣기" % Pad.label(Pad.PIN), "the chest's header names Y: %s" % main.hud.chest.told())
 	tap(JOY_BUTTON_Y)
 	check(main.chest_open() and main.world.data.chest_at(by.position).slots[0].count == 5 and p.inventory.count_of(&"planks") == 0, "Y: the planks beside the planks")
+	# LT there: what the frame is on is to stay, and Y leaves it.
+	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)
+	main.hud.pad_enter()
+	main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), Vector2(Hud.slot_origin(p.inventory.hotbar_size, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5)))
+	check(main.hud.card_now().says("%s: 가방에 남겨 두기" % Pad.label(Pad.MARK)), "the card names LT")
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(main.hud.chest.stays == ([&"planks"] as Array[StringName]), "LT: the planks are to stay: %s" % [main.hud.chest.stays])
+	tap(JOY_BUTTON_Y)
+	check_eq(p.inventory.count_of(&"planks"), 4, "Y leaves them")
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(main.hud.chest.stays.is_empty() and main.chest_open(), "LT again: no longer")
 	var bag_was: String = Pad.binds[&"toggle_inventory"]
+	Pad.binds[&"toggle_inventory"] = Pad.MARK
+	check(not Pad.can_mark() and not main.hud.card_now().says(NamesKo.hint("pad_stay")), "LT opens and closes the bag now: the card offers nothing")
 	Pad.binds[&"toggle_inventory"] = Pad.PIN
 	check_eq(main.hud.chest.told(), ChestPanel.SHARED, "Y opens and closes the bag now: the header offers nothing")
 	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)

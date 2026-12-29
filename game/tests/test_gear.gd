@@ -1323,7 +1323,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			check(Village.kind_of(d) == Village.Kind.RIVER, "%s: the new map" % what)
 			if what != "door":
 				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
-		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest"] else 0, "%s: its chests, none left over" % what)
+		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest"] else 0, "%s: its chests, none left over" % what)
 		match what:
 			"chest":
 				var silver: Crafting.Recipe = main.hud.crafting.selected_recipe()
@@ -1349,6 +1349,11 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				var bag: Inventory = main.player.inventory
 				var from: int = bag.hotbar_size
 				check(main.chest_open() and bag.slots[from] == null and bag.slots[from + 1].count == 7 and bag.slots[from + 2].count == 7, "stow: the silver in, the hide and the planks not")
+			"stow_left":
+				var had: Inventory = main.player.inventory
+				var first: int = had.hotbar_size
+				check(main.chest_open() and had.slots[first].count == 7 and had.slots[first + 1] == null and main.hud.chest.ribboned(had.slots[first]) and main.hud.card_now().says(NamesKo.hint("unstay")),
+					"stow_left: the hide in, the silver to stay, its card")
 			"peek":
 				check(not main.chest_open() and main.hud.prompt.size() == 2 and main.hud.prompt[1] == NamesKo.PROMPT_CHEST and main.hud.peeking, "peek: the chest aimed at, shut: %s" % main.hud.prompt)
 				var three: Array[StringName] = main.hud.peek.keys()

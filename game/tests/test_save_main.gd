@@ -1106,7 +1106,9 @@ func _check_character_kept() -> void:
 			pin = r
 	if not check(pin != null, "setup: a recipe a paladin may keep on the screen"):
 		return
+	check(not fresh.has("stays"), "nothing said to stay: no word of it in the file")
 	var later: Dictionary = {"records": {"leader": [1200, 4294967295]}, "keep": [3, 17]}
+	fresh["stays"] = ["stone_a", "an_item_of_later", "planks"]  # the second: one this build has no item for
 	fresh["worn"] = {"hat": {"item": "hat_t2", "count": 1, "durability": 31, "rune": 7}}
 	fresh["hide_hat"] = true
 	fresh["pinned"] = String(pin.id)
@@ -1127,10 +1129,13 @@ func _check_character_kept() -> void:
 	_step(b, 3)
 	var mid: CharacterSave.Result = CharacterSave.load_from(path)
 	if check(mid.ok() and mid.fitted.is_empty(), "the file it wrote reads with nothing fitted: %s %s" % [mid.error, mid.fitted]):
+		check_eq(mid.character.stays, [&"stone_a", &"an_item_of_later", &"planks"] as Array[StringName], "what is to stay in the bag too, a later build's item among it")
 		check_eq([mid.character.pinned, mid.character.hide_hat, mid.character.gifts, mid.character.kept, mid.character.worn[0].durability if mid.character.worn[0] != null else -1],
 			[pin.id, true, PackedStringArray(["hat", "spring_2"]), later, 31], "and holds all of it: the recipe, the hidden hat, the gifts, the later build's keys, the worn hat")
 	# The screen lets the recipe go, the hat is shown and taken off: the next file says so, and still carries what is not this build's to change.
 	b.hud.pin_saved(null)
+	check(b.hud.chest.stays.has(&"planks"), "opened: the panel knows what is to stay")
+	b.hud.toggle_stay(&"stone_a")
 	inv.set_hide_hat(false)
 	check_eq(Gear.unequip(inv, Gear.PART_HAT), "", "the hat taken off")
 	_quit(b)
@@ -1140,6 +1145,7 @@ func _check_character_kept() -> void:
 		check_eq([end.character.pinned, end_text.contains("\"pinned\""), end.character.hide_hat, end.character.worn[0] == null, _held(path, &"hat_t2")],
 			[&"", false, false, true, 1], "no recipe kept (no \"pinned\" in the file), the hat shown, nothing on the head, the piece in the bag")
 		check_eq([end.character.gifts, end.character.kept], [PackedStringArray(["hat", "spring_2"]), later], "the gifts and the later build's keys as they were")
+		check_eq(end.character.stays, [&"an_item_of_later", &"planks"] as Array[StringName], "the stones no longer to stay, the later build's item still")
 		check(end_text.contains("4294967295") and not end_text.contains("4294967295."), "its whole number still whole")
 	# A third run that touches nothing: the file's own text again (but its time).
 	var c: Main = await _open(["--world=kept", "--character=keeper"])
@@ -1147,6 +1153,25 @@ func _check_character_kept() -> void:
 	check(c.hud.pinned == null and c.character != null and c.character.gifts.size() == 2, "opened again: nothing on the screen, the gifts known")
 	_quit(c)
 	check_eq(SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(path)), SaveWorldTest.unsaved(end_text.to_ascii_buffer()), "a run that changes nothing writes the same file")
+	_check_stays_read(end_text)
+
+
+## A "stays" that is wrong is put right with a note, never a refusal; one of the most names writes back as itself; a file of version 1 has none.
+func _check_stays_read(text: String) -> void:
+	var root: Dictionary = JSON.parse_string(text)
+	var many: Array = range(CharacterSave.STAYS_MAX + 2).map(func(i: int) -> String: return "later_%d" % i)
+	for row: Array in [["planks", 0, true], [{"planks": 1}, 0, true], [[3, "planks", "Planks", null, ""], 1, true], [["planks", "planks"], 1, false], [[], 0, false],
+			[many, CharacterSave.STAYS_MAX, true], [many.slice(2), CharacterSave.STAYS_MAX, false]]:
+		root["stays"] = row[0]
+		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
+		if check(got.ok(), "stays %s: opened (%s)" % [str(row[0]).left(40), got.error]):
+			check_eq([got.character.stays.size(), not got.fitted.is_empty()], [row[1], row[2]], "stays %s: %d kept, %s" % [str(row[0]).left(40), got.character.stays.size(), got.fitted])
+			var again: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(got.character))
+			check(again.ok() and again.fitted.is_empty() and again.character.stays == got.character.stays and not again.character.kept.has("stays"), "and written back as it was read, nothing to fit")
+	root["version"] = 1
+	root["stays"] = ["planks"]
+	var old: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
+	check(old.ok() and old.character.stays.is_empty() and not old.character.kept.has("stays"), "a file of version 1: not read, not carried (%s)" % old.error)
 
 
 ## A character's file from before the hats (docs/design/gear.md 1): opened it wears one that goes with its armour, that is saved, and a hat thrown
