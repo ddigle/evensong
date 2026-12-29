@@ -38,7 +38,7 @@ func of(id: int, what: Did) -> int:
 	return by[id][what] if by.has(id) else 0
 
 
-## A tick of the fight with `players` on its map.
+## A tick of the fight with `players` on its map. So BLOWS and WARDED are right while it goes on too, but for what this very tick brings.
 func step(players: Array[Player]) -> void:
 	ticks += 1
 	people = maxi(people, players.size())

@@ -151,6 +151,7 @@ func _check_elsewhere() -> void:
 			miner.take_hit(20)
 	check_eq([miner.blows_taken, miner.ward_saved], [4, 40], "setup: four blows in all, two of them elsewhere")
 	a.step([miner] as Array[Player])
+	check_eq(f.record.of(id, D.BLOWS), 2, "told while they still fight, a tick later")
 	miner.vitals = Vitals.new()
 	miner.skills.ward_ticks = 0
 	miner.take_hit(20)
