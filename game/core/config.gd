@@ -1783,9 +1783,9 @@ const HERETIC_ELITE_PCT_NIGHT: int = 20
 const HERETIC_ELITE_PCT_DEEP: int = 30
 const HERETIC_ELITE_DEEP_TILES: int = 30
 ## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
-## the income ceilings of docs/design/spine.md (alone; without it 1,028 and 3,493 money an hour in the dungeons; were every spawn tile a deep
-## one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
-## tick's spawn try (Arena.step): change either and count again (tools/elite_income.gd: every foe falls as it comes, the mean of eight seeds). With 1, 2, 3, 5
+## the income ceilings of docs/design/spine.md (alone; without it, --rest=0, 1,028 and 3,493 money an hour in the dungeons). That rests on
+## HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the tick's spawn try (Arena.step): change either and count again
+## (tools/elite_income.gd: every foe falls as it comes, the mean of eight seeds). With 1, 2, 3, 5
 ## players (more are as 5), the whole party's: the surface 308, 326, 337, 379 (the night's third of an hour); dungeon 1 656, 744, 791, 876; dungeon 2
 ## 1,568, 1,603, 1,785, 1,908; the wide ones 648 to 893 and 1,618 to 1,955. Each one's share falls, but the money lies on the ground for whoever takes
 ## it: one who gets it all among five has 23, 34 and 22% more than alone.

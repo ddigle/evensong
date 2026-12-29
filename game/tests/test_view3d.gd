@@ -177,6 +177,15 @@ func _check_shade(main: Main, view: View3D, map: int) -> void:
 		var some: float = card.shares[-1].x
 		view._calm_folk()
 		check(some < 0.21 and card.shares[-1].x == 1.0, "out of the shadow it comes over him by and by (%.2f)" % some)
+		var whole: float = view.light_on(at).x
+		for frames: int in [1, 4, 9]:  # of a sixtieth: 0.15 s in all
+			card.shares[-1] = Vector2.ZERO
+			for i: int in frames:
+				view._calm_folk(1.0 / 60.0)
+			var has: float = lerpf(bare, whole, minf(frames / 9.0, 1.0))
+			var asked: float = CliOptions.current().test_hero_light
+			check(whole > View3D.HERO_MOST and absf(_calm_of(card) - View3D.calm(has, view.light_on(at).y, asked if asked >= 0.0 else View3D.HERO_MOST)) < 0.01,
+				"after %d frames his card has %.2f of %.2f" % [frames, has, whole])
 		card.shares[-1] = Vector2.ZERO
 		card.shared_at = at + Vector2(40, 0)
 		view._calm_folk(0.001)
@@ -195,6 +204,94 @@ func _check_shade(main: Main, view: View3D, map: int) -> void:
 	var folk: Array[Cards3D.Card] = view.cards._alive.filter(func(c: Cards3D.Card) -> bool: return is_instance_valid(c.node) and c.node is Heretic)
 	check(not folk.is_empty() and folk.all(func(c: Cards3D.Card) -> bool: return _calm_of(c) == 1.0), "a heretic beside him takes all of it (%d)" % folk.size())
 	a.heretics.erase(h)
+
+
+## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
+func _check_wall_shade(view: View3D) -> void:
+	var d: WorldData = view.world.data
+	var c: Vector2i = Vector2i(-1, -1)
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			var free: bool = c.x < 0
+			for dy: int in range(-2, 4):
+				for dx: int in range(-2, 3):
+					free = free and not Movement.is_blocked(d, Vector2i(x + dx, y + dy)) and not Cave3D.rock(d, Vector2i(x + dx, y + dy))
+			c = Vector2i(x, y) if free else c
+	if not check(c.x >= 0, "setup: open ground for a wall"):
+		return
+	var kept: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	var up: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	view._lamps[-1] = lamp
+	var wrong: PackedStringArray = []
+	var foot: Rect2 = Rect2()
+	for built: bool in [false, true]:
+		if built:
+			d.layers[WorldData.Layer.WALL][c.y * d.size.x + c.x] = Walls.KIND_STONE
+			foot = Walls3D.foot_of(d, c)
+		for y: int in range(c.y * Config.TILE - 8, (c.y + 2) * Config.TILE + 9, 2):
+			var here: Vector2 = Vector2(c.x * Config.TILE - 9.0, y + 0.5)
+			lamp.position = view.ground.at(here + Vector2(34.0, 0.0)) + up
+			view._lamps.erase(-1)
+			var bare: float = view.light_on(here).x
+			view._lamps[-1] = lamp
+			var hidden: bool = view.light_on(here).x < bare + 0.01
+			if hidden != (built and y + 0.5 > foot.position.y and y + 0.5 < foot.end.y):
+				wrong.append("%d %s" % [y - c.y * Config.TILE, "hidden" if hidden else "lit"])
+	check(foot.size.y > Config.TILE and wrong.is_empty(), "a wall hides the lamp over its %.0f px, no more and no less (wrong: %s)" % [foot.size.y, wrong])
+	d.layers[WorldData.Layer.WALL] = kept
+	view._lamps.erase(-1)
+	lamp.free()
+
+
+## Of five players three at most are looked at a frame, and each of them within two frames; between, his light still moves on.
+func _check_crowd(main: Main, view: View3D) -> void:
+	view.set_process(false)
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, View3D.CHEST, 1.5)
+	view._lamps[-1] = lamp
+	var friends: Array[Player] = []
+	for i: int in 4:
+		var friend: Player = Player.new()
+		friend.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(friend)
+		friend.setup(view.world.data, "miner", main.player.position)
+		view.cards._dress(friend)
+		view.cards._of[friend].at = card.at
+		friends.append(friend)
+	var folk: Array[Player] = view.cards.folk()
+	check(folk.size() == 5, "setup: five of them (%d)" % folk.size())
+	view._calm_folk()
+	var looks: Dictionary[Player, int] = {}
+	var most: int = 0
+	var still: int = 0
+	for frame: int in 4:
+		await await_frames(1)
+		for p: Player in folk:
+			view.cards._of[p].shares[-1] = Vector2(0.0, 0.5)  # what no look gives: the lamp is seen whole, or by thirds
+		view._calm_folk(0.015)
+		var now: int = 0
+		for p: Player in folk:
+			var share: Vector2 = view.cards._of[p].shares[-1]
+			now += int(share.y != 0.5)
+			looks[p] = looks.get(p, 0) + int(share.y != 0.5)
+			still += int(not is_equal_approx(share.x, 0.1))
+		most = maxi(most, now)
+	check(most <= 3 and folk.all(func(p: Player) -> bool: return looks[p] == 2), "looked at in turn (%d at most, %s in four frames)" % [most, looks.values()])
+	check(still == 0, "all of them move on every frame (%d did not)" % still)
+	for friend: Player in friends:
+		friend.free()
+	view._lamps.erase(-1)
+	card.shares.clear()
+	lamp.free()
+	view.set_process(true)
 
 
 ## Every 3D light there is a lamp of the map (View3D's own, the town's, a wide dungeon's) or one of DEEDS: a new one that is neither would not count.
@@ -1145,6 +1242,8 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_takes(main, view)
 	_check_calm(main, view)
 	_check_shade(main, view, map)
+	_check_wall_shade(view)
+	await _check_crowd(main, view)
 	_check_grouped(view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
