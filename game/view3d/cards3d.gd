@@ -509,6 +509,17 @@ func _show_plain(c: Card) -> void:
 	_lay(c, s.position, s.get_rect(), src, s.flip_h)
 
 
+## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.
+func stretch(n: Sprite2D, much: float) -> void:
+	var c: Card = _of.get(n) if n != null else null
+	if c == null or not c.plain or c.mesh == null:
+		return
+	_show_plain(c)
+	if not c.mesh.visible:
+		return  # not laid out anew: it would add up
+	c.mesh.scale *= Vector3(1.0 + (1.0 - much) * 0.35, much, 1.0)
+
+
 ## A stone or a mushroom to be picked up: a solid by itself, no picture.
 func _show_found(c: Card, s: Sprite2D) -> void:
 	if c.tex != s.texture:

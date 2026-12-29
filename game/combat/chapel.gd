@@ -16,6 +16,10 @@ var flock: Array[HereticSim] = []
 var prayed: int = 0
 var rest: int = 0
 var _fell: bool = false
+## The priests a saved world was read with that an earlier flock's may be (elite, or with the crystal): nobody rests for one who has not fallen, and the
+## file's rest may be over, so his death starts it here too, or saving and opening would bring the next at once. Looked for once, at the first step.
+var _read: Array[HereticSim] = []
+var _looked: bool = false
 var _hp: Dictionary[int, int] = {}
 var _events: Array[StringName] = []
 
@@ -41,6 +45,13 @@ func take_events() -> Array[StringName]:
 
 
 func step(a: Arena, players: Array[Player]) -> void:
+	if not _looked:
+		_looked = true
+		_read = a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.kind == HereticSim.PRIEST and (h.elite or h.bearer) and not gathered())
+	for h: HereticSim in _read:
+		if not h.alive():
+			a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	_read = _read.filter(func(h: HereticSim) -> bool: return h.alive())
 	if gathered() and not a.heretics.has(priest) and flock.all(func(h: HereticSim) -> bool: return not a.heretics.has(h)):
 		_over()  # taken off the map whole
 	if not gathered():
@@ -99,7 +110,6 @@ func _praying() -> bool:
 func _wake() -> void:
 	for h: HereticSim in _all():
 		h.praying = false
-		h.look_now = true
 
 
 ## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.stands_ok, lamps_hold) and out of every player's
@@ -132,15 +142,19 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 	a.count("chapels")
 
 
-## --test-room=chapel: they gather now; where to stand to see them pray without waking them.
+## --test-room=chapel: they gather now; where to stand to see them pray without waking them, by the door (not far north of
+## them if there is another place: the hotbar would lie over them).
 func gather_for_test(a: Arena) -> Vector2:
 	_gather(a, [] as Array[Player])
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
-	for far: int in [6, 5, 7, 8, 4]:
-		for i: int in 16:
-			var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
-			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
-				return feet
+	for below: bool in [false, true]:
+		for far: int in [6, 5, 7, 8, 4]:
+			for i: int in 16:
+				var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
+				if (below or middle.y - feet.y <= 3.0 * Config.TILE) and Movement.can_stand(a.data, feet) \
+						and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)) \
+						and _all().all(func(h: HereticSim) -> bool: return h.pos.distance_to(feet) > Config.CHAPEL_WAKE_PX):
+					return feet
 	return middle
 
 
