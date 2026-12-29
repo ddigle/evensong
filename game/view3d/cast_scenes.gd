@@ -27,6 +27,9 @@ const STAR_WAY: Vector3 = Vector3(-0.308, 0.941, -0.137)
 ## The caps in shares of the blow's radius, and how big: the last, in the middle, is the great one.
 const CAPS: Array[Vector3] = [Vector3(-0.6, 0.45, 0.6), Vector3(-0.35, -0.65, 0.7), Vector3(0.45, 0.6, 0.65), Vector3(0.7, -0.3, 0.75), Vector3(-0.85, -0.2, 0.5),
 	Vector3(0.15, -0.88, 0.55), Vector3(0.0, 0.0, 1.35)]
+## What the caps breathe out: two colours as they are. One turned a little for each speck (vary) lost all its green on the way, and pure magenta squares
+## looked like a picture that is missing. PROVISIONAL (by eye).
+const SPORES: Array[Color] = [Color(0.8, 0.52, 1.6), Color(0.5, 1.15, 1.4)]
 const SHIELDS: int = 9
 const CRYSTALS: int = 14
 ## PROVISIONAL (by eye): how high the bell and its size, how high a star waits over its foe and how long it falls (s), the window's width, how
@@ -485,7 +488,8 @@ func caps_up(c: ChoiceCasts.Cast, s: Show) -> void:
 		t.tween_property(n, ^"scale", Vector3(1.25, 0.72, 1.25) * k, 0.12).set_trans(Tween.TRANS_SINE)
 		t.tween_property(n, ^"scale", Vector3.ONE * k, 0.18).set_trans(Tween.TRANS_SINE)
 		melt(n, 0.4, 0.75 + rng.randf() * 0.2)
-	bits(over(at, 1.2), 70, Color(1.6, 0.8, 2.6), 1.4, {"box": Vector3(wide * 0.6, 0.3, wide * 0.6), "g": 0.3, "slow": 0.4, "fast": 2.6, "spread": 80.0, "damp": 1.2, "vary": 0.05})
+	for hue: Color in SPORES:
+		bits(over(at, 1.2), 35, hue, 1.4, {"box": Vector3(wide * 0.6, 0.3, wide * 0.6), "g": 0.3, "slow": 0.4, "fast": 2.6, "spread": 80.0, "damp": 1.2, "vary": 0.0})
 	dust(over(at, 0.1), 16, Vector3(wide * 0.6, 0.05, wide * 0.6))
 	s.glow = lamp(over(at, 2.0), Color(0.5, 0.95, 1.0), 6.0, 7.0)
 	ease_to(s.glow, ^"bright", 0.0, 1.1)
