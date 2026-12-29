@@ -72,7 +72,7 @@ extends RefCounted
 ##                                                                                  v29: the skill of key 3 (refused by this build's host)
 ##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
 ##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (refused by this
-##                                                                                  build's host: a session's villagers ask for nothing).
+##                                                                                  build's host: a session's villagers ask for nothing yet).
 ##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
@@ -387,8 +387,8 @@ extends RefCounted
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
 ## refuse it. The lanes are Config.SHOP_LANES' in its order, up to the last with any money (more of them, or a last one of 0, refuse it). A new
-## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte), which this build's host refuses every time
-## (VillagerTalk.WHY_SESSION: a session's villagers ask for nothing). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
+## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte): with the villager byte's bit 7 the smith's
+## grindstone (SessionHost._hone); without it a favour, which this build's host refuses (VillagerTalk.WHY_SESSION). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
 ## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. The host passes the days (SessionHost._step_day); a
 ## client keeps all of this in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks

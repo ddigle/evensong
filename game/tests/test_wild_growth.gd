@@ -441,7 +441,10 @@ func _check_guest_told() -> void:
 	p.begin_day(foggy)
 	for e: EditLog.WorldEdit in WildGrowth.ring(d, foggy):
 		main.world.apply_edit(e)
-	main.net.client.sprung = {&"mushroom": 8}
+	main.net.client.sprung = {&"mushroom": 9}  # the ring's eight, and one that came up by itself
+	wait.call()
+	check(main.hud._note_texts.is_empty(), "the host's dawn is late: he waits for it")
+	main.net.client.hour.day = foggy
 	main._look_for_morning()
 	check(main.hud._note_texts.is_empty(), "not at once: it is on its way")
 	wait.call()
@@ -457,10 +460,12 @@ func _check_guest_told() -> void:
 	p.served.append(&"farmer")
 	main._look_for_morning()
 	p.begin_day(foggy + 1)
+	main.net.client.hour.day = foggy + 1
 	wait.call()
 	var tale: String = NamesKo.tale_new(&"farmer", VillageTales.foot(d, &"farmer") - main.player.sim_position)
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.dawn(NamesKo.Grown.NONE)]), "below: only that it is morning")
 	p.begin_day(foggy + 2)
+	main.net.client.hour.day = foggy + 2
 	wait.call()
 	main.current_map = Config.MAP_SURFACE
 	main._look_for_morning()

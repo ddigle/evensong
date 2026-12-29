@@ -49,7 +49,7 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 
 
 ## The same as a guest of a session sees it on the map `data` a moment after that dawn. `sprung`: how many herbs, mushrooms and stones (WildGrowth.family)
-## the host's edits brought meanwhile.
+## the host's edits brought meanwhile: the ring's and those in yesterday's among them, which `grown` does not speak of.
 static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[StringName, int]) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
@@ -58,14 +58,17 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 	var herbs: int = sprung.get(&"wild", 0)
 	var mushrooms: int = sprung.get(&"mushroom", 0)
 	var stones: int = sprung.get(&"stone", 0)
-	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), herbs, mushrooms, stones)
 	var ring: Vector2i = WildGrowth.ring_there(data, day)
 	if ring != WildGrowth.NO_RING:
 		out.ring_at = middle_px(ring)
+		mushrooms -= WildGrowth.RING.size()
 	var old: Vector2i = WildGrowth.ring_there(data, day - 1)
-	if old != WildGrowth.NO_RING and WildGrowth.RING_HEART.any(func(off: Vector2i) -> bool: return WildGrowth.HEART_OF.has(WorldItems.gatherable_for(
-			data.get_value(WorldData.Layer.VEGETATION, old + off)))):
+	var heart: int = 0 if old == WildGrowth.NO_RING else WildGrowth.RING_HEART.filter(func(off: Vector2i) -> bool: return WildGrowth.HEART_OF.has(
+			WorldItems.gatherable_for(data.get_value(WorldData.Layer.VEGETATION, old + off)))).size()
+	if heart > 0:
 		out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
+		herbs -= heart
+	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones)
 	out.tales = new_tales(data, stood)
 	return out
 

@@ -1995,7 +1995,7 @@ func _look_for_morning() -> void:
 			_morning_stood = _stood_seen
 		_morning_look = false
 	_stood_seen = VillageTales.standing(p)
-	if _morning_waits > 0:
+	if _morning_waits > 0 and net.client.hour.day >= p.day:  # the host's own dawn is here: what it brought came before that word
 		_morning_waits -= 1
 		if _morning_waits == 0:
 			var up: bool = current_map == Config.MAP_SURFACE

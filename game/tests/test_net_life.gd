@@ -7,11 +7,16 @@ extends "res://tests/test_net_session.gd"
 ##   - each sees both hop in the dance: the other's is worked out from where he goes, nothing of it is sent
 ## The day stands still before that evening until both are where they should be and were greeted (the driver), so nothing here goes by how fast
 ## the machines are. The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
+## And a dawn (tests/fixtures/dawn_driver.gd): a day begins on both, both are told of the same morning, once each, and have the same world after it.
 ## The runner flag --net-keep applies.
 
 ## A clock just before the villagers gather for a dance, a seed, and the day of its world that ends in one (the driver sets the host's).
 const SEED: int = 342
 const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
+const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
+## The day stands still so long before its end till both are there, and the bots wait so long from then on (ticks).
+const BEFORE_DAWN: int = 180
+const DAWN_BOT: String = "wait:480"
 const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80
@@ -30,6 +35,7 @@ func run() -> Array[String]:
 	var day: int = Driver.get_script_constant_map()["DAY"]
 	check(Feast.on(SEED, day), "seed %d dances on the evening of day %d" % [SEED, day])
 	await _session_life()
+	await _session_dawn()
 	_check_logs()
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
@@ -38,8 +44,8 @@ func run() -> Array[String]:
 	return failures
 
 
-func _start(dir: String, name: String, flags: Array) -> Instance:
-	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/life_driver.gd"], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=%d" % WAIT_SEC,
+func _start(dir: String, name: String, flags: Array, driver: String = "life") -> Instance:
+	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/%s_driver.gd" % driver], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=%d" % WAIT_SEC,
 		"--test-no-spread", "--test-no-spawns", "--test-no-creatures"] + flags)
 
 
@@ -81,6 +87,33 @@ func _session_life() -> void:
 	check(absf(ours - theirs) <= APART_TICKS, "life: one beat on both, %.1f ticks apart" % (theirs - ours))
 	note("life: at %d ms the guest's beat is %.1f ticks from the host's; the host's first hop is seen %d ms later by the guest, the guest's %d ms later by the host" % [
 		LAG, theirs - ours, _ms_of(guest, "LIFE ally_hop") - _ms_of(host, "LIFE own_hop"), _ms_of(host, "LIFE ally_hop") - _ms_of(guest, "LIFE own_hop")])
+
+
+func _session_dawn() -> void:
+	var dir: String = _session_dir("dawn")
+	var port: int = _port()
+	if not check(port > 0, "dawn: free port"):
+		return
+	var host: Instance = _start(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--class=paladin", "--seed=%d" % SEED,
+		"--time=%d" % (DayClock.cycle() - BEFORE_DAWN), "--bot=" + DAWN_BOT], "dawn")
+	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "dawn: host listens"):
+		await _reap()
+		return
+	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + DAWN_BOT], "dawn")
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], WAIT_SEC), "dawn: both wrote their results")
+	await _reap()
+	if not _load_results(dir, [host, guest]):
+		return
+	_expect_codes("dawn", {host: 0, guest: 0})
+	_check_agreement("dawn", host, [guest], 2)
+	var foggy: int = DawnDriver.call(&"foggy", SEED)
+	for inst: Instance in [host, guest]:
+		var lines: PackedStringArray = _log_lines(inst)
+		check(_count_lines(lines, "DAWN day %d" % (foggy - 1)) == 1 and _count_lines(lines, "DAWN day %d" % foggy) == 1, "dawn/%s: day %d began, once" % [inst.name, foggy])
+		check_eq(_count_lines(lines, "DAWN told dawn="), 1, "dawn/%s: told that it is morning, once" % inst.name)
+		check_eq(_line_with(lines, "DAWN told dawn="), _line_with(_log_lines(host), "DAWN told dawn="), "dawn/%s: and what came up, as the host is" % inst.name)
+		check_eq(_count_lines(lines, "DAWN told ring"), 1, "dawn/%s: of the ring of mushrooms, once" % inst.name)
+		check_eq(_count_lines(lines, "DAWN told farmer"), 1, "dawn/%s: of the farmer's scarecrow, once" % inst.name)
 
 
 ## The day's tick `inst` would have had at the wall clock's 0: the mean of what it printed while the ring turned.

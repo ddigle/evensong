@@ -133,6 +133,10 @@ func _check_day_money() -> void:
 	press(r, null, a, sell_click(slot_of(its, &"log"), false, its))
 	_tick(r, 12)
 	check(p.bought == ({&"wood": each} as Dictionary[StringName, int]) and inventories_agree(r), "and he buys")
+	a.s.client.progress.begin_day(p.day + 1)  # his own clock is over the night's end first, and one more word of the day before comes in
+	a.s.client._day_from = null
+	a.s.client._run_day()
+	check(a.s.client.progress.bought.is_empty(), "a new day here: nothing of what yesterday's money went on")
 	_free_rig(r)
 
 
@@ -211,9 +215,9 @@ func _check_grindstone() -> void:
 	check_eq(m.refused(VillageTales.WHY_DONE), 1, "the archer left and is back: he had his today")
 	_dawn(r)
 	m.player.teleport(before)
-	_ask(r, m, _stone())
 	r.s.local.player.inventory.select(1)
 	_ask(r, r.s.local, _stone())
+	_ask(r, m, _stone())  # the host's turn is not his
 	check(m.player.inventory.stack_at(0).tempered == Config.HAMMER_KEEPS and r.s.local.player.inventory.stack_at(1).tempered == Config.HAMMER_KEEPS, "a new day: both again")
 	_free_rig(r)
 
