@@ -4,7 +4,8 @@ extends Node2D
 ## Engine.time_scale). Main adds one; the views call the static functions below, which do nothing when none is in the tree
 ## (tests, tools), like Sfx. What it does:
 ##   - a hit spark (art/vfx/hit_spark.png: PixelLab vfx_workbench's impact_burst preset scaled down, assets/concept/03-pixel/
-##     prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone);
+##     prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone); blows that come
+##     very fast on the same one add up in one number, and no two numbers lie on each other (Config.NUMBER_JOIN_MS);
 ##   - the camera shake (PlayerCamera.add_trauma): the local player hurt or downed, its own hit or kill, its own swing chipping
 ##     a wall or a tree, the boss killed near it;
 ##   - the hit pause, view only: a hit foe's picture shakes for Config.HITSTOP_TICKS syncs (the views keep a count and ask
@@ -108,14 +109,14 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
-		_live._number(feet, head, "%d" % amount, Tone.POISON)
+		_live._number(host, feet, head, amount, Tone.POISON)
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	var me: Player = local_player()
 	var mine: bool = me != null and me.landed_within(Config.OWN_HIT_TICKS) and me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP)
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
-	_live._number(feet, head, "%d" % amount, Tone.WARDED if warded else Tone.FOE)
+	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
@@ -179,7 +180,7 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	var hp: int = p.vitals.hp
 	var me: bool = p == local_player()
 	if hp > before:
-		_live._number(p.sim_position, HEAD_UP, "+%d" % (hp - before), Tone.HEAL)
+		_live._number(p, p.sim_position, HEAD_UP, hp - before, Tone.HEAL)
 		if _live.healed.is_valid():
 			_live.healed.call(p.sim_position, hp - before)
 		return
@@ -188,7 +189,7 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	var pulse: bool = not downed and by_pulse(p, poison)
 	var poisoned: bool = poison and not downed and not pulse
 	if before > hp:
-		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poisoned else Tone.HURT)
+		_live._number(p, p.sim_position, HEAD_UP, before - hp, Tone.POISON if poisoned else Tone.HURT)
 	if poisoned:
 		return
 	if pulse:
@@ -209,7 +210,7 @@ static func near_miss(p: Player) -> void:
 		return
 	_live._count(&"near_miss")
 	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_NEAR_MISS, 1.0, p.sim_position)
-	_live._number(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
+	_live._word(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
 ## A blow broke the run of thief `p`: said over the number of what it took.
@@ -217,7 +218,7 @@ static func run_broken(p: Player) -> void:
 	if not shown(p) or p != local_player():
 		return
 	_live._count(&"run_broken")
-	_live._number(p.sim_position, HEAD_UP + RUN_UP, NamesKo.THIEF_RUN_BROKEN, Tone.HURT)
+	_live._word(p.sim_position, HEAD_UP + RUN_UP, NamesKo.THIEF_RUN_BROKEN, Tone.HURT)
 
 
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
@@ -326,17 +327,57 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	return s
 
 
-func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
+## `whose` HP changed by `amount`: added to its number of that tone that is still taking more (Number.takes), else a new one.
+func _number(whose: CanvasItem, feet: Vector2, up: int, amount: int, tone: int) -> void:
+	for c: Node in get_children():
+		var last: Number = c as Number
+		if last != null and last.whose == whose.get_instance_id() and last.tone == tone and last.takes(feet):
+			_count(&"number")
+			last.add(amount)
+			_part()
+			return
+	var n: Number = _word(feet, up, Number.said(amount, tone), tone)
+	if n != null:
+		n.whose = whose.get_instance_id()
+		n.amount = amount
+
+
+## `text` rising from `up` px over `feet` (null: enough this frame).
+func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	if not _room():
-		return
+		return null
 	_count(&"number")
 	var n: Number = Number.new()
 	n.text = text
-	n.colour = TONE_COLOURS[tone]
+	n.tone = tone
 	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
 	n.feet = feet
-	n.position = n.start - raised(feet, up)
 	add_child(n)
+	n.position = n.rests()
+	_part()
+	return n
+
+
+## No two numbers come to rest on each other: from the lowest up, each goes as far up as those under it need.
+func _part() -> void:
+	var all: Array[Number] = []
+	for c: Node in get_children():
+		if c is Number and not c.is_queued_for_deletion():
+			all.append(c as Number)
+	all.sort_custom(func(a: Number, b: Number) -> bool:
+		return a.position.y > b.position.y or a.position.y == b.position.y and a.get_index() > b.get_index())
+	var at: PackedVector2Array = []
+	for i: int in all.size():
+		at.append(all[i].rests())
+		var under: int = 0
+		while under < i:
+			var off: Vector2 = at[i] - at[under]
+			if absf(off.x) < (all[i].wide() + all[under].wide()) / 2.0 and absf(off.y) < Config.NUMBER_LINE_PX - 0.01:
+				all[i].pushed += Config.NUMBER_LINE_PX + off.y
+				at[i].y = at[under].y - Config.NUMBER_LINE_PX
+				under = 0
+			else:
+				under += 1
 
 
 ## One hit spark: plays its frames once and goes.
@@ -368,27 +409,65 @@ class Spark:
 			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
-## One damage number (Galmuri9, UiText): rises easing out, fades at the end, goes.
+## One damage number, or a word (Galmuri9, UiText): rises easing out, fades at the end, goes.
 class Number:
 	extends Node2D
 
+	## IMPL (by eye): how fast it goes up a line (a second), and the hop of one that is added to.
+	const PUSH_RATE: float = 30.0
+	const HOP_PX: float = 3.0
+	const HOP_MS: int = 120
+
 	var text: String = ""
-	var colour: Color = Color.WHITE
+	var tone: int = Feel.Tone.FOE
 	var start: Vector2 = Vector2.ZERO
 	var feet: Vector2 = Vector2.ZERO
+	## Who lost or got it (0: a word) and how much.
+	var whose: int = 0
+	var amount: int = 0
+	## How far up the others under it need it (px; _part).
+	var pushed: float = 0.0
+	var _push: float = 0.0
 	var _born: int = Time.get_ticks_msec()
+	var _last: int = _born
 
 	func _init() -> void:
 		use_parent_material = true
 
-	func _process(_delta: float) -> void:
-		var t: float = float(Time.get_ticks_msec() - _born) / Config.NUMBER_MS
-		if t >= 1.0:
+	## Whether what the one it is of loses now, at `at`, still goes into it.
+	func takes(at: Vector2) -> bool:
+		var now: int = Time.get_ticks_msec()
+		return not is_queued_for_deletion() and now - _last <= Config.NUMBER_JOIN_MS and now - _born <= Config.NUMBER_JOIN_MOST_MS \
+			and at.distance_to(feet) <= Config.TILE
+
+	static func said(much: int, how: int) -> String:
+		return ("+%d" if how == Feel.Tone.HEAL else "%d") % much
+
+	func add(more: int) -> void:
+		amount += more
+		text = said(amount, tone)
+		_last = Time.get_ticks_msec()
+		queue_redraw()
+
+	func wide() -> float:
+		return UiText.width(text) + 2.0
+
+	## Where it would be but for its rise, which they all have.
+	func rests() -> Vector2:
+		return start - Vector2(0.0, pushed) - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+	func _process(delta: float) -> void:
+		var now: int = Time.get_ticks_msec()
+		var ends: int = maxi(_born + Config.NUMBER_MS, _last + Config.NUMBER_STAYS_MS)
+		if now >= ends:
 			queue_free()
 			return
-		var rise: float = 1.0 - pow(1.0 - t, 3.0)
-		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
-		modulate.a = clampf((1.0 - t) / Config.NUMBER_FADE_SHARE, 0.0, 1.0)
+		_push = lerpf(pushed, _push, exp(-delta * PUSH_RATE))
+		var up: float = Config.NUMBER_RISE_PX * (1.0 - pow(1.0 - minf(float(now - _born) / Config.NUMBER_MS, 1.0), 3.0))
+		if _last > _born:
+			up += HOP_PX * maxf(1.0 - float(now - _last) / HOP_MS, 0.0)
+		position = (start - Vector2(0.0, _push + up)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+		modulate.a = clampf(float(ends - now) / (Config.NUMBER_MS * Config.NUMBER_FADE_SHARE), 0.0, 1.0)
 
 	func _draw() -> void:
-		UiText.draw(self, Vector2i(0, -UiText.LINE), text, colour, 1)
+		UiText.draw(self, Vector2i(0, -UiText.LINE), text, Feel.TONE_COLOURS[tone], 1)

@@ -2806,6 +2806,13 @@ const OWN_HIT_TICKS: int = 6
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
 const NUMBER_FADE_SHARE: float = 0.35
+## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
+## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more and takes no more
+## NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the higher one up.
+const NUMBER_JOIN_MS: int = 260
+const NUMBER_JOIN_MOST_MS: int = 1000
+const NUMBER_STAYS_MS: int = 400
+const NUMBER_LINE_PX: float = 10.0
 const FEEL_SCATTER_PX: int = 3
 ## IMPL (2-1a): the effects' z (above every map's figures and marks) and at most this many new ones a frame (a burst of
 ## edits cannot flood the screen).
