@@ -43,6 +43,8 @@ var walking: bool = false
 ## The body action playing (RigData action anim) or -1, frames since it started, its target tile.
 var action: int = -1
 var action_tick: int = 0
+## How many of its frames a tick plays (Player.pace: a thief's swing two). Read off the player anew each time, so never on the wire.
+var pace: int = 1
 var action_cell: Vector2i = Vector2i.ZERO
 ## M4a: the playing action's aim (Combat.aim_code 0..255, toward the mouse when it started).
 var action_aim: int = 0
@@ -61,6 +63,7 @@ func copy() -> PlayerSim:
 	c.walking = walking
 	c.action = action
 	c.action_tick = action_tick
+	c.pace = pace
 	c.action_cell = action_cell
 	c.action_aim = action_aim
 	c.vit = vit.copy()
@@ -94,7 +97,7 @@ static func action_ticks(anim: int) -> int:
 
 ## An action still plays after the next frame's advance (a use in that frame would be refused).
 func busy_next() -> bool:
-	return action >= 0 and action_tick + 1 < action_ticks(action)
+	return action >= 0 and action_tick + pace < action_ticks(action)
 
 
 ## 2-1b: a dash may start as far as the playing action goes (none, or Config.DASH_CANCEL_FROM_TICK reached).
@@ -191,7 +194,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 			vit.regen_tick = 0
 			vit.stamina += 1
 	if action >= 0:
-		action_tick += 1
+		action_tick += pace
 		if action_tick >= action_ticks(action):
 			action = -1
 			action_tick = 0

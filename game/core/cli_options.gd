@@ -123,6 +123,8 @@ extends RefCounted
 ##                                skills are neither read nor written (Main.choice_plays), whatever the world's file holds. In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
+##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
+##                                session, a world or a character or choose a class are refused beside it
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
@@ -306,6 +308,8 @@ var test_resource: int = -1
 ## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
 var test_choice: bool = false
 var test_choice_dark: bool = false
+## docs/design/combat.md "시프": play the thief (Thief), alone, on a world that is never saved.
+var test_thief: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
 var test_start_resource: Dictionary[String, int] = {}
 ## M7a test flags: durability left per inventory slot ([slot 0-based, points]) after --give; the armour in that hotbar slot
@@ -906,6 +910,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-choice[=dark]" % raw)
 				o.test_choice = true
 				o.test_choice_dark = value == "dark"
+			"test-thief":
+				o.test_thief = true
 			"test-start-resource":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")
@@ -960,6 +966,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 		o.no_save = true  # perf-1211: a bench never writes (its scene's test flags would go into a world)
 		if o.host or o.join or not o.world_name.is_empty() or not o.character_name.is_empty():
 			o.errors.append("--bench: offline on a world of its own; not with --world / --character / --host / --join")
+	if o.test_thief:
+		o.no_save = true  # no file and no message knows his class
+		if o.host or o.join or o.title or not o.world_name.is_empty() or not o.character_name.is_empty() or not o.class_id.is_empty():
+			o.errors.append("--test-thief: alone and never saved; not with --host / --join / --title / --world / --character / --class")
+		o.class_id = Thief.ID
 	if (o.list_worlds or o.list_characters) and (o.host or o.join):
 		# M13 review: the list flags only list (a host would otherwise open its port and make the names it was given first).
 		o.errors.append("--list-worlds / --list-characters: they only list the saves; start without --host / --join")

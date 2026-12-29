@@ -109,13 +109,13 @@ func advance(seconds: float) -> void:
 
 
 func set_class_id(value: String) -> void:
-	var sig: RigData.Signature = RigData.signature_for(value)
+	var sig: RigData.Signature = RigData.signature_for(Thief.look(value))
 	if sig == null:
 		push_error("Character: unknown class '%s'" % value)
 		return
 	class_id = value
 	signature = sig
-	body.material = BodyColors.material(hair_color, outfit_color, class_id)
+	body.material = BodyColors.material(hair_color, outfit_color, Thief.look(class_id))
 	_refresh()
 
 
@@ -123,7 +123,7 @@ func set_class_id(value: String) -> void:
 func set_colors(hair: int, outfit: int) -> void:
 	hair_color = BodyColors.hair_index(hair)
 	outfit_color = BodyColors.outfit_index(outfit)
-	body.material = BodyColors.material(hair_color, outfit_color, class_id)
+	body.material = BodyColors.material(hair_color, outfit_color, Thief.look(class_id))
 
 
 func set_direction(value: RigData.Dir) -> void:
@@ -193,7 +193,7 @@ func _refresh() -> void:
 		return
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
-	var sheet: Texture2D = RigData.sheet(anim, class_id)
+	var sheet: Texture2D = RigData.sheet(anim, Thief.look(class_id))
 	if body.texture != sheet:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))

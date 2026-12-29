@@ -31,6 +31,8 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
+## IMPL: how far over that number a broken run's word starts.
+const RUN_UP: int = 11
 const HAMMER_SPARKS: int = 4
 ## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
 ## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its
@@ -208,6 +210,14 @@ static func near_miss(p: Player) -> void:
 	_live._count(&"near_miss")
 	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_NEAR_MISS, 1.0, p.sim_position)
 	_live._number(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
+
+
+## A blow broke the run of thief `p`: said over the number of what it took.
+static func run_broken(p: Player) -> void:
+	if not shown(p) or p != local_player():
+		return
+	_live._count(&"run_broken")
+	_live._number(p.sim_position, HEAD_UP + RUN_UP, NamesKo.THIEF_RUN_BROKEN, Tone.HURT)
 
 
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
