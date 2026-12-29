@@ -1333,6 +1333,11 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"hat", "hat_on":
+				check(main.hud.card_now() != null and main.hud.card_now().says("입고 있습니다 · 클릭하면 벗습니다" if what == "hat_on" else NamesKo.PART_WEAR), "%s: the hat's place, its card" % what)
+			"hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_sell":
+				var hat: StringName = GearShow.HATS.get(what, &"hat_t1")
+				check(main.hud.card_now() != null and main.hud.card_now().icon == hat and main.shop_open() == (what == "hat_sell"), "%s: %s's card" % [what, hat])
 			"batch":
 				var row: Crafting.Recipe = main.hud.crafting.selected_recipe()
 				check(main.crafting_open() and row.id == &"ingot_silver" and main.hud.card_now().says(NamesKo.batch(main.hud.crafting.batch_now())) and main.hud.crafting.batch_now().times == 3, "batch: three, said (%d)" % main.hud.crafting.batch_now().times)

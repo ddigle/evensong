@@ -27,6 +27,8 @@ extends Node
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the hat and the top: those two; _empty none, _full all
 ##            (all but those two as bright outlines: no items yet), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone; _pad_empty, _named_empty, _named_pad none worn, the controller on the cloak's empty slot
+##   hat      an iron armour on and four hats in the bag: the empty place's card; _iron, _silver, _ice, _earth that hat's, _on the silver one on, its
+##            place's card, _sell an iron one about to be sold
 ##   makes    the silver ingot's card: what it makes, a hat now and the rest not yet; _chest one in a chest, _sell at the merchant's, _pad the
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
@@ -39,7 +41,10 @@ extends Node
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
+	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
+## The hats of the scenes, in the bag, and which one's card each shows.
+const HATS: Dictionary[String, StringName] = {"hat_iron": &"hat_t1", "hat_silver": &"hat_t2", "hat_ice": &"hat_t1_ice", "hat_earth": &"hat_t2_earth"}
 ## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
 const PADS: PackedStringArray = ["slots_pad", "slots_pad_empty", "slots_named_pad"]
 ## IMPL: frames before the picture (--frames) the moment comes.
@@ -68,7 +73,7 @@ static func start(p_main: Main, p_what: String, p_frames: int) -> void:
 
 func set_up() -> void:
 	var p: Player = main.player
-	if what == "shop" or what == "sell" or what == "makes_sell" or what == "better_sell" or what == "better_tool" or what == "find_shop":
+	if what == "shop" or what == "sell" or what == "hat_sell" or what == "makes_sell" or what == "better_sell" or what == "better_tool" or what == "find_shop":
 		_at_the_merchant.call_deferred()  # he stands only once the start is over
 		return
 	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
@@ -97,6 +102,11 @@ func set_up() -> void:
 		"worn":
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
+			main.hud.set_open(true)
+		"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on":
+			p.inventory.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0, 100) if what == "hat_on" else null)
+			for hat: StringName in HATS.values():
+				p.inventory.add(hat, 1)
 			main.hud.set_open(true)
 		"find", "find_chest":
 			var by_it: Array[Rect2i] = _chests_by_the_anvil()
@@ -314,6 +324,9 @@ func _at_the_merchant() -> void:
 	var better: StringName = StringName(String(first) + "_t1")
 	if what == "sell":
 		inv.add(better, 1)
+	elif what == "hat_sell":
+		inv.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
+		inv.add(&"hat_t1", 1)
 	elif what == "makes_sell":
 		_silver_for_a_hat()
 	elif what == "better_sell" or what == "better_tool":
@@ -371,6 +384,12 @@ func _moment() -> void:
 		Gear.wear(_blade, 1)
 	if what == "sell":  # now: the card leaves a slot when the offer picked changes
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
+	elif what == "hat_sell":
+		_hover(&"hat_t1")
+	elif HATS.has(what):
+		_hover(HATS[what])
+	elif what == "hat" or what == "hat_on":
+		main.hud.hover_at(Vector2(main.hud.worn.slots()[0].position) + Vector2(5, 5))
 	elif what == "wear":
 		_hover(&"armor_t2")
 	elif what == "light":

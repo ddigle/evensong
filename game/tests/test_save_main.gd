@@ -1129,10 +1129,12 @@ func _check_hat_given() -> void:
 	for key: String in ["worn", "hide_hat", "gifts"]:
 		old.erase(key)
 	old["armor"] = {"item": "armor_t2", "count": 1, "durability": 50}
+	var before: String = JSON.stringify(old, "\t", false)
 	var by_hand: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	by_hand.store_string(JSON.stringify(old, "\t", false))
+	by_hand.store_string(before)
 	by_hand.close()
 	var b: Main = await _open(["--world=given", "--character=old"])
+	check_eq(FileAccess.get_file_as_string(path), before, "opened, not saved yet: the file is as it was, so a game cut off here is given the one hat again")
 	_step(b, 1)
 	var hat: ItemStack = b.player.inventory.piece(Gear.PART_HAT)
 	check(hat != null and hat.id == &"hat_t2" and hat.durability == Gear.max_durability(&"hat_t2") and b.player.inventory.armor.durability == 50 and b.player.inventory.has_seen(&"hat_t2"),

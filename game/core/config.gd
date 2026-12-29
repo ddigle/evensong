@@ -1026,7 +1026,7 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
 	&"wood": [&"log", &"planks"],
 	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
-		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1"],
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
