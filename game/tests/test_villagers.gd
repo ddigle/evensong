@@ -419,6 +419,15 @@ func _check_view() -> void:
 		var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen)
 		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
+	# beside the local player's figure: the shorter way, the other at the screen's edge, and no change of sides for a step past the middle
+	var said_at: Rect2i = Rect2i(266, 152, 148, 44)
+	var him: Rect2i = Rect2i(330, 160, 30, 40)
+	check_eq(SpeechBubble.aside(said_at, screen, him), 330 - 414, "to the west, the shorter way")
+	check_eq(SpeechBubble.aside(said_at, screen, him, 1), 360 - 266, "but not from the east, where it stands")
+	check_eq(SpeechBubble.aside(said_at, screen, Rect2i(390, 160, 30, 40), 1), 390 - 414, "unless that is much the longer")
+	check_eq(SpeechBubble.aside(said_at, Rect2i(200, 0, 500, 400), him), 360 - 266, "to the side with room")
+	check_eq(SpeechBubble.aside(said_at, Rect2i(230, 0, 250, 400), him), 474 - 414, "with room on neither side as far as it goes, to the wider")
+	check_eq(SpeechBubble.aside(said_at, screen, Rect2i(330, 210, 30, 40)), 0, "someone it does not cover: where it was")
 	check(SpeechBubble.seconds_for("네.") < SpeechBubble.seconds_for("먼 길 가시기 전에 고기라도 챙기세요."), "a longer line stays longer")
 
 

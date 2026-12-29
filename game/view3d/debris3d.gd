@@ -30,6 +30,12 @@ const PICKED: Dictionary[StringName, Color] = {&"wild_healing": LEAF, &"wild_buf
 	&"mushroom_d": Color(0.62, 0.49, 0.35), &"mushroom_ash": Color(0.45, 0.44, 0.45), &"stone_a": Color(0.47, 0.41, 0.35),
 	&"stone_b": Color(0.36, 0.35, 0.35), &"stone_c": Color(0.45, 0.4, 0.34), &"stone_mossy": Color(0.32, 0.37, 0.16),
 	&"stone_veined": Color(0.41, 0.35, 0.45), &"stone_mould": Color(0.58, 0.61, 0.52)}
+## PROVISIONAL (by eye): what is picked or cut throws so many, so much lighter than the thing itself (0..1 of the way to white: on bare ground its own
+## colour is lost), from so far up (units), for so long (s). They are up as the thing itself has left for the hand (Takes3D).
+const TAKEN_BITS: int = 12
+const TAKEN_LIGHT: float = 0.2
+const TAKEN_UP: float = 0.3
+const TAKEN_SEC: float = 0.6
 ## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
 const DASH_DUST: int = 6
 const DASH_GAP: float = 9.0
@@ -48,6 +54,7 @@ var _now: int = 0
 var _dashed: Dictionary[int, Vector2] = {}  # where each that dashes left dust last, by its instance id
 static var _bits: ParticleProcessMaterial  # kept, so that no shader is made anew in a fight
 static var _hops: ParticleProcessMaterial  # the same, lower: a field's
+static var _picks: ParticleProcessMaterial  # higher and wider: what is taken off the ground
 static var _box: BoxMesh
 static var _dust: ParticleProcessMaterial
 static var _puff: QuadMesh
@@ -84,6 +91,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 			v.debris.burst(at, BREAK_BITS, DARK, true)
 		elif THINGS.has(was) != THINGS.has(e.value):
 			v.debris.burst((Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE, 0, DARK, true)
+	elif takes(e, was):
+		v.debris.taken((Vector2(e.cell) + Vector2(0.5, 0.7)) * Config.TILE, field_colour(e, was))
 	elif field_colour(e, was).a > 0.0:
 		v.debris.burst((Vector2(e.cell) + Vector2(0.5, 0.7)) * Config.TILE, FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
 	elif e.layer == WorldData.Layer.WALL:
@@ -114,6 +123,31 @@ static func field_colour(e: EditLog.WorldEdit, was: int) -> Color:
 	return Color.TRANSPARENT
 
 
+## Whether edit `e` picks or cuts what grew or lay there.
+static func takes(e: EditLog.WorldEdit, was: int) -> bool:
+	return e.layer == WorldData.Layer.VEGETATION and Takes3D.grows(was) and not Takes3D.grows(e.value) and field_colour(e, was).a > 0.0
+
+
+## The colour of the bits of a thing that is `c` itself.
+static func lit(c: Color) -> Color:
+	var asked: float = CliOptions.current().test_bits_light
+	return c.lerp(Color.WHITE, asked if asked >= 0.0 else TAKEN_LIGHT)
+
+
+## A thing of colour `c` is taken off the ground at world px `at`.
+func taken(at: Vector2, c: Color) -> void:
+	if not _may():
+		return
+	if _bits == null:
+		_make()
+	_tint(_once(TAKEN_BITS, TAKEN_SEC, _picks, _box, ground.at(at) + Vector3(0.0, TAKEN_UP, 0.0)), lit(c))
+
+
+static func _tint(bits: GPUParticles3D, colour: Color) -> void:
+	var c: Color = colour.srgb_to_linear()
+	bits.set_instance_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
+
+
 ## Makes what the first of each kind would make in the middle of a fight.
 func ready_all() -> void:
 	if _bits == null:
@@ -128,9 +162,7 @@ func burst(at: Vector2, n: int, stone: Color, dusty: bool, up: float = 0.8, smal
 		_make()
 	var foot: Vector3 = ground.at(at)
 	if n > 0:
-		var bits: GPUParticles3D = _once(n, 0.45 if small else 0.7, _hops if small else _bits, _box, foot + Vector3(0.0, up, 0.0))
-		var c: Color = stone.srgb_to_linear()
-		bits.set_instance_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
+		_tint(_once(n, 0.45 if small else 0.7, _hops if small else _bits, _box, foot + Vector3(0.0, up, 0.0)), stone)
 	if dusty:
 		_dim(_puff)
 		_once(DUST, 0.75, _dust, _puff, foot + Vector3(0.0, 0.15, 0.1))
@@ -222,6 +254,13 @@ static func _make() -> void:
 	_hops.spread = 32.0
 	_hops.initial_velocity_min = 1.4
 	_hops.initial_velocity_max = 2.9
+	var big: float = CliOptions.current().test_bits_size
+	_picks = _hops.duplicate() as ParticleProcessMaterial
+	_picks.spread = 45.0
+	_picks.initial_velocity_min = 2.4
+	_picks.initial_velocity_max = 4.4
+	_picks.scale_min = 0.8 * big
+	_picks.scale_max = 1.8 * big
 	_box = BoxMesh.new()
 	_box.size = Vector3(2.0, 2.0, 2.0) * Ground3D.PX
 	var m: ShaderMaterial = ShaderMaterial.new()
