@@ -68,6 +68,8 @@ func run() -> Array[String]:
 	await _check_door_opens_on_pusher()
 	await _check_clearance_needed()
 	await _check_chest_flow()
+	await _check_stow_requests()
+	await _check_stow_flow()
 	await _check_craft_from_chest()
 	await _check_craft_from_two()
 	await _check_gear_flow()
@@ -1731,6 +1733,160 @@ func _check_craft_from_two() -> void:
 	_tick(r, 3)
 	check(ma.player.inventory.count_of(&"sword_t1") == 1 and ma.refused(Crafting.WHY_MISSING) == 1, "a tile too far: missing (%s)" % ma.ops_refused)
 	check(_chest_text(data, far) == plenty and worlds_agree(r), "and nothing taken from it")
+	_free_rig(r)
+
+
+## The put-down key at an open chest: the slots `inv` is to have put away, what `stays` left out (Main.chest_stow's request).
+static func stow_req(c: Vector2i, inv: Inventory, stays: Array[StringName] = []) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.STOW, 0, Storage.stow_mask(inv, stays))
+	f.map = Config.MAP_SURFACE
+	f.cell = c
+	return f
+
+
+## How many STOW requests of member `m` the host has done.
+static func stowed(m: NetMember) -> int:
+	var n: int = m.ops_done.get("stow", 0)
+	return n
+
+
+static func stow_press(c: Vector2i, inv: Inventory, stays: Array[StringName] = []) -> NetBot.Action:
+	var a: NetBot.Action = NetBot.Action.new()
+	a.op = stow_req(c, inv, stays)
+	return a
+
+
+## STOW, straight into the host: only the slots named, only what goes at once, only beside its like; every refusal leaves bag and chests as they were.
+func _check_stow_requests() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var c: Client = await _join_quiet(r, 101, "miner", feet_in(CHEST_FEET))
+	var m: NetMember = hm(r, c)
+	var inv: Inventory = m.player.inventory
+	var key: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	inv.clear()
+	var bag: int = inv.hotbar_size
+	inv.slots[0] = ItemStack.new(&"stone_a", 5, 0)
+	inv.slots[bag] = ItemStack.new(&"stone_a", 6, 0)
+	inv.slots[bag + 1] = ItemStack.new(&"planks", 7, 0)
+	inv.slots[bag + 2] = ItemStack.new(&"stone_a", 8, 0)
+	inv.slots[bag + 3] = ItemStack.new(&"sword_t1", 1, 0)
+	inv.slots[bag + 4] = ItemStack.new(&"hide_fine", 9, 0)
+	check_eq([Storage.stow_mask(inv, []), Storage.stow_mask(inv, [&"stone_a"] as Array[StringName])], [0b10111, 0b10010], "the slots asked for: not the sword's, not what is to stay")
+	var was: String = inv.describe()
+	var alike: Array[StringName] = [&"stone_a", &"planks", &"hide_fine", &"sword_t1"]
+	for row: Array in [["an empty chest", CHEST_AT, CHEST_FEET, Storage.WHY_NOTHING_ALIKE], ["no chest there", CHEST_AT + Vector2i(0, -1), CHEST_FEET, Storage.WHY_NO_CHEST],
+			["too far", CHEST_AT, CHEST_FEET + Vector2i(0, -2), Storage.WHY_REACH], ["a full one", CHEST_AT, CHEST_FEET, Storage.WHY_ALIKE_FULL]]:
+		var at: Vector2i = row[1]
+		var from: Vector2i = row[2]
+		var why: String = row[3]
+		if why != Storage.WHY_NOTHING_ALIKE:
+			for i: int in Config.CHEST_SLOTS:
+				data.chest_at(key).slots[i] = ItemStack.new(alike[i % alike.size()], 1, 0)
+				data.chest_at(key).slots[i].count = data.chest_at(key).slots[i].max_count()
+		var held: String = _chest_text(data, key)
+		m.player.teleport(feet_in(from))
+		refill(m)
+		run_one(r, m, stow_req(at, inv))
+		check(m.refused(why) == 1 and inv.describe() == was and _chest_text(data, key) == held, "%s: refused (%s), nothing moved" % [row[0], m.ops_refused])
+	m.player.teleport(feet_in(CHEST_FEET))
+	data.chest_at(key).slots.fill(null)
+	data.chest_at(key).slots[3] = ItemStack.new(&"stone_a", 1, 0)
+	data.chest_at(key).slots[4] = ItemStack.new(&"planks", 1, 0)
+	data.chest_at(key).slots[5] = ItemStack.new(&"sword_t1", 1, 0)
+	var log: int = r.s.log_for(Config.MAP_SURFACE).size()
+	var f: NetProtocol.InputFrame = stow_req(CHEST_AT, inv)
+	f.count = 0b1101  # the first stones, the second, and the sword a changed sender might name
+	refill(m)
+	run_one(r, m, f)
+	check(inv.slots[bag] == null and inv.slots[bag + 2] == null and inv.slots[0].count == 5 and data.chest_at(key).slots[3].count == 15, "the stones named are in, the hotbar's not (%s)" % _chest_text(data, key))
+	check(inv.slots[bag + 1].count == 7 and data.chest_at(key).slots[4].count == 1, "the planks have their like there and were not named: they stay")
+	check(inv.slots[bag + 3] != null and inv.slots[bag + 4].count == 9, "a sword named stays all the same")
+	check_eq([r.s.log_for(Config.MAP_SURFACE).size() - log, stowed(m)], [1, 1], "one chest slot changed: one edit")
+	# Carrying on: down, praying and the rate are every request's.
+	var rate_before: int = m.refused("rate")
+	refill(m)
+	for i: int in Config.NET_OP_BURST + 3:
+		m.player.begin_tick()
+		r.host.run_frame(m, stow_req(CHEST_AT, inv))
+	check_eq(m.refused("rate") - rate_before, 3, "past the burst: rate")
+	_free_rig(r)
+
+
+## Over the link, two at one chest (a second stands beside it): both press in one tick with room for one of them, one of the two with something to stay.
+func _check_stow_flow() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var near: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	var beside: Vector2i = near + Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0)
+	for key: Vector2i in [near, beside] as Array[Vector2i]:
+		data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(CHEST_FEET + Vector2i(-1, 0)), false)
+	var b: Client = _join(r, 102, "archer", feet_in(CHEST_FEET), false)
+	var ma: NetMember = hm(r, a)
+	var mb: NetMember = hm(r, b)
+	check(ma.slot < mb.slot, "the miner has the lower slot")
+	var bag: int = ma.player.inventory.hotbar_size
+	for m: NetMember in [ma, mb] as Array[NetMember]:
+		m.player.inventory.clear()
+		m.player.inventory.slots[bag] = ItemStack.new(&"stone_a", 60, 0)
+		m.player.inventory.slots[bag + 1] = ItemStack.new(&"planks", 20, 0)
+		m.player.inventory.slots[bag + 2] = ItemStack.new(&"ingot_iron", 4, 0)
+		m.inventory_dirty = true
+	# The nearer: 39 of 99 stones, all else full of what nobody carries. The other: a plank. Iron nowhere.
+	var full: Array[ItemStack] = []
+	full.resize(Config.CHEST_SLOTS)
+	for i: int in Config.CHEST_SLOTS:
+		full[i] = ItemStack.new(&"sword_t1", 1, 0)
+	full[0] = ItemStack.new(&"stone_a", 39, 0)
+	_fill(r, near, full)
+	_fill(r, beside, [ItemStack.new(&"planks", 1, 0)] as Array[ItemStack])
+	_tick(r, 12)
+	check(worlds_agree(r) and _chest_text(b.surface.data, near).contains("stone_a x39"), "setup: both see the chests")
+	var before: Dictionary[String, int] = r.bytes_by_kind.duplicate()
+	b.action = stow_press(near, b.s.local.player.inventory, [&"planks"] as Array[StringName])
+	a.action = stow_press(near, a.s.local.player.inventory)
+	var for_a: NetProtocol.InputFrame = a.action.op
+	var for_b: NetProtocol.InputFrame = b.action.op
+	r.clients.reverse()
+	_tick(r)
+	r.clients.reverse()
+	a.action = null
+	b.action = null
+	check(a.s.swap_waits(for_a) and b.s.swap_waits(for_b), "both wait for the answer")
+	_tick(r, 12)
+	check(not a.s.swap_waits(for_a) and not b.s.swap_waits(for_b), "both have it a round trip later, the refused one too")
+	check(stowed(ma) == 1 and ma.player.inventory.slots[bag] == null and ma.player.inventory.slots[bag + 1] == null, "the miner's stones and planks are in (%s)" % ma.player.inventory.describe())
+	check(stowed(mb) == 0 and mb.refused(Storage.WHY_ALIKE_FULL) == 1 and mb.player.inventory.count_of(&"stone_a") == 60, "the archer, in the same tick, finds the stones' slot full: refused, his 60 kept (%s)" % mb.ops_refused)
+	check(mb.player.inventory.count_of(&"planks") == 20 and data.chests[beside].slots[0].count == 21, "his planks were to stay: not named, not moved (%s)" % _chest_text(data, beside))
+	check(ma.player.inventory.count_of(&"ingot_iron") == 4 and mb.player.inventory.count_of(&"ingot_iron") == 4, "iron has no like there: it stays")
+	check(data.chests[near].slots[0].count == 99, "99 stones: nothing lost, nothing made")
+	check(worlds_agree(r) and a.s.local.player.inventory.describe() == ma.player.inventory.describe() and b.s.local.player.inventory.describe() == mb.player.inventory.describe(),
+		"every machine has the same chests, and each its own bag")
+	var spent: PackedStringArray = []
+	for kind: String in ["edit", "inventory"]:
+		var had: int = before.get(kind, 0)
+		spent.append("%s %d B" % [kind, r.bytes_by_kind.get(kind, 0) - had])
+	note("two STOW, one taken: %s to two clients" % ", ".join(spent))
+	# Half the room: what fits goes, the rest stays in his bag.
+	r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(near, 0, ItemStack.new(&"stone_a", 70, 0)))
+	_tick(r, 8)
+	press(r, null, b, stow_press(near, b.s.local.player.inventory, [&"planks"] as Array[StringName]))
+	_tick(r, 12)
+	check(stowed(mb) == 1 and mb.player.inventory.count_of(&"stone_a") == 31 and data.chests[near].slots[0].count == 99 and worlds_agree(r), "29 fitted, 31 stay (%s)" % mb.player.inventory.describe())
+	# What came into an empty slot of the bag after the press is not named: it stays.
+	r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(near, 0, ItemStack.new(&"stone_a", 1, 0)))
+	_tick(r, 8)
+	var asked: NetBot.Action = stow_press(near, b.s.local.player.inventory)
+	mb.player.inventory.slots[bag + 5] = ItemStack.new(&"planks", 3, 0)
+	press(r, null, b, asked)
+	_tick(r, 12)
+	check(mb.player.inventory.slots[bag + 1] == null and mb.player.inventory.slots[bag + 5] != null and mb.player.inventory.slots[bag + 5].count == 3, "planks picked up on the way of the request: they stay (%s)" % mb.player.inventory.describe())
 	_free_rig(r)
 
 

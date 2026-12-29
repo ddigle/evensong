@@ -9,7 +9,8 @@ extends RefCounted
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
 ## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
-## host's to give in a session (SessionHost._hone), the second on this machine only. TOMB: the second dungeon's tomb, shut (Tomb.press; not in a session yet).
+## host's to give in a session (SessionHost._hone), the second on this machine only. TOMB: the second dungeon's tomb, shut (Tomb.press; in a session the
+## host's, asked for as a pick up).
 enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB }
 
 
@@ -56,7 +57,7 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 ## reaches the pick up (press's order: not a way, the merchant, a chest, a door or a station).
 static func take_cell(p: Player, c: Vector2i) -> Vector2i:
 	var d: WorldData = p.data
-	if d == null or not WorldItems.pickup_check(d, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE]:
+	if d == null or Tomb.sealed_at(d, c) or not WorldItems.pickup_check(d, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE]:
 		return c
 	var feet: Vector2i = Aim.feet_cell(p.sim_position)
 	return feet if WorldItems.pickup_check(d, p.sim_position, feet).is_empty() else c

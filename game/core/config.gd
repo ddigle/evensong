@@ -322,6 +322,23 @@ const THIEF_RUN_PCT: float = 0.6
 const THIEF_RUN_KEPT_TICKS: int = 240
 const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
+## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
+## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
+## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
+## most): stepping out of every blow he does 15.6 and a paladin with his skill 16.0; out of none he does 12.1, a miner with his 13.7.
+const THIEF_KIT: Array[StringName] = [&"slip_behind", &"flurry", &"", &"finisher"]
+const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
+	## 파고들기: past the foe nearest the cursor, within `range_px` of him, to `past_px` beyond it; there it is cut, if it is still within `reach_px`.
+	&"slip_behind": {"cooldown": 6 * 60, "anim": RigData.Anim.SWORD, "impact": 4, "pace": 2, "damage": 10, "range_px": 96.0, "past_px": 14.0, "reach_px": 44.0},
+	## 연속 베기: where he stands, a cut every `cut_ticks`, whoever is before him then.
+	&"flurry": {"cooldown": 6 * 60, "anim": RigData.Anim.SWORD, "impact": 1, "damage": 4, "cuts": 4, "cut_ticks": 12, "reach_px": THIEF_REACH_PX, "arc_deg": THIEF_ARC_DEG},
+	## 마무리 일격: the nearest foe before him; `least` of the run at the least, all of it spent, each point `damage_per_run_pct` percent of one more;
+	## `back_pct` percent of what was spent comes back when it falls.
+	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
+		"arc_deg": THIEF_ARC_DEG},
+}
+## Whose pictures they have till they have their own (SkillIcons).
+const THIEF_PICTURES: Dictionary[StringName, StringName] = {&"slip_behind": &"piercing_arrow", &"flurry": &"crushing_blow", &"finisher": &"judgement"}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -1047,7 +1064,7 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
-## PROVISIONAL (○ docs/design/life.md 4): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
+## PROVISIONAL (○ docs/design/life.md, "세션의 날"): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
 const SHOP_DAY_PER_PLAYER_PCT: int = 25
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
@@ -1883,7 +1900,7 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 ## 1,568, 1,603, 1,785, 1,908; the wide ones 648 to 893 and 1,618 to 1,955. Each one's share falls, but the money lies on the ground for whoever takes
 ## it: one who gets it all among five has 23, 34 and 22% more than alone.
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
-## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
+## PROVISIONAL (○ docs/design/foes.md, 발굴 2): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
@@ -1917,7 +1934,7 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
-## PROVISIONAL (○ docs/design/foes.md, 발굴 5; offline only so far): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
+## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
 ## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (more:
 ## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
 ## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD

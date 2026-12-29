@@ -220,8 +220,8 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
-## The SWAP requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
-## one: SessionHost._swap, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+## The SWAP and STOW requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _stow, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
 var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
@@ -797,7 +797,7 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
 
 
-## Whether SWAP request `f` was sent and is not answered yet (NetSession.swap_waits).
+## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	for asked: NetProtocol.InputFrame in swaps:
 		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
@@ -967,7 +967,7 @@ func tick(action: NetBot.Action) -> void:
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
-	elif frame != null and frame.op == NetProtocol.Op.SWAP:
+	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
@@ -1144,6 +1144,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	if combat.won != null and s.local != null:
 		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
 	combat.won = null
+	for note: NetProtocol.ShotEvent in combat.told:
+		s.told.emit(note.sub, note.cell, note.count, note.id)
+	combat.told.clear()
 
 
 ## M9c: the own skill state as the host has it (cooldowns, the class meter; the HUD's skill row and this machine's refusals read

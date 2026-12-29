@@ -60,7 +60,7 @@ func _go() -> void:
 			var said: PackedStringArray = []
 			for p: Player in all:
 				var calm: float = view.cards._of[p].mesh.get_instance_shader_parameter(&"calm")
-				said.append("%.2f x %.2f" % [view.light_on(p.position).x, calm])
+				said.append("%.2f x %.2f" % [view.light_on(p.position, view.get_tree().get_nodes_in_group(View3D.DEEDS), {}, INF, true, p == main.player).x, calm])
 			print("FILM light_%s_%d after=%s: the lamps give, and he takes of it: %s" % [name, i, after, ", ".join(said)])
 	CliOptions.current().test_hero_light = -1.0
 	quit()

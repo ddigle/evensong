@@ -19,7 +19,7 @@ var after: int = 0
 var came: Array[HereticSim] = []
 var on: bool = false
 var shut_out: int = 0
-## Times one was sprung, and times one was over: nobody more to come, whoever came fallen (Main says both).
+## Times one was sprung, and times one was over: nobody more to come, whoever came fallen (both told: Arena.told).
 var sprung: int = 0
 var beaten: int = 0
 
@@ -61,6 +61,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 		on = false
 		came.clear()
 		beaten += 1
+		a.told.emit(NetProtocol.Note.AMBUSH_BEATEN, middle, 0)
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		return
 	for p: Place in places:
@@ -94,6 +95,7 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 	shut_out = 0
 	sprung += 1
 	a.count("ambushes")
+	a.told.emit(NetProtocol.Note.AMBUSHED, middle, 0)
 
 
 ## The next of the wave; with no way in now (the players went out to meet it, or shut a door) it waits a gap more. The AMBUSH_SHUT_OUT-th time

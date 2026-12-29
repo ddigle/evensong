@@ -292,13 +292,16 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
-## The dungeon's ambush rooms (Main: offline only so far; null: none).
+## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
+## members (SessionHost.tell).
+signal told(note: int, cell: Vector2i, n: int)
+## The dungeon's ambush rooms (WorldRules.setup_arena; null: none).
 var ambush: Ambush = null
-## The first dungeon's chapel (as ambush; null: none).
+## The first dungeon's chapel (Main: offline only so far; null: none).
 var chapel: Chapel = null
 ## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
-## The surface's procession (as ambush; null: none).
+## The surface's procession (as chapel; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).
@@ -2513,9 +2516,10 @@ func slow_heretic(h: HereticSim, pct: int, ticks: int) -> bool:
 ## M9b: a melee weapon skill of player `p` (the crushing blow, the heavy strike, the sweep): every live heretic within `reach` px of
 ## its feet inside the `arc_deg` arc around aim code `aim` with nothing blocking (Combat.melee_hits) takes `damage` (threat for
 ## `p`); one left alive is stunned for `stun` ticks and slowed by `slow_pct` for `slow_ticks` (0 = none). The standing shrine in
-## the arc takes the damage too (like a swing: its edits go into `edits`). Shows an arc burst of `kind`. Returns the hits.
+## the arc takes the damage too (like a swing: its edits go into `edits`). Shows an arc burst of `kind` (-1: none). `reels`: hit_heretic's.
+## Returns the hits.
 func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float, stun: int, slow_pct: int, slow_ticks: int,
-		kind: int, edits: Array[EditLog.WorldEdit]) -> int:
+		kind: int, edits: Array[EditLog.WorldEdit], reels: bool = true) -> int:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
 	for h: HereticSim in heretics:
@@ -2525,7 +2529,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
 		var met: bool = Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg)
 		if met:
-			hit_heretic(h, damage, p.get_instance_id())
+			hit_heretic(h, damage, p.get_instance_id(), reels)
 			n += 1
 		if leaping and h.alive() and stun_heretic(h, Config.SWEEP_TRIPS_HOUND_TICKS):
 			count("hounds_tripped")
@@ -2553,12 +2557,18 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
 		edits.append_array(damage_shrine(damage))
 	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
-	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
-	b.aim = posmod(aim, Combat.AIM_STEPS)
-	b.arc_deg = arc_deg
+	if kind >= 0:
+		show_arc(kind, p, aim, reach, arc_deg)
 	count("skill_melee")
 	count("skill_melee_hits", n)
 	return n
+
+
+## The burst of a blow of player `p` along aim code `aim`.
+func show_arc(kind: int, p: Player, aim: int, reach: float, arc_deg: float) -> void:
+	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
+	b.aim = posmod(aim, Combat.AIM_STEPS)
+	b.arc_deg = arc_deg
 
 
 ## M9b: the archer's fan shot: `arrows` ordinary arrows of player `p` (Combat.Kind.ARROW: each stops at the first heretic, a wall or

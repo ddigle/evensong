@@ -954,19 +954,12 @@ func _check_main() -> void:
 				a.hit_heretic(h, 999, main.player.get_instance_id())
 				fell += 1
 	check(fell == many and early == 0, "no word of an end while more are to come (%d fell, %d ticks too early)" % [fell, early])
-	main._physics_process(1.0 / 60.0)  # the notes are looked at before the fight is stepped
+	main._physics_process(1.0 / 60.0)
 	check(a.ambush.beaten == 1 and main.hud._note_texts.count(NamesKo.AMBUSH_BEATEN) == 1, "the last one down: said (%d, %s)" % [a.ambush.beaten, main.hud._note_texts])
 	main.hud._note_texts.clear()
-	main.net.role = NetSession.Role.CLIENT
-	a.ambush.sprung += 1
-	main._note_ambush()
-	a.ambush.beaten += 1
-	main._note_ambush()
-	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it: %s" % [main.hud._note_texts])
-	main.net.role = NetSession.Role.OFFLINE
-	a.ambush.sprung -= 1
-	a.ambush.beaten -= 1
-	main._note_ambush()
+	main._on_told(NetProtocol.Note.AMBUSHED, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	check(main.hud._note_texts == PackedStringArray([NamesKo.AMBUSHED]), "a session's word (NetSession.told) is said the same way: %s" % [main.hud._note_texts])
+	main.hud._note_texts.clear()
 	for i: int in 120:
 		main._physics_process(1.0 / 60.0)
 	check(a.ambush.beaten == 1 and not main.hud._note_texts.has(NamesKo.AMBUSH_BEATEN), "and not again")
