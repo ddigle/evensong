@@ -1,10 +1,11 @@
 extends SceneTree
 ## Films the thief's trial (docs/design/combat.md "시프"; Thief): are two blades in the time of one blow seen as two, does the meter by the skills tell of
-## the run, and is the moment it breaks seen? And his three skills: is he seen going past the foe and coming out behind it, are four blades seen as four?
+## the run, and is the moment it breaks seen? And his three skills: is he seen going past the foe and coming out behind it, are four blades seen as four? Two dashes
+## in a row, and does the bar show that the next blade adds more?
 ## For list.txt:
 ##   script|film.gd|--test-thief --test-no-spawns --test-no-creatures --weather=clear
 ## Pictures: OUT/thief_<day|night>_<what>.png: start, blade<1|2>_<ticks since it landed>, run<points>, broke_<ticks>,
-## slip_<ticks>, flurry_<ticks>, finisher_<ticks> (since the key was pressed), bag. The FILM lines: the run and the foe.
+## slip_<ticks>, flurry_<ticks>, finisher_<ticks> (since the key was pressed), dash<1|2>_<ticks>, dash_next (over, the bar shows ahead), dash_cut, bag. The FILM lines: the run and the foe.
 
 const AGES: PackedInt32Array = [2, 8, 14]
 const BROKE: PackedInt32Array = [2, 10, 24, 40]
@@ -88,6 +89,7 @@ func _turn(name: String) -> void:
 	for skill: StringName in SKILLS:
 		await _skill(name, skill, h, spot)
 	p.teleport(from)
+	await _dashes(name, h, from + Vector2(14, 0))
 	a.heretics.clear()
 	p.vitals.hp = Config.PLAYER_HP_MAX
 	for i: int in 90:
@@ -117,6 +119,39 @@ func _skill(name: String, skill: StringName, h: HereticSim, spot: Vector2) -> vo
 		_hold(h, spot)
 		await process_frame
 	print("FILM thief %s %s: cut=%d run=%d->%d at=%.0f of it, refused=%s" % [name, skill, had - h.hp, run, p.skills.resource, p.sim_position.x - spot.x, p.skills.refused_why])
+
+
+## Out through `h` and back again, then one blade.
+func _dashes(name: String, h: HereticSim, spot: Vector2) -> void:
+	var p: Player = _main.player
+	p.skills.resource = 40
+	p.test_aim = Vector2(14.0, -8.0)
+	for i: int in 90:
+		_hold(h, spot)
+		await process_frame
+	var began: Array[int] = []
+	for way: StringName in [&"move_right", &"move_left"] as Array[StringName]:
+		Input.action_press(way)
+		Input.action_press(&"dash")
+		while not p.vitals.dashing():
+			_hold(h, spot)
+			await physics_frame
+		began.append(Engine.get_physics_frames())
+		await _shot("%s_dash%d_02" % [name, began.size()])
+		while p.vitals.dashing():
+			_hold(h, spot)
+			await physics_frame
+		Input.action_release(&"dash")
+		Input.action_release(way)
+	await _shot("%s_dash_next" % name)
+	var run: int = p.skills.resource
+	Input.action_press(&"use_item")
+	while p.skills.resource == run and Engine.get_physics_frames() < began[-1] + 120:
+		_hold(h, spot)
+		await physics_frame
+	Input.action_release(&"use_item")
+	print("FILM thief %s dashes: %d ticks apart, stamina=%d, the next blade run=%d->%d" % [name, began[1] - began[0], p.vitals.stamina, run, p.skills.resource])
+	await _shot("%s_dash_cut" % name)
 
 
 func _shot(name: String) -> void:

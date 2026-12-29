@@ -309,7 +309,8 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
 ## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
 ## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
-## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke.
+## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke. His dashes have no DASH_COOLDOWN_TICKS between them (his
+## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"sword"
 const THIEF_DAMAGE: int = 5
@@ -322,6 +323,8 @@ const THIEF_RUN_PCT: float = 0.6
 const THIEF_RUN_KEPT_TICKS: int = 240
 const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
+const THIEF_DASH_TICKS: int = 60
+const THIEF_DASH_RUN: int = 10
 ## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
 ## THIEF_PACE. Reckoned with knives that come one at a time (12-30, the plain weapons, damage a second): stepping out of every blow he does 17.4 and a

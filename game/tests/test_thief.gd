@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_flurry()
 	_check_finisher()
 	_check_leader()
+	_check_dashes()
 	_check_words()
 	await _check_game()
 	for n: Node in _nodes:
@@ -567,6 +568,41 @@ func _check_leader() -> void:
 		w.herd.list.clear()
 		var c: CreatureSim = w.herd.spawn(kind, q.sim_position + Vector2(40, 0))
 		check_eq(_why(q, c.pos), Skills.WHY_NO_FOE if Creatures.is_rare(kind) else "", "a beast: %s" % kind)
+
+
+## Two dashes in a row where another has to wait half a second; the first blade to meet somebody within a second after one adds twice as much.
+func _check_dashes() -> void:
+	var a: Arena = _arena(C.open_world(Vector2i(60, 20)))
+	for cls: String in [Thief.ID, "archer"]:
+		var p: Player = _player(a.data, Vector2(160, 160), cls)
+		var began: Array[int] = []
+		for t: int in 45:
+			p.begin_tick()
+			var had: int = p.vitals.stamina
+			p.tick_controls(Vector2i.RIGHT, p.sim_position, false, false, false, TICK, true)
+			if p.vitals.stamina < had - 10:
+				began.append(t)
+		check_eq(began, [0, 10] as Array[int] if cls == Thief.ID else [0, 40] as Array[int], "%s: Space pressed again and again" % cls)
+		check(cls == Thief.ID or p.skills.dashed == 0, "nobody else's blade is the better for it")
+	for after: int in [0, 59, 60]:
+		var p: Player = _player(a.data, Vector2(160, 160))
+		var h: HereticSim = _foe(a, Vector2(700, 160))
+		p.begin_tick()
+		p.tick_controls(Vector2i.RIGHT, p.sim_position, false, false, false, TICK, true)
+		for t: int in Config.DASH_TICKS + after - 1:
+			_tick(p, p.sim_position)
+		check(not p.vitals.dashing() or after == 0, "setup: over (%d)" % after)
+		h.pos = p.sim_position + Vector2(-100, 0)
+		_cut(a, p)
+		check_eq(p.skills.resource, 0, "%d after: a blade that meets nobody adds nothing" % after)
+		h.pos = p.sim_position + Vector2(10, 0)
+		_cut(a, p)
+		var first: int = p.skills.resource
+		h.pos = p.sim_position + Vector2(10, 0)
+		_cut(a, p)
+		check_eq([first, p.skills.resource - first], [Config.THIEF_DASH_RUN if after < 60 else Config.THIEF_RUN_PER_BLADE, Config.THIEF_RUN_PER_BLADE],
+			"%d after the end of a dash: the first that meets somebody, and the next" % after)
+		a.heretics.clear()
 
 
 func _check_words() -> void:
