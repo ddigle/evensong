@@ -86,7 +86,7 @@ extends Node
 ## M11c (hunting, the rare zone, capture, the collection): the host's surface Arena holds the herd and it runs every attack, kill, drop,
 ## respawn, capture and the one Collection of the world (SessionHost). A client gets the creatures near its player as batches (_rpc_wild,
 ## a keyframe _rpc_wild_keyframe) and draws them a buffer behind (net/net_combat.gd), the collection as an absolute message to everyone
-## (_rpc_tally), the rare zone and the collection in the surface's snapshot. A click with the snare is a CAPTURE request; a client predicts
+## (_rpc_tally; format-29: _rpc_world_rows, the rows that changed), the rare zone and the collection in the surface's snapshot. A click with the snare is a CAPTURE request; a client predicts
 ## only its body action.
 ##
 ## M13b (saving in sessions, ● R54): a joiner that brings a saved character sends it just before its hello (_rpc_sheet: the sheet,
@@ -648,11 +648,28 @@ func _rpc_wild_keyframe(payload: PackedByteArray) -> void:
 		client.on_wild_keyframe(payload)
 
 
-## Client (M11c): the world's collection as the host has it.
+## Client (M11c): the world's collection as the host has it. M12c: the world message (the world's progress, 2-4a: the hour); format-29: the
+## collection has its own (_rpc_world_rows).
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_tally(payload: PackedByteArray) -> void:
 	if role == Role.CLIENT:
 		client.on_tally(payload)
+
+
+## Client (format-29, v29): the collection message (NetProtocol.encode_rows: the kills, the chosen skills, the rows that changed). Its name
+## sorts after `_rpc_world`, the last one before it, so no older RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_world_rows(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_world_rows(payload)
+
+
+## Client (format-29, v29): a player's worn look (NetProtocol.encode_worn), to everyone when it changes. Its name sorts after
+## `_rpc_world_rows`, so no older RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_worn(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_worn(payload)
 
 
 @rpc("authority", "call_remote", "reliable", 0)
@@ -777,6 +794,14 @@ func send_wild_keyframe(peer: int, payload: PackedByteArray) -> void:
 
 func send_tally(peer: int, payload: PackedByteArray) -> void:
 	_rpc_tally.rpc_id(peer, payload)
+
+
+func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+	_rpc_world_rows.rpc_id(peer, payload)
+
+
+func send_worn(peer: int, payload: PackedByteArray) -> void:
+	_rpc_worn.rpc_id(peer, payload)
 
 
 func send_go(peer: int) -> void:

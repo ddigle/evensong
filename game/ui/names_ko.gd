@@ -367,11 +367,9 @@ const HINTS: Dictionary[String, String] = {
 }
 ## A click on a bag slot in a session (Main.click_slot).
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
-## And on armour in the bag to put it on at once (Main.wear_slot).
-const WEAR_SESSION: String = "같이 할 때는 아직 아래 줄의 갑옷만 바로 입습니다"
-## Where that click works, before its hint on the empty armour slot's card (InfoCard.of_armor): the whole bag, or in a session the hotbar.
+## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
+## the whole bag (format-29: in a session too, where it was the hotbar alone).
 const WEAR_FROM_BAG: String = "가방 갑옷에"
-const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
 ## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
@@ -1152,6 +1150,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
+	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
 const REFUSALS_FOR: Dictionary[String, Dictionary] = {
@@ -1162,6 +1161,7 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
+	"choose": {Skills.WHY_LOCKED: "같이 할 때는 아직 선택 스킬을 바꿀 수 없습니다"},  # v29: a CHOOSE request (RequestHint)
 }
 ## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
 ## that refuses too, so the green is named. PROVISIONAL words.

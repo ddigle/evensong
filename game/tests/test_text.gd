@@ -1416,6 +1416,17 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.USE, 3, here)[0], Building.WHY_COST, "one wall is too few out of the light")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 0, here)[0], Gear.WHY_NOT_ARMOR, "a torch is no armour")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0], Gear.WHY_NO_ARMOR, "none worn")
+	# format-29: the request names any slot of the bag and the part to take off; showing or hiding the hat is never refused.
+	p.inventory.slots[20] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], "", "format-29: armour in the bag may be put on from there")
+	p.inventory.slots[20] = null
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], Gear.WHY_EMPTY, "an empty slot of the bag")
+	p.inventory.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq([Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT), around))[0],
+		Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP), around))[0]], [Gear.WHY_NO_ARMOR, ""],
+		"a top on and no hat: nothing to take off the head, the top may come off")
+	p.inventory.armor = null
+	check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_HAT, 1), around))[0], "", "hiding the hat is never refused")
 	check_eq(_hint(p, around, NetProtocol.Op.CHEST, 0, here)[0], Storage.WHY_NO_CHEST, "no chest")
 	check_eq(_hint(p, around, NetProtocol.Op.PRAY, 0, here)[0], Prayer.WHY_NO_ALTAR, "no altar to pray at")
 	# loop 12-23: G (solo always said why; a session's player, the host's own too, heard nothing)
@@ -1435,6 +1446,21 @@ func _check_request_hints() -> void:
 		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
 		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
+	# v29: a CHOOSE (key 3's skill in a session): no host takes one yet, and the line says that, in a refusal's place.
+	for n: int in Collection.CHOICE_MAX + 1:
+		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), [Skills.WHY_LOCKED, "choose"], "a CHOOSE of %d: locked" % n)
+	var locked: String = NamesKo.refusal(Skills.WHY_LOCKED, "choose")
+	_korean(locked, "a CHOOSE refused")
+	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),
+		"it names the choice skill: neither the plain line nor the skill row's two words ('%s')" % locked)
+	check(UiText.width(locked) <= VIEW.x - 2 * InfoCard.MARGIN, "and fits a refusal's one line: %d px" % UiText.width(locked))
+	# v29: a HAND (a villager's request handed over in a session): no host takes one yet either, and the line says a session has no requests.
+	for i: int in VillagerTalk.IDS.size():
+		check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)), [VillagerTalk.WHY_SESSION, ""], "a HAND to villager %d: no requests in a session" % i)
+	var no_requests: String = NamesKo.refusal(VillagerTalk.WHY_SESSION)
+	_korean(no_requests, "a HAND refused")
+	check(no_requests != NamesKo.REFUSED_ANY and no_requests.contains("부탁") and UiText.width(no_requests) <= VIEW.x - 2 * InfoCard.MARGIN,
+		"it names the requests and fits a refusal's one line ('%s', %d px)" % [no_requests, UiText.width(no_requests)])
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
 		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)

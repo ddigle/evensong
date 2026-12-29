@@ -18,6 +18,8 @@ const IDS: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller"]
 ## PROVISIONAL: a villager speaks of what has long been there once in so many days, not all on the same.
 const OLD_DAYS: int = 3
 const WHY_SERVED: String = "served today"
+## format-29: why a session's host refuses a HAND request: its villagers ask for nothing (Visit.requests, off there).
+const WHY_SESSION: String = "no requests in a session"
 const WHY_SHORT: String = "not enough to hand over"
 ## The purse does not fit the bag even with the things out (the shop's reason and words).
 const WHY_FULL: String = Shop.WHY_FULL

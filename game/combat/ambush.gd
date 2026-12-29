@@ -2,7 +2,7 @@ class_name Ambush
 extends RefCounted
 ## The ambush rooms of a dungeon (docs/design/foes.md, 발굴 2; QuietRooms; Config.AMBUSH): whoever steps on the middle of one hears steps, and a
 ## wave comes in by the ways into it, one after the other, the last an elite (● R70: only deep in; in a room nearer the arrival an ordinary one with a crystal on it). No door closes (a world saved with it shut would hold
-## them). Stepped by its arena (Arena.step) while someone is on the map; nothing of it is saved.
+## them). Stepped by its arena (Arena.step) while someone is on the map; of it only the last heretic's crystal and the elites' rest are saved.
 
 class Place:
 	extends RefCounted

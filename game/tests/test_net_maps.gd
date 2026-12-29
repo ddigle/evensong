@@ -93,6 +93,12 @@ class CaptureSession:
 	func send_tally(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "tally", payload])
 
+	func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "rows", payload])  # format-29: the collection message
+
+	func send_worn(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "worn", payload])  # format-29: a player's worn look
+
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
 
@@ -521,9 +527,10 @@ func _check_travel_requests() -> void:
 		kinds.append(str(m[1]))
 	# M4b: after the map entry come that map's enemies (a keyframe) and nothing else of another kind. M11c: and the world's collection.
 	# M12c: the dungeon's boss fight as it is (its pillars' states: shot events) between them; the collection message is the world message.
+	# format-29: the collection has its own message again, after the world message (every row of the table).
 	var entry_at: int = kinds.find("map")
-	check(kinds.size() >= 2 and entry_at > 0 and kinds[0] == "world" and kinds.slice(entry_at + 1) == PackedStringArray(["enemy_key", "shots", "tally"]),
-		"chunks, then the map entry, then its enemies, the boss fight's pillars and the world message (%s)" % ", ".join(kinds))
+	check(kinds.size() >= 2 and entry_at > 0 and kinds[0] == "world" and kinds.slice(entry_at + 1) == PackedStringArray(["enemy_key", "shots", "tally", "rows"]),
+		"chunks, then the map entry, then its enemies, the boss fight's pillars, the world message and the collection message (%s)" % ", ".join(kinds))
 	for t: int in Config.NET_OP_INTERVAL_TICKS:
 		near.refill_ops()
 	r.host.run_frame(near, _op(NetProtocol.Op.TRAVEL, Config.MAP_DUNGEON, DungeonGen.exit_rect(r.dungeon.data).position))

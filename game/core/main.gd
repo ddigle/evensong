@@ -218,6 +218,8 @@ var _respawn_waiting: Dictionary[int, bool] = {}
 const RESPAWN_LATE_TICKS: int = 60
 var _respawn_due: int = 0
 var _gave: bool = false
+## format-29: the recipe the character's file kept on the screen was put back (once, _bind): from then on the screen's is what a save writes.
+var _pin_restored: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
 var _last_tool_slot: int = -1
@@ -914,6 +916,10 @@ func _bind(p: Player) -> void:
 	p.controls = true
 	hud.bind(p.inventory)
 	hud.bind_player(p)
+	if not _pin_restored:
+		_pin_restored = true  # format-29: before the first save, which writes what the screen keeps
+		if character != null and character.class_id == p.class_id() and not character.pinned.is_empty():
+			hud.pin_saved(Crafting.recipe(character.pinned))
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -1796,6 +1802,8 @@ func sky_day() -> int:
 func step_day() -> void:
 	var was: int = day_clock.ticks
 	day_clock.step()
+	if loaded != null and WorldProgress.day_began(was, day_clock.ticks):
+		loaded.procession = null  # format-29: the file's procession was that night's (set at dusk, alive until the dawn is over): none from here
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
@@ -2992,7 +3000,7 @@ func toggle_collection() -> void:
 	if _praying_refuses("collection"):
 		return
 	hud.collection.open_for(col)
-	if choice_on and not _in_session():
+	if _choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -3029,16 +3037,51 @@ func choose_skill(id: StringName) -> void:
 		return
 	var why: String = Skills.choose_refusal(player, id, arenas.has(current_map) and arenas[current_map].in_light(player.sim_position))
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
-	if why.is_empty() and player.skills.choice != id:
-		player.skills.choice = id
+	if why.is_empty() and keep_choice(player, id):
 		Sfx.ui(&"equip")
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## The first choice skill of player `p`'s class goes in by itself (not in a session: slot 3 is not on the wire yet).
+## Whether key 3's choice skills are in this game: played alone, with --test-choice. Without the flag nothing of them is: the slot is not
+## filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the game is not decided yet).
+## A session has none (no host takes a choice, choose_request), and a game begun as one never reads the flag (_apply_test_options is the
+## lone start's): a client that lost its host plays on with key 3 locked. The slot is filled where the flag is read and where he chooses.
+func _choice_plays() -> bool:
+	return choice_on and not _in_session()
+
+
+## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
+## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
+## whether the cell or the slot changed. Only where the choice skills play (_choice_plays): elsewhere false, and nothing changes.
+func keep_choice(p: Player, id: StringName) -> bool:
+	if not _choice_plays() or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+		return false
+	var was: StringName = p.skills.choice
+	var col: Collection = world_collection()
+	var kept: bool = col != null and col.choose(Config.CLASSES.find(p.class_id()), Skills.num_i(id, "number"))
+	p.skills.choice = id if col == null else &""  # a map with no collection has nowhere to keep it
+	_fill_choice(p)
+	return kept or p.skills.choice != was
+
+
+## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here
+## (_fill_choice puts it into his slot only with --test-choice).
+func kept_choice(p: Player) -> StringName:
+	var col: Collection = world_collection()
+	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
+
+
+## Player `p`'s slot 3 where the choice skills play (_choice_plays: alone, with --test-choice): the skill his class has chosen in this world
+## (kept_choice), or with none chosen the first choice skill of his class, in his slot only (the flag by itself writes nothing a save keeps).
+## Elsewhere his slot is left as it is (a run without the flag: empty, and the world's cell as the file had it; a session: Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
+	if not _choice_plays():
+		return
+	var kept: StringName = kept_choice(p)
 	var can: Array[StringName] = Skills.choices(p.class_id())
-	if choice_on and not _in_session() and not can.has(p.skills.choice):
+	if not kept.is_empty():
+		p.skills.choice = kept
+	elif not can.has(p.skills.choice):
 		p.skills.choice = can[0] if not can.is_empty() else &""
 
 
@@ -4775,6 +4818,20 @@ static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
 	return f
 
 
+## v29: a CHOOSE request for choice `n` of the sender's class (its choice skill's "number"; 0 = none), and the local player's asking the
+## host for it. Nothing in play asks yet: this build's host refuses every one (SessionHost.run_frame) and a session opens no choice panel.
+## ask_choice sends none for a number that is no choice (review: the byte holds 0..255, a number past Collection.CHOICE_MAX does not decode
+## and the whole packet it rides in is refused; a negative one would go out as 0, "none").
+static func choose_request(n: int) -> NetProtocol.InputFrame:
+	return request(NetProtocol.Op.CHOOSE, n)
+
+
+func ask_choice(n: int) -> void:
+	if n < 0 or n > Collection.CHOICE_MAX:
+		return
+	net.queue_op(choose_request(n))
+
+
 ## M6b: a bot's Tab / craft row in a session (NetSession.bot_ui, before the frame is built).
 func _on_bot_ui(tab: bool, row: int) -> void:
 	if player == null or not is_instance_valid(player):
@@ -4847,17 +4904,17 @@ func equip_armor(slot: int, bag: bool = false) -> void:
 		net.queue_op(request(NetProtocol.Op.ARMOR, slot))
 		print("EVENSONG_GEAR equip request slot=%d" % slot)
 		return
+	var piece: ItemStack = player.inventory.stack_at(slot)
 	var why: String = Gear.equip(player.inventory, slot, bag)
 	if why.is_empty():
-		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [player.inventory.armor.id, player.inventory.armor.durability,
-			player.inventory.armor.max_durability()])
+		print("EVENSONG_GEAR equip item=%s durability=%d/%d" % [piece.id, piece.durability, piece.max_durability()])  # format-29: the piece put on, whatever its part
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
 		say_refused(why)
 
 
 ## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
-## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
+## click with it in hand is (the host's SessionHost._armor). format-29: in a session from any slot of the bag too (the ARMOR request names it).
 func wear_slot(i: int) -> void:
 	if player == null or not player.vitals.alive() or not player.gear_on:
 		return
@@ -4867,8 +4924,6 @@ func wear_slot(i: int) -> void:
 		say_refused(AltarMove.WHY_CARRYING)
 	elif player.to_sim().busy_next():
 		say_refused(SessionHost.WHY_BUSY)
-	elif _in_session() and i >= player.inventory.hotbar_size:
-		hud.refuse(NamesKo.WEAR_SESSION)
 	else:
 		equip_armor(i, true)
 
@@ -4878,7 +4933,7 @@ func unequip_armor() -> void:
 	if player == null or not player.gear_on:
 		return
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF))  # M7c
+		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP))  # M7c; format-29: the part to take off
 		print("EVENSONG_GEAR unequip request")
 		return
 	var why: String = Gear.unequip(player.inventory)
@@ -5099,7 +5154,6 @@ func _on_potion_refused(what: String, why: String) -> void:
 ## Player `p` (the local one) gets the skill kit: `skills_on`, the near-cursor pick over the players on its map, the logs.
 func _connect_skills(p: Player) -> void:
 	p.skills_on = true
-	_fill_choice(p)
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	p.mark_provider = _has_mark.bind(p)
@@ -6873,6 +6927,8 @@ func capture_world() -> PackedByteArray:
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
+	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss or a procession: the file's as they were
+	live.procession = loaded.procession if loaded != null else null  # (the procession until that night is over: step_day)
 	return WorldSave.capture(live)
 
 
@@ -7003,6 +7059,15 @@ func _character_part(why: String) -> SaveStore.Part:
 	elif before != null and not before.place_world.is_empty() and before.place_world != world_name:
 		character.place_world = before.place_world
 		character.place_map = before.place_map
+	# format-29: what the inventory does not hold. The recipe kept on the screen is the screen's (the file's until it was put back: _bind);
+	# the gifts it has had and a later build's keys are the file's, and go on as they were read.
+	if hud != null and _pin_restored:
+		character.pinned = hud.pinned.id if hud.pinned != null else &""
+	elif before != null:
+		character.pinned = before.pinned
+	if before != null:
+		character.gifts = before.gifts.duplicate()
+		character.kept = before.kept.duplicate(true)
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():
