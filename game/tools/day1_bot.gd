@@ -2,26 +2,32 @@ extends SceneTree
 ## The first day of someone who does what the next step's line says and nothing else, in the real game (scenes/main.tscn) from a new world: how many minutes
 ## each step takes, how far he walks for it, and where he stops. He is given nothing, healed by nobody, and reads the very line the HUD shows.
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --class=<class> --seed=<n>
-##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader]
-## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (to the nearest ground he has not seen); "knows" has the whole
-##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag once, as he is told where
-##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader.
+##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night]
+## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
+##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
+##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
+##   is before the leader or the first night has come, wherever he is.
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
-## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, walks the shortest way, and
-## does no more than he is told. A person takes longer; the minutes are the least it takes.
+## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
+## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
+## walks four ways only (NetBot): an eighth more tiles than one who cuts corners.
 
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
 const TPS: int = 60
 const STUCK_TICKS: int = 5 * 60 * TPS
 const LOOK_TICKS: int = 10
-## PROVISIONAL (worked out, not measured): tiles to the west and east, north and south of him that his screen shows. The old picture is 480x270 px; the new
-## maps' camera is lower and nearer, and sees farther north than one makes a stone out.
-const VIEW_OLD: Array[int] = [15, 8, 8]
-const VIEW_NEW: Array[int] = [13, 16, 8]
-## Foes this near (px) are fought before anything else.
+## Foes this near (px), and those that have seen him from farther off, are fought before anything else.
 const FOE_PX: float = 110.0
+const HUNTED_PX: float = 180.0
+## Looking about, he picks among places this many tiles apart; so many tiles of way weigh as much as the first new ground.
+const LOOK_STEP: int = 5
+const LOOK_WAY: int = 8
+const GLANCE_TICKS: int = 90  # then he looks again whether what he wants has come into view
+## So often he sets out for one bag.
+const BAG_TRIES: int = 3
 const DRINK_BELOW: int = 50
+const TRAIL_TICKS: int = 10 * TPS
 
 var _probe: Probe
 
@@ -98,10 +104,15 @@ class Day:
 	var fighter: PlayerBot = null
 	var fights: int = 0
 	var taken: int = 0
+	var bag_tries: Dictionary[Vector2i, int] = {}
 	var _calm: int = 0
 	var ticks: int = 0
 	var walked: float = 0.0
 	var falls: int = 0
+	var falls_down: int = 0
+	## Where he was, a letter every TRAIL_TICKS: in the altar's light, on the surface outside it, down in a dungeon. One who takes twice as long is at
+	## minute 10 where this one is at minute 5.
+	var trail: String = ""
 	var step_id: String = ""
 	var step_words: String = ""
 	var step_from: int = 0
@@ -114,7 +125,6 @@ class Day:
 	var _was_alive: bool = true
 	var _was_map: int = -1
 	var _was_phase: int = 0
-	var _went_down: bool = false
 	var _aims: Vector2i = Vector2i(-1, -1)
 	var _tries: int = 0
 
@@ -129,6 +139,8 @@ class Day:
 		_was_at = p.sim_position
 		if ticks % LOOK_TICKS == 1:
 			_look()
+		if ticks % TRAIL_TICKS == 1:
+			trail += "d" if main.current_map != Config.MAP_SURFACE else "L" if main.arenas.has(main.current_map) and main.arenas[main.current_map].in_light(p.sim_position) else "s"
 		_mind()
 		if over:
 			return
@@ -136,6 +148,9 @@ class Day:
 			return
 		var b: NetBot = walker
 		act_ticks += 1
+		if not b.finished and act in ["fells", "earns (trees)"] and _was_tree and not Forest.is_tree(data(), _aims):  # it is down: no more blows into the air
+			b.parse("wait:20;pick:5;wait:5")
+			_was_tree = false
 		if not b.finished and act_ticks < ACT_LIMIT and act_map == main.current_map:
 			return
 		if not b.finished and act_ticks >= ACT_LIMIT:
@@ -147,6 +162,7 @@ class Day:
 			script = "wait:60"
 		if (main.shop_open() or main.crafting_open() or main.chest_open()) and act != "hand":
 			script = "tab;wait:5;" + script
+		_was_tree = _aims.x >= 0 and Forest.is_tree(data(), _aims)
 		var why: String = b.parse(script)
 		if not why.is_empty():
 			push_error("day1: bad script for %s: %s (%s)" % [act, why, script])
@@ -156,6 +172,7 @@ class Day:
 		act_map = main.current_map
 
 	const ACT_LIMIT: int = 2400
+	var _was_tree: bool = false
 
 	## Whether he is in a fight; then this was his tick of it.
 	func _fights() -> bool:
@@ -196,7 +213,7 @@ class Day:
 	func finish(how: String) -> void:
 		over = true
 		_close_step()
-		_say("done", "result=%s fights=%d taken=%d steps=%s acts=%s gave_up=%s bag=%s" % [how, fights, taken, ",".join(total.keys().map(func(k: String) -> String: return "%s:%.1f" % [k, total[k] / float(60 * TPS)])),
+		_say("done", "result=%s falls_down=%d trail=%s fights=%d taken=%d steps=%s acts=%s gave_up=%s bag=%s" % [how, falls_down, trail, fights, taken, ",".join(total.keys().map(func(k: String) -> String: return "%s:%.1f" % [k, total[k] / float(60 * TPS)])),
 			counts, gave_up, bag()])
 
 	func _close_step() -> void:
@@ -224,22 +241,26 @@ class Day:
 		var up: bool = main.player.vitals.alive()
 		if _was_alive and not up:
 			falls += 1
+			falls_down += int(main.current_map == Config.MAP_DUNGEON)
 			_say("note", "fell %s near=%s" % [step_id, main.arenas[main.current_map].heretics.filter(func(h: HereticSim) -> bool:
 				return h.alive() and h.pos.distance_to(main.player.sim_position) < 2 * FOE_PX).map(func(h: HereticSim) -> String: return "%s%s" % [h.kind, "!" if h.elite else ""])])
 		_was_alive = up
 		if main.day_clock.phase() != _was_phase:
 			_was_phase = main.day_clock.phase()
 			_say("note", "it is %s" % DayClock.PHASE_NAMES[_was_phase])
+			if to == "night" and _was_phase == DayClock.Phase.NIGHT:
+				_say("note", "night finds him at %s, %s, %d tiles from the altar, falls in the dungeon %d" % [step_id, "in the light" if main.current_map == Config.MAP_SURFACE \
+					and main.arenas.has(main.current_map) and main.arenas[main.current_map].in_light(main.player.sim_position) else "outside the light",
+					Vector2(feet_cell()).distance_to(Vector2(main.worlds[Config.MAP_SURFACE].data.altar_rect.get_center())) if main.current_map == Config.MAP_SURFACE else -1.0, falls_down])
+				finish("night")
+				return
 		if main.current_map != _was_map:
-			if main.current_map == Config.MAP_DUNGEON and not _went_down:
-				_went_down = true
-				_say("note", "first down in the dungeon, at %s" % step_id)
-				if to == "dungeon" or to == "weapon" and step_id == "leader":
+			if main.current_map == Config.MAP_DUNGEON:
+				_say("note", "down in the dungeon, at %s" % step_id)
+				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions"]:
 					finish("down")
-			elif main.current_map == Config.MAP_DUNGEON and to == "weapon" and step_id == "leader":
-				finish("down")
 			_was_map = main.current_map
-		var f: BossFight = main.boss_fight() if to == "leader" and not over else null
+		var f: BossFight = main.boss_fight() if to in ["leader", "night"] and not over and main.current_map == Config.MAP_DUNGEON else null
 		if f != null and f.room != null and f.room.holds(main.player.sim_position):
 			finish("leader")
 
@@ -251,7 +272,7 @@ class Day:
 				["bench", NamesKo.NEXT_BENCH], ["put bench", NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE_BENCH_GREEN],
 				["iron", NamesKo.NEXT_ANVIL, NamesKo.NEXT_ANVIL_MINER, NamesKo.NEXT_ANVIL_BOUGHT], ["saw", NamesKo.NEXT_INPUT_PLANKS],
 				["make anvil", NamesKo.NEXT_MAKE_ANVIL], ["put anvil", NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN, NamesKo.NEXT_PLACE_GREEN],
-				["weapon", NamesKo.NEXT_WEAPON], ["leader", NamesKo.NEXT_LEADER, NamesKo.NEXT_LEADER_POTIONS]]:
+				["weapon", NamesKo.NEXT_WEAPON], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
@@ -273,19 +294,49 @@ class Day:
 			first = false
 		return true
 
+	## What is on his screen now is seen: the ground the camera shows, narrow in front and wide far off; down in a dungeon only what no wall hides.
 	func _look() -> void:
 		var d: WorldData = data()
 		if not seen.has(d.map_id):
 			var none: PackedByteArray = []
 			none.resize(d.size.x * d.size.y)
 			seen[d.map_id] = none
-		var c: Vector2i = feet_cell()
-		var view: Array[int] = VIEW_OLD if MapCam.of(d) == MapCam.OLD else VIEW_NEW
 		var mine: PackedByteArray = seen[d.map_id]
-		for y: int in range(maxi(c.y - view[1], 0), mini(c.y + view[2] + 1, d.size.y)):
-			for x: int in range(maxi(c.x - view[0], 0), mini(c.x + view[0] + 1, d.size.x)):
-				mine[y * d.size.x + x] = 1
+		var at: Vector2i = feet_cell()
+		var rows: Array[Vector2i] = _rows()
+		for i: int in rows.size():
+			var y: int = at.y + _north + i
+			if y < 0 or y >= d.size.y:
+				continue
+			for x: int in range(maxi(at.x - rows[i].x, 0), mini(at.x + rows[i].x + 1, d.size.x)):
+				if mine[y * d.size.x + x] == 0 and (d.map_id == Config.MAP_SURFACE or _open_to(d, Vector2i(x, y))):
+					mine[y * d.size.x + x] = 1
 		seen[d.map_id] = mine
+
+	## Whether no wall is between him and the near side of tile `c`.
+	func _open_to(d: WorldData, c: Vector2i) -> bool:
+		var from: Vector2 = main.player.sim_position
+		return Combat.line_clear(d, from, feet_at(c).move_toward(from, Config.TILE))
+
+	var _north: int = 0
+	var _shown: Array[Vector2i] = []
+	var _shown_by: MapCam = null
+
+	## Of the ground this map's camera shows round him: how many tiles to either side in each row (x), the first _north rows from his.
+	func _rows() -> Array[Vector2i]:
+		var cam: MapCam = MapCam.of(data())
+		if cam != _shown_by:
+			_shown_by = cam
+			_shown.clear()
+			var view: Vector2 = cam.view_of(Vector2(480, 270))
+			var far: Vector2 = cam._corner(view, 1.0, 0.0) / Config.TILE
+			var near: Vector2 = cam._corner(view, -1.0, 0.0) / Config.TILE
+			_north = ceili(far.y)
+			for y: int in range(_north, floori(near.y) + 1):
+				_shown.append(Vector2i(floori(remap(y, far.y, near.y, far.x, near.x)), 0))
+			if ticks < LOOK_TICKS:
+				_say("note", "his screen shows %.1f tiles north, %.1f south, %.1f to either side of him" % [-far.y, near.y, remap(0.0, far.y, near.y, far.x, near.x)])
+		return _shown
 
 	func _saw(c: Vector2i) -> bool:
 		return knows or seen.has(data().map_id) and seen[data().map_id][c.y * data().size.x + c.x] == 1
@@ -294,7 +345,7 @@ class Day:
 		if not main.player.vitals.alive() or not main.arenas.has(main.current_map):
 			return false
 		return main.arenas[main.current_map].heretics.any(func(h: HereticSim) -> bool:
-			return h.alive() and h.pos.distance_to(main.player.sim_position) < FOE_PX and Combat.line_clear(data(), h.pos, main.player.sim_position))
+			return h.alive() and h.pos.distance_to(main.player.sim_position) < (HUNTED_PX if h.has_target else FOE_PX) and Combat.line_clear(data(), h.pos, main.player.sim_position))
 
 	# --- what he does
 
@@ -333,17 +384,21 @@ class Day:
 				return _put(&"anvil", WorldData.PLACEABLE_ANVIL)
 			"weapon":
 				return _get_weapon()
+			"potions":  # not back up for them once he is down
+				var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
+				return _go_down() if main.current_map == Config.MAP_DUNGEON or main.world_shop() != null and main.world_shop().left_of(&"potion_healing") == 0 \
+					else _buy(&"potion_healing", short)
 			"leader":
 				return _go_down()
 		return ""
 
-	## His bag, where he fell: gone for once each.
+	## His bag, where he fell.
 	func _back_for_it() -> String:
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
 		for c: Vector2i in near:
-			if data().get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG and not not_there.has(c):
+			if data().get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG and bag_tries.get(c, 0) < BAG_TRIES:
 				act = "his bag"
-				not_there[c] = true
+				bag_tries[c] = bag_tries.get(c, 0) + 1
 				return "walkpath:%d,%d,3000%s" % [c.x, c.y, ";pick;wait:6".repeat(12)]
 		return ""
 
@@ -368,14 +423,34 @@ class Day:
 			return _about()
 		return "%s;pick;wait:90" % _walk(plan[0], 3000)
 
-	## To the nearest ground he has not had on his screen.
+	## To where the most ground he has not had on his screen comes into view for the way there; down in a dungeon to the nearest floor he has not seen (what
+	## walls hide would count for ever).
 	func _about() -> String:
 		act = "looks about"
+		var d: WorldData = data()
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
-		for c: Vector2i in near:  # nearest first: as the search found them
-			if not _saw(c):
-				return "walkpath:%d,%d,1200" % [c.x, c.y]
-		return ""
+		var rows: Array[Vector2i] = _rows()
+		var best: Vector2i = Vector2i(-1, -1)
+		var most: float = 0.0
+		for c: Vector2i in near if d.map_id == Config.MAP_SURFACE else {} as Dictionary[Vector2i, int]:
+			if c.x % LOOK_STEP != 0 or c.y % LOOK_STEP != 0 or near[c] < LOOK_STEP:
+				continue
+			var new: int = 0
+			for i: int in range(0, rows.size(), 2):
+				var y: int = c.y + _north + i
+				if y >= 0 and y < d.size.y:
+					for x: int in range(maxi(c.x - rows[i].x, 0), mini(c.x + rows[i].x + 1, d.size.x), 2):
+						new += int(not _saw(Vector2i(x, y)))
+			var worth: float = new / float(near[c] + LOOK_WAY)
+			if worth > most:
+				most = worth
+				best = c
+		if best.x < 0:
+			for c: Vector2i in near:
+				if not _saw(c):
+					best = c
+					break
+		return "walkpath:%d,%d,%d" % [best.x, best.y, GLANCE_TICKS] if best.x >= 0 else ""
 
 	func _walk(plan: Array, limit: int = 1800) -> String:
 		var n: Vector2i = plan[0]
@@ -515,7 +590,7 @@ class Day:
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or not Shop.sell_refusal(inv, i, false, main.world_progress()).is_empty() or Gear.base(s.id) == Combat.class_weapon(main.player.class_id()):
 			return 0
-		var before_anvil: bool = step_id != "weapon"
+		var before_anvil: bool = not step_id in ["weapon", "potions", "leader"]
 		var keep: int = 0
 		if Config.STONES.has(s.id):
 			keep = 10 if before_anvil else 0
