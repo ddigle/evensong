@@ -7,7 +7,7 @@ extends Node2D
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
-##     A small green arrow up at the bottom left: better than the gear the player fights with or wears, and for their class.
+##     A small green arrow up on the frame at the left: better than the gear the player fights with or wears, and for their class.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
@@ -44,13 +44,14 @@ const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "
 const BAG: Array = [".kk.", "kwwk", "kwwk", ".kk."]
 const BAG_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0x8c, 0x58, 0x30)}
 
-## The mark (bottom left) of gear better than the player's own: a small green arrow up, chosen by eyes new to the
+## The mark (on the slot's left edge) of gear better than the player's own: a small green arrow up, chosen by eyes new to the
 ## game. Its head is wider than its stem of three (with a stem of one and a head of three it was a cross, and a gold one a blessing; with no stem, a
 ## part of the blade); not gold, as the tier's star, the fittings and the durability are; not at the top left, where the icons have their tier's stars.
 const BETTER: Array = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]
 const BETTER_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "g": Color8(0xa8, 0xd8, 0x5c)}
-## IMPL (px in the slot): its top left.
-const BETTER_AT: Vector2i = Vector2i(3, 7)
+## IMPL (px in the slot): its top left. A badge on the frame, two px of it in the gap to the slot before (Hud.GAP): inside, every weapon leans on
+## its grip there, and the arrow stood on the hilts (30 px of the sword's, now 8).
+const BETTER_AT: Vector2i = Vector2i(-2, 7)
 
 var shop: Shop
 var inventory: Inventory
@@ -266,7 +267,7 @@ func better(i: int) -> bool:
 
 
 ## The arrow in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): clear of the tier's stars (top left), the durability (under
-## it), an element's stone and a count (bottom right) and what a sale fetches (top right).
+## it), an element's stone (right), a count (bottom right) and what a sale fetches (top right).
 static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
 	var px: Dictionary[Vector2i, Color] = better_px(o)
 	for at: Vector2i in px:
@@ -335,6 +336,7 @@ func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 ## refused sale's slot struck in red.
 func _sell_marks() -> void:
 	var view: Vector2i = _view()
+	var arrows: Array[int] = Gear.bettering(inventory, class_id)
 	for slot: int in inventory.size():
 		var st: ItemStack = inventory.stack_at(slot)
 		var o: Vector2i = Hud.slot_origin(slot, inventory.hotbar_size, view)
@@ -345,6 +347,9 @@ func _sell_marks() -> void:
 				_number(each, o + Vector2i(Hud.SLOT - 3, 6), Hud.SELECT, true)
 			else:
 				draw_rect(Rect2(sq.grow(-1)), VEIL)
+				if arrows.has(slot):
+					for at: Vector2i in better_px(o).keys().filter(func(q: Vector2i) -> bool: return not sq.grow(-1).has_point(q)):
+						draw_rect(Rect2(Vector2(at), Vector2.ONE), VEIL)  # the arrow (Hud's) stands out of its slot: dimmed as one
 		if flash_slot == slot and flash_left > 0:
 			_frame(sq, REFUSE)
 			_strike(sq.grow(-2))

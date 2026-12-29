@@ -2600,10 +2600,12 @@ const CHARACTER_FILE_MAX_BYTES: int = 64 * 1024
 ## IMPL (M13a): the exit code of a start whose world or character file does not load (every candidate refused: the file, its .tmp, its .bak).
 ## Bad flags stay 2 (core/cli.gd), and so does a --class or --seed that conflicts with the file.
 const EXIT_SAVE_REFUSED: int = 3
-## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most about
-## 175 B (24 slots of 5 B, the armour, the seen bits, the name; R83: a Hangul name up to 64 B more). The host refuses a bigger one as
+## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most
+## 310 B (format-29: 24 slots and the armour of 7 B each when every one is a piece that wears, the five other parts empty (3 B each) and
+## the worn flags, the seen bits, a Hangul name of 32 syllables, R83; 246 B with a 32-letter one). With a piece that wears on every part it
+## is 330 B, and 347 B with 254 items (tests/test_net.gd prints them): past the 320 this was, so 512. The host refuses a bigger one as
 ## "character" without reading it.
-const NET_SHEET_MAX_BYTES: int = 320
+const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
 

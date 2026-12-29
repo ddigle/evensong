@@ -318,6 +318,15 @@ func _check_events_codec() -> void:
 	var e11: NetProtocol.PrayerEvent = _event(NetProtocol.PrayerEvent.Kind.ZEAL)
 	e11.slot = 6
 	all.append(e11)
+	# format-29: FOOD (kind 11): the food a player has eaten and its ticks left, or 0 and 0 when its effect ended.
+	var e13: NetProtocol.PrayerEvent = _event(NetProtocol.PrayerEvent.Kind.FOOD, 0x0A0B0C0D)
+	e13.slot = 7
+	e13.food = 255
+	e13.ticks = NetProtocol.FOOD_TICKS_MAX
+	all.append(e13)
+	var e14: NetProtocol.PrayerEvent = _event(NetProtocol.PrayerEvent.Kind.FOOD)
+	e14.slot = 2
+	all.append(e14)
 	var bytes: PackedByteArray = NetProtocol.encode_prayer(all)
 	var d: NetProtocol.PrayerEvents = NetProtocol.decode_prayer(bytes)
 	var same: bool = d.ok and d.events.size() == all.size()
@@ -328,9 +337,22 @@ func _check_events_codec() -> void:
 	for e: NetProtocol.PrayerEvent in all:
 		want_size += NetProtocol.PRAYER_EVENT_SIZES[e.kind]
 	check_eq(bytes.size(), want_size, "the message is its count and its events' sizes")
-	check_eq(NetProtocol.PRAYER_EVENT_SIZES, PackedInt32Array([8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10]),
+	check_eq(NetProtocol.PRAYER_EVENT_SIZES, PackedInt32Array([8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10, 9]),
 		"event sizes: start 8, join 7, leave 7, stop 6, turn 8, result 7, end 9, meditate 7, meditated 6, broken 7, zeal 10 (B; " +
-		"M10-fix: whose zeal, a prayer's or a meditation's)")
+		"M10-fix: whose zeal, a prayer's or a meditation's), format-29: food 9")
+	# format-29: the kinds are their numbers on the wire: the names in their order, a new one at the end only; FOOD's bytes by hand.
+	check_eq(NetProtocol.PRAYER_KIND_NAMES, PackedStringArray(["start", "join", "leave", "stop", "turn", "result", "end", "meditate", "meditated", "broken",
+		"zeal", "food"]), "the prayer events in the order of their numbers, FOOD the last (11)")
+	check_eq([NetProtocol.PrayerEvent.Kind.FOOD, NetProtocol.PrayerEvent.Kind.size(), NetProtocol.FOOD_TICKS_MAX], [11, 12, 64800],
+		"FOOD is kind 11 of 12; its effect lasts 18 minutes at the most")
+	check_eq(NetProtocol.encode_prayer([e13] as Array[NetProtocol.PrayerEvent]), PackedByteArray([1, 11, 0x0D, 0x0C, 0x0B, 0x0A, 7, 255, 0x20, 0xFD]),
+		"a FOOD at tick 0x0A0B0C0D: slot 7, food 255, 64800 ticks left: its nine bytes after the count")
+	var ate: NetProtocol.PrayerEvents = NetProtocol.decode_prayer(PackedByteArray([2, 11, 0x0D, 0x0C, 0x0B, 0x0A, 7, 255, 0x20, 0xFD, 11, 1, 0, 0, 0, 8, 0, 0, 0]))
+	check(ate.ok and ate.events.size() == 2 and ate.events[0].kind == NetProtocol.PrayerEvent.Kind.FOOD and ate.events[0].tick == 0x0A0B0C0D
+		and ate.events[0].slot == 7 and ate.events[0].food == 255 and ate.events[0].ticks == 64800
+		and ate.events[1].slot == 8 and ate.events[1].food == 0 and ate.events[1].ticks == 0 and ate.events[1].tick == 1,
+		"and read back: that one, then slot 8's ended at tick 1")
+	check_eq(e13.describe().get_slice(" ", 0) + e13.describe().right(9), "food food=255", "its log line names it and the food")
 	var cuts: int = 0
 	for cut: int in range(0, bytes.size()):
 		if not NetProtocol.decode_prayer(bytes.slice(0, cut)).ok:
@@ -352,7 +374,9 @@ func _check_events_codec() -> void:
 		"an END spending past the largest meter"], [e7, 0, Config.MAX_PLAYERS, "a MEDITATE's slot 9"],
 		[e8, 0, 255, "a MEDITATED's slot 255"], [e9, 1, 255, "a BROKEN's why 255"], [e10, 1, 101, "a ZEAL's 101 %"],
 		[e10, 1, 0, "a ZEAL of 0 % with time left"], [e10, 4, 2, "a ZEAL's whose-zeal byte 2"],
-		[e11, 4, 1, "an ended ZEAL (0 %) saying a prayer's"]]
+		[e11, 4, 1, "an ended ZEAL (0 %) saying a prayer's"],
+		[e13, 0, Config.MAX_PLAYERS, "a FOOD's slot 9"], [e13, 0, 255, "a FOOD's slot 255"], [e13, 1, 0, "a FOOD that ended with time left"],
+		[e14, 1, 3, "a FOOD eaten with no time left"]]
 	for row: Array in bad:
 		var ev: NetProtocol.PrayerEvent = row[0]
 		var at: int = row[1]
@@ -367,6 +391,15 @@ func _check_events_codec() -> void:
 	var z0: PackedByteArray = NetProtocol.encode_prayer([e10] as Array[NetProtocol.PrayerEvent])
 	z0.encode_u16(1 + 5 + 2, 0)
 	check(not NetProtocol.decode_prayer(z0).ok, "a ZEAL with a % and no time is refused")
+	var ft: PackedByteArray = NetProtocol.encode_prayer([e13] as Array[NetProtocol.PrayerEvent])
+	ft.encode_u16(1 + 5 + 2, NetProtocol.FOOD_TICKS_MAX + 1)
+	check(not NetProtocol.decode_prayer(ft).ok, "format-29: a FOOD lasting past 18 minutes is refused")
+	ft.encode_u16(1 + 5 + 2, 1)
+	check(NetProtocol.decode_prayer(ft).ok and NetProtocol.decode_prayer(ft).events[0].ticks == 1, "(with a tick left it is one)")
+	for food: int in [1, 128]:
+		var fk: PackedByteArray = NetProtocol.encode_prayer([e13] as Array[NetProtocol.PrayerEvent])
+		fk[1 + 5 + 1] = food
+		check(NetProtocol.decode_prayer(fk).ok and NetProtocol.decode_prayer(fk).events[0].food == food, "format-29: food %d is carried as it is (no table yet)" % food)
 	var unknown: PackedByteArray = PackedByteArray([1, NetProtocol.PRAYER_EVENT_SIZES.size(), 0, 0, 0, 0, 0, 0, 0, 0])
 	check(not NetProtocol.decode_prayer(unknown).ok, "an unknown kind is refused")
 	check(K.size() == 1 and NetProtocol.PRAYER_KIND_NAMES.size() == NetProtocol.PRAYER_EVENT_SIZES.size(), "a name per kind")
@@ -376,6 +409,11 @@ func _check_events_codec() -> void:
 	np.setup(SurfaceGen.generate(Config.DEFAULT_SEED))
 	np.apply(null, [e0, e1, e10] as Array[NetProtocol.PrayerEvent], 0, false)
 	check(not np.mirror.running() and np.off_map == 2 and np.zeal.has(6), "off the surface: the start and the join skipped, the zeal kept")
+	var took: int = np.taken
+	var zeal_was: String = str(np.zeal)
+	np.apply(null, [e13, e14] as Array[NetProtocol.PrayerEvent], 0, false)
+	np.apply(null, [e13, e14] as Array[NetProtocol.PrayerEvent], 0, true)
+	check(np.taken == took and np.off_map == 2 and str(np.zeal) == zeal_was and not np.mirror.running(), "format-29: a FOOD is played by nothing yet, on the surface or off it")
 	np.my_turn = 0
 	np.seen_at = 100
 	check(not np.window_open(100) and np.window_open(101) and np.window_open(100 + Config.PRAYER_ANSWER_WINDOW_TICKS)

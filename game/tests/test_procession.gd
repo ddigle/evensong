@@ -139,6 +139,14 @@ func _check_stopped() -> void:
 		if a.procession.priest != null:
 			break
 	check(a.procession.priest != null, "on their way")
+	check(a.elite_rest >= Config.HERETIC_ELITE_REST_TICKS - 1, "the elites' rest begins with him (%d)" % a.elite_rest)
+	var walks: HereticSim = a.procession.priest
+	for i: int in 90:
+		ps[0].sim_position = walks.pos + Vector2(24.0, 0.0)
+		ps[0].vitals.hp = Config.PLAYER_HP_MAX
+		K.ticks(a, ps, 1)
+		if not check(not walks.has_target and not walks.telegraphing(), "somebody by him: he minds nobody"):
+			break
 	a.procession.priest.hp = 0
 	a.procession.priest.state = HereticSim.State.DEAD
 	K.ticks(a, ps, 1)
@@ -157,6 +165,12 @@ func _check_stopped() -> void:
 	a.day = K.pinned("day")
 	K.ticks(a, ps, 120)
 	check(a.heretics.is_empty() and a.procession.source >= 0 and a.stat("processions") == 0, "not before night")
+	made = _called(Village.Kind.NONE)
+	a = made[0]
+	a.people = 4
+	a.procession._set_out(a, [] as Array[Player])
+	check_eq(a.procession.waiting.size(), Config.PROCESSION_GUARDS.size() * a.people_pct() / 100 + 1, "more guards for more people")
+	check(a.procession.waiting.size() > Config.PROCESSION_GUARDS.size() + 1 and a.procession.waiting[-1] == HereticSim.PRIEST, "he is the last of them still")
 	for s: CorruptionSpread.Source in a.spread.sources:
 		s.hp = 0
 	check_eq(a.procession.call_up(a.spread, 1, _night(1)), Vector2.ZERO, "no shrine left: never again")
@@ -236,6 +250,7 @@ func _check_altar_moved() -> void:
 		K.ticks(a, ps, 1)
 		if pr.take_events() == ([&"prays"] as Array[StringName]):
 			break
+	_check_ring(a)
 	var had: Rect2i = a.data.altar_rect
 	var prayed: int = pr.prayed
 	a.data.altar_rect = Rect2i()
@@ -250,6 +265,31 @@ func _check_altar_moved() -> void:
 	pr.step(a, ps)
 	a.safe.center = light
 	check(pr.priest == null and pr.take_events() == ([&"stopped"] as Array[StringName]), "set down by him: that is the end of it")
+	made = _called(Village.Kind.NONE)
+	a = made[0]
+	ps = made[1]
+	pr = a.procession
+	for i: int in 90 * 60:
+		K.ticks(a, ps, 1)
+		if pr.prayed > 0:
+			break
+	pr.take_events()
+	for i: int in Config.PROCESSION_ASH_MOST:
+		a.data.layers[WorldData.Layer.CORRUPTION][i] = Procession.ZONE
+	pr.prayed = Config.PROCESSION_PRAYER_TICKS - 1
+	check(pr.step(a, ps).is_empty() and pr.source < 0 and pr.take_events() == ([&"stopped"] as Array[StringName]), "no land left to take: not said to be done")
+
+
+## The ring round him at prayer, drawn on the ground.
+func _check_ring(a: Arena) -> void:
+	var ground: Node2D = Node2D.new()
+	var figures: Node2D = Node2D.new()
+	add_node(ground)
+	add_node(figures)
+	var flat: HereticKindsView = HereticKindsView.new()
+	flat.setup(a, figures, ground)
+	check(flat.prayer_ring() > 0.0 and flat.prayer_ring() == a.procession.ring_px(), "a ring of %.1f px is drawn round him" % flat.prayer_ring())
+	flat.clear()
 
 
 ## They come from a shrine far off before a near one, of near ones from the farthest; and not while the prayers hold all the land they may.
@@ -375,6 +415,84 @@ func _check_ash() -> void:
 			cells.append(Vector2i(i % d.size.x, i / d.size.x))
 	Spread.put(d, Purify.edits_for(d, cells))
 	check_eq(Procession.ash_taken(d), 0, "purified away")
+	check(sp.sources.all(func(s: CorruptionSpread.Source) -> bool: return s.zone != Procession.ZONE) and Procession.ZONE != CorruptionSpread.ENTRANCE2_ZONE,
+		"no source's own land counts as theirs")
+
+
+## The world written and opened again in the middle of the night: before they set out, on the way (some still at the shrine), and at the prayer.
+func _check_saved(main: Main) -> void:
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	var ps: Array[Player] = main.players_on(Config.MAP_SURFACE)
+	var night: DayClock = K.pinned("night")
+	var day: DayClock = a.day
+	a.day = night
+	for when: String in ["called", "two gone", "all gone", "at prayer"]:
+		a.heretics.clear()
+		a.elite_rest = 0
+		var pr: Procession = Procession.new()
+		a.procession = pr
+		pr.call_up(a.spread, main.world_seed(), _night(main.world_seed()))
+		for t: int in 90 * 60:
+			var there: bool = when == "called" or when == "two gone" and pr.guards.size() == 2 or when == "all gone" and pr.priest != null \
+				or when == "at prayer" and pr.prayed == 300
+			if there:
+				break
+			a.spawn_timer = 0
+			K.ticks(a, ps, 1)
+			ps[0].vitals.hp = Config.PLAYER_HP_MAX
+		var guards: int = pr.guards.size()
+		var saved: WorldSave.Saved = WorldSave.read(main.capture_world())
+		if not check(saved.ok() and saved.fitted.is_empty() and saved.procession != null, "%s: written (%s %s)" % [when, saved.error, saved.fitted]):
+			continue
+		check_eq([saved.procession.shrine, saved.procession.left, saved.procession.prayed, saved.procession.priest != 0],
+			[pr.source, guards, pr.prayed, when in ["all gone", "at prayer"]], "%s: as it was" % when)
+		WorldSave.apply_arena(a, saved.arenas[Config.MAP_SURFACE])
+		var old: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spread.sources[pr.source].rect.position + Vector2i(1, 0)), HereticSim.KNIFE)
+		old.torch = true
+		a.heretics.erase(old)
+		a.heretics.push_front(old)
+		var shut: Dictionary[Vector2i, int] = {}
+		if when == "at prayer":  # nor does he who is there need the way
+			var shrine: Rect2i = a.spread.sources[pr.source].rect.grow(2)
+			for y: int in range(shrine.position.y, shrine.end.y):
+				for x: int in range(shrine.position.x, shrine.end.x):
+					shut[Vector2i(x, y)] = a.data.get_value(WorldData.Layer.WALL, Vector2i(x, y))
+			_wall_round(a.data, a.spread.sources[pr.source].rect.grow(1))
+		var on: Procession = Procession.new()
+		a.procession = on
+		on.from_file(saved.procession)
+		check_eq(WorldSave.read(main.capture_world()).procession.left, guards, "%s: written again before a tick, the same" % when)
+		if when == "called":
+			a.elite_rest = 0
+		K.ticks(a, ps, 1)
+		check(on.source == pr.source and on.guards.size() >= guards and on.prayed >= pr.prayed and on.take_events().is_empty(), "%s: opened, it goes on" % when)
+		check(old.march.is_empty() and not on.guards.has(old), "%s: a torch bearer of an earlier night is none of them" % when)
+		a.heretics.erase(old)
+		check(on.priest == null or on.priest.devout, "%s: he minds nobody still" % when)
+		for c: Vector2i in shut:
+			a.data.set_value(WorldData.Layer.WALL, c, shut[c])
+		var said: Array[StringName] = []
+		var t: int = 0
+		while t < 90 * 60 and not said.has(&"done"):
+			a.spawn_timer = 0
+			K.ticks(a, ps, 1)
+			ps[0].vitals.hp = Config.PLAYER_HP_MAX
+			on.prayed = maxi(on.prayed, Config.PROCESSION_PRAYER_TICKS - 60) if on.priest != null and on.priest.praying and t > 60 else on.prayed
+			said.append_array(on.take_events())
+			t += 1
+		check_eq(said, ([&"done"] if when == "at prayer" else [&"prays", &"done"]) as Array[StringName], "%s: to its end (%d ticks)" % [when, t])
+		check_eq(a.heretics.size(), Config.PROCESSION_GUARDS.size() + 1, "%s: five of them in all" % when)
+	a.heretics.clear()
+	var late: Procession = Procession.new()
+	var rec: WorldSave.ProcessionRecord = WorldSave.ProcessionRecord.new()
+	rec.shrine = a.spread.standing_shrines()[0]
+	for left: int in [0, 2]:
+		rec.left = left
+		late.from_file(rec)
+		late.night_over()
+		check(late.record() == null and late.take_events() == ([&"stopped" if left > 0 else &"none"] as Array[StringName]), "over while he is below ground, %d gone" % left)
+	a.procession = late
+	a.day = day
 
 
 func _check_main() -> void:
@@ -405,10 +523,23 @@ func _check_main() -> void:
 	a.procession._events.append(&"done")
 	main._note_procession()
 	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it")
+	main.net.role = NetSession.Role.HOST
+	main.net.world = main.world
+	main.net.day = DayClock.new()
+	for i: int in 12:
+		main.net.tick = i * DayClock.cycle()
+		if Procession.comes(main.world_seed(), main.sky_day()):
+			break
+	check(Procession.comes(main.world_seed(), main.sky_day()), "setup: a night of theirs by the session's clock (day %d)" % main.sky_day())
 	main._call_procession()
 	check(a.procession.source < 0, "and none is called")
 	main.net.role = NetSession.Role.OFFLINE
+	main.net.world = null
+	main.net.day = null
+	main.net.tick = 0
 	a.procession.take_events()
+	a.heretics.clear()
+	_check_saved(main)
 	a.heretics.clear()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=procession"])))
 	var priest: HereticSim = a.procession.priest

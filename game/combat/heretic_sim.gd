@@ -114,8 +114,6 @@ var march: PackedVector2Array = []
 var praying: bool = false
 ## It minds nobody and goes its march (Procession's priest; not saved).
 var devout: bool = false
-## It carries a torch (Procession; not saved).
-var torch: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
@@ -132,8 +130,10 @@ var stirred: bool = false
 var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
-## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
+## An ordinary one that leaves Config.BEARER_DROPS (Ambush). format-29: saved (the world file's ARNn, a heretic's marks byte).
 var bearer: bool = false
+## It carries a torch, as those of a procession do, and keeps it when that is over. format-29: saved (the world file's ARNn, the marks byte).
+var torch: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
@@ -142,7 +142,8 @@ var kind: StringName = KNIFE
 var elite: bool = false
 ## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
 ## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
-## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands).
+## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands). format-29: spent and sinks are saved
+## (the world file's ARNn, a heretic's marks byte: sinks 0..WorldSave.SINKS_MAX).
 var trick: bool = false
 var oath: bool = false
 var ring: bool = false

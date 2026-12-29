@@ -945,6 +945,7 @@ func _check_main() -> void:
 	main.pick_up()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOTHING, "pickup"), "F with nothing there")
 	_check_f_words(main, p, d)
+	_check_ore_words(main)
 	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
 	p.aim_sector = Aim.Sector.SOUTH
 	main.demolish()
@@ -1008,6 +1009,19 @@ func _check_main() -> void:
 		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
 		main.shop_buy(0)
 		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		check_eq(main.hud._note_texts[0], NamesKo.sells_how(&""), "and, an empty bag, what brings some")
+		check(Shop.pays_for(&"log") == Shop.pays_for(&"wild_healing") and Shop.pays_for(&"log") == Shop.pays_for(&"wild_buff"), "one price for all it names")
+		p.inventory.clear()
+		for of: Array in [[&"stone_a", 9], [&"mushroom_a", 3], [&"wild_healing", 2], [&"ore_iron", 3], [&"potion_healing", 3], [&"sword_t1", 1], [&"rare_essence", 2], [&"ingot_iron", 4]]:
+			var id: StringName = of[0]
+			var n: int = of[1]
+			p.inventory.add(id, n)
+		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		p.inventory.clear()
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.shop_buy(0)
+		check(main.hud._note_texts.is_empty(), "once a sitting")
 		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
 		p._press_taken = false
 		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
@@ -1063,6 +1077,46 @@ func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
 		e.position = at
 		e.global_position = at
 		main.get_viewport().push_input(e, true)
+
+
+## An ore met without a pickaxe: F and a blow say what digs it and who sells one, a blow not again at once nor with a foe beside.
+func _check_ore_words(main: Main) -> void:
+	var cave: WorldData = M._cave(Vector2i(10, 10), [Rect2i(3, 3, 4, 4)])
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 4), Walls.ORE_COPPER)
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 5), Walls.ORE_IRON)
+	var who: Player = Player.new()
+	who.setup(cave, "paladin", M._feet(Vector2i(3, 4)))
+	add_node(who)
+	who.inventory.clear()
+	var keep: Player = main.player
+	main.player = who
+	var struck: Callable = func(item: StringName, at: Vector2i) -> String:
+		main.hud._refused_until = 0
+		main._say_ore(item, at)
+		return main.hud.refused_now()
+	var none: String = NamesKo.refusal(Mining.WHY_NO_PICK)
+	check(none.contains("상인") and Shop.price_of(&"pickaxe_t1") > 0, "who sells one")
+	check_eq(_request_words(main, who, Vector2i(2, 4)), none, "F on copper")
+	check_eq(_request_words(main, who, Vector2i(2, 5)), NamesKo.refusal(Mining.WHY_IRON), "F on iron: a pickaxe would not help")
+	check_eq(Main.nothing_here(who, Vector2i(2, 3)), "", "F on bare rock: the plain words")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"sword", Vector2i(2, 3)), "", "a sword on bare rock: nothing")
+	check_eq(struck.call(&"torch", Vector2i(2, 4)), "", "nor with what is no weapon")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), none, "a sword on copper")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "the next blow: not again")
+	main._ore_quiet_until = 0
+	who.inventory.add(&"pickaxe_t1", 1)
+	check_eq(struck.call(&"axe", Vector2i(2, 4)), NamesKo.refusal(Mining.WHY_PICK), "the axe, a pickaxe in the bag")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"pickaxe_t1", Vector2i(2, 4)), "", "the pickaxe itself")
+	var arena: Arena = main.arenas[main.current_map]
+	var before: Array[HereticSim] = arena.heretics.duplicate()
+	arena.heretics.clear()
+	var foe: HereticSim = arena.spawn_heretic(who.sim_position + Vector2(30, 0))
+	check(foe != null, "setup: a foe")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "a foe beside him: the blow was his")
+	arena.heretics.assign(before)
+	main.player = keep
 
 
 ## playtest (interact): what F says where "주울 것이 없습니다" misled, and a pick up done clearing an older refusal; a ripe crop's F and prompt.
@@ -1367,6 +1421,17 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.USE, 3, here)[0], Building.WHY_COST, "one wall is too few out of the light")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 0, here)[0], Gear.WHY_NOT_ARMOR, "a torch is no armour")
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0], Gear.WHY_NO_ARMOR, "none worn")
+	# format-29: the request names any slot of the bag and the part to take off; showing or hiding the hat is never refused.
+	p.inventory.slots[20] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], "", "format-29: armour in the bag may be put on from there")
+	p.inventory.slots[20] = null
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 20, here)[0], Gear.WHY_EMPTY, "an empty slot of the bag")
+	p.inventory.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq([Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT), around))[0],
+		Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP), around))[0]], [Gear.WHY_NO_ARMOR, ""],
+		"a top on and no hat: nothing to take off the head, the top may come off")
+	p.inventory.armor = null
+	check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_HAT, 1), around))[0], "", "hiding the hat is never refused")
 	check_eq(_hint(p, around, NetProtocol.Op.CHEST, 0, here)[0], Storage.WHY_NO_CHEST, "no chest")
 	check_eq(_hint(p, around, NetProtocol.Op.PRAY, 0, here)[0], Prayer.WHY_NO_ALTAR, "no altar to pray at")
 	# loop 12-23: G (solo always said why; a session's player, the host's own too, heard nothing)
@@ -1386,6 +1451,21 @@ func _check_request_hints() -> void:
 		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
 		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
+	# v29: a CHOOSE (key 3's skill in a session): no host takes one yet, and the line says that, in a refusal's place.
+	for n: int in Collection.CHOICE_MAX + 1:
+		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), [Skills.WHY_LOCKED, "choose"], "a CHOOSE of %d: locked" % n)
+	var locked: String = NamesKo.refusal(Skills.WHY_LOCKED, "choose")
+	_korean(locked, "a CHOOSE refused")
+	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),
+		"it names the choice skill: neither the plain line nor the skill row's two words ('%s')" % locked)
+	check(UiText.width(locked) <= VIEW.x - 2 * InfoCard.MARGIN, "and fits a refusal's one line: %d px" % UiText.width(locked))
+	# v29: a HAND (a villager's request handed over in a session): no host takes one yet either, and the line says a session has no requests.
+	for i: int in VillagerTalk.IDS.size():
+		check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)), [VillagerTalk.WHY_SESSION, ""], "a HAND to villager %d: no requests in a session" % i)
+	var no_requests: String = NamesKo.refusal(VillagerTalk.WHY_SESSION)
+	_korean(no_requests, "a HAND refused")
+	check(no_requests != NamesKo.REFUSED_ANY and no_requests.contains("부탁") and UiText.width(no_requests) <= VIEW.x - 2 * InfoCard.MARGIN,
+		"it names the requests and fits a refusal's one line ('%s', %d px)" % [no_requests, UiText.width(no_requests)])
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
 		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)

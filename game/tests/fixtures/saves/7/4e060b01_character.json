@@ -1,0 +1,143 @@
+{
+	"format": "evensong-character",
+	"version": 2,
+	"name": "corpus",
+	"class": "paladin",
+	"saved": "2026-12-29T12:23:08",
+	"selected": 2,
+	"slots": [
+		{
+			"item": "stone_a",
+			"count": 2,
+			"grade": "none"
+		},
+		{
+			"item": "boss_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "saint_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "log",
+			"count": 2,
+			"grade": "none"
+		},
+		{
+			"item": "stone_a",
+			"count": 3,
+			"grade": "none"
+		},
+		{
+			"item": "money",
+			"count": 137,
+			"grade": "none"
+		},
+		null,
+		{
+			"item": "sword",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "wild_healing",
+			"count": 3,
+			"grade": "fine"
+		},
+		{
+			"item": "sword_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 41,
+			"rune": 7,
+			"element2": "fire",
+			"tempered": 3
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"armor": {
+		"item": "armor_t1",
+		"count": 1,
+		"grade": "none",
+		"durability": 23,
+		"rune": 1,
+		"element2": "ice",
+		"tempered": 1
+	},
+	"worn": {
+		"hat": null,
+		"gloves": null,
+		"bottom": null,
+		"shoes": null,
+		"cloak": null
+	},
+	"hide_hat": true,
+	"seen": [
+		"armor_t1",
+		"boss_relic",
+		"door",
+		"holy_water",
+		"ingot_copper",
+		"lantern",
+		"log",
+		"money",
+		"pickaxe_t1",
+		"saint_relic",
+		"seed_buff",
+		"seed_healing",
+		"stone_a",
+		"stone_floor",
+		"stone_wall",
+		"storage_chest",
+		"sword",
+		"sword_t1",
+		"torch",
+		"wild_healing",
+		"workbench"
+	],
+	"colors": {
+		"hair": 4,
+		"outfit": 5
+	},
+	"gifts": [
+		"hat",
+		"corpus_gift"
+	],
+	"pinned": "potion_healing_common",
+	"bag": {
+		"world": "corpus",
+		"map": 0,
+		"x": 55,
+		"y": 46
+	},
+	"corpus_records": {
+		"first": [
+			1200,
+			4294967295
+		],
+		"second": [
+			0.5,
+			-3
+		]
+	},
+	"corpus_marks": [
+		3,
+		17
+	]
+}

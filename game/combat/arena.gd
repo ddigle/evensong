@@ -286,8 +286,8 @@ var spawn_timer: int = 0
 var _pack_tries: int = 0
 ## The players on this map at the last step (at least 1), up or not: cap and spawn_interval count them.
 var people: int = 1
-## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
-## starts with the whole rest (WorldSave.apply_arena).
+## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty. format-29: saved
+## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).

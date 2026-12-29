@@ -5,10 +5,12 @@ extends RefCounted
 ## nobody, the guards fight for him. There he prays; done, the land round him goes to ash (never what
 ## CorruptionSpread keeps clean, never more than Config.PROCESSION_ASH_MOST tiles at a time, and purification takes it back). The priest dead, or
 ## the night over: nothing happens. No shrine left standing: they never come. Called at dusk (Main), stepped by the surface's arena while someone is
-## there; nothing of it is saved: a world opened at night has none until the next. Called, it answers once: stopped, done, or at daybreak
-## that it did not come.
+## there. The world file has the night's (record, WorldSave's PROC): opened again they go on. Called, it answers once: stopped, done, or at
+## daybreak that it did not come.
 
 const SALT: int = 0x9E0C
+## The sides of a shrine they come out of, in this order.
+const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]
 ## The CORRUPTION value of the land its prayers took: no source's own (nothing creeps on from it), so that it can be counted (ash_taken).
 const ZONE: int = CorruptionSpread.ENTRANCE2_ZONE + 1
 
@@ -29,6 +31,9 @@ var _look_in: int = 0
 var _held: int = 0
 ## Said to come and not yet heard of again.
 var _owed: bool = false
+## How many guards have left. What the world's file had of tonight's, till the first step here goes on from it (_resume).
+var _gone: int = 0
+var _file: WorldSave.ProcessionRecord = null
 ## Sides of the shrine tried tonight that no way leads from; how often each of them (its id) looked for the way in vain.
 var _no_way: Array[Vector2i] = []
 var _lost: Dictionary[int, int] = {}
@@ -77,6 +82,8 @@ func under_way() -> bool:
 ## One tick: the edits of a prayer that is done.
 func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var none: Array[EditLog.WorldEdit] = []
+	if _file != null and a.spread != null and a.data.altar_rect.has_area():
+		_resume(a)
 	if source < 0 or a.spread == null:
 		return none
 	if not under_way():
@@ -107,12 +114,74 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 
 ## The dawn is over (Main): one that never set out is not the next night's. Whoever of it still walks is an ordinary heretic, torch and all.
 func night_over() -> void:
-	if under_way():
+	if under_way() or _file != null and (_file.priest != 0 or _file.left > 0):
 		_stop()
 	elif _owed:
 		_events.append(&"none")
 	_owed = false
 	_over()
+
+
+## What the world's file keeps of it (null: none tonight).
+func record() -> WorldSave.ProcessionRecord:
+	if _file != null or source < 0:
+		return _file
+	var out: WorldSave.ProcessionRecord = WorldSave.ProcessionRecord.new()
+	out.shrine = source
+	out.priest = priest.id if priest != null else 0
+	out.prayed = prayed
+	out.left = _gone
+	return out
+
+
+## The world was opened with tonight's (null: none).
+func from_file(rec: WorldSave.ProcessionRecord) -> void:
+	_over()
+	_file = rec
+	_owed = rec != null
+
+
+## On from the file's: the way and the place from the shrine again (a priest who has prayed is at his), the guards the last ones to carry a torch, as
+## many as have left at most (an earlier night's may still walk about with theirs). They find their way back to it (_keep_going); those that had not
+## left yet still do.
+func _resume(a: Arena) -> void:
+	var rec: WorldSave.ProcessionRecord = _file
+	_file = null
+	source = rec.shrine if rec.shrine < a.spread.sources.size() else -1
+	if source < 0 or rec.priest == 0 and rec.left == 0:
+		return
+	for c: Vector2i in SIDES:
+		var feet: Vector2 = Arena.spawn_feet(a.spread.sources[source].rect.position + c)
+		if way.is_empty() and Movement.can_stand(a.data, feet):
+			way = way_from(a.data, feet)
+			_from = feet
+	for i: int in range(a.heretics.size() - 1, -1, -1):
+		var h: HereticSim = a.heretics[i]
+		if h.id == rec.priest:
+			priest = h
+		elif h.torch and h.alive() and guards.size() < rec.left:
+			guards.append(h)
+	if priest != null and rec.prayed > 0:
+		way = [priest.pos]
+	if way.is_empty() or rec.priest != 0 and priest == null:
+		_stop()
+		return
+	place = way[-1]
+	prayed = rec.prayed
+	_gone = rec.left
+	if priest == null:
+		waiting = _escorts(a).slice(_gone)
+		waiting.append(HereticSim.PRIEST)
+	else:
+		priest.devout = true
+		priest.praying = prayed > 0
+
+
+func _escorts(a: Arena) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for i: int in Config.PROCESSION_GUARDS.size() * a.people_pct() / 100:
+		out.append(Config.PROCESSION_GUARDS[i % Config.PROCESSION_GUARDS.size()])
+	return out
 
 
 func _stop() -> Array[EditLog.WorldEdit]:
@@ -137,6 +206,8 @@ func _over() -> void:
 	waiting.clear()
 	way.clear()
 	prayed = 0
+	_gone = 0
+	_file = null
 	_look_in = 0
 	_held = 0
 	_no_way.clear()
@@ -154,7 +225,7 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 		return
 	var hope: bool = false
 	var held: bool = false
-	for c: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)] as Array[Vector2i]:
+	for c: Vector2i in SIDES:
 		var feet: Vector2 = Arena.spawn_feet(s.rect.position + c)
 		hope = hope or (not c in _no_way and Movement.can_stand(a.data, feet))
 		if c in _no_way or not a.spawn_ok(feet, [] as Array[Player]):
@@ -168,9 +239,7 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 			return
 		_from = feet
 		place = way[-1]
-		var n: int = Config.PROCESSION_GUARDS.size() * a.people_pct() / 100
-		for i: int in n:
-			waiting.append(Config.PROCESSION_GUARDS[i % Config.PROCESSION_GUARDS.size()])
+		waiting = _escorts(a)
 		waiting.append(HereticSim.PRIEST)
 		next_in = 0
 		a.count("processions")
@@ -246,6 +315,7 @@ func _send(a: Arena) -> void:
 		_hp = h.hp
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	else:
+		_gone += 1
 		guards.append(h)
 
 

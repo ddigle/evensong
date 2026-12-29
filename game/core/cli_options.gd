@@ -112,8 +112,12 @@ extends RefCounted
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
 ## combat.md §3 (offline only: a session keeps slot 3 locked):
-##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
-##                                down for a moment before the big blow lands (to compare)
+##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
+##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
+##                                moment before the big blow lands (to compare). Without the flag key 3 stays locked and the world's chosen
+##                                skills are neither read nor written (Main._choice_plays), whatever the world's file holds. A game begun
+##                                as a session (--host, --join) does not read the flag: for a client that lost its host and plays on alone
+##                                key 3 stays locked with or without it
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once

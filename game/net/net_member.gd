@@ -19,6 +19,9 @@ var peer_id: int = 0
 var class_id: String = ""
 ## 2-4a: its body's colours (NetProtocol.look_code; 0 = the drawn ones), as NetSession.add_member put them on its Player.
 var look: int = 0
+## format-29: what the others see of what it wears (Gear.look_of), as everyone was last told: the host's own reckoning (SessionHost._send_worn),
+## on a client the player info's and the worn message's. Nothing draws it yet.
+var worn_look: int = 0
 ## M3b: the map this player is on (Config.MAP_SURFACE, MAP_DUNGEON).
 var map_id: int = Config.MAP_SURFACE
 var player: Player
@@ -120,6 +123,7 @@ func info() -> NetProtocol.PlayerInfo:
 	var i: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
 	i.class_index = NetProtocol.class_index(class_id)
 	i.look = look
+	i.worn = worn_look  # format-29
 	i.state = state()
 	return i
 
