@@ -183,11 +183,12 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 ## What the last one leaves: a crystal, and an elite its money with it.
 func _check_drop(a: Arena, last: HereticSim, where: String) -> void:
 	var before: int = a.drops_due.size()
+	var iron: int = a.stat("elite_iron")
 	a._drop_elite_reward(last)
 	var rows: Array = Config.BEARER_DROPS
 	if last.elite:
 		rows = Config.CORRUPTED_ELITE_DROPS if last.corrupted() else Config.HERETIC_ELITE_DROPS
-	check_eq(a.drops_due.size() - before, rows.size(), "%s: the last leaves its reward" % where)
+	check_eq(a.drops_due.size() - before, rows.size() + a.stat("elite_iron") - iron, "%s: the last leaves its reward" % where)
 	a.drops_due.resize(before)
 
 

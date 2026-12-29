@@ -1362,6 +1362,7 @@ func _check_relic_before_elite_drop() -> void:
 	var relic: bool = false
 	for dr: WorldData.Drop in d.drops_at(Aim.feet_cell(full.sim_position)):
 		relic = relic or dr.item == Config.BOSS_RELIC
+	left += a.stat("elite_iron")
 	check(relic and a.stat("drops_lost") == left, "relic first: the relic lies at his feet, the elite's drops lost (%d)" % a.stat("drops_lost"))
 
 
