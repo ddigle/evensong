@@ -40,6 +40,12 @@ const RISE_SEC: float = 1.2
 const RISE_PUFFS: int = 10
 ## R93: which plant cells keep their plants.
 const PLANT_ON: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE, WorldData.PLACEABLE_VILLAGE_FLOOR]
+## What the villagers' tales bring (VillageTales): the flat picture of each one's body (Cards3D), and where in it its foot is (props.json, "origin").
+const TALES: Dictionary[StringName, Texture2D] = {
+	&"farmer": preload("res://art/env/scarecrow_f01.png"), &"smith": preload("res://art/env/grindstone_f01.png"),
+	&"miller": preload("res://art/env/pinwheel_f01.png"),  # its sails turn in the 3D picture alone (Cards3D.WHEELS)
+}
+const TALE_FOOT: Vector2 = Vector2(24, 45)
 
 
 ## Something drawn or lit that comes or goes with a plot (`group`: from it on, `until`: before it; &"" = always).
@@ -55,6 +61,12 @@ class Part:
 var data: WorldData
 ## The standing pieces (children of the entities node, freed with this view's next setup), those of plots that do not stand (hidden) too.
 var standing: Array[Node2D] = []
+## What the villagers' tales have brought, by whose it is (none: the old one stands, where there was one), and whose old one the scene drawn here has and
+## cannot take away (Town3D): then the new one does not come.
+var tale_things: Dictionary[StringName, Node2D] = {}
+var tales_held: Array[StringName] = []
+## The tiles of those of them that F does something at (VillageTales.PRESSED), and whose each is.
+var tale_tiles: Dictionary[Vector2i, StringName] = {}
 var kind: int = Village.Kind.NONE
 var _layout: Village.Layout
 var _origin: Vector2i = Vector2i.ZERO
@@ -116,6 +128,8 @@ func _clear() -> void:
 	_parts.clear()
 	_tall.clear()
 	_plants.clear()
+	tale_things.clear()
+	tale_tiles.clear()
 	for e: SolidStage.Seen in _seen:
 		_stage.drop(e)
 	_seen.clear()
@@ -130,6 +144,40 @@ func _clear() -> void:
 	_lights.clear()
 
 
+## The new thing of `id`'s tale (VillageTales) in the old one's place, or that one again.
+func show_tale(id: StringName, on: bool) -> void:
+	var plot: StringName = VillageTales.PLOT.get(id, &"")
+	on = on and not tales_held.has(id) and kind != Village.Kind.NONE and VillageTales.foot(data, id).is_finite() and Village.raised(data, plot)
+	if on == tale_things.has(id):
+		return
+	if on:
+		var thing: Node2D = Node2D.new()
+		thing.name = "Tale_%s" % id
+		thing.position = VillageTales.foot(data, id)
+		var sp: Sprite2D = Sprite2D.new()
+		sp.texture = TALES[id]
+		sp.centered = false
+		sp.position = -TALE_FOOT
+		sp.light_mask = Config.LIGHT_LAYER_ACTORS
+		thing.add_child(sp)
+		_entities.add_child(thing)
+		standing.append(thing)
+		tale_things[id] = thing
+	else:
+		standing.erase(tale_things[id])
+		tale_things[id].queue_free()
+		tale_things.erase(id)
+	if VillageTales.PRESSED.has(id):
+		for c: Vector2i in VillageTales.tiles(data, id):
+			if on:
+				tale_tiles[c] = id
+			else:
+				tale_tiles.erase(c)
+	for part: Part in _parts:
+		if part.spec != null and part.spec.what == VillageTales.OLD_MODEL.get(id, &""):
+			part.node.visible = _shown(part)
+
+
 func _part(node: CanvasItem, group: Variant, until: Variant = "") -> Part:
 	var part: Part = Part.new()
 	part.node = node
@@ -140,6 +188,8 @@ func _part(node: CanvasItem, group: Variant, until: Variant = "") -> Part:
 
 
 func _shown(part: Part) -> bool:
+	if part.spec != null and tale_things.keys().any(func(id: StringName) -> bool: return VillageTales.OLD_MODEL.get(id, &"") == part.spec.what):
+		return false  # the new one stands there
 	return (part.group.is_empty() or _raised.get(part.group, false)) and (part.until.is_empty() or not _raised.get(part.until, false))
 
 

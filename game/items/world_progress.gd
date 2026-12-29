@@ -15,14 +15,48 @@ var altar_tier: int = 0
 ## The boss of the first dungeon was killed (it does not come back: Config.BOSS_RESPAWNS).
 var boss_defeated: bool = false
 ## 2-3 (● gameplay-design §9 R77): the corrupted saint of the second dungeon was killed (it does not come back; the second entrance's spread has
-## stopped for good). Never on the wire or in a snapshot (a session has no boss 2): the world file's own section keeps it (WorldSave "BOS2").
+## stopped for good). Never in a snapshot: the world file's own section keeps it (WorldSave "BOS2"), a session hears it in the world message
+## (NetProtocol.WORLD_DEFEATED_AT).
 var boss2_defeated: bool = false
+## format-29 (docs/design/format.md): the boss of the third dungeon was killed. No such boss yet: nothing sets it, and it is kept as the world
+## file (WorldSave "BOS3") or a host's world message has it.
+var boss3_defeated: bool = false
+## format-29 (the world file's CALL, the world message): the classes that paid for each boss's call since it was last killed, BOSSES cells of
+## sixteen bits (bit i = Config.CLASSES[i]; cell BOSS_LEADER, BOSS_SAINT, BOSS_THIRD). Nothing fills it yet (0 each): the calls are foes' to
+## join to it (paid_by, set_paid). Whether a boss is called is not here: its fight says so (BossFight.called; the file's "killed, and its
+## record not dead").
+var paid: PackedInt32Array = [0, 0, 0]
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
-## (WorldSave "FOLK"); never on the wire or in a snapshot (● R92 "혼자 하는 판 먼저").
+## (WorldSave "FOLK"); never in a snapshot (● R92 "혼자 하는 판 먼저"). format-29: the world message carries them (NetProtocol.encode_world), and a
+## client keeps what it is told beside its clock, not here (SessionClient.hour, _keep_tales): no host passes a day yet. DAY_MAX: the last
+## day there is (the file's FOLK and the world message name no later one: pass_time stays on it).
 var day: int = 1
 var day_tier: int = 0
 var served: Array[StringName] = []
+## format-29 (FOLK): who else the file says was served today: villagers this build does not know, by the names and in the order the file
+## has them. Kept apart from `served` (nothing that asks who was served, counts them or tells a client sees one of them), written back
+## after the known ones and gone with the day like them (pass_time). Nothing here adds one: only a file of a build that knows more.
+var served_unknown: Array[StringName] = []
+## format-29 (docs/design/format.md, the world file's SOLD): the money the merchant bought today, by the name of its lane, in the order the
+## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). A sale adds to it (buy; Config.SHOP_LANES); a name is kept as the file
+## has it, whatever this build knows.
+var bought: Dictionary[StringName, int] = {}
+## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
+## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
+var tales: Dictionary[StringName, int] = {}
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, and five bits that mean nothing yet and
+## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
+## is gone by the next dawn). The host's alone:
+## never sent, so marking moves no `revision`.
+var marks: int = 0
+## What `marks` was before the last dawn cleared it. This run's memory only (not saved, not sent; 0 in a world just opened): Main.step_day
+## grows the wild after pass_time, and what grows that morning may ask what was done the day before.
+var marks_yesterday: int = 0
+## format-29 (LIFE): the pilgrim road's two bytes: ROADS roads, four bits each (road 0 the low four), the outermost place repaid on it as
+## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place). Nothing in play
+## sets it yet.
+var road: int = 0
 ## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's (a session has none yet: no row, no
 ## call). Held weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
@@ -30,6 +64,28 @@ var fights: Dictionary[StringName, WeakRef] = {}
 var calls: int = 0
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
+
+## format-29: the bosses a world's cells have a place for (the world file's BOSS, BOS2 and BOS3, CALL's cells, the world message's): the
+## leader of the first dungeon, the saint of the second, the third dungeon's (no such map or boss yet).
+const BOSSES: int = 3
+const BOSS_LEADER: int = 0
+const BOSS_SAINT: int = 1
+const BOSS_THIRD: int = 2
+## format-29: the most a lane's money bought in a day and a villager's favours come to in their cells (a u16, a u8).
+const SOLD_MAX: int = 0xFFFF
+const TALE_MAX: int = 255
+## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done;
+## the smith's grindstone was used (VillageTales.hone).
+const MARK_LED: int = 0x01
+const MARK_LAMPS: int = 0x02
+const MARK_HONED: int = 0x04
+## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
+## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
+const ROADS: int = 4
+const ROAD_PLACE_MAX: int = 14
+const ROAD_NONE_AFTER: int = 15
+## format-29: the last day a world has (`day`: a u32 in FOLK and in the world message, whose readers take no later one).
+const DAY_MAX: int = 0x7FFFFFFF
 
 
 ## The progress of the world `d` belongs to (null: none).
@@ -53,6 +109,35 @@ static func boss_dead(d: WorldData) -> bool:
 static func boss2_dead(d: WorldData) -> bool:
 	var p: WorldProgress = of(d)
 	return p != null and p.boss2_defeated
+
+
+## format-29: which of the BOSSES is map `map`'s (-1: that map has none).
+static func boss_on(map: int) -> int:
+	match map:
+		Config.MAP_DUNGEON:
+			return BOSS_LEADER
+		Config.MAP_DUNGEON2:
+			return BOSS_SAINT
+	return -1
+
+
+## format-29: the bits of a `paid` cell that are a class's (bit i = Config.CLASSES[i]).
+static func class_bits() -> int:
+	return (1 << Config.CLASSES.size()) - 1
+
+
+## format-29: the classes that paid for boss `boss`'s call (0: nobody, or no such boss).
+func paid_by(boss: int) -> int:
+	return paid[boss] if boss >= 0 and boss < BOSSES else 0
+
+
+## format-29: boss `boss`'s call was paid for by classes `classes` (false: no such boss, a bit that is no class's, or as it was).
+func set_paid(boss: int, classes: int) -> bool:
+	if boss < 0 or boss >= BOSSES or (classes & ~class_bits()) != 0 or paid[boss] == classes:
+		return false
+	paid[boss] = classes
+	revision += 1
+	return true
 
 
 ## The safe radius (px) of the world `d` belongs to: its tier's (Config.safe_radius_px_at).
@@ -92,22 +177,88 @@ func defeat_boss2() -> bool:
 	return true
 
 
+## The surface's clock went from tick `was` to `now` in one tick of play and is past its end: the night is over, a day begins. The one
+## edge a day is counted on (pass_time) and the night's procession is let go on (Main.step_day; a session's host, which counts no day:
+## SessionHost._step_day). An edge of the clock, never the hour it is: a clock that stands still or was set is no day gone by.
+static func day_began(was: int, now: int) -> bool:
+	return now < was
+
+
 ## R92: the clock went from tick `was` to `now` in one tick of play: past its end a new day begins (true), nobody served on it yet.
+## format-29: and the day's own cells go with the day: its marks are cleared, all of them (what they were stays in `marks_yesterday` until
+## the next dawn), and the merchant has bought nothing yet. The villagers' favours (`tales`) and the pilgrim road stay. The day's number
+## stops at DAY_MAX (a later one no file and no message could name: this world's own save would be refused); the dawn is a dawn all the same.
 func pass_time(was: int, now: int) -> bool:
-	if now >= was:
+	if not day_began(was, now):
 		return false
-	day += 1
+	day = mini(day + 1, DAY_MAX)
 	day_tier = altar_tier
 	served.clear()
+	served_unknown.clear()
+	marks_yesterday = marks
+	marks = 0
+	bought.clear()
 	revision += 1
 	return true
 
 
-## R92: villager `id` was served today (once; false when it already was).
+## The merchant paid `money` for something of lane `lane` today (Shop.sell). The world's next save has it, with the bag that sold it.
+func buy(lane: StringName, money: int) -> void:
+	var spent: int = bought.get(lane, 0)
+	bought[lane] = mini(spent + money, SOLD_MAX)
+	revision += 1
+
+
+## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`; no further than
+## its tale goes yet, VillageTales.most).
 func serve(id: StringName) -> bool:
 	if served.has(id):
 		return false
 	served.append(id)
+	tales[id] = mini(tale(id) + 1, VillageTales.most(id))
+	revision += 1
+	return true
+
+
+## format-29: how many favours villager `id` has had (0: none, or nobody of that name).
+func tale(id: StringName) -> int:
+	return tales.get(id, 0)
+
+
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED) are set until dawn. No client is told (no `revision`).
+func mark(bits: int) -> void:
+	marks |= bits & 0xFF
+
+
+## format-29: whether all of the day's marks `bits` are set today.
+func marked(bits: int) -> bool:
+	return bits != 0 and (marks & bits) == bits
+
+
+## format-29: whether all of `bits` were set on the day the last dawn ended (false in a world just opened: `marks_yesterday`).
+func marked_yesterday(bits: int) -> bool:
+	return bits != 0 and (marks_yesterday & bits) == bits
+
+
+## format-29: the outermost place repaid on pilgrim road `which` (0 .. ROADS - 1), counted from the dungeon's entrance from 0; -1: none yet
+## (or no such road).
+func road_place(which: int) -> int:
+	if which < 0 or which >= ROADS:
+		return -1
+	var cell: int = (road >> (4 * which)) & 0x0F
+	return ROAD_NONE_AFTER - cell if cell > 0 else -1
+
+
+## format-29: the outermost place repaid on pilgrim road `which` is `place` (from the dungeon's entrance, 0 first; one past ROAD_PLACE_MAX is
+## kept as that; below 0: none yet). False when there is no such road or nothing changed.
+func set_road_place(which: int, place: int) -> bool:
+	if which < 0 or which >= ROADS:
+		return false
+	var cell: int = ROAD_NONE_AFTER - mini(place, ROAD_PLACE_MAX) if place >= 0 else 0
+	var now: int = (road & ~(0x0F << (4 * which))) | (cell << (4 * which))
+	if now == road:
+		return false
+	road = now
 	revision += 1
 	return true
 
@@ -130,4 +281,5 @@ func note_call() -> void:
 
 
 func describe() -> String:
-	return "altar_tier=%d boss_defeated=%s%s" % [altar_tier, boss_defeated, " boss2_defeated=true" if boss2_defeated else ""]
+	return "altar_tier=%d boss_defeated=%s%s%s" % [altar_tier, boss_defeated, " boss2_defeated=true" if boss2_defeated else "",
+		" boss3_defeated=true" if boss3_defeated else ""]

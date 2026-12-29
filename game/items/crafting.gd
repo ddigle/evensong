@@ -262,18 +262,22 @@ static func _build_chain() -> void:
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
 	_add_rows(Config.FARM_RECIPES)
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
-	_add_enchants()
+	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT))
 	_add_rows(Config.DUST_RECIPES)
 	var before: int = _recipes.size()
 	_add_rows(Config.CALL_RECIPES)
 	for i: int in range(before, _recipes.size()):
 		_recipes[i].call = _recipes[i].output
+	_add_rows(Config.HAT_RECIPES)  # the hats, after everything
+	for hat: StringName in Config.GEAR_REPAIR_HAT:
+		_add_repair(hat, Config.GEAR_REPAIR_HAT[hat], Config.GEAR_REPAIR_HAT_COST)
+	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) == Gear.PART_HAT))
 
 
-## R89: one enchant per piece of gear and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
+## R89: one enchant per piece of `pieces` and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
 ## Config.ELEMENT_CRYSTALS crystals. The panel shows the rows of the gear its player has with him (shown_recipes).
-static func _add_enchants() -> void:
-	for plain: StringName in Element.gear():
+static func _add_enchants(pieces: Array[StringName]) -> void:
+	for plain: StringName in pieces:
 		for element: StringName in Element.ALL:
 			var r: Recipe = Recipe.new()
 			r.station = CIRCLE
@@ -381,6 +385,11 @@ static func recipes_for(kind: StringName) -> Array[Recipe]:
 	for r: Recipe in recipes():
 		if r.station == kind:
 			out.append(r)
+	for id: StringName in Config.RECIPES_UNDER:
+		var from: int = out.find_custom(func(r: Recipe) -> bool: return r.id == id)
+		if from >= 0:
+			var row: Recipe = out.pop_at(from)
+			out.insert(out.find_custom(func(r: Recipe) -> bool: return r.id == Config.RECIPES_UNDER[id]) + 1, row)
 	return out
 
 
@@ -665,8 +674,8 @@ static func have_input(inv: Inventory, i: Ingredient, chests: Array[WorldData.Ch
 	var n: int = chests_have(i, chests)
 	for id: StringName in i.items():
 		n += _have_for(inv, id, i)
-	if i.stays and inv.armor != null and i.items().has(inv.armor.id):
-		n += 1
+	if i.stays:
+		n += Gear.wearing(inv).filter(func(s: ItemStack) -> bool: return i.items().has(s.id)).size()
 	return n
 
 
@@ -1025,4 +1034,13 @@ static func copy_of(inv: Inventory) -> Inventory:
 	c.load_state(inv.slots, inv.selected)
 	c.seen = inv.seen.duplicate()
 	c.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in inv.worn.size():
+		c.worn[i] = inv.worn[i].copy() if inv.worn[i] != null else null  # format-29: the other parts
+	c.hide_hat = inv.hide_hat
 	return c
+
+
+## Whether a player of `class_id` may keep `r` on the screen (Hud.can_pin; the character's file "pinned"): a thing it can make or an
+## altar's raise, not a repair, an enchant or a call.
+static func pinnable(r: Recipe, class_id: String) -> bool:
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)

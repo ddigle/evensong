@@ -83,6 +83,9 @@ class ItemDef:
 	## R89: the element on it and the item it is without (&"" = none; items/element.gd).
 	var element: StringName = &""
 	var plain: StringName = &""
+	## format-29: the part an armour is worn on (Gear.PARTS: 0 the top, then hat, gloves, bottom, shoes, cloak). This build has tops and
+	## hats: the other four have their places (Inventory.worn, the character's file, the wire) and no piece yet.
+	var part: int = 0
 
 	func _init(p_id: StringName, p_kind: int, p_stack: int, p_graded: bool = false, p_action: int = -1) -> void:
 		id = p_id
@@ -99,6 +102,7 @@ class ItemDef:
 		d.tier = tier
 		d.element = p_element
 		d.plain = id
+		d.part = part
 		return d
 
 	func is_tool() -> bool:
@@ -329,7 +333,8 @@ static func _build() -> void:
 	_weapons(Config.GEAR_T2_BASE, 2)
 	_armor(&"armor_t2", 2)
 	# R89 (appended; docs/loop.md B): the element crystals, the magic circle and every better weapon and armour with each element on it (Element).
-	# NetProtocol.CARRYING_FLAG leaves 7 bits for an item's index + 1: at most 127 items.
+	# An item's index + 1 is one byte on the wire and in the files, and 255 is never an item: at most NetProtocol.ITEMS_MAX (254) items (v29;
+	# until then the altar carrier's flag shared the held-item byte: 127).
 	for crystal: StringName in Element.CRYSTALS:
 		_plain(crystal, Kind.MATERIAL, Config.STACK_MATERIAL, false)
 	var circle: ItemDef = ItemDef.new(&"magic_circle", Kind.PLACEABLE, Config.STACK_MATERIAL)
@@ -338,8 +343,14 @@ static func _build() -> void:
 	for gear_id: StringName in _order.filter(func(id: StringName) -> bool: return _table[id].durability > 0):
 		for element: StringName in Element.ALL:
 			_add(_table[gear_id].with_element(element))
-	for dust: StringName in Dust.ALL:  # R89, the last: 116 of 127
+	for dust: StringName in Dust.ALL:  # R89
 		_plain(dust, Kind.CONSUMABLE, Config.STACK_DUST, false)
+	# The hats (appended; docs/design/gear.md 1), then each with each element on it: 124 of 254 (NetProtocol.ITEMS_MAX).
+	_armor(&"hat_t1", 1, Gear.PART_HAT)
+	_armor(&"hat_t2", 2, Gear.PART_HAT)
+	for hat: StringName in [&"hat_t1", &"hat_t2"] as Array[StringName]:
+		for element: StringName in Element.ALL:
+			_add(_table[hat].with_element(element))
 
 
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).
@@ -353,9 +364,10 @@ static func _weapons(bases: Dictionary[StringName, StringName], tier: int) -> vo
 		_add(w)
 
 
-## An armour piece (Config.ARMOR_DEFENCE).
-static func _armor(id: StringName, tier: int) -> void:
+## An armour piece (Config.ARMOR_DEFENCE), worn on `part` (Gear.PARTS' place).
+static func _armor(id: StringName, tier: int, part: int = Gear.PART_TOP) -> void:
 	var a: ItemDef = ItemDef.new(id, Kind.ARMOR, Config.STACK_TOOL)
+	a.part = part
 	a.tier = tier
 	a.durability = Config.GEAR_DURABILITY.get(id, 0)
 	_add(a)

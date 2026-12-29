@@ -243,6 +243,13 @@ func _check_main() -> void:
 	main._along_said = -1
 	for v: VillagerView in main.folk.views:
 		v.bubble.hush()
+	main.folk.views[0].visible = true
+	main.folk.views[0].say("...")
+	main.step_dance()
+	check(main._along_said == -1 and main.folk.views[0].bubble.lines == PackedStringArray(["..."]), "somebody speaks: no word now")
+	main.folk.views[0].bubble.hush()
+	main.day_clock.set_ticks(end)
+	_in_step(main, far, TAU)
 	main._physics_process(1.0 / Config.NET_TICK_RATE)
 	check(main.folk.views.any(func(v: VillagerView) -> bool: return v.bubble.talking()), "the nearest speaks, from out of talking distance too")
 	main.day_clock.set_ticks(t + 6)

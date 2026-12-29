@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 ## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the icon's px (the slot's less one).
-const TIER_STARS: Array[String] = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]  # build.py's MARK2, both tiers' place
+const TIER_STARS: Array[String] = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]  # build.py's MARK2, both tiers' place and gold
 const ARROW: Array[String] = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]  # as it was chosen
 const CLASSES: Array[String] = ["paladin", "archer", "cleric", "miner", "herbalist"]
 
@@ -108,12 +108,12 @@ func _check_cards() -> void:
 							if s == null or Gear.base(s.id) != own and not Gear.is_armor(s.id):
 								check(not marks.has(i), "%s: nothing on slot %d" % [who, i])
 								continue
-							var says: int = _says_more(InfoCard.of_gear(s, inv, p))
+							var says: int = _more_of(InfoCard.of_gear(s, inv, p), s, inv)
 							check((says > 0) == marks.has(i) or says == 0 and Gear.rival(inv, s, who) == null, "%s, slot %d in hand, %s of %s: arrow %s, the card %d" % [who, hand, s.id, marks, marks.has(i), says])
 							with_arrow += int(marks.has(i))
 							without += int(says < 0)
 							var there: ItemStack = s.copy()  # the like of it in a chest
-							says = _says_more(InfoCard.of_gear(there, inv, p))
+							says = _more_of(InfoCard.of_gear(there, inv, p), there, inv)
 							check(Gear.betters(inv, there, who) == (says > 0) or says == 0 and Gear.rival(inv, there, who) == null, "%s: %s in a chest" % [who, s.id])
 						var more: int = 0
 						for k: int in Shop.offers().size():
@@ -133,6 +133,13 @@ static func _says_more(c: InfoCard.Content) -> int:
 			if text.contains("→") and (text.begins_with("피해 ") or text.begins_with("방어 ")):
 				return 1 if seg[1] == UiText.GOLD else -1 if seg[1] == InfoCard.BAD else 0
 	return 0
+
+
+## The arrow on armour `s` whose defence is that of the one worn: it does something more, and its card says so in its own words (Gear.has_trait).
+static func _more_of(c: InfoCard.Content, s: ItemStack, inv: Inventory) -> int:
+	var says: int = _says_more(c)
+	var on: ItemStack = Gear.rival(inv, s) if Gear.is_armor(s.id) else null
+	return 1 if says == 0 and on != null and Gear.has_trait(s) and not Gear.has_trait(on) and c.says(NamesKo.item_does(s.id)) else says
 
 
 ## A row's card at the anvil sets what it makes beside the same: with the pickaxe in hand the first sword on the hotbar, not the silver one behind.
@@ -175,7 +182,7 @@ static func _clear(arrow: Array[Vector2i], r: Rect2i) -> bool:
 ## The arrow (eyes new to the game chose it): its place, its green in a dark rim, a head wider than its stem. No other mark's px are under it.
 func _check_corner() -> void:
 	check_eq(ShopPanel.BETTER, ARROW as Array, "the shape chosen")
-	check_eq(ShopPanel.BETTER_AT, Vector2i(3, 7), "where it stands in the slot")
+	check_eq(ShopPanel.BETTER_AT, Vector2i(-Hud.GAP, 7), "on the left edge of the slot, as far as the slot before it")
 	check_eq(ShopPanel.BETTER_COLORS["g"], Color8(0xa8, 0xd8, 0x5c), "green: gold read as a blessing")
 	check(ShopPanel.BETTER_COLORS["k"].get_luminance() < 0.15, "a dark rim")
 	var px: Dictionary[Vector2i, Color] = ShopPanel.better_px(Vector2i(100, 50))
@@ -198,7 +205,14 @@ func _check_corner() -> void:
 	check_eq(wide, [0, 1, 3, 5, 3, 3, 0] as Array[int], "a head of five on a stem of three, rows of the rim alone over and under it")
 	for y: int in TIER_STARS.size():
 		for x: int in TIER_STARS[y].length():
-			check(TIER_STARS[y][x] == "." or not arrow.has(Vector2i(x + 1, y + 1)), "(%d, %d): no star's px" % [x + 1, y + 1])
+			var at: Vector2i = Vector2i(x + 1, y + 1)
+			check(TIER_STARS[y][x] == "." or not arrow.has(at) or TIER_STARS[y][x] == "k" and px[Vector2i(100, 50) + at] == ShopPanel.BETTER_COLORS["k"], "(%d, %d): no star's px, or its dark rim under the arrow's" % [at.x, at.y])
+	check(arrow.all(func(at: Vector2i) -> bool: return at.x >= -Hud.GAP), "nothing on the slot before")
+	for id: StringName in ItemDB.ids():
+		if Gear.is_armor(id) or Config.WEAPON_ATTACKS.has(Gear.base(id)):
+			var icon: Image = ItemIcons.texture_for(id).get_image()
+			var hidden: int = arrow.filter(func(at: Vector2i) -> bool: return at.x > 0 and icon.get_pixel(at.x - 1, at.y - 1).a8 > 0).size()
+			check(hidden <= 8, "%s: %d px of it under the arrow: its grip shows" % [id, hidden])
 	check(_clear(arrow, Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
 	check(_clear(arrow, Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "clear of the corner of what is needed")
 	var starred: int = 0
@@ -209,16 +223,23 @@ func _check_corner() -> void:
 			for y: int in TIER_STARS.size() if String(Gear.base(id)) + "_t2" == String(id) else 4:
 				for x: int in TIER_STARS[y].length():
 					var there: Color = img.get_pixel(x, y)
-					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > (0.95 if TIER_STARS[y][x] == "W" and id.ends_with("_t2") else 0.6), "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
+					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > 0.6, "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
+			var first: Image = ItemIcons.texture_for(StringName(String(Gear.base(id)) + "_t1")).get_image()
+			check_eq(img.get_pixel(2, 2), first.get_pixel(2, 2), "%s: a star is the same gold in every tier, so only their number tells" % id)
 	check(starred >= 10, "setup: %d with stars" % starred)
-	var stone: int = ItemIcons.ELEMENT_MARK.size()
-	check(_clear(arrow, Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
+	var stone: Rect2i = Rect2i(Vector2i.ONE + ItemIcons.ELEMENT_AT, Vector2i(str(ItemIcons.ELEMENT_MARK[0]).length(), ItemIcons.ELEMENT_MARK.size()))
+	check(_clear(arrow, stone), "clear of an element's stone")
+	check(Rect2i(1, 1, ItemIcons.SIZE, ItemIcons.SIZE).encloses(stone), "the stone within the icon")
+	check(not stone.intersects(Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "the stone clear of the durability")
+	check(not stone.intersects(Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "the stone clear of the corner of what is needed")
 	for id: StringName in ItemDB.ids():
 		if Gear.max_durability(id) <= 0:
 			continue
 		var each: int = Shop.pays_for_stack(ItemStack.new(id, 1, 0))
 		var digits: int = str(each).length() * 4 - 1
-		check(_clear(arrow, Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
+		var price: Rect2i = Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)
+		check(_clear(arrow, price), "%s: clear of its price, %d" % [id, each])
+		check(not stone.intersects(price), "%s: the stone clear of its price" % id)
 		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - (ShopPanel.BETTER_AT.x + str(ShopPanel.BETTER[0]).length()) + 1), "%s: clear of how many he has" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(Gear.max_durability(r.output) <= 0 or r.out_grade != ItemDB.Grade.FINE, "%s: no gear is FINE" % r.id)

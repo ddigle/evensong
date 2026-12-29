@@ -23,6 +23,9 @@ func _assets(sub: String) -> String:
 
 func _check_icons() -> void:
 	var ids: Array[StringName] = Skills.ALL.duplicate()
+	for c: String in Config.CLASSES:
+		ids.append_array(Skills.choices(c))
+	check_eq(ids.size(), Skills.ALL.size() + Config.CHOICE_ROWS.size(), "every choice skill is some class's")
 	ids.append(SkillIcons.LOCK_ID)
 	var seen: Dictionary[String, StringName] = {}
 	for id: StringName in ids:

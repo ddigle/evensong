@@ -171,6 +171,9 @@ var action_cell: Vector2i = Vector2i.ZERO
 var action_aim: int = 0
 var vitals: Vitals = Vitals.new()
 var interact_held: bool = false
+## Whether it gets a downed player up right now (Arena._revive says it each tick, of the one it chose; F held alone does not). Not sent: the hits are the
+## host's.
+var reviving: bool = false
 ## M6a: drinking and throwing potions (Main turns it on for the offline player; M6b: the session for its local
 ## player). `ui_locked`: a panel (crafting) takes the keys, the player stands (offline here, in a session
 ## SessionBots.local_action). The
@@ -231,6 +234,8 @@ var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
 var skills_clock_external: bool = false
+## The session it is in has the choice skills (NetSession.choice_on): only then a player with `skills_clock_external` has one on key 3.
+var choice_shared: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()
@@ -290,6 +295,7 @@ var _snd_walked: float = 0.0
 ## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
 ## held by the hit pause (hold_pose) and the action frame it holds.
 var _snd_hurt: int = 0
+var _snd_invuln: int = 0
 var _hold: int = 0
 var _held_frame: int = -1
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
@@ -823,7 +829,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash, frame.interact, frame.aim,
-			frame.channel)
+			frame.channel, dash_cost())
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
@@ -945,11 +951,12 @@ func load_sim(st: PlayerSim) -> void:
 ## PlayerSim event bits (HURT, DOWNED; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
-## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard).
+## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
+## some of them the same way (Gear.firm_against).
 func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE) -> int:
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = pool and gear_on and Gear.steady(inventory)
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy()))
 	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
@@ -978,6 +985,13 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
+
+
+## Whether it does one of the things with the hands a hat keeps going (Config.HATS_HANDS): it drinks or eats, pours holy water, purifies, gets a
+## fallen one up. By the item: a skill plays the same action.
+func hands_busy() -> bool:
+	return channel_tick > 0 or reviving or action_anim >= 0 \
+		and (action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item) or Purify.is_holy_water(action_item))
 
 
 ## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
@@ -1115,8 +1129,13 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 
 
+## What a dash takes of this player now: by the armour worn (Gear.dash_cost), never sent (the host and a client's prediction each read their bag).
+func dash_cost() -> int:
+	return Gear.dash_cost(inventory.armor) if gear_on else Config.DASH_STAMINA
+
+
 func _dash_ready() -> bool:
-	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA and (action_anim < 0
+	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (action_anim < 0
 		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
 
 
@@ -1274,6 +1293,7 @@ func entered() -> void:
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
+	_snd_invuln = vitals.invuln_ticks
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
@@ -1292,7 +1312,8 @@ func _sounds() -> void:
 		if channel_tick > 0 and not _snd_channel:
 			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
-			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt, downed)
+			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
+			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
@@ -1316,6 +1337,7 @@ func _sounds() -> void:
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
+	_snd_invuln = vitals.invuln_ticks
 	_snd_dash = vitals.dashing()
 	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim

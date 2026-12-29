@@ -112,6 +112,7 @@ extends RefCounted
 ##   waitrefused[:<ticks>]        (sessions) stand until this machine has shown that (default 1800 ticks)
 ##   snare:<ticks>                walk to the nearest rare creature a snare could take and click on it in reach, until none is left
 ##   collection                   K: open or close the collection panel
+##   choose:<n>                   ask the host for the class's n-th choice skill (key 3; Main.choose_request, without the panel)
 ## M12a (offline: the boss as Main has it, `boss_aim`, `boss_state`, set before each step; a session has no boss until M12c):
 ##   aimboss                      from now on aim at the boss (the middle of its figure; none or dead: not aiming)
 ##   bossfight:<ticks>[,<px>]     hold the use button aimed at the boss while it lives, at most that many ticks; with px, walk toward it
@@ -137,7 +138,7 @@ const OPS: PackedStringArray = ["wait", "move", "edit", "mark", "leave", "stall"
 	"select", "drop", "give", "waitmap", "dash", "hold", "aimfoe", "fight", "closein", "waitfoe", "waitlife", "waitdown",
 	"walkdown", "tab", "craft", "throw", "waitfield", "store", "take", "unequip", "wreck", "waitwall", "heretic", "waitat",
 	"waitplaced", "waitchest", "waitfloor", "buy", "sell", "waitstock", "skill", "pray", "answer", "waitturn", "waitprayer", "hurt",
-	"aimprey", "hunt", "waitprey", "creature", "huntrare", "huntrefused", "waitrefused", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
+	"aimprey", "hunt", "waitprey", "creature", "huntrare", "huntrefused", "waitrefused", "snare", "collection", "choose", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
 	"close", "aimpool", "waitpool"]
 ## M12a: waitboss's states (BossFight's as Main names them: boss_state).
 const BOSS_STATES: PackedStringArray = ["sleep", "awake", "phase2", "dead"]
@@ -228,6 +229,7 @@ class Action:
 	var creature_pct: int = 0
 	## M11b: K pressed this tick (Main.toggle_collection).
 	var collection: bool = false
+	var choose: int = -1
 
 
 var commands: Array[Command] = []
@@ -447,6 +449,10 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 			if args.size() != 1 or not _whole(args[0], 1):
 				return "expected snare:<ticks>"
 			c.ticks = args[0].to_int()
+		"choose":
+			if args.size() != 1 or not _whole(args[0], 1) or args[0].to_int() > Collection.CHOICE_MAX:
+				return "expected choose:<1..%d>" % Collection.CHOICE_MAX
+			c.count = args[0].to_int()
 		"tab", "throw", "unequip", "wreck", "pray", "collection":
 			if args.size() != 0:
 				return "%s takes no arguments" % c.op
@@ -735,6 +741,10 @@ func _advance(a: Action, feet: Vector2) -> void:
 				return
 			"collection":
 				a.collection = true  # M11b
+				_next()
+				return
+			"choose":
+				a.choose = c.count
 				_next()
 				return
 			"huntrare", "huntrefused":

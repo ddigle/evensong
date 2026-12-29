@@ -518,6 +518,7 @@ func _check_main() -> void:
 	check(not DeepWarn.tells and flat != null and flat.arena == a and flat._drawn_any, "the ordinary dungeon's ground is drawn anew while they pray")
 	check(is_equal_approx(rings[0].wide, a.chapel.ring_px()) and a.chapel.ring_px() > Config.TILE / 2.0 and a.chapel.ring_px() <= Config.CHAPEL_RING_PX, "the ring closes (%.1f px)" % a.chapel.ring_px())
 	check(rings.size() == 1 and rings[0].fill == 1.0 and DeepSign.ring(Vector2.ZERO, 10.0).fill == 0.0, "its ring is the gold one, not the player's")
+	_check_halo(main, a)
 	# held still by --test-no-spawns they pray on all the same; and a world without a chapel says so
 	a.spawning = false
 	var so_far: int = a.chapel.prayed
@@ -527,3 +528,30 @@ func _check_main() -> void:
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The halo over the priest at prayer, the bar under it and his marks and his trick's name over it, on a wide dungeon too; the prayer done, all of them go down.
+func _check_halo(main: Main, a: Arena) -> void:
+	var priest: HereticSim = a.chapel.priest
+	var node: Heretic = main._combat_view_of(main.current_map).heretics[priest.id]
+	check(node.halo != null and node.halo.visible and node.halo.lit == PrayerHalo.lit_for(a.chapel.fill()), "a halo as full as the prayer has come")
+	for h: HereticSim in a.chapel.flock:
+		check(main._combat_view_of(main.current_map).heretics[h.id].halo == null, "none over the flock")
+	var was: bool = DeepWarn.tells
+	DeepWarn.tells = true
+	priest.poison_damage = 1
+	priest.poison_ticks = 600
+	priest.poison_timer = 60
+	main._physics_process(1.0 / 60.0)
+	node.show_trick("x", true)
+	DeepWarn.tells = was
+	var top: float = node.halo.position.y - PrayerHalo.RY - 1
+	var marks: float = node.marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE
+	check(node.halo.visible and node.halo.position.y + PrayerHalo.RY + 1 < node.bar.position.y - 1 and marks <= top, "the bar, the halo, the marks (%.0f, %.0f, %.0f)" % [node.bar.position.y, top, marks])
+	check(node.trick_name.position.y + HeadName.TOP_Y + UiText.LINE <= marks - EffectMarks.FABLE_SIZE, "and the name")
+	var had: int = a.chapel.prayed
+	a.chapel.prayed = -1
+	main._combat_view_of(main.current_map).sync([main.player], true)
+	check(not node.halo.visible and node.marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE > marks, "the prayer over: no halo, the marks back on the bar")
+	a.chapel.prayed = had
+	priest.poison_ticks = 0

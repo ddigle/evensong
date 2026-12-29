@@ -81,19 +81,26 @@ static func blow(amount: int, element: StringName, foe: Foe) -> int:
 	return amount if pct == 0 else roundi(amount * (100 + pct) / 100.0)
 
 
-## The defence the worn armour's element adds against a hit that comes as `how`.
+## Whether `element` works on one of the pieces `inv` wears (two of the same count as one).
+static func worn_with(inv: Inventory, element: StringName) -> bool:
+	return Gear.wearing(inv).any(func(s: ItemStack) -> bool: return working(s) == element)
+
+
+## The defence the elements on what is worn add against a hit that comes as `how`.
 static func guard(inv: Inventory, how: Hit) -> int:
-	var on: StringName = working(inv.armor) if inv != null else &""
-	if on == ICE and how == Hit.SHOT:
-		return Config.ELEMENT_ICE_SHOT_DEFENCE
-	if on == EARTH and how == Hit.BLOW:
-		return Config.ELEMENT_EARTH_BLOW_DEFENCE
-	return 0
+	var by: StringName = guarding(inv, how)
+	return 0 if by.is_empty() else Config.ELEMENT_ICE_SHOT_DEFENCE if by == ICE else Config.ELEMENT_EARTH_BLOW_DEFENCE
 
 
-## Whether the worn armour lights a wider ring round its wearer.
+## The element that does it (&"": none).
+static func guarding(inv: Inventory, how: Hit) -> StringName:
+	var by: StringName = ICE if how == Hit.SHOT else EARTH if how == Hit.BLOW else &""
+	return by if not by.is_empty() and worn_with(inv, by) else &""
+
+
+## Whether an armour worn lights a wider ring round its wearer.
 static func glows(inv: Inventory) -> bool:
-	return inv != null and working(inv.armor) == FIRE
+	return worn_with(inv, FIRE)
 
 
 ## The crystal in wall tile `c` of `data` when it breaks (&"" = none): the seed's, the map's and the tile's own, no random stream drawn on.

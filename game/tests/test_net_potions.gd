@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	await _check_throw_requests()
 	await _check_poison_kill()
 	await _check_heal_and_buff()
+	await _check_drink_under_a_hat()
 	await _check_client_crafts()
 	await _check_late_join_effects()
 	await _check_four_potions()
@@ -190,8 +191,10 @@ func _check_codec() -> void:
 	frames[2].op = NetProtocol.Op.CRAFT
 	frames[2].recipe = Crafting.recipe_count() - 1
 	var bytes: PackedByteArray = NetProtocol.encode_inputs(frames)
-	check_eq(bytes.size(), NetProtocol.INPUT_HEADER + 3 + 1 + (2 + 12) + (2 + 2),
-		"a THROW is 12 B (M9 review: + the picked ally), a CRAFT 2 B (with the map)")
+	check_eq(bytes.size(), NetProtocol.INPUT_HEADER + 3 + 1 + (2 + 12) + (2 + 3),
+		"a THROW is 12 B (M9 review: + the picked ally), a CRAFT 3 B (the map, v29: the recipe a u16)")
+	check(bytes[bytes.size() - 3] == Config.MAP_SURFACE and bytes.decode_u16(bytes.size() - 2) == Crafting.recipe_count() - 1,
+		"v29: a CRAFT's bytes: its map, then its recipe in two")
 	var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
 	check(p.ok and p.frames.size() == 3 and p.frames[0].op == NetProtocol.Op.THROW and p.frames[0].slot == 2
 		and p.frames[0].cell == Vector2i(40, -1) and p.frames[0].aim == 201 and p.frames[0].map == Config.MAP_DUNGEON
@@ -210,10 +213,16 @@ func _check_codec() -> void:
 	b[at + 2] = Config.MAP_COUNT
 	cases["throw on an unknown map"] = b
 	b = bytes.duplicate()
-	b[bytes.size() - 1] = Crafting.recipe_count()
+	b.encode_u16(bytes.size() - 2, Crafting.recipe_count())
 	cases["craft: no such recipe"] = b
 	b = bytes.duplicate()
-	b[bytes.size() - 2] = Config.MAP_COUNT
+	b.encode_u16(bytes.size() - 2, 0x0100 | (Crafting.recipe_count() - 1))
+	cases["craft: a recipe whose first byte alone is one (v29: both bytes are read)"] = b
+	b = bytes.duplicate()
+	b.encode_u16(bytes.size() - 2, 65535)
+	cases["craft: recipe 65535"] = b
+	b = bytes.duplicate()
+	b[bytes.size() - 3] = Config.MAP_COUNT
 	cases["craft on an unknown map"] = b
 	b = bytes.duplicate()
 	b.remove_at(at + 2 + 10)  # a THROW one byte short (the next op's bytes shift)
@@ -293,8 +302,8 @@ func _check_effects_codec() -> void:
 	info.state = states[2]
 	var ib: PackedByteArray = NetProtocol.encode_info(info)
 	var ib_back: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
-	check(ib.size() == 42 and ib_back != null and ib_back.state.same_as(states[2]) and NetProtocol.info_size_at(ib, 0) == 42,
-		"an info with effects is 42 B and round trips (a late joiner sees them)")
+	check(ib.size() == 44 and ib_back != null and ib_back.state.same_as(states[2]) and NetProtocol.info_size_at(ib, 0) == 44,
+		"an info with effects is 44 B (format-29: 2 B of worn look more) and round trips (a late joiner sees them)")
 	var me: NetProtocol.MapEntry = NetProtocol.MapEntry.new()
 	me.map = Config.MAP_DUNGEON
 	me.packed_size = 300
@@ -757,6 +766,44 @@ func _check_heal_and_buff() -> void:
 	check_prediction("heal and buff / paladin", c)
 	check_prediction("heal and buff / archer", c2)
 	_free_rig(r)
+
+
+## A guest hit while it drinks: with a hat on (docs/design/gear.md 1) the drink goes on at the host and on its own screen, and heals; without
+## one it is broken off on both.
+func _check_drink_under_a_hat() -> void:
+	for hat: StringName in [&"", &"hat_t1"] as Array[StringName]:
+		var r: Rig = _rig(HERB, false, {"paladin": 40})
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+		var m: NetMember = hm(r, c)
+		m.player.gear_on = true
+		give(m, &"potion_healing", 1, ItemDB.Grade.COMMON)
+		if not hat.is_empty():
+			m.player.inventory.wear(ItemStack.new(hat, 1, 0))
+		_tick(r, 8)
+		var mine: Player = c.s.local.player
+		var slot: int = slot_of(mine.inventory, &"potion_healing")
+		m.player.inventory.select(slot)
+		mine.inventory.select(slot)
+		check(slot >= 0 and (mine.inventory.piece(Gear.PART_HAT) != null) == not hat.is_empty(), "'%s': setup: the guest has the potion and what it wears" % hat)
+		press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+		tick_until(r, func() -> bool: return m.player.action_anim == Config.DRINK_ANIM, 30)
+		check(m.player.hands_busy() and c.s.client.prediction.sim.action == Config.DRINK_ANIM, "'%s': setup: it drinks, there and here" % hat)
+		m.player.take_hit(5, true, false, Element.Hit.BLOW)
+		var hurt: int = m.player.vitals.hp
+		var cut: int = 0
+		for i: int in 12:
+			_tick(r)
+			cut += int(c.s.client.prediction.sim.action != Config.DRINK_ANIM and m.player.action_anim == Config.DRINK_ANIM)
+		if not hat.is_empty():  # nothing else has changed in the bag yet: the wear alone is sent
+			check_eq([m.player.inventory.piece(Gear.PART_HAT).durability, mine.inventory.piece(Gear.PART_HAT).durability], [99, 99], "the guest sees the hat wear, with no armour on")
+		tick_until(r, func() -> bool: return m.player.action_anim < 0, 90)
+		_tick(r, 6)
+		check(hurt < 40 and cut == 0, "'%s': the blow hurts, and the guest's screen shows no other than the host has (%d ticks)" % [hat, cut])
+		check_eq(m.player.vitals.hp > hurt, not hat.is_empty(), "'%s': the potion heals after it" % hat)
+		check_eq(c.s.client.prediction.sim.vit.hp, m.player.vitals.hp, "'%s': the guest's HP is the host's" % hat)
+		check_eq(mine.inventory.count_of(&"potion_healing"), 1 if hat.is_empty() else 0, "'%s': and its bag" % hat)
+		_free_rig(r)
 
 
 ## The host places the table before a client joins (the welcome's snapshot has it); a herbalist client crafts there

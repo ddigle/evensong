@@ -30,6 +30,9 @@ const DARKEST: float = 0.7
 const DARK_SEC: float = 0.15
 const DARK_STAYS: float = 0.2
 const SPIRES: int = 6
+## PROVISIONAL (by eye): the last ticks the rocks give cover they flash, so long lit and so long not, before they sink.
+const ROCKS_WARN: int = 40
+const ROCKS_FLASH: int = 7
 ## PROVISIONAL (by eye): the light on the place a skill is aimed at.
 const AIM_FOE_PX: float = 10.0  # under a marked foe
 const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
@@ -47,6 +50,8 @@ const TREE_STAYS: float = 0.95
 const COIL_WIDE: float = 0.5
 const COIL_THICK: float = 0.1
 const COIL_LEADER: float = 1.9
+## PROVISIONAL (IMPL): in a session the word that a foe is slowed comes after the forest has come up: so long it is waited for (ticks).
+const ROOTS_WAIT: int = 40
 const BARK: Color = Color(0.34, 0.25, 0.16, 0.0)
 const SPROUT: Color = Color(0.5, 0.78, 0.26, 0.5)
 
@@ -123,7 +128,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 
 
 ## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
-## (null in a session).
+## fight, in a session the host's or this machine's mirror (Main.arena_here; null: none there).
 func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
 	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))
@@ -152,6 +157,7 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
+		_shows[c.id].done = c.missed if c.cover == 0 else 0  # what stands is put up all the same
 		add_child(_shows[c.id].root)
 		home = _shows[c.id].root
 		match c.skill:
@@ -172,7 +178,7 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 			Skills.JUDGEMENT: _fall(c, s)
 			Skills.UPHEAVAL: _rise(c, s)
 			Skills.SPIRIT_HERD: _pass(c, s)
-			Skills.NIGHT_FOREST: _bloom_out(c, a)
+			Skills.NIGHT_FOREST: _bloom_out(c, s, a)
 			Skills.BULWARK: bulwark_flung(c, s)
 			Skills.STAR_RAIN: star_lands(c, s)
 			Skills.EVENING_BELL: bell_tolls(c, s)
@@ -183,6 +189,10 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		stars_wait(c, s)
 	elif c.skill == Skills.BULWARK:
 		bulwark_struck(c, s)
+	elif c.skill == Skills.UPHEAVAL:
+		_rocks_stand(c, s)
+	elif c.skill == Skills.NIGHT_FOREST and a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
+		_roots_out(c, s, a)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -243,7 +253,7 @@ func _fall(c: ChoiceCasts.Cast, s: Show) -> void:
 
 # --- the upheaval -------------------------------------------------------------------------------------------------------------------------
 
-## The next spot's rocks break out of the ground, higher from one to the next, the last the highest; all sink back a while after it.
+## The next spot's rocks break out of the ground, higher from one to the next, the last the highest; they stand while they give cover (_rocks_stand).
 func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 	var i: int = s.done - 1
 	var last: bool = s.done == c.spots.size()
@@ -276,11 +286,29 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 	shock(at, wide * 2.0, AMBER * 1.1, 0.4)
 	ease_to(s.glow, ^"light_energy", 0.0, 0.8, Tween.TRANS_QUAD)
 	drop(s.glow, 0.85)
+
+
+## What broke on them chips them; shortly before their cover ends they flash, and with it they sink back.
+func _rocks_stand(c: ChoiceCasts.Cast, s: Show) -> void:
+	while s.seen < c.broken.size():
+		var here: Vector2 = c.broken[s.seen]
+		s.seen += 1
+		bits(over(here, 0.5), 14, EARTH, 0.5, {"slow": 1.0, "fast": 4.5, "spread": 80.0, "g": -14.0, "size": 2.2, "solid": true})
+		_shake(here, SHAKE_SMALL)
+	var left: int = c.cover_left()
+	if left > ROCKS_WARN:
+		return
+	if left > 0:
+		for rock: MeshInstance3D in s.rocks:
+			look(rock, 0.0, AMBER * 1.2 if left / ROCKS_FLASH % 2 == 1 else Vector3.ZERO)
+		return
 	for rock: MeshInstance3D in s.rocks:
-		var t: Tween = rock.create_tween()
-		t.tween_interval(0.5 + rng.randf() * 0.15)
-		t.tween_property(rock, ^"position:y", rock.position.y - 3.4, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		t.tween_callback(rock.queue_free)
+		look(rock, 0.0)
+		ease_to(rock, ^"position:y", rock.position.y - 3.4, 0.45 + rng.randf() * 0.1, Tween.TRANS_QUAD, Tween.EASE_IN)
+		drop(rock, 0.56)
+	if not s.rocks.is_empty():
+		dust(over(c.spots[c.spots.size() / 2], 0.1), 16, Vector3(2.0, 0.05, 0.6))
+	s.rocks.clear()
 
 
 # --- the herd of spirits ------------------------------------------------------------------------------------------------------------------
@@ -389,7 +417,7 @@ func _sprout(c: ChoiceCasts.Cast) -> void:
 
 
 ## The tree stands there at once, the flowers open, and whoever it met drags its roots about.
-func _bloom_out(c: ChoiceCasts.Cast, a: Arena) -> void:
+func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_LAST)
@@ -413,14 +441,28 @@ func _bloom_out(c: ChoiceCasts.Cast, a: Arena) -> void:
 			ease_to(f, ^"scale", Vector3.ONE * rng.randf_range(0.7, 1.0), 0.3, Tween.TRANS_BACK)
 			melt(f, 0.5, 0.8 + rng.randf() * 0.3)
 	bits(over(at, 2.6), 70, Color(1.9, 1.1, 1.25), 1.5, {"box": Vector3(1.2, 0.8, 0.9), "slow": 0.6, "fast": 3.0, "spread": 180.0, "g": -2.0, "size": 1.8, "damp": 1.0})
+	_roots_out(c, s, a)
+
+
+## Its roots go to everyone it met that is slowed by now, once each.
+func _roots_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
+	var at: Vector2 = c.spots[0]
 	for h: HereticSim in a.heretics:
-		if h.slowed() and c.met.has(h.get_instance_id()):
+		if h.slowed() and _first(c, s, h):
 			_bind(at, h, h.pos, h.slow_pct, 1.0)
 	for q: CreatureSim in a.hunted():
-		if q.slowed() and c.met.has(q.get_instance_id()):
+		if q.slowed() and _first(c, s, q):
 			_bind(at, q, q.pos, q.slow_pct, 1.0)
-	if a.boss != null and a.boss.sim != null and a.boss.sim.slowed() and c.met.has(a.boss.sim.get_instance_id()):
+	if a.boss != null and a.boss.sim != null and a.boss.sim.slowed() and _first(c, s, a.boss.sim):
 		_bind(at, a.boss.sim, a.boss.sim.pos, a.boss.sim.slow_pct, COIL_LEADER)
+
+
+static func _first(c: ChoiceCasts.Cast, s: Show, foe: Object) -> bool:
+	var it: int = foe.get_instance_id()
+	var yes: bool = c.met.has(it) and not s.bound.has(it)
+	if yes:
+		s.bound[it] = true
+	return yes
 
 
 func _tree(at: Vector3) -> MeshInstance3D:

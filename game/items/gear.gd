@@ -8,13 +8,13 @@ extends RefCounted
 ## combat (Combat.attack_for, the hit frame), mining (a better pickaxe mines as the pickaxe does: mining power
 ## unchanged), harvesting (the tier-1 sickle harvests as the sickle) and the picture (the base weapon's action; ● R21: no
 ## new looks) all read the base. What differs: attack_damage() (Config.GEAR_T1_DAMAGE_PCT while not broken) and durability.
-## Armour (one piece, armor_t1): worn in the inventory's armour slot (Inventory.armor), put on with a click while it is
-## selected (equip_refusal / equip); while worn and not broken it takes Config.ARMOR_T1_DEFENCE off every heretic knife
-## hit (after_armor), at most Config.ARMOR_MAX_CUT_PCT of it.
+## Armour: a top (armor_t1) and a hat, each worn on its part (PARTS; Inventory.armor, Inventory.worn), put on with a click while it is
+## selected (equip_refusal / equip); while worn and not broken each takes its Config.ARMOR_DEFENCE off every heretic knife
+## hit (after_armor), all together at most Config.ARMOR_MAX_CUT_PCT of it.
 ## Durability (ItemStack.durability; only the tier-1 gear has it, Config.GEAR_DURABILITY): a weapon loses
-## Config.GEAR_WEAR_PER_ATTACK on each attack it lands (wear_weapon: offline Main on the hit frame), the worn armour
+## Config.GEAR_WEAR_PER_ATTACK on each attack it lands (wear_weapon: offline Main on the hit frame), each piece worn
 ## Config.GEAR_WEAR_PER_HIT on each knife hit it takes (Player.take_hit), and what the player had on when it went
-## down (the armour, the weapon in hand) Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
+## down (all it wore, the weapon in hand) Config.GEAR_DEATH_WEAR_PCT of its full durability on death (wear_on_death). At 0 it is broken: it works as its base item
 ## (Config.GEAR_BROKEN_UNUSABLE off) or not at all (on). Repair: an anvil recipe per item (Crafting, Config.GEAR_REPAIR_MATERIAL;
 ## M7-rf, the human's decision: anyone, Config.GEAR_REPAIR_COST_ANYONE of the material, the higher common cost).
 ## M11b: the rare armour (armor_rare): the same slot and rules, its own defence (Config.ARMOR_DEFENCE) and durability, repaired with
@@ -22,12 +22,24 @@ extends RefCounted
 ## 2-3 (● gameplay-design §7 R79): the silver gear (tier 2): the same rules, its own damage (Config.GEAR_DAMAGE_PCT by item: a piece's `tier`
 ## does not say it, the rare armour is tier 2 too), defence and durability. Who wears the silver armour does not flinch from a corruption pool
 ## (steady).
+## The hats (docs/design/gear.md 1): a part of the defence, and what their wearer does is not broken off (firm_hands, firm_against).
 
 const WHY_NOT_ARMOR: String = "not armour"
 const WHY_EMPTY: String = "empty slot"
 const WHY_NO_ARMOR: String = "no armour worn"
 const WHY_FULL: String = "inventory full"
 const WHY_BROKEN: String = "broken"
+
+## format-29 (docs/design/format.md): the parts a piece is worn on, in the order they are saved and sent, by their names in the character's
+## file ("armor" is the top, Inventory.armor; the others are Inventory.worn's places). This build has tops and hats. A part's
+## number is its place here (ItemDB.ItemDef.part, the ARMOR request's part to take off).
+const PARTS: Array[StringName] = [&"armor", &"hat", &"gloves", &"bottom", &"shoes", &"cloak"]
+const PART_TOP: int = 0
+const PART_HAT: int = 1
+const PART_GLOVES: int = 2
+const PART_BOTTOM: int = 3
+const PART_SHOES: int = 4
+const PART_CLOAK: int = 5
 
 ## M7-fix: Config.GEAR_BROKEN_UNUSABLE as unusable() reads it (tests turn it on to check the host refuses a broken item's
 ## use, and put it back).
@@ -62,6 +74,29 @@ static func is_armor(item: StringName) -> bool:
 	return def != null and def.is_armor()
 
 
+## format-29: the part armour `item` is worn on (PARTS' place; -1: no armour, or a part there is none of).
+static func part_of(item: StringName) -> int:
+	var def: ItemDB.ItemDef = ItemDB.get_def(item)
+	return def.part if def != null and def.is_armor() and def.part >= 0 and def.part < PARTS.size() else -1
+
+
+## format-29: what the others see of what `inv` wears (a session's player info and the worn message carry it: sixteen bits, any value).
+## The bits' meaning is gear's to give with its pieces; until then there is nothing to show.
+static func look_of(_inv: Inventory) -> int:
+	return 0
+
+
+## format-29: why `stack` cannot be what is worn on part `part` ("" = it can; null: nothing is worn there): one piece of armour of that part.
+static func worn_refusal(stack: ItemStack, part: int) -> String:
+	if stack == null:
+		return ""
+	if not is_armor(stack.id) or stack.count != 1:
+		return "%s holds %s, which is no armour" % [PARTS[part], stack.id]
+	if part_of(stack.id) != part:
+		return "%s holds %s, which is worn as %s" % [PARTS[part], stack.id, PARTS[part_of(stack.id)] if part_of(stack.id) >= 0 else "nothing"]
+	return ""
+
+
 ## The damage an attack with `stack` (its item's base attack does `base_damage`) lands: a better weapon's Config.GEAR_DAMAGE_PCT of it while
 ## not broken (rounded down), else `base_damage`.
 static func attack_damage(stack: ItemStack, base_damage: int) -> int:
@@ -71,9 +106,30 @@ static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 	return base_damage * pct / 100
 
 
-## The defence of the armour `inv` wears (0 without, or when it is broken).
+## What `inv` wears, the top first (PARTS' order); nothing for a part with nothing on.
+static func wearing(inv: Inventory) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
+	for part: int in (PARTS.size() if inv != null else 0):
+		if inv.piece(part) != null:
+			out.append(inv.piece(part))
+	return out
+
+
+## The piece worn with the least left of it, by its share (the top of two alike; null: nothing worn): the one the slot beside the hotbar shows.
+static func frailest(inv: Inventory) -> ItemStack:
+	var least: ItemStack = null
+	for s: ItemStack in wearing(inv):
+		if least == null or s.durability * least.max_durability() < least.durability * s.max_durability():
+			least = s
+	return least
+
+
+## The defence of all that `inv` wears (a broken piece adds none).
 static func defence(inv: Inventory) -> int:
-	return defence_of(inv.armor) if inv != null else 0
+	var d: int = 0
+	for s: ItemStack in wearing(inv):
+		d += defence_of(s)
+	return d
 
 
 ## The defence armour `worn` gives (0 for none, or when it is broken).
@@ -92,6 +148,30 @@ static func steady(inv: Inventory) -> bool:
 ## Whether armour `worn` is one of those (and not broken).
 static func steady_piece(worn: ItemStack) -> bool:
 	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
+
+
+## Whether hat `worn` keeps what its wearer does with the hands from being broken off by a blow (Config.HATS_HANDS, not broken).
+static func firm_hands(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.HATS_HANDS.has(Element.plain(worn.id))
+
+
+## Whether hat `worn` keeps whatever its wearer does from being broken off by what flies at him (Config.HATS_SHOT, not broken).
+static func firm_shot(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.HATS_SHOT.has(Element.plain(worn.id))
+
+
+## Whether a hit that comes as `how` breaks off nothing of what the wearer of `inv` does (`hands`: something with the hands, Player.hands_busy).
+static func firm_against(inv: Inventory, how: Element.Hit, hands: bool) -> bool:
+	var hat: ItemStack = inv.piece(PART_HAT) if inv != null else null
+	return hands and firm_hands(hat) or how == Element.Hit.SHOT and firm_shot(hat)
+
+
+## The stamina a dash takes with `worn` on (● R116, Config.DASH_ARMOR; Config.DASH_STAMINA with none, another or a broken one).
+static func dash_cost(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
+		return Config.DASH_STAMINA
+	var cost: int = Config.DASH_ARMOR.get(Element.plain(worn.id), Config.DASH_STAMINA)
+	return cost
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
@@ -123,9 +203,14 @@ static func use_wear(stack: ItemStack, points: int) -> void:
 		wear(stack, points)
 
 
-## Whether `inv` holds the very stack `piece` (the worn armour too).
+## Whether `inv` holds the very stack `piece` (what is worn too).
 static func holds(inv: Inventory, piece: ItemStack) -> bool:
-	return piece != null and (inv.armor == piece or inv.slots.has(piece))
+	return piece != null and (wearing(inv).has(piece) or inv.slots.has(piece))
+
+
+## All of `inv`: its slots (a null for an empty one), then what is worn.
+static func all_of(inv: Inventory) -> Array[ItemStack]:
+	return inv.slots + wearing(inv)
 
 
 ## M7c: the stack an action played with `item` from hotbar slot `slot` of `inv` plays (null when the slot no longer holds
@@ -146,16 +231,19 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 	return s
 
 
-## The worn armour's wear for a hit it took (Config.GEAR_WEAR_PER_HIT). Returns whether it wore.
+## The wear of each piece worn for a hit it took (Config.GEAR_WEAR_PER_HIT). Returns whether any wore.
 static func wear_armor(inv: Inventory) -> bool:
-	if inv == null or inv.armor == null or inv.armor.max_durability() <= 0 or inv.armor.durability <= 0:
-		return false
-	use_wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
-	inv.changed.emit()
-	return true
+	var wore: bool = false
+	for s: ItemStack in wearing(inv):
+		if s.durability > 0:
+			use_wear(s, Config.GEAR_WEAR_PER_HIT)
+			wore = true
+	if wore:
+		inv.changed.emit()
+	return wore
 
 
-## What a player of `class_id` with `inv` has on now (what a death wears, ● §2.6 "장착 장비"): the worn armour and the weapon or tool in hand. With
+## What a player of `class_id` with `inv` has on now (what a death wears, ● §2.6 "장착 장비"): all it wears and the weapon or tool in hand. With
 ## anything else in hand (a torch, a potion, a broken piece) the weapon it fights with instead (_weapon_by): a change of slot at the last moment
 ## saves nothing.
 static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
@@ -165,8 +253,7 @@ static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
 		hand = _weapon_by(inv, class_id)
 	if hand != null:
 		out.append(hand)
-	if inv.armor != null:
-		out.append(inv.armor)
+	out.append_array(wearing(inv))
 	return out
 
 
@@ -226,44 +313,40 @@ static func equip_refusal(inv: Inventory, slot: int, bag: bool = false) -> Strin
 
 
 ## Puts on the armour in `slot` (the piece worn before, if any, takes its place in that slot). Returns why not ("" = done).
+## format-29: on the part it is worn on (part_of).
 static func equip(inv: Inventory, slot: int, bag: bool = false) -> String:
 	var why: String = equip_refusal(inv, slot, bag)
 	if not why.is_empty():
 		return why
 	var s: ItemStack = inv.stack_at(slot)
-	inv.slots[slot] = inv.armor  # the old piece (or nothing) where the new one was
-	inv.wear(s)
+	inv.slots[slot] = inv.put_on(part_of(s.id), s)  # the old piece (or nothing) where the new one was
 	return ""
 
 
-## Takes the worn armour off into the first empty slot. Returns why not ("" = done).
-static func unequip(inv: Inventory) -> String:
-	if inv.armor == null:
+## Takes the worn armour off into the first empty slot. Returns why not ("" = done). format-29: `part`: the piece of that part (PARTS).
+static func unequip(inv: Inventory, part: int = PART_TOP) -> String:
+	if inv.piece(part) == null:
 		return WHY_NO_ARMOR
 	var to: int = inv.slots.find(null)
 	if to < 0:
 		return WHY_FULL
-	inv.slots[to] = inv.armor
-	inv.wear(null)
+	inv.slots[to] = inv.put_on(part, null)
 	return ""
 
 
-## The most worn stack of `item` in `inv` (the worn armour included; the lowest durability, then the first slot), or
+## The most worn stack of `item` in `inv` (what is worn included; the lowest durability, then the first slot), or
 ## null when none of it is worn. Repair restores it. R89: with an element on it or not.
 static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	var best: ItemStack = null
-	var all: Array[ItemStack] = []
-	all.append_array(inv.slots)
-	all.append(inv.armor)
-	for s: ItemStack in all:
+	for s: ItemStack in all_of(inv):
 		if s != null and Element.plain(s.id) == item and s.worn() and (best == null or s.durability < best.durability):
 			best = s
 	return best
 
 
-## Whether `item` is silver gear (with an element on it or not; the rare armour is not).
+## Whether `item` is silver gear (with an element on it or not; the rare armour is not): what silver mends.
 static func is_silver(item: StringName) -> bool:
-	return Config.GEAR_REPAIR_SILVER.has(Element.plain(item))
+	return Config.GEAR_REPAIR_SILVER.has(Element.plain(item)) or Config.GEAR_REPAIR_HAT.get(Element.plain(item), &"") == &"ingot_silver"
 
 
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
@@ -271,32 +354,33 @@ static func is_silver(item: StringName) -> bool:
 static func first_silver(inv: Inventory, item: StringName) -> bool:
 	if inv == null or not is_silver(item):
 		return false
-	for s: ItemStack in inv.slots + ([inv.armor] as Array[ItemStack]):
+	for s: ItemStack in all_of(inv):
 		if s != null and is_silver(s.id):
 			return false
 	return true
 
 
-## How many pieces of `inv` (the worn armour included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
+## How many pieces of `inv` (what is worn included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
 ## or under. A repair costs the same however little is gone, so a scratched one is not told of.
 static func to_repair(inv: Inventory) -> int:
 	var n: int = 0
 	if inv == null or not repair_on:
 		return n
-	for s: ItemStack in inv.slots + ([inv.armor] as Array[ItemStack]):
+	for s: ItemStack in all_of(inv):
 		if s != null and s.worn() and s.durability * 100 <= s.max_durability() * REPAIR_WORTH_PCT:
 			n += 1
 	return n
 
 
-## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the worn piece; for a weapon
+## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the piece worn on its part; for a weapon
 ## the one of its kind they fight with (_fights_with), with none the best of the others carried (damage, then what is left of it). Null: nothing
 ## does, or `stack` is that piece itself. The cards (InfoCard.compare) and the arrows (betters) both go by it.
 static func rival(inv: Inventory, stack: ItemStack, class_id: String = "") -> ItemStack:
 	if inv == null or stack == null:
 		return null
 	if is_armor(stack.id):
-		return inv.armor if inv.armor != stack else null
+		var on: ItemStack = inv.piece(part_of(stack.id))
+		return on if on != stack else null
 	var kind: StringName = base(stack.id)
 	if not Config.WEAPON_ATTACKS.has(kind):
 		return null
@@ -329,19 +413,27 @@ static func _fights_with(inv: Inventory, kind: StringName, class_id: String) -> 
 
 
 ## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
-## armour, or a weapon of their class. No matter of durability left. With nothing to set it beside, anything that is not broken.
+## armour (of two with one defence, that which does something of its own where the other does not: silver over iron), or a weapon of their class. No
+## matter of durability left. With nothing to set it beside, anything that is not broken.
 static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
 	if inv == null or stack == null:
 		return false
 	var mine: ItemStack = rival(inv, stack, class_id)
 	if is_armor(stack.id):
-		return stack != inv.armor and defence_of(stack) > defence_of(mine)
+		if inv.piece(part_of(stack.id)) == stack:
+			return false
+		return defence_of(stack) > defence_of(mine) or defence_of(stack) == defence_of(mine) and has_trait(stack) and not has_trait(mine)
 	var kind: StringName = base(stack.id)
 	if kind != Combat.class_weapon(class_id):
 		return false
 	if mine == null:
 		return not stack.broken() and stack != _fights_with(inv, kind, class_id)
 	return attack_damage(stack, 100) > attack_damage(mine, 100)
+
+
+## Whether piece `worn` does something beside its defence now (a top: steady_piece, dash_cost; a hat: firm_hands).
+static func has_trait(worn: ItemStack) -> bool:
+	return steady_piece(worn) or dash_cost(worn) < Config.DASH_STAMINA or firm_hands(worn)
 
 
 ## The slots of `inv` with gear that betters what a player of `class_id` wears or fights with.
@@ -357,8 +449,8 @@ static func bettering(inv: Inventory, class_id: String) -> Array[int]:
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
 ## a broken one only when there is no other (Crafting.refusal then says why not).
 static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
-	var all: Array[ItemStack] = [inv.stack_at(inv.selected), inv.armor]
-	all.append_array(inv.slots)
+	var all: Array[ItemStack] = [inv.stack_at(inv.selected)]
+	all.append_array(wearing(inv) + inv.slots)
 	var broken_one: ItemStack = null
 	for s: ItemStack in all:
 		if s == null or not ids.has(s.id):
@@ -368,6 +460,11 @@ static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
 		if broken_one == null:
 			broken_one = s
 	return broken_one
+
+
+## What `inv` wears in one line for logs.
+static func describe_worn(inv: Inventory) -> String:
+	return "none" if wearing(inv).is_empty() else ", ".join(wearing(inv).map(describe))
 
 
 ## One line for logs: "<item> <left>/<full>".

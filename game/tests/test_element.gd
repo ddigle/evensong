@@ -40,10 +40,11 @@ static func recipe(gear: StringName, element: StringName) -> Crafting.Recipe:
 
 
 func _check_tables() -> void:
-	check(ItemDB.count() + 1 < NetProtocol.CARRYING_FLAG, "an item in hand is 7 bits beside the altar's (%d items)" % ItemDB.count())
-	check(Crafting.recipe_count() <= 256, "a CRAFT request's recipe is one byte (%d)" % Crafting.recipe_count())
+	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "v29: an item in hand is its index + 1 in one byte, 255 never (%d items of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
+	check(Crafting.recipe_count() <= 65536 and NetProtocol.OP_SIZES[NetProtocol.Op.CRAFT] == 3,
+		"v29: a CRAFT request's recipe is two bytes (%d recipes)" % Crafting.recipe_count())
 	var gear: Array[StringName] = Element.gear()
-	check_eq(gear.size(), 13, "ten better weapons, three armours: %s" % [gear])
+	check_eq(gear.size(), 15, "ten better weapons, three armours, two hats: %s" % [gear])
 	check_eq(Crafting.index_of(&"magic_circle"), 52, "the older recipes keep their places")
 	for plain: StringName in gear:
 		for element: StringName in Element.ALL:
@@ -385,7 +386,7 @@ func _check_saved() -> void:
 	EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(4, 5), WorldData.PLACEABLE_CIRCLE))
 	var saved: WorldSave.Saved = WorldSave.Saved.new()
 	saved.world_seed = d.world_seed
-	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_DUNGEON, saved), "", "the world file's map opens")
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_DUNGEON, saved, WorldSave.FORMAT_VERSION), "", "the world file's map opens")
 	check_eq(saved.maps[Config.MAP_DUNGEON].get_value(WorldData.Layer.PLACEABLE, Vector2i(4, 5)), WorldData.PLACEABLE_CIRCLE, "with its circle")
 
 

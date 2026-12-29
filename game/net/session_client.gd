@@ -86,13 +86,15 @@ extends RefCounted
 ## mirror herd CombatView draws and Capture.target_at reads. A click with the snare goes through Capture.refusal here (as drawn here) and
 ## then as a CAPTURE request; the prediction plays the throw's body action at once, like a USE's, nothing it does: the creature, the
 ## snare, the material and the entry are the host's. The rare zone and the collection come in the surface's snapshot; this client keeps
-## one Collection for the whole session (on every map's data: its panel reads it), the host's collection messages (on_tally) set it.
+## one Collection for the whole session (on every map's data: its panel reads it): the welcome's snapshot makes it, and the host's
+## collection messages set it (format-29: on_world_rows, every row after a welcome or a map entry, then the rows that changed; a map
+## entry's snapshot does not: _keep_collection).
 ##
 ## M12c (the boss, the pillars, the relic, the altar's tier): the boss comes in the dungeon's enemy batches and its fight's events (an
 ## attack's telegraph, bolts, burning circles, pillar states, debris) on the shot events into NetCombat's NetBoss, which fills a mirror fight
 ## the dungeon's CombatView draws (the boss site comes with the dungeon's snapshot); the HUD's boss bar, the bots and the prediction (the
 ## standing pillars block here as on the host) read the mirror. The relic comes with the host's inventory. The world's progress comes in every
-## snapshot and in the world message (on_tally, with the collection): this client keeps one WorldProgress for the session on every map's
+## snapshot and in the world message (on_tally; until format-29 with the collection): this client keeps one WorldProgress for the session on every map's
 ## data, and when the host's tier goes up it redraws the surface's light and altar (GameWorld.altar_tier_changed) from that number. The altar
 ## upgrade is a CRAFT like any recipe (nothing predicted).
 
@@ -109,6 +111,9 @@ extends RefCounted
 ## IMPL (the log only): so many edits between two ticks get a line each (a paladin's whole channel: 29 tiles, two edits each); the rest, the
 ## altar's raise to tier 2 with its hundreds, share one (_log_unlisted): a line hashes the map, and all of them would stop the screen.
 const EDIT_LINES_PER_TICK: int = 60
+## Why a session ends on a welcome this build does not read (its size, its version, a dungeon generator this game has not): what the log
+## says, and what RoomText tells the reason by.
+const BAD_WELCOME: String = "failed: bad welcome"
 
 var s: NetSession
 var prediction: Prediction
@@ -185,6 +190,9 @@ var collection: Collection
 var _told: Dictionary[StringName, bool] = {}  # _tell_collection
 var tally_msgs: int = 0
 var bad_tally: int = 0
+## format-29: the collection messages taken and the malformed ones (tally_msgs and bad_tally are the world message's).
+var rows_msgs: int = 0
+var bad_rows: int = 0
 var wild_msgs: int = 0
 ## M12c: the world's progress as this client has it (the host's; one object for the session), and the tier changes it took.
 var progress: WorldProgress
@@ -208,6 +216,9 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
+## The SWAP requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
 var _edits_since_tick: int = 0
@@ -299,7 +310,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 		return
 	var w: NetProtocol.Welcome = NetProtocol.decode_welcome(payload)
 	if not w.ok or w.version != NetProtocol.VERSION:
-		s.end_session("failed: bad welcome", NetSession.EXIT_FAILED)
+		s.end_session(BAD_WELCOME, NetSession.EXIT_FAILED)
 		return
 	others_on_welcome = 0
 	for info: NetProtocol.PlayerInfo in w.players:
@@ -333,8 +344,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	for info: NetProtocol.PlayerInfo in w.players:
-		var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-			info.state.facing, info.state.map, info.look)
+		var m: NetMember = _member_of(info)
 		_came_in(m, info.state)
 		if info.state.slot == w.slot:
 			s.local = m
@@ -347,7 +357,9 @@ func on_welcome(payload: PackedByteArray) -> void:
 	_show_others()
 	s.local.player.potions_on = true  # M6b: drinking and throwing in a session (the host decides the effect)
 	s.local.player.skills_on = true  # M9c: the skill keys (the host decides), the HUD's skill row (the host's skills message)
-	s.local.player.skills.choice = &""  # slot 3 is not on the wire yet
+	s.choice_on = w.choice_on
+	s.local.player.skills.choice = &""
+	_fill_choice()
 	var me_player: Player = s.local.player
 	me_player.party_provider = func() -> Array[Player]: return SessionHost.players_with(s, me_player)  # the near-cursor pick here
 	s.local.player.farming_on = true  # M5c: farming, purifying and carrying the altar too (the host decides the result)
@@ -523,6 +535,26 @@ func on_refused(payload: PackedByteArray) -> void:
 	s.end_session("refused: %s" % r.describe(), NetSession.EXIT_REFUSED)
 
 
+## The member a player info (a welcome's, a joined's) tells of, added to the session: its class, where it stands, its colours and
+## (format-29) what it is seen to wear.
+func _member_of(info: NetProtocol.PlayerInfo) -> NetMember:
+	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
+		info.state.facing, info.state.map, info.look)
+	m.worn_look = info.worn
+	return m
+
+
+## format-29: a player's worn look changed (the worn message). One of another size, or of a player who is not here, is counted and dropped.
+func on_worn(payload: PackedByteArray) -> void:
+	if not s.active:
+		return
+	var w: Vector2i = NetProtocol.decode_worn(payload)
+	if w.x < 0 or not s.members.has(w.x):
+		s.bad_messages += 1
+		return
+	s.members[w.x].worn_look = w.y
+
+
 func on_joined(payload: PackedByteArray) -> void:
 	if not s.active or s.bots.finish_wait >= 0:
 		return
@@ -530,8 +562,7 @@ func on_joined(payload: PackedByteArray) -> void:
 	if info == null or payload.size() != NetProtocol.info_size_at(payload, 0) or s.members.has(info.state.slot):
 		s.bad_messages += 1
 		return
-	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-		info.state.facing, info.state.map, info.look)
+	var m: NetMember = _member_of(info)
 	_came_in(m, info.state)
 	_as_remote(m, info.state)
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
@@ -717,13 +748,24 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 		if q.op == NetProtocol.Op.SELECT:
 			selected = q.slot
 	take_inventory(mine, inv, selected)
+	for asked: NetProtocol.InputFrame in swaps.keys():
+		if asked.seq <= inv.ack:
+			swaps.erase(asked)
 	if leaving and leave_seq > 0 and inv.ack >= leave_seq:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
 
 
+## Whether SWAP request `f` was sent and is not answered yet (NetSession.swap_waits).
+func swap_waits(f: NetProtocol.InputFrame) -> bool:
+	for asked: NetProtocol.InputFrame in swaps:
+		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
+			return true
+	return false
+
+
 ## The host's inventory `inv` into `mine` with hotbar slot `selected`. M6b: what it holds counts as had here (the
 ## recipes' unlock, Inventory.seen) before the load tells the crafting panel to read it again. M7c: the stacks keep the
-## host's durability, and the armour worn is the host's.
+## host's durability, and the armour worn is the host's. format-29: and what is worn on the five other parts, and whether the hat is hidden.
 static func take_inventory(mine: Inventory, inv: NetProtocol.InventoryState, selected: int) -> void:
 	for st: ItemStack in inv.stacks:
 		if st != null:
@@ -733,6 +775,11 @@ static func take_inventory(mine: Inventory, inv: NetProtocol.InventoryState, sel
 	for id: StringName in inv.seen:
 		mine.seen[id] = true  # M13b: the host's (what the character file keeps)
 	mine.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in mine.worn.size():
+		mine.worn[i] = inv.worn[i].copy() if i < inv.worn.size() and inv.worn[i] != null else null
+		if mine.worn[i] != null:
+			mine.seen[mine.worn[i].id] = true
+	mine.hide_hat = inv.hide_hat
 	mine.load_state(inv.stacks, selected)
 
 
@@ -872,10 +919,12 @@ func tick(action: NetBot.Action) -> void:
 	SessionHost.attach_local_op(s, me, f, action)
 	if f.op != NetProtocol.Op.NONE:
 		s.request_made.emit(f)  # 2-3
-	var frame: NetProtocol.InputFrame = prediction.step_frame(f)
+	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
+	elif frame != null and frame.op == NetProtocol.Op.SWAP:
+		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
@@ -948,6 +997,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
 		combat_view.clear()
@@ -983,11 +1033,13 @@ func _draw_combat(t_fresh: float) -> void:
 		return
 	var players: Array[Player] = []
 	var positions: Dictionary[int, Vector2] = {}  # M9c: a burst or zone that follows a player is drawn around it
+	combat.bodies.clear()
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.map_id == s.local.map_id and m.player.visible:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
+			combat.bodies[slot] = m.player.get_instance_id()
 	combat.sample(t_fresh, interp_delay_ticks(), positions)
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
@@ -1124,13 +1176,16 @@ func _mirror_herd() -> Creatures:
 	return combat.arena.herd if combat != null and combat.arena != null else null
 
 
-## World `data` just came from the host: this session's one Collection stays on it, with what its snapshot says (a message follows).
+## World `data` just came from the host: this session's one Collection stays on it. The welcome's snapshot makes it; a map entry's is not
+## taken (review of format-29's commit 4), like the progress below and for the same reason: it was packed when the stream started, and the
+## collection messages kept reaching this client meanwhile (SessionHost.remote_peers leaves out only who has not been welcomed), so the copy
+## is never older than it and taking it could only set the copy back. After the welcome and after every entry the host sends the message
+## that names every row (SessionHost.send_collection_snapshot, in _welcome and _enter_map right after the welcome or the entry, reliable and
+## in order on the same channel: nothing of the host's can come between), which sets the copy to the host's whatever it was.
 func _keep_collection(data: WorldData) -> void:
 	if collection == null:
 		collection = data.collection if data.collection != null else Collection.new()
-	elif data.collection != null:
-		collection.take_state(data.collection.bits(), data.collection.kills)
-	collection.take_fresh()  # what came with a snapshot is no news; the message after it tells what is
+		collection.take_fresh()  # what came with the welcome's snapshot is no news; the message after it tells what is
 	data.collection = collection
 
 
@@ -1145,8 +1200,34 @@ func _keep_progress(data: WorldData) -> void:
 		s.world.data.progress = progress  # the surface's world kept while this client is below (its light reads the tier)
 
 
-## loop 12-24: says each entry this machine has not told of yet, once (a map entry's snapshot may be older or newer than the last message). What the
-## first message after the welcome brings, the world had already.
+## format-29: what world message `c` says of the villagers' favours and the pilgrim road, into this client's copy of the progress
+## (WorldProgress.tales, road). Nothing in the game reads either yet, so nothing is to be redrawn (no revision). The cells something reads
+## stay out of the progress, beside the clock they came with (`hour`: its day, day_tier, served, bought), so that what a session shows and
+## decides is what it was: the villagers' remarks begin at a line of the progress' day (VillagerTalk.lines_for), which stays the first here,
+## and a client that plays on alone after its host is lost is asked the requests of the progress' day, tier and served (VillagerTalk.Visit),
+## which stay a new world's. A client's day is the day it was told and the dawns since (docs/design/life.md), life's to count when a host
+## passes one; the money bought today has no lane's name to be kept under.
+func _keep_tales(c: NetProtocol.WorldState) -> void:
+	progress.road = c.road
+	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call (nothing reads them yet either)
+	for i: int in VillagerTalk.IDS.size():
+		if c.tale_at(i) > 0:
+			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
+		else:
+			progress.tales.erase(VillagerTalk.IDS[i])
+
+
+## format-29: the mirror fight of the map this client is on lies called back or not as the host's last world message says (`hour`): a
+## called boss's rubble takes nothing, not even a torch (BossFight.awaited_ground), and this client's preview asks its mirror. After a
+## world message and after the mirror is made (_combat_on), whichever comes last.
+func _keep_calls() -> void:
+	if hour == null or combat == null or combat.arena == null or combat.arena.boss == null:
+		return
+	combat.arena.boss.called = hour.called_at(WorldProgress.boss_on(combat.map))
+
+
+## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is
+## said twice). What the first message after the welcome brings, the world had already.
 func _tell_collection() -> void:
 	var news: Array[StringName] = []
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
@@ -1154,15 +1235,51 @@ func _tell_collection() -> void:
 		if collection.has(id) and not _told.has(id):
 			_told[id] = true
 			news.append(id)
-	if tally_msgs > 1:
+	if rows_msgs > 1:
 		for i: int in news.size():
 			s.collection_grew.emit(news[i], collection.count() - news.size() + 1 + i)
 
 
-## M11c: the world's collection as the host has it now (absolute). A malformed message is counted and dropped. M12c: the world message, with the
-## world's progress: a new tier redraws the surface's light and altar from the host's number.
-func on_tally(payload: PackedByteArray) -> void:
+## format-29: the collection message: the world's collection as the host has it now (its kills and chosen skills, and the rows the message
+## names; every row right after a welcome or a map entry). A malformed message is counted and dropped.
+func on_world_rows(payload: PackedByteArray) -> void:
 	if not s.active or s.over or collection == null:
+		return
+	var c: NetProtocol.RowsState = NetProtocol.decode_rows(payload)
+	if not c.ok:
+		bad_rows += 1
+		s.bad_messages += 1
+		return
+	rows_msgs += 1
+	var mine: int = Config.CLASSES.find(s.local.class_id) if s.local != null else -1
+	var was: int = collection.chosen_at(mine)
+	collection.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts)
+	var at: int = collection.count()
+	var fresh: Array[StringName] = collection.take_fresh()
+	if not fresh.is_empty():
+		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
+	_tell_collection()
+	_fill_choice()
+	if s.choice_on and rows_msgs > 1 and collection.chosen_at(mine) != was:  # his first choice may be the skill that was there already
+		s.choice_filled.emit(s.local.player.skills.choice)
+
+
+## Key 3 of the local player is what its class chose in the host's world, where the choice skills play (the host fills its own copy by the same
+## rule: SessionHost._fill_choice).
+func _fill_choice() -> void:
+	if s.local == null or collection == null:
+		return
+	s.local.player.choice_shared = s.choice_on
+	if not s.choice_on:
+		return
+	s.local.player.skills.choice = Skills.choice_of(s.local.class_id, collection.chosen_at(Config.CLASSES.find(s.local.class_id)))
+
+
+## M12c: the world message: the world's progress (a new tier redraws the surface's light and altar from the host's number) and, 2-4a, the
+## hour. A malformed message is counted and dropped. Until format-29 it carried the collection too (M11c: that is on_world_rows now, and
+## nothing here asks for the collection any more).
+func on_tally(payload: PackedByteArray) -> void:
+	if not s.active or s.over:
 		return
 	var c: NetProtocol.WorldState = NetProtocol.decode_world(payload)
 	if not c.ok:
@@ -1173,14 +1290,14 @@ func on_tally(payload: PackedByteArray) -> void:
 	if hour == null or c.tick >= hour.tick:
 		hour = c  # 2-4a: the surface's clock
 		_run_clock()
-	collection.take_state(c.bits, c.kills)
-	var at: int = collection.count()
-	var fresh: Array[StringName] = collection.take_fresh()
-	if not fresh.is_empty():
-		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
-	_tell_collection()
+	_keep_calls()
 	if progress == null:
 		return
+	_keep_tales(c)
+	if c.third_defeated != progress.boss3_defeated:
+		progress.boss3_defeated = c.third_defeated  # format-29: no such boss yet, and nothing reads it
+		progress.revision += 1
+		s.log_event("progress", "boss3_defeated=%s" % c.third_defeated)
 	if c.defeated != progress.boss_defeated:
 		progress.boss_defeated = c.defeated
 		progress.revision += 1
@@ -1204,10 +1321,13 @@ func on_tally(payload: PackedByteArray) -> void:
 			roundi(WorldProgress.radius_px(s.world.data)), _light_width()])
 
 
-## M11c results: the collection and the rare zone as this client has them, the creatures it was told of.
+## M11c results: the collection and the rare zone as this client has them, the creatures it was told of. format-29 (review): and the
+## collection's counts and chosen skills (Collection.describe_counts, describe_chosen), which the entries' words do not say.
 func hunt_result() -> Dictionary:
 	var zone: RareZone = s.world.data.rare_zone if s.world != null and s.world.data != null else null
-	return {"collection": collection.describe() if collection != null else "none", "msgs": tally_msgs, "bad": bad_tally,
+	return {"collection": collection.describe() if collection != null else "none", "msgs": rows_msgs, "bad": bad_rows,
+		"counts": collection.describe_counts() if collection != null else "none",
+		"chosen": collection.describe_chosen() if collection != null else "none",
 		"wild_msgs": wild_msgs, "zone": zone.describe() if zone != null else "none"}
 
 

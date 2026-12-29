@@ -24,6 +24,8 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 ## M13b: the rig's host allows two players of one class (--test-duplicate-classes): these files were written before ● R54. tests/
 ## test_net_saves.gd sets it false and checks the rule.
 var rig_duplicates: bool = true
+## The host was started with --test-choice (NetSession.choice_on).
+var rig_choice: bool = false
 ## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
 var rig_spread: bool = false
 ## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
@@ -35,6 +37,13 @@ var rig_dungeon2: bool = false
 class CaptureSession:
 	extends NetSession
 	var wire: Array[Array] = []
+	## format-29 (review): every entry this machine said (collection_grew) from its first message on, as "id place". A listener a test connects
+	## after _join misses what the welcome's own messages would have said.
+	var grew: PackedStringArray = []
+
+	func _init() -> void:
+		super()
+		collection_grew.connect(func(id: StringName, at: int) -> void: grew.append("%s %d" % [id, at]))
 
 	func send_world(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "world", payload])
@@ -96,6 +105,12 @@ class CaptureSession:
 
 	func send_tally(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "tally", payload])
+
+	func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "rows", payload])  # format-29: the collection message
+
+	func send_worn(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "worn", payload])  # format-29: a player's worn look
 
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
@@ -234,6 +249,7 @@ func run() -> Array[String]:
 	await _check_trickle_client()
 	await _check_burst_client()
 	await _check_host_stall_swinging()
+	await _check_light_dash()
 	await _check_host_stall_then_silent()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
@@ -386,6 +402,7 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 		r.s.worlds[Config.MAP_DUNGEON2] = r.dungeon2
 	r.s.options = CliOptions.new()
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
+	r.s.options.test_choice = rig_choice
 	r.s.options.class_id = host_class
 	r.s.options.test_no_spawns = not spawns
 	r.s.options.test_no_creatures = not creatures  # M11c: these are the fights' checks; tests/test_net_wild.gd turns the herd on
@@ -604,6 +621,10 @@ func _deliver(c: Client, kind: String, payload: PackedByteArray) -> void:
 			c.s.client._apply_wild(payload, kind == "wild_key")  # M11c
 		"tally":
 			c.s.client.on_tally(payload)
+		"rows":
+			c.s.client.on_world_rows(payload)  # format-29
+		"worn":
+			c.s.client.on_worn(payload)  # format-29
 		"roster":
 			c.s.client.on_roster(payload)  # v21
 		"stash":
@@ -1533,6 +1554,39 @@ func _check_host_stall_swinging() -> void:
 	_tick(r, 60)
 	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
 	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
+	_free_rig(r)
+
+
+## ● R116: a guest in the rare armour dashes for 28 on their own screen at once and on the host alike, with nothing to set right: four in a row,
+## where 35 gives three.
+func _check_light_dash() -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = 2
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", spot(r))
+	var m: NetMember = hm(r, c)
+	m.player.inventory.wear(ItemStack.new(&"armor_rare", 1, 0))
+	m.inventory_dirty = true
+	_tick(r, 20)
+	var mine: Player = c.s.local.player
+	mine.gear_on = true  # as Main has it for a session's own player
+	check(mine.inventory.armor != null and mine.inventory.armor.id == &"armor_rare", "setup: the guest knows what they wear")
+	var last: int = 0
+	for n: int in 4:
+		var had: int = c.s.client.prediction.sim.vit.stamina
+		last = had
+		var dash: NetBot.Action = NetBot.Action.new()
+		dash.dir = Vector2i(0, 1) if n % 2 == 0 else Vector2i(0, -1)
+		dash.dash = true
+		c.action = dash
+		_tick(r)
+		c.action = null
+		check_eq(c.s.client.prediction.sim.vit.stamina, had - 28, "dash %d: 28 at once on the guest's screen" % n)
+		_tick(r, 2 * r.delay + 6)
+		check_eq(m.player.vitals.stamina, c.s.client.prediction.sim.vit.stamina, "dash %d: the host has as much" % n)
+		_tick(r, Config.DASH_COOLDOWN_TICKS)
+	check(last >= 28 and last < 35, "setup: the fourth began where 35 would not have (%d)" % last)
+	check_eq(c.s.client.prediction.vitals_corrections, 0, "nothing to set right (%s)" % c.s.client.prediction.last_vitals_mismatch)
 	_free_rig(r)
 
 

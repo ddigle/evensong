@@ -93,6 +93,11 @@ extends RefCounted
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
+##   --test-scarecrow             the morning after the farmer's seventh favour (VillageTales): his new scarecrow, its seed, the note, and the
+##                                local player before them
+##   --test-grindstone            the same of the smith's: his new grindstone and the note, the local player before it (with --test-altar-tier=1 or
+##                                more, which has the smithy up)
+##   --test-pinwheel              the same of the miller's: his pinwheel (with --test-altar-tier=2, which has the mill up)
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
 ##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
 ##                                Nothing when he starts on another map
@@ -111,9 +116,13 @@ extends RefCounted
 ## M9b (offline screenshot / test flag):
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
-## combat.md §3 (offline only: a session keeps slot 3 locked):
-##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
-##                                down for a moment before the big blow lands (to compare)
+## combat.md §3 (offline and a host):
+##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
+##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
+##                                moment before the big blow lands (to compare). Without the flag key 3 stays locked and the world's chosen
+##                                skills are neither read nor written (Main.choice_plays), whatever the world's file holds. In a session
+##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
+##                                plays on alone; a client's own flag does nothing
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
@@ -314,6 +323,9 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
 var test_sown: bool = false
+var test_scarecrow: bool = false
+var test_grindstone: bool = false
+var test_pinwheel: bool = false
 var test_dance: bool = false
 var test_dance_px: float = 0.0
 var test_tracks: bool = false
@@ -753,6 +765,12 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_ring = true
 			"test-sown":
 				o.test_sown = true
+			"test-scarecrow":
+				o.test_scarecrow = true
+			"test-grindstone":
+				o.test_grindstone = true
+			"test-pinwheel":
+				o.test_pinwheel = true
 			"test-dance":
 				o.test_dance = true
 				o.test_dance_px = value.to_float()

@@ -11,11 +11,15 @@ extends RefCounted
 ##          drops (M2b: WorldData.drops_bytes(), u16 count + 11 B each, by id; gatherables are the
 ##          VEGETATION layer) + (M7c) the storage chests that hold something: u16 count, then per chest
 ##          WorldData.chests_bytes()'s form (u16 x, u16 y of its footprint's top-left tile, Config.CHEST_SLOTS
-##          slots of EditLog.STACK_BYTES), row by row + (M8b, protocol v10) the shop: u8 offer count (0 = the world has
+##          slots of EditLog.STACK_BYTES; format-29, protocol v29 and world format 7: 7 B a slot, its inscription and tempered uses at the
+##          end, which a world file of format 1 to 6 does not have: WorldSave.lift_raw), row by row + (M8b, protocol v10) the shop: u8 offer count (0 = the world has
 ##          no shop, WorldData.shop null; else Shop.offers().size()), then one u8 per offer, its count left (Shop.stock_bytes)
 ##          + (M11c, protocol v13) the rare zone: u8 1 + u16 x, u16 y (its middle tile), u8 radius, or u8 0 (none: another map, or no
 ##          site) + the world's collection: u8 1 + u16 entries (bit per Config.COLLECTION_ENTRIES row), u32 kills, or u8 0 (only the
-##          surface's snapshot carries it: the object is one per world, a map entry's snapshot of another map has none)
+##          surface's snapshot carries it: the object is one per world, a map entry's snapshot of another map has none). format-29 (protocol
+##          v29 and world format 7): after its u8 1 the block is NetProtocol.COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows
+##          registered, 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (NetProtocol.encode_collection); a world file of
+##          format 1 to 6 holds the six bytes above (COLLECTION_BYTES_V6: WorldSave.lift_raw)
 ##          + (M12c, protocol v14) the world's progress: u8 1 + u8 the altar's tier + u8 the boss defeated (0 / 1), or u8 0 (a world with none:
 ##          generated data; one object on every map's data, so every map's snapshot carries it) + the boss site: u8 1 + u16 x, u16 y, u8 w,
 ##          u8 h (the room as DungeonGen made it, its face row included) + u16 x, u16 y (the boss's home tile) + u8 n + n x (u16 x, u16 y of a
@@ -55,6 +59,7 @@ const CHEST_BYTES: int = 4 + EditLog.STACK_BYTES * Config.CHEST_SLOTS
 ## M11c: the rare zone's and the collection's bytes after their flags.
 const ZONE_BYTES: int = 5
 const COLLECTION_BYTES: int = NetProtocol.COLLECTION_SIZE
+const COLLECTION_BYTES_V6: int = NetProtocol.COLLECTION_SIZE_V6
 ## M12c: the progress block's and the boss site's bytes after their flags (the site: before its pillars, then each pillar's).
 const PROGRESS_BYTES: int = 2
 const SITE_BYTES: int = 6 + 4 + 1
@@ -285,7 +290,7 @@ static func read_site(raw: PackedByteArray, at: int, size: Vector2i, end: Array[
 ## pieces, drops: at most
 ## Config.MAX_DROPS, each a valid item stack inside the map, ids unique; M7c: the chests; M8b: the shop, none or every offer
 ## with a count within its cap, M11c: the rare zone on the surface with its whole disc on the map, the collection on the surface with
-## entries its table has; M12c: the progress with a tier up to Config.ALTAR_TIER_MAX and a 0 / 1 flag, a boss site only on the dungeon and
+## entries its table has (format-29: no count on a row past it, no chosen skill a class has not); M12c: the progress with a tier up to Config.ALTAR_TIER_MAX and a 0 / 1 flag, a boss site only on the dungeon and
 ## in range (read_site), nothing after them).
 ## 2-4c: `wire` = a session's snapshot (unpack): a boss site on the second dungeon too; a world file's (false) refuses one there (raw_bytes).
 ## (The argument `maps` went: since 2-4b a file and the wire both allow Config.MAP_COUNT map ids.)
@@ -406,7 +411,7 @@ static func decode_raw(raw: PackedByteArray, wire: bool = false) -> WorldData:
 		if not c.ok or data.map_id != Config.MAP_SURFACE:
 			return null
 		data.collection = Collection.new()
-		data.collection.take_state(c.bits, c.kills)
+		data.collection.take_state(c.bits, c.kills, c.counts, c.chosen)
 	data.progress = progress  # M12c
 	data.boss_site = site
 	return data

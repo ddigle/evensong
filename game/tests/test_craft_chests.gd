@@ -147,14 +147,14 @@ func _check_near() -> void:
 func _check_plan() -> void:
 	var i: Crafting.Ingredient = Crafting.recipe(&"armor_t2").inputs[0]
 	var inv: Inventory = Inventory.new()
-	var near: WorldData.Chest = box([ItemStack.new(i.item, 1, maxi(i.grade, 0)), null, ItemStack.new(i.item, 2, maxi(i.grade, 0))])
+	var near: WorldData.Chest = box([ItemStack.new(i.item, 1, maxi(i.grade, 0)), null, ItemStack.new(i.item, 1, maxi(i.grade, 0))])
 	var next: WorldData.Chest = box([ItemStack.new(i.item, i.count, maxi(i.grade, 0))])
 	inv.add(i.item, 1)
 	var from: Array[String] = []
 	for t: Crafting.Take in Crafting.plan(inv, i, [near, next]):
 		from.append("%s%d:%d" % ["bag" if t.chest == null else "near" if t.chest == near else "next", t.slot, t.count])
-	check_eq(from, ["bag0:1", "near2:2", "near0:1", "next0:%d" % (i.count - 4)] as Array[String], "the bag, then the nearest chest, its last slot first")
-	check_eq(Crafting.have_input(inv, i, [near, next]), 4 + i.count, "all of it counted")
+	check_eq(from, ["bag0:1", "near2:1", "near0:1", "next0:%d" % (i.count - 3)] as Array[String], "the bag, then the nearest chest, its last slot first")
+	check_eq(Crafting.have_input(inv, i, [near, next]), 3 + i.count, "all of it counted")
 	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
 	inv.add(i.item, i.count)
 	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")
@@ -396,6 +396,32 @@ func _check_main() -> void:
 		await _looks()
 		check_eq(Sfx._live.played.get(&"craft_anvil", 0), rang + 1, "heard once, though nothing left the bag")
 		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
+	# The armour he wears mended the same way: heard too. Gear wearing down with the panel open is not.
+	var patch: Crafting.Recipe = Crafting.recipe(&"repair_armor_t1")
+	var plate: Crafting.Ingredient = patch.inputs[0]
+	var bare: ItemStack = inv.armor
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0, 5)
+	inv.seen[plate.item] = true
+	inv.seen[&"armor_t1"] = true
+	for s: int in inv.size():
+		if inv.stack_at(s) != null and (inv.stack_at(s).id == plate.item or inv.stack_at(s).id == &"armor_t1"):
+			inv.slots[s] = null
+	store.slots.fill(null)
+	Storage.put_in(store.slots, ItemStack.new(plate.item, plate.count, maxi(plate.grade, 0)), plate.count)
+	panel.hammer = null
+	panel.refresh()
+	await _looks()
+	var clangs: int = Sfx._live.played.get(&"craft_anvil", 0)
+	OS.delay_msec(SfxTable.gap_ms(&"craft_anvil") + 5)
+	inv.armor.durability -= 1
+	await _looks()
+	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs, "worn down a little: no hammer")
+	main.craft_row(panel.recipes.find(patch))
+	await _looks()
+	check(inv.armor.durability == inv.armor.max_durability() and in_chest(store, plate.item) == 0, "the armour he wears, mended with the chest's")
+	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs + 1, "and heard")
+	inv.armor = bare
+	panel.hammer = null
 	# In a session (either side) the same chests; the host's answer alone moves anything (SessionHost._craft).
 	check(main._craft_chests(at).has(store), "alone: the chest")
 	store.slots.fill(null)
@@ -407,6 +433,18 @@ func _check_main() -> void:
 	for g: Crafting.Ingredient in r.inputs:
 		full.append(ItemStack.new(g.item, g.count, maxi(g.grade, 0)))
 	var where: Vector2i = d.chests.find_key(store)
+	# Another chest a tile past the reach has it all: neither the panel nor what is said at once counts it.
+	var out_of_reach: Rect2i = Rect2i()
+	for y: int in range(-8, 9):
+		for x: int in range(-10, 11):
+			var spot: Rect2i = Rect2i(at.rect.position + Vector2i(x, y), Config.CHEST_FOOTPRINT)
+			if d.in_bounds(spot.position) and d.in_bounds(spot.end - Vector2i.ONE) and Crafting._gap(spot, at.rect) == Config.CRAFT_CHEST_TILES + 1 \
+					and range(3).all(func(k: int) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, spot.position + Vector2i(k, 0)) == WorldData.PLACEABLE_NONE):
+				out_of_reach = spot
+	if check(out_of_reach.has_area(), "setup: room for a chest out of reach"):
+		d.put_placeable(out_of_reach, WorldData.PLACEABLE_CHEST)
+		for k: int in full.size():
+			d.chest_at(out_of_reach.position).slots[k] = full[k].copy()
 	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
 		main.net.role = role
 		check(main._craft_chests(at).has(store), "in a session: the chest too")
@@ -425,6 +463,13 @@ func _check_main() -> void:
 		check(panel._batch != null, "and with nothing new it is not")
 		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], "", "filled by another: nothing against it")
 		check(panel.card(main.player).says(NamesKo.hint("craft")), "and the card says to press")
+		main.hud._pin(r)
+		main.hud.pin_chests = []
+		for n: int in Main.PIN_LOOK_TICKS + 1:
+			main._ticks_run += 1
+			main._check_crafting()
+		check(main.hud.pin_chests == ([store] as Array[WorldData.Chest]) and main.hud._pin_full(), "kept: the chest counts here too, role %d" % role)
+		main.hud._pin(null)
 		var bag_was: String = inv.describe()
 		var chest_was: String = store.describe()
 		main.craft_row(panel.recipes.find(r))
@@ -452,11 +497,14 @@ func _check_main() -> void:
 				other = there
 	if check(other.has_area() and Crafting.tiles_to(feet, at.rect) < Config.STATION_REACH_TILES, "setup: room for a second anvil, farther"):
 		d.put_placeable(other, WorldData.PLACEABLE_ANVIL)
-		for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT] as Array[NetSession.Role]:
+		main.hud._pin(r)
+		for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT, NetSession.Role.OFFLINE, NetSession.Role.HOST] as Array[NetSession.Role]:
 			main.net.role = role
 			main.close_crafting()
 			main.open_crafting(Crafting.station_aimed(d, main.player.sim_position, other.position))
 			check_eq(panel.station.rect, other if role == NetSession.Role.OFFLINE else at.rect, "the farther anvil aimed at, role %d" % role)
+			check_eq(main.hud.pin_station.rect, panel.station.rect, "the kept recipe's chests are looked for at the same one, role %d" % role)
+		main.hud._pin(null)
 		d.put_placeable(other, WorldData.PLACEABLE_NONE)
 	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()

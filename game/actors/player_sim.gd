@@ -149,7 +149,7 @@ const CUT: int = 16384
 ## Purify.channel_refusal; M5c: the host decides it for every member, SessionHost._channel). It starts only standing free (no move, dash, use, action, stagger) and
 ## then runs on its own; a frame that moves, dashes or uses breaks it.
 func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, delta: float, dash: bool = false,
-		interact: bool = false, aim: int = -1, channel: bool = false) -> int:
+		interact: bool = false, aim: int = -1, channel: bool = false, dash_cost: int = Config.DASH_STAMINA) -> int:
 	var events: int = 0
 	if vit.flash_ticks > 0:
 		vit.flash_ticks -= 1
@@ -205,7 +205,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		walking = false
 		return events
 	# loop 12-24: a dash that cannot start now (its cooldown, no stamina, an action it may not cut) is no dash: it breaks no channel either.
-	dash = dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA
+	dash = dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= dash_cost
 	# M5b: the purification channel runs standing; moving, a dash or a use breaks it (and then happens as usual).
 	if channel_tick > 0:
 		if dir != Vector2i.ZERO or dash or RigData.is_action(anim):
@@ -229,7 +229,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 			action = -1  # 2-1b: the dash cancels the playing action (its impact frame never comes, like a hit's cut)
 			action_tick = 0
 			events |= CUT
-		vit.stamina -= Config.DASH_STAMINA
+		vit.stamina -= dash_cost
 		vit.stamina_wait = Config.STAMINA_REGEN_DELAY_TICKS
 		vit.regen_tick = 0
 		vit.dash_cooldown = Config.DASH_COOLDOWN_TICKS + Config.DASH_TICKS
@@ -274,17 +274,18 @@ func _dash_move(data: WorldData, delta: float) -> void:
 ## A hit of `amount` (M4a): nothing while down, dead or invulnerable (after a hit, dashing). Otherwise
 ## the HP drop (less Config.PLAYER_DEFENCE, 0 in M4a); at 0 the player goes DOWN (its action and dash
 ## stop), else it is staggered (its action is cut off) and invulnerable for a moment. Returns HURT and /
-## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour): the HP drop, the
-## flash and going down are the same, but what it does (its action, its channel, its dash, its walk) goes on and it gets no moment of
-## invulnerability (standing in a pool would shield it from everything else).
-## R84 (사람이 정함): a corruption pool's pulse (`pool`) leaves no invulnerability after it, whatever armour is worn (the silver armour's
-## `steady` already left none): standing in pools before the saint no longer shields from its blows.
+## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour; a blow a hat
+## holds against, Gear.firm_against): the HP drop, the flash, going down and the moment of invulnerability are the same (a leader's three bolts at once
+## land one), but what it does (its action, its channel, its dash, its walk) goes on.
+## R84 (사람이 정함): a corruption pool's pulse (`pool`) leaves no invulnerability after it, whatever armour is worn: standing in pools before the
+## saint no longer shields from its blows.
 func hurt(amount: int, steady: bool = false, pool: bool = false) -> int:
 	if vit.life != Vitals.Life.ALIVE or vit.invulnerable():
 		return 0
 	vit.hp = maxi(vit.hp - maxi(amount - Config.PLAYER_DEFENCE, 0), 0)
 	vit.flash_ticks = Config.HIT_FLASH_TICKS
 	if steady and vit.hp > 0:
+		vit.invuln_ticks = 0 if pool else Config.HURT_INVULN_TICKS
 		return HURT
 	action = -1
 	action_tick = 0

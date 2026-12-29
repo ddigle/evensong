@@ -110,7 +110,7 @@ func _check_ores() -> void:
 	check_eq(_ores(r, inv, [_chest([[&"ore_silver", 1, 0]])] as Array[WorldData.Chest]), [] as Array[StringName], "the third beside the anvil: enough ore")
 	inv.add(&"ingot_silver", 3)
 	check_eq(_ores(r, inv), [] as Array[StringName], "bars enough: no ore")
-	check_eq(_ores(Crafting.recipe(&"armor_t1"), _all_seen()), [&"ore_iron:3", &"ore_copper:1"] as Array[StringName], "two kinds of bars, in the recipe's order")
+	check_eq(_ores(Crafting.recipe(&"armor_t1"), _all_seen()), [&"ore_iron:2", &"ore_copper:1"] as Array[StringName], "two kinds of bars, in the recipe's order")
 	check_eq(_ores(Crafting.recipe(&"ingot_iron"), _all_seen()), [] as Array[StringName], "a bar itself kept: its ore is short, nothing behind it")
 	inv = Inventory.new()
 	inv.seen[&"ingot_silver"] = true
