@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## docs/design/combat.md "싸움의 기록": the fight with a leader keeps its time and what each player did in it, from its waking; going home forgets it;
-## won, it is told in at most five lines that fit the smallest view, with the time of the last win.
+## won, it is told in three lines that fit the smallest view, with the best time of that class till then.
 
 const C := preload("res://tests/test_combat.gd")
 const P := preload("res://tests/test_pillars.gd")
@@ -11,6 +11,9 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_fight()
+	_check_deeds()
+	_check_overkill()
+	_check_guest()
 	_check_forgotten()
 	_check_lines()
 	for n: Node in _nodes:
@@ -73,6 +76,71 @@ func _check_fight() -> void:
 	check_eq(f.record.ticks, time, "the time stands still after its fall")
 
 
+## What is counted where it happens, each by the way the game takes: a blow dashed through, one in the moment after a hit, a skill's stun, pools cleansed.
+func _check_deeds() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var pal: Player = _player(d, "paladin", f.sim.pos + Vector2(-20, 0))
+	var id: int = pal.get_instance_id()
+	f.wake([pal] as Array[Player])
+	f.frozen = true
+	a.step([pal] as Array[Player])
+	pal.vitals.dash_ticks = 5
+	check(not f._hurt_player(pal, 9, "slam"), "setup: it passes through the dash")
+	pal.vitals.dash_ticks = 0
+	pal.vitals.invuln_ticks = 9
+	check(not f._hurt_player(pal, 9, "slam"), "setup: nor does the next one hurt, just after a hit")
+	pal.vitals.invuln_ticks = 0
+	check(f._hurt_player(pal, 9, "slam") and pal.vitals.alive(), "setup: the third does")
+	var foes: int = a.melee_skill(pal, Combat.aim_code(f.sim.pos - pal.sim_position), 3, 60.0, 180.0, 60, 0, 0, Arena.BurstKind.CRUSH, [] as Array[EditLog.WorldEdit])
+	check_eq(foes, 1, "setup: the skill meets the leader alone")
+	for i: int in 2:
+		var pool: Arena.Fire = Arena.Fire.new()
+		pool.pos = pal.sim_position + Vector2(8 * i, 0)
+		pool.radius = 10.0
+		a.pools.append(pool)
+	check_eq(a.cleanse_pools(pal.sim_position, 20.0, id), 2, "setup: two pools gone")
+	f.hit(f.sim.hp, id)
+	check_eq([f.record.of(id, D.NEAR), f.record.of(id, D.BLOWS), f.record.of(id, D.STUNS), f.record.of(id, D.POOLS)], [1, 1, 1, 2],
+		"one dashed through, one that landed, one stun of the skill's, two pools")
+
+
+## The damage told is the HP it lost: what a last blow, or a last bite of poison, had over is not in it. (The bots' boss_damage has it.)
+func _check_overkill() -> void:
+	for poisoned: bool in [false, true] as Array[bool]:
+		var d: WorldData = P.open_dungeon()
+		var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+		var f: BossFight = a.boss
+		var p: Player = _player(d, "herbalist", f.sim.pos + Vector2(-60, 0))
+		var id: int = p.get_instance_id()
+		f.wake([p] as Array[Player])
+		f.frozen = true
+		var all: int = f.sim.hp
+		f.hit(all - 3, id)
+		if poisoned:
+			f.poison(50, Config.POISON_INTERVAL_TICKS + 1, id)
+			for i: int in Config.POISON_INTERVAL_TICKS + 1:
+				a.step([p] as Array[Player])
+		else:
+			f.hit(50, id)
+		check(not f.sim.alive() and f.stat("boss_damage") == all + 47, "setup: won with 47 over (%s)" % f.stat("boss_damage"))
+		check_eq([f.record.of(id, D.DAMAGE), f.record.of(id, D.POISON)], [all, 3 if poisoned else 0], "all it had, and no more (poison: %s)" % poisoned)
+
+
+## A guest's mirror of the fight keeps none (Main tells none in a session either).
+func _check_guest() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var p: Player = _player(d, "archer", a.boss.sim.pos + Vector2(-60, 0))
+	a.boss.wake([p] as Array[Player])
+	var seen: Arena = Arena.new()
+	seen.setup(P.open_dungeon(), 1)
+	seen.boss = BossFight.mirror(seen, a.boss.site(), false)
+	a.boss.hit(30, p.get_instance_id())
+	check(a.boss.record != null and seen.boss.record == null, "the host's has one, the guest's none")
+
+
 func _check_forgotten() -> void:
 	var d: WorldData = P.open_dungeon()
 	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
@@ -91,6 +159,13 @@ func _check_lines() -> void:
 	r.ticks = 60 * 754
 	for what: D in D.values():
 		r.add(7, what, 9999)
+	var said: FightRecord = FightRecord.new()
+	said.add(7, D.DAMAGE, 3)
+	said.add(7, D.DEBRIS, 8)
+	said.add(7, D.BLOWS, 5)
+	said.add(7, D.NEAR, 7)
+	check_eq(NamesKo.fight_record(said, false, 7, "miner", 0)[1], "준 피해 11 · 맞은 횟수 5 · 아슬아슬하게 비킴 7", "each number at its word, a pillar's debris in the damage")
+	check_eq(Config.RECORD_MS, 12000, "twelve seconds")
 	var view: Vector2i = Vector2i(480, 270)
 	var told: Dictionary[String, bool] = {}
 	for class_id: String in ["paladin", "archer", "cleric", "miner", "herbalist"]:

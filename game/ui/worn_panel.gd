@@ -234,6 +234,11 @@ func lent(part: StringName) -> bool:
 	return test_worn.get(part) != null and part != &"armor"
 
 
+## What picture(part) is drawn through.
+func shade(part: StringName) -> Color:
+	return LENT if lent(part) else Color.WHITE
+
+
 ## Part `part`'s slot at `r`.
 func _slot(r: Rect2i, part: StringName) -> void:
 	var s: ItemStack = _worn.get(part)
@@ -242,7 +247,7 @@ func _slot(r: Rect2i, part: StringName) -> void:
 	_frame(r.grow(-1), Hud.FRAME)
 	var tex: Texture2D = picture(part)
 	if tex != null:
-		draw_texture(tex, Vector2(r.position + Vector2i.ONE), LENT if lent(part) else Color.WHITE)
+		draw_texture(tex, Vector2(r.position + Vector2i.ONE), shade(part))
 	if s != null:
 		if s.worn():
 			Hud.draw_durability(self, r.position, s.durability, s.max_durability())

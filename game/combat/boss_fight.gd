@@ -1306,12 +1306,13 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		sim.ward_ticks = 0  # the last blow came through whole
 	if not whole:
 		add_threat(by, arena().damage_threat(by, dealt))
-	sim.hp = maxi(sim.hp - dealt, 0)
+	var taken: int = mini(dealt, sim.hp)  # the record tells the HP it lost, not what was more than it had left
+	sim.hp -= taken
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
 	count("boss_hits")
 	count("boss_damage", dealt)
 	_did(by, FightRecord.Did.HITS)
-	_did(by, FightRecord.Did.DEBRIS if whole else FightRecord.Did.DAMAGE, dealt)
+	_did(by, FightRecord.Did.DEBRIS if whole else FightRecord.Did.DAMAGE, taken)
 	if sim.hp == 0:
 		_die(by)
 		return dealt
@@ -1429,7 +1430,9 @@ func _tick_poison() -> void:
 	sim.poison_timer -= 1
 	if sim.poison_timer <= 0:
 		sim.poison_timer = Config.POISON_INTERVAL_TICKS
-		_did(sim.poison_by, FightRecord.Did.POISON, hit(sim.poison_damage, sim.poison_by))
+		var had: int = sim.hp
+		hit(sim.poison_damage, sim.poison_by)
+		_did(sim.poison_by, FightRecord.Did.POISON, had - sim.hp)
 	if sim.poison_ticks <= 0:
 		sim.poison_ticks = 0
 		sim.poison_damage = 0

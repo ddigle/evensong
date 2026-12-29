@@ -665,6 +665,8 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	if _ticks_run % ERRAND_TICKS == 0:
+		_note_errands()
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
@@ -1419,6 +1421,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
+	var farm: Farm = farms.get(d.map_id) if not _in_session() else null  # a session's timers are the host's
+	if field != null and farm != null and farm.data == d and farm.ripe_in(cell) > 0:
+		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
@@ -1949,15 +1954,37 @@ func step_folk() -> void:
 		_note_waiting_plots()
 
 
+## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
+const ERRAND_TICKS: int = 10
+
+
+## Something a villager asked for came into the bag, on any map: a note says how much of it there is by now (VillagerTalk.Visit.gathered).
+func _note_errands() -> void:
+	var p: WorldProgress = world_progress()
+	if visit == null or hud == null or p == null:
+		return
+	for id: StringName in visit.gathered(p, player.inventory):
+		var r: VillagerTalk.Request = visit.open_request(id, p)
+		var have: int = VillagerTalk.held(player.inventory, r.item)
+		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
+
+
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
 func _step_hello(here: bool) -> void:
 	if visit == null:
 		return
 	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight(player)
-	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
+	var p: WorldProgress = world_progress()
+	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today,
+		func(who: StringName) -> bool: return p != null and not hello.is_known(who, p.day) and visit.brings(who, p, player.inventory))
 	if id.is_empty():
 		return
-	var p: WorldProgress = world_progress()
+	if hello.brought:
+		hello.knows(id, p.day)
+		folk.hail(id, NamesKo.VILLAGER_BROUGHT[id])
+		print("EVENSONG_VILLAGE brought id=%s" % id)
+		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
@@ -2155,6 +2182,8 @@ func talk_to(id: StringName) -> void:
 			hud.clear_refusal()
 		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
+	if visit.brings(id, world_progress(), player.inventory):
+		hello.knows(id, world_progress().day)
 	var favour: String = _favour(id) if r.gave != null else ""
 	folk.say(id, r.text if favour.is_empty() else favour)
 	if not favour.is_empty() and VillageFavour.is_told(id):
@@ -3491,14 +3520,12 @@ func _stations_gone() -> Array[StringName]:
 			_standing.append(Crafting.STATION_OF[value])
 	if above:
 		_relic_stands = _standing.has(Crafting.RELIC)
-	_station_chests.clear()
-	if not _in_session():
-		_station_chests = chests_by_station(maps)
+		_station_chests = chests_by_station(maps)  # in a session's dungeon: those seen up there
 	return _gone
 
 
 ## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
-## station, those with none left out. Offline only, as the crafting itself (_craft_chests).
+## station, those with none left out.
 static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
 	var out: Dictionary[StringName, Array] = {}
 	for d: WorldData in maps:
@@ -4344,6 +4371,9 @@ func toggle_hand() -> void:
 func open_crafting(at: Crafting.StationAt) -> void:
 	if _praying_refuses("crafting"):
 		return  # M10a
+	if _in_session():  # the request names no station: the host takes the nearest of its kind, and what the panel counts is beside that one
+		var nearest: Crafting.StationAt = Crafting.station_of_kind_near(current_world().data, player.sim_position, at.kind)
+		at = nearest if nearest != null else at
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
@@ -4383,9 +4413,10 @@ func craft_many(i: int) -> void:
 		craft_row(hud.crafting.recipes.find(r))
 
 
-## The chests crafting at station `at` takes from (Crafting.chests_near). Offline only so far: a session's host takes from the bag alone.
+## The chests crafting at station `at` takes from (Crafting.chests_near). In a session the host takes from them (SessionHost._craft); a client's
+## world has what is in them.
 func _craft_chests(at: Crafting.StationAt) -> Array[WorldData.Chest]:
-	var w: GameWorld = worlds.get(at.map) if at != null and not _in_session() else null
+	var w: GameWorld = worlds.get(at.map) if at != null else null
 	return Crafting.chests_near(w.data if w != null else null, at)
 
 
@@ -4425,6 +4456,8 @@ func _check_crafting() -> void:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
 		return
+	if _in_session() and _ticks_run % PIN_LOOK_TICKS == 0 and hud.crafting.chests != _craft_chests(hud.crafting.station):
+		_recount_chests()  # another player put one up or took one away
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
@@ -4454,8 +4487,6 @@ func craft_row(i: int) -> void:
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
-	if o.ok() and r.is_repair() and o.stored >= r.inputs[0].count:
-		Sfx.ui(Sfx.bag_event({}, {}, r.station))  # nothing left the bag for the HUD to hear (Hud._sounds)
 	if o.ok() and piece != null:
 		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
@@ -4782,17 +4813,24 @@ func _chest_request(take_it: bool, slot: int, half: bool = false) -> void:
 	print("EVENSONG_CHEST %s request slot=%d at=%d,%d" % ["take" if take_it else "store", slot, f.cell.x, f.cell.y])
 
 
-## M7c: an open chest panel draws again when the host's chest slot edits changed this machine's world.
+## M7c: an open chest panel draws again when the host's chest slot edits changed this machine's world; the crafting panel, which counts them, too.
 var _chest_edits_seen: int = -1
 
 
 func _redraw_chest() -> void:
-	if not chest_open():
+	if not chest_open() and not crafting_open():
 		return
 	var w: GameWorld = current_world()
 	if w != null and w.chest_edits != _chest_edits_seen:
 		_chest_edits_seen = w.chest_edits
 		hud.chest.queue_redraw()
+		if crafting_open():
+			_recount_chests()
+
+
+func _recount_chests() -> void:
+	hud.crafting.chests = _craft_chests(hud.crafting.station)
+	hud.crafting.refresh()
 
 
 ## M7c: a bot's chest panel click (store / take, -1 = none) or armour slot click in a session (NetSession.bot_gear).
