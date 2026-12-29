@@ -1423,6 +1423,7 @@ func read_pinwheel() -> void:
 ## more, a few steps away or a window. In a session as alone: the requests are in the seed and the day, and who was served is on every machine.
 func read_table() -> void:
 	_reads_table = not _reads_table
+	hud.set_open(false)
 	hud.clear_refusal()
 	print("EVENSONG_VILLAGE table %s" % ("read" if _reads_table else "left"))
 	_step_table(true)
@@ -1432,7 +1433,7 @@ var _reads_table: bool = false
 
 
 func _step_table(here: bool) -> void:
-	_reads_table = _reads_table and here and visit != null and VillageTales.reached(world.data, &"innkeeper", player.sim_position)
+	_reads_table = _reads_table and here and visit != null and not hud.open and VillageTales.reached(world.data, &"innkeeper", player.sim_position)
 	if _reads_table:
 		visit.read_all(world_progress())
 	if hud != null:
@@ -1582,7 +1583,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
 		FKey.Does.TABLE:
-			return PackedStringArray([f, NamesKo.TABLE])
+			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()

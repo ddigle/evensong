@@ -2,6 +2,7 @@ extends "res://tests/base_test.gd"
 ## The villagers' tales (VillageTales): what the number of favours brings, the farmer's new scarecrow with a seed by it each morning, the smith's grindstone,
 ## and how each ends.
 
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const KINDS: Array[int] = [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]
 
 
@@ -115,7 +116,8 @@ func _check_end() -> void:
 	bag.add(wish.item, wish.count)
 	check(VillagerTalk.hand_over(&"innkeeper", wish, bag, other).is_empty() and other.tale(&"innkeeper") == 12 and bag.count_of(Meal.STEW) == 2,
 		"the innkeeper's end, for a world that waited for it too: two stews")
-	check_eq(VillageTales.most(&"baker"), 11, "one whose tale has no end yet waits before it")
+	other.tales[&"baker"] = 40
+	check(VillageTales.most(&"baker") == 11 and other.serve(&"baker") and other.tale(&"baker") == 11, "one whose tale has no end yet waits before it, and comes back to it from past it")
 	other.tales[&"miller"] = 11
 	var iron: VillagerTalk.Request = VillagerTalk.request(&"miller", 5, 1, 0)
 	bag.clear()
@@ -425,7 +427,29 @@ func _check_table_card() -> void:
 	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5, true, d)
 	var bag: Inventory = Inventory.new()
 	var c: InfoCard.Content = InfoCard.of_table(v, d.progress, bag)
-	check_eq(c.blocks.size(), 2, "before the first tier the farmer alone lives there: two rows")
+	check_eq(c.blocks.size(), 3, "before the first tier the farmer alone lives there: two rows and how")
+	d.progress.served.append(&"farmer")
+	check_eq(InfoCard.of_table(v, d.progress, bag).blocks.size(), 1, "and one with nobody waiting")
+	d.progress.served.clear()
+	# Two that want the same thing: what is in the bag is counted once.
+	d.progress.altar_tier = 2
+	d.progress.day_tier = 2
+	NewWorldsTest.put(d, Village.raise_edits(d, 2))
+	d.progress.served.append_array([&"innkeeper", &"smith"] as Array[StringName])
+	var one: VillagerTalk.Request = null
+	var other: VillagerTalk.Request = null
+	for day: int in range(1, 200):
+		d.progress.day = day
+		one = v.open_request(&"farmer", d.progress)
+		other = v.open_request(&"miller", d.progress)
+		if one != null and other != null and one.item == other.item:
+			break
+	if check(one != null and other != null and one.item == other.item, "setup: a day the farmer and the miller want the same"):
+		bag.add(one.item, one.count + 1)
+		var said: Array[String] = []
+		for row: Array in InfoCard.of_table(v, d.progress, bag).blocks:
+			said.append(" ".join(row.map(func(seg: Array) -> String: return str(seg[0]))).strip_edges())
+		check(said.has(NamesKo.wanted_of(one.item, one.count, one.count)) and said.has(NamesKo.wanted_of(other.item, 1, other.count)), "the second has what the first leaves: %s" % [said])
 	for id: StringName in Config.VILLAGER_REQUESTS:
 		for row: Array in Config.VILLAGER_REQUESTS[id]:
 			var most: int = row[3]
@@ -478,14 +502,18 @@ func _check_table(kind: int) -> void:
 	var lines: Array[String] = []
 	for row: Array in InfoCard.rows_of(main.hud.board):
 		lines.append(" ".join(row.map(func(seg: Array) -> String: return str(seg[1]))))
-	check_eq(lines.size(), 7, "%s: two rows for each who waits, one for who has it: %s" % [name, lines])
+	check_eq(lines.size(), 8, "%s: two rows for each who waits, one for who has it, and how: %s" % [name, lines])
+	check(main.prompt_for(me)[1] == NamesKo.TABLE_SHUT, "%s: F shuts it now" % name)
 	check(lines[1].contains("%d/%d" % [wish.count, wish.count]) and lines[0].contains(NamesKo.BOARD_PAYS.format({"money": wish.reward})) and lines[4].contains(NamesKo.BOARD_DONE), "%s: what is in the bag, what it pays, who has it" % name)
 	check_eq(main.visit.errands(p).map(func(e: VillagerTalk.Errand) -> int: return e.who.size()).reduce(func(a: int, b: int) -> int: return a + b, 0), 3, "%s: the three are as good as told" % name)
 	check(main.visit.brings(&"farmer", p, me.inventory), "%s: the farmer's can be handed over at once" % name)
 	main.step_folk()
 	check(main.hud.board != null and main.hud.card_now() == main.hud.board, "%s: it stays" % name)
 	check(main.pick_up() and main.hud.board == null, "%s: F again: away" % name)
-	check(main.pick_up() and main.hud.board != null, "%s: and again" % name)
+	main.hud.set_open(true)
+	main.step_folk()
+	check(main.hud.board == null, "%s: the bag open: away" % name)
+	check(main.pick_up() and main.hud.board != null and not main.hud.open, "%s: and again, over the bag" % name)
 	var by: Vector2 = me.sim_position
 	me.teleport(by + Vector2(0, 6 * Config.TILE))
 	main.step_folk()

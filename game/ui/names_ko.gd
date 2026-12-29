@@ -158,9 +158,11 @@ const PINWHEEL_SAYS: Array[String] = [
 ]
 ## F at the innkeeper's table: what everybody wants today, how much of it is in the bag and what it pays. PROVISIONAL words.
 const TABLE: String = "오늘의 부탁 보기"
+const TABLE_SHUT: String = "닫기"
 const BOARD: String = "오늘의 부탁"
 const BOARD_DONE: String = "들어주었습니다"
-const BOARD_PAYS: String = "{money}닢"
+const BOARD_PAYS: String = "은화 {money}닢"
+const BOARD_HOW: String = "찾아가서 건네주세요"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
