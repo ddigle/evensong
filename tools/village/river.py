@@ -33,6 +33,7 @@ WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step c
 FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
 STEPS = 6      # the points between two of a stream's
 FINE = 4      # sub-cells along a cell's side (WorldData.FINE)
+GREEN = 60      # PROVISIONAL: the fewest cells of the greens together (the five stations and a few chests are three cells wide each, with room to walk between)
 
 
 def need(ok, what):
@@ -54,6 +55,7 @@ def take(path):
     q["solids"] = [{k: s[k] for k in SOLID if k in s} for s in p["solids"] if s["cells"] or s.get("walk")]
     old = json.loads((HERE / "plan.json").read_text())
     q["props"], q["decks"] = p.get("props") or old["props"], p.get("decks") or old["decks"]      # written here: the plan does not have them
+    q["map"]["green"] = p["map"].get("green") or old["map"]["green"]
     (HERE / "plan.json").write_text(page(q))
 
 
@@ -186,9 +188,9 @@ def make(p):
     need((anchor[0] - x) ** 2 + (anchor[1] - y) ** 2 < 9, "no cell of the pond's middle to tell the village by")
 
     solid = shut[0] - water - altar
-    store = {cell(c) for c in p["map"]["store"]}      # trodden grass by the market: the only open ground, for a chest
+    store = {cell(c) for c in p["map"]["store"]}      # trodden grass by the market: open ground, for a chest
     need(not store & (shut[2] | garden), "the store yard is not free")
-    free = set(every) - shut[0] - garden - store      # all the rest is village floor: nobody builds on the slopes, nor in the way
+    free = set(every) - shut[0] - garden - store      # the rest is village floor but for the green (below): nobody builds on the slopes, nor in the way
 
     for level, closed in enumerate(shut):
         cut = sorted((free | garden | store) - closed - walked(cell(p["starts"][0]), closed, w, h))
@@ -211,9 +213,22 @@ def make(p):
     need(len(p["starts"]) == 9 and all(cell(c) in free - shut[2] for c in p["starts"]), "not nine free places to start on")
     places = {PLACES.get(k, k): near(cell(c)) for k, c in p["places"].items()}
     need(all(c in set(every) - shut[0] for c in places.values()), "a place is shut")
+
+    # the greens: lawn left open like the store yard, to put stations and chests on (a chest must stand in the village or the light, and a station takes its
+    # materials from the chests beside it): one south of the plaza, one over the stream. Of the plan's boxes (x0, z0, x1, z1) only the low lawn where nothing
+    # ever stands, a cell off the water, the planks, the terrace and the ramps (the ground slopes there), off every way of the people's and a cell off their
+    # places and the starts
+    trod = {c for v in villagers for leg in (*v["day"], v["evening"], v["home"]) for c in leg}
+    kept = set(places.values()) | {cell(c) for c in p["starts"]}
+    about = lambda c: {(c[0] + i, c[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    green = {c for x0, z0, x1, z1 in p["map"]["green"] for c in (cell((x, z)) for x in range(x0, x1 + 1) for z in range(z0, z1 + 1))
+             if c in free - shut[2] - fine.keys() - trod and ground[c] == "." and p["height"][c[1]][c[0]] == p["levels_y"]["low"]
+             and not about(c) & kept and all(ground.get(n, ".") in ".=os" for n in about(c))}
+    need(len(green) >= GREEN, f"the green has only {len(green)} cells to build on")
+    free -= green
     layout = {"size": [w, h], "altar": top, "anchor": anchor, "gate": places["south"], "slots": [[16 * i, 16 * j + FEET] for i, j in p["starts"]], "solid": sorted(solid), "fine": {f"{x},{y}": m for (x, y), m in sorted(fine.items())}, "water": sorted(water),
               "floor": sorted(free), "soil": sorted(garden), "groups": groups, "places": places, "villagers": villagers, "land": land(p, [mi, mj])}
-    print(f"solid {len(solid)}, {len(fine)} cells in part, grass {len(store)} (stones for the other villages' water: {stones}), water {len(water)}, floor {len(free)}, soil {len(garden)}, anchor {anchor}; " + ", ".join(f"{g['id']} {len(g['cells'])}" for g in groups))
+    print(f"solid {len(solid)}, {len(fine)} cells in part, grass {len(store)} and green {len(green)} (stones for the other villages' water: {stones}), water {len(water)}, floor {len(free)}, soil {len(garden)}, anchor {anchor}; " + ", ".join(f"{g['id']} {len(g['cells'])}" for g in groups))
     return layout
 
 

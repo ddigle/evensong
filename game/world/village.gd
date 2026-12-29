@@ -246,6 +246,12 @@ static func has_open_ground(kind: int) -> bool:
 	return kind == Kind.OAK or kind == Kind.NEAR
 
 
+## Whether `kind` has greens: lawn of its own left open for the stations and their chests, and no more than that (the river village: south of its
+## plaza and over the stream, tools/village/river.py). What the next step's words and a refusal's ask (Main): the rest of its ground takes nothing.
+static func has_green(kind: int) -> bool:
+	return kind == Kind.RIVER
+
+
 static func _anchor_index(size: Vector2i, kind: int) -> int:
 	if not fits(size, kind):
 		return -1
