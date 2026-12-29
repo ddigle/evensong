@@ -1990,6 +1990,13 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
+## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+func _at_arms(p: Player) -> bool:
+	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
+		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
+
+
 ## Whether player `p` is being hit, dashes or is in the middle of a blow or a tool's work.
 func _in_fight(p: Player) -> bool:
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or p.vitals.dash_ticks > 0 or p.action_anim >= 0
@@ -2110,6 +2117,8 @@ func step_beasts() -> void:
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
 	var here: bool = player.data == world.data and player.vitals.alive()
+	if _at_arms(player):
+		beasts.let_go()
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
 		if _beasts_met and hud != null:
