@@ -81,6 +81,30 @@ extends RefCounted
 ## does not know is kept, not left out (no note, nothing fitted: the same bytes when it is saved again). A name twice, no name, a first
 ## byte other than 1, a section cut short or with bytes after it refuse the file. A file of version 1 to 6 reads without them: nothing
 ## bought, no favours, no marks, no road. None of them is in a map's bytes or its content hash, so a client's hash does not see them.
+## format-29 (version 7), the foes' cells:
+##   ARNn  after its heretics: u32 the ticks before an elite may spawn there again (Arena.elite_rest; past
+##         Config.HERETIC_ELITE_REST_TICKS: cut with a note). A file of version 1 to 6 has none and reads as the whole rest: a world
+##         opened again never brings the next elite sooner. And each heretic ends with u8 its marks: bit 0 the priest has raised one
+##         (HereticSim.spent), bits 1-2 how often the root sank (sinks, 0..SINKS_MAX: 3 is cut with a note), bit 3 an ordinary one that
+##         bears a crystal (bearer), bit 4 it carries the procession's torch (torch: no rule yet, kept as it is), bits 5-7 zero (set:
+##         cleared with a note). Before 7: none of them. What else an ambush's wave knows (its march, how often it lost its prey) is
+##         not saved: a wave read back stands where it stood and is a room's ordinary heretics.
+##   MAP3 ARN3 FRM3 FOR3, MAP4 ARN4 FRM4 FOR4  the places of two maps this game has not (SPARE_MAPS; Config.MAP_COUNT stays 3): MAPn one
+##         byte NO_MAP, the three others their "none" (one byte 0). Anything else in one refuses the file ("this game has no map n").
+##   BOS3  the third dungeon's boss, as BOS2: u8 1 = killed (WorldProgress.boss3_defeated) + its fight's record (Saved.boss3). No such
+##         boss yet: both ride from the file that was opened to the next save (Live.boss3).
+##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
+##         paid for that boss's call (WorldProgress.paid: bit i = Config.CLASSES[i]; a bit of a class this game has not is left out with
+##         a note). Whether a boss is called is not here: BOSS, BOS2 and BOS3 say it (killed, and its record not dead: apply_boss).
+##   PROC  the night's procession (ProcessionRecord; nothing steps one yet, so a file's rides to the next save: Live.procession): u8 1,
+##         u8 the shrine it leaves from (its place in SPRD's sources; NO_PROCESSION 255: none tonight, and then the rest 0), u32 its
+##         priest's heretic id on the surface (0: it has not left yet), u16 the ticks prayed (PROCESSION_PRAYED_MAX the most: cut with a
+##         note), u8 the escorts that have left (PROCESSION_LEFT_MAX the most: cut with a note), u8 0. A shrine SPRD has not, a priest
+##         ARN0 has not, or "none" with a number after it: none tonight, with a note. This build writes one only while its shrine and
+##         its priest are still in what it writes (never a file its own reader would fit).
+##   DGEN  u8 1, u8 the dungeons' generator's number (DUNGEON_GEN: 0, the one there is; another refuses the file: its rooms would be
+##         worked out anew from the seed by a generator that did not make them).
+## A file of version 1 to 6 has none of these sections: no third boss, nothing paid, no procession, generator 0.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -95,6 +119,8 @@ const FORMAT_VERSION: int = 7
 ## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD; version 3: TAGS_V3, no
 ## second dungeon; version 4: TAGS_V4, no BOS2; version 5: TAGS_V5, no FOLK; version 6: TAGS_V6, the maps' bytes before format-29).
 const FORMAT_VERSION_MIN: int = 1
+## format-29: the first version whose ARNn has the elites' rest and each heretic's marks, and with the sections after LIFE (TAGS' last twelve).
+const FORMAT_FOES: int = 7
 ## format-29: the last version whose maps' snapshot bytes are the old shape (lift_raw).
 const FORMAT_OLD_MAPS: int = 6
 const HEADER_BYTES: int = 12
@@ -110,19 +136,39 @@ const TAGS_V5: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2"]
 const TAGS_V6: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
-## format-29: version 7's sections: 6's and the surface's progress cells (SOLD, TALE, LIFE; the branch's later commits add theirs).
+## format-29: version 7's sections: 6's, the surface's progress cells (SOLD, TALE, LIFE) and the foes' (two more maps' places, the third
+## boss, the calls, the procession, the dungeons' generator): 36. A file this branch wrote as 7 with fewer is refused by their count.
 const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
-	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK", "SOLD", "TALE", "LIFE"]
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK", "SOLD", "TALE", "LIFE",
+	"MAP3", "ARN3", "FRM3", "FOR3", "MAP4", "ARN4", "FRM4", "FOR4", "BOS3", "CALL", "PROC", "DGEN"]
 ## format-29: the first version with SOLD, TALE and LIFE.
 const FORMAT_LIFE: int = 7
 ## format-29: the most names a SOLD or a TALE section holds (its count is a u8).
 const NAMED_MAX: int = 255
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
-## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAP).
+## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAPS). format-29: and the places a version 7 file has
+## for maps this game has not (SPARE_MAPS: always "none"; the map that fills one moves it into MAPS and OPTIONAL_MAPS).
 const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
-const OPTIONAL_MAP: int = Config.MAP_DUNGEON2
+const OPTIONAL_MAPS: Array[int] = [Config.MAP_DUNGEON2]
+const SPARE_MAPS: Array[int] = [3, 4]
 const NO_MAP: int = 255
+## format-29: a heretic's marks byte in ARNn, and how often a root sinks at most (Arena._sink's two thirds).
+const HERETIC_SPENT: int = 0x01
+const HERETIC_SINKS_SHIFT: int = 1
+const HERETIC_SINKS_MASK: int = 0x03
+const HERETIC_BEARER: int = 0x08
+const HERETIC_TORCH: int = 0x10
+const HERETIC_MARKS: int = 0x1F
+const SINKS_MAX: int = 2
+## format-29: PROC's "none tonight", the most ticks its priest prays and the most escorts that leave (docs/design/format.md; the procession
+## itself is foes' to make).
+const NO_PROCESSION: int = 255
+const PROCESSION_PRAYED_MAX: int = 2400
+const PROCESSION_LEFT_MAX: int = 20
+## format-29: the dungeons' generator's number this game writes and reads (DGEN): the one there is. A change of DungeonGen.build takes
+## the next number and keeps this one's generator for the worlds it made.
+const DUNGEON_GEN: int = 0
 ## IMPL: the most bytes a world file may have (two maps' largest snapshots and their sims fit many times; a bigger file is refused before
 ## it is read), and the most heretics, creatures and waiting respawns a section may hold.
 const MAX_FILE_BYTES: int = 32 * 1024 * 1024
@@ -151,6 +197,10 @@ class Live:
 	var spread: SpreadRecord = null
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
+	## format-29: the third boss's fight and the night's procession as the file that was opened had them (Saved.boss3, Saved.procession;
+	## null: none): nothing here runs either yet, so Main and a session's host hand them back.
+	var boss3: BossRecord = null
+	var procession: ProcessionRecord = null
 
 
 ## 2-3: the corruption spread as a file keeps it (CorruptionSpread: its clock, and per source its hit points and random state).
@@ -191,6 +241,11 @@ class HereticRecord:
 	## 2-3 (version 2; a version 1 file's are knives).
 	var kind: StringName = HereticSim.KNIFE
 	var elite: bool = false
+	## format-29 (version 7; a file before it: none of them): its marks byte (HereticSim.spent, sinks, bearer, torch).
+	var spent: bool = false
+	var sinks: int = 0
+	var bearer: bool = false
+	var torch: bool = false
 
 
 class ArenaRecord:
@@ -200,6 +255,9 @@ class ArenaRecord:
 	var spawn_timer: int = 0
 	var shrine_hp: int = 0
 	var heretics: Array[HereticRecord] = []
+	## format-29: ticks before an elite may spawn there again (Arena.elite_rest). A record of a file before version 7, which has none: the
+	## whole rest (leaving and coming back, or opening the world again, brings no elite sooner).
+	var elite_rest: int = Config.HERETIC_ELITE_REST_TICKS
 
 
 class FarmRecord:
@@ -261,6 +319,15 @@ class BossRecord:
 	var fallen: Array[bool] = []
 
 
+## format-29: the night's procession as a file keeps it (the class comment's PROC). One with no shrine is none: read() gives null for it.
+class ProcessionRecord:
+	extends RefCounted
+	var shrine: int = NO_PROCESSION
+	var priest: int = 0
+	var prayed: int = 0
+	var left: int = 0
+
+
 ## What read() gives: the world, or `error` (then nothing else is set).
 class Saved:
 	extends RefCounted
@@ -285,6 +352,10 @@ class Saved:
 	var boss: BossRecord = null
 	## 2-3: the corrupted saint's fight (null: none, or a file before version 5); whether it was defeated is in the surface's progress.
 	var boss2: BossRecord = null
+	## format-29: the third boss's fight (null: none, or a file before version 7; killed or not: the surface's progress, boss3_defeated)
+	## and the night's procession (null: none tonight, or a file before version 7).
+	var boss3: BossRecord = null
+	var procession: ProcessionRecord = null
 	## 2-3: the surface's clock (a version 1 file: the morning).
 	var clock: int = Config.DAY_START_TICKS
 	## 2-3: the corruption spread (null: none, or a version 1 or 2 file).
@@ -468,6 +539,11 @@ static func capture(live: Live) -> PackedByteArray:
 		sections["FRM%d" % m] = _farm_bytes(farm)
 		var forest: Forest = live.forests.get(m, null)
 		sections["FOR%d" % m] = _forest_bytes(forest)
+	for m: int in SPARE_MAPS:  # format-29: the places of maps this game has not: nothing in any of them
+		sections["MAP%d" % m] = _map_bytes(null, Rect2i())
+		sections["ARN%d" % m] = _arena_bytes(null)
+		sections["FRM%d" % m] = _farm_bytes(null)
+		sections["FOR%d" % m] = _forest_bytes(null)
 	var shop: Writer = Writer.new()
 	if surface != null and surface.shop != null:
 		shop.u8(1)
@@ -493,6 +569,14 @@ static func capture(live: Live) -> PackedByteArray:
 	sections["SOLD"] = _named_bytes(WorldProgress.of(surface), "SOLD")  # format-29
 	sections["TALE"] = _named_bytes(WorldProgress.of(surface), "TALE")
 	sections["LIFE"] = _life_bytes(WorldProgress.of(surface))
+	var third: Writer = Writer.new()
+	third.u8(1 if WorldProgress.of(surface) != null and WorldProgress.of(surface).boss3_defeated else 0)
+	third.put(_record_bytes(live.boss3))
+	sections["BOS3"] = third.bytes
+	sections["CALL"] = _call_bytes(WorldProgress.of(surface))
+	sections["PROC"] = _procession_bytes(live.procession, mini(live.spread.sources.size(), MAX_SPREAD_SOURCES) if live.spread != null else 0,
+		_kept_heretics(surface_arena))
+	sections["DGEN"] = PackedByteArray([1, DUNGEON_GEN])
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -507,7 +591,8 @@ static func capture(live: Live) -> PackedByteArray:
 
 
 ## A map's section: its snapshot bytes as the file keeps them (a carried altar put back on a copy), its content hash, its next drop id
-## and where its altar last stood. A missing map: map id NO_MAP and nothing more (refused at load, except for OPTIONAL_MAP).
+## and where its altar last stood. A missing map: map id NO_MAP and nothing more (refused at load, except for OPTIONAL_MAPS; a spare
+## map's place holds nothing else: SPARE_MAPS).
 static func _map_bytes(data: WorldData, last: Rect2i) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	if data == null:
@@ -558,17 +643,9 @@ static func _arena_bytes(a: Arena) -> PackedByteArray:
 	w.u32(a.next_id)
 	w.u32(a.spawn_timer)
 	w.s32(clampi(a.shrine_hp, 0, Config.SHRINE_HP))
-	# An awake boss resets at load (the map emptying's rule): the adds it called leave with that reset, so they are not written.
-	var adds: Array[int] = []
-	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
-		adds = a.boss.sim.adds
-	var kept: Array[HereticSim] = []
-	for h: HereticSim in a.heretics:
-		if not adds.has(h.id):
-			kept.append(h)
-	w.u16(mini(kept.size(), MAX_ACTORS))
-	for i: int in mini(kept.size(), MAX_ACTORS):
-		var h: HereticSim = kept[i]
+	var kept: Array[HereticSim] = _kept_heretics(a)
+	w.u16(kept.size())
+	for h: HereticSim in kept:
 		w.u32(h.id)
 		w.vec(h.pos)
 		w.vec(h.home)
@@ -585,7 +662,30 @@ static func _arena_bytes(a: Arena) -> PackedByteArray:
 		w.u32(h.clock)
 		w.text(String(h.kind))  # 2-3 (version 2)
 		w.u8(1 if h.elite else 0)
+		w.u8(heretic_marks(h))  # format-29 (version 7)
+	w.u32(clampi(a.elite_rest, 0, Config.HERETIC_ELITE_REST_TICKS))  # format-29 (version 7)
 	return w.bytes
+
+
+## format-29: heretic `h`'s marks byte as ARNn keeps it (the class comment).
+static func heretic_marks(h: HereticSim) -> int:
+	return (HERETIC_SPENT if h.spent else 0) | (clampi(h.sinks, 0, SINKS_MAX) << HERETIC_SINKS_SHIFT) | (HERETIC_BEARER if h.bearer else 0) \
+		| (HERETIC_TORCH if h.torch else 0)
+
+
+## The heretics of arena `a` a file keeps, in their order (null: none). An awake boss resets at load (the map emptying's rule): the adds
+## it called leave with that reset, so they are not written. MAX_ACTORS the most.
+static func _kept_heretics(a: Arena) -> Array[HereticSim]:
+	var kept: Array[HereticSim] = []
+	if a == null:
+		return kept
+	var adds: Array[int] = []
+	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
+		adds = a.boss.sim.adds
+	for h: HereticSim in a.heretics:
+		if not adds.has(h.id) and kept.size() < MAX_ACTORS:
+			kept.append(h)
+	return kept
 
 
 static func _farm_bytes(f: Farm) -> PackedByteArray:
@@ -788,6 +888,32 @@ static func _life_bytes(p: WorldProgress) -> PackedByteArray:
 	return w.bytes
 
 
+## format-29: the classes that paid for each boss's call (the class comment's CALL).
+static func _call_bytes(p: WorldProgress) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u8(WorldProgress.BOSSES)
+	for i: int in WorldProgress.BOSSES:
+		w.u16(p.paid_by(i) & WorldProgress.class_bits() if p != null else 0)
+	return w.bytes
+
+
+## format-29: the night's procession (the class comment's PROC): `rec` as it is while its shrine is one of the `sources` the file's SPRD
+## holds and its priest (if it has left) one of `heretics`, the surface's as ARN0 holds them; else none tonight, what the reader would
+## make of it with a note.
+static func _procession_bytes(rec: ProcessionRecord, sources: int, heretics: Array[HereticSim]) -> PackedByteArray:
+	var on: bool = rec != null and rec.shrine >= 0 and rec.shrine < sources and rec.shrine != NO_PROCESSION and rec.priest >= 0
+	if on and rec.priest != 0:
+		on = heretics.any(func(h: HereticSim) -> bool: return h.id == rec.priest)
+	var w: Writer = Writer.new()
+	w.u8(1)
+	w.u8(rec.shrine if on else NO_PROCESSION)
+	w.u32(rec.priest if on else 0)
+	w.u16(clampi(rec.prayed, 0, PROCESSION_PRAYED_MAX) if on else 0)
+	w.u8(clampi(rec.left, 0, PROCESSION_LEFT_MAX) if on else 0)
+	w.u8(0)
+	return w.bytes
+
+
 # --- reading -------------------------------------------------------------------------------------------------------
 
 static func _refused(why: String) -> Saved:
@@ -869,6 +995,18 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_named(sections["TALE"], "TALE", s)
 	if why.is_empty() and version >= FORMAT_LIFE:
 		why = _read_life(sections["LIFE"], s)
+	if version >= FORMAT_FOES:  # format-29 (a file before them: no third boss, nothing paid, no procession, generator 0)
+		for m: int in SPARE_MAPS:
+			if why.is_empty():
+				why = _read_spare(sections, m)
+		if why.is_empty():
+			why = _read_boss3(sections["BOS3"], s)
+		if why.is_empty():
+			why = _read_calls(sections["CALL"], s)
+		if why.is_empty():
+			why = _read_procession(sections["PROC"], s)
+		if why.is_empty():
+			why = _read_dungeon_gen(sections["DGEN"])
 	if not why.is_empty():
 		return _refused(why)
 	_refit_village(s)
@@ -936,6 +1074,97 @@ static func _progress_for(s: Saved) -> WorldProgress:
 	if surface.progress == null:
 		surface.progress = WorldProgress.new()
 	return surface.progress
+
+
+## format-29: the four sections of spare map `m` (SPARE_MAPS): each must hold "none", as capture writes it.
+static func _read_spare(sections: Dictionary[String, PackedByteArray], m: int) -> String:
+	if sections["MAP%d" % m] != PackedByteArray([NO_MAP]):
+		return "this game has no map %d (MAP%d holds one)" % [m, m]
+	for tag: String in ["ARN%d" % m, "FRM%d" % m, "FOR%d" % m]:
+		if sections[tag] != PackedByteArray([0]):
+			return "this game has no map %d (%s holds something)" % [m, tag]
+	return ""
+
+
+## format-29: BOS3: whether the third boss was killed, and its fight's record (BOS2's shape; Saved.boss3).
+static func _read_boss3(bytes: PackedByteArray, s: Saved) -> String:
+	if bytes.is_empty() or bytes[0] > 1:
+		return "BOS3 is not one"
+	var p: WorldProgress = _progress_for(s) if bytes[0] == 1 else null
+	if p != null:
+		p.boss3_defeated = true
+	return _read_boss(bytes.slice(1), s, "BOS3")
+
+
+## format-29: CALL: the classes that paid for each boss's call, into the surface's progress (WorldProgress.paid).
+static func _read_calls(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var n: int = r.u8()
+	if r.ok and n != WorldProgress.BOSSES:
+		return "CALL has %d bosses' cells, this game's has %d" % [n, WorldProgress.BOSSES]
+	var paid: PackedInt32Array = []
+	for i: int in WorldProgress.BOSSES:
+		paid.append(r.u16())
+	if not r.done():
+		return "CALL is not one"
+	var any: bool = false
+	for i: int in WorldProgress.BOSSES:
+		var unknown: int = paid[i] & ~WorldProgress.class_bits()
+		if unknown != 0:
+			s.fitted.append("call %d: paid by classes this game has not (bits %d): left out" % [i, unknown])
+			paid[i] &= WorldProgress.class_bits()
+		any = any or paid[i] != 0
+	var p: WorldProgress = _progress_for(s) if any else null  # nothing to keep: a world without progress stays without
+	if p != null:
+		p.paid = paid
+	return ""
+
+
+## format-29: PROC: the night's procession (Saved.procession; null: none tonight). Read after SPRD and the arenas: its shrine is one of the
+## spread's sources, its priest one of the surface's heretics.
+static func _read_procession(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var has: int = r.u8()
+	var p: ProcessionRecord = ProcessionRecord.new()
+	p.shrine = r.u8()
+	p.priest = r.u32()
+	p.prayed = r.u16()
+	p.left = r.u8()
+	var spare: int = r.u8()
+	if has != 1 or spare != 0 or not r.done():
+		return "PROC is not one"
+	if p.shrine == NO_PROCESSION:
+		if p.priest != 0 or p.prayed != 0 or p.left != 0:
+			s.fitted.append("procession: none tonight, yet priest %d, %d ticks prayed, %d escorts gone: left out" % [p.priest, p.prayed, p.left])
+		return ""
+	var sources: int = s.spread.sources.size() if s.spread != null else 0
+	var arena: ArenaRecord = s.arenas.get(Config.MAP_SURFACE, null)
+	var walks: bool = p.priest == 0
+	if arena != null and not walks:
+		walks = arena.heretics.any(func(h: HereticRecord) -> bool: return h.id == p.priest)
+	if p.shrine >= sources:
+		s.fitted.append("procession: shrine %d of %d: none tonight" % [p.shrine, sources])
+		return ""
+	if not walks:
+		s.fitted.append("procession: its priest, heretic %d, is not on the surface: none tonight" % p.priest)
+		return ""
+	if p.prayed > PROCESSION_PRAYED_MAX:
+		s.fitted.append("procession: %d ticks prayed cut to %d" % [p.prayed, PROCESSION_PRAYED_MAX])
+		p.prayed = PROCESSION_PRAYED_MAX
+	if p.left > PROCESSION_LEFT_MAX:
+		s.fitted.append("procession: %d escorts gone cut to %d" % [p.left, PROCESSION_LEFT_MAX])
+		p.left = PROCESSION_LEFT_MAX
+	s.procession = p
+	return ""
+
+
+## format-29: DGEN: the dungeons' generator's number, which must be this game's.
+static func _read_dungeon_gen(bytes: PackedByteArray) -> String:
+	if bytes.size() != 2 or bytes[0] != 1:
+		return "DGEN is not one"
+	if bytes[1] != DUNGEON_GEN:
+		return "dungeon generator %d, this game has %d" % [bytes[1], DUNGEON_GEN]
+	return ""
 
 
 ## format-29: SOLD or TALE (`tag`): names with a number each (a u16 of money, a u8 of favours), into the surface's progress as they are, in
@@ -1065,7 +1294,7 @@ static func _read_items(bytes: PackedByteArray) -> String:
 ## The map of section MAP<m> (`bytes`) into `s`, or why not. `version`: the file's, which says the shape of the map's bytes (lift_raw). It has
 ## no default (review): a caller that left it out would read an old file's bytes as this build's.
 static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int) -> String:
-	if m == OPTIONAL_MAP and bytes.size() == 1 and bytes[0] == NO_MAP:
+	if OPTIONAL_MAPS.has(m) and bytes.size() == 1 and bytes[0] == NO_MAP:
 		return ""  # 2-3: a world without a second dungeon
 	var r: Reader = Reader.new(bytes)
 	var map_id: int = r.u8()
@@ -1456,6 +1685,18 @@ static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int) 
 			if r.ok and not Config.HERETIC_KINDS.has(h.kind):
 				s.fitted.append("arena %d: heretic %d of a kind this game has not (%s): a knife" % [m, h.id, kind])
 				h.kind = HereticSim.KNIFE
+		if version >= FORMAT_FOES:
+			# format-29: its marks (a file before 7: none).
+			var marks: int = r.u8()
+			h.spent = (marks & HERETIC_SPENT) != 0
+			h.sinks = (marks >> HERETIC_SINKS_SHIFT) & HERETIC_SINKS_MASK
+			h.bearer = (marks & HERETIC_BEARER) != 0
+			h.torch = (marks & HERETIC_TORCH) != 0
+			if r.ok and (marks & ~HERETIC_MARKS) != 0:
+				s.fitted.append("arena %d: heretic %d's marks without a meaning (%d) cleared" % [m, h.id, marks & ~HERETIC_MARKS])
+			if r.ok and h.sinks > SINKS_MAX:
+				s.fitted.append("arena %d: heretic %d sank %d times, cut to %d" % [m, h.id, h.sinks, SINKS_MAX])
+				h.sinks = SINKS_MAX
 		if not r.ok or elite > 1 or h.id < 1 or h.id >= a.next_id or ids.has(h.id) or not _on_map(h.pos, data) or not _on_map(h.home, data) \
 				or h.facing > RigData.Dir.WEST or h.state >= HereticSim.STATE_NAMES.size() or h.hp < 0 or h.hp > 0xFFFF or lit > 1 \
 				or h.state_ticks > 0x7FFFFFFF or h.cooldown > 0x7FFFFFFF or h.poison_ticks > 0x7FFFFFFF:
@@ -1467,6 +1708,12 @@ static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int) 
 			h.hp = full
 		ids[h.id] = true
 		a.heretics.append(h)
+	if version >= FORMAT_FOES:
+		# format-29: the elites' rest (a file before 7: the whole rest, the record's own).
+		a.elite_rest = r.u32()
+		if r.ok and a.elite_rest > Config.HERETIC_ELITE_REST_TICKS:
+			s.fitted.append("arena %d: the elites' rest %d cut to %d" % [m, a.elite_rest, Config.HERETIC_ELITE_REST_TICKS])  # a tuned rest
+			a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	if not r.done():
 		return "arena %d is not one" % m
 	s.arenas[m] = a
@@ -1652,6 +1899,8 @@ static func _read_boss(bytes: PackedByteArray, s: Saved, tag: String = "BOSS") -
 		return "%s is not one" % tag
 	if tag == "BOS2":
 		s.boss2 = b
+	elif tag == "BOS3":
+		s.boss3 = b
 	else:
 		s.boss = b
 	return ""
@@ -1689,7 +1938,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	a.rng.state = rec.rng_state
 	a.next_id = rec.next_id
 	a.spawn_timer = rec.spawn_timer
-	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS  # not in the file: a map read starts rested, or leaving and coming back would bring the next elite at once
+	a.elite_rest = clampi(rec.elite_rest, 0, Config.HERETIC_ELITE_REST_TICKS)  # format-29: the file's (one before version 7: the whole rest)
 	a.shrine_hp = rec.shrine_hp if a.shrine_rect().has_area() else 0
 	a.heretics.clear()
 	for r: HereticRecord in rec.heretics:
@@ -1713,6 +1962,10 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 			h.elite = r.elite
 			h.trick = a.has_trick(h)
 			h.hp = mini(h.hp, h.max_hp())  # 2-4a: never past its kind's (the reader fits a file's; a session's wire refuses more)
+			h.spent = r.spent  # format-29: its marks (a bare arena's knives have none)
+			h.sinks = clampi(r.sinks, 0, SINKS_MAX)
+			h.bearer = r.bearer
+			h.torch = r.torch
 		else:
 			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a bare arena): a knife, not an elite
 		a.heretics.append(h)

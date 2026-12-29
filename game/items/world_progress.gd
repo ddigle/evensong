@@ -17,6 +17,14 @@ var boss_defeated: bool = false
 ## 2-3 (● gameplay-design §9 R77): the corrupted saint of the second dungeon was killed (it does not come back; the second entrance's spread has
 ## stopped for good). Never on the wire or in a snapshot (a session has no boss 2): the world file's own section keeps it (WorldSave "BOS2").
 var boss2_defeated: bool = false
+## format-29 (docs/design/format.md): the boss of the third dungeon was killed. No such boss yet: nothing sets it, and it is kept as the world
+## file (WorldSave "BOS3") or a host's world message has it.
+var boss3_defeated: bool = false
+## format-29 (the world file's CALL, the world message): the classes that paid for each boss's call since it was last killed, BOSSES cells of
+## sixteen bits (bit i = Config.CLASSES[i]; cell BOSS_LEADER, BOSS_SAINT, BOSS_THIRD). Nothing fills it yet (0 each): the calls are foes' to
+## join to it (paid_by, set_paid). Whether a boss is called is not here: its fight says so (BossFight.called; the file's "killed, and its
+## record not dead").
+var paid: PackedInt32Array = [0, 0, 0]
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
 ## (WorldSave "FOLK"); never in a snapshot (● R92 "혼자 하는 판 먼저"). format-29: the world message carries them (NetProtocol.encode_world), and a
@@ -50,6 +58,12 @@ var calls: int = 0
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
 
+## format-29: the bosses a world's cells have a place for (the world file's BOSS, BOS2 and BOS3, CALL's cells, the world message's): the
+## leader of the first dungeon, the saint of the second, the third dungeon's (no such map or boss yet).
+const BOSSES: int = 3
+const BOSS_LEADER: int = 0
+const BOSS_SAINT: int = 1
+const BOSS_THIRD: int = 2
 ## format-29: the most a lane's money bought in a day and a villager's favours come to in their cells (a u16, a u8).
 const SOLD_MAX: int = 0xFFFF
 const TALE_MAX: int = 255
@@ -84,6 +98,35 @@ static func boss_dead(d: WorldData) -> bool:
 static func boss2_dead(d: WorldData) -> bool:
 	var p: WorldProgress = of(d)
 	return p != null and p.boss2_defeated
+
+
+## format-29: which of the BOSSES is map `map`'s (-1: that map has none).
+static func boss_on(map: int) -> int:
+	match map:
+		Config.MAP_DUNGEON:
+			return BOSS_LEADER
+		Config.MAP_DUNGEON2:
+			return BOSS_SAINT
+	return -1
+
+
+## format-29: the bits of a `paid` cell that are a class's (bit i = Config.CLASSES[i]).
+static func class_bits() -> int:
+	return (1 << Config.CLASSES.size()) - 1
+
+
+## format-29: the classes that paid for boss `boss`'s call (0: nobody, or no such boss).
+func paid_by(boss: int) -> int:
+	return paid[boss] if boss >= 0 and boss < BOSSES else 0
+
+
+## format-29: boss `boss`'s call was paid for by classes `classes` (false: no such boss, a bit that is no class's, or as it was).
+func set_paid(boss: int, classes: int) -> bool:
+	if boss < 0 or boss >= BOSSES or (classes & ~class_bits()) != 0 or paid[boss] == classes:
+		return false
+	paid[boss] = classes
+	revision += 1
+	return true
 
 
 ## The safe radius (px) of the world `d` belongs to: its tier's (Config.safe_radius_px_at).
@@ -210,4 +253,5 @@ func note_call() -> void:
 
 
 func describe() -> String:
-	return "altar_tier=%d boss_defeated=%s%s" % [altar_tier, boss_defeated, " boss2_defeated=true" if boss2_defeated else ""]
+	return "altar_tier=%d boss_defeated=%s%s%s" % [altar_tier, boss_defeated, " boss2_defeated=true" if boss2_defeated else "",
+		" boss3_defeated=true" if boss3_defeated else ""]

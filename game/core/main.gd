@@ -6627,6 +6627,8 @@ func capture_world() -> PackedByteArray:
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
+	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss or a procession: the file's as they were
+	live.procession = loaded.procession if loaded != null else null
 	return WorldSave.capture(live)
 
 

@@ -253,14 +253,31 @@ func _check_host_opens_world() -> void:
 	var rich: SaveWorldTest.Rig = helper._rich()
 	failures.append_array(helper.failures)
 	rich.quiesce()
+	SaveWorldTest.fill_foes_cells(rich)  # format-29: the foes' cells, each with a value of its own (nothing in a session sets them)
 	var file: PackedByteArray = rich.capture()
 	var saved: WorldSave.Saved = WorldSave.read(file)
-	if not check(saved.ok(), "the rich world reads: %s" % saved.error):
+	if not check(saved.ok() and saved.fitted.is_empty(), "the rich world reads: %s %s" % [saved.error, "; ".join(saved.fitted)]):
 		return
 	var r: Rig = _rig_with(PALADIN, saved, null)
 	var first: PackedByteArray = WorldSave.capture(r.host.live_world("rig", saved.ticks))
 	var a: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(file)
 	var b: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(first)
+	# format-29: what the host has no sim for it hands back as the file had it (the third boss's record, the procession), and what its
+	# arenas and its progress took it writes from them (the elites' rest, the heretics' marks, who paid for a call).
+	var none: Dictionary[String, PackedByteArray] = SaveWorldTest.foes_none()
+	var marks: PackedByteArray = []
+	for at: int in SaveWorldTest.arena_marks_at(a["ARN0"]):
+		marks.append(a["ARN0"][at])
+	var marked: int = mini(marks.size(), SaveWorldTest.FOES_MARKS.size())
+	check(marked > 0 and marks.slice(0, marked) == SaveWorldTest.FOES_MARKS.slice(0, marked) and a["ARN0"].decode_u32(a["ARN0"].size() - 4) == 1234
+		and a["BOS3"] != none["BOS3"] and a["CALL"] != none["CALL"] and a["PROC"] != none["PROC"] and a["PROC"][1] == 1,
+		"setup: the file has every foes' cell with a value of its own (%d heretics marked)" % marked)
+	for tag: String in ["ARN0", "ARN1", "BOS3", "CALL", "PROC", "DGEN"]:
+		check_eq(b.get(tag, PackedByteArray()), a.get(tag, PackedByteArray()), "format-29: the host writes %s back as the file had it" % tag)
+	var host_arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	check(host_arena.elite_rest == 1234 and r.host.arenas[Config.MAP_DUNGEON].elite_rest == Config.HERETIC_ELITE_REST_TICKS
+		and r.host.world_progress().boss3_defeated and r.host.world_progress().paid == PackedInt32Array([0x09, 0x1F, 0x04]),
+		"format-29: the host's arenas go on with the file's rest, its progress has the third boss and who paid")
 	var differ: PackedStringArray = []
 	for tag: String in WorldSave.TAGS:
 		if tag != "META" and tag != "MAP0" and a.get(tag, PackedByteArray()) != b.get(tag, PackedByteArray()):

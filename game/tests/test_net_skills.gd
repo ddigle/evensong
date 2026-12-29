@@ -208,7 +208,9 @@ func _check_marks_codec() -> void:
 	var e: NetProtocol.EnemyState = NetProtocol.enemy_of(h, 500)
 	check(e.stunned and e.slowed and e.taunted and e.marks() == NetProtocol.MARKS_SKILL, "a stunned, slowed, taunted heretic's marks")
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(500, Config.MAP_SURFACE, 0, [e] as Array[NetProtocol.EnemyState])
-	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + 18, "18 B a heretic (the marks byte)")
+	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + 19, "19 B a heretic (the marks byte, and v29's byte for its kind after it)")
+	check_eq([bytes[NetProtocol.ENEMY_HEADER + 17], bytes[NetProtocol.ENEMY_HEADER + 18]], [NetProtocol.MARKS_SKILL, 0],
+		"the three marks in the byte at +17, the kind (a knife: 0) at +18")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	check(b.ok and b.enemies.size() == 1 and b.enemies[0].same_as(e), "the marks round trip")
 	var nc: NetCombat = NetCombat.new()

@@ -1162,8 +1162,8 @@ func _check_life_cells() -> void:
 ## before them gets; what refuses one.
 func _check_life_save() -> void:
 	check(WorldSave.TAGS.slice(0, WorldSave.TAGS_V6.size()) == WorldSave.TAGS_V6
-		and WorldSave.TAGS.slice(WorldSave.TAGS_V6.size()) == PackedStringArray(["SOLD", "TALE", "LIFE"]) and WorldSave.FORMAT_LIFE == 7,
-		"format 7's sections: 6's, then SOLD, TALE, LIFE")
+		and WorldSave.TAGS.slice(WorldSave.TAGS_V6.size(), WorldSave.TAGS_V6.size() + 3) == PackedStringArray(["SOLD", "TALE", "LIFE"])
+		and WorldSave.FORMAT_LIFE == 7, "format 7's sections: 6's, then SOLD, TALE, LIFE (the foes' after them: tests/test_save_world.gd)")
 	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
 	var plain_order: PackedStringArray = []
 	var plain: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(rig.capture(), plain_order)

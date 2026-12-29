@@ -34,6 +34,7 @@ func run() -> Array[String]:
 	await _check_pair()
 	await _check_collection_carry()
 	await _check_choice_kept()
+	await _check_foes_carried()
 	await _check_cut_write()
 	await _check_down_quit()
 	await _check_processes()
@@ -913,6 +914,77 @@ func _check_choice_kept() -> void:
 	var relit: WorldSave.Saved = WorldSave.load_from(_world_file("olden"))
 	check(lifted.decode_u16(4) == WorldSave.FORMAT_VERSION and relit.ok() and relit.fitted.is_empty()
 		and relit.maps[Config.MAP_SURFACE].collection.chosen() == Collection.new().chosen(), "saved again as this build's file: every cell 0")
+
+
+## format-29, commit 6: the foes' cells of the world file over a restart of the offline game. What its arenas and its progress hold (the
+## elites' rest, a heretic's marks, the third boss's flag, who paid for a call) is written from them and taken back; what nothing here runs
+## (the third boss's fight, the procession: only a file has them) is handed back as the file had it. The save's guard (_world_part: never a
+## file its own reader would fit) lets every one of them through.
+func _check_foes_carried() -> void:
+	var a: Main = await _open(["--world=foes", "--character=warden", "--class=paladin"])
+	var arena: Arena = a.arenas[Config.MAP_SURFACE]
+	var at: Vector2i = a.world.data.altar_rect.position + Vector2i(-9, -9)
+	var kinds: Array[StringName] = [HereticSim.PRIEST, HereticSim.ROOT, HereticSim.KNIFE]
+	for i: int in kinds.size():
+		arena.spawn_heretic(Arena.spawn_feet(at + Vector2i(2 * i, 0)), kinds[i], i < 2)
+	var marks: PackedByteArray = [0x01, 0x04, 0x18]  # the priest raised one, the root sank twice, a knife bears a crystal and the torch
+	if not check(arena.kinds_on and arena.heretics.size() == 3, "setup: three heretics of the kinds stand on the surface"):
+		_quit(a)
+		return
+	arena.heretics[0].spent = true
+	arena.heretics[1].sinks = 2
+	arena.heretics[2].bearer = true
+	arena.heretics[2].torch = true
+	arena.elite_rest = 1234
+	var pid: int = arena.heretics[0].id
+	a.world_progress().boss3_defeated = true
+	check(a.world_progress().set_paid(WorldProgress.BOSS_SAINT, 0x12) and a.world_progress().set_paid(WorldProgress.BOSS_THIRD, 0x01), "setup: two calls paid for")
+	_quit(a)
+	var order: PackedStringArray = []
+	var first: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")), order)
+	var none: Dictionary[String, PackedByteArray] = SaveWorldTest.foes_none()
+	if not check(first.has("ARN0") and first.has("PROC") and order == WorldSave.TAGS, "the world was written (the guard let the cells through)"):
+		return
+	var written: PackedByteArray = []
+	for place: int in SaveWorldTest.arena_marks_at(first["ARN0"]):
+		written.append(first["ARN0"][place])
+	check(written == marks and first["ARN0"].decode_u32(first["ARN0"].size() - 4) == 1234, "the file has the heretics' marks and the elites' rest (%s)" % written)
+	check_eq(first["CALL"], PackedByteArray([3, 0, 0, 0x12, 0, 0x01, 0]), "who paid for each call")
+	check_eq([first["BOS3"], first["PROC"], first["DGEN"]], [PackedByteArray([1, 0]), none["PROC"], none["DGEN"]],
+		"the third boss killed (no fight of its own here), no procession, this game's generator")
+	# Only a file has a third boss's fight and a procession: put there by hand, they come back as they were.
+	var third: PackedByteArray = [1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 2, 77, 0, 0, 0, 5, 0, 0, 0, 2, 3, 0, 1, 0, 0, 0]
+	var walk: PackedByteArray = [1, 0, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x60, 0x09, 20, 0]
+	var hand: Dictionary[String, PackedByteArray] = first.duplicate()
+	hand["BOS3"] = third
+	hand["PROC"] = walk
+	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
+	var b: Main = await _open(["--world=foes", "--character=warden"])
+	if not check(b.loaded != null and b.loaded.ok() and b.player != null, "the world with a third boss's fight and a procession opens"):
+		_quit(b)
+		return
+	check_eq(b.loaded.fitted, PackedStringArray(), "with nothing to fit (the spread has the shrine, the surface the priest)")
+	check(b.loaded.boss3 != null and b.loaded.boss3.clock == 77 and b.loaded.procession != null and b.loaded.procession.priest == pid
+		and b.loaded.procession.prayed == 2400, "the file's third boss and procession are kept as read")
+	var again: Arena = b.arenas[Config.MAP_SURFACE]
+	var live: PackedByteArray = []
+	for h: HereticSim in again.heretics:
+		live.append(WorldSave.heretic_marks(h))
+	check(live == marks and again.elite_rest == 1234, "the arena goes on with the marks and the rest (%s, %d)" % [live, again.elite_rest])
+	check(b.world_progress().boss3_defeated and b.world_progress().paid == PackedInt32Array([0, 0x12, 0x01]), "the progress with the third boss and the calls")
+	_step(b, 3)
+	_quit(b)
+	var second: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")))
+	check_eq([second.get("BOS3"), second.get("PROC"), second.get("CALL"), second.get("DGEN")], [third, walk, first["CALL"], none["DGEN"]],
+		"quitting wrote the third boss's fight, the procession and the calls as the file had them")
+	var kept: PackedByteArray = []
+	var arn: PackedByteArray = second.get("ARN0", PackedByteArray())
+	for place: int in SaveWorldTest.arena_marks_at(arn):
+		kept.append(arn[place])
+	check(kept == marks and arn.size() > 4 and arn.decode_u32(arn.size() - 4) == 1231, "with the marks, and the rest three ticks shorter (%s, %d)" % [
+		kept, arn.decode_u32(arn.size() - 4) if arn.size() > 4 else -1])
+	var back: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
+	check(back.ok() and back.fitted.is_empty() and back.ticks == 3, "and that file reads exactly, three ticks on")
 
 
 ## M13 review: a crash in the very first write of a name leaves only its .tmp (no file, no backup): the name is new again (the .tmp set aside

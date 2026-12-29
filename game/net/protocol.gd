@@ -210,8 +210,8 @@ extends RefCounted
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
 ##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
-##               without it, with the day's cells after its clock (WORLD_SIZE_MIN 20 B and what its two lists hold): the history list
-##               below, "29".
+##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 29 B and what its
+##               two lists hold): the history list below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
 ##               home, or lying dead, as the last block or the snapshot's progress said, so a heretic fight beside a resting boss sends v13's
@@ -233,9 +233,10 @@ extends RefCounted
 ##               (the flash), bit 3 its debris landed, bit 4 the debris hit the boss, bits 5-7 the players it hit (at most 7): 9 B).
 ##               SHOT_STOPS gains "pillar" and "boss" (a shot stopped by a pillar or the boss, M12a: sent as "spent" in v13).
 ## Enemy batch, 2-4a (v18): a heretic's kind and what it is aiming at. The marks byte is full: bits 0-2 as in v11, bits 3-5 the kind (its index
-##               in HereticSim.KINDS), bit 6 elite, bit 7 a priest's shield. Flags bit 7: alive = a priest's heal shows on it, dead = its body
+##               in HereticSim.KINDS; v29: zero, the kind is the byte after the marks and the record 19 B), bit 6 elite, bit 7 a priest's
+##               shield. Flags bit 7: alive = a priest's heal shows on it, dead = its body
 ##               is swelling and will burst (the bloated one's only). Its HP goes up to its own kind's (HereticSim.max_hp_of). While it attacks
-##               a tail follows its 18 B (enemy_tail): the crossbow, the flagellant, the hound and the root u16 the angle it aims along (1/65536
+##               a tail follows its 18 B (v29: 19; enemy_tail): the crossbow, the flagellant, the hound and the root u16 the angle it aims along (1/65536
 ##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
 ## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
 ##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
@@ -367,7 +368,8 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u8 the pilgrim road (WorldProgress.road): WORLD_SIZE_MIN 20 B + 2 n + m. The day's marks are the host's alone
+## had any: no 0 at the end), u8 the pilgrim road (WorldProgress.road): WORLD_SIZE_MIN 29 B + 2 n + m (nine of them the bosses' cells
+## before the clock, below; 20 B before them). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
 ## refuse it. No lane has a number yet, so this build sends n = 0 (a message that names some is walked and taken as its numbers). A new
@@ -376,6 +378,17 @@ extends RefCounted
 ## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. Nothing a session shows or decides reads any of
 ## these: no host passes a day, and a client keeps the day, its tier and who was served beside its clock (SessionClient.hour), not in its
 ## progress (only the favours and the road go there, which nothing reads: SessionClient._keep_tales).
+## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
+## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch) and the marks' bits 3-5, where the kind was, are
+## spare (MARKS_SPARE: 0, one set refuses the batch), so a kind table may grow past eight. The world message has a cell for each of three
+## bosses before its clock (WORLD_BOSSES_AT 2, WORLD_BOSS_SIZE 3 B each, in WorldProgress's order: the leader, the saint, a third that no
+## map has yet): u8 whether its fight was called back (BossFight.called: 0 / 1, anything else refuses the message), u16 the classes that
+## paid for that call (bit i = Config.CLASSES[i]; a bit that is no class's refuses it). Bit 2 of the defeated byte is the third boss
+## (DEFEATED_THIRD; bits 3-7 refuse). The clock and all after it are those nine bytes further on (WORLD_TICK_AT 11). The host sends the
+## message when a fight's call changes too (SessionHost.called_bits: no revision counts it); a client puts the bit on the fight it mirrors
+## (SessionClient._keep_calls: on the message, and when it makes the mirror), which is what its preview of a torch on a called boss's
+## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. No wire byte says which generator made the
+## dungeons (the file's DGEN): a snapshot's first bytes are the file's map bytes.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -458,10 +471,12 @@ const MARK_STUNNED: int = 0x01
 const MARK_SLOWED: int = 0x02
 const MARK_TAUNTED: int = 0x04
 const MARKS_SKILL: int = MARK_STUNNED | MARK_SLOWED | MARK_TAUNTED
-## 2-4a (v18): the rest of the marks byte (the kind's index in HereticSim.KINDS: at most 8; a ninth needs a longer record), the flags' last bit
-## (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes (enemy_tail) with the spot's units per px.
-const MARK_KIND_SHIFT: int = 3
-const MARK_KIND_MASK: int = 0x07
+## 2-4a (v18): the rest of the marks byte, the flags' last bit (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes
+## (enemy_tail) with the spot's units per px. format-29: the kind left the marks byte's bits 3-5 for a byte of its own, the record's 19th
+## (ENEMY_KIND_AT: its index in HereticSim.KINDS, a u8: the kinds to come fit); the three bits are MARKS_SPARE, the place of marks to come,
+## and a record with one of them set is refused.
+const MARKS_SPARE: int = 0x38
+const ENEMY_KIND_AT: int = 18
 const MARK_ELITE: int = 0x40
 const MARK_SHIELDED: int = 0x80
 const ENEMY_HEAL_OR_BURST: int = 0x80
@@ -469,8 +484,9 @@ const ENEMY_TAIL_ANGLE: int = 2
 const ENEMY_TAIL_SPOT: int = 4
 const SPOT_UNITS: float = 16.0
 ## M4b: enemy batches and shot events. M9c: 18 B a heretic (the marks byte). 2-4a: ENEMY_SIZE is the record without its tail (enemy_tail).
+## format-29: 19 B (the kind's byte).
 const ENEMY_HEADER: int = 4 + 1 + 2 + 1
-const ENEMY_SIZE: int = 18
+const ENEMY_SIZE: int = 19
 ## Most enemies one batch carries (lowest ids first; at most 18 are alive, Arena.cap with five players or more and
 ## the rest of the last pack of hounds, plus corpses and what is called).
 const ENEMY_BATCH_MAX: int = 64
@@ -546,9 +562,14 @@ const ROW_REGISTERED: int = 0x80
 ## nothing else): the day, the altar's tier at its start, the villagers served on it, then the two lists and the road, whose places move
 ## with the lists (the count of the first is at WORLD_LANES_AT; decode_world walks from there). WORLD_SIZE_MIN: a message with nothing in
 ## either list (world_size: with n lanes and m villagers).
+## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
+## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: in a session it lies dead and
+## waits; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
 const WORLD_TIER_AT: int = 0
 const WORLD_DEFEATED_AT: int = 1
-const WORLD_TICK_AT: int = 2
+const WORLD_BOSSES_AT: int = 2
+const WORLD_BOSS_SIZE: int = 3
+const WORLD_TICK_AT: int = WORLD_BOSSES_AT + WorldProgress.BOSSES * WORLD_BOSS_SIZE
 const WORLD_CLOCK_AT: int = WORLD_TICK_AT + 4
 const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
 const WORLD_DAY_TIER_AT: int = WORLD_DAY_AT + 4
@@ -560,6 +581,8 @@ const WORLD_DAY_MAX: int = 0x7FFFFFFF
 const CLOCK_PINNED: int = 0x80000000
 const DEFEATED_LEADER: int = 0x01
 const DEFEATED_SAINT: int = 0x02
+## format-29: the third dungeon's boss (no such boss yet: this build's host never sets it).
+const DEFEATED_THIRD: int = 0x04
 const BOSS_SIZE: int = 17
 const BOSS_ATTACK_SIZE: int = 18
 const BOSS_STOP_SIZE: int = 6
@@ -991,17 +1014,21 @@ class EnemyState:
 	func same_as(o: EnemyState) -> bool:
 		return o != null and id == o.id and pos == o.pos and facing == o.facing and walking == o.walking \
 			and state == o.state and since == o.since and hp == o.hp and flash == o.flash and poisoned == o.poisoned \
-			and marks() == o.marks() and healed == o.healed and bursting == o.bursting \
+			and marks() == o.marks() and kind == o.kind and healed == o.healed and bursting == o.bursting \
 			and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.spot_code(spot) == NetProtocol.spot_code(o.spot)
 
-	## M9c: the marks byte. 2-4a: with the kind, the elite and the shield.
+	## M9c: the marks byte. 2-4a: with the elite and the shield (format-29: the kind is not in it any more: kind_index).
 	func marks() -> int:
 		return (NetProtocol.MARK_STUNNED if stunned else 0) | (NetProtocol.MARK_SLOWED if slowed else 0) \
-			| (NetProtocol.MARK_TAUNTED if taunted else 0) | (maxi(HereticSim.KINDS.find(kind), 0) << NetProtocol.MARK_KIND_SHIFT) \
+			| (NetProtocol.MARK_TAUNTED if taunted else 0) \
 			| (NetProtocol.MARK_ELITE if elite else 0) | (NetProtocol.MARK_SHIELDED if shielded else 0)
 
-	## 2-4a: bytes after its 18.
+	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first).
+	func kind_index() -> int:
+		return maxi(HereticSim.KINDS.find(kind), 0)
+
+	## 2-4a: bytes after its record (ENEMY_SIZE).
 	func tail() -> int:
 		return NetProtocol.enemy_tail(kind, state)
 
@@ -1063,6 +1090,11 @@ class WorldState:
 	## The leader. 2-4a: and the saint.
 	var defeated: bool = false
 	var saint_defeated: bool = false
+	## format-29: the third dungeon's boss; which bosses were called back and are not killed since (bit i: WorldProgress.BOSS_LEADER,
+	## BOSS_SAINT, BOSS_THIRD), and the classes that paid for each one's call (WorldProgress.paid).
+	var third_defeated: bool = false
+	var called: int = 0
+	var paid: PackedInt32Array = [0, 0, 0]
 	## 2-4a: the surface's clock (DayClock.ticks) at host tick `tick`; pinned: it stands still there (--time).
 	var tick: int = 0
 	var clock: int = 0
@@ -1080,6 +1112,10 @@ class WorldState:
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
 		return tales[i] if i >= 0 and i < tales.size() else 0
+
+	## format-29: whether boss `boss` (WorldProgress.BOSS_*) lies called back.
+	func called_at(boss: int) -> bool:
+		return boss >= 0 and boss < WorldProgress.BOSSES and (called & (1 << boss)) != 0
 
 
 ## M4b: a shot let go (SPAWN) or stopped (END). M6b: a potion thrown (THROW) or broken (SPLASH). M9c: the skills' events (a skill's
@@ -2557,6 +2593,7 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 		out.encode_u8(at + 15, clampi(e.hp, 0, 255))
 		out.encode_u8(at + 16, clampi(e.flash, 0, 255))
 		out.encode_u8(at + 17, e.marks())  # M9c
+		out.encode_u8(at + ENEMY_KIND_AT, e.kind_index())  # format-29
 		match e.tail():  # 2-4a
 			ENEMY_TAIL_ANGLE:
 				out.encode_u16(at + ENEMY_SIZE, angle_code(e.angle))
@@ -2572,7 +2609,7 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 
 ## The batch, or ok = false (size, map, count, a state or field out of range, a NaN, ids twice; M12c: a boss block off the boss's map or
 ## out of range (2-4c: on a map without a boss, BossSim.who_on); 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a
-## dead one that will burst and is not bloated).
+## dead one that will burst and is not bloated; format-29: a kind the table has not, a spare bit of the marks byte).
 static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	var b: EnemyBatch = EnemyBatch.new()
 	if bytes.size() < ENEMY_HEADER:
@@ -2605,8 +2642,8 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 		e.stunned = (marks & MARK_STUNNED) != 0
 		e.slowed = (marks & MARK_SLOWED) != 0
 		e.taunted = (marks & MARK_TAUNTED) != 0
-		var kind_index: int = (marks >> MARK_KIND_SHIFT) & MARK_KIND_MASK  # 2-4a
-		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size():
+		var kind_index: int = bytes.decode_u8(at + ENEMY_KIND_AT)  # 2-4a; format-29: a byte of its own
+		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size() or (marks & MARKS_SPARE) != 0:
 			return b
 		var dead: bool = e.state == HereticSim.State.DEAD
 		e.kind = HereticSim.KINDS[kind_index]
@@ -3696,14 +3733,19 @@ static func tale_list(progress: WorldProgress) -> PackedByteArray:
 
 ## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
-## no favours, no road); no lane's money (n = 0: no lane has a number yet).
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+## no favours, no road); no lane's money (n = 0: no lane has a number yet). format-29: `called` the bosses that lie called back (bit i:
+## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(world_size(0, tales.size()))
 	out.encode_u8(WORLD_TIER_AT, progress.altar_tier if progress != null else 0)
 	out.encode_u8(WORLD_DEFEATED_AT, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
-		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
+		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0)
+		| (DEFEATED_THIRD if progress != null and progress.boss3_defeated else 0))
+	for i: int in WorldProgress.BOSSES:
+		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, 1 if (called & (1 << i)) != 0 else 0)
+		out.encode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1, progress.paid_by(i) if progress != null else 0)
 	out.encode_u32(WORLD_TICK_AT, tick)
 	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
 	out.encode_u32(WORLD_DAY_AT, progress.day if progress != null else 1)
@@ -3724,6 +3766,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock) -> P
 ## the day's end). format-29: its size is walked by its two counts (too short for its fixed cells, for the lanes it counts or for the
 ## villagers it counts, or a byte after its road: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
 ## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any).
+## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
 	if bytes.size() < WORLD_SIZE_MIN:
@@ -3732,6 +3775,14 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var bosses: int = bytes.decode_u8(WORLD_DEFEATED_AT)
 	w.defeated = (bosses & DEFEATED_LEADER) != 0
 	w.saint_defeated = (bosses & DEFEATED_SAINT) != 0
+	w.third_defeated = (bosses & DEFEATED_THIRD) != 0
+	var cells: bool = true
+	for i: int in WorldProgress.BOSSES:
+		var call: int = bytes.decode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE)
+		w.paid[i] = bytes.decode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1)
+		if call == 1:
+			w.called |= 1 << i
+		cells = cells and call <= 1 and (w.paid[i] & ~WorldProgress.class_bits()) == 0
 	w.tick = bytes.decode_u32(WORLD_TICK_AT)
 	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0
@@ -3753,7 +3804,8 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 		return w  # not the villagers it counts and the road, or a byte after it
 	w.tales = bytes.slice(at, at + villagers)
 	w.road = bytes.decode_u8(at + villagers)
-	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle() \
+	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
+		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
 		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
 		and (villagers == 0 or w.tales[villagers - 1] != 0)

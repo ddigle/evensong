@@ -953,6 +953,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
 		combat_view.clear()
@@ -1162,11 +1163,21 @@ func _keep_progress(data: WorldData) -> void:
 ## passes one; the money bought today has no lane's name to be kept under.
 func _keep_tales(c: NetProtocol.WorldState) -> void:
 	progress.road = c.road
+	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call (nothing reads them yet either)
 	for i: int in VillagerTalk.IDS.size():
 		if c.tale_at(i) > 0:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
 		else:
 			progress.tales.erase(VillagerTalk.IDS[i])
+
+
+## format-29: the mirror fight of the map this client is on lies called back or not as the host's last world message says (`hour`): a
+## called boss's rubble takes nothing, not even a torch (BossFight.awaited_ground), and this client's preview asks its mirror. After a
+## world message and after the mirror is made (_combat_on), whichever comes last.
+func _keep_calls() -> void:
+	if hour == null or combat == null or combat.arena == null or combat.arena.boss == null:
+		return
+	combat.arena.boss.called = hour.called_at(WorldProgress.boss_on(combat.map))
 
 
 ## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is
@@ -1217,9 +1228,14 @@ func on_tally(payload: PackedByteArray) -> void:
 	if hour == null or c.tick >= hour.tick:
 		hour = c  # 2-4a: the surface's clock
 		_run_clock()
+	_keep_calls()
 	if progress == null:
 		return
 	_keep_tales(c)
+	if c.third_defeated != progress.boss3_defeated:
+		progress.boss3_defeated = c.third_defeated  # format-29: no such boss yet, and nothing reads it
+		progress.revision += 1
+		s.log_event("progress", "boss3_defeated=%s" % c.third_defeated)
 	if c.defeated != progress.boss_defeated:
 		progress.boss_defeated = c.defeated
 		progress.revision += 1

@@ -46,6 +46,9 @@ class Rig:
 	var clock: int = Config.DAY_START_TICKS
 	var spread: WorldSave.SpreadRecord = null
 	var boss2: WorldSave.BossRecord = null
+	## format-29: the third boss's record and the procession as the file had them (Main and a host hand them back the same way).
+	var boss3: WorldSave.BossRecord = null
+	var procession: WorldSave.ProcessionRecord = null
 
 	## Sims on `p_maps` as Main sets them up (ensure_combat, setup_farming, setup_forests, setup_shop): the collection and the progress
 	## one object on both maps (the surface's).
@@ -112,6 +115,8 @@ class Rig:
 		r.clock = s.clock
 		r.spread = s.spread
 		r.boss2 = s.boss2
+		r.boss3 = s.boss3
+		r.procession = s.procession
 		if not apply:
 			return r
 		for m: int in s.arenas:
@@ -146,6 +151,8 @@ class Rig:
 		l.clock = clock
 		l.spread = spread
 		l.boss2 = boss2
+		l.boss3 = boss3
+		l.procession = procession
 		return l
 
 	func capture() -> PackedByteArray:
@@ -211,6 +218,7 @@ func run() -> Array[String]:
 	_check_marks(bytes)
 	_check_lift_refusals(bytes)
 	_check_collection_cells(bytes)
+	_check_foes_cells(bytes)
 	_check_character_file()
 	_check_character_marks()
 	_check_fixture(bytes)
@@ -1515,6 +1523,8 @@ static func collection_at(raw: PackedByteArray) -> int:
 ## heretic record is older than this build's ARNn, and nothing here lowers that). Empty (rebuilt, it reads as no file) when the old shape
 ## cannot hold what a section has. A section the version has not at all is left out, whatever it holds (SOLD, TALE and LIFE before 7, FOLK
 ## before 6, ...: a world of then had no such thing to lose, and a file of then with a favour done is this one without its TALE).
+## Commit 6: ARNn loses each heretic's marks byte and the elites' rest at its end (lower_arena), whatever they hold: a build of then had the
+## rest, a spent priest and a sunken root alive in its arena and wrote none of them, so its file of this world is this one without them.
 static func as_old(sections: Dictionary[String, PackedByteArray], version: int) -> Dictionary[String, PackedByteArray]:
 	var out: Dictionary[String, PackedByteArray] = {}
 	var had: PackedStringArray = tags_of(version)
@@ -1530,8 +1540,32 @@ static func as_old(sections: Dictionary[String, PackedByteArray], version: int) 
 				return {}
 			parts["raw"] = raw
 			payload = map_payload(parts)
+		if tag.begins_with("ARN") and payload.size() > 1:
+			payload = lower_arena(payload)
+			if payload.is_empty():
+				return {}
 		out[tag] = payload
 	return out
+
+
+## format-29: an ARNn section of this build (one with an arena in it) as a file of version 2 to 6 holds it: every heretic without its marks
+## byte, and no elites' rest after them. Empty when it cannot be walked.
+static func lower_arena(now: PackedByteArray) -> PackedByteArray:
+	var r: WorldSave.Reader = WorldSave.Reader.new(now)
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(r.u8())
+	w.put(r.take(8 + 4 + 4 + 4))  # the random state, the next id, the spawn timer, the shrine's HP
+	var n: int = r.u16()
+	w.u16(n)
+	for i: int in n:
+		w.put(r.take(4 + 16 + 16 + 1 + 1 + 4 * 7 + 1 + 4))  # up to its clock
+		w.text(r.text())  # its kind
+		w.u8(r.u8())  # elite
+		r.u8()  # its marks: not in a file of then
+		if not r.ok:
+			return PackedByteArray()
+	r.u32()  # the elites' rest: not either
+	return w.bytes if r.done() else PackedByteArray()
 
 
 ## The sections a world file of format `version` has (WorldSave.FORMAT_VERSION_MIN .. FORMAT_VERSION).
@@ -1570,8 +1604,8 @@ static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
 		if a != null:
 			var folk: PackedStringArray = []
 			for h: WorldSave.HereticRecord in a.heretics:
-				folk.append("%d:%s%s:%d" % [h.id, h.kind, "+" if h.elite else "", h.hp])
-			lines.append("  arena rng=%d next=%d shrine=%d heretics=%s" % [a.rng_state, a.next_id, a.shrine_hp, ",".join(folk)])  # the spawn timer starts over
+				folk.append("%d:%s%s:%d%s" % [h.id, h.kind, "+" if h.elite else "", h.hp, record_marks(h)])
+			lines.append("  arena rng=%d next=%d shrine=%d rest=%d heretics=%s" % [a.rng_state, a.next_id, a.shrine_hp, a.elite_rest, ",".join(folk)])  # the spawn timer starts over
 		var farm: WorldSave.FarmRecord = s.farms.get(m, null)
 		var forest: WorldSave.ForestRecord = s.forests.get(m, null)
 		var plots: PackedStringArray = []
@@ -1582,7 +1616,8 @@ static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
 		lines.append("  farm=%s forest=%s/%s" % [",".join(plots), forest.hits if forest != null else {}, forest.regrow if forest != null else {}])
 	var surface: WorldData = s.maps.get(Config.MAP_SURFACE, null)
 	if surface != null and surface.progress != null:
-		lines.append("progress %s day=%d/%d served=%s" % [surface.progress.describe(), surface.progress.day, surface.progress.day_tier, surface.progress.served])
+		lines.append("progress %s day=%d/%d served=%s paid=%s" % [surface.progress.describe(), surface.progress.day, surface.progress.day_tier,
+			surface.progress.served, surface.progress.paid])
 	if surface != null and surface.collection != null:
 		var cells: PackedStringArray = []  # format-29: every count and chosen skill that is not 0
 		for i: int in Collection.ROWS:
@@ -1597,16 +1632,366 @@ static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
 		for c: WorldSave.CreatureRecord in s.herd.creatures:
 			kinds.append("%d:%s:%d" % [c.id, c.kind, c.hp])
 		lines.append("herd rng=%d clock=%d next=%d creatures=%s waiting=%s" % [s.herd.rng_state, s.herd.clock, s.herd.next_id, ",".join(kinds), s.herd.waiting])
-	for row: Array in [["boss", s.boss], ["boss2", s.boss2 if saint else null]]:
+	for row: Array in [["boss", s.boss], ["boss2", s.boss2 if saint else null], ["boss3", s.boss3]]:
 		var b: WorldSave.BossRecord = row[1]
 		if b != null:
 			lines.append("%s rng=%d next=%d state=%d hits=%s fallen=%s" % [row[0], b.rng_state, b.next_id, b.state, b.hits, b.fallen])
+	if s.procession != null:
+		lines.append("procession shrine=%d priest=%d prayed=%d left=%d" % [s.procession.shrine, s.procession.priest, s.procession.prayed, s.procession.left])
 	if s.spread != null:
 		var sources: PackedStringArray = []
 		for src: WorldSave.SpreadSourceRecord in s.spread.sources:
 			sources.append("%d/%d@%s hp=%d rng=%d" % [src.kind, src.zone, src.cell, src.hp, src.rng_state])
 		lines.append("spread clock=%d %s" % [s.spread.clock, " ".join(sources)])
 	return "\n".join(lines)
+
+
+## format-29: what heretic record `h`'s marks byte says, for summary ("" = nothing).
+static func record_marks(h: WorldSave.HereticRecord) -> String:
+	var out: String = ""
+	out += " spent" if h.spent else ""
+	out += " sank%d" % h.sinks if h.sinks != 0 else ""
+	out += " bearer" if h.bearer else ""
+	out += " torch" if h.torch else ""
+	return out
+
+
+## format-29: the marks bytes fill_foes_cells gives the surface's first heretics, in their order: the priest has raised one; a root sank
+## twice; one sank once; a crystal's bearer; the torch; every bit with a meaning at once; nothing.
+const FOES_MARKS: PackedByteArray = [0x01, 0x04, 0x02, 0x08, 0x10, 0x1D, 0x00]
+
+
+## format-29: what the foes' sections of a version 7 file hold when there is nothing of them (no third boss, nothing paid, no procession).
+static func foes_none() -> Dictionary[String, PackedByteArray]:
+	var none: PackedByteArray = PackedByteArray([0])
+	var no_map: PackedByteArray = PackedByteArray([255])
+	return {"MAP3": no_map, "ARN3": none, "FRM3": none, "FOR3": none, "MAP4": no_map, "ARN4": none, "FRM4": none, "FOR4": none,
+		"BOS3": PackedByteArray([0, 0]), "CALL": PackedByteArray([3, 0, 0, 0, 0, 0, 0]), "PROC": PackedByteArray([1, 255, 0, 0, 0, 0, 0, 0, 0, 0]),
+		"DGEN": PackedByteArray([1, 0])}
+
+
+## format-29: every foes' cell of rig `r` gets a value of its own (nothing in play sets most of them yet): the elites' rest of the surface
+## 1234 and of the first dungeon the whole rest, FOES_MARKS on the surface's first heretics (as many as there are), the third boss killed
+## and its fight's record, each boss's call paid for (the paladin and the miner; every class; the cleric), and a procession from the
+## spread's second source (a spread of two is made when the rig has none), 2400 ticks prayed and 20 escorts gone, led by the surface's
+## first heretic (nobody there: its priest has not left yet).
+static func fill_foes_cells(r: Rig) -> void:
+	var a: Arena = r.arenas[Config.MAP_SURFACE]
+	a.elite_rest = 1234
+	r.arenas[Config.MAP_DUNGEON].elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	for i: int in mini(a.heretics.size(), FOES_MARKS.size()):
+		var h: HereticSim = a.heretics[i]
+		h.spent = (FOES_MARKS[i] & WorldSave.HERETIC_SPENT) != 0
+		h.sinks = (FOES_MARKS[i] >> WorldSave.HERETIC_SINKS_SHIFT) & WorldSave.HERETIC_SINKS_MASK
+		h.bearer = (FOES_MARKS[i] & WorldSave.HERETIC_BEARER) != 0
+		h.torch = (FOES_MARKS[i] & WorldSave.HERETIC_TORCH) != 0
+	var p: WorldProgress = r.maps[Config.MAP_SURFACE].progress
+	p.boss3_defeated = true
+	p.paid = PackedInt32Array([0x09, 0x1F, 0x04])
+	var third: WorldSave.BossRecord = WorldSave.BossRecord.new()
+	third.rng_state = 0x0102030405060708
+	third.next_id = 9
+	third.state = WorldSave.BOSS_DEAD
+	third.clock = 77
+	third.state_ticks = 5
+	third.hits = PackedInt32Array([3, 0])
+	third.fallen = [true, false] as Array[bool]
+	r.boss3 = third
+	if r.spread == null:
+		r.spread = WorldSave.SpreadRecord.new()
+		for i: int in 2:
+			var src: WorldSave.SpreadSourceRecord = WorldSave.SpreadSourceRecord.new()
+			src.zone = 1 + i
+			src.cell = Vector2i(5 + i, 5)
+			src.hp = 10
+			src.rng_state = 7 + i
+			r.spread.sources.append(src)
+	var walk: WorldSave.ProcessionRecord = WorldSave.ProcessionRecord.new()
+	walk.shrine = 1
+	walk.priest = a.heretics[0].id if not a.heretics.is_empty() else 0
+	walk.prayed = WorldSave.PROCESSION_PRAYED_MAX
+	walk.left = WorldSave.PROCESSION_LEFT_MAX
+	r.procession = walk
+
+
+## format-29: where each heretic's marks byte is in ARNn section `now` of this build, in their order (empty: none, or it cannot be walked).
+static func arena_marks_at(now: PackedByteArray) -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	var r: WorldSave.Reader = WorldSave.Reader.new(now)
+	r.take(1 + 8 + 4 + 4 + 4)
+	var n: int = r.u16()
+	for i: int in n:
+		r.take(4 + 16 + 16 + 1 + 1 + 4 * 7 + 1 + 4)
+		r.text()
+		r.u8()
+		out.append(r.at)
+		r.u8()
+	r.u32()
+	return out if r.done() else PackedInt32Array()
+
+
+## World file `sections` with section `tag` holding `payload`, as a version 7 file.
+static func with_section(sections: Dictionary[String, PackedByteArray], tag: String, payload: PackedByteArray) -> PackedByteArray:
+	var copy: Dictionary[String, PackedByteArray] = sections.duplicate()
+	copy[tag] = payload
+	return rebuild(copy, WorldSave.TAGS)
+
+
+## format-29, commit 6: the foes' cells of a version 7 file (WorldSave's class comment): the list of sections; what a world with nothing
+## of them holds (`bytes`: the rich world's file); every cell with a value of its own written, read, applied and written again; the same
+## world as a file of format 6; what is fitted with a note, and that this build never writes it; what refuses the file.
+func _check_foes_cells(bytes: PackedByteArray) -> void:
+	var full: int = Config.HERETIC_ELITE_REST_TICKS
+	var nothing: Dictionary[String, PackedByteArray] = foes_none()
+	check_eq(WorldSave.TAGS.size(), 36, "format 7 has 36 sections")
+	check_eq(WorldSave.TAGS.slice(WorldSave.TAGS_V6.size() + 3), PackedStringArray(["MAP3", "ARN3", "FRM3", "FOR3", "MAP4", "ARN4", "FRM4", "FOR4",
+		"BOS3", "CALL", "PROC", "DGEN"]), "after LIFE: two maps' places, the third boss, the calls, the procession, the dungeons' generator")
+	check_eq([WorldSave.FORMAT_FOES, WorldSave.DUNGEON_GEN, WorldSave.NO_PROCESSION, WorldSave.PROCESSION_PRAYED_MAX, WorldSave.PROCESSION_LEFT_MAX,
+		WorldSave.SINKS_MAX, WorldSave.NO_MAP], [7, 0, 255, 2400, 20, 2, 255], "their numbers")
+	check(WorldSave.SPARE_MAPS == ([3, 4] as Array[int]) and WorldSave.OPTIONAL_MAPS == ([Config.MAP_DUNGEON2] as Array[int]) and Config.MAP_COUNT == 3
+		and WorldSave.MAPS.size() == Config.MAP_COUNT, "the game's maps are three: the file's fourth and fifth places are spare")
+	check_eq([WorldSave.HERETIC_SPENT, WorldSave.HERETIC_SINKS_SHIFT, WorldSave.HERETIC_SINKS_MASK, WorldSave.HERETIC_BEARER, WorldSave.HERETIC_TORCH,
+		WorldSave.HERETIC_MARKS], [0x01, 1, 0x03, 0x08, 0x10, 0x1F], "a heretic's marks byte: spent, the sinks' two bits, the bearer, the torch")
+	var order: PackedStringArray = []
+	var plain: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+	check_eq(order, WorldSave.TAGS, "a file's sections come in TAGS' order")
+	for tag: String in nothing:
+		check_eq(plain.get(tag, PackedByteArray()), nothing[tag], "a world with nothing of it: %s" % tag)
+	# Every cell with a value of its own.
+	var r: Rig = Rig.fresh(SEED)
+	var a: Arena = r.arenas[Config.MAP_SURFACE]
+	a.kinds_on = true
+	var kinds: Array[StringName] = [HereticSim.PRIEST, HereticSim.ROOT, HereticSim.ROOT, HereticSim.KNIFE, HereticSim.FLAGELLANT, HereticSim.CROSSBOW,
+		HereticSim.KNIFE]
+	for i: int in kinds.size():
+		a.spawn_heretic(Arena.spawn_feet(Vector2i(10 + 2 * i, 10)), kinds[i], i < 3)
+	fill_foes_cells(r)
+	var pid: int = a.heretics[0].id
+	var file: PackedByteArray = r.capture()
+	var sections: Dictionary[String, PackedByteArray] = sections_of(file)
+	check_eq(sections["BOS3"], PackedByteArray([1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 2, 77, 0, 0, 0, 5, 0, 0, 0, 2, 3, 0, 1, 0, 0, 0]),
+		"BOS3: killed, then its fight's record in BOS2's shape")
+	check_eq(sections["CALL"], PackedByteArray([3, 0x09, 0, 0x1F, 0, 0x04, 0]), "CALL: three bosses' cells, the classes that paid for each")
+	check_eq(sections["PROC"], PackedByteArray([1, 1, pid & 0xFF, pid >> 8, 0, 0, 0x60, 0x09, 20, 0]),
+		"PROC: from the second shrine, its priest's id, 2400 ticks prayed, 20 escorts gone, a 0")
+	check_eq(sections["DGEN"], PackedByteArray([1, 0]), "DGEN: the generator there is")
+	var arn: PackedByteArray = sections["ARN0"]
+	var deep: PackedByteArray = sections["ARN1"]
+	var places: PackedInt32Array = arena_marks_at(arn)
+	var written: PackedByteArray = []
+	for at: int in places:
+		written.append(arn[at])
+	check_eq(written, FOES_MARKS, "ARN0: each heretic's marks byte, after its elite byte")
+	check_eq(arn.slice(arn.size() - 4), PackedByteArray([0xD2, 0x04, 0, 0]), "ARN0 ends with the elites' rest: 1234")
+	check_eq(deep.decode_u32(deep.size() - 4), full, "ARN1 with the whole rest")
+	for tag: String in ["MAP3", "ARN3", "FRM3", "FOR3", "MAP4", "ARN4", "FRM4", "FOR4"]:
+		check_eq(sections[tag], nothing[tag], "%s: a spare map's place holds nothing, whatever the world" % tag)
+	var s: WorldSave.Saved = WorldSave.read(file)
+	if not check(s.ok() and s.fitted.is_empty(), "a world with every foes' cell its own reads exactly: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	var said: PackedStringArray = []
+	for h: WorldSave.HereticRecord in s.arenas[Config.MAP_SURFACE].heretics:
+		said.append(record_marks(h))
+	check_eq(said, PackedStringArray([" spent", " sank2", " sank1", " bearer", " torch", " spent sank2 bearer torch", ""]), "each heretic's marks as read")
+	check(s.arenas[Config.MAP_SURFACE].elite_rest == 1234 and s.arenas[Config.MAP_DUNGEON].elite_rest == full, "each map's elites' rest")
+	var sp: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check(sp != null and sp.boss3_defeated and not sp.boss2_defeated and not sp.boss_defeated and sp.paid == PackedInt32Array([0x09, 0x1F, 0x04]),
+		"the third boss killed (no other), who paid for each call")
+	check(s.boss3 != null and s.boss3.rng_state == 0x0102030405060708 and s.boss3.next_id == 9 and s.boss3.state == WorldSave.BOSS_DEAD and s.boss3.clock == 77
+		and s.boss3.state_ticks == 5 and s.boss3.hits == PackedInt32Array([3, 0]) and s.boss3.fallen == ([true, false] as Array[bool]) and s.boss2 == null
+		and s.boss != null and s.boss.state == WorldSave.BOSS_ASLEEP, "the third boss's record, beside the leader's asleep and no saint's")
+	check(s.procession != null and s.procession.shrine == 1 and s.procession.priest == pid and s.procession.prayed == 2400 and s.procession.left == 20,
+		"the procession")
+	check(summary(s).contains("rest=1234") and summary(s).contains("spent sank2 bearer torch") and summary(s).contains("boss3_defeated=true")
+		and summary(s).contains("paid=[9, 31, 4]") and summary(s).contains("boss3 rng=") and summary(s).contains("procession shrine=1"),
+		"(summary tells them all)")
+	# Applied to a played world's arenas and written again: the same cells. A bare arena's knives take no marks.
+	var on: Rig = Rig.loaded(s, true, true)
+	var live: Arena = on.arenas[Config.MAP_SURFACE]
+	var applied: PackedByteArray = []
+	for h: HereticSim in live.heretics:
+		applied.append(WorldSave.heretic_marks(h))
+	check(applied == FOES_MARKS and live.elite_rest == 1234 and on.arenas[Config.MAP_DUNGEON].elite_rest == full,
+		"applied: the heretics' marks and each map's rest (%s, %d)" % [applied, live.elite_rest])
+	var again: PackedByteArray = on.capture()
+	var same: Dictionary[String, PackedByteArray] = sections_of(again)
+	for tag: String in nothing:
+		check_eq(same[tag], sections[tag], "written again: %s as it was" % tag)
+	var re: WorldSave.Saved = WorldSave.read(again)
+	check(re.ok() and re.fitted.is_empty() and summary(re) == summary(s), "written again it is the same world")
+	var bare: Rig = Rig.loaded(s)
+	var plain_knives: bool = not bare.arenas[Config.MAP_SURFACE].heretics.is_empty() and bare.arenas[Config.MAP_SURFACE].elite_rest == 1234
+	for h: HereticSim in bare.arenas[Config.MAP_SURFACE].heretics:
+		plain_knives = plain_knives and WorldSave.heretic_marks(h) == 0
+	check(plain_knives, "kinds off (a bare arena): knives without marks, the rest as the file's")
+	# The same world as a file of format 6: no marks, no rest written (every map starts with the whole rest), none of the sections.
+	var old: Dictionary[String, PackedByteArray] = as_old(sections, 6)
+	if check(not old.is_empty() and old["ARN0"].size() == arn.size() - FOES_MARKS.size() - 4 and old["ARN1"].size() == deep.size() - arena_marks_at(deep).size() - 4
+			and PackedStringArray(old.keys()) == WorldSave.TAGS_V6, "as_old: format 6's ARNn has neither, and its file none of the sections"):
+		var was: WorldSave.Saved = WorldSave.read(rebuild(old, WorldSave.TAGS_V6, 6))
+		if check(was.ok() and was.fitted.is_empty(), "the world as a format 6 file reads exactly: %s %s" % [was.error, " ".join(was.fitted)]):
+			var unmarked: bool = was.arenas[Config.MAP_SURFACE].heretics.size() == FOES_MARKS.size()
+			for h: WorldSave.HereticRecord in was.arenas[Config.MAP_SURFACE].heretics:
+				unmarked = unmarked and record_marks(h).is_empty()
+			check(unmarked, "format 6: its heretics have no marks")
+			check(was.arenas[Config.MAP_SURFACE].elite_rest == full and was.arenas[Config.MAP_DUNGEON].elite_rest == full,
+				"format 6: every map starts with the whole rest (%d)" % was.arenas[Config.MAP_SURFACE].elite_rest)
+			var wp: WorldProgress = was.maps[Config.MAP_SURFACE].progress
+			check((wp == null or (not wp.boss3_defeated and wp.paid == PackedInt32Array([0, 0, 0]))) and was.boss3 == null and was.procession == null,
+				"format 6: no third boss, nothing paid, no procession")
+			var up: Dictionary[String, PackedByteArray] = sections_of(Rig.loaded(was, true, true).capture())
+			var neutral: bool = up["ARN0"].decode_u32(up["ARN0"].size() - 4) == full and up["ARN1"].decode_u32(up["ARN1"].size() - 4) == full
+			for tag: String in nothing:
+				neutral = neutral and up[tag] == nothing[tag]
+			for at: int in arena_marks_at(up["ARN0"]):
+				neutral = neutral and up["ARN0"][at] == 0
+			check(neutral, "written again as 7: the whole rest, no marks, every new section neutral")
+	# What is fitted, with its note: [label, tag, payload, the note].
+	var over_rest: PackedByteArray = arn.duplicate()
+	over_rest.encode_u32(arn.size() - 4, full + 1)
+	var sank3: PackedByteArray = arn.duplicate()
+	sank3[places[1]] = 0x06
+	var all_id: int = a.heretics[5].id
+	var fits: Array[Array] = [
+		["the elites' rest past its most", "ARN0", over_rest, "arena 0: the elites' rest %d cut to %d" % [full + 1, full]],
+		["a root that sank three times", "ARN0", sank3, "arena 0: heretic %d sank 3 times, cut to 2" % a.heretics[1].id],
+		["a class that is none paying", "CALL", PackedByteArray([3, 0x29, 0, 0x1F, 0, 0x04, 0]), "call 0: paid by classes this game has not (bits 32): left out"],
+		["every bit of a call's cell", "CALL", PackedByteArray([3, 0x09, 0, 0xFF, 0xFF, 0x04, 0]), "call 1: paid by classes this game has not (bits 65504): left out"],
+		["a shrine the spread has not", "PROC", PackedByteArray([1, 2, pid & 0xFF, pid >> 8, 0, 0, 0x60, 0x09, 20, 0]), "procession: shrine 2 of 2: none tonight"],
+		["shrine 254", "PROC", PackedByteArray([1, 254, 0, 0, 0, 0, 0, 0, 0, 0]), "procession: shrine 254 of 2: none tonight"],
+		["a priest that is no heretic", "PROC", PackedByteArray([1, 1, 0x0F, 0x27, 0, 0, 0x60, 0x09, 20, 0]),
+			"procession: its priest, heretic 9999, is not on the surface: none tonight"],
+		["more ticks prayed than the most", "PROC", PackedByteArray([1, 1, pid & 0xFF, pid >> 8, 0, 0, 0x61, 0x09, 20, 0]), "procession: 2401 ticks prayed cut to 2400"],
+		["more escorts gone than the most", "PROC", PackedByteArray([1, 1, pid & 0xFF, pid >> 8, 0, 0, 0x60, 0x09, 21, 0]), "procession: 21 escorts gone cut to 20"],
+		["no procession, yet numbers", "PROC", PackedByteArray([1, 255, pid & 0xFF, pid >> 8, 0, 0, 1, 0, 2, 0]),
+			"procession: none tonight, yet priest %d, 1 ticks prayed, 2 escorts gone: left out" % pid]]
+	for bit: int in [0x20, 0x40, 0x80, 0xE0]:
+		var spare: PackedByteArray = arn.duplicate()
+		spare[places[5]] |= bit
+		fits.append(["a mark without a meaning (%d)" % bit, "ARN0", spare, "arena 0: heretic %d's marks without a meaning (%d) cleared" % [all_id, bit]])
+	for row: Array in fits:
+		var label: String = row[0]
+		var tag: String = row[1]
+		var payload: PackedByteArray = row[2]
+		var note: String = row[3]
+		var fit: WorldSave.Saved = WorldSave.read(with_section(sections, tag, payload))
+		if not check(fit.ok() and fit.fitted == PackedStringArray([note]), "%s is fitted with its note: %s %s" % [label, fit.error, "; ".join(fit.fitted)]):
+			continue
+		var want: String = summary(s)
+		if note.contains("the elites' rest"):
+			want = want.replace("rest=1234", "rest=%d" % full)
+		if tag == "PROC" and not note.contains("cut to"):
+			check(fit.procession == null, "%s: no procession" % label)
+			want = want.replace("\nprocession shrine=1 priest=%d prayed=2400 left=20" % pid, "")
+		check_eq(summary(fit), want, "%s: fitted, it is the world with the value at its most" % label)
+		var refit: WorldSave.Saved = WorldSave.read(Rig.loaded(fit, true, true).capture())
+		check(refit.ok() and refit.fitted.is_empty() and summary(refit) == summary(fit), "%s: written again it needs no fitting" % label)
+	# A priest that has not left yet (0) is nobody to look for.
+	var waiting: WorldSave.Saved = WorldSave.read(with_section(sections, "PROC", PackedByteArray([1, 0, 0, 0, 0, 0, 7, 0, 0, 0])))
+	check(waiting.ok() and waiting.fitted.is_empty() and waiting.procession != null and waiting.procession.shrine == 0 and waiting.procession.priest == 0
+		and waiting.procession.prayed == 7, "a procession whose priest has not left reads as it is")
+	# This build never writes what its reader would fit: the cells are cut where they are written.
+	a.elite_rest = full + 500
+	a.heretics[1].sinks = 5
+	r.maps[Config.MAP_SURFACE].progress.paid[0] = 0x29
+	r.procession.prayed = 5000
+	r.procession.left = 200
+	var tight: Dictionary[String, PackedByteArray] = sections_of(r.capture())
+	check(tight["ARN0"].decode_u32(tight["ARN0"].size() - 4) == full and tight["ARN0"][places[1]] == 0x04 and tight["CALL"] == sections["CALL"]
+		and tight["PROC"] == sections["PROC"], "past their most in the game, the rest, the sinks, the paying classes and the procession are written at their most")
+	var tight_read: WorldSave.Saved = WorldSave.read(r.capture())
+	check(tight_read.ok() and tight_read.fitted.is_empty(), "and that file needs no fitting: %s %s" % [tight_read.error, "; ".join(tight_read.fitted)])
+	a.heretics.remove_at(0)  # the priest is gone
+	check_eq(sections_of(r.capture())["PROC"], nothing["PROC"], "a procession whose priest is not on the surface any more is written as none")
+	r.procession.priest = 0
+	check_eq(sections_of(r.capture())["PROC"], PackedByteArray([1, 1, 0, 0, 0, 0, 0x60, 0x09, 20, 0]), "one whose priest has not left is written")
+	r.spread.sources.remove_at(1)
+	check_eq(sections_of(r.capture())["PROC"], nothing["PROC"], "one from a shrine the spread has not any more is written as none")
+	r.spread = null
+	r.procession.shrine = 0
+	check_eq(sections_of(r.capture())["PROC"], nothing["PROC"], "and without a spread there is none")
+	var gone: WorldSave.Saved = WorldSave.read(r.capture())
+	check(gone.ok() and gone.fitted.is_empty() and gone.procession == null, "each of those files reads exactly")
+	# The most heretics a file keeps (MAX_ACTORS): a priest past them is not written, so its procession is not either.
+	var crowd: Rig = Rig.fresh(SEED)
+	var ca: Arena = crowd.arenas[Config.MAP_SURFACE]
+	ca.kinds_on = true
+	for i: int in WorldSave.MAX_ACTORS + 1:
+		ca.spawn_heretic(Arena.spawn_feet(Vector2i(10 + i % 40, 10 + (i / 40) % 40)), HereticSim.KNIFE, false)
+	fill_foes_cells(crowd)
+	if check(ca.heretics.size() == WorldSave.MAX_ACTORS + 1, "setup: one heretic more than a file keeps (%d)" % ca.heretics.size()):
+		crowd.procession.priest = ca.heretics[WorldSave.MAX_ACTORS].id
+		var crowded: PackedByteArray = crowd.capture()
+		var crowd_read: WorldSave.Saved = WorldSave.read(crowded)
+		check(sections_of(crowded)["PROC"] == nothing["PROC"] and crowd_read.ok() and crowd_read.fitted.is_empty()
+			and crowd_read.arenas[Config.MAP_SURFACE].heretics.size() == WorldSave.MAX_ACTORS,
+			"a procession led by the heretic the file leaves out is written as none, and the file needs no fitting: %s %s" % [crowd_read.error,
+			"; ".join(crowd_read.fitted)])
+		crowd.procession.priest = ca.heretics[WorldSave.MAX_ACTORS - 1].id
+		check(sections_of(crowd.capture())["PROC"] != nothing["PROC"], "one led by the last heretic written is written")
+	# What refuses the file: [label, tag, payload, what the refusal says].
+	var refused: Array[Array] = [
+		["a map in the fourth place", "MAP3", sections["MAP1"], "this game has no map 3 (MAP3 holds one)"],
+		["MAP3 one byte that is not 'none'", "MAP3", PackedByteArray([0]), "this game has no map 3"],
+		["MAP3 with a byte after 'none'", "MAP3", PackedByteArray([255, 0]), "this game has no map 3"],
+		["MAP3 empty", "MAP3", PackedByteArray(), "this game has no map 3"],
+		["MAP4 naming itself", "MAP4", PackedByteArray([4]), "this game has no map 4"],
+		["an arena in the fourth place", "ARN3", sections["ARN1"], "this game has no map 3 (ARN3 holds something)"],
+		["ARN3 with a byte after its 0", "ARN3", PackedByteArray([0, 0]), "this game has no map 3 (ARN3 holds something)"],
+		["ARN4 empty", "ARN4", PackedByteArray(), "this game has no map 4 (ARN4 holds something)"],
+		["a farm in the fifth place", "FRM4", PackedByteArray([1, 0, 0, 0, 0]), "this game has no map 4 (FRM4 holds something)"],
+		["a forest in the fourth place", "FOR3", PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0]), "this game has no map 3 (FOR3 holds something)"],
+		["BOS3 empty", "BOS3", PackedByteArray(), "BOS3 is not one"],
+		["BOS3 killed twice over", "BOS3", PackedByteArray([2, 0]), "BOS3 is not one"],
+		["BOS3 without its record's byte", "BOS3", PackedByteArray([1]), "BOS3 is not one"],
+		["BOS3 with a byte after no record", "BOS3", PackedByteArray([0, 0, 0]), "BOS3 is not one"],
+		["BOS3's record cut short", "BOS3", sections["BOS3"].slice(0, sections["BOS3"].size() - 1), "BOS3"],
+		["BOS3's record in a state that is none", "BOS3", PackedByteArray([1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 3, 77, 0, 0, 0, 5, 0, 0, 0, 0]),
+			"BOS3's numbers are out of range"],
+		["CALL with two bosses' cells", "CALL", PackedByteArray([2, 0, 0, 0, 0]), "CALL has 2 bosses' cells, this game's has 3"],
+		["CALL with four", "CALL", PackedByteArray([4, 0, 0, 0, 0, 0, 0, 0, 0]), "CALL has 4 bosses' cells, this game's has 3"],
+		["CALL with none", "CALL", PackedByteArray([0]), "CALL has 0 bosses' cells, this game's has 3"],
+		["CALL cut short", "CALL", PackedByteArray([3, 0, 0, 0, 0, 0]), "CALL is not one"],
+		["CALL with a byte after it", "CALL", PackedByteArray([3, 0, 0, 0, 0, 0, 0, 0]), "CALL is not one"],
+		["CALL empty", "CALL", PackedByteArray(), "CALL is not one"],
+		["PROC beginning with 0", "PROC", PackedByteArray([0, 255, 0, 0, 0, 0, 0, 0, 0, 0]), "PROC is not one"],
+		["PROC beginning with 2", "PROC", PackedByteArray([2, 255, 0, 0, 0, 0, 0, 0, 0, 0]), "PROC is not one"],
+		["PROC's last byte not 0", "PROC", PackedByteArray([1, 255, 0, 0, 0, 0, 0, 0, 0, 1]), "PROC is not one"],
+		["PROC cut short", "PROC", PackedByteArray([1, 255, 0, 0, 0, 0, 0, 0, 0]), "PROC is not one"],
+		["PROC with a byte after it", "PROC", PackedByteArray([1, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0]), "PROC is not one"],
+		["PROC empty", "PROC", PackedByteArray(), "PROC is not one"],
+		["a dungeon generator this game has not", "DGEN", PackedByteArray([1, 1]), "dungeon generator 1, this game has 0"],
+		["dungeon generator 255", "DGEN", PackedByteArray([1, 255]), "dungeon generator 255, this game has 0"],
+		["DGEN beginning with 0", "DGEN", PackedByteArray([0, 0]), "DGEN is not one"],
+		["DGEN beginning with 2", "DGEN", PackedByteArray([2, 0]), "DGEN is not one"],
+		["DGEN cut short", "DGEN", PackedByteArray([1]), "DGEN is not one"],
+		["DGEN with a byte after it", "DGEN", PackedByteArray([1, 0, 0]), "DGEN is not one"],
+		["DGEN empty", "DGEN", PackedByteArray(), "DGEN is not one"],
+		["ARN0 without its rest", "ARN0", arn.slice(0, arn.size() - 4), "arena 0 is not one"],
+		["ARN0 with its rest cut", "ARN0", arn.slice(0, arn.size() - 1), "arena 0 is not one"],
+		["ARN0 with a byte after its rest", "ARN0", arn + PackedByteArray([0]), "arena 0 is not one"],
+		["ARN0 in format 6's shape (no marks, no rest)", "ARN0", old.get("ARN0", PackedByteArray()), "arena 0"]]
+	for row: Array in refused:
+		var label: String = row[0]
+		var tag: String = row[1]
+		var payload: PackedByteArray = row[2]
+		var why: String = row[3]
+		var no: WorldSave.Saved = WorldSave.read(with_section(sections, tag, payload))
+		check(not no.ok() and no.error.contains(why) and no.maps.is_empty(), "%s is refused (%s): %s" % [label, why, no.error if not no.ok() else "read"])
+	check(WorldSave.read(with_section(sections, "BOS3", PackedByteArray([1, 0]))).ok(), "(BOS3 killed with no record is one)")
+	# The sections' count: a version 7 file of this branch from before these sections (24), one short, one too many.
+	var early: WorldSave.Saved = WorldSave.read(rebuild(sections, WorldSave.TAGS.slice(0, 24)))
+	check(not early.ok() and early.error == "24 sections (flags 0), version 7 has 36", "a version 7 file of 24 sections is refused by their count: %s" % early.error)
+	var short: WorldSave.Saved = WorldSave.read(rebuild(sections, WorldSave.TAGS.slice(0, 35)))
+	check(not short.ok() and short.error.contains("35 sections"), "one without its DGEN too: %s" % short.error)
+	var long_order: PackedStringArray = WorldSave.TAGS.duplicate()
+	long_order.append("MAP5")
+	var long: WorldSave.Saved = WorldSave.read(rebuild(sections, long_order))
+	check(not long.ok() and long.error.contains("37 sections"), "and one with a section more: %s" % long.error)
+	var swapped: PackedStringArray = WorldSave.TAGS.duplicate()
+	swapped[35] = "MAP5"
+	var unknown: WorldSave.Saved = WorldSave.read(rebuild(sections, swapped))
+	check(not unknown.ok() and unknown.error.contains("unknown or repeated section 'MAP5'"), "a sixth map's section in DGEN's place is unknown: %s" % unknown.error)
 
 
 ## Every stack of `slots` that carries an inscription or tempered uses, as "slot: stack".
@@ -1642,7 +2027,7 @@ func _check_every_world_fixture() -> void:
 		for m: int in WorldSave.MAPS:
 			var payload: PackedByteArray = sections.get("MAP%d" % m, PackedByteArray())
 			if payload.size() <= 1:
-				check(not s.maps.has(m) and m == WorldSave.OPTIONAL_MAP, "%s: map %d is not in the file, nor in what it reads as" % [what, m])
+				check(not s.maps.has(m) and WorldSave.OPTIONAL_MAPS.has(m), "%s: map %d is not in the file, nor in what it reads as" % [what, m])
 				continue
 			var parts: Dictionary = map_parts(payload)
 			var raw: PackedByteArray = parts["raw"]
@@ -1681,6 +2066,34 @@ func _check_every_world_fixture() -> void:
 				"%s: saved by this build it is format %d and reads with nothing fitted: %s %s" % [what, WorldSave.FORMAT_VERSION, s2.error, " ".join(s2.fitted)]):
 			continue
 		check_eq(summary(s2, saint), before, "%s: opened again it is the same world" % what)
+		# format-29, commit 6: no file from before the foes' cells has one set, and written as 7 each is the neutral one.
+		var quiet: bool = s.boss3 == null and s.procession == null
+		for m: int in s.arenas:
+			quiet = quiet and s.arenas[m].elite_rest == Config.HERETIC_ELITE_REST_TICKS
+			for h: WorldSave.HereticRecord in s.arenas[m].heretics:
+				quiet = quiet and record_marks(h).is_empty()
+		var fp: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+		check(quiet and (fp == null or (not fp.boss3_defeated and fp.paid == PackedInt32Array([0, 0, 0]))),
+			"%s: every arena starts with the whole elites' rest, no heretic has a mark, no third boss, nothing paid, no procession" % what)
+		var now: Dictionary[String, PackedByteArray] = sections_of(first)
+		var none: Dictionary[String, PackedByteArray] = foes_none()
+		var neutral: PackedStringArray = []
+		for tag: String in none:
+			if now.get(tag, PackedByteArray()) != none[tag]:
+				neutral.append(tag)
+		var arenas_written: int = 0
+		for m: int in WorldSave.MAPS:
+			var arn: PackedByteArray = now.get("ARN%d" % m, PackedByteArray())
+			if arn.size() <= 4:
+				continue
+			arenas_written += 1
+			var marked: bool = false
+			for at: int in arena_marks_at(arn):
+				marked = marked or arn[at] != 0
+			if marked or arn.decode_u32(arn.size() - 4) != Config.HERETIC_ELITE_REST_TICKS:
+				neutral.append("ARN%d" % m)
+		check(neutral.is_empty() and arenas_written >= 2, "%s: written as 7, every foes' section holds nothing and every arena the whole rest and no mark (%s)" % [
+			what, ", ".join(neutral)])
 		if not saint:
 			check(s2.boss2 != null and s2.boss2.state == WorldSave.BOSS_ASLEEP and Array(s2.boss2.hits).all(func(hits: int) -> bool: return hits == 0)
 				and not s2.boss2.fallen.has(true) and not WorldProgress.boss2_dead(s2.maps[Config.MAP_SURFACE]),

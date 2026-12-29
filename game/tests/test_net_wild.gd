@@ -486,7 +486,7 @@ func _check_rows_codec() -> void:
 	for row: Array in bad:
 		var bb: PackedByteArray = row[0]
 		check(not NetProtocol.decode_rows(bb).ok, "%s is refused" % str(row[1]))
-	check(not NetProtocol.decode_rows(NetProtocol.encode_world(null, 0, DayClock.new())).ok and not NetProtocol.decode_world(delta).ok,
+	check(not NetProtocol.decode_rows(NetProtocol.encode_world(null, 0, DayClock.new(), 0)).ok and not NetProtocol.decode_world(delta).ok,
 		"a world message is no collection message, nor the other way")
 
 

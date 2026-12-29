@@ -302,7 +302,14 @@ func _check_elite_rest() -> void:
 	var read: Arena = game_arena(d, pinned("day"))
 	check_eq(read.elite_rest, 0, "a new world's map: an elite may come at once")
 	WorldSave.apply_arena(read, rec)
-	check_eq(read.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "one read from a file starts rested (leaving and coming back brings none sooner)")
+	check_eq(read.elite_rest, Config.HERETIC_ELITE_REST_TICKS,
+		"one read from a file that names no rest (before format 7) starts rested (leaving and coming back brings none sooner)")
+	rec.elite_rest = 7
+	WorldSave.apply_arena(read, rec)
+	check_eq(read.elite_rest, 7, "format-29: one read from a file that names its rest goes on with it")
+	rec.elite_rest = Config.HERETIC_ELITE_REST_TICKS + 9
+	WorldSave.apply_arena(read, rec)
+	check_eq(read.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "never with more than the whole rest")
 
 
 ## The spawner itself keeps the rest, in both dungeons: ten minutes alone at the far end, every spawn killed as it comes.

@@ -352,6 +352,8 @@ var leaves: int = 0
 ## the heretics' events sent by name, the most live heretics on each map.
 var day: DayClock = null
 var _phase_sent: int = -1
+## format-29: the bosses lying called back as the clients were last told (called_bits).
+var _calls_sent: int = 0
 var spread: CorruptionSpread = null
 ## The night's falling star: this machine puts down what it leaves.
 var star: FallingStar = FallingStar.new()
@@ -3481,16 +3483,31 @@ func _creature_snapshot(peer: int) -> void:
 	creature_bytes_sent += payload.size()
 
 
+## format-29: the bosses that lie called back here, as the world message's bits (bit i: WorldProgress.BOSS_LEADER, BOSS_SAINT): the fights
+## know (BossFight.called: the world file had the boss killed and its fight not dead; a session leaves it lying and keeps the call for the
+## next game alone), not the progress, so the message goes when this changes too (_calls_sent).
+func called_bits() -> int:
+	var bits: int = 0
+	for map: int in arenas:
+		var f: BossFight = boss_fight(map)
+		var boss: int = WorldProgress.boss_on(map)
+		if f != null and f.called and boss >= 0:
+			bits |= 1 << boss
+	return bits
+
+
 ## M12c: the world message to every client (on any map): the world's progress (the altar's tier, the boss defeated), sent when it changed.
 ## 2-4a: and the surface's clock, sent at each change of its phase (a client works out the hour between from the host's ticks). M11c: the
 ## collection went with it; format-29: it has its own message (_send_collection), so a change of the collection alone sends no hour.
 func _send_world() -> void:
 	var progress: WorldProgress = world_progress()
 	var progress_rev: int = progress.revision if progress != null else -1
-	if progress_rev != _progress_sent or day.phase() != _phase_sent:
+	var calls: int = called_bits()
+	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent:
 		_progress_sent = progress_rev
 		_phase_sent = day.phase()
-		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day)
+		_calls_sent = calls
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls)
 		for peer: int in remote_peers():
 			s.send_tally(peer, payload)
 	_send_collection()
@@ -3520,7 +3537,7 @@ func _send_collection() -> void:
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day))
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits()))
 	if collection() != null:
 		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
 		collection_msgs_sent += 1
@@ -3642,6 +3659,9 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	live.spread = WorldSave.spread_record(spread)
 	if s.loaded != null and spread == null:
 		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
+	if s.loaded != null:
+		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss or a procession: the file's as they were
+		live.procession = s.loaded.procession
 	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
 
 

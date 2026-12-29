@@ -658,7 +658,8 @@ func _check_enemy_codec() -> void:
 		h.flash_ticks = i % (Config.HIT_FLASH_TICKS + 1)
 		list.append(NetProtocol.enemy_of(h, 70000 + i))
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(70005, Config.MAP_DUNGEON, 77, list)
-	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_SIZE * 6, "enemy batch = 8 B + 17 B per heretic")
+	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_SIZE * 6, "enemy batch = 8 B + 19 B per heretic")
+	check_eq([NetProtocol.ENEMY_HEADER, NetProtocol.ENEMY_SIZE, NetProtocol.ENEMY_KIND_AT], [8, 19, 18], "format-29: 19 B a heretic, its kind the last")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	var same: bool = b.ok and b.enemies.size() == 6 and b.tick == 70005 and b.map == Config.MAP_DUNGEON and b.shrine_hp == 77
 	for i: int in mini(b.enemies.size(), 6):
@@ -706,7 +707,9 @@ func _check_enemy_codec() -> void:
 
 ## 2-4a (v18): every kind idle, attacking and dead, ordinary and elite: its bytes, its tail, the round trip and what is refused.
 func _check_enemy_kinds_codec() -> void:
-	check(HereticSim.KINDS.size() <= NetProtocol.MARK_KIND_MASK + 1, "the kinds fit the marks byte's three bits (a ninth: a longer record)")
+	check(HereticSim.KINDS.size() <= 256, "format-29: the kinds fit their byte")
+	check_eq(NetProtocol.MARKS_SPARE, 0x38, "format-29: the marks byte's bits 3-5, where the kind was, are spare")
+	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARKS_SPARE | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED, 0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
 	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
@@ -741,7 +744,7 @@ func _check_enemy_kinds_codec() -> void:
 				want += NetProtocol.ENEMY_SIZE + tail
 				list.append(e)
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(900, Config.MAP_SURFACE, 0, list)
-	check_eq(bytes.size(), want, "18 B a heretic and its tail")
+	check_eq(bytes.size(), want, "19 B a heretic and its tail")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	var same: bool = b.ok and b.enemies.size() == list.size()
 	for i: int in mini(b.enemies.size(), list.size()):
@@ -759,6 +762,7 @@ func _check_enemy_kinds_codec() -> void:
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_enemies(more).ok, "a byte more is refused")
+	_check_enemy_kind_byte()
 	# The refusals that read the kind.
 	for k: StringName in HereticSim.KINDS:
 		for elite: bool in [false, true]:
@@ -780,6 +784,65 @@ func _check_enemy_kinds_codec() -> void:
 			dead.shielded = false
 			dead.bursting = true
 			check_eq(_one_enemy_ok(dead), k == HereticSim.BLOATED, "%s: only a bloated one's body bursts" % k)
+
+
+## format-29: the record's bytes written out by hand (an elite root, slowed, attacking: its kind in the 19th byte, nothing of it in the marks
+## byte, its tail after the kind), each kind by its place in HereticSim.KINDS, and what the two bytes refuse: a kind the table has not, a
+## spare bit of the marks byte (bits 3-5: where the kind was until v28).
+func _check_enemy_kind_byte() -> void:
+	var e: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+	e.id = 0x01020304
+	e.pos = Vector2(2.0, -1.0)
+	e.facing = 1
+	e.walking = true
+	e.state = HereticSim.State.ATTACK
+	e.since = 0x1234
+	e.hp = 5
+	e.flash = 2
+	e.kind = HereticSim.ROOT
+	e.elite = true
+	e.slowed = true
+	e.angle = PI / 2.0
+	var hand: PackedByteArray = PackedByteArray([0x0D, 0x0C, 0x0B, 0x0A, 1, 7, 0, 1,
+		0x04, 0x03, 0x02, 0x01, 0, 0, 0, 0x40, 0, 0, 0x80, 0xBF, 1 | 4 | (HereticSim.State.ATTACK << 3), 0x34, 0x12, 5, 2,
+		NetProtocol.MARK_SLOWED | NetProtocol.MARK_ELITE, 7, 0x00, 0x40])
+	var bytes: PackedByteArray = NetProtocol.encode_enemies(0x0A0B0C0D, Config.MAP_DUNGEON, 7, [e] as Array[NetProtocol.EnemyState])
+	check_eq(bytes, hand, "format-29: an elite root's record, these 19 bytes after the header and its angle after them")
+	var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(hand)
+	check(back.ok and back.enemies.size() == 1 and back.enemies[0].same_as(e) and back.enemies[0].kind == HereticSim.ROOT and back.enemies[0].elite
+		and back.enemies[0].slowed and not back.enemies[0].stunned, "and those bytes read as that")
+	var kind_at: int = NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_KIND_AT
+	var marks_at: int = NetProtocol.ENEMY_HEADER + 17
+	for i: int in HereticSim.KINDS.size():
+		var one: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+		one.kind = HereticSim.KINDS[i]
+		one.hp = 1
+		var b: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [one] as Array[NetProtocol.EnemyState])
+		check_eq([b[kind_at], b[marks_at]], [i, 0], "%s: its kind's byte is its place in KINDS, and the marks byte has nothing of it" % one.kind)
+		var read: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(b)
+		check(read.ok and read.enemies[0].kind == one.kind, "%s: read back as its kind" % one.kind)
+		var other: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+		other.kind = HereticSim.KINDS[(i + 1) % HereticSim.KINDS.size()]
+		other.hp = 1
+		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
+	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+	knife.hp = 1
+	var plain: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [knife] as Array[NetProtocol.EnemyState])
+	for k: int in [HereticSim.KINDS.size(), HereticSim.KINDS.size() + 1, 32, 255]:
+		var unknown: PackedByteArray = plain.duplicate()
+		unknown[kind_at] = k
+		check(not NetProtocol.decode_enemies(unknown).ok, "format-29: kind %d, none of the table's, is refused" % k)
+	for bit: int in [0x08, 0x10, 0x20, 0x38]:
+		var spare: PackedByteArray = plain.duplicate()
+		spare[marks_at] = bit
+		check(not NetProtocol.decode_enemies(spare).ok, "format-29: the marks byte's spare bits (%d) are refused" % bit)
+	var marked: PackedByteArray = plain.duplicate()
+	marked[marks_at] = NetProtocol.MARKS_SKILL | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED
+	check(NetProtocol.decode_enemies(marked).ok, "(every bit with a meaning is taken)")
+	# v28's record (18 B, the kind in the marks byte) is no record of now: one of them is a byte short, and two are refused by what they say.
+	var v28: PackedByteArray = plain.slice(0, plain.size() - 1)
+	v28[marks_at] = 7 << 3
+	check(not NetProtocol.decode_enemies(v28).ok, "format-29: v28's 18 B record is refused")
 
 
 static func _one_enemy_ok(e: NetProtocol.EnemyState) -> bool:
