@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	for s: int in [1, 2, 3, 4]:
 		_check_opened(s)
 	_check_packs()
+	_check_round()
 	_check_won()
 	_check_full_ground()
 	_check_left()
@@ -250,6 +251,48 @@ func _check_packs() -> void:
 	check_eq(_living(a, HereticSim.HOUND), 0, "the first dead: a breath")
 	_run(a, made.ps, 1)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK, "and the second comes early")
+
+
+static func floor_has(made: Made, h: HereticSim) -> bool:
+	return made.a.tomb.floor.has_point(Aim.feet_cell(h.home))
+
+
+## The tomb between a hound and him: it walks round.
+func _check_round() -> void:
+	var made: Made = _made(1)
+	var a: Arena = made.a
+	_open(a, made.ps)
+	a.tomb._packs = 0
+	var at: Rect2i = a.tomb.rect
+	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1)), HereticSim.HOUND)
+	check(not Combat.ground_clear(a.data, h.pos, made.p.sim_position), "it sees nobody")
+	var hp: int = made.p.vitals.hp
+	var n: int = 0
+	while not h.has_target and n < 5 * 60:
+		_run(a, made.ps, 1)
+		n += 1
+	check(h.has_target and h.march.size() <= 5, "round the tomb it sees him (%d ticks)" % n)
+	K.ticks(a, made.ps, 5 * 60)
+	check(made.p.vitals.hp < hp, "and bites him")
+	check(h.home == h.pos and h.march.is_empty(), "at home wherever it is in the room")
+	# he goes behind the tomb: after him again
+	made.p.sim_position = Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1))
+	h.pos = _before(at)
+	n = 0
+	while h.has_target and n < 60:
+		_run(a, made.ps, 1)
+		n += 1
+	check(not h.has_target, "lost")
+	n = 0
+	while not h.has_target and n < 5 * 60:
+		_run(a, made.ps, 1)
+		n += 1
+	check(h.has_target and floor_has(made, h), "and round it again (%d ticks)" % n)
+	# out of the room it is a hound like any other
+	made = _made(1)
+	h = made.a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1)), HereticSim.HOUND)
+	_run(made.a, made.ps, 5 * 60)
+	check(not h.has_target and h.march.is_empty(), "the tomb shut: it stays where it is")
 
 
 func _check_won() -> void:

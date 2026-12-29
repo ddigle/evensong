@@ -32,6 +32,7 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.first = a.tomb.root if _root_first else null
+	bot.stay = Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y))  # out of the room nobody more comes
 
 
 func won(a: Arena) -> bool:

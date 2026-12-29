@@ -9,6 +9,8 @@ extends RefCounted
 
 ## A second F so soon after the first is the same press.
 const SURE_FROM_TICKS: int = 20
+## How often a hound that sees nobody looks for its way to him.
+const DRIVE_TICKS: int = 20
 const VALUES: Array[int] = [WorldData.PLACEABLE_TOMB_SEALED, WorldData.PLACEABLE_TOMB_OPEN, WorldData.PLACEABLE_TOMB_EMPTY]
 
 var rect: Rect2i = Rect2i()
@@ -123,7 +125,10 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if root != null and not root.alive():
 		return _won(a)
 	var here: Array[Player] = _here(players)
-	if _packs == 0 or here.is_empty():
+	if here.is_empty():
+		return []
+	_drive(a, here)
+	if _packs == 0:
 		return []
 	if pack.all(func(h: HereticSim) -> bool: return not h.alive()):
 		_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
@@ -131,6 +136,24 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if _next_in <= 0:
 		_send(a, here)
 	return []
+
+
+## The tomb hides who stands behind it, and a hound that sees nobody lies down: the room's walk to the nearest one there instead, till they see him.
+func _drive(a: Arena, here: Array[Player]) -> void:
+	for h: HereticSim in a.heretics:
+		if h.kind != HereticSim.HOUND or not h.alive() or not floor.has_point(Aim.feet_cell(h.home)):
+			continue
+		if floor.has_point(Aim.feet_cell(h.pos)):
+			h.home = h.pos  # nowhere to turn back to
+		if h.has_target:
+			h.march.clear()
+		elif h.march.is_empty() and h.clock % DRIVE_TICKS == 0:
+			var to: Player = here[0]
+			for p: Player in here:
+				if p.sim_position.distance_to(h.pos) < to.sim_position.distance_to(h.pos):
+					to = p
+			var at: Vector2i = Aim.feet_cell(to.sim_position)
+			h.march = Movement.way_to(a.data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == at, 2 * floor.get_area())
 
 
 func _here(players: Array[Player]) -> Array[Player]:
