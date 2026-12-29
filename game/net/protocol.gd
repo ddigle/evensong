@@ -28,7 +28,8 @@ extends RefCounted
 ##                 THROW   u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing), u8 aim, s16 x,
 ##                         s16 y (M6b: the point the bottle is thrown at, world px; the host clamps it to
 ##                         Config.THROW_RANGE_PX from where it has the thrower)   the skill key 1
-##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte)
+##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte; its
+##                         bit 15, CRAFT_BLOW: not the recipe again but the one more blow on that repair, Hammer)
 ##                 CHANNEL u8 map                                              M5c: F with nothing to pick up next to
 ##                         corruption (the paladin's purification channel; the host checks it, PlayerSim runs it)
 ##                 ALTAR_LIFT  u8 map, s16 x, s16 y (an altar tile)            M5c: F held Config.ALTAR_PICKUP_HOLD_TICKS
@@ -703,6 +704,8 @@ const DURABILITY_BYTES: int = 2
 const MARKS_BYTES: int = 2
 ## v29: the slot of an item with durability.
 const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYTES
+## v29: a CRAFT's recipe is its u16's bits 0-14; bit 15 = InputFrame.blow.
+const CRAFT_BLOW: int = 0x8000
 ## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
 const CODE_COUNT: int = 180
 const DIR_CODES: int = 9
@@ -740,6 +743,8 @@ class InputFrame:
 	var throw_to: Vector2 = Vector2.ZERO
 	## M6b: a CRAFT's recipe (its index in Crafting.recipes()).
 	var recipe: int = 0
+	## v29: that CRAFT is the one more blow on the repair `recipe` just done (Hammer): it makes and spends nothing.
+	var blow: bool = false
 	## M4a, on the wire since M4b: Space this frame (a dash), F held (revive someone / give up while down),
 	## and a USE's aim (Combat.aim_code, -1 = toward the tile; on the wire a USE always carries one: -1 is
 	## sent as 0, and the game always sets it, Player.make_frame).
@@ -800,7 +805,7 @@ class InputFrame:
 		return o != null and op == o.op and slot == o.slot and cell == o.cell and count == o.count \
 			and item_index == o.item_index and grade == o.grade and (map == o.map or not NetProtocol.op_has_map(op)) \
 			and (op != Op.THROW or (NetProtocol.wire_point(cursor) == NetProtocol.wire_point(o.cursor) and pick == o.pick)) \
-			and (op != Op.CRAFT or recipe == o.recipe) \
+			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) \
 			and (op != Op.CHEST or chest_take == o.chest_take and chest_half == o.chest_half) and (op != Op.DEMOLISH or piece == o.piece) \
 			and (op != Op.SELL or sell_all == o.sell_all)
 
@@ -826,7 +831,7 @@ class InputFrame:
 					if skill_slot >= 0 and skill_slot < Skills.SLOT_KEYS.size() else "?", slot, cell.x, cell.y, roundi(cursor.x),
 					roundi(cursor.y), pick]
 			Op.CRAFT:
-				return "craft map=%d recipe=%d" % [map, recipe]
+				return "craft map=%d recipe=%d%s" % [map, recipe, " blow" if blow else ""]
 			Op.PRAY:
 				return "pray map=%d" % map
 			Op.ANSWER:
@@ -1550,7 +1555,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 9, sp.y)
 			out.encode_u8(at + 11, clampi(f.pick, 0, 255))  # M9 review: the ally the sender picked
 		Op.CRAFT:
-			out.encode_u16(at, clampi(f.recipe, 0, 65535))  # v29: a u16
+			out.encode_u16(at, clampi(f.recipe, 0, CRAFT_BLOW - 1) | (CRAFT_BLOW if f.blow else 0))  # v29: a u16
 		Op.ANSWER:
 			out.encode_u8(at, f.prayer_no & 0xFF)  # M10b
 			out.encode_u8(at + 1, clampi(f.turn, 0, 255))
@@ -1654,7 +1659,8 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.pick = bytes.decode_u8(at + 11)
 			return f.skill_slot < SkillState.SLOT_COUNT and f.slot < Config.HOTBAR_SLOTS and slot_or_none(f.pick)
 		Op.CRAFT:
-			f.recipe = bytes.decode_u16(at)
+			f.recipe = bytes.decode_u16(at) & ~CRAFT_BLOW
+			f.blow = bytes.decode_u16(at) & CRAFT_BLOW != 0
 			return f.recipe < Crafting.recipe_count()
 		Op.PRAY:
 			return true  # M10b: the map only (the host runs the tap rule on its own state)
