@@ -7,7 +7,7 @@ extends Node2D
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
-##     A green triangle up at the bottom left: better than the gear the player fights with or wears, and for their class.
+##     A small green arrow up at the bottom left: better than the gear the player fights with or wears, and for their class.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
@@ -44,13 +44,13 @@ const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "
 const BAG: Array = [".kk.", "kwwk", "kwwk", ".kk."]
 const BAG_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0x8c, 0x58, 0x30)}
 
-## The mark (bottom left) of gear better than the player's own: a green triangle up. No stem, or it is a cross at this size, and a gold one read as a
-## blessing (eyes new to the game); not gold, as the tier's star, the fittings and the durability are; not at the top left, where the icons have
-## their tier's stars.
-const BETTER: Array = ["....k....", "...kgk...", "..kgggk..", ".kgggggk.", "kgggggggk", ".kkkkkkk."]
+## The mark (bottom left) of gear better than the player's own: a small green arrow up, chosen by eyes new to the
+## game. Its head is wider than its stem of three (with a stem of one and a head of three it was a cross, and a gold one a blessing; with no stem, a
+## part of the blade); not gold, as the tier's star, the fittings and the durability are; not at the top left, where the icons have their tier's stars.
+const BETTER: Array = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]
 const BETTER_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "g": Color8(0xa8, 0xd8, 0x5c)}
 ## IMPL (px in the slot): its top left.
-const BETTER_AT: Vector2i = Vector2i(2, 8)
+const BETTER_AT: Vector2i = Vector2i(3, 7)
 
 var shop: Shop
 var inventory: Inventory
@@ -265,14 +265,23 @@ func better(i: int) -> bool:
 	return shop.left_of(o.item) > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id)
 
 
-## The triangle in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): clear of the tier's stars (top left), the durability (under
+## The arrow in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): clear of the tier's stars (top left), the durability (under
 ## it), an element's stone and a count (bottom right) and what a sale fetches (top right).
 static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
+	var px: Dictionary[Vector2i, Color] = better_px(o)
+	for at: Vector2i in px:
+		ci.draw_rect(Rect2(Vector2(at), Vector2.ONE), px[at])
+
+
+## The px draw_better draws.
+static func better_px(o: Vector2i) -> Dictionary[Vector2i, Color]:
+	var out: Dictionary[Vector2i, Color] = {}
 	for y: int in BETTER.size():
 		var row: String = BETTER[y]
 		for x: int in row.length():
 			if BETTER_COLORS.has(row[x]):
-				ci.draw_rect(Rect2(Vector2(o + BETTER_AT + Vector2i(x, y)), Vector2.ONE), BETTER_COLORS[row[x]])
+				out[o + BETTER_AT + Vector2i(x, y)] = BETTER_COLORS[row[x]]
+	return out
 
 
 ## The entries in stock the recipe kept on the screen is still short of (Hud.pin_needs). Asked once a drawing, as ChestPanel's.

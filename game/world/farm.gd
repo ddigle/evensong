@@ -229,6 +229,24 @@ func plant(feet: Vector2, class_id: String, inv: Inventory, slot: int, c: Vector
 	return r
 
 
+## How many more ticks of growth the crop on tile `c` needs until it is ripe (it grows only while it is wet); 0 for a ripe one, -1 where none grows
+## (no crop, a withered one).
+func ripe_in(c: Vector2i) -> int:
+	var f: Farming.Field = Farming.field_at(data, c) if data.in_bounds(c) else null
+	if f == null or f.kind == Farming.KIND_NONE or f.withered:
+		return -1
+	if f.ripe():
+		return 0
+	var plot: Plot = plots.get(data.index_of(c), null)
+	return (Farming.RIPE_STAGE - f.stage) * Farming.stage_ticks(f.fast, stage_ticks_base) - (plot.progress if plot != null else 0)
+
+
+## How many more ticks tile `c` stays wet with no more water (0: dry).
+func wet_for(c: Vector2i) -> int:
+	var plot: Plot = plots.get(data.index_of(c), null) if data.in_bounds(c) else null
+	return plot.water_left if plot != null else 0
+
+
 ## The watering can lands on tile `c`: the tile is wet for Config.WATER_TICKS from now (Farming.water_refusal). A wet
 ## tile's water starts over (no edit: it was wet already).
 func water(feet: Vector2, c: Vector2i) -> Result:

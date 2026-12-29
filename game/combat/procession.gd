@@ -91,6 +91,11 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	return _pray(a)
 
 
+## The dawn is over (Main): one that never set out is not the next night's. Whoever of it still walks is an ordinary heretic, torch and all.
+func night_over() -> void:
+	_over()
+
+
 func _over() -> void:
 	if priest != null:
 		priest.praying = false

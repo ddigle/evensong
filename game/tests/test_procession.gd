@@ -143,6 +143,7 @@ func _check_stopped() -> void:
 
 ## Walled in, the shrine sends nobody that night, and looks for a way no more; and one of them walled in on the way gives up looking.
 func _check_no_way() -> void:
+	_check_torches_left()
 	var made: Array = _called(Village.Kind.NONE)
 	var a: Arena = made[0]
 	var ps: Array[Player] = made[1]
@@ -220,6 +221,32 @@ func _night(world_seed: int) -> int:
 	return day
 
 
+## Torch bearers with no procession (read from a file whose night is over, or the priest dead before them): ordinary heretics, who fight, fall and
+## start nothing.
+func _check_torches_left() -> void:
+	var made: Array = _called(Village.Kind.NONE)
+	var a: Arena = made[0]
+	var ps: Array[Player] = made[1]
+	a.procession.night_over()
+	a.elite_rest = 0
+	var way: Vector2 = Arena.spawn_feet(a.spread.sources[a.spread.standing_shrines()[0]].rect.position + Vector2i(0, 1))
+	var left: Array[HereticSim] = [a.spawn_heretic(way, HereticSim.KNIFE), a.spawn_heretic(way, HereticSim.PRIEST, true)]
+	for h: HereticSim in left:
+		h.torch = true
+	K.ticks(a, ps, 120)
+	check(a.procession.source < 0 and a.procession.priest == null and a.procession.guards.is_empty(), "torches alone make no procession")
+	check(left.all(func(h: HereticSim) -> bool: return h.torch and h.march.is_empty() and not h.devout and not h.praying), "they go nowhere and pray for nothing")
+	ps[0].sim_position = left[0].pos + Vector2(40.0, 0.0)
+	for t: int in 60:
+		K.ticks(a, ps, 1)
+		ps[0].vitals.hp = Config.PLAYER_HP_MAX
+	check(left[0].has_target, "one who comes near is fought")
+	for h: HereticSim in left:
+		a.hit_heretic(h, 9999)
+	K.ticks(a, ps, 60)
+	check(a.procession.take_events().is_empty() and a.procession.source < 0, "and their fall is no procession's end")
+
+
 func _check_ash() -> void:
 	var sp: CorruptionSpread = Spread.spread_on(1, Village.Kind.NONE)
 	var d: WorldData = sp.data
@@ -255,6 +282,11 @@ func _check_main() -> void:
 	main.hud._note_texts.clear()
 	main._note_daylight(DayClock.Phase.DAY, DayClock.Phase.DUSK)
 	check(a.procession.source >= 0 and Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("행렬")), "said at dusk: %s" % main.hud._note_texts)
+	main._note_daylight(DayClock.Phase.DUSK, DayClock.Phase.NIGHT)
+	main._note_daylight(DayClock.Phase.NIGHT, DayClock.Phase.DAWN)
+	check(a.procession.source >= 0, "still to come till the dawn is over")
+	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	check(a.procession.source < 0, "then no more, whoever was where")
 	a.procession.place = main.world.data.altar_center_px() + Vector2(0.0, 200.0)
 	a.procession._events.append(&"prays")
 	main._note_procession()
