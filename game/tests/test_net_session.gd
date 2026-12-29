@@ -1044,7 +1044,10 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check_eq(p.get("pending", -1), 0, "%s/%s: every input frame acknowledged" % [label, c.name])
 		check_eq(_num(p, "facing_corrections"), 0.0, "%s/%s: the host's derived facing = the predicted one" % [label, c.name])
 		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
-		check_eq(_num(p, "action_corrections"), back, "%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back])
+		if not label.begins_with("brew") or _host_stepped(host, c) == 0.0:  # only where it was seen (the buff runs long): elsewhere it stays a failure
+			check_eq(_num(p, "action_corrections"), back, "%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back])
+		else:
+			note(_stepped_note("%s/%s" % [label, c.name], host, c, "action corrections", _num(p, "action_corrections")))
 		check_eq(mine.get("gatherables", -1), hosts.get("gatherables", -2), "%s/%s: the same gatherables left" % [label, c.name])
 		check_eq(mine.get("drops", []), hosts.get("drops", []), "%s/%s: the same drops" % [label, c.name])
 		check(_flag(r, "bot_finished"), "%s/%s: bot finished" % [label, c.name])
@@ -1503,6 +1506,21 @@ static func _remove_dir(path: String) -> void:
 	for file: String in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)
+
+
+## How many ticks the host stepped the client `c` itself: one more than Config.NET_HOST_STEPS_AFTER_TICKS behind in the middle of something
+## (SessionHost "host_steps": on a loaded machine a child process may be starved that long). A state the host made alone the prediction
+## counts as a correction of its own (Prediction: "is not told apart here"), so a check that wants none of those asks this first and
+## says so (_stepped_note) where it did not judge. Where the host must not step at all, the scenario checks that itself (fightlag).
+func _host_stepped(host: Instance, c: Instance) -> float:
+	var ops: Dictionary = host.result.get("ops", {})
+	var of: Dictionary = ops.get(str(roundi(_num(c.result, "slot"))), {})
+	return _num(of, "host_steps", 0.0)
+
+
+func _stepped_note(who: String, host: Instance, c: Instance, what: String, got: float) -> String:
+	return "%s: the host stepped it itself for %d ticks (starved of its frames), so its %d %s are not judged" % [who,
+		roundi(_host_stepped(host, c)), roundi(got), what]
 
 
 ## How many snares of `slot` the host (its results `h`) refused: each was already thrown on the guest's machine, where the creature is drawn
