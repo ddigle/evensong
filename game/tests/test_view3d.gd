@@ -483,6 +483,21 @@ func _check_sails(view: View3D) -> void:
 				var n: MeshInstance3D = view.solids.shown[e]
 				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
 	check(view.solids.rising.is_empty(), "and stands")
+	# the sails go round by the wind there is, the view's sky
+	var sails: Node3D = view.solids.shown[parts[0] if parts[0].spec.what == &"sails" else parts[1]]
+	var went: Array[float] = []
+	for blows: float in [0.0, 0.5, 1.0] as Array[float]:
+		view.solids.wind = blows
+		var was: Basis = sails.basis.orthonormalized()
+		view.solids.follow(0.1)
+		went.append((was.inverse() * sails.basis.orthonormalized()).get_rotation_quaternion().get_angle())
+	check(absf(went[0] - 0.1 * Solids3D.SAIL_SPEED) < 0.002 and went[0] < went[1] and went[1] < went[2] and absf(went[2] - 0.1 * Solids3D.SAIL_GALE) < 0.002,
+		"the sails turn as ever in a calm, faster the more it blows (%s)" % [went])
+	view.solids.wind = 0.0
+	view._sky.wind = 1.0
+	view._process(0.0)
+	check(view.solids.wind > 0.9, "the wind the sails go by is the sky's (%.2f)" % view.solids.wind)
+	view._sky = Weather.new()
 	var early: PackedStringArray = []
 	view._light(0.0)
 	for l: Node in view.world.lighting.torches.get_children():
