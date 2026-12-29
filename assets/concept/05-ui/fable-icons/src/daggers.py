@@ -5,7 +5,8 @@
 # dependencies = ["pillow"]
 # ///
 """The thief's two daggers, crossed (his mark is the pair on his back). Short, broad and pointed: long ones read as crossed swords, two side by side as
-one forked blade. The outermost dots are empty; the top left is free for the tiers' stars."""
+one forked blade. The outermost dots of the plain one are empty; the tiers' first star
+covers the left one's point, as it does a dot or two of the bow and the pickaxe."""
 import shutil
 import sys
 

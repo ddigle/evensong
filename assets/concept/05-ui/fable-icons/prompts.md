@@ -153,6 +153,6 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 
 ## 시프의 단검 셋 (2026-12-30, 생성 0회)
 
-`dagger_f01.png`, `dagger_t1_f01.png`(철), `dagger_t2_f01.png`(은). 엇갈린 짧은 칼 두 자루(시프의 표식은 등의 쌍검). 기본 하나를 `src/daggers.py`에 손으로 찍고, 철과 은은 다른 무기와 같이 `build.py`의 `tier1()`, `tier2()`가 만든다. 16x16, 가장자리 1px을 비운다. 물건 번호가 아직 없어 게임에는 보이지 않는다
+`dagger_f01.png`, `dagger_t1_f01.png`(철), `dagger_t2_f01.png`(은). 엇갈린 짧은 칼 두 자루(시프의 표식은 등의 쌍검). 기본 하나를 `src/daggers.py`에 손으로 찍고, 철과 은은 다른 무기와 같이 `build.py`의 `tier1()`, `tier2()`가 만든다. 16x16, 단계의 별 말고는 가장자리 1px을 비운다. 첫 별이 왼쪽 칼끝을 덮는다. 물건 번호가 아직 없어 게임에는 보이지 않는다
 - 처음 보는 모델 넷이 고른 것: 나란한 두 자루(날이 갈라진 칼 하나로 보임)와 부채꼴(집게로 보임)보다 엇갈린 것이 둘 다 1등. 긴 날은 검으로 보여 짧고 넓게 줄였고, 줄인 두 판이 한 번씩 1등이었다. 뭉툭하다는 말에 칼끝을 뾰족하게 하고 자루를 밝게 한 것은 다시 묻지 않았다
 - 다시 만들기: `uv run -q --no-project --with pillow python -B assets/concept/05-ui/fable-icons/src/daggers.py --copy` → Godot `--import`
