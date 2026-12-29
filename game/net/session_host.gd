@@ -449,6 +449,8 @@ func on_peer_disconnected(peer_id: int) -> void:
 		# M5c: the altar does not leave with its carrier (PROVISIONAL Config.ALTAR_SET_DOWN_WHEN_CARRIER_LEAVES: around its
 		# feet, or false: where it was picked up first; M5-fix: either way by the placing rules, never over anything).
 		_set_altar_down(leaving, true)
+	if leaving != null:
+		_share_back(leaving)
 	var slot: int = roster.release(peer_id)
 	broadcast.note_activity(s.tick)
 	s.bots.note_gone(peer_id)  # a player who left will not finish a bot any more
@@ -545,6 +547,7 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	m.heard_tick = s.tick
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
@@ -1387,9 +1390,14 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data, chests)
+	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
+		if not r.call.is_empty() and Crafting.CALL_WHYS.has(o.why):
+			_say_refused(m, o.why, of)
 		return
+	if not r.call.is_empty():
+		tell(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, m.slot, of, true)
 	for i: int in chests.size():
 		var was: Array[ItemStack] = before[i]
 		var key: Vector2i = p.data.chests.find_key(chests[i])
@@ -1581,6 +1589,18 @@ func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> voi
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
 
+## Why the call of the boss on map `of` was refused, to client `m` alone (the host foresees his own: Main._on_request_made): once in
+## Config.NET_REFUSAL_SAY_TICKS for the same reason. The log has it from _refuse_op.
+func _say_refused(m: NetMember, why: String, of: int) -> void:
+	if m == s.local or (m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS) or not peers_on(m.map_id).has(m.peer_id):
+		return
+	m.refusal_told = why
+	m.refusal_told_tick = s.tick
+	var e: NetProtocol.ShotEvent = _note_event(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(why), 0), m.slot, of)
+	s.send_shots(m.peer_id, NetProtocol.encode_shots(m.map_id, [e] as Array[NetProtocol.ShotEvent]))
+	shot_messages_sent += 1
+
+
 ## The host's own frame for this tick (keys / mouse / bot) with one waiting local request attached.
 func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
@@ -1768,6 +1788,7 @@ func on_input(peer_id: int, payload: PackedByteArray) -> void:
 		s.unknown_senders += 1
 		return
 	s.members[slot].gate.receive(NetProtocol.decode_inputs(payload))
+	s.members[slot].heard_tick = s.tick
 
 
 func tick(action: NetBot.Action, now: int) -> void:
@@ -1943,6 +1964,21 @@ func _send_states() -> void:
 		StateBroadcast.Send.KEYFRAME:
 			for peer: int in remote_peers():
 				s.send_keyframe(peer, broadcast.payload)
+
+
+## Whether `p`'s client is on its way out: its LEAVE ran, and what comes into his bag here since then no longer reaches him.
+func is_leaving(p: Player) -> bool:
+	return s.members.values().any(func(m: NetMember) -> bool: return m.player == p and m.leaving)
+
+
+## Member `m`'s connection ended: his share of a called boss, if his line was dead already as he got it (nobody can tell then: one who stands still
+## is as silent), goes to where the boss stood, and everybody hears whose it is.
+func _share_back(m: NetMember) -> void:
+	if m.share.is_empty() or m.leaving or m.heard_tick > m.share_tick + Config.NET_SHARE_SURE_TICKS or s.tick - m.share_tick > Config.NET_SHARE_BACK_TICKS:
+		return
+	for e: EditLog.WorldEdit in boss_fight(m.share_map).lay_share(m.share):
+		apply_world_edit(e, m.share_map)
+	tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, Config.CLASSES.find(m.class_id), m.share_map, true)
 
 
 func _drop_silent_peers(now: int) -> void:
@@ -2229,15 +2265,19 @@ func tell(note: int, cell: Vector2i, n: int, map: int, everywhere: bool = false)
 	for on: int in arenas:
 		if on != map and not everywhere:
 			continue
-		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
-		e.kind = NetProtocol.ShotEvent.Kind.NOTE
-		e.sub = note
-		e.id = map
-		e.cell = cell
-		e.count = n
-		arenas[on].shot_events.append(e)
+		arenas[on].shot_events.append(_note_event(note, cell, n, map))
 		if s.local != null and s.local.map_id == on:
 			s.told.emit(note, cell, n, map)
+
+
+static func _note_event(note: int, cell: Vector2i, n: int, map: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.NOTE
+	e.sub = note
+	e.id = map
+	e.cell = cell
+	e.count = n
+	return e
 
 
 ## A member who just arrived on map `map` (welcome, map entry): its enemies as a reliable keyframe and the
@@ -3784,9 +3824,8 @@ func _creature_snapshot(peer: int) -> void:
 	creature_bytes_sent += payload.size()
 
 
-## format-29: the bosses that lie called back here, as the world message's bits (bit i: WorldProgress.BOSS_LEADER, BOSS_SAINT): the fights
-## know (BossFight.called: the world file had the boss killed and its fight not dead; a session leaves it lying and keeps the call for the
-## next game alone), not the progress, so the message goes when this changes too (_calls_sent).
+## format-29: the bosses that wait called back here, as the world message's bits (bit i: WorldProgress.BOSS_LEADER, BOSS_SAINT): the fights
+## know (BossFight.called), not the progress, so the message goes when this changes too (_calls_sent).
 func called_bits() -> int:
 	var bits: int = 0
 	for map: int in arenas:
@@ -3876,8 +3915,11 @@ func _setup_boss(a: Arena, w: GameWorld) -> void:
 	a.boss = BossFight.new()
 	a.boss.setup_for(a, w.data.map_id, w.data.world_seed)
 	a.boss.players_now = players_on.bind(w.data.map_id)  # M12c-fix: the members on its map at a blow (a leaver's Player is freed at once)
+	a.boss.away = is_leaving
 	a.boss.test_hp = s.options.test_boss_hp
 	a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(s.options.test_boss_attack), BossSim.Attack.NONE)
+	if w.data.progress != null:
+		w.data.progress.keep_fight(a.boss)
 	# M13b: the test pillar hits go on after a saved world's, then the room is logged (_setup_combat)
 
 
@@ -3995,11 +4037,21 @@ func _step_boss() -> void:
 		_boss_kills_seen[map] = killed
 		if f.record != null and s.local != null and s.local.map_id == map:
 			s.fight_won.emit(f.record, f.saint())
+		if f.call_won:
+			tell(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, map, true)
+			for of: int in f.shares_left:
+				tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, map, true)
 		if f.saint() and spread != null:
 			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():
 			var m: NetMember = s.members[slot]
 			var pid: int = m.player.get_instance_id()
+			if f.rewarded.has(pid):
+				m.share = f.rewarded[pid]
+				m.share_tick = s.tick
+				m.share_map = map
+				m.inventory_dirty = true
+				m.count_combat("call_rewards")
 			if not f.relics_given.has(pid):
 				continue
 			m.inventory_dirty = true

@@ -90,6 +90,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"root_dug": [-21.0, 2, 1, "shovel", "뿌리 아가리를 파냄"],
 	&"snare": [-22.0, 2, 1, "sfx1_spring_06,sfx1_spring_08", "덫에 걸림"],
 	&"tomb_open": [-18.0, 1, 2, "stone_door", "봉인된 무덤이 열림", -5.0],
+	&"boss_called": [-23.0, 1, 1, "quake", "부른 보스가 제 방에 다시 섬", -5.0],
 	# boss 1
 	&"boss_wake": [-17.0, 1, 2, "rsp_giant2", "보스 1: 깨어남"],
 	&"boss_warn_cleave": [-19.0, 1, 2, "tiny_metal_knife_scrape_03", "보스 1: 베기 예고"],

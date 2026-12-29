@@ -3,6 +3,8 @@ extends "res://tests/base_test.gd"
 ## changes on its machine, where offline the same words come from Main's own steps. One process: main.tscn offline, then made a client
 ## (NetSession.role, a SessionClient with nothing on the wire) and ticked through Main's session branch (_physics_process).
 
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+
 
 func run() -> Array[String]:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -20,6 +22,8 @@ func run() -> Array[String]:
 	_check_daylight(main)
 	_check_room(main, p)
 	_check_bag(main, p)
+	_check_call(main, p)
+	_check_named(main, p)
 	main.net.client = null
 	main.net.role = role
 	_check_clock_hold()
@@ -35,6 +39,43 @@ static func _session_tick(main: Main, n: int = 1) -> void:
 static func _clear_notes(main: Main) -> void:
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
+
+
+## The name over an elite near a guest is the one of its two tricks the host's record says, as alone (Main._update_trick_names).
+func _check_named(main: Main, p: Player) -> void:
+	main.net.client._combat_on(Config.MAP_SURFACE, main.world)
+	var a: Arena = main.net.client.combat.arena
+	var h: HereticSim = HereticSim.new()
+	h.id = 9
+	h.make(HereticSim.CROSSBOW, true)
+	h.pos = p.sim_position + Vector2(40.0, 0.0)
+	a.heretics.append(h)
+	for trick: bool in [false, true]:
+		h.trick = trick
+		main.net.client.combat_view.sync([p] as Array[Player], true)
+		main._update_trick_names()
+		var node: Heretic = main.net.client.combat_view.heretics.get(h.id, null)
+		check(node != null and node.trick_name != null and node.trick_name.visible and node.trick_name.text == NamesKo.trick(h), "a guest sees its name (its other trick: %s)" % trick)
+	main.net.client.drop_combat()
+	main.net.client.combat = null
+	main._update_trick_names()  # with nothing left to name
+	var guest: SessionClient = main.net.client
+	main.net.client = null
+	main.net.role = NetSession.Role.HOST
+	main.net.options = CliOptions.current()
+	main.net.host = SessionHost.new(main.net)
+	main.net.host.arenas[Config.MAP_SURFACE] = main.arenas[Config.MAP_SURFACE]
+	main.net.host.views[Config.MAP_SURFACE] = main.combat_views[Config.MAP_SURFACE]
+	main.arenas[Config.MAP_SURFACE].heretics.append(h)
+	main.combat_views[Config.MAP_SURFACE].sync([p] as Array[Player], true)
+	main._update_trick_names()
+	var hosts: Heretic = main.combat_views[Config.MAP_SURFACE].heretics.get(h.id, null)
+	check(hosts != null and hosts.trick_name != null and hosts.trick_name.visible, "and so does the host")
+	main.arenas[Config.MAP_SURFACE].heretics.erase(h)
+	main.net.host = null
+	main.net.options = null
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = guest
 
 
 ## start-3: the host lifts the altar (its state's carrying flag comes to this player): said once as it happens, as offline.
@@ -119,6 +160,94 @@ func _check_boss(main: Main) -> void:
 	main.world.data.progress.defeat_boss()
 	main._say_saint_fell()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.BOSS_FELL]), "the leader's death (the world message's flag): said")
+
+
+## A boss called back (NetProtocol.Note.CALL_*), as this machine reads it; and the guest's own file, written once his payment is paid back.
+func _check_call(main: Main, p: Player) -> void:
+	var me: NetMember = NetMember.new()
+	me.slot = 1
+	me.player = p
+	me.map_id = Config.MAP_SURFACE
+	var other: NetMember = NetMember.new()
+	other.slot = 2
+	other.class_id = "archer"
+	main.net.local = me
+	main.net.members[1] = me
+	main.net.members[2] = other
+	var said: Callable = func(note: int, n: int, cell: Vector2i = Walls.NO_CELL) -> PackedStringArray:
+		_clear_notes(main)
+		main._on_told(note, cell, n, Config.MAP_DUNGEON)
+		return main.hud._note_texts.duplicate()
+	var friend: String = NamesKo.friend_name("", "archer")
+	check_eq(said.call(NetProtocol.Note.CALL_STANDS, 1), PackedStringArray([NamesKo.told(NetProtocol.Note.CALL_STANDS, 1, Config.MAP_DUNGEON)]), "one's own call")
+	var theirs: PackedStringArray = said.call(NetProtocol.Note.CALL_STANDS, 2)
+	check(theirs.size() == 2 and theirs.has(NamesKo.told(NetProtocol.Note.CALL_STANDS, 2, Config.MAP_DUNGEON, friend)) and theirs.has(NamesKo.CALL_EACH),
+		"another's: who, and that each pays for his own (%s)" % [theirs])
+	var share: PackedStringArray = said.call(NetProtocol.Note.CALL_SHARE_LEFT, 2)
+	check(share.size() == 1 and share[0].contains(NamesKo.class_name_of("archer")), "a share left: the class of the number, not the player of that slot (%s)" % [share])
+	var awake: Vector2i = Vector2i(Crafting.CALL_WHYS.find(Crafting.WHY_CALL_AWAKE), 0)
+	var not_mine: PackedStringArray = said.call(NetProtocol.Note.CALL_REFUSED, 2, awake)
+	check(not_mine.is_empty() and main.hud.refused_now() != NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "another's refusal: nothing")
+	said.call(NetProtocol.Note.CALL_REFUSED, 1, awake)
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "his own: why")
+	_clear_notes(main)
+	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)  # the leader's first fall was said a moment ago here
+	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	main._say_fall(false)
+	check_eq(main.hud._note_texts.size(), 1, "its fall is said once, seen or told")
+	_clear_notes(main)
+	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)
+	var seen: BossFight = BossFight.mirror(Arena.mirror(main.worlds[Config.MAP_DUNGEON].data), main.arenas[Config.MAP_DUNGEON].boss.site(), false)
+	seen.sim.state = BossSim.State.DEAD
+	seen.called = true
+	main._say_watched_fall(seen, false)
+	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.told(NetProtocol.Note.CALL_WON, 0, Config.MAP_DUNGEON)]), "seen before it is told: once too")
+	main.net.members.clear()
+	main.net.local = null
+	# An open bench follows what the host's word changes: the row comes with the first word of a host, here.
+	var progress: WorldProgress = main.world_progress()
+	progress.fights.clear()  # this world was played alone: a guest has none
+	var bench: Crafting.StationAt = Crafting.StationAt.new()
+	bench.kind = Crafting.RELIC
+	main.open_crafting(bench)
+	main._redraw_chest()
+	var rows: int = main.hud.crafting.recipes.size()
+	progress.heard_calls = 0
+	progress.revision += 1
+	main._redraw_chest()
+	check(main.crafting_open() and main.hud.crafting.recipes.size() == rows + 1 and main.hud.crafting.recipes.has(Crafting.recipe(Config.CALL_LEADER)),
+		"an open bench is drawn again (%d, %d)" % [rows, main.hud.crafting.recipes.size()])
+	main.close_crafting()
+	# His file: once when he has paid, once when he is paid back.
+	main._character_live = true
+	main.character_name = "guest"
+	progress.set_paid(WorldProgress.BOSS_LEADER, 1 << Config.CLASSES.find(p.class_id()) | 1 << Config.CLASSES.find("archer"))
+	main._calls_owed = -1
+	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, 0], "come in with it paid: nothing to write")
+	main._calls_owed = 0
+	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, Main.CALL_SAVE_TICKS - 1], "paid now: written shortly after")
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_notes_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.saves = SaveStore.new(dir)
+	main.save_writes = true
+	for i: int in 2 * Main.CALL_SAVE_TICKS:
+		main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, 0], "once")
+	check(FileAccess.file_exists(main.saves.character_path("guest")), "and it is written")
+	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
+	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: the same")
+	for i: int in Main.CALL_SAVE_TICKS:
+		main._tick_progress_saves()
+	check_eq(main._call_save_in, 0, "and once")
+	main._character_live = false
+	main.character_name = ""
+	main.save_writes = false
+	main.saves = null
+	SaveWorldTest._remove_dir(dir)
 
 
 ## start-7, night-8: a session's evening and morning say what they mean (since 2-4a a client runs the host's hour from its world message, and

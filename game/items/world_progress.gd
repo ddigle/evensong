@@ -22,9 +22,8 @@ var boss2_defeated: bool = false
 ## file (WorldSave "BOS3") or a host's world message has it.
 var boss3_defeated: bool = false
 ## format-29 (the world file's CALL, the world message): the classes that paid for each boss's call since it was last killed, BOSSES cells of
-## sixteen bits (bit i = Config.CLASSES[i]; cell BOSS_LEADER, BOSS_SAINT, BOSS_THIRD). Nothing fills it yet (0 each): the calls are foes' to
-## join to it (paid_by, set_paid). Whether a boss is called is not here: its fight says so (BossFight.called; the file's "killed, and its
-## record not dead").
+## sixteen bits (bit i = Config.CLASSES[i]; cell BOSS_LEADER, BOSS_SAINT, BOSS_THIRD; pay_call, BossFight._give_call_reward). Whether a boss is
+## called is not here: its fight says so (BossFight.called; the file's "killed, and its record not dead"), to a guest its host (heard_calls).
 var paid: PackedInt32Array = [0, 0, 0]
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
@@ -60,9 +59,11 @@ var marks_yesterday: int = 0
 ## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place): what the
 ## pilgrim left a crystal for (PilgrimRoad.thank).
 var road: int = 0
-## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's (a session has none yet: no row, no
-## call). Held weakly: the arenas own them.
+## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's and a host's (keep_fight). Held
+## weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
+## A guest's, which has no fights: the bosses called back, as the host's last world message says (bit i: BOSS_LEADER, BOSS_SAINT; -1: no host).
+var heard_calls: int = -1
 ## Calls made and called bosses killed since the world was opened (Main saves the world when it moves).
 var calls: int = 0
 ## Moves whenever something here changed (views redraw on it).
@@ -271,10 +272,56 @@ func set_road_place(which: int, place: int) -> bool:
 	return true
 
 
+static func boss_of_call(id: StringName) -> int:
+	return BOSS_SAINT if id == Config.CALL_SAINT else BOSS_LEADER
+
+
+func _killed(id: StringName) -> bool:
+	return boss2_defeated if id == Config.CALL_SAINT else boss_defeated
+
+
+func keep_fight(f: BossFight) -> void:
+	fights[Config.CALL_SAINT if f.saint() else Config.CALL_LEADER] = weakref(f)
+
+
+## Whether call `id` has a row at the relic bench: its boss was killed, and somebody here knows its fight.
+func can_call(id: StringName) -> bool:
+	return fight_for(id) != null or _killed(id) and heard_calls >= 0
+
+
+## Why a player of `class_id` may not pay for call `id` now ("" = he may; Crafting's reasons). The first who pays has the boss stand up again; until it
+## wakes the other classes pay too, each once, for a reward of their own. A guest does not see the boss's room: "", and the host may refuse it.
+func call_refusal(id: StringName, class_id: String) -> String:
+	if not can_call(id):
+		return Crafting.WHY_NO_CALL
+	var fight: BossFight = fight_for(id)
+	var boss: int = boss_of_call(id)
+	var called: bool = fight.called if fight != null else heard_calls & (1 << boss) != 0
+	if not called:
+		return fight.call_refusal() if fight != null else ""
+	var bit: int = 1 << Config.CLASSES.find(class_id)
+	if paid_by(boss) & bit != 0:
+		return Crafting.WHY_CALL_PAID
+	if paid_by(boss) == 0:  # a call from before payments were kept
+		return Crafting.WHY_CALLED
+	return Crafting.WHY_CALL_AWAKE if fight != null and fight.sim.awake() else ""
+
+
+## `class_id` pays for call `id` (call_refusal said ""). Whether it was the first: the boss stands up again.
+func pay_call(id: StringName, class_id: String) -> bool:
+	var fight: BossFight = fight_for(id)
+	var boss: int = boss_of_call(id)
+	var first: bool = not fight.called
+	if first:
+		fight.call_back()
+	set_paid(boss, 1 << Config.CLASSES.find(class_id) | (0 if first else paid_by(boss)))
+	note_call()
+	return first
+
+
 ## The fight call `id` stands up again (null: none here, or that boss was never killed).
 func fight_for(id: StringName) -> BossFight:
-	var killed: bool = boss2_defeated if id == Config.CALL_SAINT else boss_defeated
-	if not killed or not fights.has(id):
+	if not _killed(id) or not fights.has(id):
 		return null
 	var f: Variant = fights[id].get_ref()
 	if not f is BossFight:

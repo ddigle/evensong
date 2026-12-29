@@ -72,13 +72,19 @@ func _check_prayers(main: Main) -> void:
 	check_eq(_heard(&"dark_prayer"), 0, "below it is only said")
 	var below: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(below.chapel != null, "the dungeon has its chapel")
-	below.chapel.priest = below.spawn_heretic(main.player.sim_position + Vector2(30.0, 0.0), HereticSim.PRIEST)
-	for e: StringName in [&"seen", &"broken", &"done"] as Array[StringName]:
-		below.chapel._events.append(e)
-		main._note_chapel()
-		check_eq(_heard(&"dark_prayer"), 1 if e == &"done" else 0, "the chapel: %s" % e)
-	check_eq(_where(&"dark_prayer"), below.chapel.priest.pos, "at the priest")
-	below.chapel.priest = null
+	var priest: Vector2i = Aim.feet_cell(main.player.sim_position) + Vector2i(2, 0)
+	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT, NetSession.Role.HOST] as Array[NetSession.Role]:
+		main.net.role = role  # in a session the host's word (NetSession.told) comes to the same place, with its map
+		for note: int in [NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE] as Array[int]:
+			main._on_told(note, priest, 0, Config.MAP_DUNGEON)
+			check_eq(_heard(&"dark_prayer"), 1 if note == NetProtocol.Note.CHAPEL_DONE else 0, "the chapel, role %d: %d" % [role, note])
+		check_eq(_where(&"dark_prayer"), WayMap.middle_of(priest), "at the priest")
+		main._on_told(NetProtocol.Note.CHAPEL_DONE, priest, 0, Config.MAP_DUNGEON2)
+		check_eq(_heard(&"dark_prayer"), 0, "another map's chapel")
+		for note: int in [NetProtocol.Note.CALL_STANDS, NetProtocol.Note.CALL_PAID] as Array[int]:
+			main._on_told(note, Walls.NO_CELL, 0, Config.MAP_DUNGEON2)
+			check_eq(_heard(&"boss_called"), 1 if note == NetProtocol.Note.CALL_STANDS else 0, "a boss called, whatever map one is on, role %d: %d" % [role, note])
+	main.net.role = NetSession.Role.OFFLINE
 
 
 ## The tomb's stone at the tomb, the runner's horn from his side but never from too far, both on their own map only.

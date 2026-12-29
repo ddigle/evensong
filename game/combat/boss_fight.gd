@@ -249,11 +249,17 @@ var _players: Array[Player] = []
 ## from a member's frame lands before this tick's step, after a member may have left (its Player freed) or taken the stairs either way since
 ## the last step: the wake's player count and the kill's relics read this, never the last step's list (_players_here). Unset: _players.
 var players_now: Callable = Callable()
+## A session's host: whether this player is on his way out (SessionHost.is_leaving): his bag is with him already.
+var away: Callable = Callable()
 ## Test hooks (--test-boss-hp, --test-boss-attack; tests): its HP when it wakes (0 = its max) and the only attack it uses (NONE = drawn).
 var test_hp: int = 0
-## Dead before, called back at the relic bench (call_back) and not killed since; calls_on: offline Main's fights, which stand up at it.
+## Dead before, called back at the relic bench (call_back) and not killed since.
 var called: bool = false
-var calls_on: bool = false
+## The last kill's: whether it was a called one's; who got a share of its reward (instance ids), and the classes that paid and were not there (indices
+## in Config.CLASSES): theirs lie where it stood.
+var call_won: bool = false
+var rewarded: Dictionary[int, Array] = {}
+var shares_left: Array[int] = []
 var test_attack: int = BossSim.Attack.NONE
 ## Test hook (tests that only count blows): awake, it neither walks, picks a target nor attacks (its timers, hits and effects run on).
 var frozen: bool = false
@@ -594,11 +600,10 @@ func call_refusal() -> String:
 	return "" if free else Crafting.WHY_ROOM_BUILT
 
 
-## A dead boss stands asleep in its room again, whole, its pillars too; that it was killed stays (WorldProgress: the spread, the entrance). A session
-## keeps the call for later and leaves it lying (calls_on).
+## A dead boss stands asleep in its room again, whole, its pillars too; that it was killed stays (WorldProgress: the spread, the entrance).
 func call_back() -> void:
 	called = true
-	if calls_on and sim != null and not sim.alive():
+	if sim != null and not sim.alive():
 		sim.hp_max = sim.own_hp_for(1)  # not what those who killed it had made of it; its next wake counts them again
 		reset("called")
 
@@ -626,13 +631,6 @@ static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 		if p.tile == c:
 			return true
 	return false
-
-
-## Whether tile `c` is the rubble of a boss that was called back and still lies there (a session keeps the call: call_back): its pillar stands up again
-## with no more asking when the world is next played alone, so not even a torch goes down on it.
-static func awaited_ground(data: WorldData, c: Vector2i) -> bool:
-	var f: BossFight = data.boss_fight if data != null else null
-	return f != null and f.called and f.defeated() and pillar_ground(data, c)
 
 
 ## `feet`, or when a standing pillar is on them (it was rubble a moment ago, or when the world was saved) the nearest free tile around: from
@@ -1608,6 +1606,11 @@ func _die(by: int) -> void:
 			var slot: int = arena().slot_of(p.get_instance_id())
 			if slot != NetProtocol.NO_SLOT:
 				_wire(record.event(p.get_instance_id(), slot, WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER))
+	call_won = called
+	rewarded.clear()
+	shares_left.clear()
+	relics_given.clear()
+	relics_dropped.clear()
 	if called:
 		called = false
 		_give_call_reward(here)
@@ -1671,10 +1674,29 @@ func _room_on_ground(what: String) -> bool:
 	return _drops_after_pending() < Config.MAX_DROPS
 
 
-## A called boss's kill (Config.BOSS_CALL_REWARD): one payment, one reward, no relic: into the bag of the one who called it (the map's first player:
-## the local one), what does not fit at the feet.
-func _give_call_reward(players: Array[Player]) -> void:
-	var p: Player = players[0] if not players.is_empty() else null  # nobody left on the map: it waits where the boss stood
+## A called boss's kill: one payment, one reward (Config.BOSS_CALL_REWARD), no relic. Every class that paid gets its own: the first of it on the map, down
+## or not; none there (back at the altar, gone home, `away`): it waits where the boss stood. A call from before payments were kept: the map's first player.
+func _give_call_reward(on_map: Array[Player]) -> void:
+	var players: Array[Player] = on_map.filter(func(p: Player) -> bool: return not away.is_valid() or not away.call(p))
+	var progress: WorldProgress = WorldProgress.of(data)
+	var boss: int = WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER
+	var paid: int = progress.paid_by(boss) if progress != null else 0
+	if paid == 0:
+		_give_share(players[0] if not players.is_empty() else null)
+		return
+	for i: int in Config.CLASSES.size():
+		if paid & (1 << i) == 0:
+			continue
+		var whose: Array[Player] = players.filter(func(p: Player) -> bool: return p.class_id() == Config.CLASSES[i])
+		if whose.is_empty():
+			shares_left.append(i)
+		_give_share(whose[0] if not whose.is_empty() else null)
+	progress.set_paid(boss, 0)
+
+
+## One reward into the bag of `p`, what does not fit at the feet; null: where the boss stood.
+func _give_share(p: Player) -> void:
+	var got: Array[Array] = []
 	for row: Array in Config.BOSS_CALL_REWARD[Config.CALL_SAINT if saint() else Config.CALL_LEADER]:
 		var item: StringName = row[0]
 		var count_of: int = row[1]
@@ -1684,7 +1706,21 @@ func _give_call_reward(players: Array[Player]) -> void:
 		var lies: bool = left > 0 and _room_on_ground("call reward")
 		if lies:
 			_lay_down(p.sim_position if p != null else sim.home, item, left)
+		if count_of > left:
+			got.append([item, count_of - left])
 		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left if lies else 0])
+	if p != null:
+		rewarded[p.get_instance_id()] = got
+
+
+## What was put into a bag nobody has any more (`got`: rows of `rewarded`), on the ground where the boss stood: the edits.
+func lay_share(got: Array) -> Array[EditLog.WorldEdit]:
+	for row: Array in got:
+		var item: StringName = row[0]
+		var n: int = row[1]
+		if _room_on_ground("call reward"):
+			_lay_down(sim.home, item, n)
+	return take_edits()
 
 
 ## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).
