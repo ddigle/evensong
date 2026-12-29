@@ -290,6 +290,44 @@ func _check_ring(a: Arena) -> void:
 	flat.setup(a, figures, ground)
 	check(flat.prayer_ring() > 0.0 and flat.prayer_ring() == a.procession.ring_px(), "a ring of %.1f px is drawn round him" % flat.prayer_ring())
 	flat.clear()
+	_check_halo(a, figures)
+
+
+## The halo over him fills as he prays; a blow shows at once, more than the second it takes, and the gold left is the truth.
+func _check_halo(a: Arena, figures: Node2D) -> void:
+	var pr: Procession = a.procession
+	var had: int = pr.prayed
+	var px: Array[Vector2i] = PrayerHalo.ring()
+	check(px[0] == Vector2i(0, -PrayerHalo.RY) and px[px.size() / 4].x > 0 and px[px.size() * 3 / 4].x < 0, "it fills clockwise from its back")
+	for c: Vector2i in px:
+		check(px.has(Vector2i(-c.x, c.y)) and px.has(Vector2i(c.x, -c.y)) and absi(c.x) <= PrayerHalo.RX and absi(c.y) <= PrayerHalo.RY and c != Vector2i.ZERO, "%s: round and hollow" % c)
+	check(PrayerHalo.lit_for(0.0) == 1 and PrayerHalo.lit_for(0.9999) == px.size() - 1 and PrayerHalo.lit_for(1.0) == px.size(), "full when it is done and not before")
+	check(Cards3D.WORDS.has(PrayerHalo.NAME), "the 3D picture writes it over the grass")
+	var view: CombatView = CombatView.new()
+	add_node(view)
+	view.setup(a, figures)
+	pr.prayed = Config.PROCESSION_PRAYER_TICKS / 2
+	view.sync([], true)
+	var halo: PrayerHalo = view.heretics[pr.priest.id].halo
+	check(halo != null and halo.visible and halo.lit == px.size() / 2 and halo.piece == 0, "half the prayer: half of it gold")
+	for h: HereticSim in a.heretics:
+		check(h == pr.priest or view.heretics[h.id].halo == null, "nobody else has one")
+	pr.prayed -= Config.PROCESSION_BLOW_TICKS
+	view.sync([], true)
+	var left: int = halo.lit
+	check(left == PrayerHalo.lit_for(pr.fill()) and left < px.size() / 2 and halo.piece > 0, "a blow: %d of %d px left" % [left, px.size()])
+	check(halo.colour_of(left - 1) in HpBar.GOLD and halo.colour_of(left) == HpBar.NOTCH and halo.colour_of(left + PrayerHalo.PIECE_PX - 1) == HpBar.NOTCH
+		and halo.colour_of(left + PrayerHalo.PIECE_PX) == HpBar.LOST, "and a piece of %d px knocked off" % PrayerHalo.PIECE_PX)
+	for i: int in PrayerHalo.PIECE_TICKS:
+		check(halo.piece > 0, "seen for a moment")
+		view.sync([], true)
+	check(halo.piece == 0 and halo.lit == left and halo.colour_of(left) == HpBar.LOST, "then gone, what is left the same")
+	pr.priest.praying = false
+	view.sync([], true)
+	check(not halo.visible, "he prays no more: none")
+	pr.priest.praying = true
+	pr.prayed = had
+	view.clear()
 
 
 ## They come from a shrine far off before a near one, of near ones from the farthest; and not while the prayers hold all the land they may.
@@ -482,6 +520,16 @@ func _check_saved(main: Main) -> void:
 			t += 1
 		check_eq(said, ([&"done"] if when == "at prayer" else [&"prays", &"done"]) as Array[StringName], "%s: to its end (%d ticks)" % [when, t])
 		check_eq(a.heretics.size(), Config.PROCESSION_GUARDS.size() + 1, "%s: five of them in all" % when)
+	var way: PackedVector2Array = Procession.way_from(a.data, Arena.spawn_feet(a.spread.sources[a.spread.standing_shrines()[0]].rect.position + Vector2i(0, 1)))
+	Spread.put(a.data, Procession.ash_edits(a.data, Vector2i((way[-1] / Config.TILE).floor())))
+	var ash: int = Procession.ash_taken(a.data)
+	var saved: WorldSave.Saved = WorldSave.read(main.capture_world())
+	if check(ash > 0 and saved.ok() and saved.fitted.is_empty(), "their ash (%d tiles) is written and read as it is (%s %s)" % [ash, saved.error, saved.fitted]):
+		var again: WorldData = saved.maps[Config.MAP_SURFACE]
+		var from: CorruptionSpread = CorruptionSpread.new()
+		from.setup(again, null, again.world_seed, SurfaceGen.ash_zones_of(again))
+		var told: Callable = func(s: CorruptionSpread.Source) -> Array: return [s.kind, s.zone, s.rect]
+		check(from.sources.map(told) == a.spread.sources.map(told) and Procession.ash_taken(again) == ash, "and opened again it has the same shrines in the same order")
 	a.heretics.clear()
 	var late: Procession = Procession.new()
 	var rec: WorldSave.ProcessionRecord = WorldSave.ProcessionRecord.new()
