@@ -38,9 +38,9 @@ func _check_ground() -> void:
 
 
 ## Every instance uniform of a shader, its includes' too, has a place (instance_index) of its own, and what one mesh is drawn with (a card and
-## its half-clear px) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
+## its half-clear px, a heretic where he is hidden) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
 func _check_places() -> void:
-	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader"])]
+	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader", "res://view3d/card_behind.gdshader"])]
 	for dir: String in ["res://view3d", "res://view3d/town", "res://view3d/deep", "res://view3d/casts"]:
 		for f: String in DirAccess.get_files_at(dir):
 			if f.ends_with(".gdshader"):
@@ -208,6 +208,43 @@ func _check_shade(main: Main, view: View3D, map: int) -> void:
 	var folk: Array[Cards3D.Card] = view.cards._alive.filter(func(c: Cards3D.Card) -> bool: return is_instance_valid(c.node) and c.node is Heretic)
 	check(not folk.is_empty() and folk.all(func(c: Cards3D.Card) -> bool: return _calm_of(c) == 1.0), "a heretic beside him takes all of it (%d)" % folk.size())
 	a.heretics.erase(h)
+	check(view.cards.embers == null, "no coals down here")
+
+
+## Out at night each heretic is seen by the coal he carries, on the side he looks to; the dead put theirs out, and a root has none.
+func _check_coal(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.ROOT] as Array[StringName]:
+		a.spawn_heretic(main.player.sim_position + Vector2(20 + a.heretics.size() * 24, 0), kind)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var lit: Dictionary[StringName, Vector3] = {}
+	var one: Heretic = null
+	for c: Cards3D.Card in view.cards._alive:
+		if is_instance_valid(c.node) and c.node is Heretic and a.heretics.any(func(h: HereticSim) -> bool: return h.id == (c.node as Heretic).sim_id):
+			lit[(c.node as Heretic).kind] = c.brand
+			one = c.node if (c.node as Heretic).kind == HereticSim.KNIFE else one
+	check(view.cards.embers.multimesh.visible_instance_count == 2 and lit.size() == 3 and lit[HereticSim.KNIFE].z == Embers3D.ON_HIM and lit[HereticSim.ROOT].z == 0.0,
+		"a coal for the knife, its red for the hound, none for a root (%d, %s)" % [view.cards.embers.multimesh.visible_instance_count, lit])
+	if one != null:
+		one.facing = RigData.Dir.EAST
+		var east: Vector2 = Embers3D.place(one)
+		one.facing = RigData.Dir.WEST
+		check(east.x > 0.0 and Embers3D.place(one) == Vector2(-east.x, east.y), "it hangs on the side he looks to (%s)" % east)
+		one.kind = HereticSim.FIREBOMB
+		var side: Vector2 = Embers3D.place(one)
+		one.facing = RigData.Dir.SOUTH
+		check(side == Vector2(-east.x, east.y) and Embers3D.place(one) == Vector2(Embers3D.TORCH.x, -Embers3D.TORCH.y),
+			"who throws fire has a coal only while his torch is not drawn (%s)" % side)
+		one.anim = HereticSim.Anim.DEATH
+		check_eq(Embers3D.on(one), 0.0, "the dead have none")
+		check(view.cards._of[one].mesh.material_overlay == view.cards._behind and view.cards._of[main.player].mesh.material_overlay == null, "his shape shows where he is hidden")
+		var marks: String = view.cards._sheet_mat.shader.code
+		check(marks.contains("stencil_mode write") and marks.count("#include") == marks.count("#include \"res://view3d/") and not marks.contains("view3d/res:"),
+			"and over nobody's card: the sheet's shader marks them")
+	a.heretics.assign(had)
 
 
 ## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
@@ -933,6 +970,7 @@ func _check_game() -> void:
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
+	_check_coal(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
