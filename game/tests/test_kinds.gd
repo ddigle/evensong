@@ -1119,11 +1119,10 @@ func _check_kind_art() -> void:
 	view.clear()
 
 
-## perf [5]: a heretic's view that skips a show when nothing it draws changed looks, tick for tick of a fight of every kind (elites, shields,
-## heals, stuns, poison, bursting bodies), like one that sets everything every tick (its kept state forgotten before each show).
+## A hound's pictures of coming down and going up look to the right: turned round while it heads or bites to the left (Heretic.SIDELONG).
 func _check_hound_turns() -> void:
 	var h: HereticSim = HereticSim.new()
-	while h.chance() % 2 == 1:
+	while Heretic.waits_left(h):
 		h.id += 1
 	h.make(HereticSim.HOUND, false)
 	h.facing = RigData.Dir.SOUTH
@@ -1141,6 +1140,14 @@ func _check_hound_turns() -> void:
 	h.state = HereticSim.State.HURT
 	check(_looks_left(view, h, Vector2(20.0, 0.0)), "thrown back it does not turn")
 	h.state = HereticSim.State.CHASE
+	h.stun_ticks = 30
+	check(_looks_left(view, h, Vector2(20.0, 0.0)), "nor stunned")
+	h.stun_ticks = 0
+	h.lunged = true
+	h.cooldown = h.cooldown_ticks()
+	check(h.rest_left() > 0 and _looks_left(view, h, Vector2(20.0, 0.0)), "nor while it rests from its leap")
+	h.lunged = false
+	check(Embers3D.place(view) == Vector2(-Embers3D.HEAD.x, -Embers3D.HEAD.y), "the red of a coal is on its head: %s" % Embers3D.place(view))
 	h.facing = RigData.Dir.EAST
 	check(not _looks_left(view, h, Vector2.ZERO), "facing east: as drawn")
 	h.facing = RigData.Dir.NORTH
@@ -1166,6 +1173,8 @@ static func _looks_left(view: Heretic, h: HereticSim, by: Vector2) -> bool:
 	return view.rig.scale.x < 0.0
 
 
+## perf [5]: a heretic's view that skips a show when nothing it draws changed looks, tick for tick of a fight of every kind (elites, shields,
+## heals, stuns, poison, bursting bodies), like one that sets everything every tick (its kept state forgotten before each show).
 func _check_kept_views() -> void:
 	var d: WorldData = C.open_world(Vector2i(60, 40))
 	var a: Arena = kind_arena(d)

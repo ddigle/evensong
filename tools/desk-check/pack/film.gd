@@ -1,6 +1,6 @@
 extends SceneTree
-## Hounds in the second dungeon's tomb room: a dozen that wait (which way each looks, no two in step), then three that run down at the player, one of
-## them from his right (it looks left while it comes). For list.txt:
+## Hounds in the second dungeon's tomb room: a dozen as the tomb brings them (those it hides him from wait: they look
+## both ways and do not breathe as one), then those that find room to run down at the player from both sides, each looking where it goes. For list.txt:
 ##   script|film.gd|--map=new --class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns
 ##   script|film.gd|--class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns
 ## Pictures: OUT/<new|old>_wait_<0..2>.png, OUT/<new|old>_run_<0..7>.png. "new" is a build with the new dungeon's art.

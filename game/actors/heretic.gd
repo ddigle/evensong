@@ -103,7 +103,7 @@ const ASH_TICKS: int = 36
 var ash: float = 0.0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
-## The way it looked at the last show (RigData.Dir): Embers3D hangs its coal there.
+## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
 var facing: int = RigData.Dir.SOUTH
 var hp_ratio: float = 1.0
 ## perf [5]: what the last show set (its facing and marks packed, the feet, the HP, the kind, the pose, the swelling); -1 = nothing yet.
@@ -211,7 +211,7 @@ func show_sim(h: HereticSim) -> void:
 		if lost > 0:
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up())
 	elif _snd_id != h.id:
-		_left = h.chance() % 2 == 1  # a pack that waits does not look all one way
+		_left = waits_left(h)  # a pack that waits does not look all one way
 		_left_x = h.pos.x
 		_hitstop = 0
 		_lift = -1.0
@@ -279,6 +279,11 @@ func show_sim(h: HereticSim) -> void:
 		bar.queue_redraw()
 
 
+## Which way a SIDELONG one looks before it has gone anywhere: any, so that a pack that waits does not look all one way.
+static func waits_left(h: HereticSim) -> bool:
+	return (h.chance() >> 8) % 2 == 1
+
+
 ## Whether its picture is turned round: facing west, and SIDELONG.
 func _looks_left(h: HereticSim) -> bool:
 	if h.facing == RigData.Dir.EAST or h.facing == RigData.Dir.WEST:
@@ -292,7 +297,7 @@ func _looks_left(h: HereticSim) -> bool:
 		if absf(aside) >= AIM_ASIDE:
 			_left = aside < 0.0
 		_left_x = h.pos.x
-	elif h.state == HereticSim.State.HURT or not h.alive():  # thrown back: it did not turn
+	elif h.state == HereticSim.State.HURT or h.stunned() or h.rest_left() > 0 or not h.alive():  # thrown back, or sliding from its leap: it did not turn
 		_left_x = h.pos.x
 	elif (h.pos.x - _left_x) * (-1.0 if _left else 1.0) >= 0.0:
 		_left_x = h.pos.x
