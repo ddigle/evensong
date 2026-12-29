@@ -5,6 +5,7 @@ extends "res://tests/test_net_combat.gd"
 ##     of three players and stands on the guest's machine as it is; its end is told; who joins between is not told what was
 ##   - the tomb: a guest's F asks the host, his friends hear who, any second one opens it; its packs are of the players there; won, it is empty and its
 ##     reward lies on every machine
+##   - the first dungeon's runner: the "!" stands over him on a guest's machine while he runs; how he set out and ended is told to all on the map
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
 ## What each machine was told: [note, tile, number, map].
@@ -16,6 +17,7 @@ func run() -> Array[String]:
 	_check_note()
 	await _check_ambush()
 	await _check_tomb()
+	await _check_runner()
 	return failures
 
 
@@ -187,3 +189,45 @@ func _check_tomb() -> void:
 	_free_rig(r)
 	rig_tomb = false
 	rig_dungeon2 = false
+
+
+func _check_runner() -> void:
+	_host_told.clear()
+	_told.clear()
+	var r: Rig = _rig("paladin", true)
+	r.s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _host_told.append([note, cell, n, map]))
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	if not check(a.runner != null and r.host.arenas[Config.MAP_SURFACE].runner == null, "the host's first dungeon has it"):
+		_free_rig(r)
+		return
+	var guest: Client = _join(r, 421, "archer")
+	_listen(guest)
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON)
+	_tick(r, 8)
+	var at: Vector2 = a.runner.end_of_fight_for_test(a)
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		m.player.teleport(at)
+	for i: int in 300:
+		if a.runner.him != null:
+			break
+		for m: NetMember in r.s.members.values() as Array[NetMember]:
+			m.player.vitals.hp = Config.PLAYER_HP_MAX
+		_tick(r)
+	var him: HereticSim = a.runner.him
+	if not check(him != null, "the last one sets out"):
+		_free_rig(r)
+		return
+	_tick(r, 20)
+	var runs: Array = [NetProtocol.Note.RUNNER_RUNS, a.runner.origin, 0, Config.MAP_DUNGEON]
+	check(_host_told == [runs] and _told[421] == [runs], "told where he set out (%s, %s)" % [_host_told, _told])
+	var marked: Array[int] = []
+	var seen: Dictionary = guest.s.client.combat.marks_seen["taunted"]
+	marked.assign(seen.keys())
+	check(him.errand and not him.taunted() and marked == [him.id], "the mark over him alone on the guest's machine (%s, he is %d)" % [marked, him.id])
+	a.hit_heretic(him, 9999, hm(r, guest).player.get_instance_id())
+	check(him.errand and NetProtocol.enemy_of(him, r.s.tick).marks() == 0, "killed after the runner's step: no mark over a dead one (a guest refuses such a batch whole)")
+	_tick(r, 8)
+	check(_told[421] == [runs, [NetProtocol.Note.RUNNER_CAUGHT, runs[1], 0, Config.MAP_DUNGEON]], "caught: told (%s)" % [_told])
+	_free_rig(r)
