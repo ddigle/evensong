@@ -18,6 +18,9 @@ class Picks:
 	var door: Vector2i = Vector2i(0, 1)
 	## The second dungeon's rooms a tomb may lie in (Tomb), the best first.
 	var tombs: Array[Rect2i] = []
+	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
+	var marks: Array[Vector2i] = []
+	var arrival: Vector2i = Vector2i.ZERO
 
 static var _known: Dictionary[Vector4i, Picks] = {}
 
@@ -41,10 +44,20 @@ static func tombs(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 	return _of(world_seed, size, map).tombs.duplicate()
 
 
+## The tiles of dungeon `map` the elite of the day may stand on (DayMark), and the arrival's.
+static func marks(world_seed: int, size: Vector2i, map: int) -> Array[Vector2i]:
+	return _of(world_seed, size, map).marks.duplicate()
+
+
+static func arrival(world_seed: int, size: Vector2i, map: int) -> Vector2i:
+	return _of(world_seed, size, map).arrival
+
+
 static func _of(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var key: Vector4i = Vector4i(world_seed, size.x, size.y, map)
 	if not _known.has(key):
-		_known.clear()  # one world at a time
+		if _known.keys().any(func(k: Vector4i) -> bool: return k.x != world_seed):
+			_known.clear()  # one world at a time
 		_known[key] = _pick(world_seed, size, map)
 	return _known[key]
 
@@ -63,7 +76,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var far_deep: bool = false
 	for i: int in gen.rooms.size():
 		var deep: int = BossRoom.room_distance(gen.rooms[i], from_arrival)
-		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss or deep < by.spawn_from or _boss_sees(data, map, boss, gen.rooms[i]):
+		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss or deep < by.spawn_from or _boss_sees_into(data, map, boss, gen.rooms[i]):
 			continue
 		var way: int = BossRoom.room_distance(gen.rooms[i], from_boss)
 		var is_deep: bool = deep >= by.elite_from
@@ -84,22 +97,54 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
+	if map == Config.MAP_DUNGEON:
+		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
+	out.arrival = start
 	return out
 
 
-## Whether the boss of dungeon `map` at its place in room `boss` sees anybody on the floor of `room` (BossFight.can_target; the ground as generated, no
-## pillar in the way).
-static func _boss_sees(data: WorldData, map: int, boss: Rect2i, room: Rect2i) -> bool:
-	var home: Vector2 = Arena.spawn_feet(BossRoom.walk_of(boss).get_center())
-	var sight: float = Config.BOSS2["sight_px"] if map == Config.MAP_DUNGEON2 else Config.BOSS["sight_px"]
+## Deep tiles (● R70: elites deep in) outside the boss's room, its sight and the rooms picked above, each at least Config.DAY_MARK_APART_TILES from
+## the others, the ones with the most floor round them first: a dungeon seldom has a deep room left over, but always a bend or a crossing.
+static func _marks(data: WorldData, map: int, boss: Rect2i, picks: Picks, from_arrival: Dictionary[Vector2i, int], deep: int) -> Array[Vector2i]:
+	var shut: Array[Rect2i] = [boss, picks.chapel]
+	shut.append_array(picks.ambushes)
+	var rows: Array[Array] = []
+	for c: Vector2i in from_arrival:
+		if from_arrival[c] < deep or shut.any(func(r: Rect2i) -> bool: return r.has_area() and r.grow(1).has_point(c)) \
+				or not Arena.terrain_can_stand(data, Arena.spawn_feet(c)):
+			continue
+		var ground: int = 0
+		for y: int in range(-2, 3):
+			for x: int in range(-2, 3):
+				ground += int(from_arrival.has(c + Vector2i(x, y)))
+		rows.append([-ground, c])
+	rows.sort()
+	var out: Array[Vector2i] = []
+	for row: Array in rows:
+		var c: Vector2i = row[1]
+		if out.size() == Config.DAY_MARK_PLACES:
+			break
+		if not out.any(func(o: Vector2i) -> bool: return Vector2(o - c).length() < Config.DAY_MARK_APART_TILES) and not _boss_sees(data, map, boss, c):
+			out.append(c)
+	return out
+
+
+## Whether the boss of dungeon `map` at its place in room `boss` sees anybody on the floor of `room`.
+static func _boss_sees_into(data: WorldData, map: int, boss: Rect2i, room: Rect2i) -> bool:
 	var floor: Rect2i = BossRoom.walk_of(room)
 	for y: int in range(floor.position.y, floor.end.y):
 		for x: int in range(floor.position.x, floor.end.x):
-			var feet: Vector2 = Arena.spawn_feet(Vector2i(x, y))
-			if not Arena.terrain_blocked(data, Vector2i(x, y)) and feet.distance_to(home) <= sight \
-					and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet)):
+			if not Arena.terrain_blocked(data, Vector2i(x, y)) and _boss_sees(data, map, boss, Vector2i(x, y)):
 				return true
 	return false
+
+
+## The same of somebody on tile `c` (BossFight.can_target; the ground as generated, no pillar in the way).
+static func _boss_sees(data: WorldData, map: int, boss: Rect2i, c: Vector2i) -> bool:
+	var home: Vector2 = Arena.spawn_feet(BossRoom.walk_of(boss).get_center())
+	var sight: float = Config.BOSS2["sight_px"] if map == Config.MAP_DUNGEON2 else Config.BOSS["sight_px"]
+	var feet: Vector2 = Arena.spawn_feet(c)
+	return feet.distance_to(home) <= sight and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet))
 
 
 ## Of the rooms the ambushes left (`rows`: _pick's): those deep enough for an elite (● R70), in which one can walk round a tomb first, then dead ends,

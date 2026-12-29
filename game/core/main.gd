@@ -2636,7 +2636,7 @@ func _show_served(id: StringName) -> void:
 	for v: VillagerView in folk.views:
 		if v.id != id or not v.visible:
 			continue
-		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(NamesKo.villager_ask(id, r.item, r.count, r.reward)):
+		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(visit.asks(id, r)):
 			v.bubble.hush()  # it has what it asks for
 		var giver: Player = null
 		for q: Player in players_on(Config.MAP_SURFACE):
@@ -2645,6 +2645,28 @@ func _show_served(id: StringName) -> void:
 		if giver != null:
 			Takes3D.handed(r.item, r.count, giver.position, v.position, false)
 		folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
+
+
+## Alone: the elite of the day (DayMark), worked out once a day if somebody asks for a crystal that day, for the first dungeon and, until it has fallen,
+## for the villagers' words. In a session nobody is told of one yet, and none stands there; nor for a guest left alone without that dungeon.
+func _mark_the_day() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null:
+		return
+	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+	if a == null or a.mark == null or _in_session():
+		_day_mark = null
+	elif _day_mark == null or _day_mark.day != p.day:
+		_day_mark = DayMark.of(a.data.world_seed, a.data.size, p.day) if VillagerTalk.wants_crystal(world.data, p) else null
+	if a != null and a.mark != null:
+		a.mark.give(a, _day_mark, p)
+	if visit != null:
+		visit.mark = _day_mark if _day_mark != null and a.mark.to_be_found() else null
+
+
+## IMPL: how often that is looked at.
+const DAY_MARK_LOOK_TICKS: int = 30
+var _day_mark: DayMark.Spot = null
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -3424,6 +3446,15 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
 			camera.follow()
 		return
+	if options.test_room == "mark":
+		var p: WorldProgress = world_progress()
+		var today: DayMark.Spot = DayMark.of(world_seed(), a.data.size, p.day) if p != null else null
+		if today != null:
+			ready_kit(player)
+			a.elite_rest = 0
+			player.teleport(a.mark.stand_for_test(a, today, p))
+			camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
@@ -3978,6 +4009,8 @@ func _guide_tick() -> void:
 		return
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_note_procession()
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
+		_mark_the_day()
 	_note_loaded_bag()
 	_note_lantern_how()
 	_watch_leader()
