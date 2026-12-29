@@ -92,11 +92,19 @@ func taken() -> int:
 	return n
 
 
-## What the header says beside the name.
+## What the header says beside the name: the key that stows, in fewer words where its name is a long one, else SHARED.
 func told() -> String:
-	if not stows or (Pad.on and not Pad.can_stow()):
-		return SHARED
-	return NamesKo.hint("pad_stow" if Pad.on else "stow")
+	if stows and not (Pad.on and not Pad.can_stow()):
+		for words: String in ["pad_stow", "pad_stow_short"] if Pad.on else ["stow", "stow_short"]:
+			if UiText.width(NamesKo.hint(words)) <= told_room():
+				return NamesKo.hint(words)
+	return SHARED
+
+
+## The px between the name and the count of the slots, a gap at either end.
+func told_room() -> int:
+	var n: int = chest.slots.size() if chest != null else Config.CHEST_SLOTS
+	return panel_rect().end.x - PAD - 2 - UiText.width("%d/%d" % [n, n]) - 6 - (header_icon_at().x + Hud.SLOT + 2 + UiText.width(TITLE) + 6)
 
 
 func header_icon_at() -> Vector2i:

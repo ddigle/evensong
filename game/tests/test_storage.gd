@@ -279,7 +279,7 @@ func _check_peek() -> void:
 func _check_stow() -> void:
 	var inv: Inventory = Inventory.new()
 	var bag: int = inv.hotbar_size
-	var stays: Array[StringName] = [&"sword_t1", &"armor_t1", &"potion_healing", &"torch", &"holy_water", Config.BOSS_RELIC, ItemDB.MONEY]
+	var stays: Array[StringName] = [&"sword_t1", &"armor_t1", &"potion_healing", &"torch", &"holy_water", &"meat", Config.BOSS_RELIC, ItemDB.MONEY]
 	for i: int in stays.size():
 		inv.slots[bag + i] = ItemStack.new(stays[i], 1, maxi(ItemDB.normalize_grade(stays[i], -1), 0))
 	inv.slots[0] = ItemStack.new(&"ingot_iron", 3, 0)
@@ -291,25 +291,49 @@ func _check_stow() -> void:
 	for i: int in stays.size():
 		near.slots[i] = ItemStack.new(stays[i], 1, maxi(ItemDB.normalize_grade(stays[i], -1), 0))
 	var most: int = ItemDB.get_def(&"ingot_iron").stack_max
-	near.slots[7] = ItemStack.new(&"ingot_iron", most - 2, 0)
-	for i: int in range(8, near.slots.size()):
+	near.slots[stays.size()] = ItemStack.new(&"ingot_iron", most - 2, 0)
+	for i: int in range(stays.size() + 1, near.slots.size()):
 		near.slots[i] = ItemStack.new(&"wild_healing", ItemDB.get_def(&"wild_healing").stack_max, ItemDB.Grade.COMMON)
 	next.slots[0] = ItemStack.new(&"ingot_iron", 1, 0)
 	var before: Dictionary[StringName, int] = _all_of([inv.slots, near.slots, next.slots])
 	var m: Storage.Stowed = Storage.stow(inv, [near, next])
 	check_eq(_all_of([inv.slots, near.slots, next.slots]), before, "nothing lost, nothing made")
-	check(near.slots[7].count == most and next.slots[0].count == 4 and inv.stack_at(bag + 8) == null, "the first chest filled up, the next takes the rest")
+	check(near.slots[stays.size()].count == most and next.slots[0].count == 4 and inv.stack_at(bag + 8) == null, "the first chest filled up, the next takes the rest")
 	check_eq(inv.slots[0].count, 3, "the hotbar's stay")
 	check(inv.count_of(&"planks") == 6 and inv.count_of(&"wild_healing") == 2, "none alike, or no room left: they stay")
 	check(stays.all(func(id: StringName) -> bool: return inv.count_of(id) == 1), "what is carried to be used stays, alike or not")
-	check(m.items == ({&"ingot_iron": 5} as Dictionary[StringName, int]) and m.full, "what went, and that some did not: %s" % m.items)
+	check(m.items == ({&"ingot_iron": 5} as Dictionary[StringName, int]) and m.full and m.beside, "what went, into the one beside too, and that some did not: %s" % m.items)
 	m = Storage.stow(inv, [next])
 	check(m.items.is_empty() and not m.full, "again: nothing")
+	# One of each kind that goes; the first stack finds no room and the last does: still told that some stayed.
+	var kinds: Inventory = Inventory.new()
+	var goes: Array[StringName] = [&"wild_healing", &"ingot_iron", &"stone_a"]
+	for id: StringName in ItemDB.ids():
+		if ItemDB.get_def(id).kind == ItemDB.Kind.SEED or ItemDB.get_def(id).kind == ItemDB.Kind.BUILD:
+			if not goes.any(func(o: StringName) -> bool: return ItemDB.get_def(o).kind == ItemDB.get_def(id).kind):
+				goes.append(id)
+	check_eq(goes.size(), 5, "setup: a herb, two materials, a seed and a building piece")
+	var takes: WorldData.Chest = WorldData.Chest.new()
+	for i: int in goes.size():
+		kinds.slots[bag + i] = ItemStack.new(goes[i], 2, maxi(ItemDB.normalize_grade(goes[i], -1), 0))
+		takes.slots[i] = ItemStack.new(goes[i], 1, maxi(ItemDB.normalize_grade(goes[i], -1), 0))
+	takes.slots[0].count = ItemDB.get_def(goes[0]).stack_max
+	for i: int in range(goes.size(), takes.slots.size()):
+		takes.slots[i] = ItemStack.new(&"sword_t1", 1, 0)
+	m = Storage.stow(kinds, [takes])
+	check(kinds.count_of(goes[0]) == 2 and goes.slice(1).all(func(id: StringName) -> bool: return kinds.count_of(id) == 0 and m.items.get(id, 0) == 2),
+		"materials, seeds and building pieces go: %s" % m.items)
+	check(m.full and not m.beside, "the first stack had no room, though the last did; none beside")
+	check_eq(NamesKo.stowed(m), "넣음: %s 2 · %s 2 외 2가지 · 일부 남음" % [NamesKo.item(goes[1]), NamesKo.item(goes[2])], "two by name, the rest counted")
+	m.full = false
+	m.beside = true
+	m.items = {&"planks": 7}
+	check_eq(NamesKo.stowed(m), "넣음: %s 7 · 곁 창고" % NamesKo.item(&"planks"), "into the one beside")
 	# A finer one lies beside the common ones, in a slot of its own.
-	near.slots[8] = null
+	near.slots[stays.size() + 1] = null
 	before = _all_of([inv.slots, near.slots])
 	m = Storage.stow(inv, [near])
-	check(near.slots[8] != null and near.slots[8].grade == ItemDB.Grade.FINE and near.slots[8].count == 2 and inv.stack_at(bag + 10) == null and not m.full,
+	check(near.slots[stays.size() + 1] != null and near.slots[stays.size() + 1].grade == ItemDB.Grade.FINE and near.slots[stays.size() + 1].count == 2 and inv.stack_at(bag + 10) == null and not m.full,
 		"a finer herb beside the common ones, as fine")
 	check_eq(_all_of([inv.slots, near.slots]), before, "into an empty slot too: nothing lost, nothing made")
 	var p: ChestPanel = ChestPanel.new()
@@ -501,7 +525,18 @@ func _check_main() -> void:
 	check(main.hud.card_now() == null and main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_NOTHING_ALIKE)), "with no card to say it in: a note")
 	p.inventory.selected = held_was
 	panel.chest.slots[3] = ItemStack.new(&"stone_a", 1, 0)
-	check(panel.told() == NamesKo.hint("stow"), "the header names the key: %s" % panel.told())
+	check_eq(panel.told(), "%s: 같은 것 넣기" % GameSettings.action_label(&"drop"), "the header names the key")
+	var keys: Array[InputEvent] = InputMap.action_get_events(&"drop")
+	for code: Key in [KEY_SPACE, KEY_SHIFT, KEY_NUMLOCK, KEY_BACKSPACE] as Array[Key]:  # put on another key: its name may be long
+		var other: InputEventKey = InputEventKey.new()
+		other.physical_keycode = code
+		InputMap.action_erase_events(&"drop")
+		InputMap.action_add_event(&"drop", other)
+		check(panel.told().begins_with(GameSettings.label(other) + ": ") and UiText.width(panel.told()) <= panel.told_room(), "'%s' clear of the count (%d of %d px)" % [panel.told(),
+			UiText.width(panel.told()), panel.told_room()])
+	InputMap.action_erase_events(&"drop")
+	for ev: InputEvent in keys:
+		InputMap.action_add_event(&"drop", ev)
 	main.net.role = NetSession.Role.CLIENT
 	main.chest_stow()
 	check_eq(p.inventory.count_of(&"stone_a"), 13, "not in a session")
@@ -510,6 +545,27 @@ func _check_main() -> void:
 	check(p.inventory.stack_at(alike) == null and p.inventory.slots[0].count == 4 and p.inventory.count_of(&"planks") == 5 and panel.chest.slots[3].count == 10,
 		"the bag's stones in, the hotbar's and the planks stay")
 	check(main.hud._note_texts.has("넣음: %s 9" % NamesKo.item(&"stone_a")), "a note says what went: %s" % main.hud._note_texts)
+	# The planks have their like in a second chest two tiles on: there they go, unopened. That one full: said of it, not of the open one.
+	var second: Vector2i = panel.rect.position + Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0)
+	main.world.data.put_placeable(Rect2i(second, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	var there: WorldData.Chest = main.world.data.chest_at(second)
+	there.slots[0] = ItemStack.new(&"planks", 1, 0)
+	main.chest_stow()
+	check(there.slots[0].count == 6 and p.inventory.count_of(&"planks") == 0 and main.hud._note_texts.has("넣음: %s 5 · 곁 창고" % NamesKo.item(&"planks")), "into the chest beside: %s" % main.hud._note_texts)
+	there.slots.fill(ItemStack.new(&"planks", ItemDB.get_def(&"planks").stack_max, 0))
+	p.inventory.slots[alike] = ItemStack.new(&"planks", 5, 0)
+	main.chest_stow()
+	check(p.inventory.count_of(&"planks") == 5 and (main.hud.refused_now() == NamesKo.refusal(Storage.WHY_ALIKE_FULL) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_ALIKE_FULL))), "that one full: said so")
+	main.world.data.chests.erase(second)
+	main.world.data.put_placeable(Rect2i(second, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
+	var open_at: Rect2i = panel.rect
+	main.close_chest()
+	main.net.role = NetSession.Role.CLIENT
+	main.open_chest(open_at)
+	check_eq(panel.told(), ChestPanel.SHARED, "in a session the header offers nothing")
+	main.close_chest()
+	main.net.role = NetSession.Role.OFFLINE
+	main.open_chest(open_at)
 	for i: int in kept_in.size():
 		panel.chest.slots[i] = kept_in[i]
 	main._chest_input(_action_event(&"toggle_inventory"))
