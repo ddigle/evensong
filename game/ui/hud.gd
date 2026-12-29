@@ -564,7 +564,7 @@ func _process(_delta: float) -> void:
 			down_alone = ask_alone.call(player)
 		_watch_first_keys()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s|%d|%s" % [time_phase, effects_key(), signs(), _blink_step(), first_key_lines()]
+			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
