@@ -3,10 +3,11 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20]
-##          [--choice=upheaval] [--only=sweep] [--stats]
-## --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--stats]
+## --gears: also iron-weapon and iron-armour, the one without the other. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming,
-## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
+## --stand: how far off he stands with a bow or the holy light (px), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 
@@ -20,6 +21,8 @@ var herbs: int = 0
 var react: int = PlayerBot.REACT
 var choice: StringName = &""
 var only: StringName = &""
+var never: PackedStringArray = []
+var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
 
@@ -44,7 +47,12 @@ func set_up(_a: Arena, _p: Player, _world_seed: int) -> String:
 	return ""
 
 
-## Before every tick; `bot` is there to be told what to do.
+## Him: a bot whose foe is no heretic has its own.
+func player(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> PlayerBot:
+	return PlayerBot.new(main, a, p, hand, gear, world_seed)
+
+
+## Before every tick, and once when it is over; `bot` is there to be told what to do.
 func each_tick(_a: Arena, _bot: PlayerBot) -> void:
 	pass
 
@@ -83,6 +91,10 @@ func _initialize() -> void:
 				choice = StringName(value)
 			"--only":
 				only = StringName(value)
+			"--never":
+				never = value.split(",", false)
+			"--stand":
+				stand = value.to_float()
 			"--stats":
 				pass
 			_:
@@ -90,7 +102,7 @@ func _initialize() -> void:
 					_wrong("there is no %s" % arg)
 					return
 	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES)
-			and _known("--gears", gears, PackedStringArray(["basic"] + Config.READY_GEAR.keys()))):
+			and _known("--gears", gears, PackedStringArray(["basic"] + PlayerBot.HALF_GEAR.keys() + Config.READY_GEAR.keys()))):
 		return
 	for c: String in classes:
 		if not choice.is_empty() and not Skills.choices(c).has(choice) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
@@ -155,15 +167,18 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	if not why.is_empty():
 		_wrong("%s %s seed %d: %s" % [c, gear, world_seed, why])
 		return null
-	var bot: PlayerBot = PlayerBot.new(main, a, p, hand, gear, world_seed)
+	var bot: PlayerBot = player(main, a, p, hand, gear, world_seed)
 	bot.react = react
 	bot.only = only
+	bot.never = never
+	bot.stand = stand
 	p.skills.choice = choice
 	for t: int in max_seconds * Config.NET_TICK_RATE:
 		each_tick(a, bot)
 		bot.step()
 		if bot.over(won(a), lost(p)):
 			break
+	each_tick(a, bot)  # what the last tick did is in its notes too
 	if OS.get_cmdline_user_args().has("--stats"):
 		print("EVENSONG_BOT stats %s" % a.stats)
 	root.remove_child(main)
