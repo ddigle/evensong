@@ -10,6 +10,7 @@ const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
 func run() -> Array[String]:
 	_check_only_here()
 	_check_card_light()
+	_check_sheet()
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -52,6 +53,19 @@ func _check_only_here() -> void:
 		check(not Deep3D.is_drawn(_dungeon(map, 1)), "map %d: without the art the old one" % map)
 		DeepLook._there = there
 	check(not Deep3D.is_drawn(WorldData.new(Vector2i(80, 60))), "the surface has not")
+
+
+## The sheet that brings pools and fires over the floor lies on all of it, in triangles too small to go on behind the camera (Deep3D.PIECE).
+func _check_sheet() -> void:
+	for size: Vector2i in [Vector2i(90, 68), Vector2i(7, 9)] as Array[Vector2i]:
+		var at: PackedVector3Array = Deep3D.sheet_over(size).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var covered: float = 0.0
+		var widest: float = 0.0
+		for i: int in range(0, at.size(), 3):
+			covered += (at[i + 1] - at[i]).cross(at[i + 2] - at[i]).length() / 2.0
+			widest = maxf(widest, maxf(at[i].distance_to(at[i + 1]), maxf(at[i + 1].distance_to(at[i + 2]), at[i + 2].distance_to(at[i]))))
+		check(is_equal_approx(covered, size.x * size.y), "%s: the sheet lies on all of the floor (%.1f)" % [size, covered])
+		check(widest < 8.0, "%s: in small pieces (%.1f)" % [size, widest])
 
 
 func _check_files() -> void:
