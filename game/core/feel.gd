@@ -31,8 +31,8 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
-## IMPL: how far over that number a broken run's word starts.
-const RUN_UP: int = 11
+## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
+const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
 ## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
 ## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its

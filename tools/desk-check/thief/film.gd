@@ -32,9 +32,7 @@ func _go() -> void:
 	for name: String in ["day", "night"] as Array[String]:
 		_main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2 if name == "night" else Config.DAY_TICKS / 2
 		await _turn(name)
-	Input.action_press(&"toggle_inventory")
-	await process_frame
-	Input.action_release(&"toggle_inventory")
+	_main.toggle_tab()
 	for i: int in 30:
 		await process_frame
 	await _shot("night_bag")

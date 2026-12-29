@@ -12,6 +12,9 @@ extends RefCounted
 ## have none. With another weapon in hand he fights as anybody does.
 
 const ID: String = "thief"
+## PROVISIONAL (by eye): the second blade of a pair as the sword's own frames show it, the other way round: from low, where the first one ended, through
+## the arc on the same tick, up to where the next one starts.
+const UP_FRAMES: PackedInt32Array = [5, 4, 2, 1, 0, 0, 0, 0]
 
 static var _attack: Combat.Attack = null
 
