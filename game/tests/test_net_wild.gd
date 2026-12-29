@@ -870,11 +870,12 @@ func _check_capture_landing() -> void:
 			and peer.s.client.collection.chosen() == r.host.collection().chosen(), "format-29: client %d has the count and the chosen skill" % peer.peer)
 		check_eq(peer.surface.data.content_hash(), r.surface.data.content_hash(), "format-29: client %d: and the same world hash as the host" % peer.peer)
 		# review: and a session's report says them, the same words on the host and on a client (what _check_agreement compares).
+		# (Rows 2 and 5, the fox and the whole hide, were entered with their counts; 6 is the archer's one capture of three.)
 		var host_counts: String = r.host.hunt_result()["counts"]
 		var host_chosen: String = r.host.hunt_result()["chosen"]
 		var counts_here: String = peer.s.client.hunt_result()["counts"]
 		var chosen_here: String = peer.s.client.hunt_result()["chosen"]
-		check(host_counts == "6:1,%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
+		check(host_counts == "2:1,5:1,6:1,%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
 			and counts_here == host_counts and chosen_here == host_chosen, "review: client %d's report has the count and the chosen skill as the host's (%s | %s)" % [
 			peer.peer, counts_here, chosen_here])
 	check(p2.s.client.rows_msgs == 3 and p2.s.client.tally_msgs == 1 and said.size() == 4, "format-29: in one more collection message, nothing said (%s)" % [said])
