@@ -408,7 +408,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
-			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, true))
+			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, not (sums and batch.spares)))  # Shift held: why it leaves off before what one click does
 	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
 		c.leave_out([NamesKo.recipe_does(r)])
 	return c

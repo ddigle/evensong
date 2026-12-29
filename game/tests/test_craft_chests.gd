@@ -474,7 +474,9 @@ func _check_batch() -> void:
 			if b.times == 0:
 				check(not Crafting.refusal(r, who, inv, null, null, [store]).is_empty(), "%s: none, for it cannot be made" % r.id)
 				continue
-			check(c.says(NamesKo.batch(b)) and c.says(NamesKo.hint("craft")) or c.says(NamesKo.batch(b, true)), "%s: %d times, said" % [r.id, b.times])
+			check(c.says(NamesKo.batch(b)) and (b.spares or c.says(NamesKo.hint("craft"))) or not b.spares and c.says(NamesKo.batch(b, true)), "%s: %d times, said, and that the finer stay" % [r.id, b.times])
+			var by_pad: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [store], true, b)
+			check(by_pad.says(NamesKo.batch(b)) and by_pad.says(NamesKo.hint("craft")) or by_pad.says(NamesKo.batch(b, true)), "%s: a controller's card says what one press does too" % r.id)
 			var out: int = 0
 			for i: Crafting.Ingredient in r.inputs:
 				var all: Crafting.Ingredient = Crafting.input_of(i, b.times)
