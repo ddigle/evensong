@@ -455,6 +455,7 @@ static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, 
 	c2.reword(NamesKo.item_note(worn.id), note_of(worn, inv, chests))
 	c2.second(with_hat(worn, inv))
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
+	_fit(c2, BAG_MAX_H, [with_hat(worn, inv)])
 	return c2
 
 

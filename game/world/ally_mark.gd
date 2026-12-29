@@ -16,51 +16,64 @@ const MAP: Array = [
 	"....ggggggg....",
 ]
 const MAP_ORIGIN: Vector2i = Vector2i(7, 3)
+## The one round a friend who is down (● R116, Skills.raise_target): wider, for he lies over the small one.
+const WIDE: Array = [
+	".........ggggggggggg.........",
+	".....gggg...........gggg.....",
+	"..ggg...................ggg..",
+	".g.........................g.",
+	"g...........................g",
+	".g.........................g.",
+	"..ggg...................ggg..",
+	".....gggg...........gggg.....",
+	".........ggggggggggg.........",
+]
+const WIDE_ORIGIN: Vector2i = Vector2i(14, 5)
 const GOLD: Color = Color8(0xf4, 0xc9, 0x5d)
 ## M9 review (IMPL): the refused ring's colour (the HUD's ash grey family).
 const DIM: Color = Color8(0x8a, 0x86, 0x7c)
 
-static var _texture: ImageTexture
-static var _dim_texture: ImageTexture
+## By [wide, dim].
+static var _textures: Dictionary[Array, ImageTexture] = {}
 
 var sprite: Sprite2D
 ## The player it is under (null = hidden) and whether it shows dim. Tests read them.
 var target: Player
 var dim: bool = false
+var wide: bool = false
 
 
-func _init() -> void:
-	name = &"AllyMark"
+func _init(p_wide: bool = false) -> void:
+	name = &"RaiseMark" if p_wide else &"AllyMark"
+	wide = p_wide
 	sprite = Sprite2D.new()
 	sprite.name = &"Ring"
-	sprite.texture = texture()
+	sprite.texture = texture(false, wide)
 	sprite.centered = false
-	sprite.position = -Vector2(MAP_ORIGIN)
+	sprite.position = -Vector2(WIDE_ORIGIN if wide else MAP_ORIGIN)
 	sprite.material = FixtureView.unshaded_material()
 	sprite.light_mask = Config.LIGHT_LAYER_ACTORS
 	add_child(sprite)
 	visible = false
 
 
-static func image(colour: Color = GOLD) -> Image:
-	var first: String = MAP[0]
-	var img: Image = Image.create_empty(first.length(), MAP.size(), false, Image.FORMAT_RGBA8)
-	for y: int in MAP.size():
-		var row: String = MAP[y]
+static func image(colour: Color = GOLD, p_wide: bool = false) -> Image:
+	var map: Array = WIDE if p_wide else MAP
+	var first: String = map[0]
+	var img: Image = Image.create_empty(first.length(), map.size(), false, Image.FORMAT_RGBA8)
+	for y: int in map.size():
+		var row: String = map[y]
 		for x: int in row.length():
 			if row[x] == "g":
 				img.set_pixel(x, y, colour)
 	return img
 
 
-static func texture(p_dim: bool = false) -> ImageTexture:
-	if p_dim:
-		if _dim_texture == null:
-			_dim_texture = ImageTexture.create_from_image(image(DIM))
-		return _dim_texture
-	if _texture == null:
-		_texture = ImageTexture.create_from_image(image())
-	return _texture
+static func texture(p_dim: bool = false, p_wide: bool = false) -> ImageTexture:
+	var key: Array = [p_wide, p_dim]
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(image(DIM if p_dim else GOLD, p_wide))
+	return _textures[key]
 
 
 ## Shows the ring under `p` (its drawn feet), or hides it (null). M9 review: `p_dim` = the press would be refused (ash grey).
@@ -68,6 +81,6 @@ func show_for(p: Player, p_dim: bool = false) -> void:
 	target = p if p != null and is_instance_valid(p) else null
 	visible = target != null
 	dim = p_dim and target != null
-	sprite.texture = texture(dim)
+	sprite.texture = texture(dim, wide)
 	if target != null:
 		position = target.position

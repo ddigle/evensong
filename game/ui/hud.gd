@@ -433,6 +433,8 @@ var next_step: PackedStringArray = PackedStringArray()
 var _next_step_key: String = ""
 ## Main, while the local player is down: nobody else on its map (no one could come).
 var down_alone: bool = false
+## How far the rose window's light over him has come to getting him up (Main; 0: there is none).
+var raising: float = 0.0
 ## loop 12-23: how it is asked again before the keys are built (Main.nobody_to_raise): in a session the blow comes after Main's tick (the host's
 ## own player inside NetSession's, a client's with a state), so the first frame drawn down had the last down's answer.
 var ask_alone: Callable = Callable()
@@ -630,6 +632,11 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + ms)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## Whether a note says `text` now.
+func noting(text: String) -> bool:
+	return _note_texts.has(text)
 
 
 ## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
@@ -2296,9 +2303,10 @@ func _draw_vitals() -> void:
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
-		if v.revive_ticks > 0:
+		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)
+		if risen > 0.0:
 			at.y += DOWN_BAR.y + 3 + REVIVE_GAP
-			_bar(at, DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0), REVIVE_FILL, FILL)
+			_bar(at, DOWN_BAR, clampf(risen, 0.0, 1.0), REVIVE_FILL, FILL)
 			UiText.draw(canvas, Vector2i(at.x - 3, at.y + DOWN_BAR.y / 2 - 5), NamesKo.DOWN_REVIVE, UiText.GOLD, 2)  # its glyphs' middle
 		if v.give_up_ticks > 0:
 			at.y += DOWN_BAR.y + 3

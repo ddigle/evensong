@@ -1193,9 +1193,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
 		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
 	## PROVISIONAL (○ combat.md §3), 인도자 장미창: light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
-	## it), then strikes the foes in it.
+	## it), then strikes the foes in it and gets `raises` of those down in it up, as F does (● R116; ○ how: "사람이 고를 것" 8).
 	&"rose_window": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
-		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
+		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20, "raises": 1},
 	## PROVISIONAL (○ combat.md §3), 광부 빛나는 광맥: around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
 	&"bright_vein": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
 		"endurance": 6, "endurance_max": 30},
@@ -1810,6 +1810,9 @@ const POISON_BLOCKS_PRIEST: bool = true
 const SWEEP_TRIPS_HOUND_TICKS: int = 45
 const SWEEP_TRIPS_HOUND_PX: float = 48.0
 const BURST_HURTS_FOES: bool = true
+## PROVISIONAL (○ docs/design/foes.md, "적끼리 맞는다"; sessions too, the host decides): a flagellant's run hurts the heretics and corrupted it runs through as
+## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
+const CHARGE_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).

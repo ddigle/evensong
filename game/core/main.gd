@@ -234,6 +234,8 @@ var shop_on: bool = false
 var merchant_moves: int = 0
 ## M9a (offline): the ring under the ally a heal or buff would go to; skills landed (logs, tests).
 var ally_mark: AllyMark
+## ● R116: the ring round the fallen friend a rose window put down now would get up.
+var raise_mark: AllyMark
 var skills_landed: int = 0
 ## M10a (offline): the surface altar's prayer and its circle; the F press waiting to be a tap (pressed, ticks held, taken by
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
@@ -439,6 +441,9 @@ func _ready() -> void:
 	ally_mark = AllyMark.new()
 	world.add_child(ally_mark)
 	world.move_child(ally_mark, world.entities.get_index())  # M9a: who a heal or buff would go to
+	raise_mark = AllyMark.new(true)
+	world.add_child(raise_mark)
+	world.move_child(raise_mark, world.entities.get_index())
 	prayer_view = PrayerView.new()
 	world.add_child(prayer_view)
 	world.move_child(prayer_view, world.entities.get_index())  # M10a: the prayer circle (the surface's altar)
@@ -603,12 +608,14 @@ func _show_map(to: int) -> void:
 			w.add_child(build_ghost)
 		w.move_child(build_ghost, w.entities.get_index())  # M7b: the build ghost goes with the local player's map
 		build_ghost.hide_ghost()
-	if ally_mark != null:
-		if ally_mark.get_parent() != w:
-			ally_mark.get_parent().remove_child(ally_mark)
-			w.add_child(ally_mark)
-		w.move_child(ally_mark, w.entities.get_index())  # M9a: the ally ring goes with the local player's map
-		ally_mark.show_for(null)
+	for ring: AllyMark in [ally_mark, raise_mark] as Array[AllyMark]:
+		if ring == null:
+			continue
+		if ring.get_parent() != w:
+			ring.get_parent().remove_child(ring)
+			w.add_child(ring)
+		w.move_child(ring, w.entities.get_index())  # M9a: the ally rings go with the local player's map
+		ring.show_for(null)
 
 
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
@@ -693,7 +700,7 @@ func _physics_process(delta: float) -> void:
 		_redraw_chest()  # M7c: the host's chest slot edits change an open panel
 		_redraw_shop()  # M8b: the host's shop stock edits change an open panel
 		_show_merchant()  # M8b (M8: and which way he looks)
-		ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9c: as this machine sees the players
+		_show_rings()  # M9c: as this machine sees the players
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
@@ -730,7 +737,7 @@ func _physics_process(delta: float) -> void:
 	_show_purify()
 	_show_build_ghost()  # M7b
 	_show_merchant()  # M8a (M8: and which way he looks)
-	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	_show_rings()
 	_show_boss_bar()  # M12a
 	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
@@ -1242,6 +1249,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.GRINDSTONE:
 		hone()
 		return true
+	if does == FKey.Does.PINWHEEL:
+		read_pinwheel()
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1290,12 +1300,12 @@ func pick_up() -> bool:
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
-## What F by player `p` on tile `cell` does with this machine's people, creatures and grindstone (FKey.press).
+## What F by player `p` on tile `cell` does with this machine's people, creatures and villagers' things (FKey.press).
 func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
-	var stone: Array[Vector2i] = []
+	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
-		stone = world.village.stone_tiles
-	return FKey.press(p, cell, folk, beasts, stone)
+		things = world.village.tale_tiles
+	return FKey.press(p, cell, folk, beasts, things)
 
 
 ## F at the smith's new grindstone (VillageTales.hone), played alone: what is in hand does not wear for its next uses, as after the blow at the anvil.
@@ -1311,6 +1321,15 @@ func hone() -> void:
 	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
 	hud.clear_refusal()
 	hud.note(NamesKo.hammered(piece.id))
+
+
+## F at the miller's pinwheel (VillageTales): tomorrow morning's weather. As often as one likes, and in a session as alone: all of it is in the seed and the day.
+func read_pinwheel() -> void:
+	var day: int = net.sky_day() if _in_session() else world_progress().day
+	var says: String = NamesKo.PINWHEEL_SAYS[Weather.kind_of(world.data.world_seed, day + 1, 0)]
+	hud.clear_refusal()
+	if not hud.noting(says):
+		hud.note(says)
 
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
@@ -1446,6 +1465,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var piece: ItemStack = p.inventory.selected_stack()
 			return PackedStringArray([f, NamesKo.GRINDSTONE if _in_session() or not VillageTales.hone_refusal(world_progress(), piece).is_empty()
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
+		FKey.Does.PINWHEEL:
+			return PackedStringArray([f, NamesKo.PINWHEEL])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -2048,7 +2069,7 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.mind(world_progress())
-		for id: StringName in VillageTales.OLD_MODEL:
+		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id, not _in_session()))
 	if visit != null:
 		visit.step()
@@ -3398,6 +3419,7 @@ func _guide_tick() -> void:
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
+	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
 	_note_friends_down()
 	_note_shots()
@@ -3429,8 +3451,17 @@ func _note_loaded_bag() -> void:
 	_bag_map = -1
 
 
-## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
+## How far a rose window's light over the fallen player `p` of this machine's map has come (ChoiceCasts.raising).
+func _light_over(p: Player) -> float:
+	var a: Arena = arena_here()
+	return a.casts.raising(p, players_on(p.data.map_id)) if a != null and p.data.map_id == current_map else 0.0
+
+
+## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it (nor
+## does a light that a cleric put over it before she fell).
 func nobody_to_raise(p: Player) -> bool:
+	if _light_over(p) > 0.0:
+		return false
 	for o: Player in players_on(p.data.map_id):
 		if o != p and o.vitals.alive():
 			return false
@@ -4028,7 +4059,7 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
+			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
 
 
@@ -5310,6 +5341,17 @@ func _has_mark(p: Player) -> bool:
 	return arena != null and arena.casts.marked(p)
 
 
+## Every tick: the rings under the friends the skill keys would go to now.
+func _show_rings() -> void:
+	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	if not player.skills_on:
+		raise_mark.show_for(null)
+		return
+	var party: Array[Player] = _local_party()
+	var fallen: Player = Skills.raise_target(player, party, player.aim_point)
+	raise_mark.show_for(fallen if fallen != null else Skills.raise_target(player, party, player.aim_point, true), fallen == null)
+
+
 ## M9a: the ally the ring goes under (Player.skill_aim_target), or null. M9c: null too when that player is gone (left the session:
 ## its node freed).
 func _aim_ring_target() -> Player:
@@ -5391,7 +5433,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -6482,6 +6524,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tale(&"farmer")
 	if options.test_grindstone:
 		put_test_tale(&"smith")
+	if options.test_pinwheel:
+		put_test_tale(&"miller")
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -6575,8 +6619,8 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone: the morning after the seventh favour of the farmer or the smith (`id`; VillageTales): his new thing, what comes with
-## it and the note, the local player before it.
+## --test-scarecrow, --test-grindstone, --test-pinwheel: the morning after the seventh favour of the farmer, the smith or the miller (`id`; VillageTales): his
+## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
 		print("EVENSONG_TEST_TALE no village here")
@@ -6587,8 +6631,8 @@ func put_test_tale(id: StringName) -> void:
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)
 	_tale_morning(world_progress().day, before)
-	var stone: Array[Vector2i] = VillageTales.stone_tiles(world.data)
-	var at: Vector2i = stone[0] if id == &"smith" and not stone.is_empty() else VillageTales.spots(world.data)[0]
+	var its: Array[Vector2i] = VillageTales.tiles(world.data, id)
+	var at: Vector2i = its[0] if VillageTales.PRESSED.has(id) and not its.is_empty() else VillageTales.spots(world.data)[0]
 	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
 		if not Movement.is_blocked(world.data, at + off):
 			player.teleport(Arena.spawn_feet(at + off))
