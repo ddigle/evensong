@@ -653,6 +653,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
+	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1668,6 +1669,7 @@ func ensure_combat(id: int) -> bool:
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	a.tricks_on = true
+	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
