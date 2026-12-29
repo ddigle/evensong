@@ -152,7 +152,7 @@ func _check_held(casts: Casts3D) -> void:
 			c.owner_id = owners[i]
 			c.from = Vector2(apart * i, 0.0)
 			list.append(c)
-		casts.crowded(list, [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR], CastFx.CROWD_SEC)
+		casts.crowded(list, [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], CastFx.CROWD_SEC)
 		return [casts.crowd, casts.lit]
 	check_eq(by.call([7, 7, 7], 10.0), [0.0, 1.0] as Array[float], "one player's three")
 	check_eq(by.call([7, 8], 10.0), [0.5, 1.0] as Array[float], "two players'")
@@ -162,6 +162,11 @@ func _check_held(casts: Casts3D) -> void:
 		check_eq(casts.shader(path).get_shader_parameter(&"crowd"), 1.0, path)
 		check(code.contains("ALBEDO = held(") and code.contains("ALPHA = gives_way(ALBEDO)"), path)
 	check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS), "the specks too")
+	check_eq(casts.shader(CastFx.SOLID).get_shader_parameter(&"crowd"), 1.0, "what is solid")
+	var glow: CastFx.Glow = casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+	casts.share_light()
+	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
+	glow.free()
 	check_eq(by.call([7, 8, 9], CastFx.CROWD_PX + 1.0), [0.0, 1.0] as Array[float], "each somewhere else")
 	check_eq(by.call([], 0.0), [0.0, 0.0] as Array[float], "nobody's")
 	check(CastFx._bit_mat(false).albedo_color == Color.WHITE, "and all as it was")

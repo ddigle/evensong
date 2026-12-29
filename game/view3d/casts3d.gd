@@ -122,7 +122,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_go(c, a)
 	_hold_on()
 	share_light()
-	crowded(a.casts.list if a != null else [] as Array[ChoiceCasts.Cast], [BEAM, MARK, DOME, ROSE_FLOOR], delta)
+	crowded(a.casts.list if a != null else [] as Array[ChoiceCasts.Cast], [BEAM, MARK, DOME, ROSE_FLOOR, SOLID], delta)
 	for id: int in _shows.keys():
 		if not on.has(id):
 			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)

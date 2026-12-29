@@ -11,10 +11,11 @@ const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 ## share_light: as much of the smaller reach of two lights as they may be apart and still count as in one place. PROVISIONAL.
 const NEAR: float = 0.4
-## crowded: how near each other (px) two players' skills are in one place, what is left of the specks' light among them (they glow over 1), and how
-## fast (sec) all of it comes and goes. PROVISIONAL (by eye).
+## crowded: how near each other (px) two players' skills are in one place, what is left among them of the specks' light (they glow over 1) and of the
+## lamps', and how fast (sec) all of it comes and goes. PROVISIONAL (by eye).
 const CROWD_PX: float = 240.0
 const CROWD_BITS: float = 0.42
+const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
@@ -130,13 +131,13 @@ func share_light() -> void:
 			var its: float = o.bright * smoothstep(reach, reach * NEAR, l.position.distance_to(o.position))
 			sum += its
 			most = maxf(most, its)
-		l.share = most / sum if sum > 0.0 else 1.0
+		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd)
 	for l: Glow in _glows:
 		l.bright = l.bright
 
 
 ## Light on the ground round world px `at`.
-## `sheets`: the shaders the light is on; `list`: the skills that go on.
+## `sheets`: the shaders that know of it; `list`: the skills that go on.
 func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float) -> void:
 	var most: int = 0
 	for c: ChoiceCasts.Cast in list:

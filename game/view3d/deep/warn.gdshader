@@ -9,7 +9,7 @@ uniform float burn = 1.45;
 // Over the light of the skills' pictures (lit 0..1, CastFx.lit) a sign hides this much of it, or its tint would drown in five players' gold; on bare
 // stones it is as thin as ever.
 uniform float lit = 0.0;
-uniform float hides = 0.8;    // PROVISIONAL (by eye)
+uniform float hides = 0.92;    // PROVISIONAL (by eye)
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
