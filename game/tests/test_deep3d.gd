@@ -224,7 +224,6 @@ func _check_card_light() -> void:
 	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 	var alone: Vector2 = l.on_card(chest)
 	check(alone.x > 0.5 and alone.y == 0.0, "in the dark his own light alone (%s)" % alone)
-	check_eq(l.on_card(chest, false), Vector2.ZERO, "and none of it behind the rock")
 	var flat: PointLight2D = PointLight2D.new()
 	flat.texture = PlaceholderTexture2D.new()
 	(flat.texture as PlaceholderTexture2D).size = Vector2.ONE * Config.WALL_TORCH_LIGHT_RADIUS_PX * 2.0

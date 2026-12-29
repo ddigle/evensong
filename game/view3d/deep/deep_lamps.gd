@@ -151,9 +151,10 @@ func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) ->
 			_bulbs[i].light_energy = l.force * (1.0 - smoothstep(REACH.w, 1.0, far[l] / cut)) * (1.0 + 0.05 * sin(t * 5.3 + l.phase * 40.0) + 0.03 * sin(t * 11.7 + l.phase * 90.0))
 
 
-## The light on a card at `at`, as View3D.light_on has it: x of the lamps and the player's own (`reached`: no rock keeps that one off), y of what somebody does.
-func on_card(at: Vector3, reached: bool = true) -> Vector2:
-	var sum: Vector2 = Vector2(View3D.falls(own, own.position, at) if reached else 0.0, 0.0)
+## The light on a card at `at`, as View3D.light_on has it: x of the lamps and the player's own (through the rock too, which keeps it off a friend behind it), y
+## of what somebody does.
+func on_card(at: Vector3) -> Vector2:
+	var sum: Vector2 = Vector2(View3D.falls(own, own.position, at), 0.0)
 	for i: int in _in.size():
 		sum[int(_in[i].deed)] += View3D.falls(_bulbs[i], _bulbs[i].position, at)
 	return sum

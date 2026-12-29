@@ -1474,10 +1474,7 @@ func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEE
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
 	var sum: Vector2 = Vector2(falls(near_lamp, near_lamp.position, at) + falls(altar_lamp, altar_lamp.position, at), 0.0)
 	if delve != null:
-		var own: OmniLight3D = delve.lamps.own
-		var him: Vector2 = main.player.position
-		var far: float = p.distance_to(him) / Config.TILE
-		sum += delve.lamps.on_card(at, far < 1.0 or far < own.omni_range and (not own.shadow_enabled or Combat.line_clear(world.data, p, him)))
+		sum += delve.lamps.on_card(at)
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
 		var much: float = falls(l, l.position, at)
