@@ -37,6 +37,8 @@ class Cast:
 	var announced: bool = false
 	## A mirror's: how many came down too long before it was first seen here to be shown or heard (LATE_TICKS).
 	var missed: int = 0
+	## rose_window, a mirror's: whom its light was about to get up when last asked (raising; an instance id).
+	var friend: int = 0
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
@@ -424,8 +426,13 @@ static func raised(at: Vector2, radius: float, by: int, players: Array[Player], 
 func raising(p: Player, players: Array[Player]) -> float:
 	var share: float = 0.0
 	for c: Cast in list:
-		if c.done == 0 and Skills.num_i(c.skill, "raises") > 0 and raised(c.spots[0], c.radius, c.owner_id, players, c.delay - c.age) == p:
+		if Skills.num_i(c.skill, "raises") <= 0:
+			continue
+		if c.done == 0 and raised(c.spots[0], c.radius, c.owner_id, players, c.delay - c.age) == p:
+			c.friend = p.get_instance_id()
 			share = maxf(share, float(c.age) / c.delay)
+		elif mirror and c.done > 0 and c.friend == p.get_instance_id():
+			share = 1.0  # her own cast is drawn a few ticks ahead of her friends: he is about to be seen getting up
 	return share
 
 

@@ -1,1 +1,2 @@
-script|film.gd|--class=cleric --test-choice --test-ally=paladin:down,archer:down --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+script|film.gd|--host=24656 --net-start=1 --class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+script|film2.gd|--join=127.0.0.1:24656 --class=cleric --weather=clear --bot=wait:99999

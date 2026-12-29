@@ -354,7 +354,16 @@ func _check_raise() -> void:
 			early += 1
 	check(fallen.vitals.alive() and fallen.vitals.hp == Config.REVIVE_HP and cast.age == cast.delay and early == 0, "raise: he is up as the light ends, no sooner (%d, %d)" % [cast.age, early])
 	check(range(1, bars.size() - 1).all(func(i: int) -> bool: return bars[i] >= bars[i - 1]) and bars[60] > 0.2 and bars[60] < 0.4 and bars[-2] > 0.9, "raise: his bar fills on her screen (%s)" % [bars.slice(0, -1).map(func(b: float) -> int: return roundi(b * 100.0))])
-	watch(r, 14)
+	var lies: int = 0
+	var empty: int = 0
+	while not his.vitals.alive() and lies < 20:
+		var over: Node2D = c.s.client.combat_view._bars.get(his.get_instance_id(), null)
+		var full: float = over.get_meta(&"revive", 0.0) if over != null else 0.0
+		empty += int(full < 0.9)
+		lies += 1
+		watch(r, 1)
+	check(lies > 0 and lies < 14 and empty == 0, "raise: drawn a little behind her light he lies %d ticks more, under a full bar (%d)" % [lies, empty])
+	watch(r, 4)
 	check(his.vitals.alive() and his.vitals.hp == Config.REVIVE_HP and Skills.raise_target(mine, party, his.sim_position, true) == null, "raise: and there he stands, no ring round him")
 	check_eq([arena.stat("revived"), arena.stat("cast_raised")], [1, 1], "raise: once, and counted")
 	_free_rig(r)
