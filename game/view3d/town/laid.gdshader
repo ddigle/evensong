@@ -23,8 +23,8 @@ float seed(ivec2 c) {
 	return float((n ^ (n >> 13u)) & 0xffffu) / 65535.0;
 }
 
-// zone_light() at the px `cell`, thinning out over the last px of the disc as zone_dots() does, but in ragged crumbs: its regular dots were a net over the dark earth
-// beside the altar. PROVISIONAL: chosen blind by three, 12-30, of the dots, an even fade (nobody saw where the zone ends) and this.
+// zone_light() at the px `cell`, thinning out over the last 16 px of the disc like zone_dots(), but in ragged crumbs (it looks 2 to 3 px smaller): the regular
+// dots were a net over the dark earth beside the altar. PROVISIONAL (12-30): an even fade was liked a little better, but no one could tell where the zone ends.
 vec3 zone_crumbs(vec2 cell) {
 	vec2 px = cell + 0.5;
 	float band = clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0);

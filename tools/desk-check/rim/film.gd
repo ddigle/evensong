@@ -39,7 +39,6 @@ func _go() -> void:
 		main.player.sim_position = stand
 		main.player.tick_from = stand
 		main.player.position = stand
-		main.camera.position = at
 		await _wait(60)
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/rim_%s.png" % [out, name])
