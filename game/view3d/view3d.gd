@@ -368,8 +368,8 @@ func _start() -> void:
 		town = _kept_town()
 		town.lay(ground, flat)
 		var yard: VillageView = world.village
-		yard.scarecrow_held = town.scarecrow == null
-		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.scarecrow != null
+		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
+		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
 		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
 	if not below:
 		decor = Decor3D.new()

@@ -358,7 +358,7 @@ var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
-var _scarecrow_at: Vector2 = Vector2.INF  # where the farmer's new scarecrow has stood since this morning (VillageTales)
+var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale brought this morning (VillageTales), by whose it is, and where it stands
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -1221,7 +1221,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role != Prayer.Role.NONE:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell, folk, beasts)
+	var does: FKey.Does = _pressed(player, cell)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1237,6 +1237,9 @@ func pick_up() -> bool:
 		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
 		beasts.stroke(stroked)
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
+		return true
+	if does == FKey.Does.GRINDSTONE:
+		hone()
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1284,6 +1287,29 @@ func pick_up() -> bool:
 		if not here.is_empty():
 			hud.refuse(here, false)  # playtest: what this tile is, in place of "주울 것이 없습니다" (_apply_offline knocked already)
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+
+
+## What F by player `p` on tile `cell` does with this machine's people, creatures and grindstone (FKey.press).
+func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
+	var stone: Array[Vector2i] = []
+	if world != null and world.village != null:
+		stone = world.village.stone_tiles
+	return FKey.press(p, cell, folk, beasts, stone)
+
+
+## F at the smith's new grindstone (VillageTales.hone), played alone: what is in hand does not wear for its next uses, as after the blow at the anvil.
+func hone() -> void:
+	var piece: ItemStack = player.inventory.selected_stack()
+	var why: String = VillageTales.WHY_SESSION if _in_session() else VillageTales.hone(world_progress(), piece)
+	if not why.is_empty():
+		say_refused(why, "hone")
+		return
+	print("EVENSONG_VILLAGE honed item=%s day=%d" % [piece.id, world_progress().day])
+	player.inventory.changed.emit()
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
+	hud.clear_refusal()
+	hud.note(NamesKo.hammered(piece.id))
 
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
@@ -1381,7 +1407,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell, folk, beasts)
+	var does: FKey.Does = _pressed(p, cell)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1415,6 +1441,10 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
 		FKey.Does.BEAST:
 			return PackedStringArray([f, NamesKo.STROKE])
+		FKey.Does.GRINDSTONE:
+			var piece: ItemStack = p.inventory.selected_stack()
+			return PackedStringArray([f, NamesKo.GRINDSTONE if _in_session() or not VillageTales.hone_refusal(world_progress(), piece).is_empty()
+				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -1806,11 +1836,11 @@ func step_day() -> void:
 	day_clock.step()
 	if loaded != null and WorldProgress.day_began(was, day_clock.ticks):
 		loaded.procession = null  # format-29: the file's procession was that night's (set at dusk, alive until the dawn is over): none from here
-	var stood: bool = VillageTales.stands(world_progress(), &"farmer")  # the day's end takes away who was served on it
+	var stood: Array[StringName] = VillageTales.standing(world_progress())  # the day's end takes away who was served on it
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
-		_seed_morning(world_progress().day, stood)
+		_tale_morning(world_progress().day, stood)
 		if shop_open():
 			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -1826,15 +1856,18 @@ func step_day() -> void:
 	_show_daylight()
 
 
-## The morning of day `day`: the farmer's seed by his scarecrow (VillageTales); `stood`: that one stood the day before.
-func _seed_morning(day: int, stood: bool) -> void:
+## The morning of day `day`: the farmer's seed by his scarecrow, and what a tale has brought since the day before, when `stood` did (VillageTales).
+func _tale_morning(day: int, stood: Array[StringName]) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data == null:
 		return
 	for e: EditLog.WorldEdit in VillageTales.morning(land.data, day):
 		land.apply_edit(e)
 		print("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
-	_scarecrow_at = Vector2.INF if stood or not VillageTales.stands(land.data.progress, &"farmer") else VillageTales.scarecrow_foot(land.data)
+	_tales_new.clear()
+	for id: StringName in VillageTales.standing(land.data.progress):
+		if not stood.has(id) and VillageTales.foot(land.data, id).is_finite():
+			_tales_new[id] = VillageTales.foot(land.data, id)
 
 
 ## The morning of day `day`: what was picked on the surface grows again, a part of it (WildGrowth). The morning's note tells of it (_note_daylight).
@@ -2014,7 +2047,8 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.mind(world_progress())
-		world.village.show_scarecrow(VillageTales.stands(world_progress(), &"farmer", not _in_session()))
+		for id: StringName in VillageTales.OLD_MODEL:
+			world.village.show_tale(id, VillageTales.stands(world_progress(), id, not _in_session()))
 	if visit != null:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
@@ -2138,7 +2172,7 @@ func _f_name() -> HeadName:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var who: StringName = FKey.villager(player, cell, folk)
 	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
-	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else FKey.press(player, cell, folk, beasts)
+	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else _pressed(player, cell)
 	if revive_wins(player, does):
 		_f_left = 0
 		return null
@@ -2415,18 +2449,18 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_road_morning()
 
 
-## This morning's ring of mushrooms, the one herbs came up in and the farmer's new scarecrow, and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+## This morning's ring of mushrooms, the one herbs came up in and what a tale brought (VillageTales), and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _scarecrow_at.is_finite() or hud == null or player == null or world == null \
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
 			or player.data != world.data:
 		return
 	if _ring_at.is_finite():
 		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
 	if _kept_at.is_finite():
 		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
-	if _scarecrow_at.is_finite():
-		hud.note(NamesKo.scarecrow_new(_scarecrow_at - player.sim_position), Config.NOTE_GOAL_MS)
-	_scarecrow_at = Vector2.INF
+	for id: StringName in _tales_new:
+		hud.note(NamesKo.tale_new(id, _tales_new[id] - player.sim_position), Config.NOTE_GOAL_MS)
+	_tales_new.clear()
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
 
@@ -5331,7 +5365,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -6419,7 +6453,9 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_ring:
 		put_test_ring()
 	if options.test_scarecrow:
-		put_test_scarecrow()
+		put_test_tale(&"farmer")
+	if options.test_grindstone:
+		put_test_tale(&"smith")
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -6513,24 +6549,30 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow: the morning after the farmer's seventh favour (VillageTales): his new scarecrow, the seed and the note, the local player before them.
-func put_test_scarecrow() -> void:
-	if player.data != world.data or world_progress() == null or not VillageTales.scarecrow_foot(world.data).is_finite():
-		print("EVENSONG_TEST_SCARECROW no village here")
+## --test-scarecrow, --test-grindstone: the morning after the seventh favour of the farmer or the smith (`id`; VillageTales): his new thing, what comes with
+## it and the note, the local player before it.
+func put_test_tale(id: StringName) -> void:
+	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
+		print("EVENSONG_TEST_TALE no village here")
 		return
-	world_progress().tales[&"farmer"] = VillageTales.GIVES
-	world_progress().served.erase(&"farmer")
-	_seed_morning(world_progress().day, false)
-	var at: Vector2i = VillageTales.spots(world.data)[0]
+	raise_village(true)
+	world_progress().tales[id] = VillageTales.GIVES
+	world_progress().served.erase(id)
+	var before: Array[StringName] = VillageTales.standing(world_progress())
+	before.erase(id)
+	_tale_morning(world_progress().day, before)
+	var stone: Array[Vector2i] = VillageTales.stone_tiles(world.data)
+	var at: Vector2i = stone[0] if id == &"smith" and not stone.is_empty() else VillageTales.spots(world.data)[0]
 	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
 		if not Movement.is_blocked(world.data, at + off):
 			player.teleport(Arena.spawn_feet(at + off))
+			player.aim_sector = Aim.sector(Vector2(-off))
 			camera.follow()
 			break
 	_feast_wait = 0
 	_ring_due = true
 	_note_ring()
-	print("EVENSONG_TEST_SCARECROW foot=%s seed=%s at=%s" % [VillageTales.scarecrow_foot(world.data), at, Aim.feet_cell(player.sim_position)])
+	print("EVENSONG_TEST_TALE id=%s foot=%s by=%s at=%s" % [id, VillageTales.foot(world.data, id), at, Aim.feet_cell(player.sim_position)])
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a

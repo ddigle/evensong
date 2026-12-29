@@ -8,14 +8,16 @@ extends RefCounted
 ## OUTSIDE: past the map's edge (the press is taken, and refused). NOTHING: the press is free to be the prayer's tap. STATION (R82 craft-5): a
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
-## stroked (VillageBeasts), on this machine only too.
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST }
+## stroked (VillageBeasts), on this machine only too. GRINDSTONE: the smith's new one (VillageTales), on this machine only: played alone, in a session it is
+## refused.
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE }
 
 
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82),
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
-## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), one of `beasts` to stroke, else nothing.
-static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null) -> Does:
+## null: none shown; before them the smith's grindstone, on `stone`, the tiles of the one shown), the paladin's channel (not aimed at the altar: that F is
+## the altar's), one of `beasts` to stroke, else nothing.
+static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, stone: Array[Vector2i] = []) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -34,6 +36,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 	var lies: String = WorldItems.pickup_check(d, p.sim_position, c)
 	if lies.is_empty() or take_cell(p, c) != c:
 		return Does.PICK_UP
+	if stone.has(c) and d.map_id == Config.MAP_SURFACE and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE:
+		return Does.GRINDSTONE
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
