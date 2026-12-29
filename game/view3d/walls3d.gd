@@ -30,7 +30,7 @@ func setup(p_builds: BuildView, p_ground: Ground3D) -> void:
 	builds = p_builds
 	ground = p_ground
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://view3d/solid.gdshader") as Shader
+	_mat.shader = View3D.shader("res://view3d/solid.gdshader")
 	_mat.set_shader_parameter(&"atlas", BuildView.sheet())
 	for c: Vector2i in builds.cells:
 		_stale[BuildView.square_of(c)] = true

@@ -128,8 +128,10 @@ static var held: bool = false
 ## The one that draws now (null: none).
 static var live: View3D = null
 const AHEAD_FRAMES: int = 20  # IMPL: how often it looks whether he walks to a dungeon
-static var _floor_key: Array = []
-static var _floor_kept: Array[ArrayMesh] = []
+static var _floors: Dictionary[int, Array] = {}  # by map: what its floor's meshes were made for (_floor_of), and they
+## What the parts are drawn with, by its file or a name (shader, hold): the parts go with their map, and a shader let go with them was read and compiled
+## anew for the next one (4 to 6 ms each, on the desktop).
+static var _held: Dictionary[String, Resource] = {}
 
 static var _signs_of: Array[StringName] = [&"AllyMark"]  # draws nothing itself, and its child is unshaded
 
@@ -161,6 +163,8 @@ var casts: Casts3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
 var town: Town3D  # null but in the river village
 var _town_kept: Town3D  # its village while another map is shown: more than a second's work to build
+var _caves_kept: Dictionary[int, Cave3D] = {}  # by map: the rock of the narrow dungeons (45 ms to build); what is dug there meanwhile it hears of
+var _decor_kept: Decor3D  # the surface's meadow, while he is below
 var _delve_kept: Deep3D  # likewise the wide dungeon shown last: half a second's work, about 50 MB on the graphics card
 var _ahead: DeepAhead  # or the one he walks to, on its way to be that (null: none)
 var _data: WorldData
@@ -233,6 +237,7 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	_forget(true)
 	if _town_kept != null:
 		_town_kept.free()
 		_town_kept = null
@@ -296,6 +301,19 @@ func _say_waiting(delta: float) -> void:
 
 # --- on and off --------------------------------------------------------------------------------------------------------------------------
 
+## The shader `path`, which stays for as long as the game runs.
+static func shader(path: String) -> Shader:
+	if not _held.has(path):
+		_held[path] = load(path) as Shader
+	return _held[path] as Shader
+
+
+## `m`, the first that is called `what`, stays: the next one set up like it finds its shader made.
+static func hold(what: String, m: Material) -> void:
+	if not _held.has(what):
+		_held[what] = m
+
+
 func _start() -> void:
 	live = self
 	_waited = 0.0
@@ -304,6 +322,7 @@ func _start() -> void:
 		_wait_label = null
 	world = main.current_world()
 	_data = world.data
+	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
 	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too
@@ -336,11 +355,19 @@ func _start() -> void:
 	ghost = Ghost3D.new()
 	add_child(ghost)
 	ghost.setup(ground, main.build_ghost, main.ghost)
+	if below and _caves_kept.has(_data.map_id):
+		cave = _caves_kept[_data.map_id]
+		_caves_kept.erase(_data.map_id)
+	_floor_mat = cave.drawn if cave != null else ShaderMaterial.new()
 	_build_floor(oak, below)
 	if below:
 		delve = _kept_delve() if Deep3D.is_drawn(world.data) else null
-		cave = delve
-		if cave == null:
+		if delve != null:
+			cave = delve
+		elif cave != null:
+			add_child(cave)
+			cave.come()
+		else:
 			cave = Cave3D.new()
 			add_child(cave)
 			cave.setup(world.cave, _floor_mat)
@@ -369,9 +396,14 @@ func _start() -> void:
 		town.lay(ground, flat)
 		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
 	if not below:
-		decor = Decor3D.new()
+		decor = _decor_kept
+		_decor_kept = null
+		if decor == null:
+			decor = Decor3D.new()
+			decor.setup(world.decor, ground, cards)
+		else:
+			decor.come(ground)
 		add_child(decor)
-		decor.setup(world.decor, ground, cards)
 		weather = Weather3D.new()
 		add_child(weather)
 	rite = Rite3D.new()
@@ -436,6 +468,20 @@ func _start() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ease_begin()
 	_set_low()
+
+
+## Lets go of what was kept of a map that is not there any more (another world was loaded), or of everything.
+func _forget(all: bool) -> void:
+	for id: int in _caves_kept.keys():
+		var c: Cave3D = _caves_kept[id]
+		if all or not main.worlds.has(id) or main.worlds[id].cave != c.cave or main.worlds[id].data != c.data:
+			c.leave()
+			c.free()
+			_caves_kept.erase(id)
+	if _decor_kept != null and (all or not main.worlds.has(Config.MAP_SURFACE) or not _decor_kept.is_of(main.worlds[Config.MAP_SURFACE])):
+		_decor_kept.leave()
+		_decor_kept.free()
+		_decor_kept = null
 
 
 ## The village of the world that is shown: the one from before, if it lies in the same place.
@@ -532,10 +578,17 @@ func _stop(for_good: bool = false) -> void:
 	rite.leave()
 	if decor != null:
 		decor.leave()
+		if not for_good:
+			remove_child(decor)
+			_decor_kept = decor
 	if delve != null and not for_good and delve.at_rest():
 		remove_child(delve)
 		_delve_kept = delve
-	if cave != null:
+	if cave != null and delve == null and not for_good:
+		cave.rest()
+		remove_child(cave)
+		_caves_kept[_data.map_id] = cave
+	elif cave != null:
 		cave.leave()
 	if relics != null:
 		relics.leave()
@@ -829,8 +882,7 @@ func _put(c: CanvasItem, layer: int) -> void:
 # --- what is built once ------------------------------------------------------------------------------------------------------------------
 
 func _build_floor(oak: bool, below: bool) -> void:
-	_floor_mat = ShaderMaterial.new()
-	_floor_mat.shader = load("res://view3d/ground.gdshader") as Shader
+	_floor_mat.shader = shader("res://view3d/ground.gdshader")
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
@@ -840,7 +892,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()
-	_signs_mat.shader = load("res://view3d/signs.gdshader") as Shader
+	_signs_mat.shader = shader("res://view3d/signs.gdshader")
 	_signs_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
 	_signs_mat.render_priority = 1  # over the water, which one looks through
 	_decked = 0
@@ -856,15 +908,14 @@ func _build_floor(oak: bool, below: bool) -> void:
 	if below and Deep3D.is_drawn(world.data):
 		pass  # it has its own floor
 	elif below:
-		for y: int in range(0, map.size.y, 256):
-			for x: int in range(0, map.size.x, 256):
-				_mesh(ground.floor_mesh(Rect2i(x, y, 256, 256).intersection(map), 16, Rect2i()))
+		for m: ArrayMesh in _floor_of([[map, 16, Rect2i(), 256]]):
+			_mesh(m)
 	elif Town3D.is_drawn(Village.kind_of(world.data)):  # the village has its own land; the open land's runs under its rim
 		var r: Rect2i = Village.rect(world.data)
-		for m: ArrayMesh in _floor_of(map.grow(1024), Rect2i(), Rect2i(r.position * Config.TILE, r.size * Config.TILE)):
+		for m: ArrayMesh in _floor_of([[map.grow(1024), 32, Rect2i(r.position * Config.TILE, r.size * Config.TILE), 512]]):
 			_mesh(m).position.y = -Town3D.OVER
 	else:
-		for m: ArrayMesh in _floor_of(map.grow(1024), fine):
+		for m: ArrayMesh in _floor_of([[map.grow(1024), 32, fine, 512], [fine, 4, Rect2i(), 256]]):
 			_mesh(m)
 	if oak:
 		var pond: MeshInstance3D = MeshInstance3D.new()
@@ -875,7 +926,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 		q.size = Vector2(wet.size.x, wet.size.y / Ground3D.A) + Vector2.ONE * 2.0 * POND_RIM
 		pond.mesh = q
 		var m: ShaderMaterial = ShaderMaterial.new()
-		m.shader = load("res://view3d/water.gdshader") as Shader
+		m.shader = shader("res://view3d/water.gdshader")
 		pond.material_override = m
 		var p: Vector2 = Vector2(Village.origin_of(world.data) * Config.TILE) + wet.get_center() * Config.TILE
 		pond.position = Vector3(p.x * Ground3D.PX, POND_Y, p.y / Ground3D.A * Ground3D.PX)
@@ -890,7 +941,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / MapCam.now.page) * Ground3D.PX
 	_over.mesh = sheet
 	var om: ShaderMaterial = ShaderMaterial.new()
-	om.shader = load("res://view3d/over.gdshader") as Shader
+	om.shader = shader("res://view3d/over.gdshader")
 	om.set_shader_parameter(&"view", flat.above.get_texture())
 	om.render_priority = 20
 	_over.material_override = om
@@ -910,14 +961,13 @@ func _sign_sheet(r: Rect2, high: float) -> void:
 	add_child(s)
 
 
-## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
-## renderer gives a mesh the light of eight lamps at most. `fine`: in small squares, for its heights; `bare`: without a floor.
-func _floor_of(all: Rect2i, fine: Rect2i, bare: Rect2i = Rect2i()) -> Array[ArrayMesh]:
-	var key: Array = [all, fine, bare, ground.origin, Village.kind_of(world.data), Ground3D.A]  # the two growing villages lie alike, their hills do not
-	if key != _floor_key:
-		_floor_key = key
-		_floor_kept.clear()
-		for part: Array in [[all, 32, fine if fine.has_area() else bare, 512], [fine, 4, Rect2i(), 256]]:
+## The floor's meshes, kept for the next time its map is shown (they take a while, and only a new world changes them). In squares, as the Mobile
+## renderer gives a mesh the light of eight lamps at most. `parts`: a rect, how fine it is, the hole in it, how wide the squares are.
+func _floor_of(parts: Array[Array]) -> Array[ArrayMesh]:
+	var key: Array = [parts, ground.origin, Village.kind_of(world.data), Ground3D.A]  # the two growing villages lie alike, their hills do not
+	if not _floors.has(_data.map_id) or _floors[_data.map_id][0] != key:
+		var made: Array[ArrayMesh] = []
+		for part: Array in parts:
 			var r: Rect2i = part[0]
 			var d: int = part[1]
 			var hole: Rect2i = part[2]
@@ -926,8 +976,9 @@ func _floor_of(all: Rect2i, fine: Rect2i, bare: Rect2i = Rect2i()) -> Array[Arra
 				for x: int in range(r.position.x, r.end.x, side):
 					var m: ArrayMesh = ground.floor_mesh(Rect2i(x, y, side, side).intersection(r), d, hole)
 					if m != null and m.get_surface_count() > 0:
-						_floor_kept.append(m)
-	return _floor_kept
+						made.append(m)
+		_floors[_data.map_id] = [key, made]
+	return _floors[_data.map_id][1]
 
 
 func _mesh(m: ArrayMesh) -> MeshInstance3D:
@@ -1022,6 +1073,7 @@ func _build_air() -> void:
 		_flies.preprocess = 8.0
 		_flies.visible = delve == null  # its lamps have their own
 		add_child(_flies)
+		hold("cave dust", dm)
 		return
 	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
 	var lm: ParticleProcessMaterial = _leaves.process_material as ParticleProcessMaterial
@@ -1034,6 +1086,7 @@ func _build_air() -> void:
 	_leaves.visibility_aabb = AABB(Vector3(-40, -14, -40), Vector3(80, 20, 80))
 	_leaves.preprocess = 8.0
 	add_child(_leaves)
+	hold("leaves", lm)
 	_flies = _specks(110, 6.0, 0.05, Color(2.6, 2.1, 0.8, 1.0))
 	var fm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
 	fm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -1045,6 +1098,7 @@ func _build_air() -> void:
 	_flies.visibility_aabb = AABB(Vector3(-30, -3, -32), Vector3(60, 6, 64))
 	_flies.preprocess = 5.0
 	add_child(_flies)
+	hold("flies", fm)
 
 
 static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
@@ -1063,6 +1117,9 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	gt.gradient = g
 	gt.use_hdr = true
 	m.color_ramp = gt
+	if not _held.has("speck"):
+		hold("speck", m.duplicate() as Material)  # the caller sets `m` up, but the engine makes a shader for it as it is here too (4 ms)
+		_held["speck"].get_rid()  # it is made for who asks
 	p.process_material = m
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2(size, size)
@@ -1071,6 +1128,7 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.vertex_color_use_as_albedo = true
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	hold("specks", sm)
 	q.material = sm
 	p.draw_pass_1 = q
 	return p

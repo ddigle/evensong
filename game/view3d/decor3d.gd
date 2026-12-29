@@ -58,10 +58,13 @@ class Job:
 
 
 var view: DecorView
+var _data: WorldData
 var ground: Ground3D
 var _rev: int = 0
 var _trod: Dictionary[int, Vector2] = {}  # by instance id: a foe is gone when it dies
 var _due: Array[Vector2i] = []
+var _came: bool = true  # the next frame is the map's first
+var _behind: bool = false  # it was away, and has not caught up yet
 var _job: Job  # the square being built again, a few rows a frame
 ## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
 static var _beds: Dictionary[Vector2i, Dictionary] = {}
@@ -81,6 +84,7 @@ func _init() -> void:
 
 func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	view = p_view
+	_data = view.data
 	ground = p_ground
 	if _mat != null:
 		return
@@ -99,6 +103,21 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	_mat.set_shader_parameter(&"many", true)
 
 
+## Whether it is the meadow of `w`.
+func is_of(w: GameWorld) -> bool:
+	return is_instance_valid(view) and view == w.decor and _data == w.data
+
+
+## Shown again after another map: only the squares changed meanwhile are built.
+func come(p_ground: Ground3D) -> void:
+	ground = p_ground
+	_came = true
+	_behind = true
+	for s: Sprite2D in view.sprites.values():
+		if _kinds.has(s.texture):
+			s.visibility_layer = Flat3D.NOWHERE
+
+
 func leave() -> void:
 	if is_instance_valid(view):
 		for s: Sprite2D in view.sprites.values():
@@ -113,9 +132,12 @@ func follow(at: Vector2, size: Vector2 = Vector2(480, 270)) -> void:
 				_due.append(k)
 		_rev = view.revision
 	if _due.is_empty() and _job == null:
+		_came = false
+		_behind = false
 		return
 	var here: Vector2i = Vector2i((at / Config.TILE).floor())
-	if _all.is_empty():
+	if _came:
+		_came = false
 		var far: Vector2i = Vector2i((size * FIRST / Config.TILE).ceil())
 		var near: Rect2i = Rect2i(here - far, far * 2)
 		for k: Vector2i in _due.duplicate():
@@ -124,7 +146,7 @@ func follow(at: Vector2, size: Vector2 = Vector2(480, 270)) -> void:
 				_show(k)
 		return
 	var from: int = Time.get_ticks_usec()
-	while (_job != null or not _due.is_empty()) and Time.get_ticks_usec() - from < (FILL_USEC if _all.size() < view.changed.size() else BUDGET_USEC):
+	while (_job != null or not _due.is_empty()) and Time.get_ticks_usec() - from < (FILL_USEC if _behind or _all.size() < view.changed.size() else BUDGET_USEC):
 		if _job == null:
 			_job = _begin(_nearest(here))
 		elif _row(_job):
