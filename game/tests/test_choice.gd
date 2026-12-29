@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_bulwark()
 	_check_line()
 	_check_line_by_wall()
+	_check_line_by_corner()
 	_check_spent_number()
 	_check_leader()
 	_check_poison_beat()
@@ -212,7 +213,31 @@ func _check_line_by_wall() -> void:
 				check(foes.all(func(h: HereticSim) -> bool: return h.hp < h.max_hp()), "%s, a wall %s at %d px: both" % [id, dir, gap])
 			for turn: int in range(-8, 9):
 				for spot: Vector2 in ChoiceCasts.line(d, feet, dir.rotated(turn * PI / 18.0), 96.0, 16.0):
-					check(spot == feet.round() or Combat.ground_clear(d, feet, spot), "from %s, %s turned by %d0 degrees: %s in the wall" % [feet, dir, turn, spot])
+					check(Combat.ground_clear(d, spot, spot), "from %s, %s turned by %d0 degrees: %s in the wall" % [feet, dir, turn, spot])
+
+
+## A line past the corner of a wall loses none of its open ground: a point he does not see for the half px it was rounded by stays where it is.
+func _check_line_by_corner() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	C.wall(d, Vector2i(20, 20))
+	C.wall(d, Vector2i(21, 20))
+	for id: StringName in [Skills.UPHEAVAL, Skills.SPIRIT_HERD] as Array[StringName]:
+		var a: Arena = K.kind_arena(d)
+		var p: Player = player(d, "miner" if id == Skills.UPHEAVAL else "archer", Vector2(319, 302), id)
+		var past: HereticSim = a.spawn_heretic(Vector2(319, 402))
+		p.action_target = Vector2(321, 406)
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 5)
+		for i: int in 90:
+			a.casts.step()
+		check(past.hp < past.max_hp(), "%s past a corner: who stands on open ground by it is hit (%s)" % [id, c.spots])
+	# drawn back a px at a time, and never behind him
+	var w: WorldData = C.open_world(Vector2i(40, 40))
+	for y: int in range(10, 40):
+		C.wall(w, Vector2i(20, y))
+	var toward: PackedVector2Array = ChoiceCasts.line(w, Vector2(290, 300), Vector2.RIGHT.rotated(0.05), 96.0, 16.0)
+	check_eq(toward[-1].x, 319.0, "the last px before the wall (%s)" % toward)
+	var along: PackedVector2Array = ChoiceCasts.line(w, Vector2(319.6, 200), Vector2.DOWN, 96.0, 16.0)
+	check(Array(along).all(func(s: Vector2) -> bool: return s == Vector2(320, 200)), "all of it rounded into the wall: at his feet (%s)" % along)
 
 
 ## Stars that find nobody take their number all the same: who comes after them is who came when they were numbered first.

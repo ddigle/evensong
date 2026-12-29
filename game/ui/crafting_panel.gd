@@ -399,7 +399,7 @@ func _draw() -> void:
 				var id: StringName = taken[j][0]
 				var n: int = taken[j][1]
 				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
-				if not chests.is_empty() and Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id):
+				if mends_from_chest(r, id):
 					_chest_mark(input_slot(i, 1 + j))
 		else:
 			for j: int in r.inputs.size():
@@ -477,6 +477,11 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 		_number(count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
+
+
+## Whether repair `r` takes some of `id`, one of the items its material may be, out of a chest: the mark on that item's slot.
+func mends_from_chest(r: Crafting.Recipe, id: StringName) -> bool:
+	return not chests.is_empty() and Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id)
 
 
 ## On the input slot at `o`: some of it comes out of a chest beside the station.

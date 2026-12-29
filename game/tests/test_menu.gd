@@ -209,6 +209,9 @@ func _check_settings() -> void:
 	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
+	for on_row: Button in [panel._low, panel._screen] as Array[Button]:
+		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._aim, "down from %s: the row under it" % on_row.name)
+	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._aim, "and on, and back")
 	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
 	check(panel._aim.text == "끔" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
 	(panel.find_child("Aim", true, false) as Button).pressed.emit()
