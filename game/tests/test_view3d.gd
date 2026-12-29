@@ -325,6 +325,17 @@ func _check_yield(main: Main, view: View3D) -> void:
 	var feet: Vector2 = main.player.sim_position
 	check(view.ground.at(feet).z - view.ground.at(feet - Vector2(0, 1)).z > 0.005, "a px farther is not before him to window.gdshaderinc")
 	check_eq(view.cards._sheet_mat.get_shader_parameter(&"hollow"), Cards3D.WINDOW, "so much of him")
+	check(card.low and node.bar.position.y == Cards3D.LOW_BAR_Y, "his bar is under his feet, not over the player's face (%s)" % node.bar.position)
+	node._shown_key = -1
+	node.show_sim(h)
+	view.cards.follow(main.player.position)
+	check_eq(node.bar.position.y, float(Cards3D.LOW_BAR_Y), "and stays there when he is shown anew")
+	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 24)] as Array[Vector2]:
+		h.pos = main.player.sim_position + off
+		node.show_sim(h)
+		for i: int in 3:
+			view.cards.follow(main.player.position)
+		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
 	a.heretics.assign(had)
 
 

@@ -26,6 +26,11 @@ const RIM: float = 0.26
 const WINDOW: float = 0.8
 ## PROVISIONAL (by eye): how long (s) a foe right before the player takes to thin out over him, and to be whole again when he is about to strike.
 const YIELD_SEC: float = 0.1
+## PROVISIONAL (by eye): a foe this near before the player (px across, and down the picture) has his bar over the player's face; it goes under his own feet, so
+## many px. Once there it stays till he is BAR_KEEP px farther.
+const BAR_NEAR: Vector2 = Vector2(14.0, 14.0)
+const BAR_KEEP: float = 3.0
+const LOW_BAR_Y: int = 6
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
@@ -97,6 +102,7 @@ class Card:
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var yields: float = 0.0  # too
+	var low: bool = false  # his bar is under his feet
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -126,6 +132,8 @@ var paper: Rect2 = Rect2()
 var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
 var near: Rect2 = NEAR
+## The bar of a foe right before the player goes under that foe's feet (_put_bar).
+var low_bars: bool = true
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
 var _alive: Array[Card] = []
@@ -651,6 +659,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		c.mesh.visible = there > 0.02
 		if n is Heretic:
 			_yield(c, n as Heretic, delta)
+			_put_bar(c, n as Heretic)
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 		if embers != null and n is Heretic:
 			_brand(c, n as Heretic, at, Vector2(foot), there)
@@ -681,6 +690,15 @@ func _yield(c: Card, h: Heretic, delta: float) -> void:
 	if much != c.yields:
 		c.yields = much
 		c.mesh.set_instance_shader_parameter(&"yields", much)
+
+
+func _put_bar(c: Card, h: Heretic) -> void:
+	var off: Vector2 = c.at - hero_at
+	var more: float = BAR_KEEP if c.low else 0.0
+	c.low = low_bars and hero != null and hero.visible and absf(off.x) < BAR_NEAR.x + more and off.y > -1.0 - more and off.y < BAR_NEAR.y + more
+	var y: int = LOW_BAR_Y if c.low else h.bar_y()
+	if h.bar.position.y != y:
+		h.bar.position.y = y
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
