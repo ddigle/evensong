@@ -1469,8 +1469,8 @@ const FOOD_RECIPES: Array = [
 	["workbench", &"mushroom_soup", 1, [[MUSHROOMS, 2], [&"meat", 1]]],
 	["workbench", &"pot_stew", 1, [[MUSHROOMS, 4], [&"meat", 2], [&"wild_healing", 2]]],
 ]
-## Any of them does; the corrupted land's is taken last.
-const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"]
+## Any of them does. Not the corrupted land's (&"mushroom_ash"): what grew there heals nobody.
+const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 const MEAL_WAIT_TICKS: int = 5 * 60
 const ROAST_HEAL_HP: int = 20
 const ROAST_TICKS: int = 10 * 60

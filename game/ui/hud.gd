@@ -85,6 +85,10 @@ const EFFECT_ICON_GAP: int = 3
 ## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
 const EFFECT_ROW: int = 13
 const EFFECT_WORDS_MS: int = 5000
+## IMPL: the rows the effects and then the signs have under the bars: a card at the left of the grid may begin right below. A sign past them stands
+## right of the bars and the hour's mark (sign_at), so far apart (px).
+const SIGN_ROWS: int = 4
+const SIGN_GAP: int = 6
 ## 2-3 (IMPL): the refused key's line (refuse): how long it shows (the same words again start over) and how far over the prompt it stands
 ## (clear of the skill row's own line).
 const REFUSED_MS: int = 2200
@@ -1027,6 +1031,18 @@ func signs() -> Array[Array]:
 	return out
 
 
+## Where line `i` of signs() stands while `effects` effects are shown.
+func sign_at(i: int, effects: int) -> Vector2i:
+	if effects + i < SIGN_ROWS:
+		return effect_icon_at(effects + i) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2)
+	var at: Vector2i = BAR_AT + Vector2i(HP_BAR.x + 4 + TIME_MARK + SIGN_GAP, -2)
+	var its: Array[Array] = signs()
+	for k: int in range(maxi(SIGN_ROWS - effects, 0), i):
+		var text: String = its[k][0]
+		at.x += UiText.width(text) + SIGN_GAP
+	return at
+
+
 ## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
@@ -1037,7 +1053,7 @@ func notes_at() -> Vector2i:
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
-	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size() + signs().size()).y)
+	var at: Vector2i = Vector2i(4, effect_icon_at(mini(_effect_since.size() + signs().size(), maxi(_effect_since.size(), SIGN_ROWS))).y)
 	var rows: PackedStringArray = note_rows()[0]
 	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
@@ -2306,7 +2322,7 @@ func _draw_vitals() -> void:
 	for i: int in its.size():
 		var text: String = its[i][0]
 		var color: Color = its[i][1]
-		UiText.draw(canvas, effect_icon_at(kinds.size() + i) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2), text, color)
+		UiText.draw(canvas, sign_at(i, kinds.size()), text, color)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.

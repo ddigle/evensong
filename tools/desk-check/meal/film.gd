@@ -32,7 +32,7 @@ func _go() -> void:
 		print("FILM   ten seconds in the shelter: %d HP" % (p.vitals.hp - had))
 		quit()
 		return
-	for row: Array in [[&"meat", 5], [&"mushroom_a", 2], [&"mushroom_c", 3], [&"wild_healing", 4]]:
+	for row: Array in [[&"meat", 5], [&"mushroom_a", 2], [&"mushroom_c", 3], [&"mushroom_ash", 2], [&"wild_healing", 4]]:
 		var id: StringName = row[0]
 		var n: int = row[1]
 		p.inventory.add(id, n)
@@ -50,6 +50,7 @@ func _go() -> void:
 		print("FILM   %s: row %d of %d" % [id, at, hud.crafting.recipes.size()])
 		hud.crafting.selected = maxi(at, 0)
 		hud.crafting._keep_in_view()
+		hud.crafting.queue_redraw()
 		await _wait(10)
 		await _shot("make_%s" % id)
 	_main.toggle_tab()

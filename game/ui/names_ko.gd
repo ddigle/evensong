@@ -81,7 +81,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_d": ["자루가 긴 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
-	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
+	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
 	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
 	&"stone_c": ["납작한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
@@ -440,7 +440,7 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 ## every kind counts now, so the line says so instead of naming six.
 const ANY_STONE: String = "아무 돌"
 const ANY_CRYSTAL: String = "아무 결정"
-const ANY_MUSHROOM: String = "아무 버섯"
+const ANY_MUSHROOM: String = "풀밭 버섯"
 
 
 static func stones() -> String:

@@ -58,7 +58,7 @@ func _eat(p: Player, id: StringName) -> String:
 func _check_recipes() -> void:
 	var want: Dictionary[StringName, Vector3i] = {  # meat, mushrooms, healing herbs
 		&"roast_meat": Vector3i(1, 0, 1), &"mushroom_soup": Vector3i(1, 2, 0), &"pot_stew": Vector3i(2, 4, 2)}
-	var kinds: Array[StringName] = [&"mushroom_a", &"mushroom_c", &"mushroom_ash", &"mushroom_d"]
+	var kinds: Array[StringName] = [&"mushroom_a", &"mushroom_c", &"mushroom_b", &"mushroom_d"]
 	check_eq(Meal.DISHES, want.keys(), "the three, in the order of their numbers")
 	for id: StringName in want:
 		var r: Crafting.Recipe = Crafting.recipe(id)
@@ -72,11 +72,15 @@ func _check_recipes() -> void:
 			inv.add(&"wild_healing", 1, ItemDB.Grade.FINE)
 			inv.add(&"wild_healing", 2, ItemDB.Grade.COMMON)
 		check_eq(Crafting.craft(r, "miner", inv).why, "", "%s is made, of any mushrooms" % id)
-		check(inv.count_of(id) == 1 and inv.count_of(&"meat") == 0 and inv.count_of(&"mushroom_a") + inv.count_of(&"mushroom_c") + inv.count_of(&"mushroom_ash") == 0,
+		check(inv.count_of(id) == 1 and inv.count_of(&"meat") == 0 and inv.count_of(&"mushroom_a") + inv.count_of(&"mushroom_c") + inv.count_of(&"mushroom_b") == 0,
 			"%s: and what goes into it is gone" % id)
 		check_eq(inv.count_of(&"wild_healing"), 3 - want[id].z if want[id].z > 0 else 0, "%s: its herbs" % id)
 		if want[id].z > 0:
 			check(inv.slots.any(func(s: ItemStack) -> bool: return s != null and s.id == &"wild_healing" and s.grade == ItemDB.Grade.FINE), "%s: the fine herb is kept while there are common ones" % id)
+	var ash: Inventory = Inventory.new()
+	ash.add(&"meat", 1)
+	ash.add(&"mushroom_ash", 4)
+	check(not Crafting.craft(Crafting.recipe(Meal.SOUP), "miner", ash).ok(), "what grew on corrupted land makes no soup")
 	check(Shop.pays_for(Meal.SOUP) == 0 and Shop.pays_for(Meal.ROAST) == 0 and Shop.pays_for(Meal.STEW) == 0, "the merchant buys none")
 
 
@@ -185,6 +189,19 @@ func _check_played() -> void:
 	check_eq(main.hud.signs()[0][0] if not main.hud.signs().is_empty() else "", "든든함 10분", "its time")
 	p.meal.wait = 10
 	check_eq(main.hud.signs()[0][1] if not main.hud.signs().is_empty() else Color.BLACK, UiText.DIM, "dim after a blow")
+	main.hud.show_shelter(true)
+	for effects: int in 5:  # with both lines: each row once, none past the last, what is over beside the bars and clear of a boss's
+		var ends: int = 0
+		for i: int in 2:
+			var at: Vector2i = main.hud.sign_at(i, effects)
+			if effects + i < Hud.SIGN_ROWS:
+				check_eq(at.y - main.hud.sign_at(0, 0).y, (effects + i) * Hud.EFFECT_ROW, "%d effects: line %d in its row" % [effects, i])
+				continue
+			var says: String = main.hud.signs()[i][0]
+			check(at.y < Hud.effect_icon_at(0).y - UiText.LINE + 4 and at.x > maxi(ends, Hud.BAR_AT.x + Hud.HP_BAR.x), "%d effects: line %d right of the bars: %s" % [effects, i, at])
+			ends = at.x + UiText.width(says)
+		check(ends < Hud.boss_bar_at(main.hud.view_size()).x, "%d effects: they end before a boss's bar (%d)" % [effects, ends])
+	main.hud.show_shelter(false)
 	p.meal.wait = 0
 	var left: int = p.meal.soup
 	check(main.travel(Config.MAP_DUNGEON) and main.current_map == Config.MAP_DUNGEON and main.player.meal.soup == left, "down the stairs with it")
