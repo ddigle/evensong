@@ -146,7 +146,7 @@ def outline_out(im, colour=TOOL_OUTLINE):
 
 
 # The three metals (12-30, read blind by five): a weapon's step shows in its colour, not only in its stars. What everyone starts with is
-# bronze, tier 1 the iron armour's grey, tier 2 silver's blue. (The plain ones were steel, brighter than the iron made of them.)
+# bronze, tier 1 the iron armour's grey, tier 2 silver's blue. (The plain ones were steel too: only the star told iron from them.)
 # Tier 1 (the anvil's 쇠 weapons, Config.GEAR_T1_BASE; ● R21 the body keeps the base's look, only the icon tells them apart): the base
 # icon with its metal and its wood on IRON, a few gold fittings (GOLD1), and a small gold diamond at the top left like the old set's
 # tier mark (holy light has no wood or iron: its gold goes a step lighter).
@@ -199,7 +199,7 @@ def tier1(base_id, base):
                     px[x, y] = nearest(tuple(min(255, int(k + (255 - k) * 0.35)) for k in c[:3])) + (255,)
             elif lum < 42:
                 pass  # the outline stays
-            elif c[:3] in FULLER or _is_metal(c):
+            elif _is_metal(c):
                 px[x, y] = _ramp(IRON, (lum - 20) / (top - 20) * 0.99) + (255,)
             elif base_id == "bow":
                 px[x, y] = _ramp(IRON, (lum - 10) / 190) + (255,)
@@ -235,7 +235,7 @@ def bronze(item, im):
                 continue
             if c[:3] in FULLER and item != "axe":
                 px[x, y] = GLEAM + (255,)
-            elif _is_metal(c) or c[:3] in FULLER:
+            elif _is_metal(c):
                 px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / (top - 20) * 0.99) + (255,)
             elif item in GRIP0 and _is_wood(c) and _lum(c) >= 30:
                 px[x, y] = _ramp(GRIP0[item], (_lum(c) - 20) / 150) + (255,)
