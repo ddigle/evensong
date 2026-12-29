@@ -1148,8 +1148,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
 	## PROVISIONAL (○ combat.md §3), 광부 대지 융기: rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
 	## line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+	## The rocks stand `cover_ticks` after the last of them and stop what the heretics and the leaders shoot (no arrow of a player's, and nobody's step).
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
-		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20, "cover_ticks": 2 * 60},
 	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
 	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
@@ -1184,6 +1185,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 105
+## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink and
+## their dust to settle (0.9 s).
+const CHOICE_SINK_TICKS: int = 56
 ## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
 const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
@@ -1512,7 +1516,7 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 5, &"armor_t2": 5}  # ● R79 the silver 5, ● R116 the rare 5
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -1911,6 +1915,11 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
+## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
+## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
+## HERETIC_DAY_LEAVE_PX.
+const HOUND_OFF_TICKS: int = 30 * 60
+const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2099,6 +2108,8 @@ const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
 ## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
 ## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
 const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
+const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
 ## whole set of one class (a weapon and the armour) takes 10 ore.
 const SILVER_RECIPES: Array = [

@@ -234,6 +234,7 @@ func run() -> Array[String]:
 	await _check_trickle_client()
 	await _check_burst_client()
 	await _check_host_stall_swinging()
+	await _check_light_dash()
 	await _check_host_stall_then_silent()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
@@ -1533,6 +1534,39 @@ func _check_host_stall_swinging() -> void:
 	_tick(r, 60)
 	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
 	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
+	_free_rig(r)
+
+
+## ● R116: a guest in the rare armour dashes for 28 on their own screen at once and on the host alike, with nothing to set right: four in a row,
+## where 35 gives three.
+func _check_light_dash() -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = 2
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", spot(r))
+	var m: NetMember = hm(r, c)
+	m.player.inventory.wear(ItemStack.new(&"armor_rare", 1, 0))
+	m.inventory_dirty = true
+	_tick(r, 20)
+	var mine: Player = c.s.local.player
+	mine.gear_on = true  # as Main has it for a session's own player
+	check(mine.inventory.armor != null and mine.inventory.armor.id == &"armor_rare", "setup: the guest knows what they wear")
+	var last: int = 0
+	for n: int in 4:
+		var had: int = c.s.client.prediction.sim.vit.stamina
+		last = had
+		var dash: NetBot.Action = NetBot.Action.new()
+		dash.dir = Vector2i(0, 1) if n % 2 == 0 else Vector2i(0, -1)
+		dash.dash = true
+		c.action = dash
+		_tick(r)
+		c.action = null
+		check_eq(c.s.client.prediction.sim.vit.stamina, had - 28, "dash %d: 28 at once on the guest's screen" % n)
+		_tick(r, 2 * r.delay + 6)
+		check_eq(m.player.vitals.stamina, c.s.client.prediction.sim.vit.stamina, "dash %d: the host has as much" % n)
+		_tick(r, Config.DASH_COOLDOWN_TICKS)
+	check(last >= 28 and last < 35, "setup: the fourth began where 35 would not have (%d)" % last)
+	check_eq(c.s.client.prediction.vitals_corrections, 0, "nothing to set right (%s)" % c.s.client.prediction.last_vitals_mismatch)
 	_free_rig(r)
 
 

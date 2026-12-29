@@ -149,7 +149,7 @@ const CUT: int = 16384
 ## Purify.channel_refusal; M5c: the host decides it for every member, SessionHost._channel). It starts only standing free (no move, dash, use, action, stagger) and
 ## then runs on its own; a frame that moves, dashes or uses breaks it.
 func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, delta: float, dash: bool = false,
-		interact: bool = false, aim: int = -1, channel: bool = false) -> int:
+		interact: bool = false, aim: int = -1, channel: bool = false, dash_cost: int = Config.DASH_STAMINA) -> int:
 	var events: int = 0
 	if vit.flash_ticks > 0:
 		vit.flash_ticks -= 1
@@ -205,7 +205,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		walking = false
 		return events
 	# loop 12-24: a dash that cannot start now (its cooldown, no stamina, an action it may not cut) is no dash: it breaks no channel either.
-	dash = dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA
+	dash = dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= dash_cost
 	# M5b: the purification channel runs standing; moving, a dash or a use breaks it (and then happens as usual).
 	if channel_tick > 0:
 		if dir != Vector2i.ZERO or dash or RigData.is_action(anim):
@@ -229,7 +229,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 			action = -1  # 2-1b: the dash cancels the playing action (its impact frame never comes, like a hit's cut)
 			action_tick = 0
 			events |= CUT
-		vit.stamina -= Config.DASH_STAMINA
+		vit.stamina -= dash_cost
 		vit.stamina_wait = Config.STAMINA_REGEN_DELAY_TICKS
 		vit.regen_tick = 0
 		vit.dash_cooldown = Config.DASH_COOLDOWN_TICKS + Config.DASH_TICKS
