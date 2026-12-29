@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	_check_left()
 	_check_quiet()
 	_check_party()
+	_check_holes()
 	_check_built_over()
 	_check_bytes()
 	_dir = OS.get_temp_dir().path_join("evensong_test_tomb_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
@@ -500,9 +501,34 @@ func _check_party() -> void:
 	check(Config.TOMB_CROWD + Config.TOMB_PACK * Config.TOMB_PLAYERS_MAX + 1 + 18 < NetProtocol.ENEMY_BATCH_MAX, "the most of them at once, and the map's own, go into one batch")
 
 
-## The tomb of seed 1 shut, `n` players before it.
-func _party(n: int) -> Made:
-	var made: Made = _made(1)
+## Four, one on each side of it: in a small room hardly a tile is Config.TOMB_CLEAR_PX off them all, and still a pack does not come out of one hole, nor
+## right beside anybody.
+func _check_holes() -> void:
+	for s: int in [1, 5, 7, 9]:
+		var made: Made = _party(4, s)
+		var a: Arena = made.a
+		var at: Rect2i = a.tomb.rect
+		var sides: Array[Vector2i] = [Vector2i(1, at.size.y), Vector2i(-1, 0), Vector2i(at.size.x, 0), Vector2i(at.size.x, at.size.y)]
+		for i: int in 4:
+			made.ps[i].teleport(Arena.spawn_feet(at.position + sides[i]))
+		_open(a, made.ps)
+		var holes: Dictionary[Vector2i, int] = {}
+		var beside: int = 0
+		for i: int in Config.TOMB_RISE_TICKS + Config.TOMB_STAGGER_TICKS * 10:
+			var seen: int = a.heretics.size()
+			_run(a, made.ps, 1)
+			for h: HereticSim in a.heretics.slice(seen):
+				holes[Aim.feet_cell(h.home)] = holes.get(Aim.feet_cell(h.home), 0) + 1
+				for p: Player in made.ps:
+					beside += int(h.home.distance_to(p.sim_position) < Config.TOMB_CLEAR_PX / 2.0)
+		note("four round the tomb of seed %d, a room of %s: %d hounds out of %d holes" % [s, a.tomb.floor.size, a.heretics.size(), holes.size()])
+		check(a.heretics.size() == Config.TOMB_PACK * 4 and holes.size() >= a.heretics.size() - 2 and beside == 0,
+			"seed %d: a pack of %d comes out of %d holes, %d right beside somebody" % [s, a.heretics.size(), holes.size(), beside])
+
+
+## The tomb of seed `s` shut, `n` players before it.
+func _party(n: int, s: int = 1) -> Made:
+	var made: Made = _made(s)
 	for i: int in n - 1:
 		var q: Player = Player.new()
 		q.setup(made.a.data, "archer", made.p.sim_position)
