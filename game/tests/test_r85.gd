@@ -34,11 +34,20 @@ func _check_first_weapon_card() -> void:
 	var bad: PackedStringArray = []
 	for id: StringName in NamesKo.ITEM_INFO:
 		var note: String = NamesKo.item_note(id)
-		if note.contains("의 무기"):
+		if note.contains("의 무기") and not note.contains("의 무기 스킬"):
 			bad.append(String(id))
 	check(bad.is_empty(), "no card says '<class>의 무기' (%s)" % ", ".join(bad))
 	var want: String = NamesKo.josa(NamesKo.class_name_of("paladin"), "이", "가") + " 처음 드는 무기"
 	check(NamesKo.item_note(&"sword").begins_with(want), "the sword: %s" % NamesKo.item_note(&"sword"))
+	# R116 (사람이 정함): the iron and the silver ones are nobody's first; their card says whose weapon skills they serve.
+	for class_id: String in NamesKo.CLASSES:
+		var own: StringName = Combat.class_weapon(class_id)
+		check(NamesKo.item_note(own).contains(NamesKo.josa(NamesKo.class_name_of(class_id), "이", "가") + " 처음 드는 무기"), "%s: %s" % [own, NamesKo.item_note(own)])
+		for tier: String in ["_t1", "_t2"]:
+			var id: StringName = StringName(String(own) + tier)
+			check_eq(NamesKo.item_note(id), NamesKo.class_name_of(class_id) + "의 무기 스킬에 쓰입니다. 모루에서 고칩니다.", "%s's card" % id)
+			var c: InfoCard.Content = InfoCard.of_stack(ItemStack.new(id, 1, 0))
+			check(c.says(NamesKo.item_note(id)), "%s: on the card in the bag" % id)
 
 
 func _check_place() -> void:
