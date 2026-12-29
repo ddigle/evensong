@@ -404,12 +404,12 @@ static func boss_called(id: StringName) -> String:
 const VOWS: Dictionary[StringName, String] = {&"few_wounds": "드문 상처의", &"stepped_aside": "비켜선"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기"}
-const VOW_DOES: String = "다짐을 걸고 부릅니다: {asks}. 지키면 은 무기의 이름 앞에 「{name}」이 붙습니다. 깨지면 이번 부름에는 다시 걸 수 없습니다."
-const VOW_TAKEN: String = "다짐을 걸었습니다 · {asks}"
+const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
+const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
 	"fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다"}
-const VOW_KEPT: String = "다짐을 지켰습니다 · 이제 「{weapon}」입니다"
+const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
 
 
 static func vow_asks(id: StringName, class_id: String) -> String:
@@ -539,7 +539,7 @@ static func _final_of(text: String) -> int:
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if not r.vow.is_empty():
-		return VOW_DOES.format({"asks": vow_asks(r.vow, class_id), "name": VOWS[r.vow]})
+		return VOW_DOES.format({"asks": vow_asks(r.vow, class_id), "weapon": item_of_deed(Vow.silver(class_id), 0, r.vow, class_id)})
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]

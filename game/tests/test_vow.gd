@@ -35,6 +35,12 @@ func _check_table() -> void:
 		check(not Crafting.pinnable(r, "paladin") and NamesKo.VOWS.has(id) and NamesKo.VOW_ASKS.has(id), "%s: its words" % id)
 
 
+func _classes() -> Array[String]:
+	var out: Array[String] = [Thief.ID]
+	out.append_array(Config.CLASS_WEAPONS.keys())
+	return out
+
+
 func _check_rules() -> void:
 	var r: FightRecord = FightRecord.new()
 	var most: int = Vow.number(FEW, "blows", "paladin")
@@ -50,18 +56,18 @@ func _check_rules() -> void:
 	check_eq(Vow.missed(ASIDE, r, 7, "paladin"), "", "done at the last tick")
 	r.ticks += 1
 	check_eq(Vow.broken(ASIDE, r, 7, "paladin"), "ticks", "a tick late")
-	for class_id: String in Config.CLASS_WEAPONS:
-		var silver: StringName = StringName(String(Combat.class_weapon(class_id)) + "_t2")
+	for class_id: String in _classes():
+		var silver: StringName = Vow.silver(class_id)
 		check(ItemDB.has(silver) and Vow.names_it(silver, class_id) and Vow.names_it(StringName(String(silver) + "_fire"), class_id), "%s: his silver one, an element on it or not" % class_id)
 		for other: StringName in [StringName(String(Combat.class_weapon(class_id)) + "_t1"), &"armor_t2", &"hat_t2", &"planks", &""] as Array[StringName]:
 			check(not Vow.names_it(other, class_id), "%s: not %s" % [class_id, other])
-	check(not Vow.names_it(&"sword_t2", "hunter"), "not another class's")
+	check(not Vow.names_it(&"sword_t2", "archer"), "not another class's")
 
 
 func _check_words() -> void:
 	var bar: int = Hud.BOSS_BAR.x + 60
 	for id: StringName in Config.VOWS:
-		for class_id: String in Config.CLASS_WEAPONS:
+		for class_id: String in _classes():
 			var r: FightRecord = FightRecord.new()
 			var line: String = NamesKo.vow_now(id, r, 1, class_id)
 			check(UiText.width(line) <= bar and not line.contains("{"), "%s: the line under the bar is no wider than it and its signs (%d: %s)" % [id, UiText.width(line), line])
@@ -69,6 +75,10 @@ func _check_words() -> void:
 				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
+			check(UiText.width(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(id, class_id)})) <= 480 - 12, "%s: said on one line" % id)
+			for said: String in [line, NamesKo.VOW_TAKEN, NamesKo.VOW_KEPT, NamesKo.VOW_BROKEN, NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
+				for at: int in said.length():
+					check(UiText.FONT.has_char(said.unicode_at(at)), "a sign the font has: %s" % said[at])
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin"), NamesKo.VOWS[FEW] + " " + NamesKo.item(&"sword_t2", 0), "the silver sword by its deed")
@@ -212,7 +222,9 @@ func _check_played() -> void:
 			main._watch_vow(f)
 			p.vitals.life = life
 		else:
-			check(main.save_now("test"), "left: saved")
+			main._join_save()
+			main.vow = Vow.new()
+			main._quit_saved = true  # closed by force: only what the fight's first tick wrote
 			_quit(main)
 			main = await _open()
 			f = main.arenas[Config.MAP_DUNGEON].boss

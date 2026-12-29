@@ -398,7 +398,8 @@ func _call_with_a_vow() -> void:
 		return
 	main.craft_row(main.hud.crafting.selected)
 	main.close_crafting()
-	p.inventory.slots[p.inventory.selected] = ItemStack.new(StringName(String(Combat.class_weapon(p.class_id())) + "_t2"), 1, 0)
+	f.frozen = true  # he does what the picture says, not what he would
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
 	main.travel(Config.MAP_DUNGEON)
 	p.teleport(f.sim.home + Vector2(0, 40))
 	main.camera.follow()
@@ -412,9 +413,10 @@ func _in_the_fight() -> void:
 	if not f.sim.awake():
 		f.wake([p] as Array[Player])
 	f.sim.hp = f.sim.hp_max * 3 / 5
-	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, 4 if what == "vow_broken" else 2)
+	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, Vow.number(&"few_wounds", "blows", p.class_id()) + (1 if what == "vow_broken" else 0))
 	if what == "vow_kept":
 		f.hit(f.sim.hp, p.get_instance_id())
+		main._log_boss(main.arenas[Config.MAP_DUNGEON])
 		p.inventory.select(p.inventory.selected + 1)
 		_back_in_hand.call_deferred(p)
 

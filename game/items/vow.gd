@@ -78,5 +78,8 @@ static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -
 
 ## Whether `item` goes by a deed's name in the hands of `class_id`: its own silver weapon, whatever element is on it.
 static func names_it(item: StringName, class_id: String) -> bool:
-	var plain: StringName = Element.plain(item)
-	return not plain.is_empty() and plain == StringName(String(Combat.class_weapon(class_id)) + "_t2")
+	return not item.is_empty() and Element.plain(item) == silver(class_id)
+
+
+static func silver(class_id: String) -> StringName:
+	return StringName(String(Combat.class_weapon(class_id)) + "_t2")

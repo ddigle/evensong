@@ -2768,6 +2768,8 @@ func _log_boss(a: Arena) -> void:
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
 var vow: Vow = Vow.new()
+## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
+var _vow_unsaved: bool = false
 
 
 ## The vows that may be taken with a call here: offline, those not yet done.
@@ -2804,7 +2806,9 @@ func _watch_vow(f: BossFight) -> void:
 	if not awake:
 		why = "reset" if vow.begun else ""
 	else:
-		vow.begun = true
+		if not vow.begun:
+			vow.begun = true
+			_vow_unsaved = true
 		why = "fell" if player.vitals.life != Vitals.Life.ALIVE else Vow.broken(vow.taken, f.record, player.get_instance_id(), player.class_id())
 	if not why.is_empty():
 		_vow_broken(why, f.record)
@@ -2832,8 +2836,7 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 	vow.keep()
 	hud.deed = vow.shown()
 	hud.vow_line = ""
-	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(StringName(String(Combat.class_weapon(player.class_id())) + "_t2"), 0, vow.shown(),
-		player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 
 
 ## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
@@ -7366,13 +7369,13 @@ func _has_saves() -> bool:
 func save_now(why: String) -> bool:
 	if not _has_saves():
 		return false
-	var background: bool = why == "autosave" and Config.SAVE_AUTOSAVE_BACKGROUND
+	var background: bool = why in ["autosave", "vow"] and Config.SAVE_AUTOSAVE_BACKGROUND
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
 	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
 	# perf [13]: a save under way says it when its files are in place (_end_save).
-	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic"]):
+	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow"]):
 		hud.note("저장했습니다" if ok else _unsaved_words())
 	return ok
 
@@ -7459,7 +7462,7 @@ func _end_save(wait: bool, note: bool = true) -> void:
 	_save_job = null
 	job.write_ms = _save_write_ms
 	var ok: bool = _said_save(job, _save_err)
-	if note and hud != null:
+	if note and hud != null and not (ok and job.why == "vow"):  # nothing over the fight that just began
 		hud.note("저장했습니다" if ok else _unsaved_words())  # 2-1a
 
 
@@ -7604,6 +7607,9 @@ func _tick_progress_saves() -> void:
 	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
+	elif _vow_unsaved:
+		save_now("vow")
+	_vow_unsaved = false
 	_progress_seen = now
 
 
