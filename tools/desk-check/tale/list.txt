@@ -1,0 +1,4 @@
+script|film.gd|--map=new --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+shot|scarecrow_river|--map=new --seed=8 --time=9000 --test-scarecrow --test-no-spawns --test-no-creatures --weather=clear
+shot|scarecrow_near|--village=near --seed=8 --time=9000 --test-scarecrow --test-no-spawns --test-no-creatures --weather=clear
+shot|scarecrow_oak|--village=oak --seed=8 --time=9000 --test-scarecrow --test-no-spawns --test-no-creatures --weather=clear

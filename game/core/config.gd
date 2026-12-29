@@ -1014,6 +1014,21 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
 }
+## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
+## past the last: the last's). One purse for the whole world, full again at dawn (WorldProgress.bought); the thing that reaches the end of it is still
+## bought at its price. Every SHOP_BUYS item is in one lane. The names are in the world files (SOLD) and their order is the lanes' numbers: only ever
+## added to, at the end.
+const SHOP_LANES: Dictionary[StringName, Array] = {
+	&"stone": [&"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould"],
+	&"mushroom": [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"],
+	&"herb": [&"wild_healing", &"wild_buff", &"wild_poison"],
+	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
+	&"wood": [&"log", &"planks"],
+	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
+}
+const SHOP_DAY_BUYS: Array[int] = [100, 200]
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1712,7 +1727,8 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ##              the elite's shield goes on up to elite_shields engaged ones in range at once
 ## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
 ##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
-##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice
+##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice;
+##              after its (last) lunge it stands where it is for `rest` ticks of its cooldown
 ##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up and every other heretic within burst_radius_px, and a
 ##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
 ##              its body swells death_swell ticks and bursts the same
@@ -1732,7 +1748,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 	&"hound": {"hp": 22, "damage": 10, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
 		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
-		"elite_gap": 14},
+		"rest": 36, "elite_gap": 14},
 	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
 		"burst_range_px": 24.0, "burst_radius_px": 32.0, "death_swell": 30, "pool_radius_px": 22.0, "elite_pool_radius_px": 34.0,
 		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4},

@@ -191,9 +191,14 @@ func _stop() -> Array[EditLog.WorldEdit]:
 	return []
 
 
+## How far its prayer has come (0..1), as Chapel.fill.
+func fill() -> float:
+	return float(prayed) / Config.PROCESSION_PRAYER_TICKS if priest != null and priest.praying else 0.0
+
+
 ## How full its prayer is, as Chapel.ring_px (0: he does not pray).
 func ring_px() -> float:
-	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, float(prayed) / Config.PROCESSION_PRAYER_TICKS) if priest != null and priest.praying else 0.0
+	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, fill()) if priest != null and priest.praying else 0.0
 
 
 func _over() -> void:
