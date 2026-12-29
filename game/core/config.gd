@@ -1598,13 +1598,15 @@ const RELIC_DISPLACES_DROP: bool = true
 ## attack: telegraph (ticks from its start to the hit: the boss stands and the picture shows it), after (ticks it stands once it hit), the
 ## numbers of its hit, and how often it is picked (weight_near when the target is within the cleave's trigger_px, weight_far otherwise,
 ## drawn from the boss's own random stream). cleave: every player up in arc_deg around the aim within reach_px (feet to feet, no wall
-## between) takes damage. volley: bolts (phase 2: BOSS phase2_bolts) spread_deg apart fanned at its target, each flying speed px/s up to
+## between) takes damage; its telegraph is as long as the saint's slam's (at 36 whoever moves half a second after it began could not walk out: the
+## three who fight close won 13 of 90, now 87; those who move after a third of a second 90, now 88). volley: bolts (phase 2: BOSS phase2_bolts)
+## spread_deg apart fanned at its target, each flying speed px/s up to
 ## range_px from its body point; one hits the first player up whose drawn box it is inside (a dashing one it passes) and stops at what
 ## stops a shot. burn: a circle of radius_px under up to `circles` players (the highest threat first, else the nearest) that erupts
 ## after the telegraph: every player up whose feet are inside takes damage; it shows burning show_ticks after. The boss stands cast_ticks
 ## of the burn's telegraph, then walks on while the circles wait.
 const BOSS_ATTACKS: Dictionary[StringName, Dictionary] = {
-	&"cleave": {"telegraph": 36, "after": 18, "reach_px": 36.0, "arc_deg": 150.0, "damage": 22, "trigger_px": 34.0,
+	&"cleave": {"telegraph": 48, "after": 18, "reach_px": 36.0, "arc_deg": 150.0, "damage": 22, "trigger_px": 34.0,
 		"weight_near": 3, "weight_far": 0},
 	&"volley": {"telegraph": 42, "after": 12, "bolts": 3, "spread_deg": 16.0, "speed": 110.0, "range_px": 224.0, "damage": 14,
 		"weight_near": 1, "weight_far": 2},

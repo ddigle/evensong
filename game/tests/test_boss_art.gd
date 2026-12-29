@@ -173,9 +173,9 @@ func _check_states() -> void:
 			ab.state_ticks = BossSim.attack_length(atk) - 1
 			expect(v, ab, sheet, mini(held + 1 + (BossSim.attack_length(atk) - 1 - blow) / ft, 7), "%s: its last tick" % nm)
 	# The rule is M12a's (BossSim.attack_frame) on the boss's own columns.
-	for t3: int in 60:
+	for t3: int in 72:
 		check_eq(BossSim.attack_frame(BossSim.Anim.ATTACK, 1, BossSim.Attack.CLEAVE, t3),
-			mini(t3 / ft, 1) if t3 < 36 else mini(2 + (t3 - 36) / ft, 7), "the cleave east at %d" % t3)
+			mini(t3 / ft, 1) if t3 < 48 else mini(2 + (t3 - 48) / ft, 7), "the cleave east at %d" % t3)
 	# A stun holds the hurt sheet's stun frame, mid-attack too.
 	var sb: BossSim = boss(BossSim.State.ATTACK, RigData.Dir.EAST)
 	sb.attack = BossSim.Attack.VOLLEY
