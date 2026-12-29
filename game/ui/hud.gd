@@ -556,6 +556,43 @@ func _redraw_soon() -> void:
 	_dirty = true
 
 
+## What the chest aimed at holds most of (Main._show_prompt: item -> how many; `peeking` with none: it is empty), drawn beside the prompt.
+var peek: Dictionary[StringName, int] = {}
+var peeking: bool = false
+## IMPL (px): how many, their icons' step, and the room left before the skill row and after the prompt.
+const PEEKS: int = 3
+const PEEK_STEP: int = 18
+const PEEK_GAP: int = 6
+
+
+## The place of the peek beside prompt `at` (prompt_rect): `n` icons, as many as end before the skill row, or for none the words, if they do.
+static func peek_rect(at: Rect2i, n: int, hotbar: int, view: Vector2i) -> Rect2i:
+	var x: int = at.end.x + PEEK_GAP
+	var room: int = skill_slot_origin(0, hotbar, view).x - 1 - x
+	var w: int = UiText.width(NamesKo.CHEST_EMPTY) if n == 0 else clampi(room / PEEK_STEP, 0, n) * PEEK_STEP - 2
+	return Rect2i(x, at.position.y - 1, w if w > 0 and w < room else 0, SLOT - 2)
+
+
+func _draw_peek(at: Rect2i, view: Vector2i) -> void:
+	var r: Rect2i = peek_rect(at, peek.size(), inventory.hotbar_size, view)
+	if not r.has_area():
+		return
+	canvas.draw_rect(Rect2(r.grow_individual(1, 0, 1, 0)), Color(FILL, REFUSED_PLATE))
+	if peek.is_empty():
+		UiText.draw(canvas, r.position + Vector2i(0, 1), NamesKo.CHEST_EMPTY, UiText.DIM)
+		return
+	var o: Vector2i = r.position
+	for id: StringName in peek:
+		if o.x >= r.end.x:
+			return
+		var tex: Texture2D = ItemIcons.texture_for(id)
+		if tex != null:
+			canvas.draw_texture(tex, Vector2(o))
+		if peek[id] > 1:
+			_draw_number(peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
+		o.x += PEEK_STEP
+
+
 ## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
@@ -864,7 +901,7 @@ func _text_key() -> String:
 	var record: int = record_now().size()
 	if record > 0 and _record_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return " ".join(pin_line()) + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
+	return " ".join(pin_line()) + (str(peek) if peeking else "") + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -983,6 +1020,8 @@ func _draw_text() -> void:
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if peeking:
+				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
 		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
