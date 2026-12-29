@@ -19,7 +19,10 @@ func _go() -> void:
 	var id: StringName = CliOptions.current().test_hello
 	while main.folk == null:
 		await physics_frame
-	for i: int in main.folk.views.size():  # it may have begun before the picture was there
+	main.put_test_hello(id)
+	for i: int in 60:  # the picture is dark at first where he is put
+		await physics_frame
+	for i: int in main.folk.views.size():  # it has begun by then: once more from the start
 		main.folk.views[i].bubble.hush()
 	main.folk._hails.clear()
 	main.hello = VillagerHello.new()

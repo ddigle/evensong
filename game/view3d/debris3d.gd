@@ -24,6 +24,12 @@ const FIELD_UP: float = 0.15
 const EARTH: Color = Color(0.5, 0.33, 0.2)
 const WATER: Color = Color(0.5, 0.72, 0.86)
 const LEAF: Color = Color(0.4, 0.58, 0.22)
+## What flies off a thing picked where it grew or lay (WorldItems.GATHERABLES): a herb's leaves, a mushroom's and a stone's own colour (its picture's mean).
+const PICKED: Dictionary[StringName, Color] = {&"wild_healing": LEAF, &"wild_buff": Color(0.55, 0.44, 0.1), &"wild_poison": Color(0.46, 0.44, 0.08),
+	&"herb_clump": LEAF, &"mushroom_a": Color(0.75, 0.65, 0.49), &"mushroom_b": Color(0.53, 0.32, 0.18), &"mushroom_c": Color(0.75, 0.35, 0.1),
+	&"mushroom_d": Color(0.62, 0.49, 0.35), &"mushroom_ash": Color(0.45, 0.44, 0.45), &"stone_a": Color(0.47, 0.41, 0.35),
+	&"stone_b": Color(0.36, 0.35, 0.35), &"stone_c": Color(0.45, 0.4, 0.34), &"stone_mossy": Color(0.32, 0.37, 0.16),
+	&"stone_veined": Color(0.41, 0.35, 0.45), &"stone_mould": Color(0.58, 0.61, 0.52)}
 ## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
 const DASH_DUST: int = 6
 const DASH_GAP: float = 9.0
@@ -91,13 +97,16 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 				v.debris.burst(before, 0, stone, true)
 
 
-## What flies up when a field is worked: earth from the hoe, water from the can, leaves from the sickle; clear: nothing (it grows, it dries).
+## What flies up when a field is worked: earth from the hoe, water from the can, leaves from the sickle, and what is picked off the ground (PICKED);
+## clear: nothing (it grows, it dries).
 static func field_colour(e: EditLog.WorldEdit, was: int) -> Color:
 	if e.layer == WorldData.Layer.FLOOR and e.value == Terrain.SOIL and was == Terrain.GRASS:
 		return EARTH
 	if e.layer == WorldData.Layer.VEGETATION:
 		var before: Farming.Field = Farming.Field.of(was)
 		var after: Farming.Field = Farming.Field.of(e.value)
+		if e.value == 0 and before == null:
+			return PICKED.get(WorldItems.gatherable_for(was), Color.TRANSPARENT)
 		if before != null and before.kind != Farming.KIND_NONE and (after == null or after.kind == Farming.KIND_NONE):
 			return LEAF
 		if after != null and after.wet and (before == null or not before.wet and before.kind == after.kind and before.stage == after.stage):

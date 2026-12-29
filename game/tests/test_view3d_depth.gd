@@ -290,6 +290,20 @@ func _check_written(main: Main, view: View3D) -> void:
 		for corner: Vector2i in [said.position, said.end] as Array[Vector2i]:
 			var on: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(corner)))
 			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+	# what is said to him by someone south of him stands beside him, by the window's own px
+	var foot_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at))
+	var top_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at, 32.0 / MapCam.now.rise))
+	var him: Rect2 = Rect2(top_at, foot_at - top_at).grow_individual(9.0 * px, 0.0, 9.0 * px, 0.0)
+	for off: Vector2 in [Vector2(0, 32), Vector2(6, 48), Vector2(-20, 56), Vector2(48, 0), Vector2(0, -32)] as Array[Vector2]:
+		speaker.position = main.player.position + off
+		bubble.say("안녕하세요.")  # short: this window is as high as it is wide
+		bubble._process(0.0)
+		var stood: Rect2i = bubble.place()
+		var from: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.position)))
+		var to: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.end)))
+		check(not Rect2(from, to - from).intersects(him), "someone %s off leaves the player's figure clear (%s, %s)" % [off, Rect2(from, to - from), him])
+		check(window.encloses(Rect2(from, to - from)), "%s off: and stays in the window" % off)
+		check_eq(bubble._by != 0.0, off.y > 0.0, "%s off: aside only where it would hide him" % off)
 	speaker.free()
 	var foot: Vector3 = view.ground.at(main.player.position)
 	var fwd: Vector3 = -view.cam.global_basis.z

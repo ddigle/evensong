@@ -190,6 +190,8 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
+	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	var blow: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -300,7 +302,8 @@ const TRICK_MARK_PX: float = 12.0
 var shrine_hp: int = 0
 var shrine_flash: int = 0
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
-## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
+## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
 var spawn_cells: Array[Vector2i] = []:
 	get:
 		if _spawn_cells_due:
@@ -314,6 +317,7 @@ var _spawn_cells_due: bool = false
 ## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
 var _grounds: Array[Dictionary] = []
 var _grounds_ways: int = 0
+var _ground_due: bool = false  ## somebody came in the last tick
 var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
@@ -781,6 +785,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
+	if spawning and map_id != Config.MAP_SURFACE and not players.is_empty():
+		# the two walks over the map its first spawn try needs (some 5 ms each in a wide dungeon): as somebody comes in, one a tick, not seconds
+		# later in the middle of it
+		if not occupied:
+			_ground_due = true
+			if kinds_on:
+				deep_cells()
+		elif _ground_due:
+			_ground_due = false
+			_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
@@ -1972,9 +1986,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
-				struck.append(h)
+				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
+				if h.hp < had:
+					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
@@ -2007,7 +2023,8 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 
 
 ## PROVISIONAL (not in docs; narrows M4a's "a pickaxe aimed at a wall hits nobody"): pickaxe `item` of player `p`, its marked tile a wall's,
-## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at): it attacks instead of mining.
+## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at), no further to the side than
+## Config.PICK_POINT_ARC_DEG: it attacks instead of mining.
 ## A figure is drawn 28 px over its feet, so beside the miner under a wall the mouse on its body marks the wall's tile.
 func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var a: Combat.Attack = Combat.attack_for(item)
@@ -2016,14 +2033,14 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, a.arc_deg) \
+		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
-		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, a.arc_deg) \
+		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
 			return true
-	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
+	return boss != null and boss.in_arc(from, dir, a.reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
 
 
@@ -3047,7 +3064,7 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
-	var cells: Array[Vector2i] = spawn_cells  # sorted
+	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):

@@ -1168,20 +1168,26 @@ func _check_words() -> void:
 	note("the silver armour's own words kept in %d of 48" % kept)
 
 
-## The anvil's pictures are there on --map=new too: its village lets nothing be put within 23 tiles of the altar (Altar2Start.FARS).
+## The anvil's pictures are there on --map=new too: its village takes the stations on its green (Village.has_green), and a chest beside them (before
+## the green they stood outside the village, 23 tiles from the altar, where no chest stands: one stands only in the village or the light).
 func _check_shows_on_the_new_map() -> void:
 	Village.new_kind = Village.Kind.RIVER
-	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
-	add_node(main)
-	await await_frames(2)
-	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=compare", "--frames=1"])))
-	await await_frames(GearShow.AFTER + 3)
-	var d: WorldData = main.world.data
-	check(Village.kind_of(d) == Village.Kind.RIVER and not Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "setup: outside the new village")
-	check(Movement.can_stand(d, main.player.sim_position) and main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
-	main.queue_free()
-	await await_frames(1)
+	for what: String in ["compare", "peek"] as Array[String]:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+		add_node(main)
+		await await_frames(2)
+		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		await await_frames(GearShow.AFTER + 3)
+		var d: WorldData = main.world.data
+		check(Village.kind_of(d) == Village.Kind.RIVER and Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)) and Movement.can_stand(d, main.player.sim_position),
+			"%s: on the green of the new village" % what)
+		if what == "compare":
+			check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
+		else:
+			check(not main.chest_open() and main.hud.peeking and main.hud.peek.has(&"stone_a") and main.hud.peek[&"stone_a"] == 80, "peek: a chest stands by the anvil there: %s" % main.hud.peek)
+		main.queue_free()
+		await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
 
 

@@ -174,7 +174,11 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 	for c: Vector2i in spots:
 		var hand: Inventory = Inventory.new()
 		hand.add(&"storage_chest", 1)
-		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, Arena.spawn_feet(c + Vector2i(0, 1)), hand, 0, c).edits
+		var feet: Vector2 = Arena.spawn_feet(c + Vector2i(0, 1))
+		var rect: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_CHEST, c, feet)
+		if not Movement.can_stand(d, Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y))):
+			continue  # the scenes stand him under its middle: not in a village's hedge (the river one's green is ragged)
+		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, feet, hand, 0, c).edits
 		if edits.is_empty():
 			continue
 		for e: EditLog.WorldEdit in edits:
@@ -186,7 +190,7 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		if Crafting.chests_near(d, at).has(chest):
 			return d.footprint_at(c)
-	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # on --map=new, whose light falls on the village's own ground
+	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # a village whose ground takes none where the anvil went (the river one, before its green)
 	return Rect2i()
 
 
