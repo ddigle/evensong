@@ -1343,6 +1343,7 @@ func _potion(m: NetMember) -> void:
 			r.why, n])
 		_say_meal(m, item, r.why)
 		return
+	p.bottles_used += 1
 	if p.skills_on and p.action_skill == Skills.POTION_THROW:
 		p.skills.start_cooldown(Skills.Slot.IDENTITY, Skills.cooldown_ticks(Skills.POTION_THROW))  # M9c: committed (0: M6's rate)
 	if not r.thrown and r.events & PlayerSim.HEALED and a != null:
@@ -2653,6 +2654,7 @@ func _pour(m: NetMember) -> void:
 	var p: Player = m.player
 	var r: Purify.Result = Purify.pour(p.data, p.sim_position, p.inventory, p.action_slot, p.action_cell)
 	if r.ok():
+		p.bottles_used += 1
 		m.inventory_dirty = true
 	_purified(m, r, "holy_water", p.action_cell)
 

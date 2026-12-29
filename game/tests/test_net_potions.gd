@@ -788,6 +788,7 @@ func _check_poison_kill() -> void:
 	check(m.combat_count("hits") == 0 and m.combat_count("poison_hits") >= 2,
 		"its poison ticks count as poison hits, not weapon hits (M6-fix: %d / %d)" % [m.combat_count("hits"), m.combat_count("poison_hits")])
 	check_eq(m.combat_count("throws"), 2, "two throws on the host")
+	check_eq([m.player.bottles_used, c.s.local.player.bottles_used], [2, 2], "and two bottles used, by the guest's own count too")
 	check_eq(c.s.local.player.inventory.count_of(&"potion_poison"), 1, "the client's inventory: one potion left")
 	check(flask_ticks > 10 and flask_mismatch == 0, "every tick a bottle flew on the host (%d), the client's track had it at the host's point (%d off)" % [
 		flask_ticks, flask_mismatch])
@@ -844,6 +845,7 @@ func _check_heal_and_buff() -> void:
 	_tick(r, 8)
 	check(m.player.vitals.buffed() and m.player.vitals.buff_pct == Config.BUFF_SPEED_PCT[ItemDB.Grade.FINE],
 		"the paladin is buffed (%d %%)" % m.player.vitals.buff_pct)
+	check_eq([hp.bottles_used, m.player.bottles_used, c.s.local.player.bottles_used], [2, 0, 0], "bottles used: the thrower's two, none of whom they broke on")
 	check(effects_close(c.s.client.prediction.sim.vit, m.player.vitals, 6), "the client's prediction has the host's buff (%s / host %s)" % [
 		c.s.client.prediction.sim.vit.describe(), m.player.vitals.describe()])
 	var on_c2: NetMember = c2.s.members[m.slot]
@@ -921,6 +923,7 @@ func _check_drink_under_a_hat() -> void:
 		check_eq(m.player.vitals.hp > hurt, not hat.is_empty(), "'%s': the potion heals after it" % hat)
 		check_eq(c.s.client.prediction.sim.vit.hp, m.player.vitals.hp, "'%s': the guest's HP is the host's" % hat)
 		check_eq(mine.inventory.count_of(&"potion_healing"), 1 if hat.is_empty() else 0, "'%s': and its bag" % hat)
+		check_eq([m.player.bottles_used, mine.bottles_used], [0, 0] if hat.is_empty() else [1, 1], "'%s': and the bottles each has counted: one broken off is none" % hat)
 		_free_rig(r)
 
 

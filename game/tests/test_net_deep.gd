@@ -242,6 +242,7 @@ func _check_pools(h: KindsTest) -> void:
 	t = h.tick_until(r, func() -> bool: return a.pools.is_empty(), 120)
 	h._tick(r, r.delay + 2)
 	check(t < 120 and a.stat("pools_cleansed") == 1 and m.player.inventory.count_of(Purify.HOLY_WATER) == 1, "the client's holy water took it away (%s)" % a.stats)
+	check_eq([m.player.bottles_used, c.s.local.player.bottles_used], [1, 1], "one bottle poured, by the guest's own count too: the refused one is none")
 	check(_line_count(r.s, "purify slot=%d map=2 what=holy_water" % m.slot) == 1 and _line_count(r.s, "pools=1") >= 1, "the host logged it (pools=1)")
 	for x: NetCombatTest.Client in [c, o]:
 		var seen: Arena = h.seen_now(r, x)

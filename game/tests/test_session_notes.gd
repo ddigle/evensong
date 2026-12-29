@@ -216,7 +216,7 @@ func _check_call(main: Main, p: Player) -> void:
 	progress.heard_calls = 0
 	progress.revision += 1
 	main._redraw_chest()
-	check(main.crafting_open() and main.hud.crafting.recipes.size() == rows + 1 + Config.VOWS_IN_SESSION.size() and main.hud.crafting.recipes.has(Crafting.recipe(Config.CALL_LEADER)),
+	check(main.crafting_open() and main.hud.crafting.recipes.size() == rows + 1 + Config.VOWS.keys().filter(func(id: StringName) -> bool: return Vow.boss_of(id) == Config.CALL_LEADER).size() and main.hud.crafting.recipes.has(Crafting.recipe(Config.CALL_LEADER)),
 		"an open bench is drawn again (%d, %d)" % [rows, main.hud.crafting.recipes.size()])
 	main.close_crafting()
 	# His file: once when he has paid, once when he is paid back.
