@@ -162,16 +162,21 @@ func _check_done(s: int) -> void:
 	var ps: Array[Player] = made[2]
 	_stand_off(a, ps[0], 4)
 	K.ticks(a, ps, 2)
+	var dead: HereticSim = a.chapel.flock[0]
+	a.hit_heretic(dead, 100000)
 	a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS - 1
 	K.ticks(a, ps, 1)
 	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "done")
+	check(dead.shield == 0 and not dead.alive(), "one who fell before that has none")
 	for h: HereticSim in a.chapel._all():
+		if h == dead:
+			continue
 		check(h.shield == priest_num("shield_hp") and h.shield_ticks == priest_num("shield_ticks") and not h.praying, "every one of them awake, with a shield")
 	check_eq(a.chapel.fill(), 0.0, "no ring any more")
 
 
 func _check_wakes(s: int) -> void:
-	for how: String in ["hit", "near"]:
+	for how: String in ["hit", "near", "stunned"]:
 		var made: Array = _gathered(s)
 		var a: Arena = made[0]
 		var ps: Array[Player] = made[2]
@@ -180,6 +185,8 @@ func _check_wakes(s: int) -> void:
 		K.ticks(a, ps, 2)
 		if how == "hit":
 			h.hp -= 1
+		elif how == "stunned":
+			a.stun_heretic(h, 30)
 		else:
 			ps[0].sim_position = h.pos + (h.pos - a.chapel.priest.pos).normalized() * 20.0
 		K.ticks(a, ps, 1)
@@ -222,6 +229,25 @@ func _check_unseen(s: int) -> void:
 		a.elite_rest = 0
 		K.ticks(a, ps, 1)
 	check(a.chapel.gathered(), "out of sight: they do")
+	# a wall where one of them would stand
+	var spot: Vector2i = Aim.feet_cell(a.chapel.flock[1].pos)
+	a.heretics.clear()
+	a.chapel._over()
+	C.wall(a.data, spot)
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.chapel.rest = 0
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(not a.chapel.gathered(), "a place built over: they do not")
+	# one more for every two players after the first
+	a.data.set_value(WorldData.Layer.WALL, spot, 0)
+	for n: int in [1, 2, 3, 5, 9] as Array[int]:
+		a.heretics.clear()
+		a.chapel._over()
+		a.people = n
+		a.chapel._gather(a, ps)
+		check_eq(a.chapel.flock.size(), Config.CHAPEL_FLOCK.size() + (mini(n, Config.HERETIC_PLAYERS_MAX) - 1) / 2, "%d players: so many with him" % n)
+	a.people = 1
 
 
 ## A world saved with them at prayer and read back has them as ordinary heretics and a chapel that knows nothing of them: no second flock comes while

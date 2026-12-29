@@ -57,8 +57,9 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
-## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved).
+## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved), and its search for the way.
 var off_ticks: int = 0
+var way_off: Movement.Search = null
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE
@@ -110,8 +111,10 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
-## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
+## It minds nobody and goes its march (Procession's priest; not saved).
+var devout: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
@@ -130,8 +133,7 @@ var seen_at: Vector2 = Vector2.ZERO
 var blind_ticks: int = 0
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush). format-29: saved (the world file's ARNn, a heretic's marks byte).
 var bearer: bool = false
-## format-29: it carries the night procession's torch (the world file's ARNn keeps it). No rule yet: nothing sets or reads it until the
-## procession is made (docs/design/format.md).
+## It carries a torch, as those of a procession do, and keeps it when that is over. format-29: saved (the world file's ARNn, the marks byte).
 var torch: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
