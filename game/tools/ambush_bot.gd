@@ -7,7 +7,7 @@ extends SceneTree
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
-## or stands outside the room, a minute after he is gone.
+## or has nobody and stands outside the room, a minute after he is gone.
 
 const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
@@ -227,7 +227,7 @@ func _stand(world_seed: int) -> void:
 					if t >= 60 * 60 and h.walking:
 						walked[h.id] = walked.get(h.id, 0) + 1
 			for h: HereticSim in a.heretics:
-				if h.alive() and not place.floor.has_point(Aim.feet_cell(h.pos)):
+				if h.alive() and not h.has_target and not place.floor.has_point(Aim.feet_cell(h.pos)):
 					outside.append("%s %s" % [spot, h.kind])
 				if h.alive() and not h.has_target and walked.has(h.id):
 					walking.append("%s %s" % [spot, h.kind])
