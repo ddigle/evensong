@@ -3,8 +3,8 @@ extends RefCounted
 ## 2-3, --altar2 (offline, to look at and try the altar's second upgrade): a relic bench and an anvil near the altar and corruption at the
 ## edge of the tier-2 light, put into the world as edits. Main sets the altar's tier, the player and what it holds (Config.ALTAR2_TEST_KIT).
 
-## IMPL: how far from the altar's middle the place by the bench is looked for (tiles, nearest first), and how far when there is none: the river
-## village's own ground, where nothing is put, reaches 23 tiles from its altar.
+## IMPL: how far from the altar's middle the place by the bench is looked for (tiles, nearest first), and how far when there is none: a village
+## whose own ground takes nothing may reach 23 tiles from its altar (the river village did, before its greens: Village.has_green).
 const NEAR: int = 4
 const FARS: PackedInt32Array = [16, 28]
 ## IMPL: the open rows wanted below it, tried in turn (a house or a tree close before it would hide the player), all but the last time south

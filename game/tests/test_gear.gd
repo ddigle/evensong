@@ -1168,26 +1168,21 @@ func _check_words() -> void:
 	note("the silver armour's own words kept in %d of 48" % kept)
 
 
-## The anvil's pictures are there on --map=new too: its village lets nothing be put within 23 tiles of the altar (Altar2Start.FARS).
+## The pictures that turn on where he, the anvil, the chests and the merchant stand; the others are drawn over the same place as "compare".
+const PLACED: PackedStringArray = ["compare", "hint", "door", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
+
+
+## The anvil's pictures are there on --map=new too: its village takes the stations on its green (Village.has_green), and a chest beside them (before
+## the green they stood outside the village, 23 tiles from the altar, where no chest stands: one stands only in the village or the light).
 func _check_shows_on_the_new_map() -> void:
 	Village.new_kind = Village.Kind.RIVER
-	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
-	add_node(main)
-	await await_frames(2)
-	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=compare", "--frames=1"])))
-	await await_frames(GearShow.AFTER + 3)
-	var d: WorldData = main.world.data
-	check(Village.kind_of(d) == Village.Kind.RIVER and not Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "setup: outside the new village")
-	check(Movement.can_stand(d, main.player.sim_position) and main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
-	main.queue_free()
-	await await_frames(1)
+	await _check_shows(PLACED)
 	Village.new_kind = Village.Kind.NONE
 
 
 ## --test-gear (core/gear_show.gd): the pictures it is for are there.
-func _check_shows() -> void:
-	for what: String in GearShow.SHOWS:
+func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
+	for what: String in shows:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
 		add_node(main)
@@ -1196,7 +1191,19 @@ func _check_shows() -> void:
 		if what.begins_with("hammer"):
 			main.set_physics_process(false)  # a blow is gone HAMMER_REST_TICKS later, which a busy machine runs in three drawn frames
 		await await_frames(GearShow.AFTER + 3)
+		var d: WorldData = main.world.data
+		check(Movement.can_stand(d, main.player.sim_position), "%s: he stands where he can" % what)
+		if Village.new_kind == Village.Kind.RIVER:
+			check(Village.kind_of(d) == Village.Kind.RIVER, "%s: the new map" % what)
+			if what != "door":
+				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
+		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "mend", "peek"] else 0, "%s: its chests, none left over" % what)
 		match what:
+			"chest":
+				var silver: Crafting.Recipe = main.hud.crafting.selected_recipe()
+				check(main.crafting_open() and silver != null and silver.output == &"armor_t2" and Crafting.from_chests(main.player.inventory, silver.inputs[0], main.hud.crafting.chests) > 0, "chest: the row, its silver the chest's")
+			"many":
+				check(main.crafting_open() and main.player.inventory.count_of(&"ingot_silver") >= Config.CRAFT_MANY, "many: made (%d)" % main.player.inventory.count_of(&"ingot_silver"))
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
