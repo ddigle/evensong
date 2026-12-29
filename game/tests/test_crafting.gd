@@ -86,6 +86,7 @@ func _check_own_first() -> void:
 	var classes: Array[String] = [Thief.ID]
 	classes.append_array(Config.CLASS_WEAPONS.keys())
 	for class_id: String in classes:
+		ItemDB.set_trial(class_id == Thief.ID)  # his blades are in the table for his trial only
 		var orders: Array[Array] = []
 		for rich: bool in [false, true]:
 			var panel: CraftingPanel = CraftingPanel.new()
@@ -112,6 +113,7 @@ func _check_own_first() -> void:
 				rest.erase(id)
 			check_eq(orders[-1].slice(own), rest, "%s: the others as they stood" % class_id)
 		check_eq(orders[0], orders[1], "%s: the same order with the materials and without" % class_id)
+	ItemDB.set_trial(false)
 	check_eq(Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id), index, "a CRAFT's index means what it did")
 
 

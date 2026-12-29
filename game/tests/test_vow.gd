@@ -121,6 +121,7 @@ func _check_named() -> void:
 		v.turn()
 	check_eq([seen, v.names.size(), v.names.has(&"of_later")], [[ASIDE, FEW, ASIDE] as Array[StringName], 4, true], "each has its turn, a later build's stay")
 	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
 		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
 			for id: StringName in Config.VOWS:
 				var row: WornPanel = WornPanel.new()
@@ -137,6 +138,7 @@ func _check_named() -> void:
 				check(not row.named().has_area(), "%s: the iron one is not" % class_id)
 				row.free()
 				p.free()
+	ItemDB.set_trial(false)
 	var main: Main = await _open()
 	main.vow.names.assign([FEW])
 	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)

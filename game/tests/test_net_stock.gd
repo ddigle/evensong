@@ -18,7 +18,7 @@ const STOCK_HOST: String = ("wait:20;select:1;walkto:60,50;walkto:63,52;aimat:63
 	"waitat:63,58;wait:10;heretic:63,61;mark:heretic;waitat:61,43;waitat:65,43;wait:30;aimat:63,44;pick;wait:5;store:3;" +
 	"wait:10;store:4;wait:20;tab;mark:stocked;aim:off;wait:240")
 const STOCK_C1_GIVE: String = "--give=ingot_iron:2,planks:1,armor_t1"
-const STOCK_C1: String = ("waitplaced:63,51,anvil;walkto:68,52;walkto:63,53;walkto:63,52;tab;wait:5;craft:1;wait:20;tab;" +
+const STOCK_C1: String = ("waitplaced:63,51,anvil;walkto:68,52;walkto:63,53;walkto:63,52;tab;wait:5;craft:sword_t1;wait:20;tab;" +
 	"mark:crafted;select:3;use:1;wait:20;mark:armed;select:1;aim:20,0;use:60;aim:off;wait:20;mark:swung;walkto:63,58;" +
 	"mark:out;waitlife:down,1500;hold:80;waitlife:dead,300;waitlife:alive,900;mark:respawned;walkto:66,43;walkto:61,43;" +
 	"aimat:62,44;waitchest:63,44,ingot_iron,1800;pick;wait:3;take:1;wait:20;tab;mark:took;aim:off;wait:120")
