@@ -17,6 +17,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
 	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
+	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -76,10 +77,10 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
 	&"herb_clump": ["흔한 풀입니다.", "아직 쓰는 곳이 없습니다."],
-	&"mushroom_a": ["들에 나는 버섯입니다.", "상인에게 팔 수 있습니다."],
-	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "상인에게 팔 수 있습니다."],
-	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "상인에게 팔 수 있습니다."],
-	&"mushroom_d": ["자루가 긴 버섯입니다.", "상인에게 팔 수 있습니다."],
+	&"mushroom_a": ["들에 나는 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
+	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
+	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
+	&"mushroom_d": ["자루가 긴 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
 	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
@@ -111,6 +112,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"hide_fine": ["상하지 않은 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
 	&"hide_worn": ["흠집이 난 가죽입니다.", "{archer} 말고 다른 직업이 사냥하면 나옵니다. 상인도 조금 팝니다."],
 	&"meat": ["먹으면 체력이 {meat} 찹니다.", "사냥에서 나옵니다. 상인도 조금 팝니다."],
+	&"roast_meat": ["먹으면 {roast_time}에 걸쳐 체력이 {roast} 찹니다.", "맞은 뒤 {meal_wait} 동안은 못 먹습니다. 버섯 수프와 함께 듣습니다."],
+	&"mushroom_soup": ["먹으면 {soup_time} 동안 {soup_every}마다 체력이 1씩 찹니다.", "맞으면 {meal_wait} 쉬고, 쉼터에서는 두 배로 찹니다. 반이 지나면 또 먹어 다시 {soup_time}으로 늘립니다."],
+	&"pot_stew": ["먹으면 둘레 {stew}칸 안의 모두가 버섯 수프를 먹은 것이 됩니다.", "맞은 뒤 {meal_wait} 동안은 못 먹습니다. 혼자라면 버섯 수프로 충분합니다."],
 	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
 	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
@@ -251,7 +255,8 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
-		"poison_time": span(Config.POISON_TICKS[g]), "poison_boss": span(Config.POISON_BOSS_TICKS[g]), "meat": Config.MEAT_HEAL_HP, "t1": Config.GEAR_T1_DAMAGE_PCT, "dash_light": Config.DASH_ARMOR.get(Element.plain(id), Config.DASH_STAMINA), "defence": defence,
+		"poison_time": span(Config.POISON_TICKS[g]), "poison_boss": span(Config.POISON_BOSS_TICKS[g]), "meat": Config.MEAT_HEAL_HP, "roast": Config.ROAST_HEAL_HP, "roast_time": span(Config.ROAST_TICKS),
+		"soup_time": span(Config.SOUP_TICKS), "soup_every": span(Config.SOUP_EVERY_TICKS), "soup_again": span(Config.SOUP_AGAIN_TICKS), "meal_wait": span(Config.MEAL_WAIT_TICKS), "stew": Config.STEW_RADIUS_TILES, "t1": Config.GEAR_T1_DAMAGE_PCT, "dash_light": Config.DASH_ARMOR.get(Element.plain(id), Config.DASH_STAMINA), "defence": defence,
 		"base": item(StringName(String(id).get_slice("_t", 0))), "cost": Config.BUILD_COST_OUTSIDE_LIGHT, "chest": Config.CHEST_SLOTS,
 		"water": span(Config.WATER_TICKS), "holy": "%d×%d" % [holy, holy], "cap": Config.CAPTURE_HP_PCT, "faith": Config.PRAYER_FAITH_COST,
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
@@ -278,6 +283,12 @@ static func span(ticks: int) -> String:
 	if s < 60:
 		return "%d초" % s
 	return "%d분" % (s / 60) if s % 60 == 0 else "%d분 %d초" % [s / 60, s % 60]
+
+
+## How long a soup still works (Meal), in whole minutes, the last one in tens of seconds: both rounded up.
+static func fed(ticks: int) -> String:
+	var step: int = (60 if ticks > 60 * Config.NET_TICK_RATE else 10) * Config.NET_TICK_RATE
+	return FED.format({"time": span(ceili(float(ticks) / step) * step)})
 
 
 static func entry(id: StringName) -> String:
@@ -429,6 +440,7 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 ## every kind counts now, so the line says so instead of naming six.
 const ANY_STONE: String = "아무 돌"
 const ANY_CRYSTAL: String = "아무 결정"
+const ANY_MUSHROOM: String = "풀밭 버섯"
 
 
 static func stones() -> String:
@@ -444,6 +456,8 @@ static func ingredient(i: Crafting.Ingredient) -> String:
 		return item(i.item)
 	if ids.size() == Element.CRYSTALS.size() and ids.has(Element.CRYSTALS[0]):
 		return ANY_CRYSTAL
+	if ids.size() == Config.MUSHROOMS.size() and ids.all(func(id: StringName) -> bool: return Config.MUSHROOMS.has(id)):
+		return ANY_MUSHROOM
 	if ids.size() == Config.STONES.size() and ids.all(func(id: StringName) -> bool: return Config.STONES.has(id)):
 		return stones()
 	for id: StringName in ids:
@@ -524,11 +538,11 @@ static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
 
 
-## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it: how long (`before`: the best time's ticks
 ## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
 ## 기록"): what each class's own line tells, and its words.
 static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
-	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+	var first: String = "%s%s%s · %s" % ["%d명이 함께 · " % r.people if r.people > 1 else "", "다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
 	if before > 0:
 		first += " (가장 빨랐을 때 %s)" % span(before)
 	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
@@ -608,9 +622,11 @@ const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
-## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
+## Under the down bars: nobody else on the map, or someone who could come, or a rose window's light over him that gets him up; the revive bar's
+## label; F held while down.
 const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
 const DOWN_HELP: String = "동료가 곁에서 {f} 길게 누르면 일어납니다"
+const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
@@ -669,6 +685,7 @@ const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 
 	&"miller": "빙글빙글 잘 도십니다. 풍차가 부러워하겠어요."}
 ## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
 const SHELTER: String = "쉼터"
+const FED: String = "든든함 {time}"
 const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
 const SHELTER_DARK: String = "막힌 방입니다 · 등불이나 횃불을 놓으면 쉼터가 됩니다"
 const SHELTER_BY_WAY: String = "계단이나 입구 곁은 쉼터가 될 수 없습니다"
@@ -807,9 +824,10 @@ static func friend_down(class_id: String, can_help: bool = true, afar: bool = fa
 	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
-## The down screen's second line: alone on the map, or with someone who could come.
-static func down_line(alone: bool) -> String:
-	return DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
+## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), alone on the map, or with
+## someone who could come.
+static func down_line(alone: bool, light: bool = false) -> String:
+	return DOWN_LIGHT if light else DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
 
 
 ## The rare zone's note.
@@ -998,6 +1016,9 @@ const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬�
 ## The chapel (Chapel; 임시 글).
 const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
 	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
+## The last one of a fight runs for help (Runner; 임시 글).
+const RUNNER: Dictionary[StringName, String] = {&"runs": "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요",
+	&"caught": "아무도 부르지 못했습니다", &"came": "불려 온 이단들이 이쪽으로 옵니다"}
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB: Dictionary[StringName, String] = {&"warned": "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 한 번 더 눌러 엽니다",
@@ -1220,6 +1241,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_STRONGER: "더 센 효과가 남아 있습니다",
 	Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
 	Potions.WHY_GONE: "물약이 없습니다",
+	Meal.WHY_HURT: "맞은 뒤 {meal_wait} 동안은 먹을 수 없습니다", Meal.WHY_EATING: "먹은 것이 아직 체력을 채우고 있습니다", Meal.WHY_FED: "아직 든든합니다 · {soup_again} 아래로 남으면 또 먹습니다",
 	# The merchant and the storage chest.
 	Shop.WHY_MONEY: "은화가 모자랍니다", Shop.WHY_SOLD_OUT: "다 팔렸습니다 · 나중에 다시 들어옵니다", Shop.WHY_FULL: "가방이 가득 찼습니다",
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
@@ -1659,6 +1681,7 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 	&"miller": {
 		VillageTales.BEGINS: "바람이 멎었던 날을 셉니다. 풍차가 서 있으면 마을이 유난히 조용하거든요.",
 		VillageTales.GIVES: "풍차 곁에 바람개비를 세웠습니다. 도는 모양을 보면 내일 아침 날씨를 알 수 있어요.",
+		VillageTales.ENDS: "바람이 멎은 날을 이제 세지 않습니다. 멎으면 멎은 대로 수프를 끓이면 되더군요. 식기 전에 가져가세요.",
 	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,

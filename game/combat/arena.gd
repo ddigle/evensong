@@ -190,8 +190,10 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
-	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	## View only, in no rule: a basic blow's (ThirdHit), not a skill's: its light is smaller (Glints3D.burst); what a skill threw against a wall
+	## (_show_walled). Neither is a skill cast there (NetCombat.casts).
 	var blow: bool = false
+	var walled: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -299,6 +301,8 @@ var tomb: Tomb = null
 ## The surface's procession (as ambush; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
+## The last one of a fight, who runs for help (the first dungeon; null: none do).
+var runner: Runner = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
@@ -904,6 +908,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			ambush.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
+		if runner != null:
+			runner.step(self)
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 	if tomb != null and not players.is_empty():
@@ -927,16 +933,21 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 ## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
 ## Config.ALTAR_REGEN_HP every Config.ALTAR_REGEN_TICKS (Player.heal_hp: never past the maximum), once Config.ALTAR_REGEN_DELAY_TICKS
 ## passed since it last lost HP (any loss: a hit, poison, a fall). A player down, dead or outside the light starts the wait over.
-## Outside the light a closed shelter (_rests) does it too, a point every Config.SHELTER_REGEN_TICKS.
+## Outside the light a closed shelter (_rests) does it too, a point every Config.SHELTER_REGEN_TICKS. What each has eaten works beside it (Meal).
 func _altar_regen(players: Array[Player]) -> void:
 	if not regen_on:
 		return
+	Meal.shared(players)
 	for p: Player in players:
 		var pid: int = p.get_instance_id()
 		var hp: int = p.vitals.hp
 		var wait: int = _regen_wait.get(pid, Config.ALTAR_REGEN_DELAY_TICKS)
 		var lit: bool = safe != null and safe.is_in_safe_zone(p.sim_position)
-		if not p.vitals.alive() or hp < _regen_hp.get(pid, hp) or not lit and not _rests(pid, p):
+		var rests: bool = not lit and p.vitals.alive() and _rests(pid, p)
+		var fed: int = p.meal.step(p, rests)
+		if fed > 0:
+			count("meal_regen", fed)
+		if not p.vitals.alive() or hp < _regen_hp.get(pid, hp) or not lit and not rests:
 			wait = Config.ALTAR_REGEN_DELAY_TICKS
 		elif wait > 0:
 			wait -= 1
@@ -1242,7 +1253,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	if resting > 0:
 		return  # a hound where its leap ended
-	if h.devout:
+	if h.devout or h.errand:
 		h.has_target = false
 		_march(h)
 		return
@@ -1526,6 +1537,13 @@ func near_miss(p: Player) -> bool:
 		return false
 	count("near_misses")
 	_did(p.get_instance_id(), FightRecord.Did.NEAR)
+	var slot: int = slot_of(p.get_instance_id())
+	if logging and slot != NetProtocol.NO_SLOT:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+		e.owner = slot
+		e.tick = now
+		shot_events.append(e)
 	return true
 
 
@@ -2415,7 +2433,9 @@ static func _wall_blow(blow: int) -> int:
 
 ## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over one that lives.
 func _show_walled(at: Vector2, dir: Vector2, by: int, lives: bool) -> void:
-	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
+	var crack: Burst = add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by)
+	crack.aim = Combat.aim_code(dir)
+	crack.walled = true
 	if lives:
 		add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
 	count("walled")
@@ -2738,6 +2758,7 @@ func burst_event(b: Burst) -> NetProtocol.ShotEvent:
 	e.kind = NetProtocol.ShotEvent.Kind.BURST
 	e.id = b.id
 	e.sub = b.kind
+	e.flags = NetProtocol.BURST_BLOW if b.blow else NetProtocol.BURST_WALLED if b.walled else 0
 	e.owner = slot_of(b.owner_id)
 	e.follow = slot_of(b.follow_id) if b.follow_id != 0 else NetProtocol.NO_SLOT
 	e.tick = now - b.age

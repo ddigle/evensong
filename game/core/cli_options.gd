@@ -146,7 +146,9 @@ extends RefCounted
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
-##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
+##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
+##                                made whole (MapCam.letter; without it 4.6, to the next whole one of the drawn picture)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -197,8 +199,9 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|chapel|procession|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
-##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by
+##   --test-room=<ambush|ambush2|chapel|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
+##                                or beside the last one of a fight, who runs for help
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -351,6 +354,8 @@ var test_bits_light: float = -1.0
 var test_bits_size: float = 1.0
 ## --test-hero-light (below 0: View3D.HERO_MOST).
 var test_hero_light: float = -1.0
+## --test-words (0: MapCam.LETTER, made whole).
+var test_words: float = 0.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -446,7 +451,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "tomb"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -875,6 +880,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
 				else:
 					o.test_hero_light = value.to_float()
+			"test-words":
+				if not value.is_valid_float() or value.to_float() < 1.0 or value.to_float() > 20.0:
+					o.errors.append("%s: expected --test-words=<1..20>" % raw)
+				else:
+					o.test_words = value.to_float()
 			"test-road":
 				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)

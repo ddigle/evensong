@@ -57,6 +57,8 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = Building.demolish(p.data, p.sim_position, Inventory.new(), f.cell, around.bodies, around.players).why
 		NetProtocol.Op.CRAFT:
 			what = "recipe"
+			if f.blow:
+				return PackedStringArray(["", what])  # the one more blow (Hammer): a poor one is no refusal
 			var all: Array[Crafting.Recipe] = Crafting.recipes()
 			if f.recipe >= 0 and f.recipe < all.size():
 				var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, all[f.recipe].station)

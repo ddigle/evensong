@@ -209,7 +209,7 @@ func show_sim(h: HereticSim) -> void:
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
-	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
+	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() or h.errand else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
 	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var key: int = row | (1 if RigData.is_mirrored(h.facing) else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
@@ -238,7 +238,7 @@ func show_sim(h: HereticSim) -> void:
 	if mask & 1:
 		kinds.append(EffectMarks.Kind.POISON)
 	if mask & 2:
-		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it
+		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it; or it runs for help (Runner)
 	if mask & 4:
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null

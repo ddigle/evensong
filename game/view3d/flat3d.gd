@@ -23,7 +23,7 @@ var above: SubViewport
 var signs: SubViewport
 var corner: Vector2 = Vector2.ZERO
 var size: Vector2i = SIZE
-## `above`'s: another one where its px are not the ground's (Cards3D.written).
+## `above`'s: another one where its px are not the ground's (Cards3D.written). A new map's `above` is as large as the drawn picture (write).
 var above_corner: Vector2 = Vector2.ZERO
 var scale: float = 1.0
 var _reach: Rect2 = Rect2()  # a new map's: what the window is for, round the player's place
@@ -71,7 +71,8 @@ func fit(view: Vector2) -> bool:
 func _size(px: Vector2i) -> bool:
 	size = px
 	under.size = size
-	above.size = size
+	if not _reach.has_area():
+		above.size = size
 	signs.size = size
 	return true
 
@@ -89,7 +90,18 @@ func follow(center: Vector2, above_center: Vector2) -> void:
 	above_corner = (above_center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale)).round()
 	if _reach.has_area():
 		corner = (center + _reach.position - Vector2.ONE * MapCam.SPARE_PX).round()
-		above_corner = (above_center + _reach.position / Vector2(1.0, MapCam.now.per_letter()) - Vector2.ONE * MapCam.SPARE_PX).round()
 	under.canvas_transform = Transform2D(0.0, -corner)
 	signs.canvas_transform = Transform2D(0.0, -corner)
-	above.canvas_transform = Transform2D(0.0, -above_corner)
+	if not _reach.has_area():
+		above.canvas_transform = Transform2D(0.0, -above_corner)
+
+
+## A new map's upper picture: a px of the drawn picture for each of its own, `big` of them to a px of the game's, from world px `sheet`'s corner on. What is
+## written there may stand between two px of the game's (Cards3D.up_of), so nothing is moved to whole ones.
+func write(sheet: Rect2, big: float) -> void:
+	var px: Vector2i = Vector2i(sheet.size)
+	if above.size != px:
+		above.size = px
+	above.snap_2d_transforms_to_pixel = false
+	above_corner = sheet.position
+	above.canvas_transform = Transform2D(Vector2(big, 0.0), Vector2(0.0, big), -(above_corner * big).round())
