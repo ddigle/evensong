@@ -157,8 +157,9 @@ func own_hp_for(players: int) -> int:
 	return hp_of(id, players)
 
 
-## For how many players it woke, read from its max HP, as a guest's mirror has no other word of it (1: for one, or a test's HP).
-func woke_for() -> int:
+## For how many players it is as strong as it is (woken by them or joined since), read from its max HP: a guest's mirror has no other word of it. 1: for
+## one, or a test's HP.
+func fought_by() -> int:
 	for n: int in range(2, roundi(Config.BOSS2["players_cap"] if id == SAINT else Config.BOSS["players_cap"]) + 1):
 		if hp_max == own_hp_for(n):
 			return n

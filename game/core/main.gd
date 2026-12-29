@@ -3253,14 +3253,15 @@ var _watched_hurt: bool = false
 var _watched_asleep: bool = true
 ## R85: whether the watched fight's boss was dead at the last look.
 var _watched_dead: bool = false
+## How many it was as strong as for then (BossSim.fought_by; 1: asleep).
+var _watched_people: int = 1
 var _watched_pillars: Array[Vector2i] = []
 
 
 ## Playtest 12-11 in a session (dungeon1-4, dungeon1-12): the host drains its boss's events in net/ (_log_boss reads them offline only), so the
 ## fight this machine draws (`f`: the host's own, a client's mirror) says what _log_boss says from how it changes: back home whole after
-## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight; and, as it wakes, how much
-## stronger it is for more than one. A fight seen for the first
-## time (entering its map: the mirror is new) only takes its state.
+## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight; and how much stronger it is
+## for more than one, as it wakes and as another joins. A fight seen for the first time (entering its map: the mirror is new) only takes its state.
 func _watch_boss(f: BossFight) -> void:
 	if f == null or f.sim == null or hud == null:
 		_watched_fight = null
@@ -3271,6 +3272,7 @@ func _watch_boss(f: BossFight) -> void:
 		pillars.append(Vector2i(pl.hits, 1 if pl.fallen or pl.falling >= 0 else 0))
 	var asleep: bool = not b.awake()
 	var dead: bool = b.state == BossSim.State.DEAD
+	var people: int = 1 if asleep else b.fought_by()
 	if f != _watched_fight:
 		_watched_fight = f
 		_watched_hurt = b.awake() and b.hp < b.hp_max
@@ -3278,14 +3280,16 @@ func _watch_boss(f: BossFight) -> void:
 		_watched_pillars = pillars
 		_pillar_said = false
 		_watched_dead = dead
+		_watched_people = people
 		return
 	if _in_session():
 		_say_watched_fall(f, _watched_dead)  # R85
 	_watched_dead = dead
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
-		if not asleep and b.woke_for() > 1:
-			hud.note(NamesKo.boss_grown(f.saint(), b.woke_for(), float(b.hp_max) / b.own_hp_for(1)))
+	if people > _watched_people:
+		hud.note(NamesKo.boss_grown(f.saint(), people, float(b.hp_max) / b.own_hp_for(1)))
+	_watched_people = people
 	if b.awake() and b.hp < b.hp_max:
 		_watched_hurt = true
 	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
