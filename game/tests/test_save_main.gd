@@ -1138,6 +1138,10 @@ func _check_hat_given() -> void:
 	_quit(c)
 	var d: Main = await _open(["--world=given", "--character=old"])
 	check(d.player.inventory.piece(Gear.PART_HAT) == null and d.player.inventory.armor != null, "thrown away: not given again")
+	# A guest's new character has no file till the host's kit is there: what is written then owes no hat either.
+	d.character = null
+	var part: SaveStore.Part = d._character_part("test")
+	check(part != null and d.character.gifts == PackedStringArray(["hat"]), "a character first written in a session: no hat owed")
 	_quit(d)
 
 

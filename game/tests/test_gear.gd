@@ -1762,6 +1762,10 @@ func _check_wear_click(main: Main) -> void:
 	check_eq([main.net.local_ops.size(), main.net.local_ops[0].slot, main.net.local_ops[0].count], [1, NetProtocol.ARMOR_OFF, Gear.PART_TOP],
 		"and taking it off names the top")
 	main.net.local_ops.clear()
+	main.hud.armor_clicked.emit(Gear.PART_HAT)
+	check_eq([main.net.local_ops.size(), main.net.local_ops[0].slot, main.net.local_ops[0].count], [1, NetProtocol.ARMOR_OFF, Gear.PART_HAT],
+		"the hat's place names the hat")
+	main.net.local_ops.clear()
 	main.net.role = role
 	p.local_input = false
 	main.hud.set_open(false)

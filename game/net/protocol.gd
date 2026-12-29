@@ -407,8 +407,8 @@ extends RefCounted
 ## is not of its part, a flag this build has not refuse the message). The largest sheet is past the old 320 B, so
 ## Config.NET_SHEET_MAX_BYTES is 512. An ARMOR request is 2 B (what, value: above) and names any slot of the bag, a part to take off, or
 ## the hat to show or hide. A player info is 21 B (INFO_SIZE): a u16 worn look after the look (INFO_WORN_AT), and a new message tells
-## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). No item of this build is of a part other than the
-## top and Gear.look_of is 0, so the five slots are empty, the worn look 0 and the worn message never sent; the hat's flag travels.
+## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). The hats (gear.md 1) came
+## into the first of the five slots with nothing changed here; Gear.look_of is 0, so the worn look is 0 and the worn message never sent.
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 const VERSION: int = 29

@@ -34,7 +34,7 @@ extends RefCounted
 ## format-29, the keys that came with version 2 beside a stack's (none is read from a version 1 file):
 ##   "worn": {"hat": <stack or null>, "gloves": .., "bottom": .., "shoes": .., "cloak": ..}  (the five parts beside "armor", which is the
 ##   top: Gear.PARTS. A missing part, a missing or a null "worn" is nothing worn. A piece that is not of its part, a part this game has not
-##   and a "worn" that is neither are refused. No item of this build is of one of the five, so every file it writes has five nulls.)
+##   and a "worn" that is neither are refused. This build has items of the first of the five, the hats.)
 ##   "hide_hat": <true|false>  (the hat is worn and not shown; anything else is false with a note)
 ##   "gifts": ["<name>", ...]  (the once-only gifts it has had, by name: this build's is "hat", give_hat. The names are kept
 ##   as written, in the file's order, a second mention of one left out; a name is 1..GIFT_NAME_MAX of a-z 0-9 _ and there are at most

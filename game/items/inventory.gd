@@ -34,9 +34,9 @@ var gained: Dictionary[StringName, bool] = {}
 ## M7a: the armour worn (null = none).
 var armor: ItemStack = null
 ## format-29 (docs/design/format.md): what is worn on the five other parts (Gear.PARTS from PART_HAT on: hat, gloves, bottom, shoes, cloak;
-## null = nothing there; piece, put_on). No item of this build is of one of them, so nothing gets there in play and no rule reads them
-## yet (defence, wear, repair, what a death wears: gear's to write with its pieces). They have their places: the character's file, a
-## joiner's sheet and the inventory message carry them.
+## null = nothing there; piece, put_on). The hats go on the first (Config.HAT_OF); no item of this build is of one of the other four. The rules
+## read all that is worn (Gear.wearing: defence, wear, repair, what a death wears), and the character's file, a joiner's sheet and the inventory
+## message carry it.
 var worn: Array[ItemStack] = [null, null, null, null, null]
 ## format-29: the hat is worn but not shown (the character's file "hide_hat", the sheet's and the inventory message's flags; set_hide_hat).
 ## Nothing draws a hat yet.

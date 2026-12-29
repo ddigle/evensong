@@ -2254,8 +2254,8 @@ static func wider_set(now: Dictionary[String, PackedByteArray]) -> PackedStringA
 
 ## format-29: every committed character file reads with no fit note, is written as CharacterSave.VERSION, reads back the same character, and
 ## written a second time is the same text (its "saved" line aside). One of version 1 has no new cell set; one of version 2 is the same text
-## the first time already, and has them all set but the five parts beside the top (no item of this build is worn on one: a file it wrote
-## cannot have any).
+## the first time already, and has them all set but the five parts beside the top (the builds that wrote these files had no item worn on
+## one).
 func _check_every_character_fixture() -> void:
 	var files: PackedStringArray = fixture_files("_character.json")
 	var newest: int = 0
@@ -2859,9 +2859,7 @@ func _check_collection_cells(bytes: PackedByteArray) -> void:
 
 
 ## format-29 (docs/design/format.md "캐릭터 저장 2", the row of commit 3): the keys of version 2 beside a stack's. "worn" (the five parts
-## beside "armor"), "hide_hat", "pinned", "gifts", and the keys this build has no word for, which it keeps and writes back. No item of this
-## build is of a part other than the top, so a worn piece is reached by calling one a hat for the length of the test (ItemDB's def, put
-## back at the end): the file of a real game always has five nulls there.
+## beside "armor"), "hide_hat", "pinned", "gifts", and the keys this build has no word for, which it keeps and writes back.
 func _check_character_parts() -> void:
 	var none: Array[ItemStack] = [null, null, null, null, null]
 	var plain: CharacterSave.Sheet = CharacterSave.Sheet.new()
