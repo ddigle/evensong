@@ -1,8 +1,9 @@
 extends SceneTree
-## Films the first hour's words: the anvil's line with the merchant's price, what sells when his silver is first short, where a lamp is made, and in the
-## first dungeon an ore wall met without a pickaxe (a blow, F). For list.txt:
+## Films the first hour's words: the anvil's line with the merchant's price, what sells when his silver is first short, where a lamp is made, the
+## better weapon before the leader, what would have helped once up again from a fall at his, and in the first dungeon an ore wall met without a
+## pickaxe (a blow, F). For list.txt:
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures
-## Pictures: OUT/words_<village>_<iron | short | lamp | blow | f>.png
+## Pictures: OUT/words_<village>_<iron | short | lamp | weapon | fell | blow | f>.png
 const Soak := preload("res://tools/soak.gd")
 var _out: String = ""
 var _blind: bool = false
@@ -42,6 +43,15 @@ func _go() -> void:
 	_main._lantern_how_at = 1
 	await _wait(30)
 	await _shot("lamp")
+	inv.seen[Crafting.ANVIL] = true
+	_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, shop + Vector2i(5, 2), WorldData.PLACEABLE_ANVIL))
+	_main.hud._note_until.fill(1)
+	await _wait(Main.STATIONS_LOOK_TICKS + 30)
+	await _shot("weapon")
+	_main._leader_lacks = Main.lacks(inv)
+	_main._leader_fell = true
+	await _wait(30)
+	await _shot("fell")
 	_main.travel(Config.MAP_DUNGEON)
 	await _wait(60)
 	var d: WorldData = _main.player.data

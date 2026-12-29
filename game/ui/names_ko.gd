@@ -574,7 +574,7 @@ const NEXT_INPUT_ORE: String = "{what} 재료 · {of} {have}/{need} · {from}"
 const ORE_ANYONE: String = "던전이나 상인"  # {from}: copper is anyone's, iron the miner's
 const ORE_IRON: String = "광부나 상인"
 const ORE_IRON_MINER: String = "던전 벽"
-const ORE_BOUGHT: String = "상인이 {price}닢씩"  # the merchant alone: iron with no miner about, copper without a pickaxe. PROVISIONAL words
+const ORE_BOUGHT: String = "상인에게 {price}닢"  # the merchant alone: iron with no miner about, copper without a pickaxe. PROVISIONAL words
 const NEXT_INPUT_PLANKS: String = "작업대에서 널빤지 만들기 · {have}/{need}"
 const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
@@ -584,6 +584,10 @@ const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭�
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
+## Before it, to who never had one of his class's better weapons. PROVISIONAL words, as HOLD_OUT's.
+const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
+## Once up again from a fall at the leader's: what he went in without.
+const HOLD_OUT: String = "{things} 챙기면 오래 버팁니다"
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -822,6 +826,16 @@ static func next_anvil(have: int, need: int, miner: bool = false, digger: bool =
 	if not miner and not digger:
 		return NEXT_ANVIL_BOUGHT.format({"have": have, "need": need, "from": ore_bought(&"ore_iron")})
 	return next_step(NEXT_ANVIL_MINER if miner else NEXT_ANVIL, have, need)
+
+
+static func next_weapon(weapon: StringName) -> String:
+	return NEXT_WEAPON.format({"item": item(weapon)})
+
+
+## `lacks`: one or two items.
+static func hold_out(lacks: Array[StringName]) -> String:
+	var last: String = josa(item(lacks[-1]), "을", "를")
+	return HOLD_OUT.format({"things": last if lacks.size() == 1 else josa(item(lacks[0]), "과 ", "와 ") + last})
 
 
 static func ore_bought(ore: StringName) -> String:
