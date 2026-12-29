@@ -1,7 +1,8 @@
 extends "film.gd"
 ## Films the elites with a name of their own and the chapel (docs/design/foes.md, 발굴 1 and 4) on both screens. For marks.txt, two lines that start together:
-##   script|marks.gd|--host=24664 --net-start=1 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
+##   script|marks.gd|--host=24664 --net-start=1 --seed=2 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
 ##   script|marks2.gd|--join=127.0.0.1:24664 --class=archer --weather=clear --bot=wait:99999
+## Seed 2 has a chapel on the old map and on the new (--map=new on the first line); of the new maps about one in twelve has none, seed 1 for one.
 ## Pictures, OUT/<host | client>_<firebomb | bloated | priest>.png: its trick under way, its name over it, the same circles on both screens;
 ## seen_<ticks>: the priest at prayer, his ring closing; done_<ticks>: the prayer's end.
 
@@ -11,6 +12,9 @@ const TRICKS: Array[StringName] = [HereticSim.FIREBOMB, HereticSim.BLOATED, Here
 func _play() -> void:
 	var a: Arena = _main.net.host.arenas[Config.MAP_DUNGEON] if _who == "host" else null
 	var at: Vector2 = Vector2.ZERO
+	if a != null and a.chapel == null:
+		print("FILM %s: no chapel in this dungeon (seed %d): another --seed" % [_who, a.data.world_seed])
+		return
 	if a != null:
 		a.spawning = false
 		a.heretics.clear()
