@@ -323,8 +323,8 @@ func _act() -> void:
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin() or _down_one != null:
-			pass  # to the one who is down first: a swing holds him where he stands
+		elif not _may_begin() or _down_one != null or _burns(_p.sim_position) and dir != Vector2i.ZERO:
+			pass  # to the one who is down first, or out of the fire: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
@@ -548,6 +548,11 @@ func _walks_to(point: Vector2) -> bool:
 			return false
 		at = next
 	return false
+
+
+## Whether the ground burns under feet at `at` (a corruption pool too).
+func _burns(at: Vector2) -> bool:
+	return (_a.fires + _a.pools).any(func(f: Arena.Fire) -> bool: return f.pos.distance_to(at) <= f.radius + 1.0)
 
 
 ## Ticks to walk straight out of threat `t`.
