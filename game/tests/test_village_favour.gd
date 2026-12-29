@@ -108,6 +108,8 @@ func _check_told(main: Main, id: StringName) -> void:
 		check(its[0].bubble.visible, "%s, %s: said" % [id, again])
 		var glad: Array[int] = main.folk._hails.values().filter(func(age: int) -> bool: return age < 0)
 		check_eq(glad.size(), 1 if again == "handed over" else 0, "%s, %s: hops once he has it" % [id, again])
+		for age: int in glad:
+			check(range(age, 0).all(func(t: int) -> bool: return VillagerHello.hop(t) == 0.0), "%s: and stands till then (%d ticks)" % [id, -age])
 	check_eq(main.player.inventory.count_of(ItemDB.MONEY), silver + r.reward, "%s pays once" % id)
 	main.talk_to(id)
 	check(its[0].bubble.lines != SpeechBubble.lines_of(words), "%s: and then as ever" % id)
