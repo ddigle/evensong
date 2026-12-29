@@ -81,7 +81,9 @@ var pinned: Crafting.Recipe = null
 var hammer: Hammer = null
 ## Whether a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
 var many: bool = false
-## The vows a boss may be called back with now (Vow; Main: none in a session, nor one already done): a row each, under the plain call's.
+## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
+var shared: bool = false
+## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
 var vows: Array[StringName] = []
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
@@ -240,6 +242,8 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
+	if not r.vow.is_empty() and shared:
+		c.reword(NamesKo.recipe_does(r, class_id), "%s %s." % [NamesKo.recipe_does(r, class_id), NamesKo.VOW_SHARE])
 	return c
 
 

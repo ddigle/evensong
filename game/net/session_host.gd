@@ -331,6 +331,7 @@ var captures: int = 0
 var capture_refusals: Dictionary[String, int] = {}
 var collection_msgs_sent: int = 0
 var _collection_sent: int = -1
+var _collection_at: int = -Config.NET_COLLECTION_COUNT_TICKS
 ## format-29: the collection as the clients were last told (a collection message names the rows that are not as they are here).
 var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
@@ -2413,14 +2414,16 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world). Past its end the night's procession of the file is over and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
-## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on.
+## (_send_world). Past its end the night's procession is let go and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
 	day.step()
-	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
-		s.loaded.procession = null
+	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
+	var walk: Procession = sa.procession if sa != null else null
+	if walk != null and WorldProgress.day_began(before, day.ticks):
+		walk.night_over()
 	var progress: WorldProgress = world_progress()
 	if progress != null:
 		progress.people = s.members.size()
@@ -2433,6 +2436,13 @@ func _step_day() -> void:
 				_break_day(stood)
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
+		if walk != null and progress != null and day.phase() == DayClock.Phase.DUSK:
+			var from: Vector2 = walk.call_up(sa.spread, sa.data.world_seed, progress.day)
+			if from != Vector2.ZERO:
+				tell(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE, true)
+	if walk != null:
+		for e: StringName in walk.take_events():
+			tell(Procession.NOTES[e], walk.told_at(e), Procession.compass(walk.place - sa.data.altar_center_px()), Config.MAP_SURFACE, true)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w != null and w.data != null and not s.bots.finishing:
 		star.follow(w.data, s.sky_day(), day.ticks)
@@ -2744,6 +2754,7 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 	if w != null and w.purify_view != null:
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
+	Collection.deed(m.player, &"purify", r.cells.size())
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)
@@ -3678,16 +3689,15 @@ func _note_collection() -> void:
 		return
 	for slot: int in s.slots():
 		col.note_inventory(s.members[slot].player.inventory)
+	if s.tick % Config.COLLECTION_LOOK_TICKS == 0:
+		col.settle(Main.open_maps(s.world.data, s.world_of))
 	var fresh: Array[StringName] = col.take_fresh()
-	var at: int = col.count() - fresh.size()
-	for id: StringName in fresh:
-		at += 1
-		var unit: String = Collection.row_of(id)["unit"]
-		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [id, unit, at, Collection.total()])
-		s.collection_grew.emit(id, at)
-		for which: StringName in Config.COLLECTION_BENEFITS:
-			if Config.COLLECTION_BENEFITS[which] == at:
-				s.log_event("collection", "benefit=%s at=%d" % [which, at])
+	for i: int in fresh.size():
+		var unit: String = Collection.row_of(fresh[i])["unit"]
+		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		s.collection_grew.emit(fresh[i], col.count_with(fresh, i))
+	for which: StringName in col.take_lit():
+		s.log_event("collection", "benefit=%s at=%d" % [which, col.counted_for(which)])
 
 
 ## CAPTURE (a click with the snare at a creature): a dash pressed in the same frame refuses it (the dash wins, as for a skill), the request
@@ -3856,15 +3866,20 @@ func _send_world() -> void:
 
 ## format-29: the collection message to every client when the collection changed (a client on any map, since its panel shows it there too):
 ## the kills and the chosen skills, and the rows whose registered bit or count is not what the clients were last told (a kill alone: no row).
-## Someone still receiving the world is not among them and is told every row when it arrives (send_collection_snapshot).
+## Someone still receiving the world is not among them and is told every row when it arrives (send_collection_snapshot). What only counts further
+## waits until Config.NET_COLLECTION_COUNT_TICKS after the last message.
 func _send_collection() -> void:
 	var col: Collection = collection()
 	if col == null or col.revision == _collection_sent:
 		return
-	_collection_sent = col.revision
 	var rows: PackedInt32Array = col.rows_differing(_collection_told)
-	if rows.is_empty() and col.kills == _collection_told.kills and col.chosen() == _collection_told.chosen():
+	var now: bool = col.kills != _collection_told.kills or col.chosen() != _collection_told.chosen() or col.bits() != _collection_told.bits()
+	if not now and not rows.is_empty() and s.tick - _collection_at < Config.NET_COLLECTION_COUNT_TICKS:
+		return
+	_collection_sent = col.revision
+	if not now and rows.is_empty():
 		return  # nothing a message would say (the first look at a world with nothing in its collection)
+	_collection_at = s.tick
 	var payload: PackedByteArray = NetProtocol.encode_rows(col, rows)
 	_collection_told.take_from(col)
 	_collection_told.take_fresh()
@@ -3961,6 +3976,8 @@ func _apply_loaded_combat() -> void:
 	for map: int in maps:
 		var rec: WorldSave.ArenaRecord = s.loaded.arenas.get(map, null)
 		WorldSave.apply_arena(arenas[map], rec)
+	if arenas.has(Config.MAP_SURFACE):
+		arenas[Config.MAP_SURFACE].procession.from_file(s.loaded.procession)
 	WorldSave.apply_herd(herd_on(Config.MAP_SURFACE), s.loaded.herd)
 	WorldSave.apply_boss(boss_fight(), s.loaded.boss)
 	WorldSave.apply_boss(boss_fight(Config.MAP_DUNGEON2), s.loaded.boss2)  # 2-4c (a file from before it: asleep, its pillars whole)
@@ -4004,8 +4021,9 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null and spread == null:
 		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
 	if s.loaded != null:
-		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss or a procession: the file's as they were
-		live.procession = s.loaded.procession  # (the procession until that night is over: _step_day)
+		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss: the file's as it was
+	if arenas.has(Config.MAP_SURFACE):
+		live.procession = arenas[Config.MAP_SURFACE].procession.record()
 	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
 
 

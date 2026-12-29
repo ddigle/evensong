@@ -113,7 +113,7 @@ var lit_out: bool = false
 var march: PackedVector2Array = []
 ## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
-## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed; sent). Not saved.
+## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed or Procession.prayed; sent). Not saved.
 var prayer: int = 0
 ## It minds nobody and goes its march (Procession's priest; not saved).
 var devout: bool = false
@@ -146,6 +146,8 @@ var flash_ticks: int = 0
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
+## The players who hit or taunted this elite (node instance ids; this run's memory only): it is each one's (Collection, "elite").
+var met: Dictionary[int, bool] = {}
 ## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
 ## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
 ## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands). format-29: spent and sinks are saved
@@ -398,9 +400,15 @@ func frame() -> int:
 			return mini(state_ticks / Config.HERETIC_HURT_FRAME_TICKS, FRAME_COUNTS[Anim.HURT] - 1)
 		State.DEAD:
 			return mini(state_ticks / Config.HERETIC_DEATH_FRAME_TICKS, FRAME_COUNTS[Anim.DEATH] - 1)
+	var own: int = clock + chance() % (WALK_FRAME_TICKS * IDLE_FRAME_TICKS * 12)  # a pack comes up in one tick: it does not step and breathe as one
 	if walking:
-		return (clock / WALK_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
-	return (clock / IDLE_FRAME_TICKS) % FRAME_COUNTS[Anim.IDLE]
+		return (own / WALK_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
+	return (own / IDLE_FRAME_TICKS) % FRAME_COUNTS[Anim.IDLE]
+
+
+## A number of its own, the same on every screen: for what only the picture needs (its id cannot do: a pack's may all be odd). None without an id.
+func chance() -> int:
+	return absi(hash(id)) if id > 0 else 0
 
 
 ## 2-3: the blows one attack lands: one; an elite knife's two, an elite crossbow's elite_shots bolts, an elite firebomb's two flasks.

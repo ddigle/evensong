@@ -28,6 +28,8 @@ var _next_in: int = Config.TOMB_RISE_TICKS
 ## Hounds of the pack coming up still under the ground, and the ticks to the next of them.
 var _rising: int = 0
 var _rise_in: int = 0
+## The tiles this pack has come up on so far.
+var _holes: Dictionary[Vector2i, bool] = {}
 
 
 ## The tomb on map `d` (no area: none), in whichever state.
@@ -202,6 +204,7 @@ func _send(a: Arena, here: Array[Player]) -> void:
 	_next_in = Config.TOMB_PACK_TICKS
 	_packs -= 1
 	pack.clear()
+	_holes.clear()
 	_rising = Config.TOMB_PACK * (100 + Config.TOMB_PER_PLAYER_PCT * (mini(a.people, Config.TOMB_PLAYERS_MAX) - 1)) / 100
 	_rise(a, here)
 
@@ -213,6 +216,7 @@ func _rise(a: Arena, here: Array[Player]) -> void:
 		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND)
 		h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (pack.size() + _rising + 1)  # not all at once
 		_came(a, h, here)
+		_holes[Aim.feet_cell(feet)] = true
 		pack.append(h)
 		_rising -= 1
 
@@ -224,42 +228,47 @@ func _came(a: Arena, h: HereticSim, here: Array[Player]) -> void:
 
 
 ## Up to `n` free feet points in the room: those off every player first (Config.TOMB_CLEAR_PX), of them the nearest to the tomb (`seen`: in somebody's
-## sight before that, or the root, which stays where it comes up, would meet nobody); then the farthest from the players. While there is room none
-## within Config.TOMB_APART of another: a hound's picture is two tiles and a half wide.
+## sight before that, or the root, which stays where it comes up, would meet nobody); then those half as far off, the farthest first; then where one of
+## this pack came up already (four round the tomb of a small room leave but one tile far enough off: a big pack came out of that one hole); right
+## beside a player last. While there is room none within Config.TOMB_APART of another (a hound's picture is two tiles and a half wide), or of these `n`
+## at least.
 func _places(a: Arena, here: Array[Player], n: int, seen: bool) -> Array[Vector2]:
 	var rows: Array[Array] = []
 	var middle: Vector2 = Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) / 2.0
+	var up: Array[Vector2] = []
+	for h: HereticSim in a.heretics:
+		if h.alive():
+			up.append(h.pos)
 	for y: int in range(floor.position.y, floor.end.y):
 		for x: int in range(floor.position.x, floor.end.x):
 			var c: Vector2i = Vector2i(x, y)
 			var feet: Vector2 = Arena.spawn_feet(c)
-			if not Movement.can_stand(a.data, feet) or Arena.in_doorway(a.data, feet) \
-					or a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and Aim.feet_cell(h.pos) == c):
+			if not Movement.can_stand(a.data, feet) or Arena.in_doorway(a.data, feet) or up.any(func(at: Vector2) -> bool: return Aim.feet_cell(at) == c):
 				continue
 			var off: float = INF
 			for p: Player in here:
 				off = minf(off, p.sim_position.distance_to(feet))
-			if off < Config.TOMB_CLEAR_PX:
-				rows.append([2, -off, y, x])
-			else:
+			if off >= Config.TOMB_CLEAR_PX and not _holes.has(c):
 				rows.append([int(seen and not Ambush._seen(a, here, feet)), feet.distance_to(middle), y, x])
+			else:
+				rows.append([4 if off < Config.TOMB_CLEAR_PX / 2.0 else 3 if _holes.has(c) else 2, -off, y, x])
 	rows.sort()
 	var out: Array[Vector2] = []
-	for apart: bool in [true, false] as Array[bool]:
+	for look: int in 3:
 		for row: Array in rows:
 			var x: int = row[3]
 			var y: int = row[2]
 			var feet: Vector2 = Arena.spawn_feet(Vector2i(x, y))
-			if out.size() < n and not out.has(feet) and (not apart or row[0] == 0 and _apart(a, out, Vector2i(x, y))):
+			if out.size() < n and not out.has(feet) and (look == 2 or row[0] == 0 and look == 0 and _apart(up + out, Vector2i(x, y))
+					or row[0] < 3 and look == 1 and _apart(out, Vector2i(x, y))):
 				out.append(feet)
 	return out
 
 
-static func _apart(a: Arena, out: Array[Vector2], c: Vector2i) -> bool:
-	var near: Callable = func(feet: Vector2) -> bool:
+static func _apart(from: Array[Vector2], c: Vector2i) -> bool:
+	return not from.any(func(feet: Vector2) -> bool:
 		var d: Vector2i = (Aim.feet_cell(feet) - c).abs()
-		return d.x < Config.TOMB_APART.x and d.y < Config.TOMB_APART.y
-	return not out.any(near) and not a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and near.call(h.pos))
+		return d.x < Config.TOMB_APART.x and d.y < Config.TOMB_APART.y)
 
 
 ## Its root is dead: empty, and the reward on the floor before it, both in one go (so no file has one without the other). While the ground holds no

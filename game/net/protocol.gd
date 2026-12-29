@@ -393,7 +393,7 @@ extends RefCounted
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight. The marks' bits
 ## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
-## HereticSim.prayer) and one spare (MARKS_SPARE: 0, set it refuses the batch). What those two say more comes after the kind's own tail (EnemyState.more):
+## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
 ## priest has raised one), and of a root under the ground u8 the ticks before it comes up and two u16 where; of a prayer u16 the host tick it began on (as
 ## far as it has come: a blow that sets it back moves that on). The world message has a cell for each of three
@@ -523,10 +523,10 @@ const MARKS_SKILL: int = MARK_STUNNED | MARK_SLOWED | MARK_TAUNTED
 ## 2-4a (v18): the rest of the marks byte, the flags' last bit (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes
 ## (enemy_tail) with the spot's units per px. format-29: the kind left the marks byte's bits 3-5 for a byte of its own, the record's 19th
 ## (ENEMY_KIND_AT: its index in HereticSim.KINDS, a u8: the kinds to come fit); the three bits are marks since: a named elite's trick, a prayer under
-## way, and MARKS_SPARE, the place of one to come: a record with it set is refused.
+## way, a procession's torch. None is left.
 const MARK_TRICK: int = 0x08
 const MARK_PRAYING: int = 0x10
-const MARKS_SPARE: int = 0x20
+const MARK_TORCH: int = 0x20
 const TRICK_DOES: int = 0x01
 const TRICK_SPENT: int = 0x02
 const ENEMY_KIND_AT: int = 18
@@ -701,10 +701,12 @@ const SHOT_EVENTS_MAX: int = 255
 ## TOMB_WARNED's number is the slot of who pressed. MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
 ## CALL_*: of the boss of the map it names, told on every map (REFUSED: on the payer's machine alone). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
 ## the tile's x is which of Crafting.CALL_WHYS; SHARE_LEFT (of a first kill's relic too): the class (Config.CLASSES) whose share lies where it stood.
-## CHAPEL_*'s tile is the priest's: said to who was near as it began, or is now.
+## CHAPEL_*'s tile is the priest's: said to who was near as it began, or is now. PROCESSION_*: told on every map; the number is which way from the altar
+## (NamesKo.COMPASS), the tile where he prays (COMES, NONE: none).
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
-	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE }
+	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
+	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -1140,6 +1142,8 @@ class EnemyState:
 	## A priest whose prayer runs: the host tick (low 16 bits) it began on.
 	var praying: bool = false
 	var prays_since: int = 0
+	## It carries a procession's torch (a body too: it goes out on the screen).
+	var torch: bool = false
 
 	## Equal as the wire has them (the angle and the spot by their codes).
 	func same_as(o: EnemyState) -> bool:
@@ -1155,7 +1159,8 @@ class EnemyState:
 		return (NetProtocol.MARK_STUNNED if stunned else 0) | (NetProtocol.MARK_SLOWED if slowed else 0) \
 			| (NetProtocol.MARK_TAUNTED if taunted else 0) \
 			| (NetProtocol.MARK_ELITE if elite else 0) | (NetProtocol.MARK_SHIELDED if shielded else 0) \
-			| (NetProtocol.MARK_TRICK if trick else 0) | (NetProtocol.MARK_PRAYING if praying else 0)
+			| (NetProtocol.MARK_TRICK if trick else 0) | (NetProtocol.MARK_PRAYING if praying else 0) \
+			| (NetProtocol.MARK_TORCH if torch else 0)
 
 	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first).
 	func kind_index() -> int:
@@ -2819,6 +2824,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	if e.sunk():
 		e.up_in = h.sink_in
 		e.spot = h.attack_at
+	e.torch = h.torch
 	e.praying = h.alive() and h.prayer > 0
 	e.prays_since = (tick - h.prayer) & 0xFFFF if e.praying else 0
 	return e
@@ -2911,7 +2917,7 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 		e.slowed = (marks & MARK_SLOWED) != 0
 		e.taunted = (marks & MARK_TAUNTED) != 0
 		var kind_index: int = bytes.decode_u8(at + ENEMY_KIND_AT)  # 2-4a; format-29: a byte of its own
-		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size() or (marks & MARKS_SPARE) != 0:
+		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size():
 			return b
 		var dead: bool = e.state == HereticSim.State.DEAD
 		e.kind = HereticSim.KINDS[kind_index]
@@ -2932,6 +2938,7 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 		elif tail == ENEMY_TAIL_SPOT:
 			e.spot = wire_spot(Vector2i(bytes.decode_u16(at), bytes.decode_u16(at + 2)))
 		at += tail
+		e.torch = (marks & MARK_TORCH) != 0
 		e.trick = (marks & MARK_TRICK) != 0
 		if e.trick:
 			if at + 1 > bytes.size() or bytes.decode_u8(at) & ~(TRICK_DOES | TRICK_SPENT) != 0:
@@ -4076,7 +4083,7 @@ static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 	c.counts.resize(Collection.ROWS)
 	for i: int in Collection.ROWS:
 		c.counts[i] = bytes.decode_u16(COLLECTION_COUNTS_AT + 2 * i)
-		if i >= Collection.total() and c.counts[i] != 0:
+		if c.counts[i] != 0 and Collection.row_at(i).is_empty():
 			c.ok = false
 	for i: int in Collection.CLASSES:
 		if not Collection.choice_known(i, c.chosen[i]):
@@ -4117,7 +4124,7 @@ static func decode_rows(bytes: PackedByteArray) -> RowsState:
 	for k: int in bytes.decode_u8(ROWS_COUNT_AT):
 		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
 		var row: int = bytes.decode_u8(at) & ~ROW_REGISTERED
-		if row <= last or row >= Collection.total():
+		if row <= last or Collection.row_at(row).is_empty():
 			return c
 		last = row
 		c.rows.append(row)

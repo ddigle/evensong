@@ -446,7 +446,7 @@ func _check_fits() -> void:
 	for j: int in CollectionPanel.BENEFITS.size():
 		var which: StringName = CollectionPanel.BENEFITS[j]
 		var need: int = Config.COLLECTION_BENEFITS[which]
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width("%d/%d" % [need, need]) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
@@ -514,11 +514,9 @@ func _check_milestone_fits() -> void:
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.CALL_EACH)
-	for turn: int in 8:
-		var toward: Vector2 = Vector2.RIGHT.rotated(TAU * turn / 8.0)
-		lines.append(NamesKo.procession_comes(toward))
-		for event: StringName in NamesKo.PROCESSION:
-			lines.append(NamesKo.procession_said(event, toward))
+	for note: int in range(NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_NONE + 1):
+		for turn: int in NamesKo.COMPASS.size():
+			lines.append(NamesKo.told(note, turn, Config.MAP_SURFACE))
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
@@ -1083,7 +1081,8 @@ func _check_main() -> void:
 			e.action = action
 			e.pressed = true
 			main._collection_input(e)
-		check_eq(main.hud.collection.selected, CollectionPanel.COLUMNS, "right, down, left: the second row's first entry")
+		var panel: CollectionPanel = main.hud.collection
+		check(panel.selected == 0 and panel.page == p.class_id(), "right, down, left: the first entry again (a page of three has no second row)")
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()

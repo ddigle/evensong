@@ -35,7 +35,7 @@ const PRAYER: Color = Color8(0xff, 0xbd, 0x47)
 const POOL_FADE_TICKS: int = 45
 const POOL_FADE_ALPHA: float = 0.4
 ## Playtest dungeon2-9. PROVISIONAL (by eye): the bloated one's burst warning filled as it swells (the saint's slam's fill, SaintView.FILL),
-## its full reach in 2 px scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one, olive on the green pool; a root, also the
+## its full reach in 2 px scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one; a root, brown on the dark pool, also the
 ## one rising out of it at the saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
 ## (no flicker as one walks through), so the body reads on it.
 const BURST_FILL: Color = Color(BossFightView.BLOOD, 0.35)

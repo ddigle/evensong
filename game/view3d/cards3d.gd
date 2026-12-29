@@ -39,7 +39,11 @@ const TURN_MUSHROOM: float = 0.35
 const LOW_PX: float = 33.0
 ## Where a solid's fire burns (px toward the camera from its origin, FLAME in the models' src): the picture with the flame lies that deep, so that it
 ## stays on its wick from every side.
-const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0}
+const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
+	&"evening_pot": -2.7}
+## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
+## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
+const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
 ## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
@@ -352,6 +356,8 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
+		_prop(load(EVENING_POT) as Texture2D, &"evening_pot")
+		_prop(VillageView.TALES[&"innkeeper"], &"long_table")
 		for id: String in ItemView.FABLE_WORLD:
 			if not id.begins_with("wild_"):
 				_prop(ItemView.world_picture(StringName(id)), StringName(id))

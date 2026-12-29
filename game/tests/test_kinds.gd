@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_view()
 	_check_kind_art()
 	_check_kept_views()
+	_check_hound_turns()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -1116,6 +1117,60 @@ func _check_kind_art() -> void:
 				bolts_fx += 1
 	check(bolts_seen > 0 and bolts_fx == bolts_seen, "a bolt is the fx_bolt picture (%d/%d)" % [bolts_fx, bolts_seen])
 	view.clear()
+
+
+## A hound's pictures of coming down and going up look to the right: turned round while it heads or bites to the left (Heretic.SIDELONG).
+func _check_hound_turns() -> void:
+	var h: HereticSim = HereticSim.new()
+	while Heretic.waits_left(h):
+		h.id += 1
+	h.make(HereticSim.HOUND, false)
+	h.facing = RigData.Dir.SOUTH
+	h.state = HereticSim.State.CHASE
+	var view: Heretic = Heretic.new()
+	_nodes.append(view)
+	check(not _looks_left(view, h, Vector2.ZERO), "a hound comes looking right, as it is drawn")
+	check(not _looks_left(view, h, Vector2(-Heretic.TURN_PX + 1.0, 4.0)), "a step aside turns nobody")
+	check(_looks_left(view, h, Vector2(-1.0, 4.0)), "heading left and down it looks left")
+	check(_looks_left(view, h, Vector2(0.0, 9.0)), "and still straight down")
+	check(not _looks_left(view, h, Vector2(Heretic.TURN_PX, 0.0)), "back to the right it turns again")
+	h.state = HereticSim.State.ATTACK
+	h.attack_dir = Vector2(-0.5, 0.86)
+	check(_looks_left(view, h, Vector2.ZERO), "it bites the way it looks")
+	h.state = HereticSim.State.HURT
+	check(_looks_left(view, h, Vector2(20.0, 0.0)), "thrown back it does not turn")
+	h.state = HereticSim.State.CHASE
+	h.stun_ticks = 30
+	check(_looks_left(view, h, Vector2(20.0, 0.0)), "nor stunned")
+	h.stun_ticks = 0
+	h.lunged = true
+	h.cooldown = h.cooldown_ticks()
+	check(h.rest_left() > 0 and _looks_left(view, h, Vector2(20.0, 0.0)), "nor while it rests from its leap")
+	h.lunged = false
+	check(Embers3D.place(view) == Vector2(-Embers3D.HEAD.x, -Embers3D.HEAD.y), "the red of a coal is on its head: %s" % Embers3D.place(view))
+	h.facing = RigData.Dir.EAST
+	check(not _looks_left(view, h, Vector2.ZERO), "facing east: as drawn")
+	h.facing = RigData.Dir.NORTH
+	check(not _looks_left(view, h, Vector2.ZERO), "and up from there")
+	h.facing = RigData.Dir.SOUTH
+	for apart: int in [1, 2] as Array[int]:
+		var left: int = 0
+		for i: int in 20:
+			h.id = 100 + i * apart
+			left += int(_looks_left(view, h, Vector2.ZERO))
+		check(left >= 5 and left <= 15, "ids %d apart: %d of 20 wait looking left" % [apart, left])
+	var knife: HereticSim = HereticSim.new()
+	knife.id = 5
+	var plain: Heretic = Heretic.new()
+	_nodes.append(plain)
+	plain.show_sim(knife)
+	check(plain.rig.scale.x > 0.0, "one drawn from the front is never turned")
+
+
+static func _looks_left(view: Heretic, h: HereticSim, by: Vector2) -> bool:
+	h.pos += by
+	view.show_sim(h)
+	return view.rig.scale.x < 0.0
 
 
 ## perf [5]: a heretic's view that skips a show when nothing it draws changed looks, tick for tick of a fight of every kind (elites, shields,

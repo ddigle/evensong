@@ -44,8 +44,10 @@ const PLANT_ON: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILL
 const TALES: Dictionary[StringName, Texture2D] = {
 	&"farmer": preload("res://art/env/scarecrow_f01.png"), &"smith": preload("res://art/env/grindstone_f01.png"),
 	&"miller": preload("res://art/env/pinwheel_f01.png"),  # its sails turn in the 3D picture alone (Cards3D.WHEELS)
+	&"innkeeper": preload("res://art/env/long_table_f01.png"),
 }
 const TALE_FOOT: Vector2 = Vector2(24, 45)
+const TABLE_FOOT: Vector2 = Vector2(32, 45)
 
 
 ## Something drawn or lit that comes or goes with a plot (`group`: from it on, `until`: before it; &"" = always).
@@ -62,8 +64,9 @@ var data: WorldData
 ## The standing pieces (children of the entities node, freed with this view's next setup), those of plots that do not stand (hidden) too.
 var standing: Array[Node2D] = []
 ## What the villagers' tales have brought, by whose it is (none: the old one stands, where there was one), and whose old one the scene drawn here has and
-## cannot take away (Town3D): then the new one does not come.
+## cannot take away (Town3D): then the new one does not come. `tales_on`: those that are here, with a thing of their own or in the old one (VillageTales.STAYS).
 var tale_things: Dictionary[StringName, Node2D] = {}
+var tales_on: Array[StringName] = []
 var tales_held: Array[StringName] = []
 ## The tiles of those of them that F does something at (VillageTales.PRESSED), and whose each is.
 var tale_tiles: Dictionary[Vector2i, StringName] = {}
@@ -129,6 +132,7 @@ func _clear() -> void:
 	_tall.clear()
 	_plants.clear()
 	tale_things.clear()
+	tales_on.clear()
 	tale_tiles.clear()
 	for e: SolidStage.Seen in _seen:
 		_stage.drop(e)
@@ -148,16 +152,22 @@ func _clear() -> void:
 func show_tale(id: StringName, on: bool) -> void:
 	var plot: StringName = VillageTales.PLOT.get(id, &"")
 	on = on and not tales_held.has(id) and kind != Village.Kind.NONE and VillageTales.foot(data, id).is_finite() and Village.raised(data, plot)
-	if on == tale_things.has(id):
+	if on == tales_on.has(id):
 		return
 	if on:
+		tales_on.append(id)
+	else:
+		tales_on.erase(id)
+	if VillageTales.stays(id, kind):
+		pass  # the old one serves
+	elif on:
 		var thing: Node2D = Node2D.new()
 		thing.name = "Tale_%s" % id
 		thing.position = VillageTales.foot(data, id)
 		var sp: Sprite2D = Sprite2D.new()
 		sp.texture = TALES[id]
 		sp.centered = false
-		sp.position = -TALE_FOOT
+		sp.position = -(TABLE_FOOT if id == &"innkeeper" else TALE_FOOT)
 		sp.light_mask = Config.LIGHT_LAYER_ACTORS
 		thing.add_child(sp)
 		_entities.add_child(thing)
