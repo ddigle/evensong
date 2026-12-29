@@ -158,6 +158,8 @@ var _way_to: Vector2i = Walls.NO_CELL
 var _no_way: Dictionary[int, int] = {}
 var _was: Vector2 = Vector2.INF
 var _was_at: int = 0
+## Till when he goes round to one he sees.
+var _round_till: int = 0
 var _tick: int = 0
 var _potions_at_first: int = 0
 ## Threats he decided to dash through or not (key -> yes).
@@ -442,12 +444,15 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		return Vector2i.ZERO
 	var goal: Vector2 = stay if waits else _feet()
 	var want: float = 0.0 if waits else _want()
-	if sees or waits:
+	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits or sees and (_in_reach() or _far() <= want + 4.0)
+	if gets_on:
+		_was = _p.sim_position
+		_was_at = _tick
+	if sees and _tick - _was_at > HUNG_TICKS:  # sight is a line, the body is not: he hangs on a corner before one he sees
+		_round_till = _tick + 3 * WAY_TICKS
+	if waits or sees and _tick >= _round_till:
 		_way.clear()
 	else:  # round the corner
-		if _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0:
-			_was = _p.sim_position
-			_was_at = _tick
 		var to: Vector2i = Aim.feet_cell(_feet())
 		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
 			_way_to = to
@@ -540,6 +545,17 @@ func _dash_dir(threats: Array[Threat]) -> Vector2i:
 
 
 # --- what he sees coming ----------------------------------------------------------------------------------------
+
+## Whether he walks up to his foe within `ticks`, nobody doing anything meanwhile.
+func walks_up(ticks: int) -> bool:
+	for t: int in ticks:
+		_tick += 1
+		_foe = _pick()
+		if _sees() and _in_reach():
+			return true
+		_p.sim_position = Movement.step(_p.data, _p.sim_position, _best_dir([], _sees()), TICK)
+	return false
+
 
 ## Ticks until he is hit where he stands on tick `t`, as far as he has seen (999: he is not).
 func due_at(t: int) -> int:
