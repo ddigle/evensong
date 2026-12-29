@@ -98,6 +98,7 @@ func _check_next_step() -> void:
 			check_eq(Main.next_step(bought).is_empty(), made, "%s worn: the same" % id)
 	_check_tier1_steps()
 	_check_tier2_steps()
+	_check_stored_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
 	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
 		check(line.contains(NamesKo.ANY_STONE), "'%s' says any stone counts" % line)
@@ -200,6 +201,69 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(inv, true, fresh)[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
 	check_eq(Main.next_step(inv, true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "but the leader's relic on the ground comes first")
 	check_eq(Main.next_step(Inventory.new(), true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "for a newcomer without a bench too")
+
+
+static func box(stacks: Array[ItemStack]) -> WorldData.Chest:
+	var c: WorldData.Chest = WorldData.Chest.new()
+	for i: int in stacks.size():
+		c.slots[i] = stacks[i]
+	return c
+
+
+## A station takes from the chests beside it, so the line counts them: those of the station that uses the thing up, one station's, and only what
+## the bag has held once.
+func _check_stored_steps() -> void:
+	var inv: Inventory = Inventory.new()
+	var ore: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, &"ore_iron")
+	var rock: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, Config.MINED_ROCK_ITEM)
+	var planks: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, &"planks")
+	var one: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_iron", ore.count - 1, ItemDB.Grade.COMMON)])]
+	var two: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])]
+	var by_bench: Dictionary[StringName, Array] = {Crafting.WORKBENCH: [one, two]}
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_anvil(0, ore.count), "iron never held: the bench has no row for it, so it is still to be found")
+	inv.seen[&"ore_iron"] = true
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_anvil(ore.count - 1, ore.count), "the chests of one bench, not of two together")
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, {Crafting.ANVIL: [one]} as Dictionary[StringName, Array]), NamesKo.next_anvil(0, ore.count), "not those by an anvil: it is made at the workbench")
+	inv.add(&"ore_iron", 1)
+	check(Main.station_step(Crafting.ANVIL, inv, false, by_bench) != NamesKo.next_anvil(ore.count, ore.count) and not Main.station_step(Crafting.ANVIL, inv, false, by_bench).contains(NamesKo.item(&"ore_iron")),
+		"with one in the bag: enough")
+	inv.seen[rock.item] = true
+	inv.seen[&"log"] = true
+	one[0].slots[1] = ItemStack.new(rock.item, rock.count, ItemDB.Grade.NONE)
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.item(&"log"), 0, 1), "the stones in it too: on to a log")
+	one[0].slots[2] = ItemStack.new(&"log", 1, ItemDB.Grade.NONE)
+	check_eq(Main.station_step(Crafting.ANVIL, inv, false, by_bench), NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks.count), "a log in it: saw it")
+	inv.seen[&"planks"] = true
+	one[0].slots[3] = ItemStack.new(&"planks", planks.count, ItemDB.Grade.NONE)
+	var progress: WorldProgress = WorldProgress.new()
+	var stood: Array[StringName] = [Crafting.WORKBENCH]
+	check_eq(Main.next_step(inv, true, progress, stood, false, false, false, false, [], by_bench)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: make it")
+	# The relic bench is made, and its ingots smelted, at the anvil; its planks are sawn at the workbench.
+	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
+	inv.seen[&"ore_copper"] = true
+	inv.add(Config.BOSS_RELIC, 1)
+	stood.append(Crafting.ANVIL)
+	var smelt: String = NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 0, copper)
+	var lode: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_copper", 99, ItemDB.Grade.COMMON)])]
+	var by_anvil: Dictionary[StringName, Array] = {Crafting.ANVIL: [lode]}
+	check_eq(Main.next_step(inv, true, progress, stood, false, false, false, false, [], by_anvil)[1], smelt, "copper ore by the anvil: smelt it")
+	check(Main.next_step(inv, true, progress, stood, false, false, false, false, [], {Crafting.WORKBENCH: [lode]} as Dictionary[StringName, Array])[1] != smelt, "by the workbench it is no use")
+	progress.raise_altar()
+	inv.add(Config.SAINT_RELIC, 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, [Crafting.RELIC] as Array[StringName], false, false, by_anvil)[1], smelt, "past the first raise too")
+	# Which chests: a bench's and an anvil's own, as crafting there finds them.
+	var d: WorldData = WorldData.new(Vector2i(40, 20))
+	check(Main.chests_by_station([d]).is_empty(), "no station, no chest")
+	d.put_placeable(Rect2i(Vector2i(4, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
+	d.put_placeable(Rect2i(Vector2i(20, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
+	d.put_placeable(Rect2i(Vector2i(20, 8), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	check(Main.chests_by_station([d]).is_empty(), "no chest yet")
+	for at: Vector2i in [Vector2i(4, 6), Vector2i(20, 6), Vector2i(32, 15)] as Array[Vector2i]:
+		d.put_placeable(Rect2i(at, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+		d.chests[at] = box([])
+	var found: Dictionary[StringName, Array] = Main.chests_by_station([d])
+	check(found.size() == 2 and found[Crafting.WORKBENCH] == [[d.chests[Vector2i(4, 6)]], [d.chests[Vector2i(20, 6)]]] and found[Crafting.ANVIL] == [[d.chests[Vector2i(20, 6)]]],
+		"a list for each station, the far chest in none (%s)" % [found])
 
 
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
@@ -358,6 +422,38 @@ func _check_next_step_line(main: Main) -> void:
 	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
 		"put down: the anvil next")
+	# Iron in a chest beside that bench counts, in the dungeon too; not in a session, where the bench takes from the bag alone.
+	var bag: Inventory = main.player.inventory
+	var ground: WorldData = main.world.data
+	var beside: Vector2i = Vector2i(2, 4)
+	bag.seen[&"ore_iron"] = true
+	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	ground.chests[beside] = box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])
+	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
+	check_eq(hud.next_step[1], counted, "iron in the chest beside the bench: counted")
+	main.travel(Config.MAP_DUNGEON)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
+	check_eq(hud.next_step[1], counted, "down in the dungeon too")
+	main.travel(Config.MAP_SURFACE)
+	main.world_progress().altar_tier = 1
+	bag.add(Config.SAINT_RELIC, 1)
+	PM.step_main(main, 1)
+	check_eq(hud.next_step[1], counted, "past the first raise, no anvil standing: the same")
+	main.world_progress().altar_tier = 0
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id == Config.SAINT_RELIC:
+			bag.slots[i] = null
+	check(not main._station_chests.is_empty(), "setup: a chest by the bench")
+	main.net.role = NetSession.Role.HOST
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._stations_gone()
+	check(main._station_chests.is_empty(), "in a session: the bag alone")
+	main.net.role = NetSession.Role.OFFLINE
+	ground.chests.erase(beside)
+	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
+	bag.seen.erase(&"ore_iron")
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	main.travel(Config.MAP_DUNGEON)
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
