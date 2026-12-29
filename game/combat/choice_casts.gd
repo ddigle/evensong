@@ -18,6 +18,8 @@ class Cast:
 	## How far along `dir` it meets anyone (px from `from`; one on a point: everywhere).
 	var reach: float = INF
 	var damage: int = 0
+	## shadow_chain: what each spot's foe takes of it, in their order (empty: `damage`, all of them).
+	var blows: PackedInt32Array = PackedInt32Array()
 	## Ticks since it was cast, before the first spot and between two; how many have come down.
 	var age: int = 0
 	var delay: int = 0
@@ -26,7 +28,7 @@ class Cast:
 	## How many foes it met (HereticSim, CreatureSim, the boss), and which already, the pillars too (by instance id).
 	var hits: int = 0
 	var met: Dictionary[int, bool] = {}
-	## star_rain: whom each spot is for (instance ids; empty: whoever stands there).
+	## star_rain, shadow_chain: whom each spot is for (instance ids; empty: whoever stands there).
 	var marks: PackedInt64Array = PackedInt64Array()
 	## upheaval: how long what has risen stops shots after its last blow (ticks).
 	var cover: int = 0
@@ -116,7 +118,7 @@ func begin(id: StringName, p: Player, damage: int) -> Cast:
 		c.foes.append(name_of(instance_from_id(foe)))
 	c.id = a.next_id
 	a.next_id += 1  # taken though nobody is found: what the arena makes next is by its number
-	if id == Skills.STAR_RAIN and c.marks.is_empty():
+	if (id == Skills.STAR_RAIN or id == Thief.CHAIN) and c.marks.is_empty():
 		return null
 	c.damage = damage
 	if id == Skills.STAR_RAIN:
@@ -137,6 +139,11 @@ func plan(id: StringName, p: Player, target: Vector2) -> Cast:
 		c.spots.append(target)
 	elif id == Skills.STAR_RAIN:
 		_mark(c)
+	elif id == Thief.CHAIN:
+		var a: Arena = _arena.get_ref()
+		for foe: Object in Thief.chain(a, p, target):
+			c.marks.append(foe.get_instance_id())
+			c.spots.append(_stands(foe.get_instance_id()))
 	elif not runs(id):
 		for i: int in maxi(Skills.num_i(id, "tolls"), 1):
 			c.spots.append(c.from)
@@ -344,6 +351,11 @@ func _stands(foe: int) -> Vector2:
 	return Vector2.INF
 
 
+## Whether the shadow of player `by` (node instance id) still has somebody to cut.
+func chaining(by: int) -> bool:
+	return list.any(func(c: Cast) -> bool: return c.skill == Thief.CHAIN and c.owner_id == by and c.done < c.spots.size())
+
+
 ## A foe's bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands or into a rock that has risen: it breaks there.
 ## One let go inside flies out (of a rock: as far as the next one).
 func stops(from: Vector2, to: Vector2) -> bool:
@@ -443,6 +455,8 @@ func _land(c: Cast, at: Vector2) -> void:
 	if Skills.num_i(c.skill, "tolls") > 0:
 		c.met.clear()  # each toll is a blow of its own
 	var was: int = c.hits
+	if not c.blows.is_empty():
+		c.damage = c.blows[c.done - 1]
 	for h: HereticSim in a.heretics:
 		if h.alive() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h) and not c.past(h.pos)) and c.meets(h):
 			_on_heretic(c, at, h)
@@ -466,6 +480,8 @@ func _land(c: Cast, at: Vector2) -> void:
 	var by: Player = Creatures.player_of(c.owner_id)
 	if by != null and by.vitals.alive():
 		by.skills.gain(by.class_id(), mini(foes * Skills.num_i(c.skill, "endurance"), Skills.num_i(c.skill, "endurance_max")))
+		if c.skill == Thief.CHAIN and foes > 0:
+			Thief.grow(by.skills, Config.THIEF_RUN_PER_BLADE)
 	a.count("cast_hits", c.hits - was)
 
 

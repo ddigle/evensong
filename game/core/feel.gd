@@ -3,8 +3,8 @@ extends Node2D
 ## 2-1a (game-concept §14): hit feel, view only (AGENTS.md R58: nothing the simulation, the wire or the host sees; never
 ## Engine.time_scale). Main adds one; the views call the static functions below, which do nothing when none is in the tree
 ## (tests, tools), like Sfx. What it does:
-##   - a hit spark (art/vfx/hit_spark.png: PixelLab vfx_workbench's impact_burst preset scaled down, assets/concept/03-pixel/
-##     prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone); blows that come
+##   - a hit spark (art/vfx/hit_star.png, by hand, assets/concept/03-pixel/fable-hit-star; the half size ones hit_spark.png: PixelLab
+##     vfx_workbench's impact_burst preset scaled down, assets/concept/03-pixel/prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone); blows that come
 ##     very fast on the same one add up in one number, and no two numbers lie on each other (Config.NUMBER_JOIN_MS);
 ##   - the camera shake (PlayerCamera.add_trauma): the local player hurt or downed, its own hit or kill, its own swing chipping
 ##     a wall or a tree, the boss killed near it;
@@ -17,6 +17,9 @@ extends Node2D
 enum Tone { FOE, HURT, HEAL, POISON, WARDED }
 
 const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
+## PROVISIONAL (chosen blind by three, 12-30): one of full size lies on the body it is at, so it is a star with little in its middle: the other's
+## filled disc hid the foe for 0.2 s, all through a flurry.
+const STAR: Texture2D = preload("res://art/vfx/hit_star.png")
 ## The sheet: 3 x 2 cells of 26 x 27, frames left to right then down, 71 ms each (the fifth is blank), the burst's middle
 ## at (13, 14) of a cell.
 const SPARK_GRID: Vector2i = Vector2i(3, 2)
@@ -28,6 +31,9 @@ const SPARK_ORIGIN: Vector2 = Vector2(13, 14)
 ## and spark tints (gold-white on a foe, rust on a player, stone grey and wood brown for chips).
 const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25),
 	Color8(0x8f, 0x84, 0x76)]
+## PROVISIONAL (read blind by three, 12-30): the density of the corners of a number's rim. With none the ivory is lost on the day's pale stones,
+## a full one is a black slab.
+const NUMBER_RIM_CORNERS: float = 0.6
 const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
@@ -62,7 +68,10 @@ const GROUND_FRAMES: int = 2
 ## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
 const BODY_UP: int = 12
 const HEAD_UP: int = 30
-## IMPL (2-1a): a heretic's number starts above its HP bar.
+## PROVISIONAL (read blind by five, 12-30): a heretic's number starts so far over what stands highest over its head (its bar: 4 px over that one's
+## upper row). Lower, a front foe's lies on the bar of the one behind.
+const OVER_HEAD_PX: int = 2
+## IMPL (2-1a): where the number of a foe starts that does not say how high its head is.
 const FOE_HEAD_UP: int = 36
 
 static var _live: Feel = null
@@ -221,6 +230,14 @@ static func run_broken(p: Player) -> void:
 	_live._word(p.sim_position, HEAD_UP + RUN_UP, NamesKo.THIEF_RUN_BROKEN, Tone.HURT)
 
 
+## The husk of thief `p` took a blow for him.
+static func shed(p: Player) -> void:
+	if not shown(p):
+		return
+	_live._count(&"shed")
+	_live._word(p.sim_position, HEAD_UP, NamesKo.THIEF_SHED, Tone.FOE)
+
+
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
 ## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
 ## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse
@@ -321,6 +338,7 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	s.position = s.start - raised(s.feet, s.feet.y - s.start.y)
 	s.modulate = tint
 	s.scale = Vector2(size, size)
+	s.texture = STAR if size >= 1.0 else SPARK
 	add_child(s)
 	if glow.is_valid():
 		glow.call(s.feet, s.feet.y - at.y, tint, size)
@@ -398,7 +416,6 @@ class Spark:
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
-		texture = Feel.SPARK
 		hframes = Feel.SPARK_GRID.x
 		vframes = Feel.SPARK_GRID.y
 		centered = false
@@ -489,4 +506,4 @@ class Number:
 		modulate.a = clampf(float(ends - now) / (Config.NUMBER_MS * Config.NUMBER_FADE_SHARE), 0.0, 1.0)
 
 	func _draw() -> void:
-		UiText.draw(self, Vector2i(0, -UiText.LINE), text, Feel.TONE_COLOURS[tone], 1)
+		UiText.draw(self, Vector2i(0, -UiText.LINE), text, Feel.TONE_COLOURS[tone], 1, Feel.NUMBER_RIM_CORNERS)
