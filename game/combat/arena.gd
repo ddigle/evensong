@@ -2311,8 +2311,8 @@ func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -
 ## light. Returns how far it went.
 func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
-	if h.rooted():
-		return gone  # R75: grown into the ground
+	if h.rooted() or h.devout and h.praying:
+		return gone  # R75: grown into the ground; a procession's priest at his prayer
 	var steps: int = ceili(dist)
 	for i: int in steps:
 		var step: float = minf(1.0, dist - gone)

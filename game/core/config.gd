@@ -1869,8 +1869,10 @@ const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
 ## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
 ## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
-## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together. A strayed one looks for the way every PROCESSION_LOOK_TICKS, over
-## PROCESSION_WAY_TILES at most (in vain that takes some 30 ms), and after PROCESSION_LOOKS in vain no more.
+## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together (with that many they do not come). They come from a shrine PROCESSION_FAR_TILES
+## from there before a nearer one, and wait while somebody is within PROCESSION_HOLD_PX of it, PROCESSION_HOLD_LOOKS seconds at most. The first search
+## for the way goes over PROCESSION_WAY_TILES at most (in vain that takes some 30 ms); a strayed one looks for it every PROCESSION_LOOK_TICKS, and
+## after PROCESSION_LOOKS in vain no more. They count toward the night's cap, and come when it is full too.
 ## Measured with tools/procession_bot.gd, which waits alone at the place, goes straight for the priest, never dodges and uses no skill or potion
 ## (five classes, eight seeds each): it stopped 38 of 40 with the iron gear (no class fewer than 7 of 8) and 18 of 40 with the basic (the
 ## paladin all, the archer none).
@@ -1880,9 +1882,12 @@ const PROCESSION_GUARDS: Array[StringName] = [&"knife", &"crossbow", &"flagellan
 const PROCESSION_GAP_TICKS: int = 36
 const PROCESSION_PRAYER_TICKS: int = 40 * 60
 const PROCESSION_BLOW_TICKS: int = 60
+const PROCESSION_FAR_TILES: float = 16.0
+const PROCESSION_HOLD_PX: float = 48.0
+const PROCESSION_HOLD_LOOKS: int = 5  # a second apart
 const PROCESSION_NEAR_TILES: int = 3
 const PROCESSION_THERE_PX: float = 20.0
-const PROCESSION_ASH_TILES: int = 3
+const PROCESSION_ASH_TILES: int = 2
 const PROCESSION_ASH_MOST: int = 60
 const PROCESSION_LOOK_TICKS: int = 3 * 60
 const PROCESSION_WAY_TILES: int = 8000

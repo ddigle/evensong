@@ -19,6 +19,9 @@ func run() -> Array[String]:
 	_check_stopped()
 	_check_no_way()
 	_check_drawn_off()
+	_check_waited_for()
+	_check_altar_moved()
+	_check_which()
 	_check_ash()
 	await _check_main()
 	for n: Node in _nodes:
@@ -103,11 +106,28 @@ func _check_walk(village: int) -> void:
 	pr.priest.state_ticks = 0
 	K.ticks(a, ps, HereticSim.hurt_ticks() + 2)
 	check(pr.priest.praying and pr.priest.state != HereticSim.State.HURT and pr.priest.pos.distance_to(pr.place) <= Config.PROCESSION_THERE_PX, "but does not move him")
+	var at: Vector2 = pr.priest.pos
+	a.knock_heretic(pr.priest, Vector2.RIGHT, Vector2.RIGHT)
+	check(a._push(pr.priest, Vector2.LEFT, 16.0) == 0.0 and pr.priest.pos == at, "nor does a push")
+	pr.prayed = Config.PROCESSION_PRAYER_TICKS / 2
+	var ring: float = pr.ring_px()
+	a.stun_heretic(pr.priest, 10)
+	K.ticks(a, ps, 8)
+	check_eq(pr.prayed, Config.PROCESSION_PRAYER_TICKS / 2, "stunned he prays no further")
+	K.ticks(a, ps, 10)
+	check(pr.prayed > Config.PROCESSION_PRAYER_TICKS / 2 and pr.ring_px() < ring and ring < Config.CHAPEL_RING_PX, "then on, the ring closing on him")
+	check_eq(a.elite_rest > 0, true, "no other elite meanwhile")
 	pr.prayed = Config.PROCESSION_PRAYER_TICKS - 1
+	var priest: HereticSim = pr.priest
+	var cell: Vector2i = Vector2i((pr.place / Config.TILE).floor())
 	var edits: Array[EditLog.WorldEdit] = a.step(ps)
 	Spread.put(a.data, edits)
 	check(pr.take_events() == ([&"done"] as Array[StringName]) and Procession.ash_taken(a.data) > 0, "done: %d tiles of ash" % Procession.ash_taken(a.data))
-	check(pr.source < 0 and not a.heretics[0].praying, "and it is over")
+	check(edits.all(func(e: EditLog.WorldEdit) -> bool: return (e.cell - cell).length_squared() <= Config.PROCESSION_ASH_TILES ** 2 + 1) and Config.PROCESSION_ASH_TILES == 2,
+		"two tiles round him")
+	check(pr.source < 0 and not priest.praying and not priest.devout and pr.ring_px() == 0.0, "and it is over: he is an ordinary elite")
+	pr.night_over()
+	check(pr.take_events().is_empty(), "at daybreak nothing more is said")
 
 
 func _check_stopped() -> void:
@@ -129,13 +149,14 @@ func _check_stopped() -> void:
 	var src: CorruptionSpread.Source = a.spread.sources[a.procession.source]
 	src.hp = 0
 	K.ticks(a, ps, 120)
-	check(a.heretics.is_empty() and a.procession.source < 0, "the shrine broken since dusk: nobody comes")
+	check(a.heretics.is_empty() and a.procession.source < 0 and a.procession.take_events() == ([&"stopped"] as Array[StringName]),
+		"the shrine broken since dusk: nobody comes, and that is said")
 	made = _called(Village.Kind.NONE)
 	a = made[0]
 	ps = made[1]
 	a.day = K.pinned("day")
 	K.ticks(a, ps, 120)
-	check(a.heretics.is_empty(), "not before night")
+	check(a.heretics.is_empty() and a.procession.source >= 0 and a.stat("processions") == 0, "not before night")
 	for s: CorruptionSpread.Source in a.spread.sources:
 		s.hp = 0
 	check_eq(a.procession.call_up(a.spread, 1, _night(1)), Vector2.ZERO, "no shrine left: never again")
@@ -152,7 +173,10 @@ func _check_no_way() -> void:
 	for i: int in 5 * Config.NET_TICK_RATE:
 		a.spawn_timer = 0
 		K.ticks(a, ps, 1)
-	check(pr.source < 0 and a.heretics.is_empty() and pr.take_events().is_empty(), "the shrine walled in: nobody comes, nothing is said")
+	check(pr.source < 0 and a.heretics.is_empty() and pr.take_events().is_empty(), "the shrine walled in: nobody comes")
+	pr.night_over()
+	pr.night_over()
+	check_eq(pr.take_events(), [&"none"] as Array[StringName], "at daybreak that is said, once")
 	made = _called(Village.Kind.NONE)
 	a = made[0]
 	ps = made[1]
@@ -163,12 +187,96 @@ func _check_no_way() -> void:
 	h.march.clear()
 	_wall_round(a.data, Rect2i(Aim.feet_cell(h.pos), Vector2i.ONE).grow(1))
 	pr.waiting.clear()
+	var maps: int = 0
 	for i: int in (Config.PROCESSION_LOOKS + 3) * Config.PROCESSION_LOOK_TICKS:
 		a.spawn_timer = 0
-		pr._keep_going(a, h)
-		h.clock += 1
+		K.ticks(a, ps, 1)
+		maps = maxi(maps, a._way_maps.size())
+	check_eq(maps, 1, "the way back from the arena's one map")
 	var looked: int = pr._lost.get(h.id, 0)
 	check(h.march.is_empty() and looked == Config.PROCESSION_LOOKS, "walled in on the way: it looks %d times and no more" % looked)
+
+
+## Who waits for them by the shrine or at the place holds them up for some seconds only, and not at all from further off; the elites' rest does.
+func _check_waited_for() -> void:
+	for row: Array in [[Vector2(20, 0), Config.PROCESSION_HOLD_LOOKS], [Vector2(60, 0), 0]]:
+		var by: Vector2 = row[0]
+		var looks: int = row[1]
+		var made: Array = _called(Village.Kind.NONE)
+		var a: Arena = made[0]
+		var ps: Array[Player] = made[1]
+		a.elite_rest = 90
+		ps[0].sim_position = a.spread.sources[a.procession.source].centre_px() + by
+		K.ticks(a, ps, 80)
+		check(a.stat("processions") == 0, "not while the elites rest")
+		a.elite_rest = 0
+		var waited: int = 0
+		while a.stat("processions") == 0 and waited < 1200:
+			K.ticks(a, ps, 1)
+			a.elite_rest = 0
+			waited += 1
+		check(waited > (looks - 1) * Config.NET_TICK_RATE and waited <= (looks + 1) * Config.NET_TICK_RATE, "somebody %s from the shrine: they set out after %d ticks" % [by, waited])
+	for v: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
+		var made: Array = _called(v)
+		var a: Arena = made[0]
+		var ps: Array[Player] = made[1]
+		var way: PackedVector2Array = Procession.way_from(a.data, Arena.spawn_feet(a.spread.sources[a.procession.source].rect.position + Vector2i(0, 1)))
+		ps[0].sim_position = way[-1]
+		K.ticks(a, ps, (Config.PROCESSION_HOLD_LOOKS + 2) * Config.NET_TICK_RATE)
+		check_eq(a.stat("processions"), 1, "village %d: somebody waiting at the place" % v)
+
+
+## The altar carried off for a while: they wait for it, and the prayer goes on; set down where it lights the place, it ends that.
+func _check_altar_moved() -> void:
+	var made: Array = _called(Village.Kind.NONE)
+	var a: Arena = made[0]
+	var ps: Array[Player] = made[1]
+	var pr: Procession = a.procession
+	for i: int in 90 * 60:
+		K.ticks(a, ps, 1)
+		if pr.take_events() == ([&"prays"] as Array[StringName]):
+			break
+	var had: Rect2i = a.data.altar_rect
+	var prayed: int = pr.prayed
+	a.data.altar_rect = Rect2i()
+	for i: int in 120:
+		pr.step(a, ps)
+	check(pr.priest != null and pr.prayed == prayed and pr.take_events().is_empty(), "the altar lifted: they wait")
+	a.data.altar_rect = had
+	pr.step(a, ps)
+	check_eq(pr.prayed, prayed + 1, "set down again: he prays on")
+	var light: Vector2 = a.safe.center
+	a.safe.center = pr.place
+	pr.step(a, ps)
+	a.safe.center = light
+	check(pr.priest == null and pr.take_events() == ([&"stopped"] as Array[StringName]), "set down by him: that is the end of it")
+
+
+## They come from a shrine far off before a near one, of near ones from the farthest; and not while the prayers hold all the land they may.
+func _check_which() -> void:
+	for v: int in VILLAGES:
+		for s: int in 6:
+			var sp: CorruptionSpread = Spread.spread_on(s, v)
+			var pr: Procession = Procession.new()
+			var tiles: Dictionary[int, float] = {}
+			for i: int in sp.standing_shrines():
+				tiles[i] = Procession._tiles_off(sp.data, sp.sources[i].centre_px())
+			var most: float = tiles.values().max()
+			for day: int in range(3, 40):
+				if pr.call_up(sp, s, day) == Vector2.ZERO:
+					continue
+				check(tiles[pr.source] >= minf(Config.PROCESSION_FAR_TILES, most), "village %d seed %d: from %.0f tiles off (the farthest %.0f)" % [v, s, tiles[pr.source], most])
+				if tiles[pr.source] >= Config.PROCESSION_FAR_TILES:
+					var way: PackedVector2Array = Procession.way_from(sp.data, Arena.spawn_feet(sp.sources[pr.source].rect.position + Vector2i(0, 1)))
+					check(way.is_empty() or way.size() >= int(Config.PROCESSION_FAR_TILES) - 1, "village %d seed %d: a way of %d tiles" % [v, s, way.size()])
+				break
+	var sp: CorruptionSpread = Spread.spread_on(1, Village.Kind.NONE)
+	var pr: Procession = Procession.new()
+	for i: int in Config.PROCESSION_ASH_MOST:
+		sp.data.layers[WorldData.Layer.CORRUPTION][i] = Procession.ZONE
+	check_eq(pr.call_up(sp, 1, _night(1)), Vector2.ZERO, "all the land they may take is taken: they do not come")
+	sp.data.layers[WorldData.Layer.CORRUPTION][0] = 0
+	check(pr.call_up(sp, 1, _night(1)) != Vector2.ZERO, "one tile purified: they do")
 
 
 ## A guard drawn off to the edge of the altar's light goes back to the nearest place of the way, not through the light, and on to its end.
@@ -228,6 +336,7 @@ func _check_torches_left() -> void:
 	var a: Arena = made[0]
 	var ps: Array[Player] = made[1]
 	a.procession.night_over()
+	a.procession.take_events()
 	a.elite_rest = 0
 	var way: Vector2 = Arena.spawn_feet(a.spread.sources[a.spread.standing_shrines()[0]].rect.position + Vector2i(0, 1))
 	var left: Array[HereticSim] = [a.spawn_heretic(way, HereticSim.KNIFE), a.spawn_heretic(way, HereticSim.PRIEST, true)]
@@ -296,11 +405,16 @@ func _check_main() -> void:
 	a.procession._events.append(&"done")
 	main._note_procession()
 	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it")
+	main._call_procession()
+	check(a.procession.source < 0, "and none is called")
 	main.net.role = NetSession.Role.OFFLINE
 	a.procession.take_events()
 	a.heretics.clear()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=procession"])))
 	var priest: HereticSim = a.procession.priest
+	priest.pos = main.player.sim_position + Vector2(20.0, 0.0)
+	main._update_trick_names()
+	check(main._named_elite != priest.id, "no trick is told of him")
 	check(priest != null and a.procession.guards.size() == Config.PROCESSION_GUARDS.size() and not priest.march.is_empty()
 		and main.player.sim_position.distance_to(a.procession.place) < 9.0 * Config.TILE, "--test-room=procession: they come by")
 	main.get_parent().remove_child(main)

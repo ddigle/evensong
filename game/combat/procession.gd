@@ -5,7 +5,8 @@ extends RefCounted
 ## nobody, the guards fight for him. There he prays; done, the land round him goes to ash (never what
 ## CorruptionSpread keeps clean, never more than Config.PROCESSION_ASH_MOST tiles at a time, and purification takes it back). The priest dead, or
 ## the night over: nothing happens. No shrine left standing: they never come. Called at dusk (Main), stepped by the surface's arena while someone is
-## there; nothing of it is saved: a world opened at night has none until the next.
+## there; nothing of it is saved: a world opened at night has none until the next. Called, it answers once: stopped, done, or at daybreak
+## that it did not come.
 
 const SALT: int = 0x9E0C
 ## The CORRUPTION value of the land its prayers took: no source's own (nothing creeps on from it), so that it can be counted (ash_taken).
@@ -24,6 +25,10 @@ var prayed: int = 0
 var _from: Vector2 = Vector2.ZERO
 var _hp: int = 0
 var _look_in: int = 0
+## Looks it has waited for somebody close by the shrine to go.
+var _held: int = 0
+## Said to come and not yet heard of again.
+var _owed: bool = false
 ## Sides of the shrine tried tonight that no way leads from; how often each of them (its id) looked for the way in vain.
 var _no_way: Array[Vector2i] = []
 var _lost: Dictionary[int, int] = {}
@@ -39,15 +44,23 @@ static func _due(world_seed: int, day: int) -> bool:
 	return day >= Config.PROCESSION_FROM_DAY and posmod(day + hash([world_seed, SALT]), Config.PROCESSION_EVERY_DAYS) == 0
 
 
-## Dusk of day `day`: the shrine they will come from. Returns the way there from the altar (ZERO: nobody comes).
+## Dusk of day `day`: the shrine they will come from, one far enough off to see them walk (PROCESSION_FAR_TILES) before the others, of nearer ones
+## the farthest. Returns the way there from the altar (ZERO: nobody comes; nor while the prayers hold all the land they may).
 func call_up(sp: CorruptionSpread, world_seed: int, day: int) -> Vector2:
 	_over()
-	if sp == null or sp.data == null or not sp.data.altar_rect.has_area() or not comes(world_seed, day):
+	_owed = false
+	if sp == null or sp.data == null or not sp.data.altar_rect.has_area() or not comes(world_seed, day) or ash_taken(sp.data) >= Config.PROCESSION_ASH_MOST:
 		return Vector2.ZERO
 	var up: Array[int] = sp.standing_shrines()
 	if up.is_empty():
 		return Vector2.ZERO
-	source = up[posmod(hash([world_seed, SALT, day]), up.size())]
+	var tiles: Dictionary[int, float] = {}
+	for i: int in up:
+		tiles[i] = _tiles_off(sp.data, sp.sources[i].centre_px())
+	var far: Array[int] = up.filter(func(i: int) -> bool: return tiles[i] >= Config.PROCESSION_FAR_TILES)
+	up.sort_custom(func(i: int, j: int) -> bool: return tiles[i] > tiles[j] or tiles[i] == tiles[j] and i < j)
+	source = far[posmod(hash([world_seed, SALT, day]), far.size())] if not far.is_empty() else up[0]
+	_owed = true
 	return sp.sources[source].centre_px() - sp.data.altar_center_px()
 
 
@@ -73,9 +86,12 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				_look_in = Config.NET_TICK_RATE
 				_set_out(a, players)
 		return none
-	if not a.night_now() or not a.data.altar_rect.has_area():
-		_over()
-		return none
+	if not a.night_now():
+		return _stop()
+	if not a.data.altar_rect.has_area():
+		return none  # somebody carries the altar: they wait
+	if not Combat.box_outside_light(a.data, a.safe, place):
+		return _stop()  # and set it down here
 	if not waiting.is_empty():
 		next_in -= 1
 		if next_in <= 0:
@@ -85,15 +101,30 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if priest == null:
 		return none
 	if not priest.alive() or not a.heretics.has(priest):
-		_events.append(&"stopped")
-		_over()
-		return none
+		return _stop()
 	return _pray(a)
 
 
 ## The dawn is over (Main): one that never set out is not the next night's. Whoever of it still walks is an ordinary heretic, torch and all.
 func night_over() -> void:
+	if under_way():
+		_stop()
+	elif _owed:
+		_events.append(&"none")
+	_owed = false
 	_over()
+
+
+func _stop() -> Array[EditLog.WorldEdit]:
+	_events.append(&"stopped")
+	_owed = false
+	_over()
+	return []
+
+
+## How full its prayer is, as Chapel.ring_px (0: he does not pray).
+func ring_px() -> float:
+	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, float(prayed) / Config.PROCESSION_PRAYER_TICKS) if priest != null and priest.praying else 0.0
 
 
 func _over() -> void:
@@ -107,24 +138,29 @@ func _over() -> void:
 	way.clear()
 	prayed = 0
 	_look_in = 0
+	_held = 0
 	_no_way.clear()
 	_lost.clear()
 
 
-## Out of the shrine's side, if nobody stands near it (Arena.spawn_ok). Broken since dusk, or no way to the light from any side: they stay at
-## home. One search a look: in vain it is a long one.
+## Out of the shrine's side (Arena.spawn_ok, but for the players: who waits for them there sees them come, after PROCESSION_HOLD_LOOKS even one step
+## off). Broken since dusk, or no way to the light from any side: they stay at home. One search a look: in vain it is a long one.
 func _set_out(a: Arena, players: Array[Player]) -> void:
 	var s: CorruptionSpread.Source = a.spread.sources[source]
 	if not a.spread.standing(s):
-		_over()
+		_stop()
 		return
 	if not a.data.altar_rect.has_area():
 		return
 	var hope: bool = false
+	var held: bool = false
 	for c: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)] as Array[Vector2i]:
 		var feet: Vector2 = Arena.spawn_feet(s.rect.position + c)
 		hope = hope or (not c in _no_way and Movement.can_stand(a.data, feet))
-		if c in _no_way or not a.spawn_ok(feet, players):
+		if c in _no_way or not a.spawn_ok(feet, [] as Array[Player]):
+			continue
+		if _held < Config.PROCESSION_HOLD_LOOKS and players.any(func(p: Player) -> bool: return p.sim_position.distance_to(feet) < Config.PROCESSION_HOLD_PX):
+			held = true
 			continue
 		way = way_from(a.data, feet)
 		if way.is_empty():
@@ -139,6 +175,7 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 		next_in = 0
 		a.count("processions")
 		return
+	_held += int(held)
 	if not hope:
 		_over()
 
@@ -152,6 +189,16 @@ static func way_from(data: WorldData, from: Vector2) -> PackedVector2Array:
 		return _by_home(feet, zone, village, Config.PROCESSION_NEAR_TILES) and CorruptionSpread.open_tile(data, Vector2i((feet / Config.TILE).floor()), zone),
 		Config.PROCESSION_WAY_TILES, func(feet: Vector2) -> bool:
 			return feet.distance_to(zone.center) > zone.radius + Config.TILE and not village.has_point(Vector2i((feet / Config.TILE).floor())))
+
+
+## How many tiles the feet at `at` are from there in a straight line: no way is shorter.
+static func _tiles_off(data: WorldData, at: Vector2) -> float:
+	var zone: SafeZone = CorruptionSpread.guard_zone(data)
+	var village: Rect2i = CorruptionSpread.village_ash_rect(data)
+	var off: float = (at.distance_to(zone.center) - zone.radius) / Config.TILE - Config.CROP_CORRUPTION_REACH_TILES
+	if village.has_area():
+		off = minf(off, (at / Config.TILE).distance_to((at / Config.TILE).clamp(Vector2(village.position), Vector2(village.end))))
+	return off - Config.PROCESSION_NEAR_TILES
 
 
 ## Whether `feet` are within `tiles` of the land the altar's light keeps clean or of the village's.
@@ -208,13 +255,15 @@ func _keep_going(a: Arena, h: HereticSim) -> void:
 		return
 	if not h.march.is_empty():
 		h.home = h.pos
+		if not h.astray:
+			_lost.erase(h.id)
 		return
 	if h.pos.distance_to(place) <= Config.PROCESSION_THERE_PX:
 		h.home = place
 	elif (h.clock + h.id) % Config.PROCESSION_LOOK_TICKS == 0 and _lost.get(h.id, 0) < Config.PROCESSION_LOOKS:
-		h.march = Movement.way_to(a.data, h.pos, func(feet: Vector2) -> bool: return feet.distance_to(place) < Config.TILE, Config.PROCESSION_WAY_TILES,
-			func(feet: Vector2) -> bool: return Combat.box_outside_light(a.data, a.safe, feet))
-		_lost[h.id] = _lost.get(h.id, 0) + 1 if h.march.is_empty() else 0
+		h.march = PackedVector2Array([place])
+		h.astray = true  # the arena's one map of the ways there (WayMap), for all of them
+		_lost[h.id] = _lost.get(h.id, 0) + 1
 
 
 ## The priest at the place prays and lets nothing move him, his guards round him; every blow takes PROCESSION_BLOW_TICKS of the prayer back.
@@ -232,8 +281,11 @@ func _pray(a: Arena) -> Array[EditLog.WorldEdit]:
 	if prayed < Config.PROCESSION_PRAYER_TICKS:
 		return []
 	var out: Array[EditLog.WorldEdit] = ash_edits(a.data, Vector2i((place / Config.TILE).floor()))
-	_events.append(&"done")
 	a.count("processions_done")
+	if out.is_empty():  # nothing there to take
+		return _stop()
+	_events.append(&"done")
+	_owed = false
 	_over()
 	return out
 
