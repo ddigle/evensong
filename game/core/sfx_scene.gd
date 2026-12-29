@@ -10,13 +10,18 @@ const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
 ## IMPL: the far seal breaks this long after the altar rose (sec), so the two are heard apart.
 const SEAL_AFTER: float = 1.4
 
-## The weather's loops (Weather; tools/sfx/weather.py): heard on the surface as strong as it is. PROVISIONAL, by the files' measure: how loud at most
-## (dB), and how fast one comes up or goes (of its whole a second: down in a dungeon it is soon still).
+## The loops of the surface: the weather's as strong as it is (Weather; tools/sfx/weather.py), the dance's tune, and the river village's water the
+## nearer the louder (VillageLand; tools/sfx/water.py). PROVISIONAL, by the files' measure: how loud at most (dB), and how fast one comes up or goes
+## (of its whole a second: down in a dungeon it is soon still). In rain at the foot of the fall all of them together stay under the softest warning.
 const LOOPS: Dictionary[StringName, String] = {&"rain": "res://art/ambience/rain.ogg", &"wind": "res://art/ambience/wind.ogg",
-	&"feast": "res://art/ambience/feast.ogg"}
-const LOOP_DB: Dictionary[StringName, float] = {&"rain": -13.0, &"wind": -12.0, &"feast": -11.0}
+	&"feast": "res://art/ambience/feast.ogg", &"stream": "res://art/ambience/stream.ogg", &"fall": "res://art/ambience/fall.ogg"}
+const LOOP_DB: Dictionary[StringName, float] = {&"rain": -13.0, &"wind": -12.0, &"feast": -11.0, &"stream": -16.5, &"fall": -11.0}
 ## The tune of the dance (Feast) is whole this near the altar and gone that far from it (px).
 const TUNE_PX: Vector2 = Vector2(90.0, 420.0)
+## The stream is whole this near its water and gone that far from it, and the fall from where it falls (tiles). PROVISIONAL: both are gone at the altar,
+## where one prays, crafts and comes back to.
+const STREAM_TILES: Vector2 = Vector2(0.5, 5.5)
+const FALL_TILES: Vector2 = Vector2(2.0, 8.5)
 ## It may be this far off the clock (sec).
 const TUNE_SLACK: float = 0.12
 const LOOP_SPEED: float = 0.8
@@ -24,7 +29,7 @@ const LOOP_SPEED: float = 0.8
 var main: Main
 ## The loops that sound, and how strong each is now (0..1).
 var loops: Dictionary[StringName, AudioStreamPlayer] = {}
-var loud: Dictionary[StringName, float] = {&"rain": 0.0, &"wind": 0.0, &"feast": 0.0}
+var loud: Dictionary[StringName, float] = {&"rain": 0.0, &"wind": 0.0, &"feast": 0.0, &"stream": 0.0, &"fall": 0.0}
 var _tune_off: int = 0  # ticks it has been so
 var _player: Player = null
 ## The surface at the last look (a world just loaded or just joined is told where its altar is, nobody moved it).
@@ -62,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		_listen_to(main.player)
 	_hear_travel()
 	_hear_day()
-	_hear_weather(delta)
+	_hear_loops(delta)
 	_hear_prayer()
 	_hear_raise()
 	_data = main.world.data
@@ -100,10 +105,12 @@ func _hear_day() -> void:
 	_day_phase = now
 
 
-func _hear_weather(delta: float) -> void:
+func _hear_loops(delta: float) -> void:
 	var w: Weather = main.weather() if main.current_map == Config.MAP_SURFACE else Weather.new()
+	var water: Vector2 = water_at(main.world.data, _player.position) if main.current_map == Config.MAP_SURFACE else Vector2.ZERO
+	var wants: Dictionary[StringName, float] = {&"rain": w.rain, &"wind": w.wind, &"feast": _tune(), &"stream": water.x, &"fall": water.y}
 	for id: StringName in LOOPS:
-		var want: float = w.rain if id == &"rain" else (w.wind if id == &"wind" else _tune())
+		var want: float = wants[id]
 		loud[id] = move_toward(loud[id], want, delta * LOOP_SPEED)
 		if loud[id] <= 0.0:
 			if loops.has(id):
@@ -145,6 +152,15 @@ func _tune() -> float:
 	if not main.feast or main.current_map != Config.MAP_SURFACE or main.world.data == null:
 		return 0.0
 	return Feast.much(main.day_clock.ticks) * (1.0 - smoothstep(TUNE_PX.x, TUNE_PX.y, _player.position.distance_to(main.world.data.altar_center_px())))
+
+
+## How much (0 .. 1) of the stream and of the fall is heard at world px `at` of `data`: nothing but in the river village, the one with a land.
+static func water_at(data: WorldData, at: Vector2) -> Vector2:
+	var land: VillageLand = Village.layout_of(data).land
+	if land == null:
+		return Vector2.ZERO
+	var px: Vector2 = at - Vector2(Village.origin_of(data) * Config.TILE)
+	return Vector2(1.0 - smoothstep(STREAM_TILES.x, STREAM_TILES.y, land.to_stream(px)), 1.0 - smoothstep(FALL_TILES.x, FALL_TILES.y, land.to_fall(px)))
 
 
 func _hear_prayer() -> void:
