@@ -45,8 +45,7 @@ func _check_first() -> void:
 	var anvil: Array[Crafting.Ingredient] = Crafting.short_of(Crafting.recipe(&"anvil"), inv, [])
 	check_eq(Storage.most_of(c, 3, anvil).keys(), [&"stone_a", &"ore_iron", &"planks"] as Array[StringName], "the anvil: a stone, the ore, the planks")
 	check_eq(Storage.most_of(c, 5, anvil).keys(), [&"stone_a", &"ore_iron", &"planks", &"stone_b", &"stone_c"] as Array[StringName], "with more room: the other stones, before the logs")
-	var twice: Array[Crafting.Ingredient] = [anvil[0], Crafting.Ingredient.new(&"stone_a", 1)]
-	check_eq(Storage.most_of(c, 2, [twice[0], twice[1], anvil[1]] as Array[Crafting.Ingredient]).keys(), [&"stone_a", &"ore_iron"] as Array[StringName], "one stone does for two needs")
+	check_eq(Storage.most_of(c, 2, [Crafting.Ingredient.new(&"stone_a", 1), anvil[0], anvil[1]] as Array[Crafting.Ingredient]).keys(), [&"stone_a", &"ore_iron"] as Array[StringName], "one stone does for two needs")
 	var kinds: int = 0
 	for r: Crafting.Recipe in Crafting.recipes():
 		if not Hud.can_pin(r, r.classes[0] if not r.classes.is_empty() else "paladin") or r.inputs.size() > Hud.PEEKS:

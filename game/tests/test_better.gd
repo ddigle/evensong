@@ -14,7 +14,7 @@ func run() -> Array[String]:
 	_check_cards()
 	_check_every_piece()
 	_check_corner()
-	for what: String in ["better", "better_chest", "better_pad", "better_sell"]:
+	for what: String in ["better", "better_chest", "better_pad", "better_sell", "better_tool"]:
 		await _check_show(what)
 	for n: Node in _nodes:
 		n.free()
@@ -68,6 +68,8 @@ func _check_rule() -> void:
 	inv.slots[Config.HOTBAR_SLOTS + 2] = null
 	inv.slots[Config.HOTBAR_SLOTS + 5].durability = 0
 	check_eq(_marks(inv), none, "one broken and no other: no better than it is")
+	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
+	check(not Gear.betters(inv, inv.armor, "paladin"), "the armour on is no better than itself")
 	check(Gear.bettering(null, "paladin").is_empty(), "no bag")
 
 
@@ -188,7 +190,7 @@ func _check_show(what: String) -> void:
 		marked.append(inv.stack_at(slot).id)
 	marked.sort()
 	check(other >= 0 and other < inv.hotbar_size and marked == want, "%s: the same with %s in hand: %s" % [what, inv.stack_at(other).id, marked])
-	check(main.hud.open and main.chest_open() == (what == "better_chest") and main.shop_open() == (what == "better_sell") and Pad.on == (what == "better_pad"), "%s: where" % what)
+	check(main.hud.open and main.chest_open() == (what == "better_chest") and main.shop_open() == (what in ["better_sell", "better_tool"]) and Pad.on == (what == "better_pad"), "%s: where" % what)
 	if what == "better_chest":
 		var there: Array[StringName] = []
 		for i: int in main.hud.chest.chest.slots.size():
@@ -196,7 +198,12 @@ func _check_show(what: String) -> void:
 				there.append(main.hud.chest.chest.slots[i].id)
 		check_eq(there, [&"sword_t2", &"armor_t2_fire"] as Array[StringName], "marked in the chest: no bow, nor the first sword")
 		main.close_chest()
-	elif what == "better_sell":
+	elif main.shop_open():
+		if what == "better_tool":
+			inv.select(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"pickaxe"))
+			var iron: int = Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == &"sword_t1")
+			check(inv.selected >= 0 and main.hud.shop.selected == iron and main.hud.shop.better(iron), "the pickaxe in hand: the merchant's iron sword is better than the first one, whatever lies in the bag")
+			check_eq(_says_more(main.hud.card_now()), 1, "and its card says so")
 		main.close_shop()
 	main.hud.set_open(false)
 	check(main.hud.better_slots().is_empty(), "%s: the bag shut: none on the hotbar" % what)

@@ -31,13 +31,14 @@ extends Node
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
 ##   cost     a worn sword's card with what mends it, one ingot of two in the bag; _worn the armour's, on
 ##   better   the first gear on and better in the bag (an element's, a worn one, one of another class): the merchant's arrow on them; _chest and in
-##            an open chest, _pad the controller on one, _sell at the merchant's, over what a sale fetches
+##            an open chest, _pad the controller on one, _sell at the merchant's, over what a sale fetches;
+##            _tool there with the pickaxe in hand: his iron sword beside the first one on the hotbar, not the silver one behind it
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
-	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "find", "find_chest", "find_shop"]
+	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
 ## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
 const PADS: PackedStringArray = ["slots_pad", "slots_pad_empty", "slots_named_pad"]
 ## IMPL: frames before the picture (--frames) the moment comes.
@@ -66,7 +67,7 @@ static func start(p_main: Main, p_what: String, p_frames: int) -> void:
 
 func set_up() -> void:
 	var p: Player = main.player
-	if what == "shop" or what == "sell" or what == "makes_sell" or what == "better_sell" or what == "find_shop":
+	if what == "shop" or what == "sell" or what == "makes_sell" or what == "better_sell" or what == "better_tool" or what == "find_shop":
 		_at_the_merchant.call_deferred()  # he stands only once the start is over
 		return
 	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
@@ -310,8 +311,14 @@ func _at_the_merchant() -> void:
 		inv.add(better, 1)
 	elif what == "makes_sell":
 		_silver_for_a_blade()
-	elif what == "better_sell":
+	elif what == "better_sell" or what == "better_tool":
 		_better_gear()
+		if what == "better_tool":
+			var tool: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"pickaxe")
+			if tool < 0 or tool >= inv.hotbar_size:
+				tool = inv.slots.find(null)
+				inv.slots[tool] = ItemStack.new(&"pickaxe", 1, 0)
+			inv.select(tool)
 	elif what == "find_shop":
 		_better_gear()
 		_no_metal()
