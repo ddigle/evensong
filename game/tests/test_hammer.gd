@@ -119,6 +119,8 @@ func _check_card() -> void:
 		s.tempered = 10
 		var c: InfoCard.Content = InfoCard.of_stack(s)
 		check(c.says(NamesKo.tempered(10)), "%s's card says it" % id)
+		s.durability = 0  # a death's wear may break one with uses left
+		check(not InfoCard.of_stack(s).says(NamesKo.tempered(10)), "%s broken: not that it does not wear" % id)
 		check(UiText.width(NamesKo.hammered(id)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 		var h: Hammer = Hammer.new(Crafting.recipe(StringName("repair_%s" % id)), s)
 		var beside: InfoCard.Content = InfoCard.of_hammer(h)

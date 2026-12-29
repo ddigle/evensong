@@ -403,8 +403,9 @@ func _check_view() -> void:
 	check(farmer.bubble.visible and farmer.bubble.lines.size() >= 2 and not farmer.tag.visible, "it speaks over its head, the name away")
 	await tree.process_frame
 	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요."))
-	check(not farmer.bubble.visible, "the bubble goes by itself")
+	check(not farmer.bubble.visible and farmer.bubble.told, "the bubble goes by itself, all of it told")
 	folk.say(&"farmer", "하나.")
+	check(not farmer.bubble.told, "a new line is not, yet")
 	folk.say(&"miller", "둘.")
 	check(folk.views[3].bubble.talking() and not farmer.bubble.talking(), "another speaks: the one before is silent at once")
 	folk.views[3].bubble.hush()
