@@ -1523,7 +1523,7 @@ const ERRAND_OTHERS: Array[String] = ["둘", "셋"]
 const ERRAND_COUNT: String = "{item} {have}/{need}"
 const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The merchant's price is past his silver for the first time (Main._say_what_sells). PROVISIONAL words.
-const SELLS_HOW: String = "{item} 팔면 하나 {price}닢 · 가방에서 그 칸을 클릭하세요"
+const SELLS_HOW: String = "{item} 팔면 하나 {price}닢 · 가방에서 그 칸을 고르세요"
 const SELLS_NONE: String = "들의 약초나 통나무를 가져오면 상인이 하나 {price}닢에 삽니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
