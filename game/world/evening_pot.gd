@@ -23,13 +23,26 @@ var view: Node2D = null
 var _flame: Sprite2D = null
 
 
-## Whether everybody who lives in the village of surface `data` was served today.
+## Whether everybody who lived in the village of surface `data` as the day began was served today: who moves in later, the altar raised, takes no pot
+## back that was promised. A day that began with fewer than LEAST: everybody who is there by now.
 static func all_served(data: WorldData) -> bool:
 	var p: WorldProgress = WorldProgress.of(data)
 	if p == null or p.served.size() < LEAST:
 		return false
 	var there: Array[StringName] = VillagerTalk.IDS.filter(func(id: StringName) -> bool: return VillagerTalk.lives(data, id))
-	return there.size() >= LEAST and there.all(func(id: StringName) -> bool: return p.served.has(id))
+	var early: Array[StringName] = there.filter(func(id: StringName) -> bool: return _comes_at(data, id) <= p.day_tier)
+	var asked: Array[StringName] = early if early.size() >= LEAST else there
+	return asked.size() >= LEAST and asked.all(func(id: StringName) -> bool: return p.served.has(id))
+
+
+## The altar's step villager `id`'s house is built at (0: there from the start).
+static func _comes_at(data: WorldData, id: StringName) -> int:
+	var l: Village.Layout = Village.layout_of(data)
+	for e: Dictionary in l.villagers:
+		if StringName(str(e["id"])) == id:
+			var p: Village.Plot = l.plot(StringName(str(e.get("group", ""))))
+			return p.tier if p != null else 0
+	return 0
 
 
 ## Whether the pot hangs on surface `data` at the clock's `ticks`. One that was hung stays till dawn, though somebody new moves in.

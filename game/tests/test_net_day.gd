@@ -7,7 +7,7 @@ extends "res://tests/test_net_shop.gd"
 ##   - the villagers' requests: one each a day for all who play, the same on both machines; who brings it first has the silver, the farmer waters
 ##   - a dish: the host has it work, its eater's machine shows how long it still does and why there is no second one
 ##   - the pilgrim walks in at the same place for every machine, who came late too, and what he leaves lies there for all, once for the lamps he thanks for
-##   - the evening's pot, the day's requests all brought by one: the crystal lies there on both, each in the light has a soup, and his machine counts it down
+##   - the evening's pot, the day's requests all brought by one: the crystal lies there on both, each who comes up to it has a soup, and his machine counts it down
 ##   - the merchant's money for the day is one purse for all who play, larger with more of them, and whole again at dawn
 
 
@@ -48,6 +48,11 @@ func _check_pot() -> void:
 	var me: Player = c.s.local.player
 	check(r.s.local.player.meal.soup > 0 and hm(r, c).player.meal.soup > 0 and absi(me.meal.soup - hm(r, c).player.meal.soup) <= 2 * r.delay + 2,
 		"a soup for each, and his machine counts his down (%d, %d)" % [hm(r, c).player.meal.soup, me.meal.soup])
+	p.altar_tier = 2
+	for e: EditLog.WorldEdit in Village.raise_edits(d, 2):
+		r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
+	_tick(r, 2 * r.delay + 6)
+	check(VillagerTalk.lives(its, &"miller") and EveningPot.hangs(d, r.host.day.ticks) and EveningPot.hangs(its, r.host.day.ticks), "the miller moves in that night: it hangs on, on both")
 	check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)
 

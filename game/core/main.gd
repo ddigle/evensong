@@ -2249,6 +2249,8 @@ func _look_for_pot() -> void:
 	if p == null or land == null or land.data == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return
 	var hung: bool = EveningPot.hangs(land.data, day_clock.ticks)
+	if hung and _in_session() and net.role == NetSession.Role.CLIENT:
+		p.mark(WorldProgress.MARK_POT)  # a guest's own copy (the host's has it): there till dawn, whoever moves in
 	evening_pot.show(hung and land.visible, land.entities, land.data)
 	var served: bool = hung or EveningPot.all_served(land.data)
 	if p != _pot_in:

@@ -56,7 +56,18 @@ func _check_hung() -> void:
 	check(EveningPot.gift(d, EveningPot.FROM + 1).is_empty(), "once")
 	p.altar_tier = 2
 	NewWorldsTest.put(d, Village.raise_edits(d, 2))
-	check(not EveningPot.all_served(d) and EveningPot.hangs(d, DayClock.cycle() - 1), "the miller moves in that night: it stays till dawn")
+	check(VillagerTalk.lives(d, &"miller") and not p.served.has(&"miller"), "setup: the miller moves in, his favour still open")
+	p.marks = 0
+	check(EveningPot.all_served(d) and EveningPot.hangs(d, EveningPot.FROM), "the pot promised by day still comes, on a guest's machine too (it has no mark of it)")
+	p.marks = WorldProgress.MARK_POT
+	check(EveningPot.hangs(d, DayClock.cycle() - 1), "and stays till dawn")
+	var rose: WorldData = _world(0)
+	rose.progress.serve(&"farmer")
+	NewWorldsTest.put(rose, Village.raise_edits(rose, 1))
+	rose.progress.serve(&"smith")
+	check(not EveningPot.all_served(rose), "a day that began with the farmer alone: everybody who is there by now")
+	rose.progress.serve(&"innkeeper")
+	check(EveningPot.all_served(rose), "all three")
 	p.pass_time(DayClock.cycle() - 1, 0)
 	check(not EveningPot.hangs(d, EveningPot.FROM) and not p.marked(WorldProgress.MARK_POT), "the next day begins with nobody served")
 	_serve_all(d)

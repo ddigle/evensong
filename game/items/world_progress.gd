@@ -47,7 +47,7 @@ var people: int = 1
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
-## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, and five bits that mean nothing yet and
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, and four bits that mean nothing yet and
 ## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
 ## is gone by the next dawn). The host's alone:
 ## never sent, so marking moves no `revision`.
