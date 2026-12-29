@@ -152,6 +152,8 @@ signal collection_grew(id: StringName, at: int)
 signal choice_filled(id: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
+## Words for this machine's player (NetProtocol.Note, Arena.told): of map `map`, not always the one the player is on.
+signal told(note: int, cell: Vector2i, n: int, map: int)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]

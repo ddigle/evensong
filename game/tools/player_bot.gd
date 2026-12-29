@@ -4,10 +4,11 @@ extends RefCounted
 ##
 ## He goes at the nearest foe he sees (round the walls to one he does not), swings or shoots when it is in reach, and besides that
 ##   drinks  a healing potion below half his health,
-##   casts   his class's skills when they are ready and would land (never the taunt: he is alone; the herbalist throws the poison at hand),
+##   casts   his class's skills when they are ready and would land (the taunt as `taunts` says: alone never; the herbalist throws the poison at hand),
 ##   dodges  what he has seen coming for `react` ticks: walks out of it, or dashes if that is too late (not every time), swings only when the
 ##           blow lands before theirs, and with a bow or the light keeps his distance.
 ## A novice (HANDS) does not dodge, an ordinary player does; that is all there is between them. Both step out of ground that burns.
+## With others (party_bot.gd) a cleric heals and a paladin wards whoever is worst off, and the nearest gets one who is down up again.
 ## He is no person: he does not lure, use corners or doors, spare a potion, or learn. Nothing here says whether a fight is fun.
 
 const TICK: float = 1.0 / Config.NET_TICK_RATE
@@ -22,6 +23,7 @@ const HEAL_BELOW: int = 70
 const DASH_CHANCE: float = 0.7
 const DASH_PX: float = Config.DASH_SPEED * Config.DASH_TICKS / Config.NET_TICK_RATE
 const LATE: int = 8  # a blow this near (ticks) is dashed through
+const LIFT_TICKS: int = 30  # nobody is lifted with a blow so near
 const BREATH: int = 4  # between a blow of his own that lands and the dash after it
 const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in about so long
 const FAR_PX: float = 84.0  # where who shoots wants to stand
@@ -131,6 +133,8 @@ var react: int = REACT
 var first: HereticSim = null
 var stay: Vector2 = Vector2.INF
 var seeks_from: int = 0
+## When a paladin taunts: "never", "ready" (as soon as it is and somebody is near) or "guard" (when somebody near is after another).
+var taunts: String = "never"
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -152,6 +156,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _weapon: StringName
 var _blow: Combat.Attack
 var _foe: HereticSim = null
+var _down_one: Player = null
 var _way: PackedVector2Array = []
 var _way_again: int = 0
 var _way_to: Vector2i = Walls.NO_CELL
@@ -196,7 +201,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 			fight.cast[item] = fight.cast.get(item, 0) + 1)
 
 
-## The iron sets with one of the two pieces left out.
+## The iron set's weapon alone, and what is worn of it alone.
 const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron"}
 
 
@@ -208,6 +213,7 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 		Main.ready_kit(p, whole)
 	if gear == "iron-weapon":
 		inv.armor = null
+		inv.worn.fill(null)
 	elif gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
 			if inv.stack_at(i) != null and inv.stack_at(i).id != Combat.class_weapon(p.class_id()) and Gear.base(inv.stack_at(i).id) == Combat.class_weapon(p.class_id()):
@@ -247,10 +253,18 @@ func player() -> Player:
 
 ## One tick of the game with him in it.
 func step() -> void:
+	play()
+	_main.step_combat(TICK)
+
+
+## His part of a tick; the arena's is the caller's (step, party_bot.gd).
+func play() -> void:
 	_tick += 1
 	_p.begin_tick()
-	_act()
-	_main.step_combat(TICK)
+	if _p.vitals.alive():
+		_act()
+	else:
+		_p.tick_controls(Vector2i.ZERO, _p.sim_position, false, false, false, TICK)
 
 
 ## `lost` or `won`; then how it went is in `fight`.
@@ -266,6 +280,7 @@ func over(won: bool, lost: bool) -> bool:
 
 func _act() -> void:
 	_foe = _pick()
+	_down_one = _to_lift()
 	var threats: Array[Threat] = _threats()
 	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
@@ -285,6 +300,10 @@ func _act() -> void:
 			dash = true
 			dir = out
 	fight.dashes += int(dash)
+	var lifts: bool = _down_one != null and not dash and _danger(threats) > LIFT_TICKS and _down_one.sim_position.distance_to(_p.sim_position) <= Config.REVIVE_REACH_PX - 4.0
+	if lifts and _p.action_anim < 0:
+		_p.tick_controls(Vector2i.ZERO, mouse, true, false, false, TICK, false, true)
+		return
 	if _p.action_anim < 0 and not dash and not _p.vitals.dashing() and _has_foe():
 		var due: int = _danger(threats)
 		_off_by_dash = threats.all(func(t: Threat) -> bool: return t.left > due or not t.hurts(_p.sim_position) or _means_to_dash(t))
@@ -298,8 +317,8 @@ func _act() -> void:
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin():
-			pass
+		elif not _may_begin() or _down_one != null:
+			pass  # to the one who is down first: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
@@ -439,26 +458,28 @@ func _pick() -> HereticSim:
 ## The direction (or none) to walk now: of every direction walked for one of LOOK's times and then stood still, the one whose next moments hurt
 ## least and end nearest to where he wants to stand.
 func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
-	var waits: bool = stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
-	if not _has_foe() and not waits:
+	var lifts: bool = _down_one != null
+	sees = _clear(_down_one.sim_position) if lifts else sees
+	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
+	if not _has_foe() and not waits and not lifts:
 		return Vector2i.ZERO
-	var goal: Vector2 = stay if waits else _feet()
-	var want: float = 0.0 if waits else _want()
-	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits or sees and (_in_reach() or _far() <= want + 4.0)
+	var goal: Vector2 = _down_one.sim_position if lifts else stay if waits else _feet()
+	var want: float = 0.0 if waits or lifts else _want()
+	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits and not lifts or sees and not lifts and (_in_reach() or _far() <= want + 4.0)
 	if gets_on:
 		_was = _p.sim_position
 		_was_at = _tick
 	if sees and _tick - _was_at > HUNG_TICKS:  # sight is a line, the body is not: he hangs on a corner before one he sees
 		_round_till = _tick + 3 * WAY_TICKS
-	if waits or sees and _tick >= _round_till:
+	if (waits or sees) and (_tick >= _round_till or waits and not lifts):
 		_way.clear()
 	else:  # round the corner
-		var to: Vector2i = Aim.feet_cell(_feet())
+		var to: Vector2i = Aim.feet_cell(goal)
 		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
 			_way_to = to
 			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
 			_way_again = _tick + WAY_TICKS
-			if _way.is_empty() and _foe != null:
+			if _way.is_empty() and _foe != null and not lifts:
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
 			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
@@ -696,10 +717,13 @@ func _skill(sees: bool, due: int) -> int:
 func _worth(id: StringName, sees: bool) -> bool:
 	var far: float = _far()
 	match id:
-		&"taunt", &"potion_throw":
+		&"potion_throw":
 			return false
+		&"taunt":
+			return taunts != "never" and _taunts_whom(taunts == "guard")
 		&"guardian_oath", &"heal", &"blessing", &"healing_mist":
-			return _p.vitals.hp <= HEAL_BELOW
+			var worst: Player = _worst_off(id)
+			return worst != null and worst.vitals.hp <= HEAL_BELOW
 		&"rose_window":
 			return sees and _p.vitals.hp <= HEAL_BELOW
 		&"rockfall", &"arrow_rain", &"holy_burst", &"judgement", &"night_forest", &"moon_caps":
@@ -712,10 +736,59 @@ func _worth(id: StringName, sees: bool) -> bool:
 	return sees and far <= (reach - 3.0 + _body() if _melee() else reach - 24.0)
 
 
+## Those with him on the map, himself too.
+func _party() -> Array[Player]:
+	return _main.players_on(_a.map_id) if _main != null else [_p] as Array[Player]
+
+
+## The one with the least health skill `id` reaches (himself too).
+func _worst_off(id: StringName) -> Player:
+	var reach: float = Skills.num_f(id, "range_px") if Skills.num_f(id, "range_px") > 0.0 else Skills.num_f(id, "radius_px")
+	var worst: Player = null
+	for q: Player in _party():
+		if q.vitals.alive() and (worst == null or q.vitals.hp < worst.vitals.hp) and (q == _p or q.sim_position.distance_to(_p.sim_position) <= reach - 4.0 and _clear(q.sim_position)):
+			worst = q
+	return worst
+
+
+## The one who is down and nearer to him than to any other (a cleric gets one up at once: he goes from farther).
+func _to_lift() -> Player:
+	var mine: Player = null
+	for q: Player in _party():
+		if q.vitals.life != Vitals.Life.DOWN or q == _p:
+			continue
+		var first_there: Player = null
+		var least: float = INF
+		for r: Player in _party():
+			var far: float = r.sim_position.distance_to(q.sim_position) - (CROWD_PX if r.class_id() == "cleric" else 0.0) - (1000.0 if r.reviving else 0.0)
+			if r.vitals.alive() and far < least:
+				least = far
+				first_there = r
+		if first_there == _p:
+			mine = q
+	return mine
+
+
+## Whether a taunt now would reach somebody; `off_another`: who is after another of the party.
+func _taunts_whom(off_another: bool) -> bool:
+	return _a.heretics.any(func(h: HereticSim) -> bool:
+		return h.alive() and h.has_target and h.state != HereticSim.State.RETURN and h.pos.distance_to(_p.sim_position) <= _taunt_px() \
+			and _clear(h.pos) and (not off_another or _is_another(h.target_id)))
+
+
+## How far a taunt reaches (Skills.land).
+func _taunt_px() -> float:
+	return Skills.num_f(&"taunt", "pull_radius_px" if _a.kinds_on else "radius_px")
+
+
+func _is_another(id: int) -> bool:
+	return _party().any(func(q: Player) -> bool: return q != _p and q.vitals.alive() and q.get_instance_id() == id)
+
+
 func _skill_mouse(id: StringName) -> Vector2:
 	match id:
 		&"heal", &"blessing", &"healing_mist", &"guardian_oath":
-			return Combat.body_centre(_p.sim_position)
+			return Combat.body_centre(_worst_off(id).sim_position)
 		&"rose_window":
 			return _p.sim_position
 		&"rockfall", &"arrow_rain", &"judgement", &"night_forest", &"moon_caps":  # it comes down a while later: on who stays where he is, else where they are all coming to
