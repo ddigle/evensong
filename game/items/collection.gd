@@ -188,6 +188,12 @@ static func deed(p: Player, what: StringName, n: int = 1, foe: Object = null) ->
 		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0)
 
 
+## `foe` counts as another one from here on: a boss called back (BossFight.call_back).
+func meet_anew(foe: Object) -> void:
+	for met: Dictionary in _met.values():
+		met.erase(foe.get_instance_id())
+
+
 ## By the player with node instance id `by` (gone: nothing).
 static func deed_by(by: int, what: StringName, n: int = 1, foe: Object = null) -> void:
 	deed(Creatures.player_of(by), what, n, foe)
@@ -453,6 +459,12 @@ func benefit(which: StringName) -> bool:
 
 func counted_for(which: StringName) -> int:
 	return page_count(Config.COLLECTION_CLASS) if which == &"class" else count()
+
+
+## Whether the archer's arrows may have been stronger here and are not any more: until his own page asked for all its rows, any three lit them. Only
+## till he captures something (that row counts since then).
+func arrows_dimmed() -> bool:
+	return counts_here and count() >= 3 and not benefit(&"class") and count_at(number_of(&"first_rare_essence")) == 0
 
 
 ## The world benefit (M12 can read this; M11b's effect is restock_ticks).

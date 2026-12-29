@@ -347,6 +347,7 @@ var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
 var _shelter: Shelter.State = Shelter.State.NONE
 var _shelter_said: Dictionary[Shelter.State, bool] = {}  # what was told of this session
+var _arrows_in: Collection = null  # the collection _say_arrows looked at
 ## The warm light of the shelter he rests in (HearthLight), and where it stands (INF: in none).
 var _hearth: HearthLight = HearthLight.new()
 var _hearth_at: Vector2 = Vector2.INF
@@ -721,6 +722,7 @@ func _physics_process(delta: float) -> void:
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
+	_say_arrows()
 	step_beasts()
 	_name_one()
 	step_tracks()
@@ -2376,6 +2378,16 @@ func step_tracks() -> void:
 		if not _tracks.is_empty():
 			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
 	world.show_tracks(kind, _tracks, plain)
+
+
+## As a world is opened: its archer is told when his arrows ask for more than they did.
+func _say_arrows() -> void:
+	var c: Collection = world_collection()
+	if c == null or c == _arrows_in or hud == null:
+		return
+	_arrows_in = c
+	if player.class_id() == Config.COLLECTION_CLASS and c.arrows_dimmed():
+		hud.note(NamesKo.arrows_dimmed(c.counted_for(&"class")), Config.NOTE_GOAL_MS)
 
 
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what

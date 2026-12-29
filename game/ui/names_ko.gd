@@ -204,6 +204,9 @@ const BENEFITS: Dictionary[StringName, String] = {
 	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
 }
 
+## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
+const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 {need}줄을 채우면 켜집니다 · 지금 {have}/{need}"
+
 const GRADE_FINE: String = "상급"
 
 
@@ -354,6 +357,11 @@ const CLASSES: Dictionary[String, String] = {
 
 static func class_name_of(id: String) -> String:
 	return THIEF if id == Thief.ID else CLASSES.get(id, id)
+
+
+static func arrows_dimmed(have: int) -> String:
+	return ARROWS_DIMMED.format({"arrow": Config.COLLECTION_ARROW_PCT, "page": page(Config.COLLECTION_CLASS), "have": have,
+		"need": Config.COLLECTION_BENEFITS[&"class"]})
 
 
 ## The collection's page `page`: a class's, or everybody's ("").

@@ -1006,6 +1006,18 @@ func _check_main() -> void:
 	var before: int = sh.restocks
 	main.step_shop()
 	check_eq(sh.restocks, before + 1, "main: the shop's clock reads the world benefit")
+	# His arrows were lit by any three rows once: an archer opening such a world is told what they ask for now.
+	var old: Collection = Collection.new()
+	fill(old, 3)
+	check(old.arrows_dimmed(), "three rows and no capture counted yet")
+	main.world.data.collection = old
+	main._say_arrows()
+	main._say_arrows()
+	var said: String = NamesKo.arrows_dimmed(1)
+	check(main.hud._note_texts.count(said) == 1 and UiText.width(said) <= Config.VIEW_SIZE.x - 16, "told once, in one line: %s" % said)
+	old.note_capture(&"lamp_fox")
+	check(not old.arrows_dimmed(), "not after a capture that counts")
+	main.world.data.collection = col
 	# A world swapped in (tests, a client gone offline) gets its own collection with its arena.
 	var other: WorldData = SurfaceGen.generate(2)
 	main.world.load_data(other)
