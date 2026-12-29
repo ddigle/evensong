@@ -65,7 +65,9 @@ const GROUND_FRAMES: int = 2
 ## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
 const BODY_UP: int = 12
 const HEAD_UP: int = 30
-## IMPL (2-1a): a heretic's number starts above its HP bar.
+## PROVISIONAL (read blind by five, 12-30): a heretic's number starts so far over its own bar. Lower, a front foe's lies on the bar of the one behind.
+const OVER_BAR_PX: int = 4
+## IMPL (2-1a): where the number of a foe starts that does not say how high its head is.
 const FOE_HEAD_UP: int = 36
 
 static var _live: Feel = null

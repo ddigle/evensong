@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_apart()
 	_check_crowd()
 	_check_sparks()
+	_check_heads()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -153,3 +154,22 @@ func _check_sparks() -> void:
 			var at: Vector2i = Vector2i(frame % Feel.SPARK_GRID.x, frame / Feel.SPARK_GRID.x) * cell + Vector2i(Feel.SPARK_ORIGIN)
 			check(picture.get_region(Rect2i(at - Vector2i(3, 3), Vector2i(7, 7))).is_invisible(), "frame %d: its middle is empty" % frame)
 	_clear()
+
+
+## A heretic's number starts just over its own bar, however tall its kind stands.
+func _check_heads() -> void:
+	for kind: StringName in Heretic.STAND_TOPS:
+		var h: HereticSim = HereticSim.new()
+		h.kind = kind
+		h.hp = h.max_hp()
+		h.pos = AT
+		var view: Heretic = add_node(Heretic.new()) as Heretic
+		view.show_sim(h)
+		h.hp -= 5
+		_feel._frame = -1
+		view.show_sim(h)
+		var over: float = view.bar_y() - (_numbers()[0].start.y - AT.y) if _numbers().size() == 1 else INF
+		check(over == Feel.OVER_BAR_PX, "%s: its number starts %.0f px over its bar" % [kind, over])
+		view.get_parent().remove_child(view)
+		view.free()
+		_clear()

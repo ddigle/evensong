@@ -190,7 +190,8 @@ func show_sim(h: HereticSim) -> void:
 		elif lost > 0:
 			Sfx.play(&"hit", h.pos)
 		if lost > 0:
-			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost))
+			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP,
+				-bar_y() + Feel.OVER_BAR_PX)
 	elif _snd_id != h.id:
 		_hitstop = 0
 		_lift = -1.0
