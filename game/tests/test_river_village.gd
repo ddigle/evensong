@@ -1,6 +1,6 @@
 extends "res://tests/test_oak_village.gd"
 ## R110, the river village (Village.Kind.RIVER, --map=new; its layout is made by tools/village/river.py): what test_oak_village.gd asks of a village that grows, but
-## for its pictures (it has none yet) and the building in it (all its ground but the store yard is village floor); every way in it walked with the feet's own box at every
+## for its pictures (it has none yet) and the building in it (all its ground but the store yard and the green is village floor); every way in it walked with the feet's own box at every
 ## tier and with the altar carried off; the heights of its ground against the plan's; thirty seeds.
 
 const SEEDS: int = 30
@@ -102,15 +102,17 @@ func _check_layout() -> void:
 			Farming.KIND_HEALING, o + c).is_empty(), "a crop grows on garden cell %s" % c)
 
 
-## The store yard: the only cells of it that are nothing (Village.Layout). A chest goes down there from the first day; the light of the altar's
-## first tier reaches it, so that fields can be tilled there beside the garden.
+## The store yard and the green: the only cells of it that are nothing (Village.Layout). A chest goes down in the yard from the first day; the light of the
+## altar's first tier reaches it, so that fields can be tilled there beside the garden.
 func _check_yard(d: WorldData) -> void:
 	var yard: Array[Vector2i] = []
+	var green: Array[Vector2i] = []
 	for y: int in range(Village.rect(d).position.y, Village.rect(d).end.y):
 		for x: int in range(Village.rect(d).position.x, Village.rect(d).end.x):
 			var c: Vector2i = Vector2i(x, y)
 			if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE and d.terrain_at(c) == Terrain.GRASS:
-				yard.append(c)
+				(yard if c.x >= d.altar_rect.end.x else green).append(c)
+	_check_green(d, green)
 	check_eq(yard.size(), 6, "the store yard's cells of grass (%s)" % [yard])
 	var chests: int = 0
 	var fields: int = 0
@@ -123,6 +125,126 @@ func _check_yard(d: WorldData) -> void:
 			fields += 1 if Farming.till_refusal(first, Arena.spawn_feet(c + by), c).is_empty() else 0
 	check(chests >= 2, "a chest goes down there (%d ways)" % chests)
 	check_eq(fields, 12, "and every cell of it is tilled once the altar has its first tier")
+
+
+## The green (river.py's "green"): lawn south of the plaza that is nothing either, for the stations and their chests. A chest stands only in the village or the
+## light and a station takes from the chests within Config.CRAFT_CHEST_TILES of it: while all the lawn was the village's floor the yard's six cells were all
+## there was, one chest and one station at most (12-29). It lies flat at the meadow's height, off the people's ways and places, and nearer the altar's home
+## than creatures come up while the altar stands there (Creatures.spawn_ok; the lawn over the stream is not, and stays shut: with the altar carried off the
+## green is grass like any other). The second tier's light is on all of it, and every cell of it is tilled then.
+func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
+	var l: Village.Layout = Village.layout(kind)
+	var o: Vector2i = Village.origin_of(d)
+	check_eq(green.size(), 33, "the green south of the plaza")
+	check(Village.has_green(kind) and not Village.has_open_ground(kind) and not Village.has_green(Village.Kind.OAK) and not Village.has_green(Village.Kind.FRONT),
+		"the river village alone has a green, and no open ground beyond it")
+	var kept: Array[Vector2i] = []
+	for place: Vector2i in l.places.values():
+		kept.append(o + place)
+	var off: PackedStringArray = []
+	var far: int = 0
+	var dark: int = 0
+	var fields: int = 0
+	var second: WorldData = oak()
+	second.progress = WorldProgress.new()
+	second.progress.altar_tier = 2
+	var quiet: float = float((Config.SAFE_RADIUS_TILES + Config.CREATURE_SPAWN_LIGHT_CLEARANCE_TILES) * Config.TILE)
+	for c: Vector2i in green:
+		var by: bool = false
+		for k: Vector2i in kept:
+			by = by or maxi(absi(k.x - c.x), absi(k.y - c.y)) <= 1
+		if l.ways.has(c - o) or by or absf(l.land.height_at(_mid(c - o))) > 0.001 or Village.plot_at(d, c) != null or c.y < d.altar_rect.end.y or c.x >= d.altar_rect.end.x:
+			off.append(str(c - o))
+		far += 1 if Arena.spawn_feet(c).distance_to(d.altar_center_px()) >= quiet else 0
+		dark += 1 if not Farming.in_light(second, c) else 0
+		for from: Vector2i in DungeonGen.STEPS:
+			if Farming.till_refusal(second, Arena.spawn_feet(c + from), c).is_empty():
+				fields += 1
+				break
+	check(off.is_empty(), "each cell of it is flat low lawn south of the altar, off the ways, the places and the plots (%s)" % [off])
+	check_eq([far, dark, fields], [0, 0, green.size()], "with the altar at home no creature comes up on it; the second tier's light is on all of it, and all of it is tilled then")
+	# All five stations and two chests at once, put down by the game's own rules by one who stands beside, each on the first cell that leaves every piece a
+	# cell to stand against (no puzzle: packed tight it holds a little more): each can be walked up to from the start, and every station has a chest it
+	# takes from.
+	var w: WorldData = oak()
+	var down: Dictionary[Rect2i, StringName] = {}
+	for id: StringName in [&"workbench", &"storage_chest", &"anvil", &"relic_bench", &"storage_chest", &"alchemy_table", &"magic_circle"] as Array[StringName]:
+		for c: Vector2i in green:
+			var rect: Rect2i = _put(w, id, c)
+			if not rect.has_area():
+				continue
+			down[rect] = id
+			if id == &"storage_chest":
+				w.chest_at(rect.position)  # opened once: Crafting.chests_about looks at those only
+			if down.keys().all(func(r: Rect2i) -> bool: return not _beside(w, r).is_empty()):
+				break
+			down.erase(rect)
+			w.chests.erase(rect.position)
+			for y: int in range(rect.position.y, rect.end.y):
+				for x: int in range(rect.position.x, rect.end.x):
+					w.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_NONE)
+	check_eq(down.size(), 7, "the five stations and two chests all go down on it (%s)" % [down.values()])
+	var reached: Dictionary[Vector2i, bool] = {}
+	for p: Vector2i in _walked(w, AltarMove.slot_feet(w.altar_rect, w)[0]):
+		reached[p / Config.TILE] = true
+	var lone: PackedStringArray = []
+	for rect: Rect2i in down:
+		var walked_to: bool = _beside(w, rect).any(func(c: Vector2i) -> bool: return reached.has(c))
+		var station: StringName = Crafting.station_kind(w.get_value(WorldData.Layer.PLACEABLE, rect.position))
+		var fed: bool = true
+		if down[rect] != &"storage_chest":
+			var at: Crafting.StationAt = Crafting.StationAt.new()
+			at.kind = station
+			at.rect = rect
+			fed = not Crafting.chests_near(w, at).is_empty()
+		if not walked_to or not fed:
+			lone.append("%s at %s" % [down[rect], rect.position - o])
+	check(lone.is_empty(), "each of them is walked up to from the start, and every station has a chest it takes from (%s)" % [lone])
+	check_eq(NamesKo.refusal(WorldItems.WHY_VILLAGE, "place", true), "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", "the village's ground names it")
+	check(NamesKo.refusal(WorldItems.WHY_VILLAGE, "place") == NamesKo.REFUSALS[WorldItems.WHY_VILLAGE] and NamesKo.refusal(WorldItems.WHY_EMPTY, "use", true) == NamesKo.REFUSALS_FOR["use"][WorldItems.WHY_EMPTY]
+		and NamesKo.refusal(WorldItems.WHY_SELF, "place", true) == NamesKo.REFUSALS[WorldItems.WHY_SELF], "and elsewhere, or for another reason, the words are as they were")
+	var bag: Inventory = Inventory.new()
+	bag.add(&"workbench", 1)
+	check_eq(Main.next_step(bag, true, null, [] as Array[StringName], false, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], true)[1],
+		NamesKo.NEXT_PLACE_BENCH_GREEN, "the workbench in the bag: the green south of the plaza is named")
+	check(NamesKo.next_place(Crafting.ANVIL, true, true).contains("광장 남쪽 풀밭") and NamesKo.next_place(Crafting.ANVIL, true).contains("마을 밖"), "and for the anvil")
+	var late: WorldProgress = WorldProgress.new()
+	late.altar_tier = Main.NEXT_STEP_LAST_TIER
+	late.boss2_defeated = true
+	var relic_bag: Inventory = Inventory.new()
+	relic_bag.add(Config.SAINT_RELIC, 1)
+	relic_bag.add(Crafting.station_icon(Crafting.RELIC), 1)
+	var gone: Array[StringName] = [Crafting.RELIC]
+	var said: PackedStringArray = Main.tier2_step(relic_bag, late, Config.MAP_SURFACE, Vector2i.ZERO, false, false, gone, false, true, {} as Dictionary[StringName, Array], true)
+	check(said.size() == 2 and said[1] == NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), true, true), "and for the relic bench of the second raise (%s)" % [said])
+
+
+## Item `id` put down on `c` of `w` by one who stands on a cell beside it, as a player does (WorldItems.place): where it stands now (no area: refused).
+func _put(w: WorldData, id: StringName, c: Vector2i) -> Rect2i:
+	for by: Vector2i in DungeonGen.STEPS:
+		var feet: Vector2 = Arena.spawn_feet(c + by)
+		if not Movement.can_stand(w, feet):
+			continue
+		var hand: Inventory = Inventory.new()
+		hand.add(id, 1)
+		var edits: Array[EditLog.WorldEdit] = WorldItems.place(w, feet, hand, 0, c).edits
+		for e: EditLog.WorldEdit in edits:
+			EditLog.apply_to_data(w, e)
+		if not edits.is_empty():
+			return w.footprint_at(c)
+	return Rect2i()
+
+
+## The cells against footprint `rect` (not its corners) where one can stand.
+func _beside(w: WorldData, rect: Rect2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y: int in range(rect.position.y - 1, rect.end.y + 1):
+		for x: int in range(rect.position.x - 1, rect.end.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			var edge: bool = (x < rect.position.x or x >= rect.end.x) != (y < rect.position.y or y >= rect.end.y)
+			if edge and Movement.can_stand(w, Arena.spawn_feet(c)):
+				out.append(c)
+	return out
 
 
 ## The feet's places (a lattice of WALK_PX) reached from `from` in and about the village.
