@@ -1210,17 +1210,20 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if lost and not h.march.is_empty():
+		if lost and (h.seeking or not h.march.is_empty()):
 			h.losses += 1
 			if h.losses >= 2 * Config.AMBUSH_LOSSES:
 				h.march.clear()
+				h.seeking = false
 				h.home = h.pos
+			elif h.losses >= Config.AMBUSH_LOSSES:
+				_seek(h)
 			else:
+				if h.seeking:  # it struck meanwhile
+					_to_post(h)
 				_march_on(h)
-				if h.losses >= Config.AMBUSH_LOSSES:
-					h.march = PackedVector2Array([h.seen_at])
-					h.march_by = Vector2i(-1, -1)
-					h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+		elif h.seeking and h.march.is_empty():
+			_to_post(h)  # nobody there
 		if not h.march.is_empty():
 			_march(h)
 			return
@@ -1238,6 +1241,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position
 	_set_state(h, HereticSim.State.CHASE)
@@ -3522,11 +3526,29 @@ func _march_on(h: HereticSim) -> void:
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
 
 
+## `h` lost it again and again: to where it last saw it.
+func _seek(h: HereticSim) -> void:
+	_march_on(h)
+	h.seeking = true
+	h.march = PackedVector2Array([h.seen_at])
+	h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+
+
+## `h` looked in vain: back to its own place in the room, so that whoever has beaten the others need not go and look for it. One of no room stays.
+func _to_post(h: HereticSim) -> void:
+	h.seeking = false
+	h.blind_ticks = 0
+	h.march.clear()
+	if h.post.x >= 0:
+		h.march.append(WayMap.middle_of(h.post))
+		h.astray = true
+
+
 ## The way back for `h` that was drawn off its march, from its wave's map (WayMap). While that has not grown as far as here it waits, some ticks
 ## at most: false. With no way there at all its march is over.
 func _way_back(h: HereticSim) -> bool:
 	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var root: Vector2i = h.march_by if h.march_by.x >= 0 else end
+	var root: Vector2i = h.march_by if h.march_by.x >= 0 and not h.seeking else end
 	var terrain: int = dungeon_terrain_key(data)
 	var map: WayMap = _way_maps.get(root)
 	if map == null or map.key != terrain and map.rest > 0:  # one that is waited for grows to its end, however often somebody hits a wall
