@@ -944,6 +944,7 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	third.forget()
 	if ambush != null:
 		ambush.emptied()
 	for h: HereticSim in heretics:
@@ -1957,7 +1958,8 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
-				beasts.append(c)
+				if not c.rare():
+					beasts.append(c)  # a rare one feels no third, nor is it one of the three (_step_shot: the same)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())

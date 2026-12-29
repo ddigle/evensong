@@ -1285,11 +1285,11 @@ static func gear_broken(id: StringName) -> String:
 
 ## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
 const THIRD_HITS: Dictionary[StringName, String] = {
-	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다. 우두머리는 버팁니다.",
-	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적까지 꿰뚫습니다.",
-	&"holy_light": "이어서 셋째로 맞히면 빛이 옆의 적에게도 번집니다.",
-	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다. 우두머리는 버팁니다.",
-	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다. 우두머리는 버팁니다.",
+	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 맞히면 옆의 적 둘까지 절반이 번집니다.",
+	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다.",
 }
 
 

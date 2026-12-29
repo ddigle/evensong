@@ -181,9 +181,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 		c.line(NamesKo.gear_broken(s.id), BAD)  # what it does now, not what it did
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
-	if who != null and who.third_on:
-		var third: String = NamesKo.THIRD_HITS.get(Gear.base(s.id), "")
-		c.line(third)
+	c.line(third_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
@@ -192,6 +190,11 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 		if s.tempered > 0 and not s.broken():
 			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
 	return c
+
+
+## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
+static func third_line(s: ItemStack, who: Player) -> String:
+	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on else ""
 
 
 ## Beside the panel while the metal of a repair is hot (Hammer).
@@ -270,21 +273,23 @@ static func _damage(s: ItemStack, who: Player) -> int:
 
 
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
-## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: who
-## uses it goes first, then the item's own words.
+## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: the
+## third blow goes first (third_line), then who uses it, then the item's own words.
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
 	var c: Content = of_stack(s, who)
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
+	var spare: PackedStringArray = [third_line(s, who)]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
 		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
 		c.blocks.append(bare if bare.size() > 1 else rows)
-		_fit(c, BAG_MAX_H - 2 * UiText.LINE, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		spare.append_array([NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
 	return c
 
 
@@ -511,14 +516,14 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> 
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 		return c
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
-	_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 

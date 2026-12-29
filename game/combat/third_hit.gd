@@ -30,6 +30,11 @@ func landed(by: int) -> bool:
 	return n == 3
 
 
+## Everybody left the map: its clock stands still from here on, so no run goes on when they are back.
+func forget() -> void:
+	_runs.clear()
+
+
 static func num(item: StringName, key: String) -> float:
 	var row: Dictionary = Config.THIRD_HITS.get(Gear.base(item), {})
 	return row.get(key, 0.0)
@@ -71,7 +76,8 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 		a.add_burst(kind, at, num(item, "show_px"), 0, p.get_instance_id()).aim = Combat.aim_code(dir)
 
 
-## Shot `s`, its third, struck the foe with instance id `foe` at `at`: a bolt spreads to those round it. Whether the shot flies on (an arrow, once).
+## Shot `s`, its third, struck the foe with instance id `foe` at `at`: a bolt spreads to the nearest round it, by a part of what it does before the
+## weapon's element (that is for the one it struck). Whether the shot flies on (an arrow, once).
 func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 	var a: Arena = _arena.get_ref()
 	if not Config.THIRD_HITS.has(Gear.base(s.item)):
@@ -79,11 +85,20 @@ func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 	var wide: float = num(s.item, "spread_px")
 	var part: int = roundi(s.damage * num(s.item, "spread_pct") / 100.0)
 	if wide > 0.0:
+		var near: Array[Array] = []  # [how far, in which order, who]
 		for h: HereticSim in a.heretics:
-			if h.get_instance_id() != foe and h.alive() and h.pos.distance_to(at) <= wide and Combat.ground_clear(a.data, at, h.pos):
-				a.hit_heretic(h, part, s.owner_id)
+			if h.get_instance_id() != foe and a.in_circle(at, wide, h):
+				near.append([h.pos.distance_squared_to(at), near.size(), h])
 		for c: CreatureSim in a.hunted():
-			if c.get_instance_id() != foe and c.alive() and not c.rare() and c.pos.distance_to(at) <= wide and Combat.ground_clear(a.data, at, c.pos):
+			if c.get_instance_id() != foe and not c.rare() and a.creature_in_circle(at, wide, c):
+				near.append([c.pos.distance_squared_to(at), near.size(), c])
+		near.sort()
+		for to: Array in near.slice(0, Config.THIRD_SPREAD_MOST):
+			if to[2] is HereticSim:
+				var h: HereticSim = to[2]
+				a.hit_heretic(h, part, s.owner_id)
+			else:
+				var c: CreatureSim = to[2]
 				a.hit_creature(c, part, s.owner_id)
 	var row: Dictionary = Config.THIRD_HITS[Gear.base(s.item)]
 	var kind: int = row["burst"]
