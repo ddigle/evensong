@@ -55,6 +55,7 @@ func run() -> Array[String]:
 	await _check_late_join()
 	await _check_map_entry()
 	await _check_benefits()
+	await _check_deeds()
 	await _check_bodies()
 	await _check_altar_bodies()
 	await _check_holder_left()
@@ -1500,6 +1501,32 @@ func _check_benefits() -> void:
 	_tick(r, 2)
 	check(c.s.client.collection.world_benefit(), "the client lights the world benefit")
 	check_eq(r.host.restocks, restocks + 1, "eight entries: the running clock is past seven minutes, the next tick restocks")
+	_free_rig(r)
+
+
+## What a guest does is counted by the host alone; counts go out bundled, an entry that is full at once.
+func _check_deeds() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var c: Client = _join(r, 101, "herbalist", spot(r))
+	var m: NetMember = member_of_peer(r, 101)
+	var row: int = Collection.number_of(&"herbalist_gather")
+	_tick(r, Config.NET_COLLECTION_COUNT_TICKS + 2)
+	var sent: int = r.host.collection_msgs_sent
+	for i: int in 20:
+		Collection.deed(m.player, &"gather")
+		_tick(r)
+	check_eq(r.host.collection().count_at(row), 20, "the host counts what the guest gathers")
+	check(r.host.collection_msgs_sent <= sent + 1, "not a message for each: %d" % (r.host.collection_msgs_sent - sent))
+	_tick(r, Config.NET_COLLECTION_COUNT_TICKS + 2)
+	check_eq(c.s.client.collection.count_at(row), 20, "a second later the guest has them all")
+	c.s.client.collection.did("herbalist", &"gather", 5)
+	check_eq(c.s.client.collection.count_at(row), 20, "the guest's own machine counts nothing")
+	Collection.deed(m.player, &"gather", 1)
+	_tick(r, 2)
+	Collection.deed(m.player, &"gather", 9)
+	_tick(r, 2)
+	check(c.s.client.collection.has(&"herbalist_gather"), "the full entry is told at once")
 	_free_rig(r)
 
 
