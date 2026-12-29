@@ -1842,7 +1842,8 @@ const AMBUSH_BLIND_TICKS: int = 60
 const AMBUSH_LOSSES: int = 3
 const AMBUSH_SEEK_TICKS: int = 180
 ## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
-## wide dungeon has 6,120), and from the wave's middle to its own place at most MARCH_LAST_TILES.
+## wide dungeon has 6,120; a wave shares one map and waits 10 ticks at most, but each that seeks where it last saw its prey has its own, one after
+## the other: five of them in the widest wait up to 44), and from the wave's middle to its own place at most MARCH_LAST_TILES.
 const MARCH_MAP_STEP: int = 250
 const MARCH_MAP_TILES: int = 8000
 const MARCH_LAST_TILES: int = 100
