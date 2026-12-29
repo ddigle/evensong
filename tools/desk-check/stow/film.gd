@@ -59,11 +59,12 @@ func _go() -> void:
 	await _at(660)
 	_main.chest_stow()
 	await _shot_at(760, "both")
+	await _at(900)  # the other window's clock may be behind: its picture first
 	if _who == "host":
 		_room_for_one(_first(chests), false)
-	await _at(880)
+	await _at(1040)
 	_main.chest_stow()
-	await _shot_at(920, "none")
+	await _shot_at(1120, "none")
 	print("FILM %s done" % _who)
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
