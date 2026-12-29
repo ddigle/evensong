@@ -85,7 +85,8 @@ func _check_walk(r: Rig, a: Arena) -> void:
 		_tick(r)
 	_tick(r, 40)
 	var way: int = Procession.compass(pr.place - a.data.altar_center_px())
-	var prays: Array = [NetProtocol.Note.PROCESSION_PRAYS, Walls.NO_CELL, way, Config.MAP_SURFACE]
+	var at: Vector2i = Aim.feet_cell(pr.place)
+	var prays: Array = [NetProtocol.Note.PROCESSION_PRAYS, at, way, Config.MAP_SURFACE]
 	check(_told[441] == [prays] and _told[442] == [prays], "he prays: told above and below, where (%s)" % [_told])
 	pr.prayed = 1200
 	_tick(r, 8)
@@ -97,7 +98,7 @@ func _check_walk(r: Rig, a: Arena) -> void:
 	_same(r, guest, a, "after a blow")
 	pr.prayed = Config.PROCESSION_PRAYER_TICKS - 1
 	_tick(r, 8)
-	var done: Array = [NetProtocol.Note.PROCESSION_DONE, Walls.NO_CELL, way, Config.MAP_SURFACE]
+	var done: Array = [NetProtocol.Note.PROCESSION_DONE, at, way, Config.MAP_SURFACE]
 	check(_told[441] == [prays, done] and _told[442] == [prays, done], "done: told (%s)" % [_told])
 	var ash: int = Procession.ash_taken(a.data)
 	check(ash > 0 and Procession.ash_taken(guest.surface.data) == ash and guest.surface.data.content_hash() == a.data.content_hash(), "%d tiles of ash on both" % ash)
@@ -123,7 +124,7 @@ func _check_none(r: Rig, a: Arena) -> void:
 	_told[442].clear()
 	_tick(r, 8)
 	var last: Array = _told[442].back() if not _told[442].is_empty() else [-1]
-	check_eq([a.procession.source, _told[442].size(), last[0]], [-1, 1, NetProtocol.Note.PROCESSION_NONE], "at daybreak: they did not come (%s)" % [_told[442]])
+	check_eq([a.procession.source, _told[442].size(), last.slice(0, 2)], [-1, 1, [NetProtocol.Note.PROCESSION_NONE, Walls.NO_CELL]], "at daybreak: they did not come (%s)" % [_told[442]])
 
 
 ## Guest `c`'s picture of its map at the host's own tick.

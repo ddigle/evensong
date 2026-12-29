@@ -78,6 +78,11 @@ func take_events() -> Array[StringName]:
 	return out
 
 
+## The tile event `e` is about: where he prays.
+func told_at(e: StringName) -> Vector2i:
+	return Walls.NO_CELL if e == &"none" else Aim.feet_cell(place)
+
+
 ## Which of NamesKo.COMPASS `way` points to.
 static func compass(way: Vector2) -> int:
 	return posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())

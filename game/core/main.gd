@@ -3053,11 +3053,20 @@ func _vow_broken_by(r: FightRecord, what: Array) -> String:
 	return "held" if not what.is_empty() else Vow.broken(vow.taken, r, player.get_instance_id(), player.class_id())
 
 
-func _vow_broken(why: String, r: FightRecord, what: Array = []) -> void:
+## `after`: when it is heard (sec).
+func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0.0) -> void:
 	print("EVENSONG_VOW broken %s: %s" % [vow.taken, why])
 	hud.note(NamesKo.vow_broken(vow.taken, why, r, player.get_instance_id(), player.class_id(), what), Config.NOTE_GOAL_MS)
 	hud.vow_line = ""
+	if after > 0.0:
+		Sfx.later(after, &"vow_broken")
+	else:
+		Sfx.ui(&"vow_broken")
 	vow.drop()
+
+
+## PROVISIONAL: whether the vow was kept is heard so long after its boss fell (sec), whose own sound is over by then.
+const VOW_HEARD_AFTER: Dictionary[StringName, float] = {Config.CALL_LEADER: 1.0, Config.CALL_SAINT: 2.4}
 
 
 ## A called boss fell to the player: `r`, whole now, says whether the vow was kept (the blow of the last tick too).
@@ -3069,10 +3078,12 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 	var why: String = _vow_broken_by(r, what)
 	if why.is_empty():
 		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
+	var after: float = VOW_HEARD_AFTER[Config.CALL_SAINT if saint else Config.CALL_LEADER]
 	if not why.is_empty():
-		_vow_broken(why, r, what)
+		_vow_broken(why, r, what, after)
 		return
 	print("EVENSONG_VOW kept %s" % vow.taken)
+	Sfx.later(after, &"vow_kept")
 	vow.keep()
 	hud.vow_line = ""
 	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
@@ -3710,7 +3721,7 @@ func _note_procession() -> void:
 	if a == null or a.procession == null:
 		return
 	for e: StringName in a.procession.take_events():
-		_on_told(Procession.NOTES[e], Walls.NO_CELL, Procession.compass(a.procession.place - a.data.altar_center_px()), Config.MAP_SURFACE)
+		_on_told(Procession.NOTES[e], a.procession.told_at(e), Procession.compass(a.procession.place - a.data.altar_center_px()), Config.MAP_SURFACE)
 
 
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
@@ -3750,6 +3761,18 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	hud.note(NamesKo.told(note, n, map, friend), Config.NOTE_GOAL_MS)
 	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
+	elif note == NetProtocol.Note.TOMB_OPENED and map == current_map:
+		Sfx.play(&"tomb_open", (Vector2(cell) + Vector2(Config.TOMB_FOOTPRINT) / 2.0) * Config.TILE)
+	elif note == NetProtocol.Note.CALL_STANDS:
+		Sfx.ui(&"boss_called")  # to everybody, wherever he is
+	elif note in [NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_DONE] and map == current_map:
+		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
+	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
+		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
+
+
+## PROVISIONAL: a horn carries: whoever is told of the runner hears it from his side, but no farther off than this (px).
+const RUNNER_CALL_PX: float = 6.0 * Config.TILE
 
 
 ## Ticks left in which one more F opens the tomb, as this machine was told (Tomb.sure): the prompt's words.
