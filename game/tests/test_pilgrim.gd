@@ -379,6 +379,16 @@ func _check_main() -> void:
 	main._show_daylight()
 	main.step_day()
 	check("\n".join(main.hud._note_texts).contains("등불 기둥 3개를 세워"), "the third morning: he is due: %s" % [main.hud._note_texts])
+	main._note_lantern_how()
+	check(not main.hud._note_texts.has(NamesKo.LANTERN_HOW), "how a lamp is made: not with it")
+	main._ticks_run = main._lantern_how_at
+	main._note_lantern_how()
+	check_eq(main.hud._note_texts[0], NamesKo.LANTERN_HOW, "but as it goes, to who never had one")
+	var made: Crafting.Recipe = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.output == &"lantern")[0]
+	check(made.station == Crafting.WORKBENCH and made.inputs.size() == 2 and made.inputs[0].item == &"planks" and made.inputs[1].items().has(Config.MINED_ROCK_ITEM), "and so it is made")
+	main.player.inventory.seen[&"lantern"] = true
+	main._note_road_morning()
+	check_eq(main._lantern_how_at, 0, "who had one is not told")
 	main._ticks_run = 0
 	main.step_road()
 	check_eq(main.road_wanted.size(), 3, "three beams stand")

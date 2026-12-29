@@ -275,7 +275,7 @@ var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _armor_told: Dictionary[StringName, bool] = {}
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
-## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
+## last look at the bag saw (_pin_look). Saved with the character ("pinned").
 var pinned: Crafting.Recipe = null
 ## The station it was kept at, or the last of its kind opened since, and the chests beside that one: they count wherever the player is, as they
 ## will when it is made there (Main looks them up; none in a session).
@@ -866,7 +866,7 @@ func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (bottom left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (on the left edge) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
