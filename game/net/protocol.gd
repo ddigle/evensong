@@ -686,8 +686,8 @@ const SHOT_EVENTS_MAX: int = 255
 ## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
-## TOMB_WARNED's number is the slot of who pressed.
-enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON }
+## TOMB_WARNED's number is the slot of who pressed. RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
+enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -2752,7 +2752,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.poisoned = h.alive() and h.poisoned()
 	e.stunned = h.stunned()  # M9c: the skill marks (alive only)
 	e.slowed = h.slowed()
-	e.taunted = h.taunted()
+	e.taunted = h.taunted() or h.alive() and h.errand  # both are drawn as the "!" over it (Heretic.show_sim)
 	e.kind = h.kind  # 2-4a
 	e.elite = h.elite
 	e.shielded = h.shielded()

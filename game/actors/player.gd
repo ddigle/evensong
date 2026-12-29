@@ -861,6 +861,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 	Thief.slide(self)
+	if events & PlayerSim.DASHED:
+		Thief.dashed(self)
 	if skills_on:
 		# M9a: the game clock (cooldowns, the refusal mark) and the class meter; a poison tick is damage taken (the paladin's
 		# conviction), a death loses the meter. M9c: a session host's members count their clock on host time instead.
