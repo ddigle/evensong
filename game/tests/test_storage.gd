@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_placement()
 	_check_transfer()
 	_check_stow()
+	_check_peek()
 	_check_world()
 	_check_altar_moves()
 	await _check_main()
@@ -248,6 +249,32 @@ func _check_transfer() -> void:
 	check(Storage.store(null, g, 1).why == Storage.WHY_NO_CHEST, "no chest: refused")
 
 
+## What a chest aimed at shows (Storage.most_of, Hud.peek_rect): the three it holds most of, beside the prompt and before the skill row.
+func _check_peek() -> void:
+	var c: WorldData.Chest = WorldData.Chest.new()
+	check(Storage.most_of(c, 3).is_empty() and Storage.most_of(null, 3).is_empty(), "an empty chest, one never filled: nothing")
+	c.slots[0] = ItemStack.new(&"planks", 5, 0)
+	c.slots[2] = ItemStack.new(&"wild_healing", 4, ItemDB.Grade.COMMON)
+	c.slots[3] = ItemStack.new(&"stone_a", 5, 0)
+	c.slots[5] = ItemStack.new(&"wild_healing", 4, ItemDB.Grade.FINE)
+	c.slots[9] = ItemStack.new(&"sword_t1", 1, 0)
+	check_eq(Storage.most_of(c, 3).keys(), [&"wild_healing", &"planks", &"stone_a"], "the most first, both grades as one; as many: as they lie")
+	check_eq(Storage.most_of(c, 3)[&"wild_healing"], 8, "and how many")
+	var view: Vector2i = Vector2i(480, 270)
+	var hot: int = Config.HOTBAR_SLOTS
+	var at: Rect2i = Hud.prompt_rect(GameSettings.action_label(&"interact"), NamesKo.PROMPT_CHEST, hot, view)
+	for n: int in Hud.PEEKS + 1:
+		var r: Rect2i = Hud.peek_rect(at, n, hot, view)
+		check(r.position.x > at.end.x and r.end.x < Hud.skill_slot_origin(0, hot, view).x and r.end.y <= Hud.slot_origin(0, hot, view).y
+			and r.position.y > Hud.refused_at(hot, view).y + UiText.LINE, "%d: clear of the prompt, the skill row, the hotbar and a refusal: %s" % [n, r])
+		check(n == 0 or r.size.x == n * Hud.PEEK_STEP - 2, "%d icons fit" % n)
+	check_eq(Hud.peek_rect(Rect2i(at.position, at.size + Vector2i(20, 0)), 3, hot, view).size.x, 2 * Hud.PEEK_STEP - 2, "a longer key's name: two")
+	var most: int = 0
+	for id: StringName in ItemDB.ids():
+		most = maxi(most, ItemDB.get_def(id).stack_max * Config.CHEST_SLOTS)
+	check(str(most).length() * 4 <= Hud.PEEK_STEP, "a chest full of one thing (%d): its number no wider than the step" % most)
+
+
 ## The bag's materials beside their like (Storage.stow): what goes, in what order, what stays, and nothing lost on the way.
 func _check_stow() -> void:
 	var inv: Inventory = Inventory.new()
@@ -430,7 +457,18 @@ func _check_main() -> void:
 	check(main.world.fixtures.nodes.has(LIT + Vector2i(-1, 0)), "and it is drawn")
 	check_eq(main.world.fixtures.verify()["mismatches"], 0, "fixture view = data")
 	p.aim_sector = Aim.Sector.NORTH
+	# Aimed at: what it holds, unopened (and no contents made by looking); drawn again as that changes.
+	main.world.data.chests.erase(LIT + Vector2i(-1, 0))
+	main._show_prompt()
+	var bare: String = main.hud._text_key()
+	check(main.hud.peeking and main.hud.peek.is_empty() and not main.world.data.chests.has(LIT + Vector2i(-1, 0)), "aimed at: empty, and looking made none")
+	main.world.data.chest_at(LIT + Vector2i(-1, 0)).slots[4] = ItemStack.new(&"planks", 7, 0)
+	main._show_prompt()
+	check(main.hud.peek == ({&"planks": 7} as Dictionary[StringName, int]) and main.hud._text_key() != bare, "the planks in it, drawn anew")
+	main.world.data.chest_at(LIT + Vector2i(-1, 0)).slots[4] = null
 	main.pick_up()
+	main._show_prompt()
+	check(not main.hud.peeking, "not while it is open")
 	if not check(main.chest_open() and main.hud.open and p.ui_locked, "F at the chest: its panel and the inventory, the player stands"):
 		return
 	var panel: ChestPanel = main.hud.chest
