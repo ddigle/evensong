@@ -94,7 +94,9 @@ class Day:
 	const PICKS: int = 4
 	const REACT: int = 20
 	## So long (ticks) without a foe near and the fight is over.
-	const CALM_TICKS: int = 45
+	const CALM_TICKS: int = 90
+	## A foe he came no nearer to hurting in a whole fight (behind water, a wall's corner) is left alone so long, unless it hurts him.
+	const ALONE_TICKS: int = 30 * TPS
 	var knows: bool = false
 	var to: String = "dungeon"
 	var hand: String = "novice"
@@ -106,6 +108,8 @@ class Day:
 	var taken: int = 0
 	var bag_tries: Dictionary[Vector2i, int] = {}
 	var _calm: int = 0
+	var _met: Dictionary[int, int] = {}
+	var _alone_till: Dictionary[int, int] = {}
 	var ticks: int = 0
 	var walked: float = 0.0
 	var falls: int = 0
@@ -132,7 +136,9 @@ class Day:
 		ticks += 1
 		if walker == null:
 			walker = main.bot
-			main.player.hurt.connect(func(amount: int, _down: bool) -> void: taken += amount)
+			main.player.hurt.connect(func(amount: int, _down: bool) -> void:
+				taken += amount
+				_alone_till.clear())
 		var p: Player = main.player
 		if _was_at != Vector2.INF and p.sim_position.distance_to(_was_at) < 32.0:
 			walked += p.sim_position.distance_to(_was_at) / Config.TILE
@@ -179,6 +185,10 @@ class Day:
 		_calm = 0 if _foe_near() else _calm + 1
 		if fighter != null and (_calm > CALM_TICKS or not main.player.vitals.alive() or act_map != main.current_map):
 			fighter = null
+			for h: HereticSim in main.arenas[act_map].heretics if act_map == main.current_map else [] as Array[HereticSim]:
+				if h.alive() and _met.get(h.id, -1) == h.hp:
+					_alone_till[h.id] = ticks + ALONE_TICKS
+			_met.clear()
 			main.bot = walker
 			walker.parse("wait:1")
 		elif fighter == null and _calm == 0:
@@ -194,6 +204,9 @@ class Day:
 			main.bot = null
 			fights += 1
 		if fighter != null:
+			for h: HereticSim in main.arenas[main.current_map].heretics:
+				if _near(h) and not _met.has(h.id):
+					_met[h.id] = h.hp
 			fighter.play()
 		return fighter != null
 
@@ -342,10 +355,11 @@ class Day:
 		return knows or seen.has(data().map_id) and seen[data().map_id][c.y * data().size.x + c.x] == 1
 
 	func _foe_near() -> bool:
-		if not main.player.vitals.alive() or not main.arenas.has(main.current_map):
-			return false
-		return main.arenas[main.current_map].heretics.any(func(h: HereticSim) -> bool:
-			return h.alive() and h.pos.distance_to(main.player.sim_position) < (HUNTED_PX if h.has_target else FOE_PX) and Combat.line_clear(data(), h.pos, main.player.sim_position))
+		return main.player.vitals.alive() and main.arenas.has(main.current_map) and main.arenas[main.current_map].heretics.any(func(h: HereticSim) -> bool:
+			return _alone_till.get(h.id, 0) <= ticks and _near(h))
+
+	func _near(h: HereticSim) -> bool:
+		return h.alive() and h.pos.distance_to(main.player.sim_position) < (HUNTED_PX if h.has_target else FOE_PX) and Combat.line_clear(data(), h.pos, main.player.sim_position)
 
 	# --- what he does
 
