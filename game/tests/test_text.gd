@@ -505,11 +505,27 @@ func _check_milestone_fits() -> void:
 	lines.append_array(NamesKo.CHAPEL.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
 	for who: StringName in Config.VILLAGER_REQUESTS:
 		for row: Array in Config.VILLAGER_REQUESTS[who]:
 			var what: StringName = row[0]
 			var most: int = row[3]
-			lines.append(NamesKo.errand(who, what, most, most))
+			lines.append(NamesKo.errand([who] as Array[StringName], what, most, most))
+			var asked: Array = wants.get_or_add(what, [])
+			for before: Array in asked.duplicate():
+				var them: Array = before[0]
+				var all: Array[StringName] = []
+				all.assign(them)
+				if not all.has(who):
+					all.append(who)
+					var n: int = before[1]
+					lines.append(NamesKo.errand(all, what, n + most, n + most))
+					asked.append([all, n + most])
+			asked.append([[who], most])
+	check_eq([Vector2i(6, 7), Vector2i(7, 7), Vector2i(9, 7)].map(func(n: Vector2i) -> String: return NamesKo.errand([&"farmer"] as Array[StringName], &"log", n.x, n.y)),
+		["농부의 부탁 · 통나무 6/7", "농부의 부탁 · 통나무 7/7 · 다 모았습니다", "농부의 부탁 · 통나무 7/7 · 다 모았습니다"], "an errand's count: up to what is wanted, and only then all of it")
+	check_eq([1, 2, 3, 4].map(func(n: int) -> String: return NamesKo.errand_of(VillagerTalk.IDS.slice(0, n))), ["농부의 부탁 · ", "농부와 여관 주인의 부탁 · ",
+		"농부 외 둘의 부탁 · ", "농부 외 셋의 부탁 · "], "whose errand it is")
 	lines.append_array(prayer)
 	var longest: String = "가".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
 	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),

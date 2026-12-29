@@ -269,6 +269,7 @@ var _held_until: int = 0
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
+var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
 ## R79 (_watch_armor): the armour whose trait worked at the last look (&"": none, or broken), whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
@@ -622,19 +623,18 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
-## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
-func recount(head: String, text: String, last: bool = false) -> void:
-	for i: int in _note_texts.size():
-		if not _note_texts[i].begins_with(head):
-			continue
-		if last:
-			_note_texts.remove_at(i)
-			_note_until.remove_at(i)
-			break
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
+func recount(what: StringName, text: String, last: bool = false) -> void:
+	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
+	_counted[what] = text
+	if i >= 0 and not last:
 		_note_texts[i] = text
 		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
 		_redraw_soon()
 		return
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
 	note(text)
 
 

@@ -369,6 +369,8 @@ var feast: bool = false
 var _feast_said: int = -1
 ## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
 var along: DanceAlong = DanceAlong.new()
+## Whose name shows in the village (_name_one).
+var _named: HeadName = null
 ## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
 var _along_too: Dictionary[int, DanceAlong] = {}
 var _along_said: int = -1
@@ -671,6 +673,7 @@ func _physics_process(delta: float) -> void:
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
+	_name_one()
 	step_tracks()
 	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
 	if _in_session():
@@ -1961,11 +1964,9 @@ func _note_errands() -> void:
 	var p: WorldProgress = world_progress()
 	if visit == null or hud == null or p == null:
 		return
-	for id: StringName in visit.gathered(p, player.inventory):
-		var r: VillagerTalk.Request = visit.open_request(id, p)
-		var have: int = VillagerTalk.held(player.inventory, r.item)
-		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
-		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
+	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
+		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -1988,6 +1989,13 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
+## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+func _at_arms(p: Player) -> bool:
+	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
+		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
+
+
 ## Whether player `p` is being hit, dashes or is in the middle of a blow or a tool's work.
 func _in_fight(p: Player) -> bool:
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or p.vitals.dash_ticks > 0 or p.action_anim >= 0
@@ -2001,7 +2009,8 @@ func step_dance() -> void:
 		along.rest()
 	else:
 		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
-		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day():
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day() \
+				and not SpeechBubble.anyone(world.entities):  # else after another turn
 			_along_said = sky_day()
 			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
 			var word: String = NamesKo.FEAST_ALONG.get(who, "")
@@ -2031,6 +2040,42 @@ func _step_dance_too(there: bool) -> void:
 		if gone != null:
 			gone.character.rig.position.y = 0.0
 	_along_too = now
+
+
+## One name at a time of those who live or stay in the village (its people, the pilgrim, the creatures): whom F would speak to or stroke, with nobody
+## there the nearest's. Side by side they lay over each other.
+func _name_one() -> void:
+	var tags: Array[HeadName] = []
+	if folk != null:
+		tags.append_array(folk.tags())
+	if is_instance_valid(pilgrim.view):
+		tags.append(pilgrim.view.tag)
+	if beasts != null:
+		tags.append_array(beasts.tags())
+	var best: HeadName = _f_name()
+	if best != null:
+		HeadName.only(tags, best)
+	else:
+		best = HeadName.only_nearest(tags, player.sim_position, _named if is_instance_valid(_named) else null, VillagerFolk.NAME_KEEP_PX)
+	if world == null or not SpeechBubble.anyone(world.entities):  # who speaks shows no name: his is not another's for that
+		_named = best
+
+
+## The name of the villager or the creature that F is for now (FKey.press), shown unless it speaks; null: F is for neither.
+func _f_name() -> HeadName:
+	if player.data == null or not player.vitals.alive():
+		return null
+	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+	var who: StringName = FKey.villager(player, cell, folk)
+	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+	if who.is_empty() and creature == null:
+		return null
+	match FKey.press(player, cell, folk, beasts):
+		FKey.Does.VILLAGER:
+			return folk.name_him(who, player.sim_position)
+		FKey.Does.BEAST:
+			return creature.tag
+	return null
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
@@ -2108,6 +2153,8 @@ func step_beasts() -> void:
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
 	var here: bool = player.data == world.data and player.vitals.alive()
+	if _at_arms(player):
+		beasts.let_go()
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
 		if _beasts_met and hud != null:
