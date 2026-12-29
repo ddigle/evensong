@@ -391,15 +391,17 @@ func _check_stow_asked(main: Main, slot: int) -> void:
 	main.chest_stow()
 	if not check(main.net.local_ops.size() == 1 and p.inventory.describe() == had, "one request however often the key is pressed, nothing moved yet"):
 		return
-	var f: NetProtocol.InputFrame = main.net.local_ops.pop_front()
-	check_eq([f.op, f.cell, f.count, f.slot], [NetProtocol.Op.STOW, main.hud.chest.rect.position, 0b11 << (slot - p.inventory.hotbar_size), 0], "the chest, and the two slots with something to put away: %s" % f.describe_op())
-	_wait_stow(main, 20)
-	check(main.hud._note_texts.is_empty(), "no word before the answer")
+	var f: NetProtocol.InputFrame = main.net.local_ops[0]
+	check_eq([f.op, f.map, f.cell, f.count, f.slot], [NetProtocol.Op.STOW, main.current_map, main.hud.chest.rect.position, 0b11 << (slot - p.inventory.hotbar_size), 0],
+		"the chest, and the two slots with something to put away: %s" % f.describe_op())
+	main._await_stow()
+	check(main.hud._note_texts.is_empty() and main._stow_asked != null, "no word before the answer")
 	var done: Storage.Stowed = Storage.stow_at(data, p.sim_position, p.inventory, f.cell, f.count)
 	check_eq([done.edits.size(), done.items.get(&"stone_a", 0)], [1, 9], "the host's part: %s" % done.items)
-	_wait_stow(main, 1)
-	check(main.hud._note_texts.has("넣음: %s 9" % stone), "the answer is here: the note at once (%s)" % main.hud._note_texts)
-	# A friend was first: only 4 find room. Said a little later, as some that stayed.
+	main.net.local_ops.clear()  # answered (over a link: _check_stow_flow of test_net_build)
+	main._await_stow()
+	check(main.hud._note_texts.has("넣음: %s 9" % stone) and main._stow_asked == null, "the answer is here: the note at once (%s)" % main.hud._note_texts)
+	# A friend was first: only 4 find room, or none; or the request never came there.
 	for case: String in ["part", "none", "lost"]:
 		p.inventory.slots[slot] = ItemStack.new(&"stone_a", 9, 0)
 		for i: int in chest.slots.size():
@@ -407,21 +409,16 @@ func _check_stow_asked(main: Main, slot: int) -> void:
 		main.hud._note_texts.clear()
 		main.hud._refused = ""
 		main.chest_stow()
-		f = main.net.local_ops.pop_front()
+		f = main.net.local_ops[0]
 		if case != "lost":
 			for i: int in chest.slots.size():
 				chest.slots[i] = ItemStack.new(&"stone_a", ItemDB.get_def(&"stone_a").stack_max, 0)
-		if case == "part":
-			chest.slots[0].count -= 4
-		if case != "lost":
+			chest.slots[0].count -= 4 if case == "part" else 0
 			Storage.stow_at(data, p.sim_position, p.inventory, f.cell, f.count)
-		_wait_stow(main, 2)
-		check(main.hud._note_texts.is_empty() and main._stow_asked != null, "%s: not all of it went, wait for the rest" % case)
-		_wait_stow(main, Main.STOW_REST_TICKS)
-		check_eq(main.hud._note_texts.has("넣음: %s 4 · 일부 남음" % stone), case == "part", "%s: told as it went (%s)" % [case, main.hud._note_texts])
-		_wait_stow(main, Main.STOW_WAIT_TICKS)
+		main.net.local_ops.clear()
+		main._await_stow()
 		var said: bool = main.hud.refused_now() == NamesKo.refusal(Storage.WHY_ALIKE_FULL) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_ALIKE_FULL))
-		check(main._stow_asked == null and said == (case == "none"), "%s: the wait is over, and a full chest is said (%s)" % [case, main.hud._note_texts])
+		check_eq([main.hud._note_texts.has("넣음: %s 4 · 일부 남음" % stone), said, main._stow_asked], [case == "part", case == "none", null], "%s: told as it went (%s)" % [case, main.hud._note_texts])
 	# What cannot go is said without asking the host.
 	main.hud.chest.stays = [&"stone_a"]
 	main.chest_stow()
@@ -434,12 +431,6 @@ func _check_stow_asked(main: Main, slot: int) -> void:
 	for i: int in chest.slots.size():
 		chest.slots[i] = was[i]
 	check_eq(p.inventory.describe(), had, "(the bag as it was)")
-
-
-static func _wait_stow(main: Main, ticks: int) -> void:
-	for i: int in ticks:
-		main._ticks_run += 1
-		main._await_stow()
 
 
 ## In the open chest: the right click on a bag slot, the ribbon, the card's line and the key; and what is picked by hand goes all the same.

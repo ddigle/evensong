@@ -1851,12 +1851,16 @@ func _check_stow_flow() -> void:
 	var before: Dictionary[String, int] = r.bytes_by_kind.duplicate()
 	b.action = stow_press(near, b.s.local.player.inventory, [&"planks"] as Array[StringName])
 	a.action = stow_press(near, a.s.local.player.inventory)
+	var for_a: NetProtocol.InputFrame = a.action.op
+	var for_b: NetProtocol.InputFrame = b.action.op
 	r.clients.reverse()
 	_tick(r)
 	r.clients.reverse()
 	a.action = null
 	b.action = null
+	check(a.s.swap_waits(for_a) and b.s.swap_waits(for_b), "both wait for the answer")
 	_tick(r, 12)
+	check(not a.s.swap_waits(for_a) and not b.s.swap_waits(for_b), "both have it a round trip later, the refused one too")
 	check(stowed(ma) == 1 and ma.player.inventory.slots[bag] == null and ma.player.inventory.slots[bag + 1] == null, "the miner's stones and planks are in (%s)" % ma.player.inventory.describe())
 	check(stowed(mb) == 0 and mb.refused(Storage.WHY_ALIKE_FULL) == 1 and mb.player.inventory.count_of(&"stone_a") == 60, "the archer, in the same tick, finds the stones' slot full: refused, his 60 kept (%s)" % mb.ops_refused)
 	check(mb.player.inventory.count_of(&"planks") == 20 and data.chests[beside].slots[0].count == 21, "his planks were to stay: not named, not moved (%s)" % _chest_text(data, beside))

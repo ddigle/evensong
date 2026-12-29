@@ -5382,24 +5382,23 @@ func chest_stow() -> void:
 		return
 	if _in_session():
 		var f: NetProtocol.InputFrame = request(NetProtocol.Op.STOW, 0, Storage.stow_mask(player.inventory, hud.chest.stays))
+		f.map = current_map
 		f.cell = hud.chest.rect.position
 		net.queue_op(f)
-		_stow_asked = m
+		_stow_asked = f
+		_stow_look = m
 		_stow_had = _past_the_hotbar(m)
-		_stow_waits = _ticks_run + STOW_WAIT_TICKS
 		print("EVENSONG_CHEST stow request %s slots=%04x" % [m.items, f.count])
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
 
 
-## What the host was asked to put away as this machine saw it (Storage.stow_look; null: nothing is waited for), and how much of each the bag held then.
-var _stow_asked: Storage.Stowed = null
+## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
+## each of those the bag held then.
+var _stow_asked: NetProtocol.InputFrame = null
+var _stow_look: Storage.Stowed = null
 var _stow_had: Dictionary[StringName, int] = {}
-var _stow_waits: int = 0
-## IMPL: how long an answer is waited for (ticks), and how long the rest of one that went only in part.
-const STOW_WAIT_TICKS: int = 180
-const STOW_REST_TICKS: int = 30
 
 
 ## How many of each item in `m` the bag holds past the hotbar.
@@ -5414,28 +5413,21 @@ func _past_the_hotbar(m: Storage.Stowed) -> Dictionary[StringName, int]:
 	return out
 
 
-## In a session: says what the last STOW put away, once the bag shows it: what left it, never more than was asked. Less (a friend was first at the
-## chest) is said a little later, as some that stayed. Nothing at all: why, by the chests as they are now.
+## In a session: once the last STOW is answered (NetSession.swap_waits: the host sends the bag whether anything went or not, or it is given up), says
+## what truly left the bag. Less than was asked (a friend was first at the chest): some stayed. Nothing at all: why, by the chests as they are now.
 func _await_stow() -> void:
-	if _stow_asked == null:
-		return
-	var asked: Storage.Stowed = _stow_asked
-	var now: Dictionary[StringName, int] = _past_the_hotbar(asked)
-	var went: Storage.Stowed = Storage.Stowed.new()
-	went.beside = asked.beside
-	went.full = asked.full
-	var short: bool = false
-	for id: StringName in asked.items:
-		var n: int = clampi(_stow_had[id] - now[id], 0, asked.items[id])
-		short = short or n < asked.items[id]
-		if n > 0:
-			went.items[id] = n
-	if short and not went.items.is_empty():
-		_stow_waits = mini(_stow_waits, _ticks_run + STOW_REST_TICKS)
-	if short and _ticks_run < _stow_waits:
+	if _stow_asked == null or net.swap_waits(_stow_asked):
 		return
 	_stow_asked = null
-	went.full = went.full or short
+	var now: Dictionary[StringName, int] = _past_the_hotbar(_stow_look)
+	var went: Storage.Stowed = Storage.Stowed.new()
+	went.beside = _stow_look.beside
+	went.full = _stow_look.full
+	for id: StringName in _stow_look.items:
+		var n: int = clampi(_stow_had[id] - now[id], 0, _stow_look.items[id])
+		went.full = went.full or n < _stow_look.items[id]
+		if n > 0:
+			went.items[id] = n
 	if not went.items.is_empty():
 		print("EVENSONG_CHEST stowed %s full=%s" % [went.items, went.full])
 		hud.note(NamesKo.stowed(went))

@@ -1484,8 +1484,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if (frame.op == NetProtocol.Op.SELECT or frame.op == NetProtocol.Op.SWAP) and m.gate != null:
-		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps)
+	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW] and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's too
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 

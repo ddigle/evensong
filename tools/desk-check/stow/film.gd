@@ -5,7 +5,8 @@ extends SceneTree
 ##   script|film2.gd|--join=127.0.0.1:24658 --class=miner --weather=clear --bot=wait:99999
 ## The host sets down two chests and fills the bags; silver is to stay in both. Pictures, OUT/<host | client>_stow_<what>.png: "open" both windows
 ## open, the ribbon on the silver; "host" the host has pressed; "client" the client has; "both" both in one moment with room for one's stones: one
-## screen says stones and planks went in, the other planks alone and that some stayed. After each the two chests should look the same on both screens.
+## screen says stones and planks went in, the other planks alone and that some stayed; "none" the same with stones alone in the bags: the second
+## is told that the chest is full. After each the two chests should look the same on both screens.
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -54,10 +55,15 @@ func _go() -> void:
 	await _shot_at(480, "client")
 	await _at(540)
 	if _who == "host":
-		_room_for_one(_first(chests))
+		_room_for_one(_first(chests), true)
 	await _at(660)
 	_main.chest_stow()
 	await _shot_at(760, "both")
+	if _who == "host":
+		_room_for_one(_first(chests), false)
+	await _at(880)
+	_main.chest_stow()
+	await _shot_at(920, "none")
 	print("FILM %s done" % _who)
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
@@ -105,22 +111,23 @@ static func _first(chests: Array[Rect2i]) -> Rect2i:
 	return chests[0] if chests[0].position.x < chests[1].position.x else chests[1]
 
 
-func _bag(m: NetMember) -> void:
+func _bag(m: NetMember, planks: bool = true) -> void:
 	var inv: Inventory = m.player.inventory
 	for i: int in range(inv.hotbar_size, inv.size()):
 		inv.slots[i] = null
 	inv.slots[inv.hotbar_size] = ItemStack.new(&"stone_a", 40, 0)
-	inv.slots[inv.hotbar_size + 1] = ItemStack.new(&"planks", 12, 0)
+	if planks:
+		inv.slots[inv.hotbar_size + 1] = ItemStack.new(&"planks", 12, 0)
 	inv.slots[inv.hotbar_size + 2] = ItemStack.new(&"ingot_silver", 7, 0)
 	m.inventory_dirty = true
 
 
-## The first chest full but for 40 stones, both bags as at the start.
-func _room_for_one(chest: Rect2i) -> void:
+## The first chest full but for 40 stones, both bags as at the start (without `planks`: none in them).
+func _room_for_one(chest: Rect2i, planks: bool) -> void:
 	for i: int in Config.CHEST_SLOTS:
 		_main.net.host.apply_world_edit(EditLog.WorldEdit.chest_slot(chest.position, i, ItemStack.new(&"stone_a", 59 if i == 0 else 99, 0)))
 	for slot: int in _main.net.slots():
-		_bag(_main.net.members[slot])
+		_bag(_main.net.members[slot], planks)
 
 
 func _wait(ticks: int) -> void:
