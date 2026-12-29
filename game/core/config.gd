@@ -1795,8 +1795,8 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
 ## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
-## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (no class fewer than 2 of 4; basic gear 11 / 14) and
-## 19 / 18 of 20 in dungeon 2 (the miner 3 / 2 of 4, the others all). Every fight was over within a minute.
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16) and
+## 19 / 15 of 20 in dungeon 2 (silver 19 / 17). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
