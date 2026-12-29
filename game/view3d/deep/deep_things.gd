@@ -67,6 +67,9 @@ func tile(x: int, y: int) -> void:
 				lot.put(StringName("grave%d" % grave), Vector3(x + 0.5, 0, y))
 			if plan.second and sick_before(x, y) > 0.0:
 				roots.along_side(x, y)
+			var spot: DeepSpots.Spot = plan.spots.by_tile.get(c)
+			if spot != null and spot.what == DeepSpots.What.ROOTS and plan.sick(x, y):
+				roots.creep(spot, x, y)
 		DeepPlan.Kind.ROCK:
 			if plan.second:
 				roots.over(x, y)

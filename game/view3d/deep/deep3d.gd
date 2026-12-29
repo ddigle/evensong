@@ -88,8 +88,11 @@ static func relief_of(d: WorldData) -> Image:
 	return DeepLook.new(d.map_id == Config.MAP_DUNGEON2).own("relief").get_image()
 
 
+## Where the boss of `d` is. A session's guest who is not down there has no fight but still knows the place.
 static func lair_of(d: WorldData) -> BossRoom.Layout:
-	return d.boss_fight.room if d.boss_fight != null else null
+	if d.boss_fight != null:
+		return d.boss_fight.room
+	return d.boss_site.layout() if d.boss_site != null else null
 
 
 ## Takes what is `made`; furnish() lays it out.

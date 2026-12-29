@@ -320,6 +320,7 @@ class FoeTrack:
 			snaps.pop_front()
 		as_kind.kind = s.e.kind
 		as_kind.elite = s.e.elite
+		as_kind.trick = s.e.trick
 		var at: FoeAttack = attacks.back() if not attacks.is_empty() else null
 		var attacking: bool = s.e.state == HereticSim.State.ATTACK
 		if at != null and at.end == null:
@@ -362,9 +363,14 @@ class FoeTrack:
 				return -INF if whole else float(at.end.tick)
 		return -INF
 
+	## How long attack `at` crouches (a named flagellant's oath: shorter).
+	func crouch(at: FoeAttack) -> int:
+		as_kind.oath = as_kind.kind == HereticSim.FLAGELLANT and at.last.e.does
+		return as_kind.telegraph()
+
 	## Its charge runs at `t` as far as this client knows: past the crouch, no word of its end by then.
 	func running(at: FoeAttack, t: float) -> bool:
-		return as_kind.charges() and at != null and t >= at.since + as_kind.telegraph() and (at.end == null or at.end.tick > t)
+		return as_kind.charges() and at != null and t >= at.since + crouch(at) and (at.end == null or at.end.tick > t)
 
 	## The body is drawn ahead of t_draw (a knife's never).
 	func ahead(t_draw: float, t_fresh: float) -> bool:
@@ -378,7 +384,7 @@ class FoeTrack:
 		var speed: float = as_kind.num("charge_speed") / Config.NET_TICK_RATE
 		if s.e.slowed:
 			speed *= 1.0 - Skills.num_f(Skills.SWEEP, "slow_pct") / 100.0
-		var run_from: float = at.since + as_kind.telegraph()
+		var run_from: float = at.since + crouch(at)
 		var known: float = maxf(s.tick, run_from)
 		var off: float = (s.e.pos - at.first.e.pos).dot(dir)
 		var gone: float = off if at.first.tick <= run_from else (known - run_from) * speed
@@ -577,6 +583,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	data = p_data
 	arena = Arena.mirror(p_data)
 	arena.kinds_on = true  # 2-4a: CombatView draws the kinds' things
+	arena.tricks_on = true  # the elites' names (Main); which of the two tricks, the record says
 	foe_shots.clear()
 	bombs.clear()
 	grounds.clear()
@@ -1134,6 +1141,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			arena.splashes.append(sp)
 	_sample_skills(t_fresh, t_draw, positions)  # M9c
 	_sample_foe_things(t_fresh)  # 2-4a
+	_sample_prayer()
 	if boss != null:
 		boss.sample(t_fresh, t_draw)  # M12c: the body a buffer behind, the warnings at once
 	arena.shrine_hp = shrine_hp_at(t_draw)
@@ -1404,6 +1412,20 @@ func shrine_hp_at(t: float) -> int:
 	return hp
 
 
+## The chapel's priest at prayer, for those who draw his ring and his halo (Chapel.ring_px, fill): the mirror's chapel is never stepped.
+func _sample_prayer() -> void:
+	var him: HereticSim = null
+	for h: HereticSim in arena.heretics:
+		if h.prayer > 0:
+			him = h
+	if arena.chapel == null:
+		if him == null or map != Config.MAP_DUNGEON:
+			return
+		arena.chapel = Chapel.new()
+	arena.chapel.priest = him
+	arena.chapel.prayed = mini(him.prayer, Config.CHAPEL_PRAYER_TICKS) if him != null else 0
+
+
 ## One heretic as drawn at `t_draw` (its wind-up at `t_fresh`), or null (not there yet, or gone). 2-4a: another kind than the knife: its body
 ## from FoeTrack.body_time on, its attack by _fresh_attack (`world`: the mirror arena, whose walls and light stop a charge; null: none do); a
 ## priest's shield and heal at `t_fresh` like his cast. perf [10]: `reuse` (sample): the track's own HereticSim filled again in place (every
@@ -1435,7 +1457,16 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.kind = a.e.kind  # 2-4a
 	h.elite = a.e.elite
 	h.pos = a.e.pos
-	if b != null and t > a.tick:
+	h.trick = a.e.trick
+	h.spent = n.e.spent
+	h.oath = false
+	h.ring = false
+	h.cast_kind = HereticSim.Cast.HEAL
+	h.sink_in = maxi(n.e.up_in - maxi(floori(t_fresh - n.tick), 0), 1) if n.e.sunk() else 0
+	if h.sink_in > 0:
+		h.attack_at = n.e.spot
+	h.prayer = maxi(floori(t_fresh - n.tick) + ((n.tick - n.e.prays_since) & 0xFFFF), 1) if n.e.praying else 0
+	if b != null and t > a.tick and not h.rooted():  # a root is never on its way: it goes under here and comes up there
 		h.pos = a.e.pos.lerp(b.e.pos, clampf((t - a.tick) / float(b.tick - a.tick), 0.0, 1.0))
 	h.facing = a.e.facing
 	h.walking = a.e.walking
@@ -1468,7 +1499,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 			src = a
 		if src != null:
 			var st: int = floori(t_fresh - src.since)
-			var lasts: int = HereticSim.attack_ticks(RigData.sheet_row(src.e.facing)) + (h.num_i("elite_gap") if h.elite else 0)
+			var lasts: int = HereticSim.attack_ticks(RigData.sheet_row(src.e.facing)) + (h.num_i("elite_gap") if h.again() else 0)
 			if st >= 0 and st < lasts:
 				h.state = HereticSim.State.ATTACK
 				h.state_ticks = st
@@ -1491,6 +1522,10 @@ static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: fl
 	if at == null or at.since > t_fresh:
 		return
 	var st: int = floori(t_fresh - at.since)
+	var does: bool = at.last.e.does
+	h.oath = does and h.kind == HereticSim.FLAGELLANT
+	h.ring = does and h.kind == HereticSim.FIREBOMB
+	h.cast_kind = HereticSim.Cast.RAISE if does and h.kind == HereticSim.PRIEST else HereticSim.Cast.HEAL
 	if at.end != null and at.end.tick <= t_fresh:
 		if h.state == HereticSim.State.ATTACK:
 			h.state = HereticSim.State.CHASE
