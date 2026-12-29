@@ -14,6 +14,8 @@ func run() -> Array[String]:
 	_check_words(&"farmer", "회복 약초 씨앗 3개")
 	_check_words(&"smith", "등불 기둥 3개")
 	_check_words(&"miller", "버섯 수프 3개")
+	_check_words(&"innkeeper", "냄비 스튜 2개")
+	_check_table_card()
 	_check_scene()
 	_check_hone()
 	for kind: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
@@ -21,6 +23,7 @@ func run() -> Array[String]:
 	for kind: int in KINDS:
 		await _check_stone(kind)
 		await _check_pinwheel(kind)
+		await _check_table(kind)
 	return failures
 
 
@@ -110,11 +113,9 @@ func _check_end() -> void:
 	var wish: VillagerTalk.Request = VillagerTalk.request(&"innkeeper", 5, 1, 0)
 	bag.clear()
 	bag.add(wish.item, wish.count)
-	check(VillagerTalk.hand_over(&"innkeeper", wish, bag, other).is_empty() and other.tale(&"innkeeper") == 11, "one whose tale has no end yet: thanked as ever, and his number waits before it")
-	other.tales[&"innkeeper"] = 40
-	other.pass_time(1, 0)
-	check(other.serve(&"innkeeper") and other.tale(&"innkeeper") == 11, "one that was past it comes back to wait")
-	# The miller had none till the dishes came: a world that waited for it has his soups with the next favour.
+	check(VillagerTalk.hand_over(&"innkeeper", wish, bag, other).is_empty() and other.tale(&"innkeeper") == 12 and bag.count_of(Meal.STEW) == 2,
+		"the innkeeper's end, for a world that waited for it too: two stews")
+	check_eq(VillageTales.most(&"baker"), 11, "one whose tale has no end yet waits before it")
 	other.tales[&"miller"] = 11
 	var iron: VillagerTalk.Request = VillagerTalk.request(&"miller", 5, 1, 0)
 	bag.clear()
@@ -413,6 +414,86 @@ func _check_pinwheel(kind: int) -> void:
 	main._feast_wait = 0
 	main.step_folk()
 	check(yard.tale_tiles.is_empty() and not yard.tale_things.has(&"miller") and main._pressed(me, cell) != FKey.Does.PINWHEEL, "%s: nor is F its" % name)
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
+## The card of the innkeeper's table: a line for each who lives there, whatever they want.
+func _check_table_card() -> void:
+	var d: WorldData = _village(Village.Kind.OAK)
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5, true, d)
+	var bag: Inventory = Inventory.new()
+	var c: InfoCard.Content = InfoCard.of_table(v, d.progress, bag)
+	check_eq(c.blocks.size(), 2, "before the first tier the farmer alone lives there: two rows")
+	for id: StringName in Config.VILLAGER_REQUESTS:
+		for row: Array in Config.VILLAGER_REQUESTS[id]:
+			var most: int = row[3]
+			var each: int = row[4]
+			var item: StringName = row[0]
+			var wide: InfoCard.Content = InfoCard.Content.new(NamesKo.BOARD)
+			wide.blocks.append([[NamesKo.villager(id), UiText.INK], [NamesKo.BOARD_PAYS.format({"money": most * each}), UiText.DIM]])
+			wide.blocks.append([["", UiText.INK], [NamesKo.wanted_of(item, most, most), UiText.INK]])
+			check(InfoCard.rows_of(wide).size() == 2, "%s, %s: two rows" % [id, item])
+
+
+## In the game: the innkeeper's table from the dawn after the seventh favour, on tiles that were shut before, and F at it.
+func _check_table(kind: int) -> void:
+	var name: String = Village.Kind.keys()[kind]
+	Village.new_kind = kind
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var d: WorldData = main.world.data
+	var p: WorldProgress = main.world_progress()
+	var yard: VillageView = main.world.village
+	var me: Player = main.player
+	var olds: Array[VillageView.Part] = yard._parts.filter(func(part: VillageView.Part) -> bool: return part.spec != null and part.spec.what == &"table")
+	p.altar_tier = 0
+	check(VillageTales.tiles(d, &"innkeeper").is_empty(), "%s: no inn, no table" % name)
+	p.altar_tier = 2
+	p.day_tier = 2
+	main.raise_village(true)
+	var shut: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
+	main.put_test_tale(&"innkeeper")
+	main.step_folk()
+	check(d.layers[WorldData.Layer.PLACEABLE] == shut, "%s: no tile of the world changes for it" % name)
+	var its: Array[Vector2i] = VillageTales.tiles(d, &"innkeeper")
+	check(its.size() >= 2 and its.all(func(c: Vector2i) -> bool: return Movement.is_blocked(d, c) and yard.tale_tiles.get(c, &"") == &"innkeeper"), "%s: its tiles, all shut: %s" % [name, its])
+	var new_one: bool = kind == Village.Kind.OAK
+	check(yard.tale_things.has(&"innkeeper") == new_one and yard.tales_on.has(&"innkeeper"), "%s: a new table: %s" % [name, new_one])
+	check(olds.size() == (0 if kind == Village.Kind.RIVER else 1) and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible != new_one), "%s: the old one stands or goes" % name)
+	if new_one:
+		check(Cards3D.bodies().has((yard.tale_things[&"innkeeper"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"long_table", "props") != null, "%s: a solid stands for it" % name)
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
+	check(walk.has(Aim.feet_cell(me.sim_position)), "%s: one can come to it" % name)
+	var cell: Vector2i = Aim.target_cell(me.sim_position, me.aim_sector)
+	check(its.has(cell) and main.prompt_for(me)[1] == NamesKo.TABLE, "%s: --test-long-table: before it, F is its" % name)
+	p.served.append(&"smith")
+	me.inventory.clear()
+	var wish: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+	me.inventory.add(wish.item, wish.count)
+	check(main.pick_up() and main.hud.board != null, "%s: F: the card" % name)
+	var lines: Array[String] = []
+	for row: Array in InfoCard.rows_of(main.hud.board):
+		lines.append(" ".join(row.map(func(seg: Array) -> String: return str(seg[1]))))
+	check_eq(lines.size(), 7, "%s: two rows for each who waits, one for who has it: %s" % [name, lines])
+	check(lines[1].contains("%d/%d" % [wish.count, wish.count]) and lines[0].contains(NamesKo.BOARD_PAYS.format({"money": wish.reward})) and lines[4].contains(NamesKo.BOARD_DONE), "%s: what is in the bag, what it pays, who has it" % name)
+	check_eq(main.visit.errands(p).map(func(e: VillagerTalk.Errand) -> int: return e.who.size()).reduce(func(a: int, b: int) -> int: return a + b, 0), 3, "%s: the three are as good as told" % name)
+	check(main.visit.brings(&"farmer", p, me.inventory), "%s: the farmer's can be handed over at once" % name)
+	main.step_folk()
+	check(main.hud.board != null and main.hud.card_now() == main.hud.board, "%s: it stays" % name)
+	check(main.pick_up() and main.hud.board == null, "%s: F again: away" % name)
+	check(main.pick_up() and main.hud.board != null, "%s: and again" % name)
+	var by: Vector2 = me.sim_position
+	me.teleport(by + Vector2(0, 6 * Config.TILE))
+	main.step_folk()
+	check(main.hud.board == null, "%s: gone from it: away" % name)
+	p.tales.clear()
+	main._feast_wait = 0
+	main.step_folk()
+	check(not yard.tale_tiles.values().has(&"innkeeper") and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible), "%s: a world without the favours: as it was" % name)
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
