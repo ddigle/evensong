@@ -54,7 +54,7 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit) -> void:
 
 
 ## Whether VEGETATION value `v` is a plant, not bare soil.
-static func _grows(v: int) -> bool:
+static func grows(v: int) -> bool:
 	var f: Farming.Field = Farming.Field.of(v)
 	return v != 0 and (f == null or f.kind != Farming.KIND_NONE)
 
@@ -81,7 +81,7 @@ static func place_of(d: WorldData, e: EditLog.WorldEdit) -> Vector2:
 				WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.FLOOR_PIECE:
 					gone = e.value == 0
 				WorldData.Layer.VEGETATION:
-					gone = _grows(d.get_value(e.layer, e.cell)) and not _grows(e.value)  # a field stays wet after the harvest
+					gone = grows(d.get_value(e.layer, e.cell)) and not grows(e.value)  # a field stays wet after the harvest
 				WorldData.Layer.PLACEABLE:
 					gone = GONE.has(e.value)
 			if gone and d.get_value(e.layer, e.cell) != e.value:

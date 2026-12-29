@@ -190,6 +190,8 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
+	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	var blow: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -2000,9 +2002,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
-				struck.append(h)
+				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
+				if h.hp < had:
+					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
@@ -2035,7 +2039,8 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 
 
 ## PROVISIONAL (not in docs; narrows M4a's "a pickaxe aimed at a wall hits nobody"): pickaxe `item` of player `p`, its marked tile a wall's,
-## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at): it attacks instead of mining.
+## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at), no further to the side than
+## Config.PICK_POINT_ARC_DEG: it attacks instead of mining.
 ## A figure is drawn 28 px over its feet, so beside the miner under a wall the mouse on its body marks the wall's tile.
 func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var a: Combat.Attack = Combat.attack_for(item)
@@ -2044,14 +2049,14 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, a.arc_deg) \
+		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
-		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, a.arc_deg) \
+		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
 			return true
-	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
+	return boss != null and boss.in_arc(from, dir, a.reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
 
 

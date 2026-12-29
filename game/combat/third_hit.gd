@@ -1,7 +1,7 @@
 class_name ThirdHit
 extends RefCounted
 ## docs/design/combat.md "기본 공격의 셋째 타": every third blow of a basic attack that meets a foe, none of the three more than THIRD_GAP_TICKS after
-## the one before, does what its weapon does (Config.THIRD_HITS), on that foe as long as it lives. Its damage is the same. A leader is met and counted
+## the one before, does what its weapon does (Config.THIRD_HITS), on that foe as long as it lives and felt the blow. Its damage is the same. A leader is met and counted
 ## but feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. Offline only so far (`on`: Main.ensure_combat); each arena
 ## counts its own; neither saved nor sent.
 
@@ -53,7 +53,9 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 			continue
 		var away: Vector2 = _away(p.sim_position, h.pos, dir)
 		felt = push > 0.0 and a._push(h, away, push) > 0.0 or felt
-		felt = a.stun_heretic(h, stun) or felt
+		if a.stun_heretic(h, stun):
+			felt = true
+			_show_on(p, item, h.pos)
 		if slow > 0:
 			a.slow_heretic(h, slow, slow_ticks)
 			felt = true
@@ -66,14 +68,30 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 		if stun > 0:
 			a.herd.stun(c, stun)
 			felt = true
+			_show_on(p, item, c.pos)
 		if slow > 0:
 			a.herd.slow(c, slow, slow_ticks)
 			felt = true
-	if felt:
-		var row: Dictionary = Config.THIRD_HITS[Gear.base(item)]
-		var kind: int = row["burst"]
-		var at: Vector2 = p.sim_position if CombatView.is_arc(kind) else p.sim_position + dir * num(item, "show_at_px")
-		a.add_burst(kind, at, num(item, "show_px"), 0, p.get_instance_id()).aim = Combat.aim_code(dir)
+	if felt and num(item, "show_on") <= 0.0:
+		var b: Arena.Burst = _show(p.get_instance_id(), item, p.sim_position + dir * num(item, "show_at_px"))
+		b.aim = Combat.aim_code(dir)
+		if CombatView.is_arc(b.kind):
+			b.arc_deg = Combat.attack_for(item).arc_deg
+
+
+## Its picture over the head of one it struck, for a weapon whose picture goes there (show_on).
+func _show_on(p: Player, item: StringName, at: Vector2) -> void:
+	if num(item, "show_on") > 0.0:
+		_show(p.get_instance_id(), item, at)
+
+
+func _show(by: int, item: StringName, at: Vector2) -> Arena.Burst:
+	var a: Arena = _arena.get_ref()
+	var row: Dictionary = Config.THIRD_HITS[Gear.base(item)]
+	var kind: int = row["burst"]
+	var b: Arena.Burst = a.add_burst(kind, at, num(item, "show_px"), 0, by)
+	b.blow = true
+	return b
 
 
 ## Shot `s`, its third, struck the foe with instance id `foe` at `at`: a bolt spreads to the nearest round it, by a part of what it does before the
@@ -100,9 +118,7 @@ func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 			else:
 				var c: CreatureSim = to[2]
 				a.hit_creature(c, part, s.owner_id)
-	var row: Dictionary = Config.THIRD_HITS[Gear.base(s.item)]
-	var kind: int = row["burst"]
-	a.add_burst(kind, at, num(s.item, "show_px"), 0, s.owner_id)
+	_show(s.owner_id, s.item, at)
 	return num(s.item, "through") > 0.0
 
 
