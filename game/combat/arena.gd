@@ -1224,11 +1224,14 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
 		if lost and (h.seeking or not h.march.is_empty()):
-			h.losses += 1
+			if not h.stirred or h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
+				h.lost_at = h.clock
+				h.losses += 1
 			if h.losses >= 2 * Config.AMBUSH_LOSSES:
 				h.march.clear()
 				h.seeking = false
 				h.home = h.pos
+				h.post = Vector2i(-1, -1)
 			elif h.losses >= Config.AMBUSH_LOSSES:
 				_seek(h)
 			else:
@@ -1243,7 +1246,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
 			_set_state(h, HereticSim.State.IDLE)
 			_wander(h)  # R83: round its home at night
-		elif h.state == HereticSim.State.CHASE and h.pos.distance_to(h.home) <= Config.HERETIC_HOME_NEAR_PX:
+		elif h.state == HereticSim.State.CHASE and h.post.x < 0 and h.pos.distance_to(h.home) <= Config.HERETIC_HOME_NEAR_PX:
 			h.home = h.pos
 			_set_state(h, HereticSim.State.IDLE)
 		elif h.pos.distance_to(h.home) > Config.HERETIC_HOME_IDLE_PX:
@@ -1254,6 +1257,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	if not lost:
+		h.stirred = h.blind_ticks > 0
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position
