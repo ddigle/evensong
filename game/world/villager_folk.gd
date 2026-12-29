@@ -24,6 +24,10 @@ var _altar: Rect2i = Rect2i()
 var _ring: Array[int] = []
 ## When it rains today (Weather.rains).
 var _rains: Array[Vector2i] = []
+## Whether today is a new world's first, where its player came into it (village px), and till when those who live there wait for him (Villagers.welcome).
+var _first: bool = false
+var _player: Vector2 = Vector2.ZERO
+var _waits: int = Config.VILLAGER_WELCOME_LAST
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
@@ -64,6 +68,8 @@ func clear() -> void:
 	holds.clear()
 	_hails.clear()
 	_rains = []
+	_first = false
+	_waits = Config.VILLAGER_WELCOME_LAST
 
 
 ## The altar stands on map cells `rect` now (no area: it is carried): asked every tick, new plans only when it moved.
@@ -98,6 +104,23 @@ func rain_at(rains: Array[Vector2i]) -> void:
 		_plan_all()
 
 
+## Whether today is a new world's first (`on`), whose player came into it at `player` (world px): asked every tick, new plans only when it changes.
+func first_day(on: bool, player: Vector2) -> void:
+	if on == _first:
+		return
+	_first = on
+	_player = player - origin
+	_plan_all()
+
+
+## Villager `id` has greeted this machine's player: on the first morning it goes to its work a while later.
+func greeted(id: StringName) -> void:
+	var until: int = _ticks + Config.VILLAGER_WELCOME_TICKS
+	if _first and until < _waits and plans.any(func(p: Villagers.Plan) -> bool: return p != null and p.id == id and p.group.is_empty()):
+		_waits = until
+		_plan_all()
+
+
 func _is_here(i: int, raised: Array[StringName]) -> bool:
 	var group: StringName = StringName(str(_entries[i].get("group", "")))
 	return group.is_empty() or raised.has(group)
@@ -113,6 +136,8 @@ func _plan_all() -> void:
 		if _altar == _home:
 			var k: int = _ring.find(i)
 			plans[i] = Villagers.plan(_entries[i], _home.position, Config.NET_TICK_RATE, false, spread[k] if k >= 0 else NAN)
+			if _first and plans[i].group.is_empty():
+				Villagers.welcome(plans[i], _entries[i], _player, _waits)
 			Villagers.keep_dry(plans[i], _entries[i], _rains, i)
 			continue
 		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
@@ -130,7 +155,7 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 		if not is_instance_valid(views[i]):
 			continue
 		var here: bool = plans[i] != null and _is_here(i, raised)
-		var reach: float = VillagerHello.REACH_PX + Config.TILE if _hails.has(i) else Config.VILLAGER_TALK_PX
+		var reach: float = _hello_px(i) + Config.TILE if _hails.has(i) else Config.VILLAGER_TALK_PX
 		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF, reach) if plans[i] != null else Villagers.Spot.new()
 		if not here:
 			s.outdoors = false
@@ -222,7 +247,7 @@ func say(id: StringName, text: String) -> void:
 ## and does not dance, run or have enough of waiting for him; &"" for nobody, and while anybody speaks.
 func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
 	var best: StringName = &""
-	var least: float = VillagerHello.REACH_PX
+	var least: float = INF
 	if views.any(func(v: VillagerView) -> bool: return is_instance_valid(v) and SpeechBubble.anyone(v.get_parent())):
 		return best
 	for i: int in views.size():
@@ -232,10 +257,16 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
 		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
-		if far <= least and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
+		if far <= minf(least, _hello_px(i)) and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
 			least = far
 			best = v.id
 	return best
+
+
+## From how near number `i` says hello (px): from farther while it waits on a new world's first morning.
+func _hello_px(i: int) -> float:
+	var waits: bool = _first and _ticks < _waits and plans[i] != null and plans[i].group.is_empty()
+	return Config.VILLAGER_WELCOME_HELLO_PX if waits else VillagerHello.REACH_PX
 
 
 ## Villager `id` says hello with `text`: it stops, turns to the player and hops.
