@@ -1,16 +1,22 @@
 extends "res://tests/base_test.gd"
 ## A material's card shows what it makes (Crafting.makes, InfoCard.Content.icons; docs/design/gear.md, ○): only what the stations' lists show this
-## player, bright what those lists would make now; and it fits.
+## player, bright what those lists would make now; and it fits. A worn piece's card says what repairs it (InfoCard.note_of).
 
+const C := preload("res://tests/test_combat.gd")
 const STATIONS: Array[StringName] = [Crafting.HAND, Crafting.WORKBENCH, Crafting.ANVIL, Crafting.ALCHEMY, Crafting.RELIC, Crafting.CIRCLE]
 const SILVER: StringName = &"ingot_silver"
+
+var _nodes: Array[Node] = []
 
 
 func run() -> Array[String]:
 	_check_lists()
 	_check_bright()
 	_check_cards()
+	_check_mending()
 	await _check_shows()
+	for n: Node in _nodes:
+		n.free()
 	return failures
 
 
@@ -155,8 +161,77 @@ func _check_cards() -> void:
 	check(_icons_in(full).is_empty() and full.says(NamesKo.item_note(SILVER)), "a pixel less: they go, the words stay")
 
 
-## --test-gear=makes...: each picture has it.
+## Every worn piece, with an element or not: the anvil's own row (its material, held / needed) in its note, in the bag, a chest, at the merchant's
+## and worn; not a whole one's. The note takes no more room than it did and no card loses another line to it.
+func _check_mending() -> void:
+	var who: Player = Player.new()
+	who.setup(C.open_world(), "paladin", Vector2(160, 160))
+	who.third_on = true
+	_nodes.append(who)
+	var told: int = 0
+	var gone: int = 0
+	for id: StringName in ItemDB.ids():
+		var most: int = Gear.max_durability(id)
+		var old: String = NamesKo.item_note(id)
+		if most <= 0:
+			check_eq(InfoCard.note_of(ItemStack.new(id, 1, 0), _all_seen()), old, "%s: nothing to mend" % id)
+			continue
+		var row: Crafting.Recipe = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.is_repair() and r.repair == Element.plain(id))[0]
+		var by: String = NamesKo.ingredient(row.inputs[0])
+		if row.inputs[0].items().size() > 1:
+			check(row.inputs[0].items().all(func(one: StringName) -> bool: return NamesKo.item(one).ends_with(" 가죽")), "%s: either is a hide" % id)
+			by = "가죽"
+		check(old.contains(". 모루에서 ") and old.ends_with("고칩니다."), "%s: its note ends with the anvil: %s" % [id, old])
+		for held: int in [0, 1, 30, 120] as Array[int]:
+			for mine: StringName in [&"", Gear.base(id) if not Gear.is_armor(id) else &"armor_t1"] as Array[StringName]:
+				var inv: Inventory = Inventory.new()
+				if held > 0:
+					inv.add(row.inputs[0].item, held)
+				if Gear.is_armor(mine):
+					inv.wear(ItemStack.new(mine, 1, 0))
+				elif not mine.is_empty():
+					inv.add(mine, 1)
+				check_eq(InfoCard.note_of(ItemStack.new(id, 1, 0), inv), old, "%s whole: as before" % id)
+				for left: int in [most - 1, most / 2, 1, 0] as Array[int]:
+					var s: ItemStack = ItemStack.new(id, 1, 0, left)
+					var note_now: String = InfoCard.note_of(s, inv)
+					check(note_now.ends_with(". 모루 수리: %s %d/%d" % [by, held, row.inputs[0].count]), "%s: %s" % [id, note_now])
+					var longer: int = UiText.wrap(note_now, InfoCard.row_width()).size() - UiText.wrap(old, InfoCard.row_width()).size()
+					check(longer <= 0, "%s: as many rows as before: %s" % [id, note_now])
+					var after: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
+					Gear.repair_on = false
+					var before: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
+					Gear.repair_on = true
+					for k: int in 2:
+						told += int(after[k].says(note_now))
+						gone += int(not after[k].says(note_now))
+						check(InfoCard.height_of(after[k], InfoCard.rows_of(after[k]).size()) <= InfoCard.BAG_MAX_H, "%s: it fits" % id)
+						check(not before[k].says(note_now), "setup: no repairs, the old words")
+						after[k].reword(note_now, old)
+						check_eq(after[k].blocks, before[k].blocks, "%s (%d left): the other lines as they were" % [id, left])
+					if Gear.is_armor(id):
+						check(InfoCard.of_armor(s, "", inv).says(note_now), "%s worn: said too" % id)
+	note("what repairs it: on %d cards, no room for the note on %d" % [told, gone])
+	check(told > gone, "it is there on most")
+	var store: WorldData.Chest = WorldData.Chest.new()
+	Storage.put_in(store.slots, ItemStack.new(SILVER, 5, 0), 5)
+	check(InfoCard.note_of(ItemStack.new(&"sword_t2", 1, 0, 9), Inventory.new(), [store] as Array[WorldData.Chest]).ends_with(" 5/1"), "a chest's beside the open anvil counts")
+
+
+## --test-gear=makes..., cost...: each picture has it.
 func _check_shows() -> void:
+	for what: String in ["cost", "cost_worn"] as Array[String]:
+		var stage: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		stage.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+		add_node(stage)
+		await await_frames(2)
+		stage._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
+		await await_frames(GearShow.AFTER + 3)
+		var piece: ItemStack = stage.player.inventory.armor if what == "cost_worn" else stage.player.inventory.stack_at(stage.player.inventory.selected)
+		var told: String = InfoCard.note_of(piece, stage.player.inventory)
+		check(told.contains(" 1/2") and stage.hud.card_now().icon == piece.id and stage.hud.card_now().says(told), "%s: %s" % [what, told])
+		stage.queue_free()
+		await await_frames(2)
 	for what: String in ["makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "chest"] as Array[String]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
