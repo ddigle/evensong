@@ -45,7 +45,6 @@ func _check_numbers() -> void:
 			var p: WorldProgress = _with(n, today)
 			var stands: bool = n > 7 or n == 7 and not today
 			check_eq(VillageTales.stands(p, &"farmer"), stands, "%d favours, today %s: the scarecrow" % [n, today])
-			check_eq(VillageTales.stands(p, &"farmer", false), n >= 7, "%d favours: in a session it goes by the number alone" % n)
 			check_eq(VillageTales.chapter(p, &"farmer"), 0 if n < 3 or n >= 12 else (7 if stands else 3), "%d favours, today %s: what he has to tell" % [n, today])
 		check_eq(VillageTales.gifts(&"farmer", n).size(), 2 if n == 12 else 0, "favour %d: gifts" % n)
 	check(not VillageTales.stands(null, &"farmer") and VillageTales.chapter(null, &"farmer") == 0, "no progress: nothing")
@@ -194,7 +193,7 @@ func _check_hone() -> void:
 	p.mark(WorldProgress.MARK_LED)
 	p.pass_time(DayClock.cycle() - 1, 0)
 	check_eq(VillageTales.hone(p, sword), "", "a new dawn: again")
-	for why: String in [VillageTales.WHY_SESSION, VillageTales.WHY_DONE, VillageTales.WHY_HAND, VillageTales.WHY_PLAIN, VillageTales.WHY_BROKEN, VillageTales.WHY_KEEN] as Array[String]:
+	for why: String in [VillageTales.WHY_DONE, VillageTales.WHY_HAND, VillageTales.WHY_PLAIN, VillageTales.WHY_BROKEN, VillageTales.WHY_KEEN] as Array[String]:
 		check(NamesKo.knows_refusal(why), "it has words: %s" % why)
 
 
@@ -330,6 +329,25 @@ func _check_stone(kind: int) -> void:
 	check(main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")), "%s: and a note says so" % name)
 	inv.selected_stack().tempered = 0
 	check(main.pick_up() and inv.selected_stack().tempered == 0 and main.prompt_for(me)[1] == NamesKo.GRINDSTONE, "%s: once a day" % name)
+	# A session's guest: the host is asked, and nothing is said before the bag has it (SessionHost._hone: tests/test_net_day.gd).
+	p.marks = 0
+	main.net.role = NetSession.Role.CLIENT
+	main.hud._note_texts.clear()
+	check(main.pick_up() and main.pick_up() and main.net.local_ops.size() == 1 and main.net.local_ops[0].thing and main.net.local_ops[0].op == NetProtocol.Op.HAND,
+		"%s: in a session the host is asked, once" % name)
+	main._await_hone()
+	check(inv.selected_stack().tempered == 0 and p.marks == 0 and main.hud._note_texts.is_empty(), "%s: nothing yet" % name)
+	inv.selected_stack().tempered = Config.HAMMER_KEEPS
+	main._await_hone()
+	check(p.marked(WorldProgress.MARK_HONED) and main.hud._note_texts.count(NamesKo.hammered(&"sword_t1")) == 1, "%s: the bag has it: the note" % name)
+	p.marks = 0  # one who left and came back: his copy does not know
+	inv.selected_stack().tempered = 0
+	main.pick_up()
+	main._ticks_run += Main.BLOW_WAIT_TICKS
+	main._await_hone()
+	check_eq(main.hud.refused_now(), NamesKo.REFUSED_ANY, "%s: no answer: not now, and no guess why" % name)
+	main.net.local_ops.clear()
+	main.net.role = NetSession.Role.OFFLINE
 	inv.slots[inv.selected] = here
 	me.carrying_altar = true
 	check_ne(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: not with the altar in his arms" % name)

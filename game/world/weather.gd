@@ -8,8 +8,7 @@ extends RefCounted
 ## A day and night are SLOTS spells long; each is clear or has one kind in it, which comes up and is gone again before the spell ends, so no
 ## spell needs to know the one before. The first morning of a world is clear.
 ##
-## The day's number: alone it is the world's (WorldProgress.day). A session has no days of its own (its host's clock runs on, the number is kept)
-## and its guests do not hear it: there it is counted from the host's ticks and its hour, which every guest has (session_key).
+## The day's number is the world's (WorldProgress.day), alone and in a session (NetSession.sky_day).
 
 enum Kind { CLEAR, RAIN, FOG, WIND }
 const NAMES: PackedStringArray = ["clear", "rain", "fog", "wind"]
@@ -22,10 +21,6 @@ const RAMP_TICKS: int = 15 * 60
 const DRY_TICKS: int = 45 * 60
 ## Rain this strong waters the crops.
 const WET_AT: float = 0.5
-## A session's days begin at this number (session_key): the first one of a session begun as a day began, a new world's.
-const SESSION_DAYS: int = 1000000
-## An hour told a tick or two apart at a day's edge is still the same day; it is so for the half minute before it too.
-const SLACK_TICKS: int = 30 * 60
 
 ## How much of each there is (0..1), and how wet the ground is (it dries after the rain).
 var rain: float = 0.0
@@ -90,7 +85,7 @@ static func rains(world_seed: int, day: int) -> Array[Vector2i]:
 
 ## What spell `slot` of a day has in it.
 static func kind_of(world_seed: int, day: int, slot: int) -> int:
-	if slot == 0 and (day <= 1 or day == SESSION_DAYS):
+	if slot == 0 and day <= 1:
 		return Kind.CLEAR
 	var c: Vector3i = CHANCES[slot]
 	var n: int = int(chance(world_seed, day, slot, "kind") * 100.0)
@@ -109,14 +104,6 @@ static func of(what: int) -> Weather:
 	w.fog = 1.0 if what == Kind.FOG else 0.0
 	w.wind = 1.0 if what == Kind.WIND else (0.35 if what == Kind.RAIN else 0.0)
 	return w
-
-
-## The day a session is in at the host's tick `now`, from an hour the host told: its clock stood at `clock` on its tick `tick`. Past the days a
-## world counts, and another run of them for another hour the session began at.
-static func session_key(clock: int, tick: int, now: int) -> int:
-	var cycle: int = DayClock.cycle()
-	var began: int = posmod(clock - tick + SLACK_TICKS, cycle) - SLACK_TICKS
-	return SESSION_DAYS + roundi(began / float(SLACK_TICKS * 2)) * 10000 + maxi(floori((now + began) / float(cycle)), 0)
 
 
 ## A number 0..1 for thing `what`, number `slot`, of a day: from a text (its md5, as VillagerTalk._mix: the same on every machine and in every build).

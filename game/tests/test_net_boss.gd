@@ -459,7 +459,7 @@ func _check_world_codec() -> void:
 	hand.tales[&"miller"] = 255
 	hand.tales[&"innkeeper"] = 7
 	hand.tales[&"baker"] = 9  # nobody the table has: no cell for it
-	hand.bought[&"stone"] = 300  # no lane has a number yet: not sent
+	hand.bought[&"cheese"] = 300  # no lane of the table: not sent
 	hand.mark(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS)  # the host's alone: not sent
 	check(hand.set_road_place(0, 14) and hand.set_road_place(1, 0) and hand.set_road_place(2, 9) and hand.set_road_place(3, 3), "setup: all four roads repaid")
 	var lived: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 0x04, 0x03, 0x02, 0x01, 1, 0x05, 0, 0, 4, 0, 7, 0, 255, 0xF1, 0xC6])
@@ -473,7 +473,18 @@ func _check_world_codec() -> void:
 	var two: PackedByteArray = NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0)
 	check_eq(two.slice(NetProtocol.WORLD_LANES_AT), PackedByteArray([0, 2, 0, 7, 0xF1, 0xC6]), "the favours' list ends at the last who has had any (the innkeeper: two)")
 	hand.tales[&"miller"] = 255
-	# A message that names lanes (this build's host names none): walked by its counts and taken as its numbers.
+	hand.bought[&"stone"] = 300
+	hand.bought[&"herb"] = 7
+	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0).slice(NetProtocol.WORLD_LANES_AT, NetProtocol.WORLD_LANES_AT + 8), PackedByteArray([3, 0x2C, 0x01, 0, 0, 7, 0, 4]),
+		"the lanes' money in the table's order, up to the last with any (stone 300, mushroom none, herb 7)")
+	hand.bought[&"hunt"] = 70000
+	var spent: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0))
+	check(spent.ok and spent.bought == PackedInt32Array([300, 0, 7, 0, 0, 0, WorldProgress.SOLD_MAX]), "and all seven, a number past the cell's at its end (%s)" % [spent.bought])
+	for bad_lanes: PackedByteArray in [PackedByteArray([1, 0, 0, 0, 0, 0]), PackedByteArray([8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0])] as Array[PackedByteArray]:
+		var odd: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
+		odd.append_array(bad_lanes)
+		check(not NetProtocol.decode_world(odd).ok, "%d lanes, the last with %d: refused" % [bad_lanes[0], bad_lanes[2 * bad_lanes[0] - 1]])
+	# A message that names lanes: walked by its counts and taken as its numbers.
 	var lanes: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
 	lanes.append_array(PackedByteArray([2, 0x2C, 0x01, 7, 0, 1, 9, 0x1F, 0x2E]))
 	var named: NetProtocol.WorldState = NetProtocol.decode_world(lanes)

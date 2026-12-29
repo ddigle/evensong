@@ -3,6 +3,7 @@ extends "res://tests/test_net_boss.gd"
 ## tests/test_net_boss.gd): the first who pays at the relic bench has it stand up on every machine, the other classes pay for their own until it wakes,
 ## each once; whoever paid gets a reward at its fall, there or not, nobody else does; a call and its payments go through the host's file.
 
+const HERBALIST: String = "herbalist"
 const LEADER: StringName = Config.CALL_LEADER
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const LEADER_BIT: int = 1 << WorldProgress.BOSS_LEADER
@@ -16,14 +17,21 @@ func run() -> Array[String]:
 	_check_same_tick()
 	_check_refused()
 	_check_gone()
+	_check_away()
+	_check_twice()
+	_check_saint()
 	_check_reopened()
+	for been_below: bool in [false, true]:
+		await _check_host_lost(been_below)
 	return failures
 
 
-## The host (a miner) and a client of each of `classes` by a relic bench up on the surface with money for a call each, the leader dead below.
-func _bench_rig(classes: Array[String]) -> Rig:
+## The host (a miner) and a client of each of `classes` by a relic bench up on the surface with money for a call each, the boss of call `id` dead below.
+func _bench_rig(classes: Array[String], id: StringName = LEADER) -> Rig:
 	_heard.clear()
+	rig_dungeon2 = id != LEADER
 	var r: Rig = _rig(MINER)
+	rig_dungeon2 = false
 	var bench: Vector2i = r.surface.data.altar_rect.position + Vector2i(-1, 6)
 	put_bench(r, bench)
 	_listen(0, r.s)
@@ -32,7 +40,9 @@ func _bench_rig(classes: Array[String]) -> Rig:
 		_listen(c.peer, c.s)
 	r.s.local.player.teleport(Arena.spawn_feet(bench + Vector2i(-1, 1)))
 	r.host.world_progress().defeat_boss()
-	var f: BossFight = r.host.boss_fight()
+	if id != LEADER:
+		r.host.world_progress().defeat_boss2()
+	var f: BossFight = r.host.boss_fight(Config.MAP_DUNGEON if id == LEADER else Config.MAP_DUNGEON2)
 	f.frozen = true
 	f.sim.state = BossSim.State.DEAD
 	f.sim.state_ticks = NetProtocol.boss_death_ticks()
@@ -49,14 +59,14 @@ func _listen(peer: int, s: NetSession) -> void:
 	s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _heard[peer].append([note, cell, n, map]))
 
 
-func _asks(c: Client) -> void:
+func _asks(c: Client, row: int = Crafting.index_of(LEADER)) -> void:
 	c.action = NetBot.Action.new()
-	c.action.op = Main.craft_request(Crafting.index_of(LEADER))
+	c.action.op = Main.craft_request(row)
 
 
-func _pays(r: Rig, who: Array[Client]) -> void:
+func _pays(r: Rig, who: Array[Client], row: int = Crafting.index_of(LEADER)) -> void:
 	for c: Client in who:
-		_asks(c)
+		_asks(c, row)
 	_tick(r, 2 * r.delay + 4)
 	for c: Client in who:
 		c.action = null
@@ -72,11 +82,11 @@ static func _bit(class_id: String) -> int:
 
 
 ## [ore, crystals] in `p`'s bag.
-static func _reward(p: Player) -> Array[int]:
+static func _reward(p: Player, ore: StringName = &"ore_iron") -> Array[int]:
 	var crystals: int = 0
 	for c: StringName in Element.CRYSTALS:
 		crystals += p.inventory.count_of(c)
-	return [p.inventory.count_of(&"ore_iron"), crystals]
+	return [p.inventory.count_of(ore), crystals]
 
 
 static func _note(note: int, n: int, cell: Vector2i = Walls.NO_CELL) -> Array:
@@ -84,13 +94,13 @@ static func _note(note: int, n: int, cell: Vector2i = Walls.NO_CELL) -> Array:
 
 
 ## All of them down before the boss, awake and killed by the host's blow.
-func _kill(r: Rig, down: Array[NetMember]) -> void:
-	var f: BossFight = r.host.boss_fight()
+func _kill(r: Rig, down: Array[NetMember], map: int = Config.MAP_DUNGEON) -> void:
+	var f: BossFight = r.host.boss_fight(map)
 	for m: NetMember in down:
-		r.host.move_to_map(m, Config.MAP_DUNGEON)
+		r.host.move_to_map(m, map)
 		m.player.teleport(DungeonGen.arrival_point(f.data))
 	_tick(r, 10 + 2 * r.delay)
-	f.wake(r.host.players_on(Config.MAP_DUNGEON))
+	f.wake(r.host.players_on(map))
 	f.hit(f.sim.hp, down[0].player.get_instance_id())
 	_tick(r, 2 * r.delay + 6)
 
@@ -112,11 +122,13 @@ func _check_paid_by_each() -> void:
 	check(f.called and f.sim.state == BossSim.State.SLEEP and _money(hm(r, pal).player) == 60 and _money(pal.s.local.player) == 60, "a client pays: it stands in its room, 40 gone (%d)" % _money(pal.s.local.player))
 	var stands: Array = _note(NetProtocol.Note.CALL_STANDS, hm(r, pal).slot)
 	check(_heard[0] == [stands] and _heard[101] == [stands] and _heard[102] == [stands] and _heard[103] == [stands], "everybody hears who called it (%s)" % [_heard])
-	check(mine.paid_by(WorldProgress.BOSS_LEADER) == _bit(PALADIN) and mine.heard_calls == LEADER_BIT and Crafting.refusal(row, PALADIN, bag, mine) == Crafting.WHY_CALLED
+	check(mine.paid_by(WorldProgress.BOSS_LEADER) == _bit(PALADIN) and mine.heard_calls == LEADER_BIT and Crafting.refusal(row, PALADIN, bag, mine) == Crafting.WHY_CALL_PAID
 		and arch.s.client.progress.call_refusal(LEADER, ARCHER) == "", "his bench says so, the archer's lets him pay")
 	_pays(r, [pal])
-	check(_money(hm(r, pal).player) == 60 and hm(r, pal).refused(Crafting.WHY_CALLED) == 1, "not twice")
+	check(_money(hm(r, pal).player) == 60 and hm(r, pal).refused(Crafting.WHY_CALL_PAID) == 1, "not twice")
+	var drawn: int = mine.revision
 	_pays(r, [arch])
+	check(mine.revision > drawn, "another's payment draws his open bench again")
 	var last: Array = _heard[103].back()
 	check(last == _note(NetProtocol.Note.CALL_PAID, hm(r, arch).slot) and _money(hm(r, arch).player) == 60
 		and r.host.world_progress().paid_by(WorldProgress.BOSS_LEADER) == _bit(PALADIN) | _bit(ARCHER), "the archer pays for his own")
@@ -170,6 +182,16 @@ func _check_refused() -> void:
 	var why: int = Crafting.CALL_WHYS.find(Crafting.WHY_ROOM_TAKEN)
 	check(not f.called and _money(hm(r, pal).player) == 100 and _heard[101] == [_note(NetProtocol.Note.CALL_REFUSED, hm(r, pal).slot, Vector2i(why, 0))],
 		"somebody in its room: refused, and why (%s)" % [_heard[101]])
+	check(_heard[0].is_empty() and _heard[102].is_empty(), "to nobody else")
+	_tick(r, Config.NET_REFUSAL_SAY_TICKS)
+	_heard[101].clear()
+	for i: int in Config.NET_REFUSAL_SAY_TICKS - 10:
+		_asks(pal)
+		_tick(r)
+	pal.action = null
+	_tick(r, 2 * r.delay + 4)
+	check(hm(r, pal).refused(Crafting.WHY_ROOM_TAKEN) > 5 and _heard[101].size() == 1 and host_lines(r, "told").is_empty(), "again and again: told once (%d times refused, %s)" % [
+		hm(r, pal).refused(Crafting.WHY_ROOM_TAKEN), _heard[101]])
 	r.s.local.player.teleport(DungeonGen.arrival_point(f.data))
 	_tick(r, 2)
 	_pays(r, [pal])
@@ -210,6 +232,150 @@ func _check_gone() -> void:
 		_note(NetProtocol.Note.CALL_SHARE_LEFT, Config.CLASSES.find(CLERIC))], "said up on the surface too, whose they are (%s)" % [_heard[103]])
 	check(cler.s.client.progress.paid_by(WorldProgress.BOSS_LEADER) == 0, "nothing is owed any more")
 	_free_rig(r)
+
+
+## Paid and on the map, but on his way out, or his line dead without anybody knowing yet: their shares lie where it stood too, the second's once he is
+## let go. Who only stands still (silent as well) has his own, what his full bag does not take at his feet; so has who leaves or drops off later.
+func _check_away() -> void:
+	var r: Rig = _bench_rig([PALADIN, ARCHER, CLERIC, HERBALIST])
+	var f: BossFight = r.host.boss_fight()
+	_pays(r, r.clients.duplicate())
+	var full: NetMember = hm(r, r.clients[0])
+	for slot: int in r.s.slots():
+		r.host.move_to_map(r.s.members[slot], Config.MAP_DUNGEON)
+		r.s.members[slot].player.teleport(DungeonGen.arrival_point(f.data))
+	_tick(r, 10 + 2 * r.delay)
+	while full.player.inventory.add(&"stone_b", 1) == 0:
+		pass
+	r.clients[1].ticking = false  # the dead line
+	r.host._leave(hm(r, r.clients[2]))
+	_tick(r, 100)  # the others stand still
+	f.wake(r.host.players_on(Config.MAP_DUNGEON))
+	f.hit(f.sim.hp, r.s.local.player.get_instance_id())
+	check_eq(f.shares_left, [Config.CLASSES.find(CLERIC)] as Array[int], "the leaver's share is left at once")
+	_tick(r, 2)
+	check(_reward(hm(r, r.clients[3]).player) == [4, 1] and _reward(hm(r, r.clients[2]).player) == [0, 0] and _reward(full.player) == [0, 0], "in the bag of who stands there")
+	check_eq(_ore_at(f, f.sim.home), 4, "the leaver's lies where it stood")
+	check_eq(_ore_at(f, full.player.sim_position), 4, "the full bag's before him")
+	_tick(r, 300)
+	_heard[0].clear()
+	r.host.on_peer_disconnected(r.clients[1].peer)
+	check(_ore_at(f, f.sim.home) == 8 and f.data.drops.size() == 6 and _heard[0] == [_note(NetProtocol.Note.CALL_SHARE_LEFT, Config.CLASSES.find(ARCHER))],
+		"let go five seconds later: the dead line's lies there too, and it is said (%d, %s)" % [_ore_at(f, f.sim.home), _heard[0]])
+	r.s.tick = hm(r, r.clients[3]).share_tick + Config.NET_SHARE_BACK_TICKS + 1
+	r.host.on_peer_disconnected(r.clients[3].peer)
+	check(f.data.drops.size() == 6, "gone long after: he had it")
+	_free_rig(r)
+	r = _bench_rig([PALADIN, ARCHER])
+	_pays(r, r.clients.duplicate())
+	_kill(r, [r.s.local, hm(r, r.clients[0]), hm(r, r.clients[1])])
+	r.host._leave(hm(r, r.clients[0]))
+	r.host.on_peer_disconnected(r.clients[0].peer)
+	check(r.host.boss_fight().data.drops.is_empty(), "left right after: he took it with him")
+	_tick(r, Config.NET_SHARE_SURE_TICKS)
+	r.clients[1].action = NetBot.Action.new()
+	r.clients[1].action.dir = Vector2i(1, 0)
+	_tick(r, 20)
+	r.host.on_peer_disconnected(r.clients[1].peer)
+	check(r.host.boss_fight().data.drops.is_empty(), "a step taken since, then his line broke: it had reached him")
+	_free_rig(r)
+
+
+static func _ore_at(f: BossFight, feet: Vector2) -> int:
+	var n: int = 0
+	for d: WorldData.Drop in f.data.drops.values():
+		n += d.count if d.item == &"ore_iron" and Vector2(d.pos).distance_to(feet) <= 2.0 * Config.TILE else 0
+	return n
+
+
+## Called again: the row of a vow counts as the plain call (a vow holds alone only); at the next fall nobody hears of the last one's shares. And a call
+## from before payments were kept: nobody pays for it again.
+func _check_twice() -> void:
+	var r: Rig = _bench_rig([PALADIN])
+	var f: BossFight = r.host.boss_fight()
+	var pal: NetMember = hm(r, r.clients[0])
+	var vow: int = Crafting.recipes().find_custom(func(row: Crafting.Recipe) -> bool: return row.call == LEADER and not row.vow.is_empty())
+	_pays(r, [r.clients[0]], vow)
+	check(vow > 0 and f.called and _money(pal.player) == 60 and _heard[0] == [_note(NetProtocol.Note.CALL_STANDS, pal.slot)], "a vow's row: called, 40 gone (%s)" % [_heard[0]])
+	_kill(r, [r.s.local])
+	check(_heard[101].has(_note(NetProtocol.Note.CALL_SHARE_LEFT, Config.CLASSES.find(PALADIN))), "setup: his share is left")
+	r.host.move_to_map(r.s.local, Config.MAP_SURFACE)
+	_tick(r, 4)
+	_pays(r, [r.clients[0]])
+	_heard[101].clear()
+	_kill(r, [r.s.local, pal])
+	check(_reward(pal.player) == [4, 1] and _heard[101] == [_note(NetProtocol.Note.CALL_WON, 0)], "there this time: his, and nothing said to be left (%s)" % [_heard[101]])
+	pal.player.inventory.add(ItemDB.MONEY, 100)
+	for m: NetMember in [r.s.local, pal] as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_SURFACE)
+	pal.player.teleport(Arena.spawn_feet(r.surface.data.altar_rect.position + Vector2i(-1, 7)))
+	_tick(r, 10 + 2 * r.delay)
+	var mine: WorldProgress = r.clients[0].s.client.progress
+	var drawn: int = mine.revision
+	f.call_back()
+	r.host.world_progress().note_call()
+	_tick(r, 2 * r.delay + 4)
+	check(mine.heard_calls == LEADER_BIT and mine.revision > drawn, "setup: a call nobody is known to have paid for, and an open bench is drawn again")
+	var money: int = _money(pal.player)
+	_pays(r, [r.clients[0]])
+	check(_money(pal.player) == money and pal.refused(Crafting.WHY_CALLED) == 1, "an old call: it stands there already (%s)" % [pal.ops_refused])
+	_free_rig(r)
+
+
+## The saint: two pay for her, each has a share of silver, the third none.
+func _check_saint() -> void:
+	var r: Rig = _bench_rig([PALADIN, ARCHER, CLERIC], Config.CALL_SAINT)
+	var f: BossFight = r.host.boss_fight(Config.MAP_DUNGEON2)
+	_pays(r, [r.clients[0], r.clients[1]], Crafting.index_of(Config.CALL_SAINT))
+	check(f.called and not r.host.boss_fight().called and r.host.world_progress().paid == PackedInt32Array([0, _bit(PALADIN) | _bit(ARCHER), 0])
+		and _money(hm(r, r.clients[1]).player) == 20, "two paid for the saint (%s)" % [r.host.world_progress().paid])
+	_kill(r, [r.s.local, hm(r, r.clients[0]), hm(r, r.clients[1]), hm(r, r.clients[2])], Config.MAP_DUNGEON2)
+	var got: Array = r.clients.map(func(c: Client) -> Array[int]: return _reward(hm(r, c).player, &"ore_silver"))
+	check(f.defeated() and got == [[4, 1], [4, 1], [0, 0]] and f.data.drops.is_empty(), "each who paid has a share (%s)" % [got])
+	_free_rig(r)
+
+
+## The host is gone and the guest plays on alone: he pays only where a boss of his own machine stands up for it.
+func _check_host_lost(been_below: bool) -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var progress: WorldProgress = main.world_progress()
+	progress.fights.clear()  # a guest has none
+	progress.defeat_boss()
+	progress.heard_calls = 0
+	main.arenas.clear()
+	main.combat_views.clear()
+	main.combat_on = false
+	if not been_below:
+		var d: GameWorld = main.worlds[Config.MAP_DUNGEON]
+		main.remove_child(d)
+		d.free()
+		main.worlds.erase(Config.MAP_DUNGEON)
+		main.add_dungeon(false)
+	var p: Player = main.player
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		if sig.is_connected(to.bind(p)):
+			sig.disconnect(to.bind(p))  # a guest's are not
+	p.inventory.add(ItemDB.MONEY, 100)
+	var row: Crafting.Recipe = Crafting.recipe(LEADER)
+	check(Crafting.refusal(row, p.class_id(), p.inventory, progress).is_empty(), "setup: as a guest he may ask")
+	check(not Crafting.craft(row, p.class_id(), p.inventory, progress).ok() and _money(p) == 100, "with no boss of its own a machine takes no money")
+	main.net.role = NetSession.Role.CLIENT
+	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	var bench: Crafting.StationAt = Crafting.StationAt.new()
+	bench.kind = Crafting.RELIC
+	main.open_crafting(bench)
+	var i: int = main.hud.crafting.recipes.find(row)
+	check_eq(i >= 0, been_below, "alone again (been below: %s): the row is there with a boss only" % been_below)
+	if i >= 0:
+		main.craft_row(i)
+		check(_money(p) == 60 and main.arenas[Config.MAP_DUNGEON].boss.called, "paid, and it stands")
+	main.get_parent().remove_child(main)
+	main.free()
 
 
 ## Paid, the world written to its file, closed and opened by a host again: it still waits, who paid is known, another class may pay.

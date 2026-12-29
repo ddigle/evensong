@@ -249,6 +249,8 @@ var _players: Array[Player] = []
 ## from a member's frame lands before this tick's step, after a member may have left (its Player freed) or taken the stairs either way since
 ## the last step: the wake's player count and the kill's relics read this, never the last step's list (_players_here). Unset: _players.
 var players_now: Callable = Callable()
+## A session's host: whether this player is on his way out (SessionHost.is_leaving): his bag is with him already.
+var away: Callable = Callable()
 ## Test hooks (--test-boss-hp, --test-boss-attack; tests): its HP when it wakes (0 = its max) and the only attack it uses (NONE = drawn).
 var test_hp: int = 0
 ## Dead before, called back at the relic bench (call_back) and not killed since.
@@ -256,7 +258,7 @@ var called: bool = false
 ## The last kill's: whether it was a called one's; who got a share of its reward (instance ids), and the classes that paid and were not there (indices
 ## in Config.CLASSES): theirs lie where it stood.
 var call_won: bool = false
-var rewarded: Dictionary[int, bool] = {}
+var rewarded: Dictionary[int, Array] = {}
 var shares_left: Array[int] = []
 var test_attack: int = BossSim.Attack.NONE
 ## Test hook (tests that only count blows): awake, it neither walks, picks a target nor attacks (its timers, hits and effects run on).
@@ -1146,7 +1148,8 @@ func _strike(players: Array[Player]) -> void:
 const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam": Element.Hit.BLOW, "cross": Element.Hit.SHOT, "bolt": Element.Hit.SHOT}
 
 
-## A boss blow on player `p` (Player.take_hit: armour counts, a dash or the hit's invulnerability avoids it). Returns whether it hurt.
+## A boss blow on player `p` (Player.take_hit: armour counts, a dash or the hit's invulnerability avoids it). Returns whether it hurt, or met a thief's husk
+## (nobody is hurt, but a bolt goes no farther).
 func _hurt_player(p: Player, amount: int, what: String) -> bool:
 	var how: Element.Hit = HITS.get(what, Element.Hit.NONE)
 	var ev: int = p.take_hit(amount, true, false, how)
@@ -1155,6 +1158,8 @@ func _hurt_player(p: Player, amount: int, what: String) -> bool:
 		count("player_hits_" + what)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
+		return true
+	if ev & PlayerSim.SHED:
 		return true
 	count("player_dodged")
 	arena().near_miss(p)
@@ -1670,8 +1675,9 @@ func _room_on_ground(what: String) -> bool:
 
 
 ## A called boss's kill: one payment, one reward (Config.BOSS_CALL_REWARD), no relic. Every class that paid gets its own: the first of it on the map, down
-## or not; none there (back at the altar, gone home): it waits where the boss stood. A call from before payments were kept: the map's first player.
-func _give_call_reward(players: Array[Player]) -> void:
+## or not; none there (back at the altar, gone home, `away`): it waits where the boss stood. A call from before payments were kept: the map's first player.
+func _give_call_reward(on_map: Array[Player]) -> void:
+	var players: Array[Player] = on_map.filter(func(p: Player) -> bool: return not away.is_valid() or not away.call(p))
 	var progress: WorldProgress = WorldProgress.of(data)
 	var boss: int = WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER
 	var paid: int = progress.paid_by(boss) if progress != null else 0
@@ -1690,8 +1696,7 @@ func _give_call_reward(players: Array[Player]) -> void:
 
 ## One reward into the bag of `p`, what does not fit at the feet; null: where the boss stood.
 func _give_share(p: Player) -> void:
-	if p != null:
-		rewarded[p.get_instance_id()] = true
+	var got: Array[Array] = []
 	for row: Array in Config.BOSS_CALL_REWARD[Config.CALL_SAINT if saint() else Config.CALL_LEADER]:
 		var item: StringName = row[0]
 		var count_of: int = row[1]
@@ -1701,7 +1706,21 @@ func _give_share(p: Player) -> void:
 		var lies: bool = left > 0 and _room_on_ground("call reward")
 		if lies:
 			_lay_down(p.sim_position if p != null else sim.home, item, left)
+		if count_of > left:
+			got.append([item, count_of - left])
 		note("call reward who=%s item=%s given=%d dropped=%d" % [p.class_id() if p != null else "?", item, count_of - left, left if lies else 0])
+	if p != null:
+		rewarded[p.get_instance_id()] = got
+
+
+## What was put into a bag nobody has any more (`got`: rows of `rewarded`), on the ground where the boss stood: the edits.
+func lay_share(got: Array) -> Array[EditLog.WorldEdit]:
+	for row: Array in got:
+		var item: StringName = row[0]
+		var n: int = row[1]
+		if _room_on_ground("call reward"):
+			_lay_down(sim.home, item, n)
+	return take_edits()
 
 
 ## `n` of `item` on the ground at the feet `at`, or the nearest free tile (audit 2: never an open door, its doorway or a bag).

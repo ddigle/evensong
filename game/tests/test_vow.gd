@@ -1,0 +1,351 @@
+extends "res://tests/base_test.gd"
+## docs/design/gear-late.md "나", the first piece (Vow): the bench's rows (the plain call first, a vow's under it, none in a session or once done), a CRAFT index
+## that means what it did, what breaks a vow and when, the name it leaves on the silver weapon, and the character's file.
+
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const TICK: float = 1.0 / 60.0
+const FEW: StringName = &"few_wounds"
+const ASIDE: StringName = &"stepped_aside"
+
+var _dir: String = ""
+
+
+func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_vow_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_check_table()
+	_check_rules()
+	_check_words()
+	_check_file()
+	await _check_named()
+	await _check_played()
+	SaveWorldTest._remove_dir(_dir)
+	return failures
+
+
+func _check_table() -> void:
+	var all: Array[Crafting.Recipe] = Crafting.recipes()
+	var first: int = all.size() - Config.VOWS.size()
+	for i: int in all.size():
+		check_eq(all[i].vow.is_empty(), i < first, "row %d (%s): the vows' come after every other, whose index a CRAFT sends" % [i, all[i].id])
+	for id: StringName in Config.VOWS:
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		var plain: Crafting.Recipe = Crafting.recipe(Vow.boss_of(id))
+		check(r != null and r.vow == id and r.call == plain.id and r.station == plain.station, "%s: calls its boss" % id)
+		check_eq([r.inputs.size(), r.inputs[0].item, r.inputs[0].count], [1, plain.inputs[0].item, plain.inputs[0].count], "%s: at the plain call's price" % id)
+		check(not Crafting.pinnable(r, "paladin") and NamesKo.VOWS.has(id) and NamesKo.VOW_ASKS.has(id), "%s: its words" % id)
+
+
+func _classes() -> Array[String]:
+	var out: Array[String] = [Thief.ID]
+	out.append_array(Config.CLASS_WEAPONS.keys())
+	return out
+
+
+func _check_rules() -> void:
+	var r: FightRecord = FightRecord.new()
+	var most: int = Vow.number(FEW, "blows", "paladin")
+	check(most > 0 and Vow.number(FEW, "near", "paladin") == 0 and Vow.number(&"of_later", "blows", "paladin") == 0, "its numbers; none of what it does not ask")
+	r.add(7, FightRecord.Did.BLOWS, most)
+	r.add(8, FightRecord.Did.BLOWS, 99)
+	check_eq([Vow.broken(FEW, r, 7, "paladin"), Vow.missed(FEW, r, 7, "paladin")], ["", ""], "as many blows as it allows, and another's are his")
+	r.add(7, FightRecord.Did.BLOWS)
+	check_eq([Vow.broken(FEW, r, 7, "paladin"), Vow.missed(FEW, r, 7, "paladin")], ["blows", "blows"], "one more")
+	r.ticks = Vow.number(ASIDE, "ticks", "paladin")
+	check_eq([Vow.broken(ASIDE, r, 7, "paladin"), Vow.missed(ASIDE, r, 7, "paladin")], ["", "near"], "in time: what is still to be done breaks nothing till it is won")
+	r.add(7, FightRecord.Did.NEAR, Vow.number(ASIDE, "near", "paladin"))
+	check_eq(Vow.missed(ASIDE, r, 7, "paladin"), "", "done at the last tick")
+	r.ticks += 1
+	check_eq(Vow.broken(ASIDE, r, 7, "paladin"), "ticks", "a tick late")
+	for class_id: String in _classes():
+		var silver: StringName = Vow.silver(class_id)
+		check(ItemDB.has(silver) and Vow.names_it(silver, class_id) and Vow.names_it(StringName(String(silver) + "_fire"), class_id), "%s: his silver one, an element on it or not" % class_id)
+		for other: StringName in [StringName(String(Combat.class_weapon(class_id)) + "_t1"), &"armor_t2", &"hat_t2", &"planks", &""] as Array[StringName]:
+			check(not Vow.names_it(other, class_id), "%s: not %s" % [class_id, other])
+	check(not Vow.names_it(&"sword_t2", "archer"), "not another class's")
+
+
+func _check_words() -> void:
+	var bar: int = Hud.BOSS_BAR.x + 60
+	for id: StringName in Config.VOWS:
+		for class_id: String in _classes():
+			var r: FightRecord = FightRecord.new()
+			var line: String = NamesKo.vow_now(id, r, 1, class_id)
+			check(UiText.width(line) <= bar and not line.contains("{"), "%s: the line under the bar is no wider than it and its signs (%d: %s)" % [id, UiText.width(line), line])
+			for text: String in [NamesKo.vow_asks(id, class_id), NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
+				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
+			for why: String in NamesKo.VOW_WHY:
+				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
+			check(UiText.width(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(id, class_id)})) <= 480 - 12, "%s: said on one line" % id)
+			for said: String in [line, NamesKo.VOW_TAKEN, NamesKo.VOW_KEPT, NamesKo.VOW_BROKEN, NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
+				for at: int in said.length():
+					check(UiText.FONT.has_char(said.unicode_at(at)), "a sign the font has: %s" % said[at])
+			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
+			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
+	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin"), NamesKo.VOWS[FEW] + " " + NamesKo.item(&"sword_t2", 0), "the silver sword by its deed")
+	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, &"of_later", "paladin"), NamesKo.item(&"sword_t2", 0), "one this build has no word for: the sword's own name")
+
+
+func _check_file() -> void:
+	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	c.name = "Vower"
+	c.class_id = "paladin"
+	check(not CharacterSave.encode(c).get_string_from_ascii().contains("deeds"), "none: no word of it in the file")
+	c.vow.names = [&"of_later", FEW, &"of_later_too"] as Array[StringName]
+	c.vow.take(ASIDE, "home")
+	c.vow.begun = true
+	var back: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(c))
+	if not check(back.ok() and back.fitted.is_empty(), "it opens: %s %s" % [back.error, back.fitted]):
+		return
+	var v: Vow = back.character.vow
+	check_eq([v.names, v.taken, v.world, v.begun], [c.vow.names, ASIDE, "home", true], "as it was written, a later build's among them")
+	check(v.shown() == FEW and not back.character.kept.has("deeds"), "the last one this build knows is shown")
+	var root: Dictionary = JSON.parse_string(CharacterSave.encode(c).get_string_from_ascii())
+	for row: Array in [[3, 0], [{"names": "few_wounds"}, 0], [{"names": [FEW, 4, "Few", FEW, ""]}, 1], [{"names": [FEW], "taken": 7}, 1],
+			[{"names": [FEW], "taken": {"vow": ASIDE}}, 1], [{"taken": {"vow": ASIDE, "world": "home", "begun": "yes"}}, 0], [{"taken": {"vow": "", "world": "home"}}, 0]]:
+		root["deeds"] = row[0]
+		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
+		if check(got.ok(), "deeds %s: opened (%s)" % [row[0], got.error]):
+			check_eq([got.character.vow.names.size(), got.character.vow.taken, got.fitted.is_empty()], [row[1], &"", false], "deeds %s: what reads of it, and a note" % [row[0]])
+
+
+## The weapon's row in the worn gear's panel: by its deed, and a click (the controller's too) takes the next of its names.
+func _check_named() -> void:
+	var v: Vow = Vow.new()
+	v.names.assign([&"of_later", FEW, ASIDE, &"of_later_too"])
+	var seen: Array[StringName] = []
+	for i: int in 3:
+		seen.append(v.shown())
+		v.turn()
+	check_eq([seen, v.names.size(), v.names.has(&"of_later")], [[ASIDE, FEW, ASIDE] as Array[StringName], 4, true], "each has its turn, a later build's stay")
+	for class_id: String in _classes():
+		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
+			for id: StringName in Config.VOWS:
+				var row: WornPanel = WornPanel.new()
+				var p: Player = Player.new()
+				p.setup(WorldData.new(), class_id, Vector2.ZERO)
+				row.visible = true
+				row._who = p
+				row._weapon = ItemStack.new(item, 1, 0)
+				check(not row.named().has_area() and row.called(row._weapon) == NamesKo.item(item, 0), "%s: no deed: its own name" % item)
+				row.vow.names.assign([id])
+				check(row.named().has_area() and row.called(row._weapon).begins_with(NamesKo.VOWS[id]) and UiText.width(row.called(row._weapon)) <= WornPanel.NAME_ROOM,
+					"%s by %s in its row: %s" % [item, id, row.called(row._weapon)])
+				row._weapon = ItemStack.new(StringName(String(Combat.class_weapon(class_id)) + "_t1"), 1, 0)
+				check(not row.named().has_area(), "%s: the iron one is not" % class_id)
+				row.free()
+				p.free()
+	var main: Main = await _open()
+	main.vow.names.assign([FEW])
+	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)
+	main.hud.set_open(true)
+	main.hud._process(TICK)
+	var at: Vector2 = Vector2(main.hud.worn.named().get_center())
+	main.hud.hover_at(at)
+	check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(FEW, "paladin")})) and not main.hud.card_now().says(NamesKo.hint("rename")), "one name: what it was, none to choose")
+	main.vow.names.assign([FEW, ASIDE])
+	check(main.hud.card_now().says(NamesKo.hint("rename")) and main.hud.card_now().says(NamesKo.DEED_OTHERS % NamesKo.VOWS[FEW]), "two: the other, and how")
+	main.hud._process(TICK)
+	var drawn: String = main.hud.worn._seen
+	check(main.hud._part_clicked(at) and main.vow.shown() == FEW, "a click takes the other")
+	main.hud._process(TICK)
+	check(main.hud.worn._seen != drawn and main.hud.worn.called(main.hud.worn._weapon).begins_with(NamesKo.VOWS[FEW]), "and its row is drawn again")
+	check(main.hud.pad_targets().has(main.hud.worn.named()), "the controller can stand on it")
+	Pad.on = true
+	main.hud._pad_stand(main.hud.worn.named())
+	main.hud.pad_click(false)
+	Pad.on = false
+	check_eq(main.vow.shown(), ASIDE, "and its press is a click")
+	check(main.save_now("test"), "saved")
+	_quit(main)
+	main = await _open()
+	check_eq(main.hud.vow.shown(), ASIDE, "opened again: the one chosen")
+	main.vow.names.clear()
+	main.save_now("test")
+	_quit(main)
+
+
+func _open() -> Main:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=Vows", "--character=Vower", "--class=paladin", "--test-no-spawns"]))
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.local_input = false
+	main.ensure_combat(Config.MAP_DUNGEON)
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+func _bench() -> Crafting.StationAt:
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.RELIC
+	return at
+
+
+## Opens the relic bench's panel and makes its row `id`.
+func _call(main: Main, id: StringName) -> void:
+	main.player.inventory.add(ItemDB.MONEY, 40)
+	main.open_crafting(_bench())
+	var row: int = main.hud.crafting.recipes.find(Crafting.recipe(id))
+	if check(row >= 0, "setup: %s has a row" % id):
+		main.craft_row(row)
+	main.close_crafting()
+
+
+## The leader wakes to him, held still, and one step passes.
+func _wake(main: Main, f: BossFight) -> void:
+	f.wake([main.player] as Array[Player])
+	f.frozen = true
+	main._physics_process(TICK)
+
+
+func _said(main: Main, text: String) -> bool:
+	return Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains(text))
+
+
+func _check_played() -> void:
+	var main: Main = await _open()
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+	var p: Player = main.player
+	var id: int = p.get_instance_id()
+	main.travel(Config.MAP_DUNGEON)
+	p.teleport(f.sim.home + Vector2(0, 60))
+	_wake(main, f)
+	f.hit(f.sim.hp, id)
+	main._physics_process(TICK)
+	check(f.defeated() and main.vow.names.is_empty() and main.vow.taken.is_empty(), "the first kill is no vow's")
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	p.inventory.add(ItemDB.MONEY, 40)
+	main.open_crafting(_bench())
+	var panel: CraftingPanel = main.hud.crafting
+	var at: int = panel.recipes.find(Crafting.recipe(Config.CALL_LEADER))
+	check_eq([panel.recipes[at + 1].vow, panel.recipes[at + 2].vow, panel.recipes.filter(func(r: Crafting.Recipe) -> bool: return not r.vow.is_empty()).size()], [FEW, ASIDE, 2],
+		"its vows stand under the plain call, once each")
+	check(panel.selected <= at, "a vow is never the row it opens on")
+	main.close_crafting()
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	check(main._vows_open().is_empty(), "none in a session")
+	main.net.role = role
+	_call(main, Config.CALL_LEADER)
+	check(f.called and main.vow.taken.is_empty(), "called without one")
+	_wake(main, f)
+	check_eq(main.hud.vow_line, "", "nothing to say under the bar")
+	f.hit(f.sim.hp, id)
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty(), "won without one: no name")
+
+	# Broken: at the blow too many, while the fight goes on; it does not come back in the same call.
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	_call(main, FEW)
+	check(f.called and main.vow.taken == FEW and main.vow.world == main.world_name and not main.vow.begun, "called with one")
+	check(_said(main, NamesKo.vow_asks(FEW, "paladin")), "what it asks is said")
+	main._physics_process(TICK)
+	check_eq([main.vow.taken, main.hud.vow_line], [FEW, ""], "he sleeps: it waits, and the call itself breaks nothing")
+	p.teleport(f.sim.home + Vector2(0, 60))
+	_wake(main, f)
+	var most: int = Vow.number(FEW, "blows", "paladin")
+	check(main.vow.begun and main.hud.vow_line.contains("0/%d" % most), "it has begun: %s" % main.hud.vow_line)
+	f.record.add(id, FightRecord.Did.BLOWS, most)
+	main._physics_process(TICK)
+	check(main.vow.taken == FEW and main.hud.vow_line.contains("%d/%d" % [most, most]), "the last it allows: %s" % main.hud.vow_line)
+	var plate: Rect2i = Hud.note_plate(main.hud.vow_line_at(), main.hud.vow_line, true)
+	check(plate.position.y > Hud.BOSS_BAR_TOP + Hud.BOSS_BAR.y and not plate.intersects(Hud.note_plate(main.hud.notes_at(), "가".repeat(40), false)),
+		"the line's plate stands between his bar and the notes'")
+	f.record.add(id, FightRecord.Did.BLOWS)
+	main._physics_process(TICK)
+	check(main.vow.taken.is_empty() and main.hud.vow_line.is_empty() and f.called and f.sim.awake(), "broken, the fight goes on")
+	check(_said(main, "%d번째로 맞았습니다" % (most + 1)), "and why is said: %s" % str(main.hud._note_texts))
+	f.hit(f.sim.hp, id)
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty() and main.hud.vow.shown().is_empty(), "won after that: no name")
+
+	# The fight starts over: broken. So it is when he falls, and when the game was left in the middle of it.
+	for how: String in ["reset", "fell", "left"]:
+		p.teleport(f.sim.home + Vector2(0, 2000))
+		_call(main, FEW)
+		main._physics_process(TICK)  # the call's own save
+		main._join_save()
+		main.hud._note_texts.clear()
+		p.teleport(f.sim.home + Vector2(0, 60))
+		_wake(main, f)
+		check_eq(main.vow.taken, FEW, "%s: setup" % how)
+		if how == "reset":
+			f.reset("test")
+			main._physics_process(TICK)
+		elif how == "fell":
+			var life: Vitals.Life = p.vitals.life
+			p.vitals.life = Vitals.Life.DOWN
+			main._watch_vow(f)
+			p.vitals.life = life
+		else:
+			main._join_save()
+			check(not _said(main, "저장"), "left: it is written as the fight begins, and nothing said of it")
+			main.vow = Vow.new()
+			main._quit_saved = true  # closed by force: only what the fight's first tick wrote
+			_quit(main)
+			main = await _open()
+			f = main.arenas[Config.MAP_DUNGEON].boss
+			p = main.player
+			id = p.get_instance_id()
+			check(main.vow.taken == FEW and main.vow.begun and f.called, "left: opened again, he still waits and it had begun")
+			main._log_boss(main.arenas[Config.MAP_DUNGEON])
+		check(main.vow.taken.is_empty() and f.called, "%s: broken, the call is not lost" % how)
+		if main.current_map != Config.MAP_DUNGEON:
+			main.travel(Config.MAP_DUNGEON)
+		p.teleport(f.sim.home + Vector2(0, 60))
+		_wake(main, f)
+		f.hit(f.sim.hp, id)
+		main._physics_process(TICK)
+		check(main.vow.names.is_empty(), "%s: won after that: no name" % how)
+
+	# Another world's: nothing here touches it, and a plain call leaves it alone.
+	main.vow.take(FEW, "elsewhere")
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	_call(main, Config.CALL_LEADER)
+	p.teleport(f.sim.home + Vector2(0, 60))
+	_wake(main, f)
+	f.hit(f.sim.hp, id)
+	main._physics_process(TICK)
+	check(main.vow.taken == FEW and main.vow.names.is_empty(), "taken in another world: it is still that one's")
+
+	# Kept: the name, at once and in the file; its row is gone.
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	_call(main, FEW)
+	p.teleport(f.sim.home + Vector2(0, 60))
+	_wake(main, f)
+	f.record.add(id, FightRecord.Did.BLOWS, most)
+	f.hit(f.sim.hp, id)
+	main._physics_process(TICK)
+	check_eq([main.vow.names, main.vow.taken, main.hud.vow.shown(), main.hud.vow_line], [[FEW] as Array[StringName], &"", FEW, ""], "kept")
+	check(_said(main, NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin")), "and said: %s" % str(main.hud._note_texts))
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	main.open_crafting(_bench())
+	check_eq(main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return not r.vow.is_empty()).map(func(r: Crafting.Recipe) -> StringName: return r.vow), [ASIDE],
+		"the one done has no row more")
+	main.close_crafting()
+	check(main.save_now("test"), "saved")
+	_quit(main)
+	main = await _open()
+	check_eq([main.vow.names, main.hud.vow.shown()], [[FEW] as Array[StringName], FEW], "opened again: his silver sword still goes by it")
+	# A blow in the very tick he falls counts: the record is whole only then.
+	f = main.arenas[Config.MAP_DUNGEON].boss
+	p = main.player
+	main.vow = Vow.new()
+	main.travel(Config.MAP_DUNGEON)
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	_call(main, FEW)
+	p.teleport(f.sim.home + Vector2(0, 60))
+	_wake(main, f)
+	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, most)
+	main._physics_process(TICK)
+	p.blows_taken += 1
+	f.hit(f.sim.hp, p.get_instance_id())
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	check(main.vow.names.is_empty() and main.vow.taken.is_empty(), "a blow too many in the tick he falls: broken")
+	_quit(main)

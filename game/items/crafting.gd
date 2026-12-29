@@ -95,11 +95,12 @@ const WHY_NO_ALTAR: String = "no altar to raise here"
 ## A boss that cannot be called back now: never killed here or in a session, already standing, someone in its room, something built on its places.
 const WHY_NO_CALL: String = "no boss to call back here"
 const WHY_CALLED: String = "the boss stands in its room already"
+const WHY_CALL_PAID: String = "this class has paid for the boss already"
 const WHY_CALL_AWAKE: String = "the boss is awake"
 const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
 const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
 ## Why a call is refused that a guest cannot see for itself, in the order a word of its host names them (NetProtocol.Note.CALL_REFUSED: append only).
-const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED]
+const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED, WHY_CALL_PAID]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
 const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
@@ -157,6 +158,8 @@ class Recipe:
 
 	## The boss it calls back (&"" = none; Config.CALL_LEADER, CALL_SAINT). It outputs no item.
 	var call: StringName = &""
+	## The vow it is called back with (Vow; &"" = none). The panel shows such a row only where Main lets it be taken (CraftingPanel.vows).
+	var vow: StringName = &""
 
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
@@ -284,6 +287,12 @@ static func _build_chain() -> void:
 			if ItemDB.get_def(i.item).graded:
 				i.grade = ItemDB.Grade.COMMON
 				i.or_finer = true
+	for vow: StringName in Config.VOWS:  # after everything: a CRAFT index keeps its meaning
+		var plain: int = _recipes.find_custom(func(r: Recipe) -> bool: return r.call == Vow.boss_of(vow) and r.vow.is_empty())
+		_add_rows([Config.CALL_RECIPES[Config.CALL_RECIPES.find_custom(func(row: Array) -> bool: return row[1] == _recipes[plain].call)]])
+		_recipes[-1].call = _recipes[plain].call
+		_recipes[-1].vow = vow
+		_recipes[-1].id = vow
 
 
 ## R89: one enchant per piece of `pieces` and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
@@ -429,7 +438,7 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
 		if not r.call.is_empty():
-			if progress != null and progress.can_call(r.call):
+			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
@@ -929,6 +938,9 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if not o.ok():
 		return o
 	if not r.call.is_empty():
+		if progress.fight_for(r.call) == null:  # a guest's: his host has it (no refusal to him), here nothing would stand up for the money
+			o.why = WHY_NO_CALL
+			return o
 		_take_inputs(r, inv)
 		o.first = progress.pay_call(r.call, class_id)
 		o.item = r.call

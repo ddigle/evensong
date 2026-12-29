@@ -28,7 +28,7 @@ var paid: PackedInt32Array = [0, 0, 0]
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
 ## (WorldSave "FOLK"); never in a snapshot (● R92 "혼자 하는 판 먼저"). format-29: the world message carries them (NetProtocol.encode_world), and a
-## client keeps what it is told beside its clock, not here (SessionClient.hour, _keep_tales): no host passes a day yet. DAY_MAX: the last
+## client keeps what it is told here too and counts the dawns since by its own clock (SessionClient._run_day). DAY_MAX: the last
 ## day there is (the file's FOLK and the world message name no later one: pass_time stays on it).
 var day: int = 1
 var day_tier: int = 0
@@ -41,6 +41,9 @@ var served_unknown: Array[StringName] = []
 ## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). A sale adds to it (buy; Config.SHOP_LANES); a name is kept as the file
 ## has it, whatever this build knows.
 var bought: Dictionary[StringName, int] = {}
+## How many play in this world now: the merchant's money for a day goes by it (Shop.day_money). Not saved, not sent: who runs the world says it
+## (SessionHost, SessionClient; alone 1).
+var people: int = 1
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
@@ -179,7 +182,7 @@ func defeat_boss2() -> bool:
 
 
 ## The surface's clock went from tick `was` to `now` in one tick of play and is past its end: the night is over, a day begins. The one
-## edge a day is counted on (pass_time) and the night's procession is let go on (Main.step_day; a session's host, which counts no day:
+## edge a day is counted on (pass_time) and the night's procession is let go on (Main.step_day; a session's host:
 ## SessionHost._step_day). An edge of the clock, never the hour it is: a clock that stands still or was set is no day gone by.
 static func day_began(was: int, now: int) -> bool:
 	return now < was
@@ -192,7 +195,13 @@ static func day_began(was: int, now: int) -> bool:
 func pass_time(was: int, now: int) -> bool:
 	if not day_began(was, now):
 		return false
-	day = mini(day + 1, DAY_MAX)
+	begin_day(mini(day + 1, DAY_MAX))
+	return true
+
+
+## Day `d` begins (pass_time; a session's guest, when its clock is past the night's end: SessionClient._run_day).
+func begin_day(d: int) -> void:
+	day = d
 	day_tier = altar_tier
 	served.clear()
 	served_unknown.clear()
@@ -200,7 +209,6 @@ func pass_time(was: int, now: int) -> bool:
 	marks = 0
 	bought.clear()
 	revision += 1
-	return true
 
 
 ## The merchant paid `money` for something of lane `lane` today (Shop.sell). The world's next save has it, with the bag that sold it.
@@ -292,7 +300,9 @@ func call_refusal(id: StringName, class_id: String) -> String:
 	if not called:
 		return fight.call_refusal() if fight != null else ""
 	var bit: int = 1 << Config.CLASSES.find(class_id)
-	if paid_by(boss) == 0 or paid_by(boss) & bit != 0:  # 0: a call from before payments were kept
+	if paid_by(boss) & bit != 0:
+		return Crafting.WHY_CALL_PAID
+	if paid_by(boss) == 0:  # a call from before payments were kept
 		return Crafting.WHY_CALLED
 	return Crafting.WHY_CALL_AWAKE if fight != null and fight.sim.awake() else ""
 

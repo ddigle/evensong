@@ -81,6 +81,8 @@ var pinned: Crafting.Recipe = null
 var hammer: Hammer = null
 ## Whether a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
 var many: bool = false
+## The vows a boss may be called back with now (Vow; Main: none in a session, nor one already done): a row each, under the plain call's.
+var vows: Array[StringName] = []
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -130,6 +132,8 @@ func refresh() -> void:
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
 			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)
+				if not r.call.is_empty():
+					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))

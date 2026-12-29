@@ -132,6 +132,8 @@ signal bot_collection
 ## 2-4a: the corruption's spread just took tiles `cells` of the surface (a host: its spread's tick; a client: the edits that came): Main's HUD
 ## says when it nears the light.
 signal spread_crept(cells: Array[Vector2i])
+## The host's: a new day began, and what its morning brought (SessionHost._step_day).
+signal day_broke(m: Morning)
 ## 2-4a: a tile of a heretic shrine on the local player's map broke (WorldData.PLACEABLE_SHRINE_BROKEN or PLACEABLE_ASH_SHRINE_BROKEN; the
 ## host's edit, a client's as it comes): Main's HUD says whose corruption stops.
 signal shrine_broken(placeable: int)
@@ -307,12 +309,14 @@ func weather() -> Weather:
 	return Weather.at(world.data.world_seed, key, day.ticks) if key >= 0 else Weather.new()
 
 
-## The day Weather and FallingStar go by here (Weather.session_key), -1 while there is none: no surface, a pinned clock, a guest without the hour.
+## The day the surface's sky goes by (Weather, FallingStar): the world's (WorldProgress.day; a guest's as told and counted on,
+## SessionClient._run_day), so a world has the sky of its day alone and in a session. -1 while there is none: no surface, a pinned clock, a guest
+## without the hour.
 func sky_day() -> int:
-	var told: bool = client != null and client.hour != null
-	if world == null or world.data == null or day == null or day.pinned or Weather.stands_still(options) or role == Role.CLIENT and not told:
+	if world == null or world.data == null or day == null or day.pinned or Weather.stands_still(options) \
+			or role == Role.CLIENT and (client == null or client.hour == null):
 		return -1
-	return Weather.session_key(client.hour.clock, client.hour.tick, client.host_now()) if told else Weather.session_key(day.ticks, tick, tick)
+	return world.data.progress.day if world.data.progress != null else 1
 
 
 ## M3b: the map the local player is on (the surface before it exists).
@@ -877,6 +881,8 @@ func continue_offline() -> void:
 	local_ops.clear()
 	if client != null:
 		client.drop_combat()  # M4b: the heretics were the host's; Main sets up its own offline combat
+	if world != null and world.data != null and world.data.progress != null:
+		world.data.progress.people = 1
 	log_event("offline", "playing on alone")
 	role = Role.OFFLINE
 

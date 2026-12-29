@@ -1,4 +1,4 @@
-"""The ten choice skills' icons (key 3), drawn here by hand: 16x16 maps, each with its own colours (the frozen palette.txt has no teal, no
+"""The ten choice skills' icons (key 3) and the thief's five, drawn here by hand: 16x16 maps, each with its own colours (the frozen palette.txt has no teal, no
 glass blue and no rose). Column 12 on, row 10 on is under the key's digit in the HUD."""
 
 # id: (colours, 16 rows)
@@ -192,5 +192,105 @@ CHOICE = {
         ".kkkkkbbkBBkkk..",
         "kttbbbbkkkBBBBk.",
         ".kkkkkk...kkkk..",
+    ]),
+}
+
+# The thief's (docs/design/combat.md "시프"), drawn the same way: his 1, 2 and R, then the two to choose from on 3.
+THIEF = {
+    # a hooded foe from the front, the thief's trail over its head in dashes (a whole arc read as a scythe) and his dagger in its back
+    "slip_behind": ({"B": "#8a5f3a", "M": "#947a68", "R": "#e2452c", "V": "#8d6bbf", "b": "#5a3a26", "e": "#ff4a35", "f": "#ff9a4a", "g": "#d8a943", "k": "#19100f", "l": "#c9b0ee", "m": "#6d5347", "n": "#3b2a25", "r": "#a8201c", "s": "#d5dbe6", "v": "#5b3f80", "w": "#ffffff"}, [
+        "...VVV.lll.w....",
+        ".vVVv..Vll.wll..",
+        "vVv.kkk.....kkk.",
+        "vv.kmMmk...kBBk.",
+        "..kmMmmmkkkbBk..",
+        ".kmmmmmmkkgbk...",
+        ".knnnnmmkwggk...",
+        ".kenenmkwswk....",
+        ".knnnnkwswk.....",
+        ".kmnnmkssRrr....",
+        "..kmmmmRRfRr....",
+        ".kmMmmmmRrRr....",
+        "kmMmmMmmmkr.....",
+        "kmMmmMmmmk......",
+        "knmnnmmnnk......",
+        ".kkkkkkkk.......",
+    ]),
+    # four cuts side by side, each brighter than the one before, the last red
+    "flurry": ({"R": "#e2452c", "S": "#8f9bb0", "V": "#8d6bbf", "k": "#19100f", "l": "#c9b0ee", "s": "#d5dbe6", "v": "#5b3f80", "w": "#ffffff"}, [
+        ".....k....k.....",
+        "....kVk..klk..k.",
+        "...kVk..klk..ksk",
+        "..kVvk.klVk.ksk.",
+        ".kVvk.klVk.ksSk.",
+        "kVvk.klVk.ksSk.k",
+        ".kk.klVk.ksSk.kw",
+        "...klVk.ksSk.kwk",
+        "..klVk.ksSk.kwRk",
+        ".klVk.ksSk.kwRk.",
+        "klVk.ksSk.kwRk..",
+        ".kk.ksSk.kwRk...",
+        "...ksSk.kwRk....",
+        "..ksSk.kwRk.....",
+        "...kk.kwRk......",
+        ".......kk.......",
+    ]),
+    # the dagger driven into a red burst with a white heart (orange read as fire, violet as magic)
+    "finisher": ({"B": "#8a5f3a", "R": "#e2452c", "b": "#5a3a26", "d": "#5a6478", "g": "#d8a943", "k": "#19100f", "r": "#a8201c", "s": "#d5dbe6", "w": "#ffffff"}, [
+        ".............kk.",
+        "............kbBk",
+        "..........kkbbk.",
+        ".........kgkbk..",
+        "........kwsgkk..",
+        "..r....kwssdgk..",
+        "..Rr..kwssdkk...",
+        "..rRrkwssdk.....",
+        "r..RkwssdkrR....",
+        "rRRkwssdkRRr....",
+        ".rRkwsdkRwRRRr..",
+        "..RwkwdkwwRr....",
+        "rRRwwkkwwwR.....",
+        ".r.RwwwwwRRr....",
+        "..rRRRwRR.rr....",
+        "..r..rR.r.......",
+    ]),
+    # one trail through three hooded foes, wider with each, into the last and deepest cut. Pointed hoods read as houses, small ones as beetles; the
+    # cut is at the top, for at the bottom it ran into the key's digit
+    "shadow_chain": ({"M": "#947a68", "V": "#8d6bbf", "e": "#ff4a35", "k": "#19100f", "l": "#c9b0ee", "m": "#6d5347", "s": "#d5dbe6", "v": "#5b3f80", "w": "#ffffff"}, [
+        "..kkk........kkk",
+        ".kMMmk....kkkwwk",
+        "kMkkkmkkkkwwwwk.",
+        "kmekemllwwwwsk..",
+        "kmkkkmllwwsk....",
+        "kmmmmmllkkkkkk..",
+        ".....kllVVkMMmk.",
+        ".....klVVVMkkkmk",
+        "......kkkkmekemk",
+        "........kkmkkkmk",
+        "..kkk..kvvmmmmmk",
+        ".kMMmkkvvk......",
+        "kMkkkmvvk.......",
+        "kmekemkk........",
+        "kmkkkmk.........",
+        "kmmmmmk.........",
+    ]),
+    # the shadow he left behind, cut in two and falling apart, and he beside it unhurt. A burst hid it, a whole outline read as torn paper
+    "shed_skin": ({"R": "#e2452c", "V": "#8d6bbf", "k": "#19100f", "l": "#c9b0ee", "v": "#5b3f80", "w": "#ffffff"}, [
+        "..........kkkk..",
+        ".........kVVVvk.",
+        "........kVVvvvvk",
+        "..llll..kVvkkkvk",
+        ".lvvvvl.kVkwkwkk",
+        "lvkkkkvRkvkkkkkk",
+        "lvkkkRwk.kVvvvk.",
+        "lvkRwwk.kVVVvvvk",
+        ".Rwwkkl.kVvVvvvk",
+        "Rwkk.vvlkVvVvvvk",
+        ".k..lvvlkvvkkvvk",
+        "l..lvvvvlkk..kk.",
+        "..lvvvvvl.......",
+        "..lvvvvvl.......",
+        ".l.llvlll.......",
+        "....l.ll........",
     ]),
 }

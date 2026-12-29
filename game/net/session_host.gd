@@ -263,6 +263,9 @@ var pickups: int = 0
 var _last_take_usec: int = 0
 ## Something a request changed this tick (a selection shows in the state batch: not quiet).
 var _changed: bool = false
+## The classes whose turn at the smith's grindstone was today (_hone), but for the host's own (WorldProgress.MARK_HONED: its world's file has that): by
+## class, so one who left and came back has had his.
+var _honed: Array[String] = []
 ## Remote frames handled this tick (each moves the acknowledgement in the next state batch).
 var _frames: int = 0
 ## M4b: the arenas, their views and their enemy broadcasts by map; deaths so far (the bag's seed);
@@ -445,6 +448,8 @@ func on_peer_disconnected(peer_id: int) -> void:
 		# M5c: the altar does not leave with its carrier (PROVISIONAL Config.ALTAR_SET_DOWN_WHEN_CARRIER_LEAVES: around its
 		# feet, or false: where it was picked up first; M5-fix: either way by the placing rules, never over anything).
 		_set_altar_down(leaving, true)
+	if leaving != null:
+		_share_back(leaving)
 	var slot: int = roster.release(peer_id)
 	broadcast.note_activity(s.tick)
 	s.bots.note_gone(peer_id)  # a player who left will not finish a bot any more
@@ -541,6 +546,7 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	m.heard_tick = s.tick
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
@@ -833,7 +839,7 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
 		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
-	elif frame.op == NetProtocol.Op.HAND:
+	elif frame.op == NetProtocol.Op.HAND and not frame.thing:
 		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
 		# that, whoever it names, whatever day it says and however its sender stands, and nothing changes (life's part takes it into the
 		# checks below with the day it names).
@@ -878,6 +884,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_skill(m, frame)  # M9c
 	elif frame.op == NetProtocol.Op.CHOOSE:
 		_choose(m, frame)
+	elif frame.op == NetProtocol.Op.HAND:
+		_hone(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1379,7 +1387,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
 		if not r.call.is_empty() and Crafting.CALL_WHYS.has(o.why):
-			tell(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(o.why), 0), m.slot, of, true)
+			_say_refused(m, o.why, of)
 		return
 	if not r.call.is_empty():
 		tell(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, m.slot, of, true)
@@ -1398,6 +1406,35 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
+
+
+## F at a villager's new thing (VillageTales): only the smith's grindstone does something, for what the sender has in hand, once a day for each who plays.
+func _hone(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var own: bool = m == s.local
+	var piece: ItemStack = p.inventory.selected_stack()
+	var why: String = VillageTales.piece_refusal(piece)
+	if not m.take_op():
+		why = "rate"
+	elif p.carrying_altar:
+		why = AltarMove.WHY_CARRYING  # as alone: F is the altar's then (FKey.press)
+	elif frame.slot != VillagerTalk.IDS.find(&"smith") or not VillageTales.reached(p.data, &"smith", p.sim_position):
+		why = WorldItems.WHY_REACH
+	elif own and world_progress().marked(WorldProgress.MARK_HONED) or _honed.has(m.class_id):
+		why = VillageTales.WHY_DONE
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	piece.tempered = Config.HAMMER_KEEPS
+	if own:
+		world_progress().mark(WorldProgress.MARK_HONED)
+	else:
+		_honed.append(m.class_id)
+	p.inventory.changed.emit()
+	m.count_done("hone")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("honed", "slot=%d item=%s day=%d" % [m.slot, piece.id, world_progress().day])
 
 
 ## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
@@ -1512,6 +1549,18 @@ func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> voi
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
 
+## Why the call of the boss on map `of` was refused, to client `m` alone (the host foresees his own: Main._on_request_made): once in
+## Config.NET_REFUSAL_SAY_TICKS for the same reason. The log has it from _refuse_op.
+func _say_refused(m: NetMember, why: String, of: int) -> void:
+	if m == s.local or (m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS) or not peers_on(m.map_id).has(m.peer_id):
+		return
+	m.refusal_told = why
+	m.refusal_told_tick = s.tick
+	var e: NetProtocol.ShotEvent = _note_event(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(why), 0), m.slot, of)
+	s.send_shots(m.peer_id, NetProtocol.encode_shots(m.map_id, [e] as Array[NetProtocol.ShotEvent]))
+	shot_messages_sent += 1
+
+
 ## The host's own frame for this tick (keys / mouse / bot) with one waiting local request attached.
 func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
@@ -1578,6 +1627,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 	f.cell = q.cell
 	f.recipe = q.recipe
 	f.blow = q.blow
+	f.thing = q.thing
 	f.chest_take = q.chest_take
 	f.chest_half = q.chest_half
 	f.sell_all = q.sell_all  # M8b
@@ -1698,6 +1748,7 @@ func on_input(peer_id: int, payload: PackedByteArray) -> void:
 		s.unknown_senders += 1
 		return
 	s.members[slot].gate.receive(NetProtocol.decode_inputs(payload))
+	s.members[slot].heard_tick = s.tick
 
 
 func tick(action: NetBot.Action, now: int) -> void:
@@ -1873,6 +1924,21 @@ func _send_states() -> void:
 		StateBroadcast.Send.KEYFRAME:
 			for peer: int in remote_peers():
 				s.send_keyframe(peer, broadcast.payload)
+
+
+## Whether `p`'s client is on its way out: its LEAVE ran, and what comes into his bag here since then no longer reaches him.
+func is_leaving(p: Player) -> bool:
+	return s.members.values().any(func(m: NetMember) -> bool: return m.player == p and m.leaving)
+
+
+## Member `m`'s connection ended: his share of a called boss, if his line was dead already as he got it (nobody can tell then: one who stands still
+## is as silent), goes to where the boss stood, and everybody hears whose it is.
+func _share_back(m: NetMember) -> void:
+	if m.share.is_empty() or m.leaving or m.heard_tick > m.share_tick + Config.NET_SHARE_SURE_TICKS or s.tick - m.share_tick > Config.NET_SHARE_BACK_TICKS:
+		return
+	for e: EditLog.WorldEdit in boss_fight(m.share_map).lay_share(m.share):
+		apply_world_edit(e, m.share_map)
+	tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, Config.CLASSES.find(m.class_id), m.share_map, true)
 
 
 func _drop_silent_peers(now: int) -> void:
@@ -2158,15 +2224,19 @@ func tell(note: int, cell: Vector2i, n: int, map: int, everywhere: bool = false)
 	for on: int in arenas:
 		if on != map and not everywhere:
 			continue
-		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
-		e.kind = NetProtocol.ShotEvent.Kind.NOTE
-		e.sub = note
-		e.id = map
-		e.cell = cell
-		e.count = n
-		arenas[on].shot_events.append(e)
+		arenas[on].shot_events.append(_note_event(note, cell, n, map))
 		if s.local != null and s.local.map_id == on:
 			s.told.emit(note, cell, n, map)
+
+
+static func _note_event(note: int, cell: Vector2i, n: int, map: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.NOTE
+	e.sub = note
+	e.id = map
+	e.cell = cell
+	e.count = n
+	return e
 
 
 ## A member who just arrived on map `map` (welcome, map entry): its enemies as a reliable keyframe and the
@@ -2302,14 +2372,24 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world). format-29: no day is counted here, but the night the file's procession was of ends here as it does alone (the same edge
-## of the clock: WorldProgress.day_began), and from then on the host writes none.
+## (_send_world). Past its end the night's procession of the file is over and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
 	day.step()
 	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
 		s.loaded.procession = null
+	var progress: WorldProgress = world_progress()
+	if progress != null:
+		progress.people = s.members.size()
+		var stood: Array[StringName] = VillageTales.standing(progress)  # the day's end takes away who was served on it
+		if progress.pass_time(before, day.ticks):
+			_changed = true
+			_honed.clear()
+			s.log_event("day", "day=%d tier=%d" % [progress.day, progress.day_tier])
+			if not s.bots.finishing:
+				_break_day(stood)
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
@@ -2317,6 +2397,25 @@ func _step_day() -> void:
 		star.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+
+
+## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.
+func _break_day(stood: Array[StringName]) -> void:
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w == null or w.data == null:
+		return
+	var bodies: Array[Vector2] = []
+	for p: Player in players_on(Config.MAP_SURFACE):
+		bodies.append(p.sim_position)
+	var farm: Farm = farm_of(Config.MAP_SURFACE)
+	var before: int = s.log_for(Config.MAP_SURFACE).size()
+	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+		apply_world_edit(e, Config.MAP_SURFACE, true)
+		if e.kind == EditLog.Kind.CELL:
+			farm.sync_cell(e.cell))
+	var last: int = s.log_for(Config.MAP_SURFACE).size()
+	s.log_event("morning", "edits=%d index=%d world=%s" % [last - before, last - 1, s.edit_hash_text(w.data)])
+	s.day_broke.emit(m)
 
 
 ## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for
@@ -3231,7 +3330,7 @@ func _sell(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if held != null and not NetProtocol.shows(frame, held):
 		why = WHY_SLOT_CHANGED
 	if why.is_empty():
-		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all)
+		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all, world_progress())
 		why = d.why
 	if not why.is_empty():
 		_refuse_shop(m, frame, why)
@@ -3770,6 +3869,7 @@ func _setup_boss(a: Arena, w: GameWorld) -> void:
 	a.boss = BossFight.new()
 	a.boss.setup_for(a, w.data.map_id, w.data.world_seed)
 	a.boss.players_now = players_on.bind(w.data.map_id)  # M12c-fix: the members on its map at a blow (a leaver's Player is freed at once)
+	a.boss.away = is_leaving
 	a.boss.test_hp = s.options.test_boss_hp
 	a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(s.options.test_boss_attack), BossSim.Attack.NONE)
 	if w.data.progress != null:
@@ -3901,6 +4001,9 @@ func _step_boss() -> void:
 			var m: NetMember = s.members[slot]
 			var pid: int = m.player.get_instance_id()
 			if f.rewarded.has(pid):
+				m.share = f.rewarded[pid]
+				m.share_tick = s.tick
+				m.share_map = map
 				m.inventory_dirty = true
 				m.count_combat("call_rewards")
 			if not f.relics_given.has(pid):

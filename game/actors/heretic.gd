@@ -167,6 +167,17 @@ func _marks_y() -> int:
 	return bar_y() - 2 - (PrayerHalo.HEIGHT if halo != null and halo.visible else 0)
 
 
+## The lower edge of what stands over the marks.
+func _name_y() -> int:
+	return _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
+
+
+## How far over its sim's feet its damage number starts: over all that stands over its head now (a root's picture is put higher than its feet).
+func _number_up() -> int:
+	var named: bool = trick_name != null and trick_name.visible
+	return Feel.OVER_HEAD_PX - _name_y() + (UiText.LINE if named else 0) + (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0)
+
+
 ## Named elites: `name_text` over its head while `near` (Main).
 func show_trick(name_text: String, near: bool) -> void:
 	if trick_name == null:
@@ -174,8 +185,7 @@ func show_trick(name_text: String, near: bool) -> void:
 			return
 		trick_name = HeadName.new()
 		add_child(trick_name)
-	var bottom: int = _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
-	trick_name.position.y = float(bottom - UiText.LINE - HeadName.TOP_Y)
+	trick_name.position.y = float(_name_y() - UiText.LINE - HeadName.TOP_Y)
 	trick_name.show_name(name_text, near)
 
 
@@ -190,7 +200,7 @@ func show_sim(h: HereticSim) -> void:
 		elif lost > 0:
 			Sfx.play(&"hit", h.pos)
 		if lost > 0:
-			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost))
+			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up())
 	elif _snd_id != h.id:
 		_hitstop = 0
 		_lift = -1.0

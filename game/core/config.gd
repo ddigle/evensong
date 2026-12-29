@@ -325,7 +325,7 @@ const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
 const THIEF_DASH_TICKS: int = 60
 const THIEF_DASH_RUN: int = 10
-## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
+## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (key 3: THIEF_CHOICES, with --test-choice too) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
 ## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
 ## most): stepping out of every blow he does 16.2 (15.6 before his dashes) and a paladin with his skill 16.0; out of none he does 12.1, a miner with
@@ -340,9 +340,17 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	## `back_pct` percent of what was spent comes back when it falls.
 	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
+	## 그림자 잇기 (key 3): his shadow cuts the foe nearest the cursor within `range_px`, then ever the next nearest within `link_px` of the last, `most` of
+	## them, each once; the first after `delay_ticks`, then one every `step_ticks`, each `deeper` more than the one before. He stands still for
+	## `held_ticks` at the least and till it is through, and from its first cut on no blow lands on him.
+	&"shadow_chain": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.SWORD, "impact": 1, "damage": 6, "deeper": 2, "most": 5, "range_px": 80.0,
+		"link_px": 48.0, "delay_ticks": 6, "step_ticks": 8, "held_ticks": 36},
+	## 허물벗기 (key 3): for `husk_ticks` the first blow that would land on him lands on his husk: nothing of it reaches him, and the foes within `near_px`
+	## stop for `stun_ticks`. No damage of its own: with 10 of it he was past the fifth the others' choices stay in (8% over, 32 runs).
+	&"shed_skin": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.SWORD, "impact": 6, "pace": 3, "husk_ticks": 2 * 60, "near_px": 40.0, "stun_ticks": 20},
 }
-## Whose pictures they have till they have their own (SkillIcons).
-const THIEF_PICTURES: Dictionary[StringName, StringName] = {&"slip_behind": &"piercing_arrow", &"flurry": &"crushing_blow", &"finisher": &"judgement"}
+## What he can choose for key 3, the first one first (CHOICE_SKILLS' way, and apart from it: a saved world and a session go by that).
+const THIEF_CHOICES: Array[StringName] = [&"shadow_chain", &"shed_skin"]
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -1068,6 +1076,8 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
+## PROVISIONAL (○ docs/design/life.md, "세션의 날"): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
+const SHOP_DAY_PER_PLAYER_PCT: int = 25
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1720,6 +1730,16 @@ const CALL_SAINT: StringName = &"call_saint"
 const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
+## through, at most "ticks" long. VOW_CLASS: a class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
+## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
+## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
+## the time only keeps him from dashing about a leader he does not strike.
+const VOWS: Dictionary[StringName, Dictionary] = {
+	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
+	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60}}
+const VOW_CLASS: Dictionary[StringName, Dictionary] = {
+	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2514,6 +2534,12 @@ const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
 const NET_REFUSAL_LOG_EVERY: int = 60
+## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a called boss, gone within
+## NET_SHARE_BACK_TICKS (ENet lets a dead line go after 5 to 30 s) without having left: the share never reached it and lies where the boss stood.
+const NET_SHARE_SURE_TICKS: int = 60
+const NET_SHARE_BACK_TICKS: int = 35 * 60
+## IMPL: the same reason for a refused call is told its sender again after so long, however often he asks.
+const NET_REFUSAL_SAY_TICKS: int = 120
 ## IMPL (M3-fix): the host keeps at most this many finished streams (joins and map entries,
 ## SessionHost.streams_done) and a client at most this many left maps (SessionClient.left_maps) for
 ## the test results; older ones are dropped, so a client travelling up and down all session long does

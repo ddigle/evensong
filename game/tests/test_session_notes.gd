@@ -3,6 +3,8 @@ extends "res://tests/base_test.gd"
 ## changes on its machine, where offline the same words come from Main's own steps. One process: main.tscn offline, then made a client
 ## (NetSession.role, a SessionClient with nothing on the wire) and ticked through Main's session branch (_physics_process).
 
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+
 
 func run() -> Array[String]:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -227,9 +229,14 @@ func _check_call(main: Main, p: Player) -> void:
 	main._calls_owed = 0
 	main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [1, Main.CALL_SAVE_TICKS - 1], "paid now: written shortly after")
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_notes_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.saves = SaveStore.new(dir)
+	main.save_writes = true
 	for i: int in 2 * Main.CALL_SAVE_TICKS:
 		main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [1, 0], "once")
+	check(FileAccess.file_exists(main.saves.character_path("guest")), "and it is written")
 	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
 	main._tick_progress_saves()
 	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: the same")
@@ -238,10 +245,13 @@ func _check_call(main: Main, p: Player) -> void:
 	check_eq(main._call_save_in, 0, "and once")
 	main._character_live = false
 	main.character_name = ""
+	main.save_writes = false
+	main.saves = null
+	SaveWorldTest._remove_dir(dir)
 
 
 ## start-7, night-8: a session's evening and morning say what they mean (since 2-4a a client runs the host's hour from its world message, and
-## the session branch shows it: _show_daylight). Already so; pinned here.
+## the session branch shows it: _show_daylight). The morning's word comes a moment after the host's own dawn (Main._look_for_morning).
 func _check_daylight(main: Main) -> void:
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	main.net.client.hour = NetProtocol.WorldState.new()
@@ -255,9 +265,17 @@ func _check_daylight(main: Main) -> void:
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	_session_tick(main)
 	_clear_notes(main)
+	var p: WorldProgress = main.world_progress()
+	main.net.client.hour.day = p.day
 	main.day_clock.set_ticks(0)
-	_session_tick(main)
-	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
+	p.begin_day(p.day + 1)
+	_session_tick(main, Main.MORNING_WAIT_TICKS + 2)
+	check(main.hud._note_texts.is_empty(), "the clock is past the dawn: the host's word of the new day is waited for (%s)" % [main.hud._note_texts])
+	main.net.client.hour.day = p.day
+	_session_tick(main, Main.MORNING_WAIT_TICKS - 1)
+	check(main.hud._note_texts.is_empty(), "and a second more, for what the morning brought (%s)" % [main.hud._note_texts])
+	_session_tick(main, Main.MORNING_WAIT_TICKS)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said, once")
 	# loop 12-23: a guest that comes in during the evening or the night is told so once; by day nothing.
 	for row: Array in [[dusk + 10, [NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE]], [Config.DAY_TICKS + 10, [NamesKo.NIGHT_JOINED, NamesKo.DUSK_SAFE]],
 			[DayClock.cycle() - 10, [NamesKo.DAWN_JOINED, NamesKo.DUSK_SAFE]], [10, []]]:
