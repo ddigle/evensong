@@ -22,6 +22,12 @@ func run() -> Array[String]:
 	_check_corner()
 	_check_close()
 	_check_shooter()
+	_check_back_off()
+	_check_drawn_off()
+	_check_no_way_back()
+	_check_losses()
+	_check_eyes()
+	_check_again()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -57,7 +63,24 @@ func _check_rooms() -> void:
 				for r: Rect2i in rooms:
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
 						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())
+				if map == Config.MAP_DUNGEON:
+					ok = ok and not rooms.has(_chapel_room(d, gen, by, boss.room))
 				check(ok, "map %d seed %d %s: its ambush rooms %s" % [map, s, size, rooms])
+
+
+## The room dungeon 1 keeps for the chapel: of those deep in (or if none is, of all) the farthest from the boss.
+func _chapel_room(d: WorldData, gen: DungeonGen.Layout, by: DungeonSet, boss: Rect2i) -> Rect2i:
+	var from: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	var from_boss: Dictionary[Vector2i, int] = QuietRooms._reached(d, BossRoom.walk_of(boss).get_center(), Rect2i())
+	var best: Vector2i = Vector2i(-1, -1)
+	var out: Rect2i = Rect2i()
+	for i: int in gen.rooms.size():
+		var deep: int = BossRoom.room_distance(gen.rooms[i], from)
+		var is_it: Vector2i = Vector2i(int(deep >= by.elite_from), BossRoom.room_distance(gen.rooms[i], from_boss))
+		if i != gen.arrival_room and i != gen.shrine_room and BossRoom.walk_of(gen.rooms[i]) != BossRoom.walk_of(boss) and deep >= by.spawn_from and is_it > best:
+			best = is_it
+			out = BossRoom.walk_of(gen.rooms[i])
+	return out
 
 
 func _check_wave() -> void:
@@ -76,7 +99,14 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	var ps: Array[Player] = [p]
 	K.ticks(a, ps, 5)
 	check_eq(a.ambush.sprung, 0, "%s: not at its edge" % where)
+	p.sim_position = Arena.spawn_feet(room.get_center() + Vector2i(Config.AMBUSH_MIDDLE_TILES + 1, 0))
+	K.ticks(a, ps, 2)
+	check_eq(a.ambush.sprung, 0, "%s: not a step off its middle" % where)
 	p.sim_position = Arena.spawn_feet(room.get_center())
+	a.spawning = false
+	K.ticks(a, ps, 2)
+	check_eq(a.ambush.sprung, 0, "%s: not where nobody spawns" % where)
+	a.spawning = true
 	a.elite_rest = Config.AMBUSH_WARN_TICKS + 3
 	K.ticks(a, ps, 1)
 	check_eq(a.ambush.sprung, 0, "%s: not while the elites rest" % where)
@@ -277,6 +307,8 @@ func _check_unseen() -> void:
 				var seen: int = ways.filter(func(c: Vector2i) -> bool:
 					return Combat.line_clear(d, Combat.body_point(ps[0].sim_position), Combat.body_point(Arena.spawn_feet(c)))).size()
 				hidden += 1 if not ways.is_empty() and seen == 0 else 0
+				var steps: Dictionary[Vector2i, int] = _steps_out(d, place.floor, middle)
+				check(ways.all(func(c: Vector2i) -> bool: return steps[c] >= Config.AMBUSH_FROM_TILES[0] and steps[c] <= Config.AMBUSH_FROM_TILES[1]), "map %d seed %d: some steps off" % [map, s])
 				check(ways.size() >= 1 and (seen == 0 or seen == ways.size()), "map %d seed %d: %d of its %d ways in are seen" % [map, s, seen, ways.size()])
 		check(hidden >= 6 * QuietRooms.AMBUSHES[map], "map %d: most rooms have a way in out of sight (%d)" % [map, hidden])
 
@@ -359,6 +391,211 @@ func _check_shooter() -> void:
 				last = t
 			gap = maxi(gap, t - maxi(last, 0)) if last >= 0 else gap
 		check(last > 3000 and gap <= 8 * 60, "from %s it shoots on, never %d ticks without" % [c, gap])
+
+
+## Walking steps from room `room` to the tiles outside it.
+func _steps_out(d: WorldData, room: Rect2i, middle: Vector2i) -> Dictionary[Vector2i, int]:
+	var out: Dictionary[Vector2i, int] = {middle: 0}
+	var queue: Array[Vector2i] = [middle]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		for by: Vector2i in DungeonGen.STEPS:
+			if not out.has(c + by) and not Movement.is_blocked(d, c + by) and out[c] < 30:
+				out[c + by] = 0 if room.has_point(c + by) else out[c] + 1
+				queue.append(c + by)
+	return out
+
+
+## A shooter of a wave backs off from who comes near, as any does; where that would hide him from it, it stands as if it had not tried.
+func _check_back_off() -> void:
+	var d: WorldData = DungeonGen.build(2, DungeonSet.OLD.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	var middle: Vector2 = Arena.spawn_feet(room.get_center())
+	var backed: int = 0
+	var stood: int = 0
+	var wrong: PackedStringArray = []
+	var p: Player = _player(d, Vector2(312, 536))  # by a corner
+	for y: int in range(-100, 101, 2):
+		for x: int in range(-100, 101, 4):
+			var h: HereticSim = HereticSim.new()
+			var at: Vector2 = p.sim_position + Vector2(x, y)
+			h.kind = &"crossbow"
+			h.pos = at
+			h.march = PackedVector2Array([middle])
+			if at == p.sim_position or not Movement.can_stand(d, at) or not a._in_sight(h, p):
+				continue
+			var was: Array = [h.step_from, h.bound_for, h.nearest_yet, h.aside, h.walking]
+			if a._back_off(h, p):
+				backed += 1
+				if h.pos == at or not h.walking or not a._in_sight(h, p):
+					wrong.append("%s backed" % at)
+			else:
+				stood += 1
+				if h.pos != at or [h.step_from, h.bound_for, h.nearest_yet, h.aside, h.walking] != was:
+					wrong.append("%s stood" % at)
+	check(wrong.is_empty(), "in sight, or as if it had not tried (not: %s)" % ", ".join(wrong.slice(0, 6)))
+	check(backed > 100 and stood > 0, "some back off (%d), some may not (%d)" % [backed, stood])
+
+
+## Drawn off to the farthest place there is, each of a wave comes back to its own place, in the wide dungeons too, and none of them waits long for
+## the way, not even while somebody hits a wall; no tick looks at more than MARCH_MAP_STEP tiles.
+func _check_drawn_off() -> void:
+	for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+		var d: WorldData = DungeonGen.build(1, by.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+		var a: Arena = _arena(d)
+		var room: Rect2i = a.ambush.places[0].floor
+		a.ambush.middle = room.get_center()
+		var root: Vector2i = room.get_center()
+		var whole: Array[Vector2i] = QuietRooms._reached(d, root, Rect2i()).keys()
+		var far: Vector2i = whole[-1]
+		var map: WayMap = WayMap.new(root, 0)
+		while not map.done():
+			check(map.grow(d, Config.MARCH_MAP_STEP) <= Config.MARCH_MAP_STEP, "so many at a time")
+		check(whole.all(func(c: Vector2i) -> bool: return map._next.has(c)), "%s: the whole dungeon is on the map (%d of %d)" % [d.size, map._next.size(), whole.size()])
+		var ends: Dictionary[int, Vector2i] = {}
+		for i: int in 4:
+			var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(far), &"hound")
+			ends[h.id] = a.ambush._place_of(a, room, i)
+			h.march = PackedVector2Array([Arena.spawn_feet(ends[h.id])])
+			h.march_by = root
+			h.look_now = false
+			a._march_on(h)
+		var ps: Array[Player] = []
+		var waits: int = 0
+		var maps: int = 0
+		var corner: int = d.layers[WorldData.Layer.WALL][0]
+		for t: int in 120 * 60:
+			if a.heretics.any(func(h: HereticSim) -> bool: return h.astray):
+				waits += 1
+				maps = maxi(maps, a._way_maps.size())
+				d.layers[WorldData.Layer.WALL][0] = Walls.pack(Walls.KIND_ROCK, t % 3)  # hit every tick
+			for h: HereticSim in a.heretics:
+				a._step_heretic(h, ps)
+			a._grow_way_maps()
+			if a.heretics.all(func(h: HereticSim) -> bool: return h.march.is_empty()):
+				break
+		d.layers[WorldData.Layer.WALL][0] = corner
+		check(waits > 0 and waits <= 30, "%s: they wait %d ticks for the way" % [d.size, waits])
+		for h: HereticSim in a.heretics:
+			check(Aim.feet_cell(h.pos) == ends[h.id], "%s: from %s it comes to its own place %s (%s)" % [d.size, far, ends[h.id], Aim.feet_cell(h.pos)])
+		check_eq(maps, 1, "%s: one map for them all" % d.size)
+		for t: int in Config.MARCH_MAP_REST_TICKS + 1:
+			a._grow_way_maps()
+		check(a._way_maps.is_empty(), "%s: which is dropped after a while" % d.size)
+
+
+## Shut off from the room it is an ordinary one where it is; so is one held up on its way for long.
+func _check_no_way_back() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	var at: Vector2i = Ambush._ways_in(a, [] as Array[Player], room, room.get_center(), 1)[0]
+	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(at), &"knife")
+	h.march = PackedVector2Array([Arena.spawn_feet(room.get_center())])
+	h.march_by = room.get_center()
+	_wall_up(d, room)
+	a._march_on(h)
+	for t: int in 30:
+		a._march(h)
+		a._grow_way_maps()
+	check(h.march.is_empty() and not h.astray, "no way back: its march is over")
+	var next: Vector2 = Vector2.ZERO
+	for by: Vector2i in DungeonGen.STEPS:
+		if Movement.is_blocked(d, at + by):
+			next = Vector2(by) * 40.0
+	check(next != Vector2.ZERO, "setup: a wall beside it")
+	h.march = PackedVector2Array([h.pos + next])
+	var ticks: int = 0
+	while not h.march.is_empty() and ticks < 1000:
+		a._march(h)
+		ticks += 1
+	check(ticks >= Config.HERETIC_HOME_STUCK_TICKS and ticks < Config.HERETIC_HOME_STUCK_TICKS + 60, "held up it gives up after a while (%d ticks)" % ticks)
+
+
+## Who loses him again and again without a blow goes to where it last saw him, and at last no farther; a blow and it counts anew.
+func _check_losses() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var room: Rect2i = a.ambush.places[0].floor
+	var middle: Vector2 = Arena.spawn_feet(room.get_center())
+	var ps: Array[Player] = [_player(d, middle)]
+	var h: HereticSim = a.spawn_heretic(middle + Vector2(40, 0), &"knife")
+	for n: int in range(1, 2 * Config.AMBUSH_LOSSES + 1):
+		h.march = PackedVector2Array([middle + Vector2(-32, 0)])
+		h.has_target = true
+		h.seen_at = middle + Vector2(0, 16)
+		h.look_now = false
+		h.blind_ticks = 0
+		a._step_heretic(h, [] as Array[Player])
+		check_eq(h.losses, n, "lost once more")
+		if n < Config.AMBUSH_LOSSES:
+			check(h.march[-1] == middle + Vector2(-32, 0) and h.blind_ticks <= Config.AMBUSH_BLIND_TICKS, "the %d. time: on with its march" % n)
+		elif n < 2 * Config.AMBUSH_LOSSES:
+			check(h.march[-1] == h.seen_at and h.blind_ticks > Config.AMBUSH_BLIND_TICKS, "the %d. time: to where it saw him" % n)
+		else:
+			check(h.march.is_empty() and h.home == h.pos, "the %d. time: no farther" % n)
+	ps[0].sim_position = h.pos + Vector2(10, 0)
+	h.cooldown = 0
+	for t: int in 60:
+		a._step_heretic(h, ps)
+		if h.state == HereticSim.State.ATTACK:
+			break
+	check(h.state == HereticSim.State.ATTACK and h.losses == 0, "a blow: anew")
+	h.losses = 2
+	h.kind = &"crossbow"
+	a._start_attack(h, Vector2.RIGHT)
+	check_eq(h.losses, 0, "a shot too")
+
+
+## A hit opens the eyes of one that walks on blind; and it knows who sprang it, from farther than it sees.
+func _check_eyes() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var middle: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center())
+	var ps: Array[Player] = [_player(d, middle)]
+	var h: HereticSim = a.spawn_heretic(middle + Vector2(Config.AMBUSH_CLOSE_PX + 12.0, 0), &"flagellant")
+	h.march = PackedVector2Array([h.pos + Vector2(48, 0)])
+	h.blind_ticks = 1000
+	h.look_now = false
+	a._step_heretic(h, ps)
+	check(not h.has_target, "setup: blind")
+	a.hit_heretic(h, 1, ps[0].get_instance_id())
+	for t: int in 60:
+		a._step_heretic(h, ps)
+	check(h.has_target, "hit, it turns on him")
+	a.heretics.clear()
+	ps.append(_player(d, middle + Vector2(16, 0)))
+	K.ticks(a, ps, 1)
+	var who: int = a.ambush.after
+	check(who == ps[0].get_instance_id(), "setup: the first sprang it")
+	K.ticks(a, ps, Config.AMBUSH_WARN_TICKS + 1)
+	check(a.ambush.came.size() == 1 and a.ambush.came[0].alert_by == who and a.ambush.came[0].alert_ticks > 0, "it comes for who sprang it")
+
+
+## Sprung again, one counts only its own; what kept the last one's out for a while does not count for this one, nor what came before a way was open
+## again. They do not all come by the one nearest place.
+func _check_again() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var middle: Vector2i = a.ambush.places[0].floor.get_center()
+	var ps: Array[Player] = [_player(d, Arena.spawn_feet(middle))]
+	var from: Dictionary[Vector2i, bool] = {}
+	for n: int in 12:
+		var old: HereticSim = a.spawn_heretic(Arena.spawn_feet(middle), &"knife")
+		a.ambush.came = [old]
+		a.ambush.shut_out = 2
+		a.ambush.places[0].rest = 0
+		a.ambush._spring(a, ps, a.ambush.places[0], ps[0])
+		check(a.ambush.came.is_empty() and a.ambush.shut_out == 0, "anew")
+		a.ambush.shut_out = 1
+		a.heretics.clear()
+		a.ambush._send(a, ps)
+		check(a.ambush.shut_out == 0 and a.ambush.came.size() == 1, "a way in: counted anew")
+		from[Aim.feet_cell(a.ambush.came[0].pos)] = true
+		a.ambush.emptied()
+		a.elite_rest = 0
+	check(from.size() > 1, "from more than one place (%d)" % from.size())
 
 
 func _check_main() -> void:

@@ -1814,8 +1814,8 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
 ## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
 ## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
-## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (no class fewer than 2 of 4; basic gear 11 / 14) and
-## 19 / 18 of 20 in dungeon 2 (the miner 3 / 2 of 4, the others all). Every fight was over within a minute.
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16) and
+## 19 / 15 of 20 in dungeon 2 (silver 19 / 17). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
@@ -1829,6 +1829,17 @@ const AMBUSH_SHUT_OUT: int = 3
 ## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
 ## hid and showed him by turns it stood for good.
 const AMBUSH_BLIND_TICKS: int = 60
+## Having lost it so many times without a blow between, it goes to where it last saw it instead, with eyes for nobody farther off for so long; after
+## twice as many it goes no farther and is as any other from there on.
+const AMBUSH_LOSSES: int = 3
+const AMBUSH_SEEK_TICKS: int = 180
+## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
+## wide dungeon has 6,120), and from the wave's middle to its own place at most MARCH_LAST_TILES.
+const MARCH_MAP_STEP: int = 250
+const MARCH_MAP_TILES: int = 8000
+const MARCH_LAST_TILES: int = 100
+## A map nobody has asked for so long is dropped.
+const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
