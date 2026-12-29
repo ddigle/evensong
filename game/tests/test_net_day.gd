@@ -470,5 +470,7 @@ func _check_pilgrim() -> void:
 	_at(r, Pilgrim.SETS_OUT)
 	check(early.s.client.pilgrim_from(p.day) == Pilgrim.SETS_OUT, "his next night, by the same lamps: he comes")
 	_at(r, Pilgrim.LEAVES - 3)
-	check_eq(d.drops.size(), lay + 1, "and leaves nothing: he thanked for them")
+	var silver: Array[WorldData.Drop] = early.surface.data.drops.values().filter(func(x: WorldData.Drop) -> bool: return x.item == ItemDB.MONEY)
+	check(d.drops.size() == lay + 2 and silver.size() == 1 and silver[0].count == Pilgrim.SILVER and early.surface.data.content_hash() == d.content_hash(),
+		"and leaves silver, on the guest's ground too: he thanked for them")
 	_free_rig(r)

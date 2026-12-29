@@ -2,7 +2,7 @@ extends SceneTree
 ## Films the pilgrim's night in a session, on the host's screen and on a guest's at the same time. For list.txt, two lines that start together:
 ##   script|film.gd|--host=24671 --net-start=1 --class=paladin --map=new --seed=8 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
 ##   script|film2.gd|--join=127.0.0.1:24671 --class=archer --weather=clear --bot=wait:99999
-## The morning he is due (what both are told), his road lit, his walk in, him by the altar, and what he leaves at dawn. Each picture is of the same tick of
+## The morning he is due (what both are told), his road lit, his walk in, him by the altar, what he leaves at dawn, and what four nights later, by the same lamps. Each picture is of the same tick of
 ## the day on both (the clock is put forward to the next part: the guest is told twice that a day broke). Pictures: OUT/<host | guest>_<what>.png; the FILM lines say where he stands on each.
 var _out: String = ""
 var _blind: bool = false
@@ -52,6 +52,16 @@ func _go() -> void:
 	await _shot("3_by_the_altar")
 	await _until(Pilgrim.LEAVES + 60)
 	await _shot("4_left")
+	if _who == "host":  # four days on: every lamp is thanked for
+		_main.world_progress().day = PilgrimRoad.FIRST_DAY + PilgrimRoad.COMES_EVERY
+		_main.world_progress().revision += 1
+		_clock(Pilgrim.SETS_OUT - 60)
+		await _wait(180)
+		_clock(Pilgrim.LEAVES - 240)
+	while _main.world_progress().day < PilgrimRoad.FIRST_DAY + PilgrimRoad.COMES_EVERY:
+		await physics_frame
+	await _until(Pilgrim.LEAVES + 90)
+	await _shot("5_left_silver")
 	print("FILM %s done road=%x lantern=%s" % [_who, _main.world_progress().road, NamesKo.item_note(Building.LANTERN)])
 	await _wait(60)
 	quit()
@@ -82,8 +92,8 @@ func _until(ticks: int) -> void:
 
 func _shot(what: String) -> void:
 	var v: PilgrimView = _main.pilgrim.view
-	var near: Array[WorldData.Drop] = _main.world.data.drops.values().filter(func(x: WorldData.Drop) -> bool: return Element.CRYSTALS.has(x.item))
-	print("FILM %s %s tick=%d day=%d from=%d at=%s crystals=%s notes=%s" % [_who, what, _main.day_clock.ticks, _main.world_progress().day, _main.pilgrim.set_out(),
+	var near: Array[WorldData.Drop] = _main.world.data.drops.values().filter(func(x: WorldData.Drop) -> bool: return Element.CRYSTALS.has(x.item) or x.item == ItemDB.MONEY)
+	print("FILM %s %s tick=%d day=%d from=%d at=%s left=%s notes=%s" % [_who, what, _main.day_clock.ticks, _main.world_progress().day, _main.pilgrim.set_out(),
 		_main.pilgrim.spot(_main.world.data, _main.day_clock.ticks).pos.round() if is_instance_valid(v) else Vector2.INF,
 		near.map(func(x: WorldData.Drop) -> String: return "%s x%d" % [x.item, x.count]), _main.hud._note_texts])
 	if not _blind:

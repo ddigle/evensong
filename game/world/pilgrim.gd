@@ -2,7 +2,7 @@ class_name Pilgrim
 extends RefCounted
 ## The pilgrim who comes in by the lamps of the road (PilgrimRoad; docs/design/life.md "발굴", ○): on the evening of a day he is due and a stretch is
 ## lit whole (or later that night, when one gets lit) he appears at its last lamp, walks in from lamp to lamp to the altar, stands there through the night, and as it dawns leaves a crystal on
-## the ground, if lamps stand where none he was thanked for stood yet (WorldProgress.road_place), and goes the way he came. He says a line to whoever comes
+## the ground, or silver if every lamp he came by was thanked for before (WorldProgress.road_place), and goes the way he came. He says a line to whoever comes
 ## near. A picture, like the villagers: nothing hits him and he hits nothing; all of him follows from the map, the day and the clock, and only what he
 ## leaves is put into the world (`gift`, by the lone player's game or a session's host). A guest is told when he set out (`set_out`): who comes in at night
 ## cannot tell it from the lamps that stand by then.
@@ -15,6 +15,8 @@ const FORGETS_PX: float = 96.0
 const SAYS_AGAIN: int = 60 * 60
 const SAYS_MOST: int = 4
 const LEAVES: int = Config.DAY_TICKS + Config.NIGHT_TICKS - Config.DAWN_TICKS
+## PROVISIONAL: what he leaves on a night he has no lamp to thank for: a road kept lit still brings something.
+const SILVER: int = 10
 
 ## For `follow`: nobody else says when he sets out, it is worked out here.
 const OWN: int = -1
@@ -34,6 +36,8 @@ var way: PackedVector2Array = []
 var road: int = -1
 var since: int = SETS_OUT
 var day: int = -1
+## The day of the last night he left silver (0: none yet); that he left a crystal the world itself knows.
+var paid: int = 0
 var _at: int = -1  # the tick last looked at: the two who follow him in a tick (Main.step_day, step) search once
 var _marks: PackedFloat32Array = []
 var _came_by: int = 0  # the outermost lamp of his way (PilgrimRoad.place_of)
@@ -151,17 +155,17 @@ func spot(data: WorldData, ticks: int) -> Villagers.Spot:
 	return s
 
 
-## What he leaves as he sets out for home at `ticks`, and the world remembers for which lamps (empty: another tick, he did not come, the lamps he came by
-## are out or he has left something for each of them before, or the map holds all the drops it may): a crystal for each stretch lit since.
+## What he leaves as he sets out for home at `ticks` (empty: another tick, he did not come, or the map holds all the drops it may): a crystal for each
+## stretch lit since he last thanked, and the world remembers for which lamps; none lit since, or they are out by now: SILVER.
 func gift(data: WorldData, ticks: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if ticks != LEAVES or way.size() < 2 or data.drops.size() >= Config.MAX_DROPS:
 		return out
 	var n: int = PilgrimRoad.thank(data, road, _came_by)
 	if n == 0:
-		return out
+		paid = day
 	var c: Vector2i = Vector2i((way[way.size() - 1] / Config.TILE).floor())
-	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, day), n, ItemDB.Grade.NONE,
+	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, day) if n > 0 else ItemDB.MONEY, n if n > 0 else SILVER, ItemDB.Grade.NONE,
 		c * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2)))
 	return out
 

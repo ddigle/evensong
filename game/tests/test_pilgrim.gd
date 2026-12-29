@@ -215,7 +215,7 @@ func _check_thanks() -> void:
 	_set_lamps(d, inner, true)
 	var place: int = PilgrimRoad.place_of(PilgrimRoad.posts(d), inner[-1])
 	check(_left(d, 3) == 1 and p.road_place(1) == place and p.road_place(0) == -1, "a stretch lit: one, and that road's place is kept (%d)" % p.road_place(1))
-	check(_left(d, 7) == 0 and p.road_place(1) == place, "the next time by the same lamps: he comes, and leaves nothing")
+	check(_left(d, 7) == 0 and p.road_place(1) == place, "the next time by the same lamps: he comes, and leaves silver")
 	_set_lamps(d, outer, true)
 	check(_left(d, 11) == 1 and p.road_place(1) < place, "a stretch more: one more")
 	p.set_road_place(1, -1)
@@ -226,6 +226,38 @@ func _check_thanks() -> void:
 	came.follow(d, 3, Pilgrim.SETS_OUT)
 	_set_lamps(d, outer, true)
 	check(came.gift(d, Pilgrim.LEAVES)[0].drop.count == 1 and p.road_place(1) == place, "lit behind him while he stood at the altar: next time")
+
+
+## Silver is told of too, once: alone, and to a guest, who hears from the host that he came and that no lamp was thanked for.
+func _check_silver_note(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	var silver: Array = [NamesKo.road_gift(&"", Pilgrim.SILVER)]
+	main.hud._note_texts.clear()
+	main.pilgrim.gift(main.world.data, Pilgrim.LEAVES)
+	main._note_thanks()
+	main._note_thanks()
+	check_eq(Array(main.hud._note_texts), silver, "silver: told of, once")
+	var was: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main.net.client.hour.day = p.day
+	for night: Array in [[Pilgrim.SETS_OUT, false, true, silver], [0, false, true, []], [Pilgrim.SETS_OUT, true, true, []], [Pilgrim.SETS_OUT, false, false, []]]:
+		main.net.client.hour.set_out = night[0]
+		main._guest_night = 0
+		main._paid_seen = 0
+		main.pilgrim.paid = 0
+		main.hud._note_texts.clear()
+		for t: int in [Pilgrim.LEAVES - 5, Pilgrim.LEAVES + 2, Pilgrim.LEAVES + Main.THANKS_LATE_TICKS, Pilgrim.LEAVES + Main.THANKS_LATE_TICKS + 1] as Array[int]:
+			if t < Pilgrim.LEAVES and not night[2]:
+				continue
+			main.day_clock.set_ticks(t)
+			p.road += 1 if t == Pilgrim.LEAVES + 2 and night[1] else 0
+			main._note_thanks()
+		var told: Array = Array(main.hud._note_texts).filter(func(x: String) -> bool: return x == silver[0])
+		check_eq(told, night[3], "a guest: came %s, a lamp thanked for %s, here before he went %s" % [night[0] > 0, night[1], night[2]])
+	main.net.client = null
+	main.net.role = was
 
 
 ## The places of stretch `n` of the second road.
@@ -241,12 +273,18 @@ static func _set_lamps(d: WorldData, places: Array[PilgrimRoad.Post], lit: bool)
 				d.set_value(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, now) if lit else now.lamp, WorldData.PLACEABLE_LANTERN if lit else WorldData.PLACEABLE_NONE)
 
 
-## How many crystals the pilgrim of day `day` leaves (-1: he does not come).
+## How many crystals the pilgrim of day `day` leaves (0: silver, -1: he does not come and leaves nothing, -2: anything else).
 static func _left(d: WorldData, day: int) -> int:
 	var one: Pilgrim = Pilgrim.new()
 	one.follow(d, day, Pilgrim.SETS_OUT)
 	var edits: Array[EditLog.WorldEdit] = one.gift(d, Pilgrim.LEAVES)
-	return -1 if one.way.is_empty() else 0 if edits.is_empty() else edits[0].drop.count
+	if one.way.is_empty() and edits.is_empty():
+		return -1
+	if edits.size() != 1 or one.way.is_empty() or (edits[0].drop.item == ItemDB.MONEY) != (one.paid == day):
+		return -2
+	if one.paid == day:
+		return 0 if edits[0].drop.count == Pilgrim.SILVER else -2
+	return edits[0].drop.count if Element.CRYSTALS.has(edits[0].drop.item) else -2
 
 
 ## A session's guest is told when he set out (Pilgrim.set_out): where he is follows from that, for who comes in late too.
@@ -296,7 +334,8 @@ func _check_late() -> void:
 	check(one.way.size() > 1 and one.gift(d, Pilgrim.LEAVES).size() == 1, "not shown (he is in a dungeon): his night goes on, and he leaves his gift")
 	for p: PilgrimRoad.Post in PilgrimRoad.posts(d):
 		d.set_value(WorldData.Layer.PLACEABLE, p.lamp, WorldData.PLACEABLE_NONE)
-	check(one.gift(d, Pilgrim.LEAVES).is_empty(), "the lamps taken away behind him: nothing")
+	check(one.gift(d, Pilgrim.LEAVES)[0].drop.item == ItemDB.MONEY, "the lamps taken away behind him: silver, he came")
+	check_eq(_left(d, 7), -1, "a dark road: he does not come, and leaves nothing")
 	one.clear()
 	one.follow(d, 3, Pilgrim.SETS_OUT)
 	_light(d, 20)
@@ -526,6 +565,7 @@ func _check_main() -> void:
 	main.world.visible = true
 	var last: WorldData.Drop = d.drops[d.drops.keys().max()]
 	check(Element.CRYSTALS.has(last.item) and last.count == stretches.size(), "a crystal for each of the %d stretches lit" % stretches.size())
+	_check_silver_note(main)
 	var o: CliOptions = CliOptions.current()
 	var kept: Array = [o.screenshot, o.test_road]
 	o.screenshot = "a.png"
