@@ -37,6 +37,8 @@ var pillars: Array[Vector2i] = []
 var shrine_burns: bool = false
 ## The rock tiles whose lamps the generator hung up.
 var first_lamps: Array[Vector2i] = []
+## Of the second: what there is to see on its rooms' floors (DeepWork).
+var spots: DeepSpots
 ## Of the first dungeon: what lies on its floor (a picture's number, DecorView.pick_cave), its grave slabs (which look), what is in its faces.
 var litter: Dictionary[Vector2i, int] = {}
 var graves: Dictionary[Vector2i, int] = {}
@@ -44,7 +46,7 @@ var in_face: Dictionary[Vector2i, int] = {}
 ## The rock tiles that carry a lamp now.
 var lamps: Dictionary[Vector2i, bool] = {}
 var _rock: PackedByteArray  # Walls.KIND_*: none, rock, bedrock
-var _made: PackedByteArray  # 1: floor when it was made
+var _made: PackedByteArray  # 1: floor when it was made, 2: and sick
 var _ore: PackedByteArray
 var _sick: PackedByteArray
 var _seen: Array[PackedByteArray] = []  # the world's layers (WATCHED) as they were at the last changed()
@@ -74,7 +76,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
 	for y: int in size.y:
 		for x: int in size.x:
 			var c: Vector2i = Vector2i(x, y)
-			_made[y * size.x + x] = int(not Walls.is_natural(made, c))
+			_made[y * size.x + x] = 0 if Walls.is_natural(made, c) else 2 if made.get_value(WorldData.Layer.CORRUPTION, c) != 0 else 1
 			if made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_WALL_TORCH:
 				first_lamps.append(c)
 			if not second:
@@ -158,6 +160,15 @@ func kind(x: int, y: int) -> Kind:
 ## Floor when the dungeon was made.
 func made(x: int, y: int) -> bool:
 	return inside(x, y) and _made[y * size.x + x] != 0
+
+
+## Floor when it was made and no strip under a face; sick when it was made.
+func made_open(x: int, y: int) -> bool:
+	return made(x, y) and made(x, y - 1)
+
+
+func made_sick(x: int, y: int) -> bool:
+	return inside(x, y) and _made[y * size.x + x] == 2
 
 
 ## Floor now, but rock when it was made: rough earth.

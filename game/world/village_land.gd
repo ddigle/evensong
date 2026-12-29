@@ -118,6 +118,17 @@ func is_wet(px: Vector2) -> bool:
 	return _water(px / TILE - Vector2(0.5, 0.5) - middle) < 0.0
 
 
+## How far (tiles) village px `px` lies from the running water of a stream (0: in it). The spring, the fall's pool and the pond stand still.
+func to_stream(px: Vector2) -> float:
+	var p: Vector2 = px / TILE - Vector2(0.5, 0.5) - middle
+	return maxf(minf(_stream(p, upper), _stream(p, lower)), 0.0)
+
+
+## How far (tiles) village px `px` lies from the fall, where the upper stream drops into the lower one.
+func to_fall(px: Vector2) -> float:
+	return (px / TILE - Vector2(0.5, 0.5) - middle).distance_to(Vector2(upper[-1].x, split))
+
+
 ## Height (units of the 3D view) of the ground at village px `px` (from the village's cell (0, 0)'s corner); beyond the village as the plan runs on.
 func height_at(px: Vector2) -> float:
 	var p: Vector2 = px / TILE - Vector2(0.5, 0.5) - middle

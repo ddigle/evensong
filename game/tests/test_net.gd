@@ -908,8 +908,9 @@ func _check_enemy_codec() -> void:
 ## 2-4a (v18): every kind idle, attacking and dead, ordinary and elite: its bytes, its tail, the round trip and what is refused.
 func _check_enemy_kinds_codec() -> void:
 	check(HereticSim.KINDS.size() <= 256, "format-29: the kinds fit their byte")
-	check_eq(NetProtocol.MARKS_SPARE, 0x38, "format-29: the marks byte's bits 3-5, where the kind was, are spare")
-	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARKS_SPARE | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED, 0xFF, "and every bit of it is one of those")
+	check_eq([NetProtocol.MARK_TRICK, NetProtocol.MARK_PRAYING, NetProtocol.MARKS_SPARE], [0x08, 0x10, 0x20], "format-29: the marks byte's bits 3-5, where the kind was")
+	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARK_TRICK | NetProtocol.MARK_PRAYING | NetProtocol.MARKS_SPARE | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED,
+		0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
 	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
@@ -1035,7 +1036,8 @@ func _check_enemy_kind_byte() -> void:
 	for bit: int in [0x08, 0x10, 0x20, 0x38]:
 		var spare: PackedByteArray = plain.duplicate()
 		spare[marks_at] = bit
-		check(not NetProtocol.decode_enemies(spare).ok, "format-29: the marks byte's spare bits (%d) are refused" % bit)
+		check(not NetProtocol.decode_enemies(spare).ok, "format-29: the marks byte's spare bit, and a trick or a prayer of a plain knife (%d), are refused" % bit)
+	_check_enemy_tricks()
 	var marked: PackedByteArray = plain.duplicate()
 	marked[marks_at] = NetProtocol.MARKS_SKILL | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED
 	check(NetProtocol.decode_enemies(marked).ok, "(every bit with a meaning is taken)")
@@ -1043,6 +1045,93 @@ func _check_enemy_kind_byte() -> void:
 	var v28: PackedByteArray = plain.slice(0, plain.size() - 1)
 	v28[marks_at] = 7 << 3
 	check(not NetProtocol.decode_enemies(v28).ok, "format-29: v28's 18 B record is refused")
+
+
+## The named elites' trick and a priest's prayer (NetProtocol.EnemyState.more): what is sent of each, by hand, there and back, and what cannot be.
+func _check_enemy_tricks() -> void:
+	var at: int = NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_SIZE
+	for kind: StringName in HereticSim.KINDS:
+		var h: HereticSim = HereticSim.new()
+		h.make(kind, true)
+		h.id = 7
+		h.trick = true
+		h.oath = kind == HereticSim.FLAGELLANT
+		h.ring = kind == HereticSim.FIREBOMB
+		h.cast_kind = HereticSim.Cast.RAISE
+		h.attack_at = Vector2(33.0, 20.5)
+		h.attack_dir = Vector2.RIGHT
+		h.sink_in = 40 if kind == HereticSim.ROOT else 0
+		h.state = HereticSim.State.CHASE if kind == HereticSim.ROOT else HereticSim.State.ATTACK
+		var bytes: PackedByteArray = _sent(h)
+		var does: bool = kind in [HereticSim.FLAGELLANT, HereticSim.FIREBOMB, HereticSim.PRIEST, HereticSim.ROOT]
+		var tail: int = NetProtocol.enemy_tail(kind, h.state)
+		var hand: PackedByteArray = [int(does)]
+		if kind == HereticSim.ROOT:
+			hand.append_array([40, 0x10, 0x02, 0x48, 0x01])
+		check_eq(bytes.slice(at + tail), hand, "%s: its trick's bytes after its own tail" % kind)
+		check((bytes[NetProtocol.ENEMY_HEADER + 17] & NetProtocol.MARK_TRICK) != 0, "%s: the mark" % kind)
+		var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+		check(b.ok and b.enemies[0].same_as(NetProtocol.enemy_of(h, 500)) and b.enemies[0].trick and b.enemies[0].does == does and not b.enemies[0].spent, "%s: there and back" % kind)
+		for n: int in range(at, bytes.size()):
+			check(not NetProtocol.decode_enemies(bytes.slice(0, n)).ok, "%s: cut short at %d" % [kind, n])
+		var wrong: PackedByteArray = bytes.duplicate()
+		wrong[at + tail] = 4
+		check(not NetProtocol.decode_enemies(wrong).ok, "%s: a trick's bit that is none" % kind)
+		wrong = bytes.duplicate()
+		wrong[at + tail] |= NetProtocol.TRICK_SPENT
+		check_eq(NetProtocol.decode_enemies(wrong).ok, kind == HereticSim.PRIEST, "%s: only a priest has raised one" % kind)
+		wrong = bytes.duplicate()
+		wrong[NetProtocol.ENEMY_HEADER + 17] &= ~NetProtocol.MARK_ELITE
+		check(not NetProtocol.decode_enemies(wrong).ok, "%s: an ordinary one has no trick" % kind)
+		if not does and kind != HereticSim.ROOT:
+			wrong = bytes.duplicate()
+			wrong[at + tail] = NetProtocol.TRICK_DOES
+			check(not NetProtocol.decode_enemies(wrong).ok, "%s: nothing to be at" % kind)
+		h.state = HereticSim.State.DEAD
+		h.hp = 0
+		check(not NetProtocol.enemy_of(h, 500).does and NetProtocol.decode_enemies(_sent(h)).ok, "%s: dead, it is at nothing" % kind)
+		h.trick = false
+		check_eq(_sent(h).size(), at, "%s: with the kind's first trick not a byte more" % kind)
+	var root: HereticSim = HereticSim.new()
+	root.make(HereticSim.ROOT, true)
+	root.trick = true
+	root.sink_in = 40
+	root.spent = true  # a file's marks may say so of any
+	root.state = HereticSim.State.ATTACK
+	check(NetProtocol.decode_enemies(_sent(root)).ok, "what cannot be is not sent: a guest would refuse everybody with it")
+	root.spent = false
+	root.state = HereticSim.State.CHASE
+	var under: PackedByteArray = _sent(root)
+	for left: int in [0, 61, 255]:
+		under[at + 1] = left
+		check(not NetProtocol.decode_enemies(under).ok, "a root %d ticks under the ground" % left)
+	var priest: HereticSim = HereticSim.new()
+	priest.make(HereticSim.PRIEST, false)
+	priest.prayer = 0x0102
+	var prays: PackedByteArray = _sent(priest)
+	check_eq(prays.slice(at), PackedByteArray([0xF2, 0x00]), "a prayer: the tick it began on (500 - 258), an ordinary priest's too")
+	var heard: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(prays)
+	check(heard.ok and heard.enemies[0].praying and heard.enemies[0].prays_since == 242 and heard.enemies[0].same_as(NetProtocol.enemy_of(priest, 500)), "there and back")
+	check(not NetProtocol.decode_enemies(prays.slice(0, prays.size() - 1)).ok, "cut short")
+	priest.trick = true
+	priest.elite = true
+	priest.spent = true
+	check_eq(_sent(priest).slice(at), PackedByteArray([NetProtocol.TRICK_SPENT, 0xF2, 0x00]), "a named one's: his trick first")
+	priest.state = HereticSim.State.DEAD
+	priest.hp = 0
+	check(not NetProtocol.enemy_of(priest, 500).praying, "dead he prays no more")
+	prays[NetProtocol.ENEMY_HEADER + NetProtocol.ENEMY_KIND_AT] = 0
+	check(not NetProtocol.decode_enemies(prays).ok, "a knife does not pray")
+	for field: StringName in [&"does", &"spent", &"trick", &"praying", &"prays_since", &"up_in"]:
+		var one: NetProtocol.EnemyState = NetProtocol.enemy_of(root, 500)
+		var value: Variant = one.get(field)
+		one.set(field, not value if value is bool else value + 1)
+		check(not one.same_as(NetProtocol.enemy_of(root, 500)), "another %s is another record" % field)
+
+
+## Heretic `h` alone in a batch at tick 500.
+static func _sent(h: HereticSim) -> PackedByteArray:
+	return NetProtocol.encode_enemies(500, Config.MAP_SURFACE, 0, [NetProtocol.enemy_of(h, 500)] as Array[NetProtocol.EnemyState])
 
 
 static func _one_enemy_ok(e: NetProtocol.EnemyState) -> bool:
