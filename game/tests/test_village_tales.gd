@@ -13,12 +13,14 @@ func run() -> Array[String]:
 	_check_told()
 	_check_words(&"farmer", "회복 약초 씨앗 3개")
 	_check_words(&"smith", "등불 기둥 3개")
+	_check_words(&"miller", "")
 	_check_scene()
 	_check_hone()
 	for kind: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
 		await _check_played(kind)
 	for kind: int in KINDS:
 		await _check_stone(kind)
+		await _check_pinwheel(kind)
 	return failures
 
 
@@ -109,7 +111,10 @@ func _check_end() -> void:
 	var iron: VillagerTalk.Request = VillagerTalk.request(&"miller", 5, 1, 0)
 	bag.clear()
 	bag.add(iron.item, iron.count)
-	check(VillagerTalk.hand_over(&"miller", iron, bag, other).is_empty() and other.tale(&"miller") == 12, "one with no tale yet: as ever")
+	check(VillagerTalk.hand_over(&"miller", iron, bag, other).is_empty() and other.tale(&"miller") == 11, "one whose tale has no end yet: thanked as ever, and his number waits before it")
+	other.tales[&"miller"] = 40
+	other.pass_time(1, 0)
+	check(other.serve(&"miller") and other.tale(&"miller") == 11, "one that was past it comes back to wait")
 
 
 func _says(v: VillagerTalk.Visit, p: WorldProgress, n: int) -> Array[String]:
@@ -144,12 +149,13 @@ func _check_told() -> void:
 
 
 func _check_words(id: StringName, gift: String) -> void:
-	for at: int in [3, 7, 12] as Array[int]:
+	for at: int in [3, 7, 12] if not gift.is_empty() else [3, 7]:
 		var lines: PackedStringArray = SpeechBubble.lines_of(NamesKo.villager_tale(id, at))
+		check(not lines.is_empty(), "%s: part %d is told" % [id, at])
 		check(lines.size() <= 4 and " ".join(lines) == NamesKo.villager_tale(id, at), "%s: part %d fits four short lines: %d" % [id, at, lines.size()])
 	check(SpeechBubble.lines_of(NamesKo.VILLAGER_BAG_FULL_GIFT).size() <= 4, "so does the full bag's")
 	check(NamesKo.knows_refusal(VillagerTalk.WHY_FULL_GIFT), "and the refusal has words")
-	check(NamesKo.tale_gift(VillageTales.gifts(id, 12)).contains(gift), "the note names the gift: %s" % gift)
+	check(VillageTales.gifts(id, 12).is_empty() == gift.is_empty() and (gift.is_empty() or NamesKo.tale_gift(VillageTales.gifts(id, 12)).contains(gift)), "the note names the gift: %s" % gift)
 
 
 ## The day's turn at the grindstone: what it is good for, what it says no to without its turn being gone, and one a day.
@@ -278,7 +284,7 @@ func _check_stone(kind: int) -> void:
 		main.step_folk()
 	p.tales[&"smith"] = 7
 	look.call()
-	check(VillageTales.stone_tiles(d).is_empty() and yard.stone_tiles.is_empty(), "%s: no smithy, no grindstone" % name)
+	check(VillageTales.tiles(d, &"smith").is_empty() and yard.tale_tiles.is_empty(), "%s: no smithy, no grindstone" % name)
 	p.altar_tier = 1
 	main.raise_village(true)
 	p.tales[&"smith"] = 6
@@ -295,17 +301,17 @@ func _check_stone(kind: int) -> void:
 	check(main.hud._note_texts.has(NamesKo.tale_new(&"smith", at - me.sim_position)) and not yard.tale_things.has(&"farmer"), "%s: the morning tells of it, and of no other" % name)
 	check(Cards3D.bodies().has((yard.tale_things[&"smith"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"grindstone", "props") != null, "%s: a solid stands for its picture" % name)
 	var tiles: Array[Vector2i] = []
-	for c: Vector2i in yard.stone_tiles:
+	for c: Vector2i in yard.tale_tiles.keys():
 		tiles.append(c - Village.origin_of(d))
 	var want: Dictionary[int, Array] = {Village.Kind.OAK: [Vector2i(34, 32)], Village.Kind.NEAR: [Vector2i(35, 29), Vector2i(36, 29)], Village.Kind.RIVER: [Vector2i(53, 21)]}
 	check(tiles == want[kind], "%s: its tiles: %s" % [name, tiles])
-	check(yard.stone_tiles.all(func(c: Vector2i) -> bool: return Movement.is_blocked(d, c) == (kind != Village.Kind.RIVER)), "%s: it shuts no tile that was open" % name)
+	check(VillageTales.tiles(d, &"smith").all(func(c: Vector2i) -> bool: return Movement.is_blocked(d, c) == (kind != Village.Kind.RIVER)), "%s: it shuts no tile that was open" % name)
 	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
-	check(yard.stone_tiles.all(func(c: Vector2i) -> bool: return walk.has(c + Vector2i.DOWN)), "%s: one can stand before it" % name)
+	check(yard.tale_tiles.keys().all(func(c: Vector2i) -> bool: return walk.has(c + Vector2i.DOWN)), "%s: one can stand before it" % name)
 	main.put_test_tale(&"smith")
 	look.call()
 	var cell: Vector2i = Aim.target_cell(me.sim_position, me.aim_sector)
-	check(yard.stone_tiles.has(cell) and main._pressed(me, cell) == FKey.Does.GRINDSTONE, "%s: --test-grindstone: before it, F is its" % name)
+	check(yard.tale_tiles.keys().has(cell) and main._pressed(me, cell) == FKey.Does.GRINDSTONE, "%s: --test-grindstone: before it, F is its" % name)
 	check_ne(FKey.press(me, cell), FKey.Does.GRINDSTONE, "%s: none shown: not its" % name)
 	var inv: Inventory = me.inventory
 	var here: ItemStack = inv.selected_stack()
@@ -329,8 +335,60 @@ func _check_stone(kind: int) -> void:
 	check_eq(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: and its again" % name)
 	p.tales.clear()
 	look.call()
-	check(yard.stone_tiles.is_empty() and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible) and main._pressed(me, cell) != FKey.Does.GRINDSTONE,
+	check(yard.tale_tiles.keys().is_empty() and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible) and main._pressed(me, cell) != FKey.Does.GRINDSTONE,
 		"%s: a world without the favours: the old one, and F is nothing's" % name)
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
+## In the game: the miller's pinwheel from the dawn after the seventh favour, what F there tells, and his thanks, which tell of the morning after that then.
+func _check_pinwheel(kind: int) -> void:
+	var name: String = Village.Kind.keys()[kind]
+	Village.new_kind = kind
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var d: WorldData = main.world.data
+	var p: WorldProgress = main.world_progress()
+	var yard: VillageView = main.world.village
+	var me: Player = main.player
+	p.altar_tier = 2
+	main.raise_village(true)
+	main.put_test_tale(&"miller")
+	main.step_folk()
+	var its: Array[Vector2i] = VillageTales.tiles(d, &"miller")
+	var l: Village.Layout = Village.layout_of(d)
+	check_eq(yard.tale_tiles, {its[0]: &"miller"} as Dictionary[Vector2i, StringName] if its.size() == 1 else {} as Dictionary[Vector2i, StringName], "%s: its tile, and no other thing's" % name)
+	if not check(its.size() == 1 and yard.tale_things.has(&"miller"), "%s: it stands" % name):
+		return
+	var v: Vector2i = its[0] - Village.origin_of(d)
+	var want: Dictionary[int, Vector2i] = {Village.Kind.OAK: Vector2i(39, 9), Village.Kind.NEAR: Vector2i(15, 21), Village.Kind.RIVER: Vector2i(19, 14)}
+	check_eq(v, want[kind], "%s: there" % name)
+	check(not Movement.is_blocked(d, its[0]) and not l.ways.has(v) and not l.covered.has(v) and not l.plot_at.has(v) and not l.soil.has(v), "%s: open, in nobody's way, in sight" % name)
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
+	check(walk.has(its[0]), "%s: one can come to it" % name)
+	check(Cards3D.bodies().has((yard.tale_things[&"miller"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"pinwheel", "props") != null
+		and Solids3D.mesh(&"pinwheel_sails", "props") != null, "%s: solids stand for it and its sails" % name)
+	var cell: Vector2i = Aim.target_cell(me.sim_position, me.aim_sector)
+	check(cell == its[0] and main.prompt_for(me)[1] == NamesKo.PINWHEEL, "%s: --test-pinwheel: before it, F is its" % name)
+	var told: Dictionary[String, bool] = {}
+	for day: int in range(1, 40):
+		p.day = day
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		check(main.pick_up() and main.pick_up() and main.hud._note_texts == PackedStringArray([NamesKo.PINWHEEL_SAYS[Weather.kind_of(d.world_seed, day + 1, 0)]]), "%s, day %d: tomorrow's, once however often he looks" % [name, day])
+		told[main.hud._note_texts[0]] = true
+	check_eq(told.size(), 4, "%s: each weather comes" % name)
+	p.day = 5
+	check_eq(VillageFavour.words(&"miller", d, null, 5, Vector2.ZERO, "paladin", 0), NamesKo.FAVOUR_WEATHER_AFTER[Weather.kind_of(d.world_seed, 7, 0)], "%s: his thanks tell of the day after" % name)
+	p.serve(&"miller")
+	p.tales[&"miller"] = VillageTales.GIVES
+	check_eq(VillageFavour.words(&"miller", d, null, 5, Vector2.ZERO, "paladin", 0), NamesKo.FAVOUR_WEATHER[Weather.kind_of(d.world_seed, 6, 0)], "%s: on the seventh's own day, tomorrow's: it does not stand yet" % name)
+	main._feast_wait = 0
+	main.step_folk()
+	check(yard.tale_tiles.is_empty() and not yard.tale_things.has(&"miller") and main._pressed(me, cell) != FKey.Does.PINWHEEL, "%s: nor is F its" % name)
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE

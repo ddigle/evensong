@@ -43,6 +43,7 @@ const PLANT_ON: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILL
 ## What the villagers' tales bring (VillageTales): the flat picture of each one's body (Cards3D), and where in it its foot is (props.json, "origin").
 const TALES: Dictionary[StringName, Texture2D] = {
 	&"farmer": preload("res://art/env/scarecrow_f01.png"), &"smith": preload("res://art/env/grindstone_f01.png"),
+	&"miller": preload("res://art/env/pinwheel_f01.png"),  # its sails turn in the 3D picture alone (Cards3D.WHEELS)
 }
 const TALE_FOOT: Vector2 = Vector2(24, 45)
 
@@ -64,8 +65,8 @@ var standing: Array[Node2D] = []
 ## cannot take away (Town3D): then the new one does not come.
 var tale_things: Dictionary[StringName, Node2D] = {}
 var tales_held: Array[StringName] = []
-## The tiles of the smith's new grindstone (none: it does not stand): F there is its (FKey).
-var stone_tiles: Array[Vector2i] = []
+## The tiles of those of them that F does something at (VillageTales.PRESSED), and whose each is.
+var tale_tiles: Dictionary[Vector2i, StringName] = {}
 var kind: int = Village.Kind.NONE
 var _layout: Village.Layout
 var _origin: Vector2i = Vector2i.ZERO
@@ -128,7 +129,7 @@ func _clear() -> void:
 	_tall.clear()
 	_plants.clear()
 	tale_things.clear()
-	stone_tiles.clear()
+	tale_tiles.clear()
 	for e: SolidStage.Seen in _seen:
 		_stage.drop(e)
 	_seen.clear()
@@ -166,10 +167,14 @@ func show_tale(id: StringName, on: bool) -> void:
 		standing.erase(tale_things[id])
 		tale_things[id].queue_free()
 		tale_things.erase(id)
-	if id == &"smith":
-		stone_tiles.assign(VillageTales.stone_tiles(data) if on else [])
+	if VillageTales.PRESSED.has(id):
+		for c: Vector2i in VillageTales.tiles(data, id):
+			if on:
+				tale_tiles[c] = id
+			else:
+				tale_tiles.erase(c)
 	for part: Part in _parts:
-		if part.spec != null and part.spec.what == VillageTales.OLD_MODEL[id]:
+		if part.spec != null and part.spec.what == VillageTales.OLD_MODEL.get(id, &""):
 			part.node.visible = _shown(part)
 
 
@@ -183,7 +188,7 @@ func _part(node: CanvasItem, group: Variant, until: Variant = "") -> Part:
 
 
 func _shown(part: Part) -> bool:
-	if part.spec != null and tale_things.keys().any(func(id: StringName) -> bool: return VillageTales.OLD_MODEL[id] == part.spec.what):
+	if part.spec != null and tale_things.keys().any(func(id: StringName) -> bool: return VillageTales.OLD_MODEL.get(id, &"") == part.spec.what):
 		return false  # the new one stands there
 	return (part.group.is_empty() or _raised.get(part.group, false)) and (part.until.is_empty() or not _raised.get(part.until, false))
 

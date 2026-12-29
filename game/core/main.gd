@@ -1241,6 +1241,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.GRINDSTONE:
 		hone()
 		return true
+	if does == FKey.Does.PINWHEEL:
+		read_pinwheel()
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1289,12 +1292,12 @@ func pick_up() -> bool:
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
-## What F by player `p` on tile `cell` does with this machine's people, creatures and grindstone (FKey.press).
+## What F by player `p` on tile `cell` does with this machine's people, creatures and villagers' things (FKey.press).
 func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
-	var stone: Array[Vector2i] = []
+	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
-		stone = world.village.stone_tiles
-	return FKey.press(p, cell, folk, beasts, stone)
+		things = world.village.tale_tiles
+	return FKey.press(p, cell, folk, beasts, things)
 
 
 ## F at the smith's new grindstone (VillageTales.hone), played alone: what is in hand does not wear for its next uses, as after the blow at the anvil.
@@ -1310,6 +1313,15 @@ func hone() -> void:
 	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
 	hud.clear_refusal()
 	hud.note(NamesKo.hammered(piece.id))
+
+
+## F at the miller's pinwheel (VillageTales): tomorrow morning's weather. As often as one likes, and in a session as alone: all of it is in the seed and the day.
+func read_pinwheel() -> void:
+	var day: int = net.sky_day() if _in_session() else world_progress().day
+	var says: String = NamesKo.PINWHEEL_SAYS[Weather.kind_of(world.data.world_seed, day + 1, 0)]
+	hud.clear_refusal()
+	if not hud.noting(says):
+		hud.note(says)
 
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
@@ -1445,6 +1457,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var piece: ItemStack = p.inventory.selected_stack()
 			return PackedStringArray([f, NamesKo.GRINDSTONE if _in_session() or not VillageTales.hone_refusal(world_progress(), piece).is_empty()
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
+		FKey.Does.PINWHEEL:
+			return PackedStringArray([f, NamesKo.PINWHEEL])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -2047,7 +2061,7 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.mind(world_progress())
-		for id: StringName in VillageTales.OLD_MODEL:
+		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id, not _in_session()))
 	if visit != null:
 		visit.step()
@@ -5365,7 +5379,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -6456,6 +6470,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tale(&"farmer")
 	if options.test_grindstone:
 		put_test_tale(&"smith")
+	if options.test_pinwheel:
+		put_test_tale(&"miller")
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -6549,8 +6565,8 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone: the morning after the seventh favour of the farmer or the smith (`id`; VillageTales): his new thing, what comes with
-## it and the note, the local player before it.
+## --test-scarecrow, --test-grindstone, --test-pinwheel: the morning after the seventh favour of the farmer, the smith or the miller (`id`; VillageTales): his
+## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
 		print("EVENSONG_TEST_TALE no village here")
@@ -6561,8 +6577,8 @@ func put_test_tale(id: StringName) -> void:
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)
 	_tale_morning(world_progress().day, before)
-	var stone: Array[Vector2i] = VillageTales.stone_tiles(world.data)
-	var at: Vector2i = stone[0] if id == &"smith" and not stone.is_empty() else VillageTales.spots(world.data)[0]
+	var its: Array[Vector2i] = VillageTales.tiles(world.data, id)
+	var at: Vector2i = its[0] if VillageTales.PRESSED.has(id) and not its.is_empty() else VillageTales.spots(world.data)[0]
 	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
 		if not Movement.is_blocked(world.data, at + off):
 			player.teleport(Arena.spawn_feet(at + off))

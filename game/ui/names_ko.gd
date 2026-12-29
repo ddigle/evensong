@@ -145,6 +145,12 @@ const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
 const GRINDSTONE: String = "숫돌"
+## F at the miller's pinwheel, and what it says by the weather of tomorrow morning (Weather.Kind).
+const PINWHEEL: String = "바람개비 보기"
+const PINWHEEL_SAYS: Array[String] = [
+	"바람개비: 내일 아침은 맑겠습니다", "바람개비: 내일 아침은 비가 오겠습니다",
+	"바람개비: 내일 아침은 안개가 끼겠습니다", "바람개비: 내일 아침은 바람이 세겠습니다",
+]
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -625,6 +631,7 @@ const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
+	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차",
 }
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
@@ -1608,6 +1615,10 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 		VillageTales.GIVES: "대장간 앞에 숫돌을 새로 놓았습니다. 떠나기 전에 하루 한 번, 손에 든 것을 손질하고 가십시오.",
 		VillageTales.ENDS: "그 칼이 돌아왔습니다. 녹여서 등불 기둥을 만들었습니다. 이번에는 누구 손에 가는지 알겠군요.",
 	},
+	&"miller": {
+		VillageTales.BEGINS: "바람이 멎었던 날을 셉니다. 풍차가 서 있으면 마을이 유난히 조용하거든요.",
+		VillageTales.GIVES: "풍차 곁에 바람개비를 세웠습니다. 도는 모양을 보면 내일 아침 날씨를 알 수 있어요.",
+	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
@@ -1876,6 +1887,13 @@ const FAVOUR_WEATHER: Array[String] = [
 	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
 	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
 	"고맙습니다. 내일 아침은 바람이 세겠어요. 풍차가 신나게 돌겠네요.",
+]
+## Once his pinwheel stands (VillageTales): the morning after that.
+const FAVOUR_WEATHER_AFTER: Array[String] = [
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 맑겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 비가 오겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 안개가 끼겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 바람이 세겠습니다.",
 ]
 const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
 const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."

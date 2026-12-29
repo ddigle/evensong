@@ -209,12 +209,13 @@ func buy(lane: StringName, money: int) -> void:
 	revision += 1
 
 
-## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`).
+## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`; no further than
+## its tale goes yet, VillageTales.most).
 func serve(id: StringName) -> bool:
 	if served.has(id):
 		return false
 	served.append(id)
-	tales[id] = mini(tale(id) + 1, TALE_MAX)
+	tales[id] = mini(tale(id) + 1, VillageTales.most(id))
 	revision += 1
 	return true
 
