@@ -15,6 +15,10 @@ const SPARE_PX: float = 32.0
 ## PROVISIONAL (by eye): at the map's edge the player goes at most this share of the picture off his place in it.
 const PULL: float = 0.13
 
+## PROVISIONAL (by eye): how high a px of the upper picture (names, speech, bars, numbers) is on a new map, as a share of the picture's height: 4.6 px
+## in a window 1080 high, as wide as over the player's head while that picture lay on the ground.
+const LETTER: float = 4.6 / 1080.0
+
 ## The camera's angle over the ground, and its height of view (degrees).
 var tilt: float
 var fov: float
@@ -29,7 +33,7 @@ var share: float
 var angle: float
 var sine: float
 var along: float
-## `sine` for the upper picture (names, speech), which lies flat at the player's height: at his place in the picture its px are as high as wide.
+## `sine` for an old map's upper picture (names, speech), which lies flat at the player's height: its px are as high as wide. A new map's stands (letter).
 var page: float
 
 static var OLD: MapCam = _old()
@@ -50,7 +54,7 @@ func _init(p_tilt: float, p_fov: float, p_depth: float, p_rise: float, p_feet: f
 	angle = deg_to_rad(tilt)
 	sine = sin(angle)
 	along = depth / tan(angle)
-	page = sine + cos(angle) * (2.0 * feet - 1.0) * tan(deg_to_rad(fov / 2.0)) if share > 0.0 else sine
+	page = sine
 
 
 ## Its angle is asin(0.62), said twice, rounded: the camera's turn by the degrees, all else by the other.
@@ -84,9 +88,15 @@ func per_px() -> float:
 	return depth / sine
 
 
-## per_px of the upper picture (Cards3D.written).
+## per_px of the upper picture where it lies (Cards3D.written).
 func per_letter() -> float:
 	return depth / page
+
+
+## How many drawn px a px of a new map's upper picture takes in a picture `high` of them high: whole ones, that its dots are all alike.
+func letter(high: float) -> float:
+	var asked: float = CliOptions.current().test_words
+	return high / 1080.0 * asked if asked > 0.0 else maxf(roundf(high * LETTER), 1.0)
 
 
 ## The models of art/hd2d's dungeon.* and props.* are made as high as OLD draws them: what they are to be scaled by, upright.

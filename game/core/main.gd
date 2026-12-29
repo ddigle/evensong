@@ -478,6 +478,7 @@ func _ready() -> void:
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
 		net.told.connect(_on_told)
+		net.fight_won.connect(_on_fight_won)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -679,7 +680,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
-	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
+	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1060,6 +1061,9 @@ func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if player == null or not is_instance_valid(player) or hud == null:
 		return
+	var h: Hammer = hud.crafting.hammer
+	if f.op == NetProtocol.Op.CRAFT and not f.blow and h != null and h.recipe == Crafting.recipe_at(f.recipe):
+		h.ticks = 0  # the repair went out only now: the host counts from this frame
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
@@ -1796,6 +1800,8 @@ func ensure_combat(id: int) -> bool:
 		a.tomb.setup(Tomb.on(w.data), QuietRooms.tombs(w.data.world_seed, w.data.size, id))
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
+	if id == Config.MAP_DUNGEON:
+		a.runner = Runner.new()
 	a.told.connect(_on_told.bind(id))
 	a.tricks_on = true
 	a.third.on = true
@@ -2738,9 +2744,8 @@ func _log_boss(a: Arena) -> void:
 			continue
 		if e.begins_with("killed"):
 			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
-			if a.boss.record != null and player != null and not _in_session():
-				hud.show_record(NamesKo.fight_record(a.boss.record, a.boss.saint(), player.get_instance_id(), player.class_id(),
-					a.boss.record.remember(a.boss.saint(), player.class_id())))
+			if a.boss.record != null:
+				_on_fight_won(a.boss.record, a.boss.saint())
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2753,6 +2758,12 @@ func _log_boss(a: Arena) -> void:
 		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
+
+
+## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
+func _on_fight_won(r: FightRecord, saint: bool) -> void:
+	if player != null and hud != null:
+		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
 
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
@@ -2946,6 +2957,8 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(by)
 	elif options.test_room == "chapel":
 		player.teleport(a.chapel.gather_for_test(a))
+	elif options.test_room == "runner":
+		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
@@ -3379,6 +3392,15 @@ func _note_procession() -> void:
 		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
 
 
+## The last one of a fight runs for help, is caught or has called them: said.
+func _note_runner() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.runner == null:
+		return
+	for e: StringName in a.runner.take_events():
+		hud.note(NamesKo.RUNNER[e], Config.NOTE_GOAL_MS)
+
+
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3444,6 +3466,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_chapel()
+	_note_runner()
 	_note_tomb()
 	_note_procession()
 	_note_loaded_bag()
@@ -4794,7 +4817,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
-	hud.crafting.hammers = not _in_session()
+	hud.crafting.many = not _in_session()
 	hud.crafting.chests = _craft_chests(at)
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -4848,6 +4871,7 @@ func close_crafting() -> void:
 ## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
+	_await_blow()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
@@ -4893,15 +4917,17 @@ func craft_row(i: int) -> void:
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	if _in_session():
-		net.queue_op(craft_request(Crafting.index_of(r.id)))
-		print("EVENSONG_CRAFT request recipe=%s" % r.id)
-		return
 	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
 		_strike(hud.crafting.hammer)
 		return
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
+	if _in_session():
+		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		print("EVENSONG_CRAFT request recipe=%s" % r.id)
+		if piece != null and Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
+		return
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and piece != null:
@@ -4925,22 +4951,47 @@ func craft_row(i: int) -> void:
 const FIRST_BELL_SEC: float = 0.22
 
 
-## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
-## refuses anything.
+## The blow a session's host was asked to take, and the uses its piece's kind then has in all (_await_blow; null: none waits).
+var _blow_asked: Hammer = null
+var _blow_uses: int = 0
+var _blow_waits: int = 0
+## IMPL: how long an answer is waited for (ticks after the blow).
+const BLOW_WAIT_TICKS: int = 180
+
+
+## A press on the hot row of a repair (Hammer): at the right moment its piece does not wear for a while. It never makes, spends or refuses anything.
+## In a session the host is asked for that (SessionHost._strike): the blow is felt at once, the note comes with the uses (_await_blow).
 func _strike(h: Hammer) -> void:
 	var blow: Hammer.Blow = h.strike()
 	if blow == Hammer.Blow.NONE:
 		return
 	print("EVENSONG_CRAFT hammer item=%s tick=%d %s" % [h.piece.id, h.ticks, Hammer.Blow.keys()[blow]])
 	hud.crafting.queue_redraw()
-	if blow != Hammer.Blow.HIT or not Gear.holds(player.inventory, h.piece):
+	if blow != Hammer.Blow.HIT or not (_in_session() or Gear.holds(player.inventory, h.piece)):
 		Sfx.ui(&"hammer_miss")
+		return
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, _station_feet())
+	if _in_session():
+		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
+		_blow_asked = h
+		_blow_uses = Gear.tempered_uses(player.inventory, h.piece.id) - h.piece.tempered + Config.HAMMER_KEEPS
+		_blow_waits = _ticks_run + BLOW_WAIT_TICKS
 		return
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
-	Sfx.ui(&"hammer_hit")
-	Feel.hammered(player, _station_feet())
 	hud.note(NamesKo.hammered(h.piece.id))
+
+
+## In a session: says of the last blow sent what it gave, once the bag has it (a host that took none says nothing, and so does this).
+func _await_blow() -> void:
+	if _blow_asked == null:
+		return
+	if Gear.tempered_uses(player.inventory, _blow_asked.piece.id) >= _blow_uses:
+		hud.note(NamesKo.hammered(_blow_asked.piece.id))
+		_blow_asked = null
+	elif _ticks_run >= _blow_waits:
+		_blow_asked = null
 
 
 ## Where the open panel's station stands (its bottom's middle).
@@ -5008,9 +5059,11 @@ func _note_entrance2(tier: int) -> void:
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
-static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
+## `blow`: the one more blow on that repair (Hammer).
+static func craft_request(recipe_index: int, blow: bool = false) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = request(NetProtocol.Op.CRAFT)
 	f.recipe = recipe_index
+	f.blow = blow
 	return f
 
 
@@ -5347,7 +5400,7 @@ func potion_impact(p: Player, item: StringName, anim: int) -> void:
 			roundi(r.flask.origin.x), roundi(r.flask.origin.y), roundi(r.flask.target.x), roundi(r.flask.target.y)])
 		return
 	print("EVENSONG_POTION drink item=%s grade=%s hp=%d buff=%d poison=%d%s" % [item, ItemDB.GRADE_NAMES[r.grade],
-		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 else " (no effect)"])
+		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 or r.eaten else " (no effect)"])
 
 
 func _on_potion_refused(what: String, why: String) -> void:

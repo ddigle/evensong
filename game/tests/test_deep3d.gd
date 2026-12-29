@@ -9,6 +9,7 @@ const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
 
 func run() -> Array[String]:
 	_check_only_here()
+	_check_card_light()
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -191,6 +192,7 @@ func _check_shown(map: int) -> void:
 	var under: Vector2 = view.ground_under(view.on_screen(here))
 	check(under.distance_to(here) < 2.0 * Config.TILE, "map %d: the mouse finds the ground (%s, not %s)" % [map, under, here])
 	_check_over(main, view)
+	_check_calm(main, view, map)
 	_check_hit(delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
@@ -213,6 +215,55 @@ func _check_shown(map: int) -> void:
 	Village.new_kind = Village.Kind.NONE
 
 
+## What the lamps give on a card: his own light, the dungeon's lamps and a torch put down are lamps, a boss's fire and a heretic's are not.
+func _check_card_light() -> void:
+	var l: DeepLamps = DeepLamps.new(false)
+	add_node(l)
+	var chest: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	var paint: ShaderMaterial = ShaderMaterial.new()
+	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
+	var alone: Vector2 = l.on_card(chest)
+	check(alone.x > 0.5 and alone.y == 0.0, "in the dark his own light alone (%s)" % alone)
+	var flat: PointLight2D = PointLight2D.new()
+	flat.texture = PlaceholderTexture2D.new()
+	(flat.texture as PlaceholderTexture2D).size = Vector2.ONE * Config.WALL_TORCH_LIGHT_RADIUS_PX * 2.0
+	flat.energy = Config.WALL_TORCH_LIGHT_ENERGY
+	for deed: bool in [false, true]:
+		l.begin()
+		l.also(flat, Vector3(1.0, 1.2, 0.5), deed)
+		l.done(DeepLamps.OUT_SEC)
+		l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
+		var lit: Vector2 = l.on_card(chest)
+		check(l.shining == 1 and (lit.y > 0.2 if deed else lit.y == 0.0 and lit.x > alone.x), "beside a fire, a deed: %s (%s)" % [deed, lit])
+	l.begin()
+	l.of_boss(flat, Vector3(1.0, 0.0, 0.5))
+	l.done(DeepLamps.OUT_SEC)
+	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
+	check(l.on_card(chest).y > 0.2, "beside a boss (%s)" % l.on_card(chest))
+	flat.free()
+	l.queue_free()
+
+
+## Every player takes DEEP_MOST of the lamps and all of a deed; the lamps stay as they are.
+func _check_calm(main: Main, view: View3D, map: int) -> void:
+	var card: Cards3D.Card = view.cards._of[main.player]
+	view._calm_folk()
+	var has: Vector2 = view.light_on(card.at)
+	var calm: float = card.mesh.get_instance_shader_parameter(&"calm")
+	check(has.x > View3D.DEEP_MOST and is_equal_approx(calm * has.x, View3D.DEEP_MOST), "map %d: he takes %.2f of %.2f" % [map, calm * has.x, has.x])
+	var flash: OmniLight3D = OmniLight3D.new()
+	flash.omni_range = 6.0
+	flash.light_energy = 5.0
+	flash.add_to_group(View3D.DEEDS)
+	view.add_child(flash)
+	flash.position = view.ground.at(card.at) + Vector3(0.0, 1.5, 1.0)
+	view._calm_folk()
+	var both: Vector2 = view.light_on(card.at)
+	calm = card.mesh.get_instance_shader_parameter(&"calm")
+	check(both.y > 1.0 and is_equal_approx(calm * (both.x + both.y), View3D.DEEP_MOST + both.y), "map %d: and all of a flash (%s)" % [map, both])
+	flash.free()
+
+
 ## What a fight draws over the figures lies before its place on the ground, near him and far: a bolt is where it hurts.
 func _check_over(main: Main, view: View3D) -> void:
 	var cards: Cards3D = view.cards
@@ -220,7 +271,7 @@ func _check_over(main: Main, view: View3D) -> void:
 	for away: Vector2 in [Vector2.ZERO, Vector2(0, -90), Vector2(30, 60), Vector2(-90, -40)] as Array[Vector2]:
 		var at: Vector2 = main.player.position + away
 		var drawn: Vector2 = at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) + BossFightView.moved(at, Config.SHOT_DRAW_LIFT_PX)
-		var shown: Vector2 = view.cam.unproject_position(Vector3(drawn.x * Ground3D.PX, cards.floor_at, cards.written_z(drawn.y)))
+		var shown: Vector2 = view.cam.unproject_position(cards.lies(drawn))
 		var there: Vector2 = view.cam.unproject_position(view.ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise))
 		check(shown.distance_to(there) < 1.5 * px, "a bolt %s off is drawn where it is (%.1f px away)" % [away, shown.distance_to(there) / px])
 

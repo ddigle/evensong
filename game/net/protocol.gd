@@ -28,7 +28,8 @@ extends RefCounted
 ##                 THROW   u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing), u8 aim, s16 x,
 ##                         s16 y (M6b: the point the bottle is thrown at, world px; the host clamps it to
 ##                         Config.THROW_RANGE_PX from where it has the thrower)   the skill key 1
-##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte)
+##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte; its
+##                         bit 15, CRAFT_BLOW: not the recipe again but the one more blow on that repair, Hammer)
 ##                 CHANNEL u8 map                                              M5c: F with nothing to pick up next to
 ##                         corruption (the paladin's purification channel; the host checks it, PlayerSim runs it)
 ##                 ALTAR_LIFT  u8 map, s16 x, s16 y (an altar tile)            M5c: F held Config.ALTAR_PICKUP_HOLD_TICKS
@@ -414,6 +415,11 @@ extends RefCounted
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
 ## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
+## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
+## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
+## the fight (u8 the boss as WorldProgress counts them, u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
+## number of FightRecord.Did: 9 B + 4 each).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 const VERSION: int = 29
@@ -546,6 +552,13 @@ const CAST_SPOT_SIZE: int = 8
 const CAST_FOE_SIZE: int = 5
 const CAST_SPOTS_MAX: int = 16
 const CAST_MARK_SIZE: int = 11
+## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight.
+const BURST_KIND_MASK: int = 0x3F
+const BURST_WALLED: int = 0x40
+const BURST_BLOW: int = 0x80
+const NEAR_MISS_SIZE: int = 6
+const FIGHT_ROW_AT: int = 9
+const FIGHT_SIZE: int = FIGHT_ROW_AT + 4 * FightRecord.DID_COUNT
 ## v29: what an id in a CAST or a CAST_MARK is the id of (a boss has none: 0).
 enum CastFoe { HERETIC, CREATURE, BOSS }
 ## v29: the skills message's cells: u32 host tick, u8 the class meter, SkillState.SLOT_COUNT x u16 a slot's cooldown (the choice slot's
@@ -669,7 +682,7 @@ const RISE_SIZE: int = 13
 ## where it left the hand is refused (the host clamps it to the range; the slack takes float rounding).
 const FLASK_RANGE_SLACK_PX: float = 1.0
 const SHOT_EVENTS_MAX: int = 255
-## v29: a NOTE (event kind 28; 26 and 27 are the blows'): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
+## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
 enum Note { AMBUSHED, AMBUSH_BEATEN }
@@ -709,6 +722,8 @@ const DURABILITY_BYTES: int = 2
 const MARKS_BYTES: int = 2
 ## v29: the slot of an item with durability.
 const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYTES
+## v29: a CRAFT's recipe is its u16's bits 0-14; bit 15 = InputFrame.blow.
+const CRAFT_BLOW: int = 0x8000
 ## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
 const CODE_COUNT: int = 180
 const DIR_CODES: int = 9
@@ -746,6 +761,8 @@ class InputFrame:
 	var throw_to: Vector2 = Vector2.ZERO
 	## M6b: a CRAFT's recipe (its index in Crafting.recipes()).
 	var recipe: int = 0
+	## v29: that CRAFT is the one more blow on the repair `recipe` just done (Hammer): it makes and spends nothing.
+	var blow: bool = false
 	## M4a, on the wire since M4b: Space this frame (a dash), F held (revive someone / give up while down),
 	## and a USE's aim (Combat.aim_code, -1 = toward the tile; on the wire a USE always carries one: -1 is
 	## sent as 0, and the game always sets it, Player.make_frame).
@@ -806,7 +823,7 @@ class InputFrame:
 		return o != null and op == o.op and slot == o.slot and cell == o.cell and count == o.count \
 			and item_index == o.item_index and grade == o.grade and (map == o.map or not NetProtocol.op_has_map(op)) \
 			and (op != Op.THROW or (NetProtocol.wire_point(cursor) == NetProtocol.wire_point(o.cursor) and pick == o.pick)) \
-			and (op != Op.CRAFT or recipe == o.recipe) \
+			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) \
 			and (op != Op.CHEST or chest_take == o.chest_take and chest_half == o.chest_half) and (op != Op.DEMOLISH or piece == o.piece) \
 			and (op != Op.SELL or sell_all == o.sell_all)
 
@@ -832,7 +849,7 @@ class InputFrame:
 					if skill_slot >= 0 and skill_slot < Skills.SLOT_KEYS.size() else "?", slot, cell.x, cell.y, roundi(cursor.x),
 					roundi(cursor.y), pick]
 			Op.CRAFT:
-				return "craft map=%d recipe=%d" % [map, recipe]
+				return "craft map=%d recipe=%d%s" % [map, recipe, " blow" if blow else ""]
 			Op.PRAY:
 				return "pray map=%d" % map
 			Op.ANSWER:
@@ -1204,7 +1221,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NOTE = 28 }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NEAR_MISS, FIGHT, NOTE }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -1249,6 +1266,8 @@ class ShotEvent:
 	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
+	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
+	var row: PackedInt32Array = PackedInt32Array()
 
 	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
 	func foe_name() -> String:
@@ -1260,7 +1279,7 @@ class ShotEvent:
 			and follow == o.follow and radius == o.radius and arc_deg == o.arc_deg and ticks == o.ticks and slots == o.slots \
 			and pct == o.pct and face == o.face and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.angle_code(base) == NetProtocol.angle_code(o.base) and count == o.count and hits == o.hits \
-			and falling == o.falling and flags == o.flags and cell == o.cell and hp == o.hp and spots == o.spots and foes == o.foes
+			and falling == o.falling and flags == o.flags and cell == o.cell and hp == o.hp and spots == o.spots and foes == o.foes and row == o.row
 
 
 class ShotEvents:
@@ -1556,7 +1575,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 9, sp.y)
 			out.encode_u8(at + 11, clampi(f.pick, 0, 255))  # M9 review: the ally the sender picked
 		Op.CRAFT:
-			out.encode_u16(at, clampi(f.recipe, 0, 65535))  # v29: a u16
+			out.encode_u16(at, clampi(f.recipe, 0, CRAFT_BLOW - 1) | (CRAFT_BLOW if f.blow else 0))  # v29: a u16
 		Op.ANSWER:
 			out.encode_u8(at, f.prayer_no & 0xFF)  # M10b
 			out.encode_u8(at + 1, clampi(f.turn, 0, 255))
@@ -1660,7 +1679,8 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.pick = bytes.decode_u8(at + 11)
 			return f.skill_slot < SkillState.SLOT_COUNT and f.slot < Config.HOTBAR_SLOTS and slot_or_none(f.pick)
 		Op.CRAFT:
-			f.recipe = bytes.decode_u16(at)
+			f.recipe = bytes.decode_u16(at) & ~CRAFT_BLOW
+			f.blow = bytes.decode_u16(at) & CRAFT_BLOW != 0
 			return f.recipe < Crafting.recipe_count()
 		Op.PRAY:
 			return true  # M10b: the map only (the host runs the tap rule on its own state)
@@ -2994,7 +3014,7 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.resize(at + BURST_SIZE)
 			out.encode_u8(at, ShotEvent.Kind.BURST)
 			out.encode_u32(at + 1, e.id)
-			out.encode_u8(at + 5, clampi(e.sub, 0, 255))
+			out.encode_u8(at + 5, clampi(e.sub, 0, BURST_KIND_MASK) | e.flags & ~BURST_KIND_MASK & 0xFF)
 			out.encode_u8(at + 6, clampi(e.owner, 0, 255))
 			out.encode_u8(at + 7, clampi(e.follow, 0, 255))
 			out.encode_u32(at + 8, e.tick)
@@ -3047,6 +3067,21 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u8(at + 2, clampi(e.sub, 0, 255))
 			out.encode_u32(at + 3, e.id)
 			out.encode_u32(at + 7, e.tick)
+		elif e.kind == ShotEvent.Kind.NEAR_MISS:
+			out.resize(at + NEAR_MISS_SIZE)
+			out.encode_u8(at, ShotEvent.Kind.NEAR_MISS)
+			out.encode_u8(at + 1, clampi(e.owner, 0, 255))
+			out.encode_u32(at + 2, e.tick)
+		elif e.kind == ShotEvent.Kind.FIGHT:
+			out.resize(at + FIGHT_SIZE)
+			out.encode_u8(at, ShotEvent.Kind.FIGHT)
+			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
+			out.encode_u8(at + 2, clampi(e.owner, 0, 255))
+			out.encode_u8(at + 3, e.flags & 1)
+			out.encode_u8(at + 4, clampi(e.count, 0, 255))
+			out.encode_u32(at + 5, maxi(e.ticks, 0))
+			for k: int in FightRecord.DID_COUNT:
+				out.encode_u32(at + FIGHT_ROW_AT + 4 * k, maxi(e.row[k], 0) if k < e.row.size() else 0)
 		elif e.kind == ShotEvent.Kind.NOTE:
 			out.resize(at + NOTE_SIZE)
 			out.encode_u8(at, ShotEvent.Kind.NOTE)
@@ -3148,7 +3183,8 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			if at + BURST_SIZE > bytes.size():
 				return s
 			e.id = bytes.decode_u32(at + 1)
-			e.sub = bytes.decode_u8(at + 5)
+			e.sub = bytes.decode_u8(at + 5) & BURST_KIND_MASK
+			e.flags = bytes.decode_u8(at + 5) & ~BURST_KIND_MASK
 			e.owner = bytes.decode_u8(at + 6)
 			e.follow = bytes.decode_u8(at + 7)
 			e.tick = bytes.decode_u32(at + 8)
@@ -3157,7 +3193,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.aim = bytes.decode_u8(at + 21)
 			var half: int = bytes.decode_u8(at + 22)
 			e.arc_deg = half * 2.0
-			if e.sub >= Arena.BurstKind.size() or not slot_or_none(e.owner) or not slot_or_none(e.follow) or e.radius <= 0.0 \
+			if e.sub >= Arena.BurstKind.size() or e.flags == (BURST_BLOW | BURST_WALLED) or not slot_or_none(e.owner) or not slot_or_none(e.follow) or e.radius <= 0.0 \
 					or half < 1 or half > 180 or not (is_finite(e.pos.x) and is_finite(e.pos.y)):
 				return s
 			at += BURST_SIZE
@@ -3222,6 +3258,28 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			if e.owner >= Config.MAX_PLAYERS or e.sub >= CastFoe.size():
 				return s
 			at += CAST_MARK_SIZE
+		elif e.kind == ShotEvent.Kind.NEAR_MISS:
+			if at + NEAR_MISS_SIZE > bytes.size():
+				return s
+			e.owner = bytes.decode_u8(at + 1)
+			e.tick = bytes.decode_u32(at + 2)
+			if e.owner >= Config.MAX_PLAYERS:
+				return s
+			at += NEAR_MISS_SIZE
+		elif e.kind == ShotEvent.Kind.FIGHT:
+			if at + FIGHT_SIZE > bytes.size():
+				return s
+			e.sub = bytes.decode_u8(at + 1)
+			e.owner = bytes.decode_u8(at + 2)
+			e.flags = bytes.decode_u8(at + 3)
+			e.count = bytes.decode_u8(at + 4)
+			e.ticks = bytes.decode_u32(at + 5)
+			for k: int in FightRecord.DID_COUNT:
+				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
+			if e.sub >= WorldProgress.BOSSES or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+					or Array(e.row).any(func(n: int) -> bool: return n < 0):
+				return s
+			at += FIGHT_SIZE
 		elif e.kind == ShotEvent.Kind.NOTE:
 			if at + NOTE_SIZE > bytes.size():
 				return s

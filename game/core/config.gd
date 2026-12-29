@@ -1461,6 +1461,24 @@ const CREATURE_SPAWN_MIN_PLAYER_PX: float = 160.0
 ## Config.DRINK_ANIM, DRINK_EFFECT_FRAME; refused at full HP like a healing potion, Config.DRINK_AT_FULL_HP). Well below the common
 ## healing potion (Config.POTION_HEAL_HP).
 const MEAT_HEAL_HP: int = 12
+## PROVISIONAL (docs/design/life.md "요리와 사육", ○; items/meal.gd): the three dishes, made at the workbench by anyone (STATION_RECIPES' form; the herb
+## of any grade, a common one first). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a loss of HP, and the soup rests
+## for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
+const FOOD_RECIPES: Array = [
+	["workbench", &"roast_meat", 1, [[&"meat", 1], [&"wild_healing", 1]]],
+	["workbench", &"mushroom_soup", 1, [[MUSHROOMS, 2], [&"meat", 1]]],
+	["workbench", &"pot_stew", 1, [[MUSHROOMS, 4], [&"meat", 2], [&"wild_healing", 2]]],
+]
+## Any of them does. Not the corrupted land's (&"mushroom_ash"): what grew there heals nobody.
+const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
+const MEAL_WAIT_TICKS: int = 5 * 60
+const ROAST_HEAL_HP: int = 20
+const ROAST_TICKS: int = 10 * 60
+const SOUP_TICKS: int = 10 * 60 * 60
+const SOUP_EVERY_TICKS: int = 4 * 60
+const SOUP_AGAIN_TICKS: int = 5 * 60 * 60
+const STEW_RADIUS_TILES: int = 6
+const STEW_RADIUS_PX: float = STEW_RADIUS_TILES * TILE
 ## PROVISIONAL (M11 creature art, not in the docs; README "M11 생물 그림 달아날 때 걸음"): a fleeing creature steps its six walk frames this
 ## many ticks each (wandering: CreatureSim.WALK_FRAME_TICKS 7, the heretic's). It runs about four times its walking speed (112 px/s against
 ## 28 for the hare), so at 7 ticks a frame its legs would slide; at 4 one cycle is 0.4 s, about a body length a stride for the deer.
@@ -1941,6 +1959,19 @@ const PROCESSION_WAY_TILES: int = 8000
 const PROCESSION_LOOKS: int = 3
 const PROCESSION_TORCH_RADIUS_PX: int = 40
 const PROCESSION_TORCH_ENERGY: float = 0.8
+## PROVISIONAL (○ docs/design/foes.md, 발굴; offline only so far): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
+## RUNNER_FELL_TICKS and RUNNER_NEAR_PX of him make it a fight; he looks for somebody who has seen nobody at most RUNNER_WAY_TILES of walking away
+## (over RUNNER_LOOK_TILES tiles, RUNNER_LOOK_STEP a tick), stands for RUNNER_SHOUT_TICKS (the time to go for him), runs at RUNNER_SPEED (a player: WALK_SPEED) for RUNNER_TICKS at most and calls those within
+## RUNNER_NEAR_PX of him once he is RUNNER_THERE_PX from the one he ran to.
+const RUNNER_FELL_TICKS: int = 20 * 60
+const RUNNER_NEAR_PX: float = 12.0 * TILE
+const RUNNER_WAY_TILES: int = 60
+const RUNNER_LOOK_TILES: int = 4000
+const RUNNER_LOOK_STEP: int = 60
+const RUNNER_SPEED: float = 64.0
+const RUNNER_SHOUT_TICKS: int = 75
+const RUNNER_TICKS: int = 20 * 60
+const RUNNER_THERE_PX: float = 2.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -2208,6 +2239,9 @@ const HAMMER_UNTIL_TICKS: int = 56
 const HAMMER_TICKS: int = 72
 ## How long the end of it shows; presses on the row do nothing meanwhile (the next worn piece is not repaired by a press too many).
 const HAMMER_REST_TICKS: int = 24
+## PROVISIONAL (Hammer.allows): how far a blow's ticks at the host may be from the moment. Over a link of 50 or 100 ms each way,
+## +-30 ms of jitter and 5 % loss they were within 4 of the sender's, once 8 (4992 blows, tests/test_net_potions.gd's rig).
+const HAMMER_LAG_TICKS: int = 12
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

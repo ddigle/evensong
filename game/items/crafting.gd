@@ -272,6 +272,13 @@ static func _build_chain() -> void:
 	for hat: StringName in Config.GEAR_REPAIR_HAT:
 		_add_repair(hat, Config.GEAR_REPAIR_HAT[hat], Config.GEAR_REPAIR_HAT_COST)
 	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) == Gear.PART_HAT))
+	var dishes: int = _recipes.size()
+	_add_rows(Config.FOOD_RECIPES)
+	for dish: Recipe in _recipes.slice(dishes):
+		for i: Ingredient in dish.inputs:
+			if ItemDB.get_def(i.item).graded:
+				i.grade = ItemDB.Grade.COMMON
+				i.or_finer = true
 
 
 ## R89: one enchant per piece of `pieces` and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and

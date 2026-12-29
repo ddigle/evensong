@@ -1133,8 +1133,8 @@ func _foe_ok(e: NetProtocol.ShotEvent, map: int = Config.MAP_SURFACE) -> bool:
 
 
 func _check_foe_events_codec() -> void:
-	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.CAST == 24 and EV.size() == 26,
-		"the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them, then the choice skills' two)")
+	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.CAST == 24 and EV.NEAR_MISS == 26 and EV.FIGHT == 27 and EV.NOTE == 28 and EV.size() == 29,
+		"the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them, then the choice skills' two, a near miss, a fight won and a word)")
 	check(NetProtocol.FOE_EVENT_NAMES.size() == 7 and NetProtocol.FOE_EVENT_SIZES.size() == 7, "a name and a size for each")
 	var all: Array[NetProtocol.ShotEvent] = _foe_samples()
 	var want: int = 2

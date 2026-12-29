@@ -1601,6 +1601,10 @@ func _die(by: int) -> void:
 		sim.fight_ticks / Config.NET_TICK_RATE, " called" if called else ""])
 	if record != null:
 		record.finish(here, called)
+		for p: Player in here:
+			var slot: int = arena().slot_of(p.get_instance_id())
+			if slot != NetProtocol.NO_SLOT:
+				_wire(record.event(p.get_instance_id(), slot, WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER))
 	if called:
 		called = false
 		_give_call_reward(here)

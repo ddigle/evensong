@@ -208,6 +208,14 @@ static func holds(inv: Inventory, piece: ItemStack) -> bool:
 	return piece != null and (wearing(inv).has(piece) or inv.slots.has(piece))
 
 
+## The uses the pieces `item` of `inv` do not wear for, together (ItemStack.tempered).
+static func tempered_uses(inv: Inventory, item: StringName) -> int:
+	var n: int = 0
+	for s: ItemStack in all_of(inv):
+		n += s.tempered if s != null and s.id == item else 0
+	return n
+
+
 ## All of `inv`: its slots (a null for an empty one), then what is worn.
 static func all_of(inv: Inventory) -> Array[ItemStack]:
 	return inv.slots + wearing(inv)
