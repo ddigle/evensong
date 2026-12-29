@@ -1,0 +1,2 @@
+script|film.gd|--host=24655 --net-start=1 --class=miner --test-choice --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+script|film.gd|--join=127.0.0.1:24655 --class=paladin --weather=clear --bot=wait:99999
