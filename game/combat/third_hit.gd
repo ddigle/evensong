@@ -30,9 +30,12 @@ func landed(by: int) -> bool:
 	return n == 3
 
 
-## Everybody left the map: its clock stands still from here on, so no run goes on when they are back.
-func forget() -> void:
-	_runs.clear()
+## Everybody left the map: its clock stands still from here on, so no run goes on when they are back. `by`: just that player did.
+func forget(by: int = 0) -> void:
+	if by == 0:
+		_runs.clear()
+	else:
+		_runs.erase(by)
 
 
 static func num(item: StringName, key: String) -> float:

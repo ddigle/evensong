@@ -309,7 +309,8 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
 ## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
 ## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
-## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke.
+## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke. His dashes have no DASH_COOLDOWN_TICKS between them (his
+## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"sword"
 const THIEF_DAMAGE: int = 5
@@ -322,10 +323,13 @@ const THIEF_RUN_PCT: float = 0.6
 const THIEF_RUN_KEPT_TICKS: int = 240
 const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
+const THIEF_DASH_TICKS: int = 60
+const THIEF_DASH_RUN: int = 10
 ## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
 ## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
-## most): stepping out of every blow he does 15.6 and a paladin with his skill 16.0; out of none he does 12.1, a miner with his 13.7.
+## most): stepping out of every blow he does 16.2 (15.6 before his dashes) and a paladin with his skill 16.0; out of none he does 12.1, a miner with
+## his 13.7.
 const THIEF_KIT: Array[StringName] = [&"slip_behind", &"flurry", &"", &"finisher"]
 const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	## 파고들기: past the foe nearest the cursor, within `range_px` of him, to `past_px` beyond it; there it is cut, if it is still within `reach_px`.
@@ -2808,6 +2812,13 @@ const OWN_HIT_TICKS: int = 6
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
 const NUMBER_FADE_SHARE: float = 0.35
+## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
+## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no
+## more can come) and takes no more NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the older one up.
+const NUMBER_JOIN_MS: int = 260
+const NUMBER_JOIN_MOST_MS: int = 1000
+const NUMBER_STAYS_MS: int = 510
+const NUMBER_LINE_PX: float = 10.0
 const FEEL_SCATTER_PX: int = 3
 ## IMPL (2-1a): the effects' z (above every map's figures and marks) and at most this many new ones a frame (a burst of
 ## edits cannot flood the screen).

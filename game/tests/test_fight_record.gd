@@ -13,6 +13,8 @@ func run() -> Array[String]:
 	_check_fight()
 	_check_deeds()
 	_check_overkill()
+	_check_elsewhere()
+	_check_back_again()
 	_check_guest()
 	_check_forgotten()
 	_check_lines()
@@ -126,6 +128,65 @@ func _check_overkill() -> void:
 			f.hit(50, id)
 		check(not f.sim.alive() and f.stat("boss_damage") == all + 47, "setup: won with 47 over (%s)" % f.stat("boss_damage"))
 		check_eq([f.record.of(id, D.DAMAGE), f.record.of(id, D.POISON)], [all, 3 if poisoned else 0], "all it had, and no more (poison: %s)" % poisoned)
+
+
+## Only what happens on its map is in it: one who went up the stairs meanwhile starts to count again when he is back. And the most who were there at once.
+func _check_elsewhere() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var pal: Player = _player(d, "paladin", f.sim.pos + Vector2(-60, 0))
+	var miner: Player = _player(d, "miner", f.sim.pos + Vector2(-70, 10))
+	var id: int = miner.get_instance_id()
+	var both: Array[Player] = [pal, miner]
+	var rest: Array[Player] = [pal]
+	f.wake(both)
+	f.frozen = true
+	for row: Array in [[true, true], [true, false], [false, true], [false, true], [true, true]]:  # is he there; is he struck after that tick
+		a.step(both if row[0] else rest)
+		if row[1]:
+			miner.vitals = Vitals.new()
+			miner.skills.ward_pct = 50
+			miner.skills.ward_ticks = 60
+			miner.take_hit(20)
+	check_eq([miner.blows_taken, miner.ward_saved], [4, 40], "setup: four blows in all, two of them elsewhere")
+	a.step([miner] as Array[Player])
+	check_eq(f.record.of(id, D.BLOWS), 2, "told while they still fight, a tick later")
+	miner.vitals = Vitals.new()
+	miner.skills.ward_ticks = 0
+	miner.take_hit(20)
+	f.players_now = func() -> Array[Player]: return [miner] as Array[Player]
+	f.hit(f.sim.hp, pal.get_instance_id())
+	check_eq(f.record.of(id, D.BLOWS), 3, "the first, the one since he is back, and the one of the tick it fell in")
+	check_eq(f.record.of(id, D.WARDED), 20, "what the ward kept here")
+	check_eq(f.record.people, 2, "two at most, though he was alone at its fall")
+
+
+## A guest who drops out and comes back is another node: he goes on with the numbers of his class. Another class's are its own.
+func _check_back_again() -> void:
+	var d: WorldData = P.open_dungeon()
+	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var pal: Player = _player(d, "paladin", f.sim.pos + Vector2(-60, 0))
+	var gone: Player = Player.new()
+	gone.setup(d, "archer", f.sim.pos + Vector2(-70, 0))
+	f.wake([pal, gone] as Array[Player])
+	f.frozen = true
+	a.step([pal, gone] as Array[Player])
+	f.hit(40, gone.get_instance_id())
+	f.hit(7, pal.get_instance_id())
+	gone.take_hit(5)
+	a.step([pal, gone] as Array[Player])
+	var was: int = gone.get_instance_id()
+	gone.free()
+	a.step([pal] as Array[Player])
+	var back: Player = _player(d, "archer", f.sim.pos + Vector2(-70, 0))
+	f.hit(3, back.get_instance_id())
+	a.step([pal, back] as Array[Player])
+	f.hit(2, back.get_instance_id())
+	check_eq([f.record.of(back.get_instance_id(), D.DAMAGE), f.record.of(back.get_instance_id(), D.HITS), f.record.of(back.get_instance_id(), D.BLOWS)], [45, 3, 1],
+		"what he did before and since")
+	check(not f.record.by.has(was) and f.record.of(pal.get_instance_id(), D.DAMAGE) == 7, "once, and nobody else's")
 
 
 ## A guest's mirror of the fight keeps none: the host tells him his (tests/test_net_boss.gd).

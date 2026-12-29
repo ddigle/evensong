@@ -1455,12 +1455,16 @@ func _check_relics_at_a_leave() -> void:
 		_tick(r)
 		t += 1
 	check(f.sim.alive() and impact_next(pm.player), "leave: one tick before the paladin's blow (%d ticks)" % t)
+	var told: Array[int] = [0, 0]
+	r.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[0] += 1)
+	pal.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[1] += 1)
 	arch.ticking = false
 	r.host.on_peer_disconnected(arch.peer)
 	_tick(r, 1)
 	pal.action = null
 	_tick(r, 8)
 	check(not f.sim.alive() and r.host.world_progress().boss_defeated, "leave: the paladin's frame killed it, the flag set")
+	check_eq(told, [0, 1] as Array[int], "leave: the host, on the surface, hears nothing of a fight he was not in; the paladin does")
 	check(Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return x.call == Config.CALL_LEADER),
 		"leave: the row to call it back")
 	var rel: Array = relics_by_slot(r)
@@ -1492,6 +1496,12 @@ func _check_relics_at_travel() -> void:
 	_tick(r, 3)
 	check(f.sim.awake(), "travel: awake")
 	f.sim.hp = 5
+	hm(r, miner).player.take_hit(Config.PLAYER_HP_MAX * 2)
+	_tick(r, 3)
+	check(hm(r, miner).player.vitals.life == Vitals.Life.DOWN, "travel: the miner lies there")
+	var told: Array[int] = [0, 0]
+	miner.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[0] += 1)
+	arch.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[1] += 1)
 	r.host.move_to_map(hm(r, arch), Config.MAP_SURFACE)
 	r.host.move_to_map(hm(r, cleric), Config.MAP_DUNGEON)
 	f.hit(50, r.s.local.player.get_instance_id())
@@ -1507,6 +1517,7 @@ func _check_relics_at_travel() -> void:
 	check(host_lines(r, "boss killed by=paladin players=3").size() == 1, "travel: the kill counted the three on the dungeon then")
 	check_eq(cleric.s.local.player.inventory.count_of(Config.BOSS_RELIC), 1, "travel: the cleric who came down has it in its inventory")
 	check_eq(arch.s.local.player.inventory.count_of(Config.BOSS_RELIC), 0, "travel: the archer who went up has none")
+	check_eq(told, [1, 0] as Array[int], "travel: one who lies there at the kill hears of the fight, one who went up does not")
 	_free_rig(r)
 
 
