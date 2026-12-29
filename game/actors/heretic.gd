@@ -25,6 +25,11 @@ const KIND_SHAPE: Dictionary[StringName, Vector2] = {
 }
 ## R75 PLACEHOLDER: a bloated one about to burst is drawn this much bigger (a share of its size, reached at the burst; its own sheet swells by itself).
 const SWELL_SCALE: float = 0.35
+## The hound's pictures of coming down and going up are seen from the side, its head to the right: it is turned round while it heads (or bites) to
+## the left, or it would slide backwards. PROVISIONAL: it turns once it is this far (px) back from the farthest it came.
+const SIDELONG: Array[StringName] = [HereticSim.HOUND]
+const TURN_PX: float = 3.0
+const AIM_ASIDE: float = 0.15  # an aim nearer to straight up or down than this turns nobody
 ## R85 (사람이 정함, #181: the crossbow's shot looked weak): view only, a crossbow's body kicks back against its aim as it shoots,
 ## RECOIL_PX px on the shot's first RECOIL_STEP_TICKS ticks, then less, back to its place (recoil).
 const RECOIL_PX: Array[int] = [3, 2, 1]
@@ -98,7 +103,7 @@ const ASH_TICKS: int = 36
 var ash: float = 0.0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
-## The way it looked at the last show (RigData.Dir): Embers3D hangs its coal there.
+## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
 var facing: int = RigData.Dir.SOUTH
 var hp_ratio: float = 1.0
 ## perf [5]: what the last show set (its facing and marks packed, the feet, the HP, the kind, the pose, the swelling); -1 = nothing yet.
@@ -108,6 +113,8 @@ var _shown_hp: int = -1
 var _shown_kind: StringName = &""
 var _shown_pose: Array = []
 var _shown_swell: float = -1.0
+var _left: bool = false  # which way it looks (SIDELONG), and the farthest it came that way
+var _left_x: float = 0.0
 
 
 func _init() -> void:
@@ -204,6 +211,8 @@ func show_sim(h: HereticSim) -> void:
 		if lost > 0:
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up())
 	elif _snd_id != h.id:
+		_left = waits_left(h)  # a pack that waits does not look all one way
+		_left_x = h.pos.x
 		_hitstop = 0
 		_lift = -1.0
 	_show_torch(h.torch and h.alive())
@@ -225,7 +234,8 @@ func show_sim(h: HereticSim) -> void:
 	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() or h.errand else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
 	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
-	var key: int = row | (1 if RigData.is_mirrored(h.facing) else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
+	var mirrored: bool = _looks_left(h)
+	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
 		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11
 	if not fx_on and not lifted and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
 			and h.swell() == _shown_swell:
@@ -242,7 +252,7 @@ func show_sim(h: HereticSim) -> void:
 	if not HereticArt.has_kind(h.kind):  # R75
 		var placeholder: Vector2 = KIND_SHAPE.get(h.kind, Vector2.ONE)
 		shape *= placeholder * (1.0 + SWELL_SCALE * h.swell())
-	rig.scale = Vector2(-shape.x if RigData.is_mirrored(h.facing) else shape.x, shape.y)
+	rig.scale = Vector2(-shape.x if mirrored else shape.x, shape.y)
 	_show_body(h, row, pose)
 	var full: int = maxi(h.max_hp(), 1)  # 2-3: the kind's (an elite's) full HP; the knife's = Config.HERETIC_HP
 	var ratio: float = float(h.hp) / full
@@ -267,6 +277,34 @@ func show_sim(h: HereticSim) -> void:
 	if ratio != hp_ratio:
 		hp_ratio = ratio
 		bar.queue_redraw()
+
+
+## Which way a SIDELONG one looks before it has gone anywhere: any, so that a pack that waits does not look all one way.
+static func waits_left(h: HereticSim) -> bool:
+	return (h.chance() >> 8) % 2 == 1
+
+
+## Whether its picture is turned round: facing west, and SIDELONG.
+func _looks_left(h: HereticSim) -> bool:
+	if h.facing == RigData.Dir.EAST or h.facing == RigData.Dir.WEST:
+		_left = RigData.is_mirrored(h.facing)
+		_left_x = h.pos.x
+		return _left
+	if not SIDELONG.has(h.kind):
+		return false
+	if h.state == HereticSim.State.ATTACK and h.attack_dir != Vector2.ZERO:
+		var aside: float = h.attack_dir.normalized().x
+		if absf(aside) >= AIM_ASIDE:
+			_left = aside < 0.0
+		_left_x = h.pos.x
+	elif h.state == HereticSim.State.HURT or h.stunned() or h.rest_left() > 0 or not h.alive():  # thrown back, or sliding from its leap: it did not turn
+		_left_x = h.pos.x
+	elif (h.pos.x - _left_x) * (-1.0 if _left else 1.0) >= 0.0:
+		_left_x = h.pos.x
+	elif absf(h.pos.x - _left_x) >= TURN_PX:
+		_left = not _left
+		_left_x = h.pos.x
+	return _left
 
 
 ## 2-3 (HereticArt): the kind's f01 sheet (an elite's _elite one) at the sim's pose (`p`, HereticArt.pose), its glow, the shield and

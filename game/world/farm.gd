@@ -287,6 +287,8 @@ func harvest(feet: Vector2, class_id: String, inv: Inventory, c: Vector2i) -> Re
 	var seeds_left: int = inv.add(seed_id, Config.CROP_HARVEST_SEEDS)
 	r.count = Config.CROP_HARVEST_HERBS - herbs_left
 	r.seeds = Config.CROP_HARVEST_SEEDS - seeds_left
+	if data.collection != null:
+		data.collection.did(class_id, &"gather", Config.CROP_HARVEST_HERBS)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 	var room: int = Config.MAX_DROPS - data.drops.size()
 	for pair: Array in [[r.item, herbs_left, r.grade], [seed_id, seeds_left, ItemDB.Grade.NONE]]:
