@@ -9,8 +9,10 @@ extends "res://tests/test_net_session.gd"
 ## the machines are. The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
 ## The runner flag --net-keep applies.
 
-## A seed whose session dances on its first evening, and a clock just before the villagers gather for it.
-const SEED: int = 4
+## A clock just before the villagers gather for a dance, and a seed whose session dances that evening however long (up to WAIT_SEC) the day stood still
+## for it: by that a session's day has another number (Weather.session_key).
+const SEED: int = 342
+const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80
 ## The beat goes by the day's clock: the two machines' at one moment are no more than so many ticks apart (a hop is Feast.BEAT_TICKS long).
@@ -25,7 +27,8 @@ func run() -> Array[String]:
 	_keep = Runner.parse_args(OS.get_cmdline_user_args()).has("net-keep")
 	_run_dir = ProjectSettings.globalize_path("user://net_test").path_join("life_%d_%d" % [OS.get_process_id(), Time.get_ticks_msec()])
 	DirAccess.make_dir_recursive_absolute(_run_dir)
-	check(Feast.on(SEED, Weather.session_key(AT, 0, 0)), "seed %d dances on a session's first evening" % SEED)
+	for held: int in range(0, WAIT_SEC * Config.NET_TICK_RATE + 1, 300):
+		check(Feast.on(SEED, Weather.session_key(AT, held, held)), "seed %d dances on the evening after %d ticks of waiting" % [SEED, held])
 	await _session_life()
 	_check_logs()
 	if failures.is_empty() and not _keep:
@@ -36,7 +39,7 @@ func run() -> Array[String]:
 
 
 func _start(dir: String, name: String, flags: Array) -> Instance:
-	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/life_driver.gd"], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=90",
+	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/life_driver.gd"], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=%d" % WAIT_SEC,
 		"--test-no-spread", "--test-no-spawns", "--test-no-creatures"] + flags)
 
 
@@ -51,7 +54,7 @@ func _session_life() -> void:
 		await _reap()
 		return
 	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + GUEST_BOT])
-	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 90.0), "life: both wrote their results")
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], WAIT_SEC), "life: both wrote their results")
 	await _reap()
 	if not _load_results(dir, [host, guest]):
 		return

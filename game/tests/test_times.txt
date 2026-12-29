@@ -67,6 +67,7 @@ test_net_keep.gd 67346
 test_net_keep2.gd 46294
 test_net_kinds.gd 8954
 test_net_leader.gd 62491
+test_net_life.gd 30305
 test_net_link.gd 44137
 test_net_litany.gd 43351
 test_net_maps.gd 2863
