@@ -33,7 +33,7 @@ WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step c
 FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
 STEPS = 6      # the points between two of a stream's
 FINE = 4      # sub-cells along a cell's side (WorldData.FINE)
-GREEN = 30      # PROVISIONAL: the fewest cells of the green (the five stations and three chests, three cells wide each, with room to walk between)
+GREEN = 30      # PROVISIONAL: the fewest cells of the green (the five stations and two chests, with room to walk between: tests/test_river_village.gd puts all seven down)
 
 
 def need(ok, what):
