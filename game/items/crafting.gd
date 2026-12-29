@@ -154,6 +154,8 @@ class Recipe:
 
 	## The boss it calls back (&"" = none; Config.CALL_LEADER, CALL_SAINT). It outputs no item.
 	var call: StringName = &""
+	## The vow it is called back with (Vow; &"" = none). The panel shows such a row only where Main lets it be taken (CraftingPanel.vows).
+	var vow: StringName = &""
 
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
@@ -279,6 +281,12 @@ static func _build_chain() -> void:
 			if ItemDB.get_def(i.item).graded:
 				i.grade = ItemDB.Grade.COMMON
 				i.or_finer = true
+	for vow: StringName in Config.VOWS:  # after everything: a CRAFT index keeps its meaning
+		var plain: int = _recipes.find_custom(func(r: Recipe) -> bool: return r.call == Vow.boss_of(vow) and r.vow.is_empty())
+		_add_rows([Config.CALL_RECIPES[Config.CALL_RECIPES.find_custom(func(row: Array) -> bool: return row[1] == _recipes[plain].call)]])
+		_recipes[-1].call = _recipes[plain].call
+		_recipes[-1].vow = vow
+		_recipes[-1].id = vow
 
 
 ## R89: one enchant per piece of `pieces` and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
@@ -424,7 +432,7 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
 		if not r.call.is_empty():
-			if progress != null and progress.fight_for(r.call) != null:
+			if r.vow.is_empty() and progress != null and progress.fight_for(r.call) != null:
 				out.append(r)  # whoever killed it, whatever this player has held
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
