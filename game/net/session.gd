@@ -111,7 +111,7 @@ signal local_map_changed(map_id: int)
 signal ended(reason: String, code: int)
 ## M6b: a bot pressed Tab / asked for a crafting panel row this tick (session flow; Main opens the panel or sends
 ## the CRAFT request, before the tick's frame is built).
-signal bot_ui(tab: bool, craft_row: int)
+signal bot_ui(tab: bool, craft_row: int, craft: StringName)
 ## M7c: F at a chest in reach (the local player's keys or bot, SessionHost.attach_local_op): Main opens its panel on this
 ## machine's world (footprint `rect`); a bot clicked a chest panel slot (store / take, -1 = none) or the armour slot this
 ## tick (Main sends the CHEST / ARMOR request).
@@ -220,6 +220,8 @@ var loaded: WorldSave.Saved = null
 ## 2-4a (Main sets it before start: its own, the one clock this machine's light, HUD and arenas read): the surface's clock. A host steps it and
 ## sends it (the world message), a client sets it from there. null: a test's session without one.
 var day: DayClock = null
+## The surface's pilgrim (Pilgrim), set by Main as the clock is: the host walks him (SessionHost._step_day), and each machine draws its own.
+var pilgrim: Pilgrim = Pilgrim.new()
 ## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
 ## sign message, a client from the roster messages.
 var names: Dictionary[int, String] = {}

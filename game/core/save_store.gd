@@ -287,6 +287,8 @@ static func write_atomic(path: String, bytes: PackedByteArray, rotate: bool = tr
 
 ## `bytes` whole in <path>.tmp (its folder made), read back. Returns "" or why not (the file and its backup are as they were).
 static func stage(path: String, bytes: PackedByteArray) -> String:
+	if ItemDB.trial():
+		return "a trial writes nothing: its items have no number of their own"
 	var dir: String = path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir):
 		var made: Error = DirAccess.make_dir_recursive_absolute(dir)

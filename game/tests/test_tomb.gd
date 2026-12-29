@@ -472,22 +472,43 @@ func _check_quiet() -> void:
 
 
 func _check_party() -> void:
-	var made: Made = _made(1)
+	var made: Made = _party(4)
 	var a: Arena = made.a
 	var ps: Array[Player] = made.ps
-	for i: int in 3:
-		var q: Player = Player.new()
-		q.setup(a.data, "archer", made.p.sim_position)
-		_nodes.append(q)
-		ps.append(q)
-	a.people = 4
 	_open(a, ps)
-	_run(a, ps, 2 * Config.TOMB_RISE_TICKS)
-	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK * a.people_pct() / 100, "four: a bigger pack")
+	_run(a, ps, Config.TOMB_RISE_TICKS + Config.TOMB_STAGGER_TICKS * 10)
+	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK * 4, "four: four times the pack")
 	while a.tomb.root == null:
 		_kill(a, a.tomb.pack)
 		_run(a, ps, Config.TOMB_RISE_TICKS + LATE)
 	check(_living(a, HereticSim.HOUND) > Config.TOMB_PACK and _living(a, HereticSim.ROOT) == 1, "one root")
+	made = _party(6)
+	a = made.a
+	_open(a, made.ps)
+	_run(a, made.ps, 2 * Config.TOMB_PACK_TICKS)
+	check_eq([_living(a, HereticSim.HOUND), a.tomb._packs], [Config.TOMB_PACK * Config.TOMB_PLAYERS_MAX, 2], "six: no more than for four; nobody kills any: the next pack waits past its time")
+	_kill(a, a.tomb.pack.slice(0, -Config.TOMB_CROWD - 1))
+	_run(a, made.ps, 2)
+	check_eq([_living(a, HereticSim.HOUND), a.tomb._packs], [Config.TOMB_CROWD + 1, 2], "eleven of them left: it waits still")
+	_kill(a, [a.tomb.pack[-1]] as Array[HereticSim])
+	_run(a, made.ps, 1)
+	check_eq(a.tomb._packs, 1, "ten left: now it comes")
+	_run(a, made.ps, Config.TOMB_PACK_TICKS)
+	_kill(a, a.tomb.pack.slice(0, -5))
+	_run(a, made.ps, 2)
+	check_eq([_living(a, HereticSim.HOUND), a.tomb._packs, a.tomb.root], [Config.TOMB_CROWD + 5, 1, null], "five of that one and the ten before it: the last waits for those too")
+	check(Config.TOMB_CROWD + Config.TOMB_PACK * Config.TOMB_PLAYERS_MAX + 1 + 18 < NetProtocol.ENEMY_BATCH_MAX, "the most of them at once, and the map's own, go into one batch")
+
+
+## The tomb of seed 1 shut, `n` players before it.
+func _party(n: int) -> Made:
+	var made: Made = _made(1)
+	for i: int in n - 1:
+		var q: Player = Player.new()
+		q.setup(made.a.data, "archer", made.p.sim_position)
+		_nodes.append(q)
+		made.ps.append(q)
+	return made
 
 
 ## Its room filled with walls: they come up where one can stand, and with no such place they wait.

@@ -1,0 +1,81 @@
+class_name Embers3D
+extends MultiMeshInstance3D
+## What a heretic is seen by at night on the surface: a coal in an iron cup that he carries, one small picture that shines (no lamp), and its red on his own
+## picture (card.gdshader's `brand`). Among a new village's flowers his pale hood was one more flower. A hound has only the red air about its head, and
+## who throws fire has it round his own torch, while that is drawn. Where a tree or a house hides him his shape shows through it (card_behind.gdshader).
+## Looks only: whether it is night is the shaders' own to say (`shine`), and nothing here is asked by a rule, a save or a session.
+
+## Enough for all who are near the camera (Cards3D.NEAR); more go without.
+const MOST: int = 64
+## PROVISIONAL (by eye, and three who did not know the picture were asked): the red air's picture (units); where it is, px from the feet, to the side he
+## looks to and up: the coal, a hound's head (of one that runs away too), the torch as drawn; how much of its red falls on him, and on a hound.
+const SIZE: float = 2.7
+const HAND: Vector2 = Vector2(8.0, 10.0)
+const HEAD: Vector2 = Vector2(9.0, 12.0)
+const HEAD_AWAY: Vector2 = Vector2(5.0, 21.0)
+const TORCH: Vector2 = Vector2(8.0, 17.0)
+const ON_HIM: float = 1.0
+const ON_HOUND: float = 0.7
+
+var _n: int = 0
+
+
+func _init() -> void:
+	name = &"Embers3D"
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2.ONE * SIZE
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
+	multimesh.mesh = quad
+	multimesh.instance_count = MOST
+	multimesh.visible_instance_count = 0
+	custom_aabb = AABB(Vector3(-1000.0, -10.0, -1000.0), Vector3(3000.0, 60.0, 3000.0))  # they go with whoever carries them
+	var look: ShaderMaterial = ShaderMaterial.new()
+	look.shader = View3D.shader("res://view3d/embers.gdshader")
+	look.render_priority = 2  # over water and the signs on the ground (View3D)
+	material_override = look
+
+
+## Before a frame's first carry().
+func begin() -> void:
+	_n = 0
+
+
+## After its last.
+func end() -> void:
+	multimesh.visible_instance_count = _n
+	visible = _n > 0
+
+
+## Where his coal is, px from his feet, y down.
+static func place(h: Heretic) -> Vector2:
+	if h.kind == HereticSim.HOUND and h.facing == RigData.Dir.NORTH:
+		return Vector2(HEAD_AWAY.x, -HEAD_AWAY.y)
+	var at: Vector2 = HEAD if h.kind == HereticSim.HOUND else TORCH if _torch(h) else HAND
+	return Vector2(-at.x if h.facing == RigData.Dir.WEST or h.facing == RigData.Dir.NORTH else at.x, -at.y)
+
+
+## Whether he is drawn with a torch of his own: not from the side.
+static func _torch(h: Heretic) -> bool:
+	return h.kind == HereticSim.FIREBOMB and (h.facing == RigData.Dir.SOUTH or h.facing == RigData.Dir.NORTH)
+
+
+## How much of the red falls on him: none on who has no hands (a root, a bloated one), none on the dead.
+static func on(h: Heretic) -> float:
+	if h.anim == HereticSim.Anim.DEATH or h.kind == HereticSim.ROOT or h.kind == HereticSim.BLOATED:
+		return 0.0
+	return ON_HOUND if h.kind == HereticSim.HOUND else ON_HIM
+
+
+## One for `h`, who stands at `foot` and of whom `there` is drawn.
+func carry(h: Heretic, foot: Vector3, there: float) -> void:
+	if _n >= MOST:
+		return
+	var look: MapCam = MapCam.now
+	var at: Vector2 = place(h) * Ground3D.PX
+	var p: Vector3 = foot + Vector3(at.x, -at.y / look.rise, 0.0)
+	multimesh.set_instance_transform(_n, Transform3D(Basis.IDENTITY, p))
+	multimesh.set_instance_custom_data(_n, Color(fposmod(h.sim_id * 0.37, 1.0), there, float(h.kind == HereticSim.HOUND or _torch(h)), 0.0))
+	_n += 1

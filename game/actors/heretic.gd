@@ -98,6 +98,8 @@ const ASH_TICKS: int = 36
 var ash: float = 0.0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
+## The way it looked at the last show (RigData.Dir): Embers3D hangs its coal there.
+var facing: int = RigData.Dir.SOUTH
 var hp_ratio: float = 1.0
 ## perf [5]: what the last show set (its facing and marks packed, the feet, the HP, the kind, the pose, the swelling); -1 = nothing yet.
 var _shown_key: int = -1
@@ -215,6 +217,7 @@ func show_sim(h: HereticSim) -> void:
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	var feet: Vector2 = h.pos.round() - sort_up
 	anim = h.anim()
+	facing = h.facing
 	var row: int = RigData.sheet_row(h.facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.

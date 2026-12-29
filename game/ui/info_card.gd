@@ -234,7 +234,7 @@ func _frame(r: Rect2i, color: Color) -> void:
 ## An item stack: what it does, who or where, the stations that take it, how worn it is.
 static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
-	if s.broken() and (Gear.is_armor(s.id) or Config.GEAR_DAMAGE_PCT.has(Element.plain(s.id))):
+	if s.broken() and (Gear.is_armor(s.id) or Config.GEAR_DAMAGE_PCT.has(Gear.like(s.id))):
 		c.line(NamesKo.gear_broken(s.id), BAD)  # what it does now, not what it did
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
@@ -529,6 +529,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
+	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
+	if not held.is_empty():
+		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
 	if why.is_empty():
 		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:

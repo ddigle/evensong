@@ -4,7 +4,7 @@ extends RefCounted
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
 ## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
 ## not wear for its next uses; and lantern posts), and the miller's (his pinwheel tells tomorrow morning's weather; and mushroom soups). The words: NamesKo.VILLAGER_TALES.
-## In a session the things stand and work and the seeds come as alone; the tales are told alone only, as the requests are.
+## All of it in a session too: a favour is the world's, whoever does it, and each hears the tale as he talks.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3

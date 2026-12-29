@@ -181,7 +181,7 @@ func _check_tomb() -> void:
 				if h.alive():
 					a.hit_heretic(h, 9999, hm(r, two).player.get_instance_id())
 	_tick(r, 4)
-	check_eq(most, Config.TOMB_PACK * 150 / 100, "a pack is three players'")
+	check_eq(most, Config.TOMB_PACK * 3, "a pack is three players'")
 	var won: Array = [NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2]
 	check(_told[411] == [warned, opened, won] and _told[412] == [warned, opened, won] and _host_told == [warned, opened, won], "won: all hear it (%s)" % [_told])
 	check(one.dungeon2.data.get_value(WorldData.Layer.PLACEABLE, t.rect.position) == WorldData.PLACEABLE_TOMB_EMPTY

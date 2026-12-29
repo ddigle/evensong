@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_rooms()
 	_check_wide_sight()
 	_check_wake_and_scaling()
+	_check_no_meal()
 	_check_cleave()
 	_check_volley()
 	_check_burn()
@@ -341,6 +342,31 @@ func _check_wake_and_scaling() -> void:
 
 
 # --- the attacks -------------------------------------------------------------------------------------------------------------
+
+## Nobody sits down to a meal in the room of a boss that is up (Meal.foes_by), however far off it is; before it wakes and once it goes home he may.
+func _check_no_meal() -> void:
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room())
+	var walk: Rect2i = a.boss.room.walk
+	var p: Player = player(d, "paladin", Arena.spawn_feet(walk.position))
+	p.vitals.hp = 50
+	var players: Array[Player] = [p]
+	check(not Meal.foes_by(p, a), "asleep: he eats before the fight")
+	a.boss.wake(players)
+	a.boss.sim.pos = p.sim_position + Vector2((Config.MEAL_FOE_TILES + 2) * Config.TILE, 0)
+	check(Meal.foes_by(p, a), "up: not in its room, twelve tiles off either")
+	for state: int in [BossSim.State.CHASE, BossSim.State.ATTACK] as Array[int]:
+		a.boss.sim.state = state
+		p.meal.look(p, a)
+		check_eq(Potions.drink_refusal(Meal.ROAST, ItemDB.Grade.NONE, p.vitals, p.meal), Meal.WHY_FOES, "between its blows: no roast (%s)" % BossSim.State.keys()[state])
+		p.meal._looks_in = 0
+	p.sim_position = Arena.spawn_feet(walk.position) - Vector2(6 * Config.TILE, 0)
+	check(not Meal.foes_by(p, a), "out of the room and away from it: he may")
+	p.sim_position = Arena.spawn_feet(walk.position)
+	for state: int in [BossSim.State.RETURN, BossSim.State.DEAD] as Array[int]:
+		a.boss.sim.state = state
+		check(not Meal.foes_by(p, a), "%s: he may again" % BossSim.State.keys()[state])
+
 
 func _check_cleave() -> void:
 	var d: WorldData = open_dungeon()
