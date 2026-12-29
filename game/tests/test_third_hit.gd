@@ -379,11 +379,11 @@ func _check_card() -> void:
 			p.third_on = true
 			check(str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(words.left(8)), "%s: its third" % id)
 			p.third_on = false
-			check(not str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(words.left(8)), "%s: not in a session" % id)
+			check(not str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(words.left(8)), "%s: only there" % id)
 	check(NamesKo.THIRD_HITS[&"sickle"].contains(NamesKo.span(roundi(ThirdHit.num(&"sickle", "slow_ticks")))), "the sickle's second is the table's")
 
 
-## The game played alone has it, on every map with fights, and its card tells of it; in a session neither.
+## The game played alone has it, on every map with fights, and its card tells of it; so has a session (the host's arenas: tests/test_net_skills.gd).
 func _check_game() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + OS.get_user_data_dir().path_join("test_third"), "--test-no-spawns"]))
@@ -397,7 +397,7 @@ func _check_game() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.net.client = SessionClient.new(main.net)
 	main._physics_process(1.0 / 60.0)
-	check(not main.player.third_on, "in a session: it does not")
+	check(main.player.third_on, "in a session too")
 	main.net.client = null
 	main.net.role = NetSession.Role.OFFLINE
-	check(not Arena.new().third.on and not Arena.mirror(main.world.data).third.on, "nor have a session's arenas any")
+	check(not Arena.new().third.on and not Arena.mirror(main.world.data).third.on, "an arena by itself and a client's mirror have none")

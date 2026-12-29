@@ -15,6 +15,8 @@ class Picks:
 	var chapel: Rect2i = Rect2i()
 	## The side of it the way from the arrival comes in by.
 	var door: Vector2i = Vector2i(0, 1)
+	## The second dungeon's rooms a tomb may lie in (Tomb), the best first.
+	var tombs: Array[Rect2i] = []
 
 static var _known: Dictionary[Vector4i, Picks] = {}
 
@@ -31,6 +33,11 @@ static func chapel(world_seed: int, size: Vector2i, map: int) -> Rect2i:
 
 static func chapel_door(world_seed: int, size: Vector2i, map: int) -> Vector2i:
 	return _of(world_seed, size, map).door
+
+
+## The floors of dungeon `map`'s rooms that may hold the tomb, the best first (more than one: players may have built in the first).
+static func tombs(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
+	return _of(world_seed, size, map).tombs.duplicate()
 
 
 static func _of(world_seed: int, size: Vector2i, map: int) -> Picks:
@@ -74,6 +81,25 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	for row: Array in rows.slice(0, most):
 		var at: int = row[3]
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
+	if map == Config.MAP_DUNGEON2:
+		out.tombs = _tombs(gen, rows.slice(most))
+	return out
+
+
+## Of the rooms the ambushes left (`rows`: _pick's): those deep enough for an elite (● R70), in which one can walk round a tomb first, then dead ends,
+## then the largest: it is fought in there.
+static func _tombs(gen: DungeonGen.Layout, rows: Array[Array]) -> Array[Rect2i]:
+	var by: Array[Array] = []
+	for row: Array in rows:
+		var at: int = row[3]
+		var floor: Rect2i = BossRoom.walk_of(gen.rooms[at])
+		if row[0] == 0:
+			by.append([0 if floor.size.x >= Config.TOMB_ROOM_MIN.x and floor.size.y >= Config.TOMB_ROOM_MIN.y else 1, row[1], -floor.get_area(), at])
+	by.sort()
+	var out: Array[Rect2i] = []
+	for row: Array in by:
+		var at: int = row[3]
+		out.append(BossRoom.walk_of(gen.rooms[at]))
 	return out
 
 

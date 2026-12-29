@@ -1180,6 +1180,21 @@ func _check_hat_given() -> void:
 	_quit(c)
 	var d: Main = await _open(["--world=given", "--character=old"])
 	check(d.player.inventory.piece(Gear.PART_HAT) == null and d.player.inventory.armor != null, "thrown away: not given again")
+	# One a build with the wider file saved before there were hats (format 2, "gifts" there and empty): given one too, once.
+	var newer: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var on: Dictionary = newer["worn"]
+	check_eq([newer["version"], newer["gifts"], on.get("hat")], [float(CharacterSave.VERSION), ["hat"], null], "the file now: no hat on")
+	newer["gifts"] = []
+	_quit(d)
+	by_hand = FileAccess.open(path, FileAccess.WRITE)
+	by_hand.store_string(JSON.stringify(newer, "\t", false))
+	by_hand.close()
+	d = await _open(["--world=given", "--character=old"])
+	hat = d.player.inventory.piece(Gear.PART_HAT)
+	check(hat != null and hat.id == &"hat_t2" and Gear.defence(d.player.inventory) == 5, "a format 2 file with no gift had: the hat of its armour, its defence as before")
+	_quit(d)
+	check_eq(CharacterSave.load_from(path).character.gifts, PackedStringArray(["hat"]), "and written down")
+	d = await _open(["--world=given", "--character=old"])
 	# A guest's new character has no file till the host's kit is there: what is written then owes no hat either.
 	d.character = null
 	var part: SaveStore.Part = d._character_part("test")

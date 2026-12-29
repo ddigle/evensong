@@ -1037,6 +1037,14 @@ func _quit(main: Main) -> void:
 	main.free()
 
 
+## The second dungeon of `world_seed` as generated, and the sealed tomb where `d` has it (WorldRules.place_tomb; none there: not the same).
+static func _with_tomb(world_seed: int, d: WorldData) -> String:
+	var fresh: WorldData = DungeonGen.generate2(world_seed)
+	for e: EditLog.WorldEdit in Tomb.edits(Tomb.on(d), WorldData.PLACEABLE_TOMB_SEALED):
+		EditLog.apply_to_data(fresh, e)
+	return fresh.content_hash() if Tomb.on(d).has_area() else ""
+
+
 ## The format 1 fixture (a world from before the second dungeon) opened offline: it gets its entrance and a fresh second dungeon, F at the seal
 ## refuses, the altar's tier 1 opens it, the trip there and back; saved and opened again everything stands where it was.
 func _check_main() -> void:
@@ -1048,7 +1056,7 @@ func _check_main() -> void:
 		_quit(main)
 		return
 	var below: GameWorld = main.worlds[Config.MAP_DUNGEON2]
-	check(below.data.content_hash() == DungeonGen.generate2(main.world.data.world_seed).content_hash() and not below.visible, "its seed's, hidden")
+	check(below.data.content_hash() == _with_tomb(main.world.data.world_seed, below.data) and not below.visible, "its seed's and the tomb, hidden")
 	main.world_progress().altar_tier = 0
 	main.world.altar_tier_changed()
 	main.player.teleport(main.world.arrival_point(Config.MAP_DUNGEON2))
@@ -1127,7 +1135,7 @@ func _check_format3() -> void:
 	check(kept and sp.sources[1].hp == Config.ASH_SHRINE_HP - 20, "its four sources and clock go on as saved")
 	var below: GameWorld = main.worlds[Config.MAP_DUNGEON2]
 	check(sp.sources[4].zone == CorruptionSpread.ENTRANCE2_ZONE and not sp.active(sp.sources[4]) \
-		and below.data.content_hash() == DungeonGen.generate2(v3.world_seed).content_hash(), "a fresh fifth, sealed, and a fresh second dungeon")
+		and below.data.content_hash() == _with_tomb(v3.world_seed, below.data), "a fresh fifth, sealed, and a fresh second dungeon")
 	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	main.world.altar_tier_changed()
 	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 6:

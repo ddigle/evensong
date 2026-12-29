@@ -37,6 +37,11 @@ func grow(data: WorldData, tiles: int) -> int:
 	return tiles
 
 
+## How many tiles it has looked at.
+func looked() -> int:
+	return _i
+
+
 ## Whether it grows no more: all there is, or Config.MARCH_MAP_TILES.
 func done() -> bool:
 	return _i >= mini(_queue.size(), Config.MARCH_MAP_TILES)

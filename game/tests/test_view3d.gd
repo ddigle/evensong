@@ -99,6 +99,10 @@ func _check_calm(main: Main, view: View3D) -> void:
 	check(absf(_calm_of(card) * (bright.x + bright.y) - View3D.HERO_MOST - bright.y) < 0.02 and lamp.light_energy == 4.0,
 		"he takes HERO_MOST (%.2f of %s), the lamp stays" % [_calm_of(card), bright])
 	check(_calm_of(view.cards._of[friend]) < 0.9, "and so does a friend (%.2f)" % _calm_of(view.cards._of[friend]))
+	view.lift = 1.5
+	view._calm_folk()
+	check(absf(_calm_of(card) * view.lift * bright.x - View3D.HERO_MOST) < 0.02 + bright.y, "no more of it where the light is lifted (%.2f)" % _calm_of(card))
+	_check_lift(view, "in another village")
 	friend.free()
 	view._deeds[-1] = true
 	var deed: Vector2 = view.light_on(card.at)
@@ -308,6 +312,13 @@ func _check_grouped(view: View3D) -> void:
 		if file.ends_with(".gd") and not file in ["view3d.gd", "town3d.gd"]:
 			var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
 			check(code.count("OmniLight3D.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
+
+
+## Only the river village's day lifts the light on people: whatever it was, the hour puts it back.
+func _check_lift(view: View3D, where: String) -> void:
+	view.lift = 2.0
+	view._set_hour(maxf(view._hour, 0.0))
+	check_eq(view.lift, 1.0, "%s nothing is lifted" % where)
 
 
 static func _calm_of(c: Cards3D.Card) -> float:
@@ -1502,6 +1513,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_takes(main, view)
 	_check_calm(main, view)
 	_check_shade(main, view, map)
+	_check_lift(view, "in dungeon %d" % map)
 	_check_mirrored(main, view)  # after the two that weigh the lamps near him: its own go at the frame's end
 	_check_wall_shade(view)
 	await _check_crowd(main, view)

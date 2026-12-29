@@ -99,7 +99,7 @@ func _check_recipes() -> void:
 		# M7b's rows: test_building.gd. M12a: the altar upgrade (no item out): test_altar_tier.gd.
 		if r.station != Crafting.ALCHEMY and not r.is_repair() and not _is_m7b(r) and not _is_m11b(r) and not r.is_upgrade() \
 				and not r.enchants() and r.output != &"magic_circle" and not Dust.is_dust(r.output) \
-				and r.call.is_empty():  # R89: test_element; a boss called back: test_boss2
+				and r.call.is_empty() and not Meal.is_dish(r.output):  # R89: test_element; a boss called back: test_boss2; the dishes: test_meal
 			chain.append(r)
 	check_eq(chain.size(), WANT.size(), "M7a: %d chain recipes" % WANT.size())
 	for r: Crafting.Recipe in chain:
@@ -191,13 +191,13 @@ func _check_atomic() -> void:
 		if r.station == Crafting.ALCHEMY or r.is_repair() or r.is_upgrade() or not r.call.is_empty():
 			continue  # M12a: the altar upgrade's all-or-nothing (no item out, the world's progress) is test_altar_tier.gd's
 		var inv: Inventory = inv_for(r)
-		inv.add(&"mushroom_a", 3)  # something the recipe does not touch
+		inv.add(&"herb_clump", 3)  # something the recipe does not touch
 		var o: Crafting.Outcome = Crafting.craft(r, crafter(r, "miner"), inv)
 		check(o.ok(), "%s crafts from its inputs (%s)" % [r.id, o.why])
 		for i: Crafting.Ingredient in r.inputs:
 			check_eq(inv.count_of(i.item), 0 if i.item != r.output else r.out_count, "%s used every %s" % [r.id, i.item])
 		check_eq(inv.count_of(r.output), r.out_count, "%s: %d out" % [r.id, r.out_count])
-		check_eq(inv.count_of(&"mushroom_a"), 3, "%s: nothing else touched" % r.id)
+		check_eq(inv.count_of(&"herb_clump"), 3, "%s: nothing else touched" % r.id)
 		var made: ItemStack = null
 		for s: ItemStack in inv.slots:
 			if s != null and s.id == r.output:

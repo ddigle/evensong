@@ -1041,6 +1041,10 @@ func _draw_combat(t_fresh: float) -> void:
 			positions[slot] = m.player.sim_position
 			combat.bodies[slot] = m.player.get_instance_id()
 	combat.sample(t_fresh, interp_delay_ticks(), positions)
+	for slot: int in combat.passed:
+		if combat.bodies.has(slot):
+			s.members[slot].player.show_near_miss()
+	combat.passed.clear()
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
@@ -1093,6 +1097,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	var n: int = shot_msgs.get(e.map, 0)
 	shot_msgs[e.map] = n + 1
 	combat.on_shots(e)
+	if combat.won != null and s.local != null:
+		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
+	combat.won = null
 
 
 ## M9c: the own skill state as the host has it (cooldowns, the class meter; the HUD's skill row and this machine's refusals read

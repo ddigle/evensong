@@ -957,8 +957,9 @@ func _check_arrow_kill() -> void:
 			spawns += 1
 		elif e.kind == NetProtocol.ShotEvent.Kind.END and NetProtocol.SHOT_STOPS[e.why] == "heretic":
 			at_heretic += 1
-	check(spawns >= ceili(float(Config.HERETIC_HP) / 12.0) and at_heretic == m.combat_count("hits"),
-		"shot events: %d arrows let go by its slot, %d stopped at the heretic (= its hits)" % [spawns, at_heretic])
+	var on: int = r.host.arenas[Config.MAP_SURFACE].stat("third_hits")
+	check(spawns >= ceili(float(Config.HERETIC_HP) / 12.0) and on == m.combat_count("hits") / 3 and at_heretic + on == m.combat_count("hits"),
+		"shot events: %d arrows let go by its slot, %d stopped at the heretic, every third of its hits flew on (%d)" % [spawns, at_heretic, on])
 	check(drawn_shots >= 1, "the client drew its arrows in the air")
 	check_prediction("arrow kill / client", c)
 	check(worst_gap > 0.0 and worst_gap <= Config.HERETIC_SPEED * (2 * r.delay + SessionClient.interp_delay_ticks() + 3) / 60.0,
@@ -1368,12 +1369,17 @@ func _dodge_try(d: int, react: int) -> Array:
 
 
 ## combat.md "아슬아슬하게 비키기" in a session: the host alone judges the client's dash by the tick the knife came (`passed`: through it, not long gone);
-## the client hears of the stamina with the host's state, as of a hit, and is no prediction error for it.
+## the client hears of the stamina with the host's state, as of a hit, and is no prediction error for it; that it passed it is told once.
 func _note_near_miss(r: Rig, c: Client, m: NetMember, passed: bool, label: String) -> void:
 	check_eq(r.host.arenas[Config.MAP_SURFACE].stat("near_misses"), int(passed), label + ": near misses the host counted")
 	check_eq(c.s.client.combat.arena.stat("near_misses"), 0, label + ": none of the client's own")
 	r.host.arenas[Config.MAP_SURFACE].heretics.clear()
 	_tick(r, 2 * r.delay + 6)
+	c.s.client.combat.passed.clear()
+	c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+	check_eq(c.s.client.combat.passed, ([m.slot] if passed else []) as Array[int], label + ": shown on the client's own screen")
+	c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+	check_eq(c.s.client.combat.passed.size(), int(passed), label + ": once")
 	var mine: Vitals = c.s.client.prediction.sim.vit
 	var ahead: int = 1 + 2 * r.delay / Config.STAMINA_REGEN_TICKS  # the client is that much further in getting it back
 	check(absi(mine.stamina - m.player.vitals.stamina) <= ahead, label + ": the same stamina on both (%d, the host's %d)" % [mine.stamina, m.player.vitals.stamina])
