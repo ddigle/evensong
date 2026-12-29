@@ -1881,7 +1881,7 @@ const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
 ## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
-## half a minute, 112 and 27 HP lost; 4 x 3 all, 76 and 23; 6 x 3 15 and 20, 152 and 36.
+## half a minute, 125 and 39 HP lost; 4 x 3 19 and 20, 91 and 27; 6 x 3 14 and 20, 164 and 63.
 const TOMB_FOOTPRINT: Vector2i = Vector2i(3, 2)
 const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
