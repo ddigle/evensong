@@ -1654,6 +1654,15 @@ const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 }
 
 
+## What each says to a player who comes near with all that it asked for (VillagerHello). PROVISIONAL words, all of them.
+const VILLAGER_BROUGHT: Dictionary[StringName, String] = {
+	&"farmer": "벌써 다 모아 오셨어요? 고생하셨어요!",
+	&"innkeeper": "어머, 부탁드린 걸 다 구해 오셨네요!",
+	&"smith": "부탁한 것을 다 가져오셨군요. 이리 주십시오.",
+	&"miller": "아, 다 모아 오셨군요! 기다리고 있었습니다.",
+}
+
+
 ## `id`'s hello on day `day`, in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind); `asks`: it has a request to tell of.
 static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day: int) -> String:
 	var all: Dictionary = VILLAGER_HELLOS.get(id, {})

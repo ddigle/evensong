@@ -1948,10 +1948,16 @@ func _step_hello(here: bool) -> void:
 	if visit == null:
 		return
 	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight(player)
-	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
+	var p: WorldProgress = world_progress()
+	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today,
+		func(who: StringName) -> bool: return p != null and not hello.is_known(who, p.day) and visit.brings(who, p, player.inventory))
 	if id.is_empty():
 		return
-	var p: WorldProgress = world_progress()
+	if hello.brought:
+		hello.knows(id, p.day)
+		folk.hail(id, NamesKo.VILLAGER_BROUGHT[id])
+		print("EVENSONG_VILLAGE brought id=%s" % id)
+		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
@@ -2149,6 +2155,8 @@ func talk_to(id: StringName) -> void:
 			hud.clear_refusal()
 		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
+	if visit.brings(id, world_progress(), player.inventory):
+		hello.knows(id, world_progress().day)
 	var favour: String = _favour(id) if r.gave != null else ""
 	folk.say(id, r.text if favour.is_empty() else favour)
 	if not favour.is_empty() and VillageFavour.is_told(id):
