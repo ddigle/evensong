@@ -234,7 +234,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers, b, not Pad.on)
 	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
-		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
+		c.line(NamesKo.hammer_then(), UiText.DIM)
 	return c
 
 

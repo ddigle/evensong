@@ -53,6 +53,7 @@ func run() -> Array[String]:
 	_check_repair()
 	_check_broken()
 	await _check_main()
+	_check_words()
 	await _check_shows()
 	await _check_shows_on_the_new_map()
 	await _check_main_mining()
@@ -1112,6 +1113,37 @@ func _check_betters() -> void:
 		"nothing over itself, nor a plank")
 
 
+## What the cards leave unsaid: where a bar is melted, on the row that melts it; that a piece of gear is a material; the pool twice.
+func _check_words() -> void:
+	var bare: Array[StringName] = []
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not r.is_repair() and not r.is_upgrade() and r.call.is_empty() and NamesKo.only_made(r):
+			bare.append(r.output)
+			var bag: Inventory = Inventory.new()
+			bag.add(r.inputs[0].item, r.inputs[0].count)
+			check(not InfoCard.of_recipe(r, "paladin", bag, null).says(NamesKo.item_note(r.output)) and InfoCard.of_stack(ItemStack.new(r.output, 1, 0)).says(NamesKo.item_note(r.output)),
+				"%s: where it is made, in the bag alone" % r.id)
+		for i: Crafting.Ingredient in r.inputs:
+			for id: StringName in i.items():
+				var gear: bool = Gear.max_durability(id) > 0
+				check(not gear or r.enchants(), "%s: gear goes in to be enchanted, never as a material" % r.id)
+				check(InfoCard._used_line(ItemStack.new(id, 1, 0)).begins_with("원소를 입히는 곳: " if gear else "재료로 쓰는 곳: ") or not r.call.is_empty(), "%s: said so" % id)
+	check_eq(bare, [&"planks", &"ingot_copper", &"ingot_iron", &"ingot_silver"] as Array[StringName], "the planks and the bars")
+	var inv: Inventory = Inventory.new()
+	inv.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
+	var kept: int = 0
+	for on: StringName in Element.ALL + [&""]:
+		inv.armor = ItemStack.new(&"armor_t1" if on.is_empty() else Element.variant(&"armor_t1", on), 1, 0, 60)
+		for of: StringName in Element.ALL + [&""]:
+			for left: int in [130, 60, 9]:
+				var silver: ItemStack = ItemStack.new(&"armor_t2" if of.is_empty() else Element.variant(&"armor_t2", of), 1, 0, left)
+				var c: InfoCard.Content = InfoCard.of_gear(silver, inv)
+				var told: bool = c.says(NamesKo.item_does(silver.id, 0))
+				kept += 1 if told else 0
+				check(told != c.says(NamesKo.COMPARE_STEADY) and c.says(NamesKo.COMPARE_WORN), "%s over %s, %d left: the pool once, and what it is set beside" % [silver.id, inv.armor.id, left])
+	note("the silver armour's own words kept in %d of 48" % kept)
+
+
 ## The anvil's pictures are there on --map=new too: its village lets nothing be put within 23 tiles of the altar (Altar2Start.FARS).
 func _check_shows_on_the_new_map() -> void:
 	Village.new_kind = Village.Kind.RIVER
@@ -1162,7 +1194,7 @@ func _check_shows() -> void:
 			"beside":
 				var past: int = main.player.inventory.hotbar_size
 				check(main.chest_open() and main.player.inventory.slots[past] == null and main.player.inventory.slots[past + 1].count == 7 and main.player.inventory.slots[past + 2] == null
-					and " / ".join(main.hud._note_texts).contains(" · 곁 창고"), "beside: the silver in, the planks into the other: %s" % main.hud._note_texts)
+					and " / ".join(main.hud._note_texts).contains(" (곁 창고에도)"), "beside: the silver in, the planks into the other: %s" % main.hud._note_texts)
 			"mend":
 				var mend: Crafting.Recipe = Crafting.recipe(&"repair_sword_t1")
 				check(main.crafting_open() and main.hud.crafting.selected_recipe() == mend and main.hud.crafting.mends_from_chest(mend, mend.inputs[0].item), "mend: the row, its iron the chest's")
@@ -1307,10 +1339,15 @@ func _check_worn_panel(main: Main) -> void:
 	check(WornPanel.said(p, inv.stack_at(1)).ends_with("내구 43/120"), "the weapon's line: %s" % WornPanel.said(p, inv.stack_at(1)))
 	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0])).map(func(row: Array) -> String: return row[0]))
 	var text: String = said.call()
-	check(text.contains("이단의 칼 12→%d" % (8 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	check(text.contains("맞으면 이단의 칼 12→%d" % (8 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
 	check(text.replace("\n", " ").contains("쓰러지면 %s" % NamesKo.item(better)), "a death wears the weapon that fights: %s" % text)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	text = said.call()
+	check(text.contains("맞으면 ") and not text.contains("맞으면 석궁"), "'when struck' before the first of them alone: %s" % text)
+	for of: StringName in Element.ALL:
+		inv.armor = ItemStack.new(Element.variant(&"armor_t2", of), 1, 0)
+		check(WornPanel.rows(p).all(func(row: Array) -> bool: return UiText.width(str(row[0])) <= WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM), "%s: in the panel's width" % of)
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	check(text.contains("석궁 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
 	# The numbers add up with the collection lit too: 4 of iron, 1 of the collection, 2 of earth on the knife's line.
 	var col_was: Collection = p.data.collection
