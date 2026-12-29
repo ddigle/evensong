@@ -1263,6 +1263,14 @@ func _check_request_hints() -> void:
 		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
 		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
+	# v29: a CHOOSE (key 3's skill in a session): no host takes one yet, and the line says that, in a refusal's place.
+	for n: int in Collection.CHOICE_MAX + 1:
+		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), [Skills.WHY_LOCKED, "choose"], "a CHOOSE of %d: locked" % n)
+	var locked: String = NamesKo.refusal(Skills.WHY_LOCKED, "choose")
+	_korean(locked, "a CHOOSE refused")
+	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),
+		"it names the choice skill: neither the plain line nor the skill row's two words ('%s')" % locked)
+	check(UiText.width(locked) <= VIEW.x - 2 * InfoCard.MARGIN, "and fits a refusal's one line: %d px" % UiText.width(locked))
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
 		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)

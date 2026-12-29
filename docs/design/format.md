@@ -4,11 +4,11 @@
 
 읽은 것: main `4ca96a15`의 코드와 네 설계의 부탁. 부탁은 검수 때 가지의 최신으로 다시 읽었다: gear `9fa47e17`(§8, "넘길 것"), life `8909ec6d`("만들 양과 형식", 발굴), combat `70d7d9a8`, foes `354f1343`. 줄 번호는 `game/` 아래, `4ca96a15`의 것이다. main은 그 뒤로 열한 커밋 앞섰으니(이 폴더의 `origin/main` `14b4dd10`, 새로 받지 않음) 최신 main에서 갈라 이름으로 찾는다. `*`가 붙은 줄은 영역을 나눠 읽은 사람들의 보고에서 옮겼고 다시 읽지 않았다(검수에서 직접 읽은 줄은 뗐다). 테스트와 게임은 돌리지 않았다. 고정 파일의 월드 13개는 옛 꼴대로 걸어 보았다(읽기만 하는 스크립트).
 
-만든 것(12-29): 커밋 0 `944fae15`(고정 파일 `r114`), 커밋 1 `d18d8028`(아이템 번호, 제단 표시, 레시피 u16, v29). 아래 표의 줄 번호는 그 전의 것이다.
+만든 것(12-29): 커밋 0 `944fae15`(고정 파일 `r114`), 커밋 1 `d18d8028`(아이템 번호, 제단 표시, 레시피 u16, v29), 커밋 2와 4, 커밋 5(셋째 칸). 아래 표의 줄 번호는 그 전의 것이다.
 
 ## 한 줄 요약
 
-전송, 월드 파일, 캐릭터 파일의 칸을 한 번에 넓히되 새 칸은 모두 중립값으로 둔다. 합친 날에 달라지는 것은 칸을 만든 까닭 그 자체뿐이다: 정예의 쉼이 저장을 건너 이어지고(아래 ARNn), 그때 main에 들어와 있으면 단련(고른 것 3)과 고정한 레시피가 껐다 켜도 남는다. 옛 월드(1~6)와 옛 캐릭터(1)는 그대로 열리고 새 형식으로 다시 저장된다. 옛 빌드는 새 파일과 새 접속을 까닭을 말하며 거절한다.
+전송, 월드 파일, 캐릭터 파일의 칸을 한 번에 넓히되 새 칸은 모두 중립값으로 둔다. 합친 날에 달라지는 것은 칸을 만든 까닭 그 자체뿐이다: 정예의 쉼이 저장을 건너 이어지고(아래 ARNn), `--test-choice`로 고른 셋째 칸의 스킬이 월드에 남고, 그때 main에 들어와 있으면 단련(고른 것 3)과 고정한 레시피가 껐다 켜도 남는다. 옛 월드(1~6)와 옛 캐릭터(1)는 그대로 열리고 새 형식으로 다시 저장된다. 옛 빌드는 새 파일과 새 접속을 까닭을 말하며 거절한다.
 
 ## 정해진 것
 
@@ -138,7 +138,7 @@
 | 2 | 물건마다의 칸. 월드 7과 캐릭터 2가 여기서 시작한다. 옛 맵을 올리는 길과 해시. 테스트 도우미 `SaveWorldTest.as_old(구역, 버전)` 하나: 이 빌드의 구역을 옛 꼴로 내린다(상자 칸을 5로) | `items/item_stack.gd`, `inventory.gd`, `storage.gd`, `gear.gd`, `net/protocol.gd`, `net/edit_log.gd`, `world/world_data.gd`, `net/world_snapshot.gd`, `core/world_save.gd`, `core/character_save.gd`, `tests/save_corpus_state.gd`, `test_save_world`, `test_save_corpus`(고른 것 7), `test_net_build`, `test_net`, `test_element`, 그리고 이 빌드의 구역에 옛 번호만 붙이던 `test_villagers` :618, `test_spread` :604, `test_boss2` :912가 `as_old`를 거치게 |
 | 3 | 방어구 여섯 칸, 투구 숨김, 입은 모습, `"gifts"`, `"pinned"`. 화면은 그대로다: 칸만 생기고 HUD는 지금처럼 상의 하나만 그린다(다섯 부위를 그리는 것은 장비 항목의 PR). ARMOR의 가방 칸도 여기서 받는다 | `items/item_db.gd`(부위), `inventory.gd`, `gear.gd`, `element.gd`, `core/character_save.gd`, `core/config.gd`, `core/main.gd`, `net/protocol.gd`, `net/session.gd`, `session_host.gd`, `session_client.gd`, `ui/hud.gd`, `ui/request_hint.gd`, `test_gear`, `test_net`, `test_net_build`, `test_net_saves`, `test_net_maps`, `test_world_items`, `test_text`, `test_save_world` |
 | 4 | 컬렉션 128줄과 그 메시지, 월드 메시지에서 떼어 냄. `as_old`가 컬렉션을 6으로 내린다 | `items/collection.gd`, `net/protocol.gd`, `net/world_snapshot.gd`, `world/world_data.gd`, `core/world_save.gd`, `core/smoke.gd`(:1702, :1768), `net/session.gd`, `session_host.gd`, `session_client.gd`, `test_collection`, `test_net_wild`, `test_net_boss`, `test_net_dusk`, `test_save_world`, `test_net` |
-| 5 | 셋째 칸의 재사용 시간, CHOOSE | `net/protocol.gd`, `net/session_host.gd`, `test_net_skills`, `test_net`, `test_net_wild`, `test_text` |
+| 5 | 셋째 칸의 재사용 시간, CHOOSE, 혼자 하는 판에서 고른 스킬의 저장 | `net/protocol.gd`, `net/session_host.gd`, `session_client.gd`(주석), `combat/skills.gd`, `core/main.gd`, `ui/request_hint.gd`, `ui/names_ko.gd`, `test_net_skills`, `test_choice`, `test_save_main`, `test_text`, `game/README.md` |
 | 6 | 적 종류 1바이트, 맵 자리, BOS3, CALL, 정예의 쉼, 적 기록의 표시 바이트, PROC, DGEN. `as_old`가 ARNn의 끝 4바이트와 적마다의 표시 바이트를 뗀다 | `net/protocol.gd`, `combat/arena.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net`, `test_net_skills`, `test_net_kinds`, `test_kinds`(:284), `test_net_boss`, `test_net_saint`, `test_net_potions`, `test_save_world`, `test_boss2`, `test_dungeon2`, `test_net_saves` |
 | 7 | 날, 들어준 주민, 오늘 산 돈, 주민마다 들어준 수(TALE), 그날의 표시와 순례길(LIFE), HAND, 음식 이벤트 | `net/protocol.gd`, `items/world_progress.gd`, `core/world_save.gd`, `net/session_host.gd`, `session_client.gd`, `test_net_boss`, `test_net_prayer`, `test_villagers`, `test_net_shop` |
 | 8 | 코퍼스 `7/<커밋 7>_*`(`tools/save-corpus/make.sh`), 문서, `--write-save-fixtures` 없애기 | `tests/fixtures/saves/7/`와 README, `tests/test_save_world.gd`, `tests/test_save_corpus.gd`, `game/README.md`, `core/world_save.gd`와 `items/world_progress.gd` :18의 주석 |
@@ -147,21 +147,18 @@
 - 커밋 2를 만들며 안 것: 해시의 표는 104다(`WorldData.CHEST_MARKS_HASH_TAG`). 상자(옛 5바이트 꼴) 바로 뒤에 `[104, 길이]`와 칸마다 두 바이트(새김, 단련)를 찬 상자의 차례로 더하고, 모두 0이면 아무것도 더하지 않는다. `as_old`는 구역 하나가 아니라 구역 사전(`sections_of`의 것)을 받고 버전 2~6만 내린다(1은 적 기록이 더 옛 꼴이다). 버전 2의 `"element"` 거절도 여기서 넣었다. 상자에 넣었다 꺼내면 단련이 사라지던 규칙(`Storage.moved`)은 커밋 2 뒤에 바로 고쳤다(총괄, 12-29): 고른 것 3과 gear.md "망치질"대로 상자를 거쳐도 남는다. 세션에서도 단련은 살아 있다: 캐릭터 시트와 가방 메시지가 그 바이트를 실으므로 혼자 벼린 물건을 들고 들어오면 호스트가 그 횟수를 쓰고 손님의 HUD가 막대를 그린다(받아들임. 세션에서 모루를 두드리는 것은 장비의 뒤 조각). 고정 파일에서: `r112` 둘은 강마을을 다시 놓는 메모 하나와 함께 열리고(그 지상의 해시만 파일과 다르다), 성인의 구역이 없는 형식 4의 둘(`4/ced4fca`, `r77`)은 다시 저장하면 잠든 성인의 기록이 생긴다. `gear.gd`는 물건을 새로 만드는 곳이 없어 고치지 않았다
 - 커밋 4를 만들며 안 것: 해시의 표는 105다(`WorldData.COLLECTION_ROWS_HASH_TAG`, 다음 빈 표 106). 컬렉션 줄(`[102, 앞 64줄, 잡은 수]`)은 그대로이고 바로 뒤에 `[105, 65~128번째 줄의 비트]`를 그 가운데 등록이 있을 때만 더한다. 컬렉션 메시지는 `_rpc_world_rows`(`NetProtocol.encode_rows`·`decode_rows`, `SessionHost._send_collection`, `SessionClient.on_world_rows`)이고 줄은 오름차순으로만 받는다(같은 줄 두 번은 거절). "들어올 때"는 환영과 맵 들어가기 둘 다이고 그때 이 빌드 표의 모든 줄(지금 45바이트)을, 그 뒤로는 호스트가 마지막에 알린 것(`_collection_told`)과 다른 줄만 보내고, 다른 것이 없으면(줄, 잡은 수, 고른 스킬 모두) 보내지 않는다. 수를 1초에 한 번으로 묶는 일은 넣지 않았다: 수를 올리는 것이 아직 없어 `revision`이 바뀐 틱에 바로 보낸다(올리는 생활의 PR이 묶는다). 월드 메시지는 10바이트이고(`NetProtocol.WORLD_TIER_AT`…`WORLD_CLOCK_AT`) 컬렉션이 바뀌어도 가지 않는다: 커밋 6의 보스 칸 셋은 잡은 보스(`WORLD_DEFEATED_AT`)와 틱 사이에 들어가 `WORLD_TICK_AT`과 `WORLD_CLOCK_AT`을 9씩 밀고, 커밋 7의 칸은 시계 뒤에 붙는다. 고른 스킬 칸은 `Collection.chosen_at`·`choose`·`choice_known`(클래스 번호는 `Config.CLASSES`의 자리)에만 있고 아무도 읽지 않는다(커밋 5). 그 클래스에 없는 번호는 4 이상도 한 규칙으로 파일이면 메모와 함께 0, 전송이면 거절이다. 그래서 "시험"의 "고른 스킬 3"은 3을 가진 클래스가 생길 때까지 왕복하지 못하고, 지금 있는 번호(팔라딘 2, 광부 1)로 시험했다. `as_old`는 컬렉션을 6바이트로 내리고, 수·고른 스킬·17번째 줄부터의 등록이 있으면 `{}`를 준다. 가짜 세션(`test_net_combat`의 `CaptureSession`, `test_net_maps`)은 새 RPC마다 `send_*`를 덮어써야 하고(커밋 3의 `_rpc_worn`도), 새 RPC의 이름은 `test_net`의 "v29's come after them" 목록에 더한다(v28의 28개는 `RPC_V28`이 번호째 못 박는다)
 - 커밋 4의 세 가지(총괄이 정함, 12-29): 파일에 적힌, 그 클래스에 없는 고른 스킬은 메모와 함께 0으로 맞추고 전송과 스냅샷은 거절한다. 3은 셋째 선택을 가진 클래스가 생길 때까지 모르는 번호다. 수를 1초에 한 번으로 묶는 일은 수를 올리는 생활 조각이 가져온다
+- 커밋 5를 만들며 안 것: 스킬 메시지의 자리는 이름이 있고(`NetProtocol.SKILLS_*_AT`) 재사용 시간의 한도는 두 표에서 가장 긴 것이다(`Skills.max_cooldown()`, 지금 1800). CHOOSE의 선택지는 `InputFrame.slot`에 싣는다. 호스트는 LEAVE 바로 다음에서, 다른 맵이나 쓰러짐의 거절보다 먼저 "잠김"으로 거절한다(세션 판 PR이 그 가지를 뒤의 검사 안으로 옮긴다). 보내는 함수 `Main.ask_choice`는 부르는 곳이 없다. 고른 스킬은 `Collection.choose`로만 바꾸고, 세션 판에서 손님 쪽이 읽는 곳은 세션의 하나뿐인 `Collection`을 쓴다. 혼자 하는 판에서 고른 스킬의 집은 컬렉션의 칸이다(`Main.keep_choice` → `Collection.choose`, `_fill_choice`가 칸에서 셋째 칸을 채운다. 번호는 표의 `"number"`, `Skills.choice_numbered`). 칸이 0이 아니면 `--test-choice` 없이도 그 스킬이 있고(고르는 창은 깃발이 있어야 열린다), 깃발이 저절로 넣는 첫 스킬은 메모리에만 있다. "없음"으로 되돌리는 길은 화면에 없다. 저장에는 "바뀜" 표시가 없어 고른 것은 다음 저장에 실린다. 요청의 이름과 차례는 `test_net_skills`가 못 박는다(HAND는 24로 끝에). `test_save_main`의 형식 6 시험은 `SaveWorldTest.as_old`로 옛 파일을 만든다: 구역의 꼴을 바꾸는 커밋(6, 7)이 `lower_raw`를 늘리면 그대로 지나간다
 - 커밋 2의 리뷰에서 안 것: 이 브랜치의 중간 빌드가 쓴 형식 7 파일은 뒤 커밋이 읽지 못한다(번호는 7 그대로인데 모양이 바뀐다). 커밋 8 전에는 이 브랜치의 빌드를 누구에게도 주지 않고, 데스크 확인은 새 저장 폴더로 한다
 - 물건의 칸(`ItemStack`의 필드)은 아홉 곳에 손으로 적혀 있다. 필드를 더하는 커밋(3)은 `tests/test_items.gd`의 `STACK_FIELDS`에 더하고, 그 시험이 빠뜨린 곳을 말한다. 해시의 표 104와 105는 `test_save_world`의 `_check_hash_goldens`가 글자 그대로 못 박는다
 - 커밋 4의 리뷰에서 안 것: `lift_raw`는 버전을 가린 뒤에는 올리지 않은 바이트를 돌려주지 않는다. 걷지 못하면 빈 바이트를 주고 `_read_map`이 "does not decode"로 거절한다
 - 올림에 걸음을 더하는 커밋(6과 7의 꼬리)도 같다: 걷지 못하면 `raw`를 돌려주지 않고 거절한다
 - 칸 수를 속인 형식 7의 구역은 지금도 읽힌다. 내용이 이 빌드의 꼴이고 해시로 견주므로 해가 없다(알고 둔다)
 - 손님은 맵에 들어갈 때 스냅샷의 컬렉션을 받지 않는다(제 것이 늘 그보다 새것이다). 바로 뒤따르는 "모든 줄" 메시지가 맞춘다
-- 커밋 5가 알 것: 줄 메시지는 늘 고른 스킬 16칸을 모두 싣는다. 그래서 CHOOSE에는 제 알림이 따로 필요 없다
-- 커밋 5가 알 것: 고른 스킬은 `Collection.choose`로만 바꾼다. 손님 쪽에서 읽는 곳은 세션의 하나뿐인 `Collection`을 쓴다
-- 커밋 5가 알 것: main에서 고른 스킬은 `SkillState.choice`에 산다(혼자 놀 때만, `--test-choice` 뒤, 저장하지 않는다). 번호는 표의 `"number"`이고 `Skills.choice_numbered`가 읽는다
-- 커밋 5가 알 것: 혼자 노는 게임에서 컬렉션의 칸을 고른 스킬이 저장되는 자리로 삼고, 저장하고 여는 시험을 둔다
 - 커밋 6이 알 것: `_send_world`는 `progress.revision`이나 시간대가 바뀔 때만 나간다. 보스의 새 칸은 그 revision을 올리거나 제 방아쇠를 가져야 한다
 - 커밋 6이 알 것: 손님이 받는 CALL 바이트는 `BossFight.called`이지 "보스가 서 있다"가 아니다. 세션에서는 보스가 죽어 누운 채로도 참이다
 - 커밋 6이 알 것: 손님의 미리 보기(부른 보스의 잔해에 횃불, `WorldItems.place_refusal`)가 그 비트를 읽는다
 - 커밋 6이 알 것: 낸 클래스의 칸은 아직 적는 곳이 없어 0에서 시작한다
-- 커밋 6이 알 것: #329의 벽 타격(아직 main에 없다)은 금을 `NetCombat.CAST_BURSTS`에 든 HEAVY 번쩍임으로 그린다. v29는 금에 제 번호를 하나 잡아 둔다(종의 뒤 울림이 다른 기기에서 사제의 다음 공격 소리를 지우지 않게)
+- 커밋 6이 알 것: #329의 벽 타격은 main에 들어왔다(`5770cff6`, `Arena.shove`·`_show_walled`). 금은 새 번호가 아니라 있는 HEAVY(8) 번쩍임에 방향을 실은 것이고 살아남으면 DAZE(13)가 하나 더 간다. HEAVY는 `NetCombat.CAST_BURSTS`에 있다. 금의 제 번호는 아직 코드에 없다(`Arena.BurstKind`는 17개, 다음 빈 번호 17): 잡을 것이면 커밋 6이 잡는다(종의 뒤 울림이 다른 기기에서 사제의 다음 공격 소리를 지우지 않게). v29 세션에서 벽 타격은 광부의 땅 내려치기(`Arena.slam`)로 이미 일어나고, 그 금은 SLAM 번쩍임과 같은 틱이다
 - 커밋 7이 알 것: `decode_world`의 크기 검사(딱 10바이트)는 길이가 변하는 n과 m을 걷는 검사가 된다
 - 커밋 7이 알 것: 수를 1초에 한 번으로 묶는 일은 아직 남아 있다
 - 커밋 7이 알 것: 컬렉션 패널은 쪽을 넘기지 않는다. 128줄이면 "the panel fits the view"가 깨진다(생활의 조각)
@@ -169,7 +166,7 @@
 - 파일 목록은 읽은 사람들이 찾은 못에서 나온 것이라 적어도 이만큼이다. `core/smoke.gd`는 크기를 상수로 찍기만 하고 견주는 곳이 없다(찾아봄). 부르는 함수가 바뀌는 커밋에서만 고친다
 - 세 테스트(`test_villagers`, `test_spread`, `test_boss2`)는 이 빌드가 쓴 구역에 옛 번호를 붙여 옛 파일을 흉내 낸다. 맵과 ARNn의 꼴이 커밋 2, 4, 6에서 바뀌므로 그대로 두면 세 번 깨진다. 그래서 내리는 일을 `as_old` 한 곳에 두고 꼴을 바꾸는 커밋이 그것만 고친다
 - 형식 7의 파일은 커밋 8 전에 하나도 커밋하지 않는다. "7"의 모양이 커밋 2, 4, 6, 7에서 바뀐다
-- 받는 쪽은 새 요청을 지금의 까닭으로 거절한다: CHOOSE는 "잠김"(`skills.gd` :225-226), HAND는 "세션에는 부탁이 없다"(`main.gd` :1707). 호스트는 날을 넘기지 않고(`session_host.gd` :2181-2190) 하늘은 `Weather.session_key` 그대로다
+- 받는 쪽은 새 요청을 지금의 까닭으로 거절한다: CHOOSE는 "잠김"(`Skills.WHY_LOCKED`, 커밋 5가 넣음), HAND는 "세션에는 부탁이 없다"(`main.gd` :1707). 호스트는 날을 넘기지 않고(`session_host.gd` :2181-2190) 하늘은 `Weather.session_key` 그대로다
 - `net/net_bot.gd`, `interpolation.gd`, `prediction.gd`는 `ENEMY_SIZE`, `SKILLS_SIZE`를 쓰지 않는다(찾아봄: `protocol.gd`, `core/smoke.gd`, 테스트뿐). 굳은 수로 적었는지는 읽지 않았다
 
 ## 시험

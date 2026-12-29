@@ -823,6 +823,10 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		and AltarMove.altar_in_reach(p.data, p.sim_position) else 0
 	if frame.op == NetProtocol.Op.LEAVE:
 		_leave(m)  # M13 review: before any refusal (down, carrying, praying: leaving is always allowed)
+	elif frame.op == NetProtocol.Op.CHOOSE:
+		# v29: the request is on the wire, the choice skills' casts are not: every one is refused as key 3 is, whatever it names and however
+		# its sender stands, and nothing changes (the session's part takes it into the checks below).
+		_refuse_op(m, frame, Skills.WHY_LOCKED)
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():

@@ -84,11 +84,18 @@ func _check_slot() -> void:
 			check(Skills.built(id) and Skills.is_skill(id), "%s has its numbers" % id)
 
 
-## Neither the lists whose order goes over the wire nor the kit know the choice skills.
+## Neither the lists whose order goes over the wire nor the kit know the choice skills. format-29 (v29): slot 3's cooldown and the request that
+## chooses are on the wire, the casts are not: while so, a session keeps the slot locked and its host refuses the request (tests/test_net_skills.gd).
 func _check_off_the_wire() -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		check(not Skills.ALL.has(id) and not Config.SKILLS.has(id), "%s: not among the wire's skills" % id)
-	check(not NetProtocol.SKILLS_COOLDOWN_SLOTS.has(Skills.Slot.CHOICE), "slot 3's cooldown is not sent: while so, a session keeps it locked")
+	var st: SkillState = SkillState.new()
+	st.start_cooldown(Skills.Slot.CHOICE, 77)
+	var sent: NetProtocol.SkillsState = NetProtocol.decode_skills(NetProtocol.encode_skills(1, st, false, true))
+	check(sent.ok and sent.state.cooldown(Skills.Slot.CHOICE) == 77, "slot 3's cooldown is sent (v29)")
+	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
+	p.skills_clock_external = true
+	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), &"", "and a session's player still has no skill there: its casts are not on the wire")
 
 
 ## The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.

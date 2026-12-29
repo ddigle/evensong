@@ -28,6 +28,8 @@ func run() -> Array[String]:
 	_check_marks_codec()
 	_check_events_codec()
 	_check_skills_message_codec()
+	_check_choose_codec()
+	await _check_choose_refused()
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_ally_after_travel()
@@ -376,24 +378,49 @@ func _check_skills_message_codec() -> void:
 	st.resource = 77
 	st.start_cooldown(Skills.Slot.IDENTITY, 12)
 	st.start_cooldown(Skills.Slot.WEAPON, 345)
-	st.start_cooldown(Skills.Slot.SIGNATURE, Skills.max_cooldown())
+	st.start_cooldown(Skills.Slot.SIGNATURE, 678)
 	st.since_hurt = 120
 	st.decay_tick = 7
 	st.focus_tick = 3
 	st.was_moving = true
+	# v29: the choice slot's cooldown rides too (16 B before, the slots 0, 1 and 3 only), so the longest skill is the longest of both tables.
+	var longest_kit: int = 0
+	for id: StringName in Config.SKILLS:
+		longest_kit = maxi(longest_kit, Skills.cooldown_ticks(id))
+	var longest_choice: int = 0
+	for id: StringName in Config.CHOICE_ROWS:
+		longest_choice = maxi(longest_choice, Skills.cooldown_ticks(id))
+	check_eq(Skills.max_cooldown(), maxi(longest_kit, longest_choice), "the message's limit is the longest rest of both tables")
+	check(longest_choice > longest_kit, "setup: a choice skill rests longest (%d ticks over %d), so its cell tells whether the limit counts them" % [
+		longest_choice, longest_kit])
+	st.start_cooldown(Skills.Slot.CHOICE, longest_choice)
 	var bytes: PackedByteArray = NetProtocol.encode_skills(4321, st, true, false)
-	check_eq(bytes.size(), NetProtocol.SKILLS_SIZE, "the skills message is 16 B")
+	check_eq([bytes.size(), NetProtocol.SKILLS_SIZE], [18, 18], "the skills message is 18 B")
+	check_eq([NetProtocol.SKILLS_TICK_AT, NetProtocol.SKILLS_RESOURCE_AT, NetProtocol.SKILLS_COOLDOWNS_AT, NetProtocol.SKILLS_SINCE_HURT_AT,
+		NetProtocol.SKILLS_DECAY_AT, NetProtocol.SKILLS_FOCUS_AT, NetProtocol.SKILLS_FLAGS_AT], [0, 4, 5, 13, 15, 16, 17], "its cells")
+	var cooldowns: Array[int] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		cooldowns.append(bytes.decode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot))
+	check_eq(cooldowns, [12, 345, longest_choice, 678] as Array[int], "a u16 a slot in the slots' order, the choice slot's third")
 	var k: NetProtocol.SkillsState = NetProtocol.decode_skills(bytes)
 	check(k.ok and k.tick == 4321 and k.state.same_clock(st) and k.moving and not k.alive, "the skills message round trips")
+	check_eq(k.state.cooldown(Skills.Slot.CHOICE), longest_choice, "the longest choice skill's rest in the choice slot's cell is taken")
 	for n: int in bytes.size():
 		if NetProtocol.decode_skills(bytes.slice(0, n)).ok:
 			check(false, "the skills message cut to %d B is refused" % n)
-	var bad: Array[Array] = [[4, 1, Skills.max_resource() + 1, "a meter past the largest cap"],
-		[5, 2, Skills.max_cooldown() + 1, "a cooldown past the longest skill's"],
-		[11, 2, Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS + 1, "a paladin waiting past the fade's delay"],
-		[13, 1, Config.PALADIN_CONVICTION_DECAY_TICKS, "a fade rhythm past its rule"],
-		[14, 1, maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) + 1, "a focus rhythm past its rule"],
-		[15, 1, 0x08, "an unknown flag"]]
+	for slot: int in SkillState.SLOT_COUNT:
+		var past: PackedByteArray = bytes.duplicate()
+		past.encode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot, Skills.max_cooldown() + 1)
+		check(not NetProtocol.decode_skills(past).ok, "slot %d resting a tick past the longest skill's is refused" % slot)
+		var most: PackedByteArray = bytes.duplicate()
+		most.encode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot, Skills.max_cooldown())
+		check(NetProtocol.decode_skills(most).ok, "slot %d resting the longest skill's is taken" % slot)
+	var bad: Array[Array] = [[NetProtocol.SKILLS_RESOURCE_AT, 1, Skills.max_resource() + 1, "a meter past the largest cap"],
+		[NetProtocol.SKILLS_SINCE_HURT_AT, 2, Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS + 1, "a paladin waiting past the fade's delay"],
+		[NetProtocol.SKILLS_DECAY_AT, 1, Config.PALADIN_CONVICTION_DECAY_TICKS, "a fade rhythm past its rule"],
+		[NetProtocol.SKILLS_FOCUS_AT, 1, maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) + 1, "a focus rhythm past its rule"],
+		[NetProtocol.SKILLS_FLAGS_AT, 1, 0x08, "an unknown flag"]]
+	check(NetProtocol.decode_skills(bytes).ok, "(what the rows below spoil is taken whole)")
 	for row: Array in bad:
 		var b: PackedByteArray = bytes.duplicate()
 		var at: int = row[0]
@@ -417,6 +444,123 @@ func _check_skills_message_codec() -> void:
 		client_copy.tick(ARCHER, false, true)
 	check(host_copy.same_clock(client_copy) and client_copy.resource == 10 + 300 / Config.ARCHER_FOCUS_GAIN_TICKS,
 		"an archer's copy standing still: %d focus on both, no message" % client_copy.resource)
+
+
+## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
+func _check_choose_codec() -> void:
+	var op: int = NetProtocol.Op.CHOOSE
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 24],
+		"CHOOSE is request 23, the last: its map and the choice (2 B)")
+	check(NetProtocol.op_has_map(op), "it names its map")
+	# A request is its number on the wire: the names in their order, a new one at the end only.
+	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE after them")
+	var keys: PackedStringArray = []
+	for key: String in NetProtocol.Op.keys():
+		keys.append(key.to_lower())
+	check(keys == NetProtocol.OP_NAMES and NetProtocol.OP_SIZES.size() == keys.size(), "the enum, the names and the sizes agree")
+	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 choice
+	for n: int in Collection.CHOICE_MAX + 1:
+		var f: NetProtocol.InputFrame = Main.choose_request(n)
+		f.seq = 50
+		f.map = Config.MAP_DUNGEON
+		var bytes: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		check_eq([bytes.size(), bytes[at], bytes[at + 1]], [at + 2, Config.MAP_DUNGEON, n], "a CHOOSE of %d: its two bytes" % n)
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
+		check(p.ok and p.frames.size() == 1 and p.frames[0].op == op and p.frames[0].map == Config.MAP_DUNGEON and p.frames[0].slot == n
+			and p.frames[0].same_request(f), "a CHOOSE of %d round trips" % n)
+		var other: NetProtocol.InputFrame = Main.choose_request((n + 1) % (Collection.CHOICE_MAX + 1))
+		other.map = f.map
+		check(not f.same_request(other), "another choice is another request")
+		check_eq(f.describe_op(), "choose map=%d choice=%d" % [Config.MAP_DUNGEON, n], "its log line")
+	var whole: NetProtocol.InputFrame = Main.choose_request(2)
+	var good: PackedByteArray = NetProtocol.encode_inputs([whole] as Array[NetProtocol.InputFrame])
+	check(NetProtocol.decode_inputs(good).ok, "(what is spoiled below is taken whole)")
+	check(not NetProtocol.decode_inputs(good.slice(0, good.size() - 1)).ok, "a CHOOSE a byte short is refused")
+	var long: PackedByteArray = good.duplicate()
+	long.append(0)
+	check(not NetProtocol.decode_inputs(long).ok, "a CHOOSE a byte long is refused")
+	var no_map: PackedByteArray = good.duplicate()
+	no_map[at] = Config.MAP_COUNT
+	check(not NetProtocol.decode_inputs(no_map).ok, "a CHOOSE naming no map is refused")
+	for past: int in [Collection.CHOICE_MAX + 1, 255]:
+		var b: PackedByteArray = good.duplicate()
+		b[at + 1] = past
+		check(not NetProtocol.decode_inputs(b).ok, "a CHOOSE of %d is refused (the whole packet)" % past)
+	var none_such: PackedByteArray = good.duplicate()
+	none_such[at - 1] = NetProtocol.Op.size()
+	check(not NetProtocol.decode_inputs(none_such).ok, "request 24 is none yet")
+
+
+## v29: no host takes a choice yet. A world whose classes chose while it was played alone is hosted with those cells as they are; nobody's
+## key 3 holds a skill there; a CHOOSE, the host's own or a client's, whatever it names and however its sender stands, is refused as key 3 is
+## and changes nothing; the cooldown every skills message carries for that slot is 0.
+func _check_choose_refused() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var col: Collection = r.host.collection()
+	var paladin: int = Config.CLASSES.find(PALADIN)
+	var archer: int = Config.CLASSES.find(ARCHER)
+	check(col != null and col.choose(paladin, 2) and col.choose(archer, 1), "setup: the world's paladin and archer chose their skills, alone")
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	var am: NetMember = hm(r, ac)
+	_tick(r, 4)
+	var cells: PackedByteArray = col.chosen()
+	check(ac.s.client.collection.chosen() == cells and cells[paladin] == 2 and cells[archer] == 1, "the client has the world's chosen skills")
+	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
+		"and nobody's key 3 holds one: the host's player, its player of the client, the client's own")
+	# Whatever stands in the slot on the host, key 3 starts nothing and the slot never rests: the client's player there, and the host's own
+	# with the very skill its class chose in this world.
+	var locked: int = 0
+	for m: NetMember in [am, r.s.local]:
+		var cls: String = m.player.class_id()
+		m.player.skills.choice = Skills.choice_numbered(cls, col.chosen_at(Config.CLASSES.find(cls)))
+		locked = m.refused(Skills.WHY_LOCKED)
+		skill_frame(r, m, _skill(Config.MAP_SURFACE, beside(m), Skills.Slot.CHOICE, m.player.sim_position + Vector2(0, 80)))
+		check(Skills.is_choice(m.player.skills.choice) and m.refused(Skills.WHY_LOCKED) == locked + 1 and m.player.action_anim < 0
+			and m.player.skills.cooldown(Skills.Slot.CHOICE) == 0, "key 3 with the %s's chosen skill put into the host's slot: locked all the same" % cls)
+		m.player.skills.choice = &""
+	# A client's CHOOSE and the host's own, through their frames.
+	var revision: int = col.revision
+	var sent: int = r.host.collection_msgs_sent
+	locked = am.refused(Skills.WHY_LOCKED)
+	ac.s.queue_op(Main.choose_request(2))
+	_tick(r, 2 * r.delay + 4)
+	check_eq(am.refused(Skills.WHY_LOCKED) - locked, 1, "a client's CHOOSE reaches the host and is refused as key 3 is")
+	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d choose map=%d choice=2: %s" % [
+		am.slot, Config.MAP_SURFACE, Skills.WHY_LOCKED])), "said so in the host's log, with the choice it named")
+	var own: int = r.s.local.refused(Skills.WHY_LOCKED)
+	r.s.queue_op(Main.choose_request(1))
+	_tick(r, 4)
+	check_eq(r.s.local.refused(Skills.WHY_LOCKED) - own, 1, "the host's own CHOOSE too")
+	# Every one: none (0), a choice the class has not (3), another map's, a downed player's. Locked comes before any other answer.
+	locked = am.refused(Skills.WHY_LOCKED)
+	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
+	var budget: int = am.op_budget
+	for n: int in [0, 3]:
+		r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, n))
+	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_DUNGEON, Vector2i.ZERO, 2))
+	am.player.take_hit(Config.PLAYER_HP_MAX)
+	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, 2))
+	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(Skills.WHY_LOCKED) - locked == 4
+		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
+		"none, a third choice, another map's, a downed player's: locked each time, never another answer, no budget spent (%s)" % [am.ops_refused])
+	_tick(r, 2 * r.delay + 4)
+	check(col.chosen() == cells and col.revision == revision and r.host.collection_msgs_sent == sent
+		and ac.s.client.collection.chosen() == cells, "nothing changed: the chosen skills, the collection's revision, no message of it")
+	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
+		"nor anybody's key 3")
+	# The skills messages of all this: 18 B each, the choice slot's cooldown 0 on the host and on the client's copy.
+	var msg: PackedByteArray = NetProtocol.encode_skills(r.s.tick, am.player.skills, false, am.player.vitals.alive())
+	var skills_bytes: int = r.bytes_by_kind.get("skills", 0)
+	check(r.host.skills_msgs_sent > 0 and skills_bytes == r.host.skills_msgs_sent * NetProtocol.SKILLS_SIZE,
+		"setup: the client got its skills messages (%d of %d B)" % [r.host.skills_msgs_sent, NetProtocol.SKILLS_SIZE])
+	check_eq([am.player.skills.cooldown(Skills.Slot.CHOICE), msg.decode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * Skills.Slot.CHOICE),
+		ac.s.local.player.skills.cooldown(Skills.Slot.CHOICE), r.s.local.player.skills.cooldown(Skills.Slot.CHOICE)], [0, 0, 0, 0],
+		"the choice slot never rests in a session: 0 on the host, in its message, on the client, for the host's own player")
+	_free_rig(r)
 
 
 # --- the host against a malicious client --------------------------------------------------------------------

@@ -23,7 +23,8 @@ extends RefCounted
 const SLOT_COUNT: int = 4
 
 var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
-## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill).
+## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill); what was chosen is kept in the
+## world's collection (Collection.chosen_at) and Main puts it here (Main.keep_choice, _fill_choice).
 var choice: StringName = &""
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0

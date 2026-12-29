@@ -61,6 +61,8 @@ extends RefCounted
 ##                         once)                                                    M10b: a participant's W A S D on its turn
 ##                 CAPTURE u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing, like a USE's), u8 aim, u16 creature id
 ##                                                                                  M11c: a click with the snare at a creature
+##                 CHOOSE  u8 map, u8 choice (0 none, 1..3: the number of one of the sender's class's choice skills)
+##                                                                                  v29: the skill of key 3 (refused by this build's host)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
 ##               healing or buff potion, throws at the ally nearest the cursor (● gameplay-design §2.1 R42, Skills.pick_ally).
@@ -172,9 +174,9 @@ extends RefCounted
 ## Enemy batch, M9c (v11): an 18th byte per heretic, its skill marks: bit 0 stunned, bit 1 slowed, bit 2 taunted (drawn over its
 ##               head; a stunned one holds its hurt pose). The stun, slow and taunt times are the host's.
 ## Skills        host -> its owner only (M9c, reliable): u32 host tick, u8 the class meter (the herbalist's herbs come with the
-##               inventory, 0 here), u16 cooldown ticks left at that tick for the slots 0, 1 and 3 (the choice slot 2 is
-##               locked, never cooling), u16 the paladin's ticks since he was hurt, u8 his fade rhythm, u8 the archer's focus
-##               rhythm, u8 flags (bit 0 the archer moved on his last tick, bit 1 the player moves now, bit 2 it is up): 16 B.
+##               inventory, 0 here), u16 cooldown ticks left at that tick for each of the four slots (v29: the choice slot 2
+##               too, 0 while no session plays one), u16 the paladin's ticks since he was hurt, u8 his fade rhythm, u8 the archer's
+##               focus rhythm, u8 flags (bit 0 the archer moved on his last tick, bit 1 the player moves now, bit 2 it is up): 18 B.
 ##               The client runs its copy on SkillState's own rule from there (SkillState.tick with "moves now" and "up"
 ##               held), so the cooldowns count down and an archer standing still gains focus with no message; the host runs
 ##               the same copy and sends again only when the real state left it (a cooldown started, a hit, a heal, a mined
@@ -350,7 +352,13 @@ extends RefCounted
 ## entry it names every row of the table (45 B with today's eight), after that only the rows that changed (a kill alone: none). A row or a
 ## bit past the table, a count on such a row, a chosen skill the class has not (Collection.choice_known) refuse the message and the
 ## snapshot. The new RPC sorts after `_rpc_world`, the last name before it, so every older RPC keeps its number (tests/test_net.gd RPC_V28).
-## Nothing raises a count or chooses a skill yet.
+## Nothing raises a count yet.
+## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
+## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
+## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
+## its own: the collection message carries every class's chosen skill. This build's host refuses every CHOOSE as it refuses key 3
+## (Skills.WHY_LOCKED) and no skill is in that slot in a session (Skills.slot_skill), so the cooldown it sends there is always 0: the casts
+## of the choice skills are not on the wire, and the session's part comes with them and the next version.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -370,15 +378,16 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
-	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave"]
+	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
-## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0]
+## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0, 2]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -456,7 +465,16 @@ const STRIKE_SIZE: int = 21
 const ZONE_SIZE: int = 23
 const ZONE_END_SIZE: int = 9
 const WARD_SIZE: int = 10
-const SKILLS_SIZE: int = 16
+## v29: the skills message's cells: u32 host tick, u8 the class meter, SkillState.SLOT_COUNT x u16 a slot's cooldown (the choice slot's
+## too: 0, 1 and 3 only before, and the message 16 B), u16 since_hurt, u8 decay_tick, u8 focus_tick, u8 flags.
+const SKILLS_TICK_AT: int = 0
+const SKILLS_RESOURCE_AT: int = 4
+const SKILLS_COOLDOWNS_AT: int = 5
+const SKILLS_SINCE_HURT_AT: int = SKILLS_COOLDOWNS_AT + 2 * SkillState.SLOT_COUNT
+const SKILLS_DECAY_AT: int = SKILLS_SINCE_HURT_AT + 2
+const SKILLS_FOCUS_AT: int = SKILLS_DECAY_AT + 1
+const SKILLS_FLAGS_AT: int = SKILLS_FOCUS_AT + 1
+const SKILLS_SIZE: int = SKILLS_FLAGS_AT + 1
 ## M10b: the prayer message's events by PrayerEvent.Kind (the kind byte and the tick included), and the most one message carries.
 const PRAYER_EVENT_SIZES: PackedInt32Array = [8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10]
 const PRAYER_EVENTS_MAX: int = 255
@@ -464,8 +482,6 @@ const PRAYER_EVENTS_MAX: int = 255
 const SKILLS_WAS_MOVING: int = 0x01
 const SKILLS_MOVING: int = 0x02
 const SKILLS_ALIVE: int = 0x04
-## M9c: the slots a skills message carries the cooldowns of (the choice slot 2 is locked, never cooling).
-const SKILLS_COOLDOWN_SLOTS: PackedInt32Array = [0, 1, 3]
 ## M9c: a slot byte that names no player (a burst that follows nobody, an offline owner).
 const NO_SLOT: int = 255
 ## M11c: a creature batch: the header, a creature, the most one carries (the caps add up to 13 alive; a test flag may pass that), the px a
@@ -594,6 +610,7 @@ class InputFrame:
 	var dir: Vector2i = Vector2i.ZERO
 	var look: int = -1
 	var op: int = Op.NONE
+	## The hotbar or bag slot a request names; a BUY's offer; v29: a CHOOSE's choice (0 = none, 1..Collection.CHOICE_MAX).
 	var slot: int = 0
 	var cell: Vector2i = Vector2i.ZERO
 	var count: int = 0
@@ -705,6 +722,8 @@ class InputFrame:
 				return "capture map=%d slot=%d at=%d,%d creature=%d" % [map, slot, cell.x, cell.y, capture_id]
 			Op.LEAVE:
 				return "leave"
+			Op.CHOOSE:
+				return "choose map=%d choice=%d" % [map, slot]
 			Op.CHANNEL:
 				return "channel map=%d" % map
 			Op.ALTAR_LIFT:
@@ -1227,7 +1246,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE
+		or op == Op.CAPTURE or op == Op.CHOOSE
 
 
 static func valid_map(map: int) -> bool:
@@ -1370,6 +1389,8 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 3, f.cell.y)
 			out.encode_u8(at + 5, clampi(f.aim, 0, Combat.AIM_STEPS - 1))
 			out.encode_u16(at + 6, f.capture_id & 0xFFFF)
+		Op.CHOOSE:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the choice
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1469,6 +1490,9 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			return f.slot < Config.HOTBAR_SLOTS and f.capture_id != 0  # ids count from 1; a stale one is the host's to refuse
 		Op.LEAVE:
 			return true  # M13 review: no fields
+		Op.CHOOSE:
+			f.slot = bytes.decode_u8(at)  # v29: whether the sender's class has that choice is the host's to say
+			return f.slot <= Collection.CHOICE_MAX
 	return false
 
 
@@ -3219,42 +3243,42 @@ static func slot_or_none(slot: int) -> bool:
 # --- the owner's skills (M9c) --------------------------------------------------------------------------
 
 ## The skills message for a player whose skill state is `st` at host tick `tick` (SKILLS_SIZE B), moving and up as given: the
-## class meter (the herbalist's herbs come with his inventory: his meter is 0), the cooldowns of SKILLS_COOLDOWN_SLOTS, the
+## class meter (the herbalist's herbs come with his inventory: his meter is 0), every slot's cooldown (v29: the choice slot's too), the
 ## meter's rhythms (SkillState: since_hurt, decay_tick, focus_tick, was_moving).
 static func encode_skills(tick: int, st: SkillState, moving: bool, alive: bool) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(SKILLS_SIZE)
-	out.encode_u32(0, tick)
-	out.encode_u8(4, clampi(st.resource, 0, 255))
-	for i: int in SKILLS_COOLDOWN_SLOTS.size():
-		out.encode_u16(5 + 2 * i, clampi(st.cooldown(SKILLS_COOLDOWN_SLOTS[i]), 0, 65535))
-	out.encode_u16(11, clampi(st.since_hurt, 0, 65535))
-	out.encode_u8(13, clampi(st.decay_tick, 0, 255))
-	out.encode_u8(14, clampi(st.focus_tick, 0, 255))
-	out.encode_u8(15, (SKILLS_WAS_MOVING if st.was_moving else 0) | (SKILLS_MOVING if moving else 0) | (SKILLS_ALIVE if alive else 0))
+	out.encode_u32(SKILLS_TICK_AT, tick)
+	out.encode_u8(SKILLS_RESOURCE_AT, clampi(st.resource, 0, 255))
+	for slot: int in SkillState.SLOT_COUNT:
+		out.encode_u16(SKILLS_COOLDOWNS_AT + 2 * slot, clampi(st.cooldown(slot), 0, 65535))
+	out.encode_u16(SKILLS_SINCE_HURT_AT, clampi(st.since_hurt, 0, 65535))
+	out.encode_u8(SKILLS_DECAY_AT, clampi(st.decay_tick, 0, 255))
+	out.encode_u8(SKILLS_FOCUS_AT, clampi(st.focus_tick, 0, 255))
+	out.encode_u8(SKILLS_FLAGS_AT, (SKILLS_WAS_MOVING if st.was_moving else 0) | (SKILLS_MOVING if moving else 0) | (SKILLS_ALIVE if alive else 0))
 	return out
 
 
-## The skills message, or ok = false (its size, a meter past the largest cap, a cooldown past the longest skill's, a rhythm past
-## its rule's, an unknown flag).
+## The skills message, or ok = false (its size, a meter past the largest cap, a cooldown past the longest skill's (Skills.max_cooldown:
+## the choice skills' too), a rhythm past its rule's, an unknown flag).
 static func decode_skills(bytes: PackedByteArray) -> SkillsState:
 	var k: SkillsState = SkillsState.new()
 	if bytes.size() != SKILLS_SIZE:
 		return k
-	k.tick = bytes.decode_u32(0)
+	k.tick = bytes.decode_u32(SKILLS_TICK_AT)
 	var st: SkillState = k.state
-	st.resource = bytes.decode_u8(4)
+	st.resource = bytes.decode_u8(SKILLS_RESOURCE_AT)
 	if st.resource > Skills.max_resource():
 		return k
-	for i: int in SKILLS_COOLDOWN_SLOTS.size():
-		var cd: int = bytes.decode_u16(5 + 2 * i)
+	for slot: int in SkillState.SLOT_COUNT:
+		var cd: int = bytes.decode_u16(SKILLS_COOLDOWNS_AT + 2 * slot)
 		if cd > Skills.max_cooldown():
 			return k
-		st.cooldowns[SKILLS_COOLDOWN_SLOTS[i]] = cd
-	st.since_hurt = bytes.decode_u16(11)
-	st.decay_tick = bytes.decode_u8(13)
-	st.focus_tick = bytes.decode_u8(14)
-	var flags: int = bytes.decode_u8(15)
+		st.cooldowns[slot] = cd
+	st.since_hurt = bytes.decode_u16(SKILLS_SINCE_HURT_AT)
+	st.decay_tick = bytes.decode_u8(SKILLS_DECAY_AT)
+	st.focus_tick = bytes.decode_u8(SKILLS_FOCUS_AT)
+	var flags: int = bytes.decode_u8(SKILLS_FLAGS_AT)
 	if st.since_hurt > Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS or st.decay_tick >= maxi(Config.PALADIN_CONVICTION_DECAY_TICKS, 1) \
 			or st.focus_tick > maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) \
 			or (flags & ~(SKILLS_WAS_MOVING | SKILLS_MOVING | SKILLS_ALIVE)) != 0:

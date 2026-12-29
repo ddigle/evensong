@@ -2767,16 +2767,42 @@ func choose_skill(id: StringName) -> void:
 		return
 	var why: String = Skills.choose_refusal(player, id, arenas.has(current_map) and arenas[current_map].in_light(player.sim_position))
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
-	if why.is_empty() and player.skills.choice != id:
-		player.skills.choice = id
+	if why.is_empty() and keep_choice(player, id):
 		Sfx.ui(&"equip")
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## The first choice skill of player `p`'s class goes in by itself (not in a session: slot 3 is not on the wire yet).
+## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
+## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
+## whether the cell or the slot changed. Played alone only: no host takes a choice yet (choose_request).
+func keep_choice(p: Player, id: StringName) -> bool:
+	if _in_session() or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+		return false
+	var was: StringName = p.skills.choice
+	var col: Collection = world_collection()
+	var kept: bool = col != null and col.choose(Config.CLASSES.find(p.class_id()), Skills.num_i(id, "number"))
+	p.skills.choice = id if col == null else &""  # a map with no collection has nowhere to keep it
+	_fill_choice(p)
+	return kept or p.skills.choice != was
+
+
+## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none).
+func kept_choice(p: Player) -> StringName:
+	var col: Collection = world_collection()
+	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
+
+
+## Player `p`'s slot 3 as the world has it: the skill his class has chosen there (kept_choice), whatever the flags say. With none chosen and
+## --test-choice the first choice skill of his class goes in by itself, in his slot only: the flag writes nothing a save keeps.
+## Not in a session: no session plays a choice skill yet (Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
+	if _in_session():
+		return
+	var kept: StringName = kept_choice(p)
 	var can: Array[StringName] = Skills.choices(p.class_id())
-	if choice_on and not _in_session() and not can.has(p.skills.choice):
+	if not kept.is_empty():
+		p.skills.choice = kept
+	elif choice_on and not can.has(p.skills.choice):
 		p.skills.choice = can[0] if not can.is_empty() else &""
 
 
@@ -4340,6 +4366,16 @@ static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = request(NetProtocol.Op.CRAFT)
 	f.recipe = recipe_index
 	return f
+
+
+## v29: a CHOOSE request for choice `n` of the sender's class (its choice skill's "number"; 0 = none), and the local player's asking the
+## host for it. Nothing in play asks yet: this build's host refuses every one (SessionHost.run_frame) and a session opens no choice panel.
+static func choose_request(n: int) -> NetProtocol.InputFrame:
+	return request(NetProtocol.Op.CHOOSE, n)
+
+
+func ask_choice(n: int) -> void:
+	net.queue_op(choose_request(n))
 
 
 ## M6b: a bot's Tab / craft row in a session (NetSession.bot_ui, before the frame is built).

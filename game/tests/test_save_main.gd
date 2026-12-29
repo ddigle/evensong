@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	await _check_guard()
 	await _check_pair()
 	await _check_collection_carry()
+	await _check_choice_kept()
 	await _check_cut_write()
 	await _check_down_quit()
 	await _check_processes()
@@ -736,6 +737,115 @@ func _check_collection_carry() -> void:
 	_quit(m)
 	var fresh: WorldSave.Saved = WorldSave.load_from(_world_file("fresh"))
 	check(fresh.ok() and fresh.maps[Config.MAP_SURFACE].collection.count() == 1, "the world file holds that one entry")
+
+
+## format-29: the skill a class chose for key 3 is the world's (its collection's cell, Main.keep_choice): chosen, saved and opened again it is in
+## the slot, with or without --test-choice; each class of a world has its own; none chosen is 0 in the file; what --test-choice puts in by
+## itself is in the slot only and the world's bytes stay what they were; a cell whose number the class has not opens as none, with the file's note.
+func _check_choice_kept() -> void:
+	var paladin: int = Config.CLASSES.find("paladin")
+	var miner: int = Config.CLASSES.find("miner")
+	var flag: CliOptions = CliOptions.parse(PackedStringArray(["--test-choice"]))
+	var a: Main = await _open(["--world=chosen", "--character=pal", "--class=paladin"])
+	_step(a, 1)
+	check(a.player.skills.choice == &"" and a.world_collection().chosen() == Collection.new().chosen(), "a new world: nothing chosen, nothing in the slot")
+	var plain: PackedByteArray = a.capture_world()
+	check_eq(SaveWorldTest.differing(a.capture_world(), plain), PackedStringArray(), "setup: the world's bytes do not move by themselves")
+	a._apply_test_options(flag)
+	check_eq([a.choice_on, a.player.skills.choice, Skills.slot_skill(a.player, Skills.Slot.CHOICE)], [true, Skills.BULWARK, Skills.BULWARK],
+		"--test-choice: the first skill of the class goes into the slot by itself")
+	check_eq(SaveWorldTest.differing(a.capture_world(), plain), PackedStringArray(), "and the world's bytes are what they were: the flag leaves nothing in a file")
+	check_eq(a.world_collection().chosen_at(paladin), 0, "the paladin's cell with them")
+	check(a.save_now("test") and WorldSave.load_from(_world_file("chosen")).maps[Config.MAP_SURFACE].collection.chosen() == Collection.new().chosen(),
+		"saved so: every cell 0")
+	# Chosen in the panel: the cell, then the slot from it.
+	var revision: int = a.world_collection().revision
+	a.toggle_collection()
+	check(a.hud.choice.visible and a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position), "setup: the panel is open, in the altar's light")
+	a.choose_skill(Skills.JUDGEMENT)
+	check_eq([a.world_collection().chosen_at(paladin), a.player.skills.choice, a.world_collection().revision], [2, Skills.JUDGEMENT, revision + 1],
+		"the judgement chosen: the world's cell holds its number, the slot the skill")
+	a.choose_skill(Skills.JUDGEMENT)
+	check_eq(a.world_collection().revision, revision + 1, "the same again changes nothing")
+	a.close_collection()
+	_quit(a)
+	var kept: WorldSave.Saved = WorldSave.load_from(_world_file("chosen"))
+	check(kept.ok() and kept.fitted.is_empty() and kept.maps[Config.MAP_SURFACE].collection.chosen_at(paladin) == 2
+		and kept.maps[Config.MAP_SURFACE].collection.chosen().count(0) == Collection.CLASSES - 1, "quitting wrote it: the paladin's cell 2, every other 0")
+	# Opened again, without the flag and with it: the saved choice is in the slot (not the first of the class).
+	var b: Main = await _open(["--world=chosen", "--character=pal"])
+	check_eq([b.choice_on, b.player.skills.choice, Skills.slot_skill(b.player, Skills.Slot.CHOICE), Skills.refusal(b.player, Skills.Slot.CHOICE)],
+		[false, Skills.JUDGEMENT, Skills.JUDGEMENT, ""], "opened again: the judgement is in the slot and key 3 plays it")
+	b._apply_test_options(flag)
+	check_eq(b.player.skills.choice, Skills.JUDGEMENT, "--test-choice puts nothing over a saved choice")
+	# In a session nothing is read or kept (no session plays a choice skill yet).
+	b.net.role = NetSession.Role.HOST
+	b.player.skills.choice = &""
+	b._fill_choice(b.player)
+	check(b.player.skills.choice == &"" and not b.keep_choice(b.player, Skills.BULWARK) and b.world_collection().chosen_at(paladin) == 2
+		and b.player.skills.choice == &"", "in a session the slot is not filled from the world and nothing is kept")
+	b.net.role = NetSession.Role.OFFLINE
+	b._fill_choice(b.player)
+	check_eq(b.player.skills.choice, Skills.JUDGEMENT, "(alone again: from the world)")
+	check(not b.keep_choice(b.player, Skills.UPHEAVAL) and b.world_collection().chosen_at(paladin) == 2 and b.player.skills.choice == Skills.JUDGEMENT,
+		"another class's skill is not kept")
+	_quit(b)
+	# Another class in the same world: its own cell. One that is the first of its class, chosen in the panel, is kept too.
+	var c: Main = await _open(["--world=chosen", "--character=dig", "--class=miner"])
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner), c.world_collection().chosen_at(paladin)], [&"", 0, 2],
+		"a miner comes to that world: nothing chosen for his class, the paladin's as it was")
+	c._apply_test_options(flag)
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner)], [Skills.UPHEAVAL, 0], "the flag: the upheaval by itself, his cell still 0")
+	c.toggle_collection()
+	c.choose_skill(Skills.UPHEAVAL)
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner)], [Skills.UPHEAVAL, 1], "chosen in the panel, the same skill is the world's now")
+	c.close_collection()
+	_quit(c)
+	var d: Main = await _open(["--world=chosen", "--character=dig"])
+	check_eq([d.player.skills.choice, d.world_collection().chosen_at(miner), d.world_collection().chosen_at(paladin)], [Skills.UPHEAVAL, 1, 2],
+		"opened again without the flag: the miner's upheaval, each class its own cell")
+	# Back to none: 0 in the file, nothing in the slot.
+	check(d.keep_choice(d.player, &"") and d.player.skills.choice == &"" and d.world_collection().chosen_at(miner) == 0, "none chosen again")
+	check_eq(Skills.refusal(d.player, Skills.Slot.CHOICE), Skills.WHY_LOCKED, "key 3 is locked as before")
+	_quit(d)
+	var none: WorldSave.Saved = WorldSave.load_from(_world_file("chosen"))
+	check(none.ok() and none.maps[Config.MAP_SURFACE].collection.chosen_at(miner) == 0 and none.maps[Config.MAP_SURFACE].collection.chosen_at(paladin) == 2,
+		"saved: the miner's cell 0, the paladin's still 2")
+	var e: Main = await _open(["--world=chosen", "--character=pal"])
+	check_eq(e.player.skills.choice, Skills.JUDGEMENT, "and the paladin finds his judgement there")
+	_quit(e)
+	# A cell with a number the class has not (a file of a build to come, a hand edit): the file's rule, 0 with its note, and nothing in the slot.
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("chosen")), order)
+	var raw: PackedByteArray = SaveWorldTest.map_parts(sections["MAP0"])["raw"]
+	var cell: int = SaveWorldTest.collection_at(raw) + 1 + NetProtocol.COLLECTION_CHOSEN_AT + paladin
+	check_eq(raw[cell], 2, "setup: the paladin's cell in the file")
+	SaveWorldTest._write(_world_file("chosen"), SaveWorldTest._surface_patched(sections, order, cell, Collection.CHOICE_MAX))
+	var f: Main = await _open(["--world=chosen", "--character=pal"])
+	if check(f.loaded != null and f.player != null, "a world whose paladin chose a third skill, which no class has, opens"):
+		check_eq(f.loaded.fitted, PackedStringArray(["surface: 1 chosen skills this game's classes do not have left out"]), "with the file's note")
+		check_eq([f.player.skills.choice, f.world_collection().chosen_at(paladin)], [&"", 0], "none chosen: the slot empty, the cell 0")
+	_quit(f)
+	# A world older than the cells (a format 6 file has no room for a chosen skill): none chosen, the flag's fill as in a new world, and
+	# saved again it is this build's file with every cell 0.
+	_quit(await _open(["--world=olden", "--character=pal"]))
+	var old_sections: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(
+		SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("olden"))), 6)
+	if not check(not old_sections.is_empty(), "setup: the world as a format 6 file held it"):
+		return
+	SaveWorldTest._write(_world_file("olden"), SaveWorldTest.rebuild(old_sections, WorldSave.TAGS_V6, 6))
+	check_eq(FileAccess.get_file_as_bytes(_world_file("olden")).decode_u16(4), 6, "setup: a format 6 file")
+	var g: Main = await _open(["--world=olden", "--character=pal"])
+	if check(g.loaded != null and g.loaded.ok() and g.player != null, "a format 6 world opens"):
+		check(g.player.skills.choice == &"" and g.world_collection().chosen() == Collection.new().chosen()
+			and Skills.refusal(g.player, Skills.Slot.CHOICE) == Skills.WHY_LOCKED, "with nothing chosen: key 3 locked")
+		g._apply_test_options(flag)
+		check_eq([g.player.skills.choice, g.world_collection().chosen_at(paladin)], [Skills.BULWARK, 0], "the flag fills the slot as in a new world")
+	_quit(g)
+	var lifted: PackedByteArray = FileAccess.get_file_as_bytes(_world_file("olden"))
+	var relit: WorldSave.Saved = WorldSave.load_from(_world_file("olden"))
+	check(lifted.decode_u16(4) == WorldSave.FORMAT_VERSION and relit.ok() and relit.fitted.is_empty()
+		and relit.maps[Config.MAP_SURFACE].collection.chosen() == Collection.new().chosen(), "saved again as this build's file: every cell 0")
 
 
 ## M13 review: a crash in the very first write of a name leaves only its .tmp (no file, no backup): the name is new again (the .tmp set aside

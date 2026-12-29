@@ -70,6 +70,9 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = _pray(p, around)
 		NetProtocol.Op.CHANNEL:
 			why = p.channel_wait(f.dir)
+		NetProtocol.Op.CHOOSE:
+			what = "choose"
+			why = Skills.WHY_LOCKED  # v29: no host takes one yet (SessionHost.run_frame)
 	return PackedStringArray([why, what])
 
 

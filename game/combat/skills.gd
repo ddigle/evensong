@@ -108,8 +108,8 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
-## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: neither the choice nor
-## that slot's cooldown is on the wire yet.
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: the wire has that
+## slot's cooldown and the request that chooses (v29), but not yet the choice skills' casts, and the host refuses the request.
 static func slot_skill(p: Player, slot: int) -> StringName:
 	if slot != Slot.CHOICE:
 		return kit_skill(p.class_id(), slot)
@@ -214,10 +214,13 @@ static func shot_life(id: StringName) -> int:
 	return ceili(num_f(id, "reach_px") / speed * Config.NET_TICK_RATE) if speed > 0.0 else 0
 
 
-## M9c: the longest cooldown of any skill (a skills message's limit), the largest class meter, the longest ward (a ward event's).
+## M9c: the longest cooldown of any skill (a skills message's limit; v29: the choice skills' too, it carries their slot's), the largest
+## class meter, the longest ward (a ward event's).
 static func max_cooldown() -> int:
 	var m: int = 0
 	for id: StringName in Config.SKILLS:
+		m = maxi(m, cooldown_ticks(id))
+	for id: StringName in Config.CHOICE_ROWS:
 		m = maxi(m, cooldown_ticks(id))
 	return m
 
