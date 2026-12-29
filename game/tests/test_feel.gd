@@ -16,6 +16,8 @@ func run() -> Array[String]:
 	_check_joined()
 	_check_apart()
 	_check_crowd()
+	_check_sparks()
+	_check_heads()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -137,3 +139,46 @@ func _check_crowd() -> void:
 			on += _covered()
 	check(most >= 15 and on == 0, "a crowd with %d numbers at once: %d pairs drawn on each other" % [most, on])
 	_clear()
+
+
+## The spark of full size on a foe is the hollow one: from its second frame on nothing is drawn within 3 px of its middle.
+func _check_sparks() -> void:
+	_blow(_foe, 9)
+	var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark
+	var src: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/03-pixel/fable-hit-star/hit_star_f01.png")
+	if check(spark != null and spark.texture == Feel.STAR and spark.texture.get_size() == Feel.SPARK.get_size(), "a foe that is struck: the star, on the other's grid"):
+		check_eq(FileAccess.get_md5(spark.texture.resource_path), FileAccess.get_md5(src), "a byte copy of fable-hit-star")
+		var cell: Vector2i = Vector2i(spark.texture.get_size()) / Feel.SPARK_GRID
+		var picture: Image = spark.texture.get_image()
+		for frame: int in range(1, Feel.SPARK_FRAMES):
+			var at: Vector2i = Vector2i(frame % Feel.SPARK_GRID.x, frame / Feel.SPARK_GRID.x) * cell + Vector2i(Feel.SPARK_ORIGIN)
+			check(picture.get_region(Rect2i(at - Vector2i(3, 3), Vector2i(7, 7))).is_invisible(), "frame %d: its middle is empty" % frame)
+	_clear()
+
+
+## A heretic's number starts just over what is over its head: its own bar, however tall its kind stands, or the marks and the name over that.
+func _check_heads() -> void:
+	for kind: StringName in Heretic.STAND_TOPS:
+		for crowned: bool in [false, true] as Array[bool]:
+			var h: HereticSim = HereticSim.new()
+			h.kind = kind
+			h.hp = h.max_hp()
+			h.pos = AT
+			var view: Heretic = add_node(Heretic.new()) as Heretic
+			if crowned:
+				h.slow_ticks = 60
+				h.slow_pct = 50
+			view.show_sim(h)
+			var top: float = view.bar.position.y - 2.0
+			if crowned:
+				view.show_trick("x", true)
+				top = view.trick_name.position.y + HeadName.TOP_Y
+				check(not view.marks.shown.is_empty() and top < view.bar.position.y - UiText.LINE - EffectMarks.FABLE_SIZE, "setup: %s has a mark and a name over its bar" % kind)
+			h.hp -= 5
+			_feel._frame = -1
+			view.show_sim(h)
+			var over: float = view.position.y + top - _numbers()[0].start.y if _numbers().size() == 1 else INF
+			check(over == Feel.OVER_HEAD_PX, "%s%s: its number starts %.0f px over it" % [kind, " with a mark and a name" if crowned else "", over])
+			view.get_parent().remove_child(view)
+			view.free()
+			_clear()
