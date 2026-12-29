@@ -41,6 +41,7 @@ func run() -> Array[String]:
 	_check_fought()
 	_check_absent()
 	_check_file()
+	_check_stale()
 	_main.net.client = null
 	_check_host()
 	_main.net.local = null
@@ -243,6 +244,28 @@ func _check_file() -> void:
 	c.vow = _main.vow.copy()
 	var back: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(c))
 	check(back.ok() and back.character.vow.taken == FEW and back.character.vow.world == _main._vow_world(), "read back: %s" % _main._vow_world())
+	_main.vow = Vow.new()
+
+
+## A vow from an earlier evening: gone when the call it was taken with is, once the host has said so. One whose call was heard to stand waits for the
+## word of the win, whichever of the two comes first.
+func _check_stale() -> void:
+	for stood: bool in [false, true] as Array[bool]:
+		_main.vow = Vow.new()
+		_main.vow.take(FEW, _main._vow_world())
+		_main._vow_stands = false
+		_main.world_progress().heard_calls = -1
+		_main._watch_vow_in_session(null)
+		check_eq(_main.vow.taken, FEW, "nothing heard yet: it is held")
+		_main.world_progress().heard_calls = 1 << WorldProgress.BOSS_LEADER if stood else 1 << WorldProgress.BOSS_SAINT
+		_main._watch_vow_in_session(null)
+		_main.world_progress().heard_calls = 0
+		_main._watch_vow_in_session(null)
+		check_eq(_main.vow.taken, FEW if stood else &"", "its call %s" % ("stood: the word of the win ends it" if stood else "is over"))
+	_main.vow = Vow.new()
+	_takes(FEW)
+	_main._watch_vow_in_session(null)
+	check_eq(_main.vow.taken, FEW, "just paid, before the host's bits say it")
 	_main.vow = Vow.new()
 
 

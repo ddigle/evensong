@@ -2958,9 +2958,21 @@ func _vow_world() -> String:
 	return world_name if net.role != NetSession.Role.CLIENT else "guest-%x" % (world.data.world_seed & 0xFFFFFFFF)
 
 
+## A guest's: he paid for the call of his vow since he came in, or heard that it stands. From then on its end is told him (Note.CALL_WON), and the host's
+## bits, which may come before or after that word, say nothing of it.
+var _vow_stands: bool = false
+
+
 ## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key).
 func _forget_stale_vow() -> void:
 	if Vow.boss_of(vow.taken).is_empty() or vow.world != _vow_world():
+		return
+	if net.role == NetSession.Role.CLIENT:
+		var heard: int = world_progress().heard_calls if world_progress() != null else -1
+		if heard >= 0 and not _vow_stands:  # held from an earlier evening: does that call still stand?
+			_vow_stands = heard & (1 << WorldProgress.boss_of_call(Vow.boss_of(vow.taken))) != 0
+			if not _vow_stands:
+				vow.drop()
 		return
 	var f: BossFight = world_progress().fight_for(Vow.boss_of(vow.taken)) if world_progress() != null else null
 	if f != null and not f.called:
@@ -2991,6 +3003,7 @@ func _take_vow(r: Crafting.Recipe) -> void:
 	if r.vow.is_empty():
 		return
 	vow.take(r.vow, _vow_world())
+	_vow_stands = true
 	print("EVENSONG_VOW taken %s" % r.vow)
 	if _in_session():
 		hud.note(NamesKo.VOW_SHARE, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
@@ -3022,6 +3035,8 @@ func _watch_vow_in_session(f: BossFight) -> void:
 	if hud == null or player == null:
 		return
 	hud.vow_line = ""
+	if net.role == NetSession.Role.CLIENT:
+		_forget_stale_vow()
 	if f == null or f.sim == null or f.sim.state == BossSim.State.DEAD or not Config.VOWS_IN_SESSION.has(vow.taken) or vow.world != _vow_world() \
 			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
 		return
