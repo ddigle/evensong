@@ -299,6 +299,8 @@ signal told(note: int, cell: Vector2i, n: int)
 var ambush: Ambush = null
 ## The first dungeon's chapel (WorldRules.setup_arena; a guest's: only its priest at prayer, NetCombat; null: none).
 var chapel: Chapel = null
+## The first dungeon's elite of the day (WorldRules.setup_arena; null: none).
+var mark: DayMark = null
 ## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
 ## The surface's procession (as chapel; null: none).
@@ -827,8 +829,8 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive() and not (h.praying and chapel != null):
-			n += 1  # those at prayer in their room leave the rest of the dungeon as it was
+		if h.alive() and not (h.praying and chapel != null) and not (mark != null and h == mark.foe):
+			n += 1  # those at prayer in their room and the elite of the day leave the rest of the dungeon as it was
 	return n
 
 
@@ -909,6 +911,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
 			ambush.step(self, players)
+		if mark != null:
+			mark.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
 			if procession.priest != null:

@@ -86,6 +86,8 @@ class Visit:
 	var feast: bool = false
 	## The day of the sky (Main.sky_day); below 0: the progress's own.
 	var today: int = -1
+	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
+	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
@@ -186,6 +188,10 @@ class Visit:
 			return null
 		return VillagerTalk.request(id, world_seed, p.day, p.day_tier)
 
+	## Its words for request `r`: with where the elite of the day stands, if there is one to be found.
+	func asks(id: StringName, r: Request) -> String:
+		return NamesKo.villager_ask(id, r.item, r.count, r.reward, mark)
+
 	## Whether `id` told its request today.
 	func told(id: StringName, p: WorldProgress) -> bool:
 		return p != null and _told.get(id, 0) == p.day
@@ -270,7 +276,7 @@ class Visit:
 				_skies.erase(id)
 				_since.erase(id)
 			_told[id] = p.day
-			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
+			out.text = asks(id, r)
 			return out
 		out.text = _chapter(id, p)
 		if out.text.is_empty():
@@ -461,14 +467,23 @@ static func _mix(text: String) -> int:
 	return text.md5_text().left(8).hex_to_int()
 
 
-## The items that answer a request for `item` (any stone for a stone, Config.STONES).
+## The items that answer a request for `item` (any stone for a stone, Config.STONES; any crystal for a crystal).
 static func answers(item: StringName) -> Array[StringName]:
 	var out: Array[StringName] = []
 	if Config.STONES.has(item):
 		out.assign(Config.STONES)
+	elif Element.CRYSTALS.has(item):
+		out.assign(Element.CRYSTALS)
 	else:
 		out.append(item)
 	return out
+
+
+## Whether one of them still asks for a crystal on `p`'s day (DayMark).
+static func wants_crystal(world_seed: int, p: WorldProgress) -> bool:
+	return IDS.any(func(id: StringName) -> bool:
+		var r: Request = request(id, world_seed, p.day, p.day_tier) if not p.served.has(id) else null
+		return r != null and Element.CRYSTALS.has(r.item))
 
 
 ## How many things in `inv` answer a request for `item`, of any grade.

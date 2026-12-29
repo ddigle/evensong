@@ -2011,6 +2011,10 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
+## PROVISIONAL (docs/design/foes.md, 발굴 "오늘의 표적", ○): DayMark: how many places of the first dungeon the elite of the day has to stand on by turns,
+## and how far apart (tiles). It shares the elites' rest (HERETIC_ELITE_REST_TICKS) and comes once a day.
+const DAY_MARK_PLACES: int = 5
+const DAY_MARK_APART_TILES: int = 8
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 3): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
 ## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
 ## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
@@ -2470,10 +2474,10 @@ const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
 		[&"meat", 0, 2, 3, 5], [&"potion_buff", 1, 1, 2, 9]],
 	&"innkeeper": [
 		[&"meat", 1, 2, 4, 5], [&"log", 1, 4, 6, 4], [&"wild_healing", 1, 3, 5, 4], [&"potion_healing", 1, 1, 2, 9], [&"potion_buff", 2, 1, 2, 9],
-		[&"planks", 1, 4, 6, 3], [&"torch", 1, 3, 5, 3]],
+		[&"crystal_fire", 1, 1, 1, 18], [&"torch", 1, 3, 5, 3]],
 	&"smith": [
 		[&"ore_copper", 1, 3, 5, 6], [&"log", 1, 4, 6, 4], [&"stone_a", 1, 6, 9, 2], [&"ingot_copper", 1, 2, 3, 7], [&"ore_silver", 2, 2, 3, 12],
-		[&"planks", 1, 4, 6, 3], [&"meat", 1, 2, 3, 5]],
+		[&"planks", 1, 4, 6, 3], [&"meat", 1, 2, 3, 5], [&"crystal_fire", 1, 1, 1, 18]],
 	&"miller": [
 		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7],
 		[&"stone_a", 2, 6, 9, 2], [&"potion_healing", 2, 1, 2, 9]],
