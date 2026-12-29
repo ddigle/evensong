@@ -2,8 +2,8 @@ class_name ThirdHit
 extends RefCounted
 ## docs/design/combat.md "기본 공격의 셋째 타": every third blow of a basic attack that meets a foe, none of the three more than THIRD_GAP_TICKS after
 ## the one before, does what its weapon does (Config.THIRD_HITS), on that foe as long as it lives and felt the blow. Its damage is the same. A leader is met and counted
-## but feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. Offline only so far (`on`: Main.ensure_combat); each arena
-## counts its own; neither saved nor sent.
+## but feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. `on`: Main.ensure_combat, a session's
+## host (SessionHost._setup_combat; its clients are told of what it shows, Arena.burst_event). Each arena counts its own; not saved.
 
 var on: bool = false
 ## The arena's steps (its own `now` is a session's).

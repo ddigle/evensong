@@ -128,7 +128,7 @@ func _check_overkill() -> void:
 		check_eq([f.record.of(id, D.DAMAGE), f.record.of(id, D.POISON)], [all, 3 if poisoned else 0], "all it had, and no more (poison: %s)" % poisoned)
 
 
-## A guest's mirror of the fight keeps none (Main tells none in a session either).
+## A guest's mirror of the fight keeps none: the host tells him his (tests/test_net_boss.gd).
 func _check_guest() -> void:
 	var d: WorldData = P.open_dungeon()
 	var a: Arena = P.fight_on(d, P.test_room([P.SPOT] as Array[Vector2i]))
@@ -173,6 +173,10 @@ func _check_lines() -> void:
 		check_eq(r.remember(true, class_id), 0, "%s: no time before the first" % class_id)
 		for before: int in [0, 60 * 1199] as Array[int]:
 			r.called = before > 0  # the longest of the lines
+			r.people = Config.MAX_PLAYERS
+			var most: Rect2i = Hud.record_rect(NamesKo.fight_record(r, true, 7, class_id, before), view)
+			check(Rect2i(Vector2i.ZERO, view).encloses(most), "%s: with all nine too (%s)" % [class_id, most])
+			r.people = 1
 			var lines: PackedStringArray = NamesKo.fight_record(r, true, 7, class_id, before)
 			var at: Rect2i = Hud.record_rect(lines, view)
 			check(lines.size() == 3 and Rect2i(Vector2i.ZERO, view).encloses(at), "%s: a line of his own, all in the view (%s)" % [class_id, at])
@@ -192,3 +196,6 @@ func _check_lines() -> void:
 	r.called = false
 	check_eq(r.remember(true, "miner"), 60 * 80, "and leaves the first's")
 	check_eq(r.remember(false, "miner"), 0, "the other leader's is its own")
+	r.people = 3
+	check_eq(r.remember(true, "miner"), 0, "so is that of three together")
+	check(NamesKo.fight_record(r, true, 7, "miner", 0)[0].begins_with("3명이 함께 · "), "which says so")

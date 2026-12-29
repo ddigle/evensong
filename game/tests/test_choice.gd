@@ -1093,6 +1093,11 @@ func _check_raise_main() -> void:
 	for i: int in 90:
 		a.step(main.players_on(Config.MAP_SURFACE))
 	check(ally.vitals.alive() and ally.vitals.hp == Config.REVIVE_HP and not main.nobody_to_raise(p), "main: he is up, and could go to her")
+	var says: Array[String] = []
+	for light: float in [0.0, 0.4, 0.0]:
+		main.hud.raising = light
+		says.append(main.hud.down_help())
+	check(says[0] == NamesKo.down_line(main.hud.down_alone) and says[1] == NamesKo.DOWN_LIGHT and says[2] == says[0], "the fallen one's screen: to wait for the light while it is over him, not the F that gives up (%s)" % [says])
 	main.free()
 
 

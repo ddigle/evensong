@@ -539,11 +539,11 @@ static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
 
 
-## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it: how long (`before`: the best time's ticks
 ## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
 ## 기록"): what each class's own line tells, and its words.
 static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
-	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+	var first: String = "%s%s%s · %s" % ["%d명이 함께 · " % r.people if r.people > 1 else "", "다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
 	if before > 0:
 		first += " (가장 빨랐을 때 %s)" % span(before)
 	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
@@ -623,9 +623,11 @@ const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
-## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
+## Under the down bars: nobody else on the map, or someone who could come, or a rose window's light over him that gets him up; the revive bar's
+## label; F held while down.
 const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
 const DOWN_HELP: String = "동료가 곁에서 {f} 길게 누르면 일어납니다"
+const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
@@ -823,9 +825,10 @@ static func friend_down(class_id: String, can_help: bool = true, afar: bool = fa
 	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
-## The down screen's second line: alone on the map, or with someone who could come.
-static func down_line(alone: bool) -> String:
-	return DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
+## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), alone on the map, or with
+## someone who could come.
+static func down_line(alone: bool, light: bool = false) -> String:
+	return DOWN_LIGHT if light else DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
 
 
 ## The rare zone's note.
