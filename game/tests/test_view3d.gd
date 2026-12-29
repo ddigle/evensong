@@ -1685,6 +1685,21 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
+	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
+		var drawn: Array[int] = []
+		for low: bool in [false, true] as Array[bool]:
+			View3D.low = low
+			p.skills.choice = id
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			view.casts.follow(a, true, 0.01)
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+			drawn.append(view.casts._shows[c.id].root.find_children("*", "MeshInstance3D", true, false).size())
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+		View3D.low = false
+		check_eq(drawn[0] - drawn[1], 14, "%s: the cheap picture has half its flowers or stones: %s" % [id, drawn])
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
