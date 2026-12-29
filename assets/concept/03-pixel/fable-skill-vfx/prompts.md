@@ -15,7 +15,7 @@
 - 금(도발·치유·성광·기절): #5c3d1e #9c6a1f #c9932b #f4c95d #fbe179 #fff4d6 (치유·기절은 #7a5a20부터)
 - 구리(땅 울리기. 내리찍기는 #613b18 #b54c0b #f8a102 #fbe179 #f9edd5, 쇠 #787980 #b7b9ba #e6e5f4): #4a2a1c #8c4a22 #c06a2e #df903f #efc58a / 돌 #2a2420 #4a423a #6b5e4f #a39d92 #d2cbb8 / 흙먼지 #4a3a2e #6b5e4f #9a8670 #c8b48f #e6d6b0
 - 상아-금(수호의 맹세·축복): #7a5a20 #c9932b #f4d27a #efe3c6 #ffffff
-- 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 녹(낙석): #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a
+- 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 흙(낙석): #1a1510 #6b5e4f #9a8670 #c8b48f #e6d6b0 #fff4d6 (레시피는 녹 #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a 그대로이고 `src/build.py`의 EARTH가 옮긴다. 녹 고리를 적의 불로 잘못 읽었다)
 - 풀-상아(휩쓸기): #4a5a2e #8fae4a #c8d890 #efe3c6 #ffffff, 잎 #2f4a22 #5a7a2e #8fae4a #c8e07a
 - 치유 빨강(회복 안개): #6e1c16 #b82e24 #d86a54 #f0a890 #f6d8c8
 - 보라(보호막 깨짐, 이단 사제의 fx_shield 색): #3b1f4d #8a5fb0 #b493cf #efe8d6 #ffffff
@@ -32,7 +32,8 @@
 | oath | OATH r64 | b1353dd1-bac0-47f2-aff9-06ecaf0a30ab | 7d101b08-3d55-47a2-a92e-ba9d3e8b79d7 | 6 × 146, 20fps | 상아 테두리 64, 안쪽 고리가 62→30으로 모임, 오르는 반짝이, 작은 십자 빛살 |
 | holy | HOLY r24 | 6c13dfa4-d0ef-43d5-b9c2-31547e6007dd | 2d053c56-e3bd-4945-9063-f7b48c06385e | 6 × 60, 20fps | 번쩍임, 빛살 8, 고리 6→24, 반짝이 |
 | rain_land | RAIN 착탄 r32 | 5c70a32e-5993-43fc-bb12-60b7cd478662 | c833c285-326b-4876-8dab-3c97060675d1 | 6 × 74, 20fps | 호박 고리 28→33(사라짐), 흙먼지 점, 튀는 줄 |
-| rocks_land | ROCKS 착탄 r28 | 5f4e0e15-c9ef-4751-8bad-f169fee9e59b | 2c60d3ec-8a08-45d5-a7e3-505a92bafae2 | 6 × 68, 20fps | 녹 고리 24→29, 흙먼지 덩이, 떨어지는 돌 조각(중력) |
+| rocks_land | ROCKS 착탄 r28 | 5f4e0e15-c9ef-4751-8bad-f169fee9e59b | 2c60d3ec-8a08-45d5-a7e3-505a92bafae2 | 6 × 68, 20fps | 흙먼지 덩이, 떨어지는 돌 조각(중력). 레시피의 고리 24→29는 `src/build.py`가 뗀다 |
+| rocks_land_ground | ROCKS 착탄의 고리(몸들 아래) | - | - | 6 × 68 | `src/build.py`의 ROCK_RING: 25→29, 두 칸은 2 px, 그 뒤 1 px |
 | crush | CRUSH 28 / 120° (+x를 보게 그려 조준으로 돌림) | fa9925b0-60ec-4a4c-9989-f0e3a7e62a03 | f529de41-30c4-434d-8a04-fa0729713b66 | 6 × 64, 20fps | 금 베기 호(arc slash, r21 ±60°), 끝의 충격 빛살, 불꽃 |
 | heavy | HEAVY 24 / 90° | 00d7c3aa-1b24-4e74-a2a4-f8705060af50 | 3021fe0d-037e-4591-9d3c-01103d2d3678 | 6 × 62, 20fps | 내려오는 쇠 호, 찍은 자리의 별, 돌 조각. 게임은 찍은 자리(조준 쪽 15 px)로 앞뒤를 정한다 (2026-12-11에 두 번 다시. 첫 판은 굵은 구리 호라 덩어리로 보였고 96a28127-dc95-4e0a-8e48-e4ea31e3f462, 둘째 판은 금이 같은 띠에 있어 얼굴을 덮었다 9f7df00c-e12e-44e9-ae7d-47bbbcc1a51e) |
 | heavy_ground | HEAVY의 갈라진 땅(몸들 아래, 안 돌림) | - | - | 6 × 36x26 | 손으로 찍은 금 여덟 갈래(`src/build.py`의 CRACKS). 두 칸에 벌어지고 그 뒤로는 픽셀이 같고 색만 끝에서부터 식는다. 첫 칸은 비었다(호가 내려오는 중) |
@@ -42,7 +43,7 @@
 | daze | DAZE(고행자 머리 위로 튀는 별) | f6b37a93-35e8-409d-8ea2-996ec049377e | 0dfaafa2-2caf-44fe-88b1-aa9ab3362b74 | 6 × 36x32, 20fps | 꽝 빛살 8, 위로 튀는 금 별 셋(custom star) |
 | stun_stars | 기절한 이단 머리 둘레(반복) | e635b163-12d8-4756-8e72-2b2cdf5a5781 | 1c31f2fa-f1fe-4ed3-9a63-666e2c09d313 | 8 × 28x16, 10fps | 금 별 셋이 납작한 원(r9, 0.3)을 한 바퀴 |
 | rain_warn | ARROWS 예고 r32(지연 동안 8칸) | c134afc6-d410-4648-a7e3-1eba2975c056 | 0ba0a51f-2461-4583-b28d-88b41db7449d | 8 × 84, 12fps | 호박 테두리 32(점점 밝게), 3→30으로 차오르는 안쪽 고리, 도는 눈금 4, 가운데 표시 |
-| rocks_warn | ROCKS 예고 r28 | 2a8c5935-f4a4-42ea-b593-da1f2f177331 | 8acb7903-9f01-43cd-a9b4-9d6b12df24a4 | 8 × 76, 12fps | rain_warn을 녹 램프로, 테두리 28, 안쪽 3→26 |
+| rocks_warn | ROCKS 예고 r28 | 2a8c5935-f4a4-42ea-b593-da1f2f177331 | 8acb7903-9f01-43cd-a9b4-9d6b12df24a4 | 8 × 76, 12fps | rain_warn을 녹 램프로(띠는 흙 램프, 테두리 안쪽에 어두운 줄: 낮의 돌바닥에서 보이게), 테두리 28, 안쪽 3→26 |
 | blessing | BLESSING r64(반복) | 04026905-f05a-4be7-bd35-810384ffe78b | fdb0eaf6-c1a7-42a4-9706-1634e3524012 | 8 × 140, 10fps | 상아 테두리 64(숨쉼), 도는 눈금 8, 오르는 빛 점 |
 | mist | MIST r32(반복) | f266eab1-e528-4ed7-865f-aced214749b9 | 976d9264-7309-43e8-a6ea-62c5d0e08bc4 | 8 × 76, 10fps | 치유 빨강 테두리 32, 깜박이는 분홍 방울, 십자 |
 

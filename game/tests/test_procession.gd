@@ -593,6 +593,10 @@ func _check_main() -> void:
 	priest.pos = main.player.sim_position + Vector2(20.0, 0.0)
 	main._update_trick_names()
 	check(main._named_elite != priest.id, "no trick is told of him")
+	priest.devout = false  # their night over (Procession._over)
+	main._update_trick_names()
+	check(priest.torch and main._named_elite == priest.id, "left over, he is an elite like the others, torch and all")
+	priest.devout = true
 	check(priest != null and a.procession.guards.size() == Config.PROCESSION_GUARDS.size() and not priest.march.is_empty()
 		and main.player.sim_position.distance_to(a.procession.place) < 9.0 * Config.TILE, "--test-room=procession: they come by")
 	main.get_parent().remove_child(main)

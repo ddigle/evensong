@@ -55,6 +55,7 @@ func run() -> Array[String]:
 	await _check_late_join()
 	await _check_map_entry()
 	await _check_benefits()
+	await _check_deeds()
 	await _check_bodies()
 	await _check_altar_bodies()
 	await _check_holder_left()
@@ -416,7 +417,7 @@ func _check_rows_codec() -> void:
 	var col: Collection = Collection.new()
 	var whole: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
 	check_eq(whole.size(), NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.total(), "every row of the table")
-	check_eq(whole.size(), 45, "45 B with today's eight rows")
+	check_eq(whole.size(), 81, "81 B with today's twenty rows")
 	check_eq(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.ROWS, 405, "405 B when the table is full")
 	check(Collection.ROWS - 1 < NetProtocol.ROW_REGISTERED and Collection.ROWS <= 255, "a row's number fits beside its registered bit, the rows a byte's count")
 	var blank: NetProtocol.RowsState = NetProtocol.decode_rows(whole)
@@ -429,7 +430,7 @@ func _check_rows_codec() -> void:
 	var bytes: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
 	var c: NetProtocol.RowsState = NetProtocol.decode_rows(bytes)
 	check(c.ok and c.kills == 3 and c.chosen == col.chosen() and c.rows == Collection.all_rows(), "round trip: the kills, the chosen skills, the rows")
-	check(c.ok and c.registered == PackedByteArray([1, 1, 1, 1, 1, 0, 0, 0]) and c.counts[last] == Collection.COUNT_MAX and c.counts.count(0) == Collection.total() - 1,
+	check(c.ok and c.registered.slice(0, 5) == PackedByteArray([1, 1, 1, 1, 1]) and c.registered.count(1) == 5 and c.counts[last] == Collection.COUNT_MAX and c.counts.count(0) == Collection.total() - 1,
 		"five registered, 65535 in the last row")
 	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE], NetProtocol.ROW_REGISTERED, "row 0, registered: its number with bit 7")
 	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * last], last, "the last row, not registered: its number alone")
@@ -847,8 +848,10 @@ func _check_capture_landing() -> void:
 	check_eq(herd.stat("captured"), 1, "the herd counted it")
 	check_eq(herd.waiting.size(), 1, "its place waits")
 	check(m.inventory_dirty, "the owner gets its inventory")
+	m.player.inventory.add(&"hide_fine", 1)
 	_tick(r, 2 + r.delay)
-	check(r.host.collection().has(&"first_rare_essence"), "holding the material is an entry too")
+	check(r.host.collection().has(&"first_hide_fine"), "holding a whole hide is an entry too")
+	check(p2.s.client.collection.progress_of(&"first_rare_essence") == 1 and not p2.s.client.collection.counts_here, "and the capture one of the archer's three, by the host's count")
 	for peer: Client in [c, p2]:
 		check_eq(peer.s.client.collection.bits(), r.host.collection().bits(), "client %d has the entries" % peer.peer)
 		check_eq(peer.s.client.collection.describe(), r.host.collection().describe(), "client %d: the same words" % peer.peer)
@@ -871,7 +874,7 @@ func _check_capture_landing() -> void:
 		var host_chosen: String = r.host.hunt_result()["chosen"]
 		var counts_here: String = peer.s.client.hunt_result()["counts"]
 		var chosen_here: String = peer.s.client.hunt_result()["chosen"]
-		check(host_counts == "%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
+		check(host_counts == "6:1,%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
 			and counts_here == host_counts and chosen_here == host_chosen, "review: client %d's report has the count and the chosen skill as the host's (%s | %s)" % [
 			peer.peer, counts_here, chosen_here])
 	check(p2.s.client.rows_msgs == 3 and p2.s.client.tally_msgs == 1 and said.size() == 4, "format-29: in one more collection message, nothing said (%s)" % [said])
@@ -1455,7 +1458,7 @@ func _check_benefits() -> void:
 	var deer: CreatureSim = herd.put_resting(DEER, f + Vector2(90, 0), 100)
 	check_eq(Collection.arrow_damage(12, m.player), 12, "no entries: a bow's 12")
 	check_eq(Collection.defence_bonus(m.player.data), 0, "no defence")
-	col.put_test(3, 0)
+	col.put_test_page(ARCHER)
 	_tick(r, 2)
 	check(c.s.client.collection.benefit(&"class"), "the client lights the class benefit")
 	check_eq(Collection.arrow_damage(12, m.player), 13, "the host's number: 13")
@@ -1493,11 +1496,37 @@ func _check_benefits() -> void:
 	sh.clock = Config.COLLECTION_RESTOCK_TICKS - 2
 	var restocks: int = r.host.restocks
 	_tick(r, 3)
-	check_eq(r.host.restocks, restocks, "at seven minutes with five entries: not yet")
+	check_eq(r.host.restocks, restocks, "at seven minutes with seven entries: not yet")
 	col.put_test(8, 0)
 	_tick(r, 2)
 	check(c.s.client.collection.world_benefit(), "the client lights the world benefit")
 	check_eq(r.host.restocks, restocks + 1, "eight entries: the running clock is past seven minutes, the next tick restocks")
+	_free_rig(r)
+
+
+## What a guest does is counted by the host alone; counts go out bundled, an entry that is full at once.
+func _check_deeds() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var c: Client = _join(r, 101, "herbalist", spot(r))
+	var m: NetMember = member_of_peer(r, 101)
+	var row: int = Collection.number_of(&"herbalist_gather")
+	_tick(r, Config.NET_COLLECTION_COUNT_TICKS + 2)
+	var sent: int = r.host.collection_msgs_sent
+	for i: int in 20:
+		Collection.deed(m.player, &"gather")
+		_tick(r)
+	check_eq(r.host.collection().count_at(row), 20, "the host counts what the guest gathers")
+	check(r.host.collection_msgs_sent <= sent + 1, "not a message for each: %d" % (r.host.collection_msgs_sent - sent))
+	_tick(r, Config.NET_COLLECTION_COUNT_TICKS + 2)
+	check_eq(c.s.client.collection.count_at(row), 20, "a second later the guest has them all")
+	c.s.client.collection.did("herbalist", &"gather", 5)
+	check_eq(c.s.client.collection.count_at(row), 20, "the guest's own machine counts nothing")
+	Collection.deed(m.player, &"gather", 1)
+	_tick(r, 2)
+	Collection.deed(m.player, &"gather", 9)
+	_tick(r, 2)
+	check(c.s.client.collection.has(&"herbalist_gather"), "the full entry is told at once")
 	_free_rig(r)
 
 
