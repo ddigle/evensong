@@ -406,8 +406,12 @@ func _check_leader_met(main: Main) -> void:
 	p.sim_position = room.floor_px().get_center()
 	main._watch_leader()
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader(0)]), "in his room: the leader")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "in his room: the leader, no potions counted")
 	p.sim_position = stood
+	main._ticks_run += Main.LEADER_FALL_TICKS + 1
+	main._update_next_step()
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader(0)]), "away from it: counted again")
+	main._ticks_run -= Main.LEADER_FALL_TICKS + 1
 	main._watch_leader()
 	p.vitals.life = Vitals.Life.DOWN
 	main._watch_leader()
