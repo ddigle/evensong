@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	await _check_throw_requests()
 	await _check_poison_kill()
 	await _check_heal_and_buff()
+	await _check_drink_under_a_hat()
 	await _check_client_crafts()
 	await _check_late_join_effects()
 	await _check_four_potions()
@@ -765,6 +766,44 @@ func _check_heal_and_buff() -> void:
 	check_prediction("heal and buff / paladin", c)
 	check_prediction("heal and buff / archer", c2)
 	_free_rig(r)
+
+
+## A guest hit while it drinks: with a hat on (docs/design/gear.md 1) the drink goes on at the host and on its own screen, and heals; without
+## one it is broken off on both.
+func _check_drink_under_a_hat() -> void:
+	for hat: StringName in [&"", &"hat_t1"] as Array[StringName]:
+		var r: Rig = _rig(HERB, false, {"paladin": 40})
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+		var m: NetMember = hm(r, c)
+		m.player.gear_on = true
+		give(m, &"potion_healing", 1, ItemDB.Grade.COMMON)
+		if not hat.is_empty():
+			m.player.inventory.wear(ItemStack.new(hat, 1, 0))
+		_tick(r, 8)
+		var mine: Player = c.s.local.player
+		var slot: int = slot_of(mine.inventory, &"potion_healing")
+		m.player.inventory.select(slot)
+		mine.inventory.select(slot)
+		check(slot >= 0 and (mine.inventory.piece(Gear.PART_HAT) != null) == not hat.is_empty(), "'%s': setup: the guest has the potion and what it wears" % hat)
+		press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+		tick_until(r, func() -> bool: return m.player.action_anim == Config.DRINK_ANIM, 30)
+		check(m.player.hands_busy() and c.s.client.prediction.sim.action == Config.DRINK_ANIM, "'%s': setup: it drinks, there and here" % hat)
+		m.player.take_hit(5, true, false, Element.Hit.BLOW)
+		var hurt: int = m.player.vitals.hp
+		var cut: int = 0
+		for i: int in 12:
+			_tick(r)
+			cut += int(c.s.client.prediction.sim.action != Config.DRINK_ANIM and m.player.action_anim == Config.DRINK_ANIM)
+		if not hat.is_empty():  # nothing else has changed in the bag yet: the wear alone is sent
+			check_eq([m.player.inventory.piece(Gear.PART_HAT).durability, mine.inventory.piece(Gear.PART_HAT).durability], [99, 99], "the guest sees the hat wear, with no armour on")
+		tick_until(r, func() -> bool: return m.player.action_anim < 0, 90)
+		_tick(r, 6)
+		check(hurt < 40 and cut == 0, "'%s': the blow hurts, and the guest's screen shows no other than the host has (%d ticks)" % [hat, cut])
+		check_eq(m.player.vitals.hp > hurt, not hat.is_empty(), "'%s': the potion heals after it" % hat)
+		check_eq(c.s.client.prediction.sim.vit.hp, m.player.vitals.hp, "'%s': the guest's HP is the host's" % hat)
+		check_eq(mine.inventory.count_of(&"potion_healing"), 1 if hat.is_empty() else 0, "'%s': and its bag" % hat)
+		_free_rig(r)
 
 
 ## The host places the table before a client joins (the welcome's snapshot has it); a herbalist client crafts there

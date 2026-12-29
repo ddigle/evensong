@@ -101,7 +101,7 @@ func _check_join_with_character() -> void:
 	var r: Rig = _rig(PALADIN)
 	var bob: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
 	# format-29: a hat it hides, and something on every part (five armours called a hat, gloves, a bottom, shoes and a cloak while this joins:
-	# no item of this build is of one of those parts, so a real joiner brings five empty parts).
+	# this build has items of the first alone).
 	TestNet.as_parts(true)
 	for i: int in TestNet.PART_PIECES.size():
 		bob.worn[i] = ItemStack.new(TestNet.PART_PIECES[i], 1, ItemDB.Grade.NONE, 20 + i)

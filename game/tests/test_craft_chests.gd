@@ -147,14 +147,14 @@ func _check_near() -> void:
 func _check_plan() -> void:
 	var i: Crafting.Ingredient = Crafting.recipe(&"armor_t2").inputs[0]
 	var inv: Inventory = Inventory.new()
-	var near: WorldData.Chest = box([ItemStack.new(i.item, 1, maxi(i.grade, 0)), null, ItemStack.new(i.item, 2, maxi(i.grade, 0))])
+	var near: WorldData.Chest = box([ItemStack.new(i.item, 1, maxi(i.grade, 0)), null, ItemStack.new(i.item, 1, maxi(i.grade, 0))])
 	var next: WorldData.Chest = box([ItemStack.new(i.item, i.count, maxi(i.grade, 0))])
 	inv.add(i.item, 1)
 	var from: Array[String] = []
 	for t: Crafting.Take in Crafting.plan(inv, i, [near, next]):
 		from.append("%s%d:%d" % ["bag" if t.chest == null else "near" if t.chest == near else "next", t.slot, t.count])
-	check_eq(from, ["bag0:1", "near2:2", "near0:1", "next0:%d" % (i.count - 4)] as Array[String], "the bag, then the nearest chest, its last slot first")
-	check_eq(Crafting.have_input(inv, i, [near, next]), 4 + i.count, "all of it counted")
+	check_eq(from, ["bag0:1", "near2:1", "near0:1", "next0:%d" % (i.count - 3)] as Array[String], "the bag, then the nearest chest, its last slot first")
+	check_eq(Crafting.have_input(inv, i, [near, next]), 3 + i.count, "all of it counted")
 	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
 	inv.add(i.item, i.count)
 	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")

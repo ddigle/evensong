@@ -1650,7 +1650,16 @@ func _check_recipes() -> void:
 	check(mine.armor != null and mine.armor.id == &"armor_rare" and mine.armor.durability == q.player.inventory.armor.durability, "and on the client, with its durability")
 	var hp: int = q.player.vitals.hp
 	q.player.take_hit(12, true)
-	check_eq(hp - q.player.vitals.hp, 7, "a knife's 12 less the rare armour's 5")
+	check_eq(hp - q.player.vitals.hp, 9, "a knife's 12 less the rare armour's 3")
+	q.player.inventory.add(&"hat_t2", 1)
+	q.op_budget = NetMember.OP_BUDGET_MAX
+	r.host.run_frame(q, _op(NetProtocol.Op.ARMOR, Config.MAP_SURFACE, Vector2i.ZERO, slot_of(q.player.inventory, &"hat_t2")))
+	q.player.vitals.invuln_ticks = 0
+	hp = q.player.vitals.hp
+	q.player.take_hit(12, true)
+	check_eq(hp - q.player.vitals.hp, 7, "with the hat that goes with it, the silver one: 5 off, as the rare armour alone gave before the hats")
+	_tick(r, 3)
+	check(mine.piece(Gear.PART_HAT) != null and mine.piece(Gear.PART_HAT).id == &"hat_t2" and mine.armor.id == &"armor_rare", "both on the client")
 	o.s.local.player.gear_on = true  # as Main has it for a session's own player
 	check(q.player.dash_cost() == 28 and o.s.local.player.dash_cost() == 28, "a dash costs 28 on the host and on the client")
 	_free_rig(r)
