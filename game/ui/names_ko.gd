@@ -16,6 +16,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
+	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -122,16 +123,16 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다.", "{crystal_from}"],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
 	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
-## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
-const ARMOR_T2_DEFENCE: int = 5
 
 ## Collection entries (Config.COLLECTION_ENTRIES ids).
 const ENTRIES: Dictionary[StringName, String] = {
@@ -193,6 +194,8 @@ static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> Str
 ## R89: what the element on `id` does.
 static func element_does(id: StringName) -> String:
 	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
+	if Gear.part_of(id) == Gear.PART_HAT:
+		text = text.replace("(합쳐서 절반까지)", "")  # the armours' cards say it; a hat's has no row for it (InfoCard.BAG_MAX_H)
 	return text.format(facts(id))
 
 
@@ -235,7 +238,7 @@ static func used_at(id: StringName) -> String:
 ## defence, its potion's row of Config).
 static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dictionary:
 	var g: int = maxi(grade, ItemDB.Grade.COMMON)
-	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), ARMOR_T2_DEFENCE)
+	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), 0)
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
@@ -899,6 +902,11 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 static func dash_armor_note(id: StringName) -> String:
 	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
 
+
+## What a hat does (Config.HATS_HANDS, HATS_SHOT), said when it is first put on.
+static func hat_note(id: StringName) -> String:
+	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
+
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
 ## would run over the effects' words at the left).
@@ -1240,7 +1248,6 @@ static func with_key(label: String) -> String:
 
 ## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
 const WORN_TITLE: String = "내 장비"
-const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
 const WORN_NO_WEAPON: String = "든 무기가 없습니다"
 const WORN_KNIFE: String = "이단의 칼"
 const WORN_SHOT: String = "석궁"
@@ -1248,15 +1255,13 @@ const WORN_HALF: String = "절반"
 const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
 
 
-static func worn_defence(armor: int, shared: int) -> String:
-	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
-
-
 ## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
 const PARTS: Dictionary[StringName, String] = {
 	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
 }
 const PART_EMPTY: String = "비어 있습니다."
+const PART_WEAR: String = "손에 들고 클릭하면 입습니다."
+const PART_MAKE: String = "모루에서 만듭니다."
 const WORN_ALL: String = "입은 것"
 
 
@@ -1293,6 +1298,8 @@ const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
 const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
+const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
+const COMPARE_SHOT_NOT: String = "날아오는 것에 끊김"
 const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"

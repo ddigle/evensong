@@ -26,7 +26,8 @@ const WANT: Dictionary[StringName, Array] = {
 	&"holy_light_t1": ["anvil", 1, {&"ingot_copper": 2, &"ingot_iron": 1}],
 	&"pickaxe_t1": ["anvil", 1, {&"ingot_iron": 2, &"planks": 2}],
 	&"sickle_t1": ["anvil", 1, {&"ingot_iron": 1, &"ingot_copper": 1, &"planks": 1}],
-	&"armor_t1": ["anvil", 1, {&"ingot_iron": 3, &"ingot_copper": 1}],
+	&"armor_t1": ["anvil", 1, {&"ingot_iron": 2, &"ingot_copper": 1}],
+	&"hat_t1": ["anvil", 1, {&"ingot_iron": 1, &"ingot_copper": 1}],
 	&"relic_bench": ["anvil", 1, {&"planks": 4, &"ingot_copper": 2, &"ingot_iron": 1}],
 	&"torch": ["relic", 4, {&"ingot_copper": 1, &"planks": 1}],
 }
@@ -159,10 +160,10 @@ func _check_chain_unlocks() -> void:
 		"iron ingots + planks: the sword and the pickaxe")
 	inv.add(&"ingot_copper", 1)
 	check_eq(_ids(Crafting.shown_recipes(Crafting.ANVIL, inv)), [&"ingot_iron", &"sword_t1", &"bow_t1", &"holy_light_t1",
-		&"pickaxe_t1", &"sickle_t1", &"armor_t1", &"relic_bench"], "copper ingots too: every anvil recipe but copper smelting")
+		&"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1", &"relic_bench"], "copper ingots too: every anvil recipe but copper smelting")
 	check_eq(_ids(Crafting.shown_recipes(Crafting.RELIC, inv)), [&"torch"], "the relic bench: the torch")
 	inv.clear()
-	check_eq(Crafting.shown_recipes(Crafting.ANVIL, inv).size(), 8, "the unlocks stay when the items are gone")
+	check_eq(Crafting.shown_recipes(Crafting.ANVIL, inv).size(), 9, "the unlocks stay when the items are gone")
 
 
 ## The ids of `list` without the M7b build pieces and the tools made by hand (Config.BUILD_RECIPES, FARM_RECIPES: test_building.gd checks those): the
@@ -605,9 +606,10 @@ func _check_main() -> void:
 
 
 ## A recipe kept on the screen (Hud.pin_row) at the open anvil: one at a time, what is short in the top middle once the panel is closed, told once
-## when the last of it came, gone when it is made. Two iron ingots and copper are held.
+## when the last of it came, gone when it is made. One iron ingot and copper are held.
 func _check_pin(main: Main, p: Player) -> void:
 	var hud: Hud = main.hud
+	p.inventory.remove(p.inventory.slots.find_custom(func(st: ItemStack) -> bool: return st != null and st.id == &"ingot_iron"), 1)
 	var drop: InputEventAction = InputEventAction.new()
 	drop.action = &"drop"
 	drop.pressed = true
@@ -627,7 +629,7 @@ func _check_pin(main: Main, p: Player) -> void:
 	check(not Hud.can_pin(Crafting.recipe(Config.CALL_LEADER), "paladin"), "nor a boss's call")
 	check(hud.pin_line().is_empty(), "not over the panel")
 	main.toggle_tab()
-	check_eq(hud.pin_line(), PackedStringArray([NamesKo.item(&"armor_t1") + ":", "%s 2/3" % NamesKo.item(&"ingot_iron")]), "closed: only what is short")
+	check_eq(hud.pin_line(), PackedStringArray([NamesKo.item(&"armor_t1") + ":", "%s 1/2" % NamesKo.item(&"ingot_iron")]), "closed: only what is short")
 	var w: int = 120
 	check(not hud.next_step_shown() or hud.pin_at(w).y >= hud.next_step_at(w).y + UiText.LINE, "under the next step")
 	p.inventory.add(&"ingot_iron", 2)

@@ -2198,8 +2198,11 @@ func _check_every_world_fixture() -> void:
 			set_somewhere.append_array(cells)
 			if version == WorldSave.FORMAT_VERSION:
 				var surface_written: PackedByteArray = map_parts(sections_of(first)["MAP0"])["raw"]
-				check(differing(first, bytes) == PackedStringArray(["MAP0"]) and surface_written == surface_now,
-					"%s: opened and written with nothing stepped it is the file it was, but for the merchant's new goods (%s)" % [what, ", ".join(differing(first, bytes))])
+				check(differing(first, bytes) == PackedStringArray(["ITEM", "MAP0"]) and surface_written == surface_now,
+					"%s: opened and written with nothing stepped it is the file it was, but for the merchant's new goods and the items' names (%s)" % [what, ", ".join(differing(first, bytes))])
+				var names_was: PackedByteArray = sections["ITEM"].slice(2)
+				var names_now: PackedByteArray = sections_of(first)["ITEM"].slice(2)
+				check(names_now.slice(0, names_was.size()) == names_was and names_now.size() > names_was.size(), "%s: the items' names as they were, the new ones after them" % what)
 		if not saint:
 			check(s2.boss2 != null and s2.boss2.state == WorldSave.BOSS_ASLEEP and Array(s2.boss2.hits).all(func(hits: int) -> bool: return hits == 0)
 				and not s2.boss2.fallen.has(true) and not WorldProgress.boss2_dead(s2.maps[Config.MAP_SURFACE]),
@@ -2886,17 +2889,15 @@ func _check_character_parts() -> void:
 			repair = r
 	if not check(pin != null and others != null and repair != null, "setup: a recipe a paladin may keep, another class's, a repair"):
 		return
-	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
-	def.part = Gear.PART_HAT
 	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
 	c.name = "parts"
 	c.class_id = "paladin"
 	c.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 12)
-	c.worn[0] = ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE, 31)
+	c.worn[0] = ItemStack.new(&"hat_t2", 1, ItemDB.Grade.NONE, 31)
 	c.worn[0].rune = 7
 	c.worn[0].tempered = 1
 	c.hide_hat = true
-	c.seen = [&"armor_t1", &"armor_t2"]
+	c.seen = [&"armor_t1", &"hat_t2"]
 	c.pinned = pin.id
 	c.gifts = PackedStringArray(["hat", "second_gift_2"])
 	c.kept = {"records": {"leader": [1200, 4294967295], "saint": [0.5, -3]}, "keep": [3, 17], "note": "a later build's \"words\"", "flag": true, "nil": null}
@@ -2907,7 +2908,7 @@ func _check_character_parts() -> void:
 	var hat_json: Dictionary = {}
 	if typeof(worn_json.get("hat")) == TYPE_DICTIONARY:
 		hat_json = worn_json["hat"]
-	check(str(hat_json.get("item")) == "armor_t2" and _number(hat_json.get("durability")) == 31 and _number(hat_json.get("rune")) == 7
+	check(str(hat_json.get("item")) == "hat_t2" and _number(hat_json.get("durability")) == 31 and _number(hat_json.get("rune")) == 7
 		and _number(hat_json.get("tempered")) == 1 and worn_json.size() == 5 and typeof(worn_json["cloak"]) == TYPE_NIL,
 		"the hat under \"worn\" as a stack is written anywhere, the other four null (%s)" % JSON.stringify(worn_json))
 	check_eq([json.get("hide_hat"), json.get("pinned"), json.get("gifts")], [true, String(pin.id), ["hat", "second_gift_2"]],
@@ -2917,7 +2918,6 @@ func _check_character_parts() -> void:
 		"a later build's keys come after this build's own, in their order")
 	var r1: CharacterSave.Result = CharacterSave.read(first)
 	if not check(r1.ok() and r1.fitted.is_empty(), "it reads with nothing fitted: %s %s" % [r1.error, " ".join(r1.fitted)]):
-		def.part = Gear.PART_TOP
 		return
 	var b: CharacterSave.Sheet = r1.character
 	check(Storage.same_stack(b.worn[0], c.worn[0]) and b.worn.slice(1) == none.slice(1) and Storage.same_stack(b.armor, c.armor) and b.hide_hat
@@ -2929,7 +2929,7 @@ func _check_character_parts() -> void:
 	inv.worn[3] = ItemStack.new(&"armor_t1", 1, 0)
 	b.to_inventory(inv)
 	check(Storage.same_stack(inv.piece(Gear.PART_HAT), c.worn[0]) and inv.worn[0] != b.worn[0] and inv.worn.slice(1) == none.slice(1) and inv.hide_hat
-		and inv.has_seen(&"armor_t2"), "into an inventory: the hat on its part (a copy), nothing of what was worn there before, hidden, and had")
+		and inv.has_seen(&"hat_t2"), "into an inventory: the hat on its part (a copy), nothing of what was worn there before, hidden, and had")
 	var out: CharacterSave.Sheet = CharacterSave.from_inventory("parts", "paladin", inv)
 	check(Storage.same_stack(out.worn[0], c.worn[0]) and out.worn[0] != inv.worn[0] and out.hide_hat and out.pinned.is_empty() and out.gifts.is_empty()
 		and out.kept.is_empty(), "and out of it; what an inventory does not hold (the recipe on the screen, the gifts, a later build's keys) is Main's to carry")
@@ -2947,12 +2947,12 @@ func _check_character_parts() -> void:
 	back.pinned = b.pinned
 	back.gifts = b.gifts
 	back.kept = b.kept
-	check(Storage.same_stack(mine.piece(Gear.PART_HAT), c.worn[0]) and mine.worn.slice(1) == none.slice(1) and mine.hide_hat and mine.has_seen(&"armor_t2"),
+	check(Storage.same_stack(mine.piece(Gear.PART_HAT), c.worn[0]) and mine.worn.slice(1) == none.slice(1) and mine.hide_hat and mine.has_seen(&"hat_t2"),
 		"the client's inventory from the host's message: the hat, hidden, nothing else worn")
 	check_eq(unsaved(CharacterSave.encode(back)), unsaved(first), "file -> sheet -> host -> inventory message -> client -> file: the same text")
 	# By hand. Version 2 reads the four keys; version 1 does not look at them (the builds that wrote it did not), and keeps what it has no word for.
 	var hand: Dictionary = {"format": "evensong-character", "version": 2, "class": "paladin", "slots": [],
-		"armor": {"item": "armor_t1", "count": 1}, "worn": {"hat": {"item": "armor_t2", "count": 1, "durability": 5}}, "hide_hat": true,
+		"armor": {"item": "armor_t1", "count": 1}, "worn": {"hat": {"item": "hat_t2", "count": 1, "durability": 5}}, "hide_hat": true,
 		"pinned": String(pin.id), "gifts": ["hat", "b_2", "hat"], "later": {"a": 1}}
 	var h: CharacterSave.Result = CharacterSave.read(JSON.stringify(hand).to_ascii_buffer())
 	check(h.ok() and h.fitted.is_empty() and h.character.worn[0] != null and h.character.worn[0].durability == 5 and h.character.worn.slice(1) == none.slice(1)
@@ -2998,12 +2998,12 @@ func _check_character_parts() -> void:
 		["worn", {"ring": null}, "worn has a part 'ring', which this game has not (the top is \"armor\")"],
 		["worn", {"armor": null}, "worn has a part 'armor', which this game has not (the top is \"armor\")"],
 		["worn", {"hat": {"item": "armor_t1", "count": 1}}, "hat holds armor_t1, which is worn as armor"],
-		["worn", {"gloves": {"item": "armor_t2", "count": 1}}, "gloves holds armor_t2, which is worn as hat"],
+		["worn", {"gloves": {"item": "hat_t2", "count": 1}}, "gloves holds hat_t2, which is worn as hat"],
 		["worn", {"cloak": {"item": "sword_t1", "count": 1}}, "cloak holds sword_t1, which is no armour"],
 		["worn", {"hat": {"item": "no_such", "count": 1}}, "worn hat: unknown item 'no_such'"],
 		["worn", {"hat": 3}, "worn hat is not a stack"],
-		["worn", {"hat": {"item": "armor_t2", "count": 1, "rune": 16}}, "worn hat: armor_t2 rune must be a whole number 0..15"],
-		["armor", {"item": "armor_t2", "count": 1}, "armor holds armor_t2, which is worn as hat"],
+		["worn", {"hat": {"item": "hat_t2", "count": 1, "rune": 16}}, "worn hat: hat_t2 rune must be a whole number 0..15"],
+		["armor", {"item": "hat_t2", "count": 1}, "armor holds hat_t2, which is worn as hat"],
 		["armor", {"item": "sword_t1", "count": 1}, "armor holds sword_t1, which is no armour"],
 		["gifts", "hat", "gifts is not a list"], ["gifts", null, "gifts is not a list"],
 		["gifts", many, "gifts has %d entries, at most %d" % [CharacterSave.GIFTS_MAX + 1, CharacterSave.GIFTS_MAX]],
@@ -3020,8 +3020,8 @@ func _check_character_parts() -> void:
 		check_eq([got.character == null, got.error], [true, row[2]], "\"%s\": %s is refused, and says why" % [row[0], JSON.stringify(row[1]).left(60)])
 	var old_top: Dictionary = hand.duplicate(true)
 	old_top["version"] = 1
-	old_top["armor"] = {"item": "armor_t2", "count": 1}
-	check_eq(CharacterSave.read(JSON.stringify(old_top).to_ascii_buffer()).error, "armor holds armor_t2, which is worn as hat",
+	old_top["armor"] = {"item": "hat_t2", "count": 1}
+	check_eq(CharacterSave.read(JSON.stringify(old_top).to_ascii_buffer()).error, "armor holds hat_t2, which is worn as hat",
 		"a version 1 file with a hat in \"armor\" is refused too (no build that wrote version 1 had one)")
 	many.resize(CharacterSave.GIFTS_MAX)
 	many[0] = "x".repeat(CharacterSave.GIFT_NAME_MAX)
@@ -3031,11 +3031,10 @@ func _check_character_parts() -> void:
 	check(full_r.ok() and full_r.fitted.is_empty() and full_r.character.gifts.size() == CharacterSave.GIFTS_MAX
 		and CharacterSave.read(CharacterSave.encode(full_r.character)).character.gifts == full_r.character.gifts,
 		"%d gifts, one with a name of %d letters: the most, read and written back" % [CharacterSave.GIFTS_MAX, CharacterSave.GIFT_NAME_MAX])
-	def.part = Gear.PART_TOP
-	check_eq(Gear.part_of(&"armor_t2"), Gear.PART_TOP, "(the piece is a top again)")
 	var real: Dictionary = hand.duplicate(true)
+	real["worn"] = {"hat": {"item": "armor_t2", "count": 1}}
 	check_eq(CharacterSave.read(JSON.stringify(real).to_ascii_buffer()).error, "hat holds armor_t2, which is worn as armor",
-		"with the items as they are, no file of this build can hold a hat: every armour is a top")
+		"the silver armour on the head: refused")
 	_check_character_kept_keys(hand)
 
 

@@ -284,9 +284,11 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 	var has: StringName = Element.working(next)
 	var held_firm: bool = armor and Gear.steady_piece(mine)
 	var holds_firm: bool = armor and Gear.steady_piece(next)
+	var shot_was: bool = armor and Gear.firm_shot(mine)
+	var shot_now: bool = armor and Gear.firm_shot(next)
 	var dash: int = Gear.dash_cost(mine) if armor else 0
 	var dash_now: int = Gear.dash_cost(next) if armor else 0
-	if was == now and left == left_now and had == has and held_firm == holds_firm and dash == dash_now:
+	if was == now and left == left_now and had == has and held_firm == holds_firm and shot_was == shot_now and dash == dash_now:
 		return out
 	out.append([label, UiText.DIM])
 	if was != now or Element.plain(mine.id) != Element.plain(next.id):  # the same piece repaired or enchanted: only what changes
@@ -298,6 +300,8 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
 	if held_firm != holds_firm:
 		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
+	if shot_was != shot_now:
+		out.append([NamesKo.COMPARE_SHOT if shot_now else NamesKo.COMPARE_SHOT_NOT, _better(1 if shot_now else -1)])
 	if dash != dash_now:
 		out.append(["%s %d→%d" % [NamesKo.COMPARE_DASH, dash, dash_now], _better(dash - dash_now)])
 	if had != has:
@@ -359,7 +363,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
-		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
+		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] not in [NamesKo.COMPARE_STEADY, NamesKo.COMPARE_SHOT])  # its own words above say those
 		c.blocks.append(bare if bare.size() > 1 else rows)
 		spare.append_array([note, NamesKo.item_does(s.id, s.grade)])
 	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
@@ -384,7 +388,7 @@ static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:
 static func _against(inv: Inventory, mine: ItemStack) -> String:
 	if mine == null:
 		return ""
-	return NamesKo.COMPARE_WORN if mine == inv.armor else NamesKo.COMPARE_HAND if mine == inv.stack_at(inv.selected) else NamesKo.COMPARE_BAG
+	return NamesKo.COMPARE_WORN if Gear.is_armor(mine.id) else NamesKo.COMPARE_HAND if mine == inv.stack_at(inv.selected) else NamesKo.COMPARE_BAG
 
 
 ## What making `r` would change (compare): a new piece beside the one it takes the place of, the piece it repairs or enchants before and after.
@@ -412,7 +416,18 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 	return compare(_against(inv, mine), mine, made, who)
 
 
-## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
+## The card of part `part` (Gear.PARTS) with nothing on: how to put a piece of `inv` there on, or where one is made.
+static func of_bare(part: StringName, inv: Inventory) -> Content:
+	var c: Content = Content.new(NamesKo.PARTS[part] + " 칸")
+	c.line(NamesKo.PART_EMPTY)
+	var has: bool = inv.slots.any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == Gear.PARTS.find(part))
+	c.line(NamesKo.PART_WEAR if has else NamesKo.PART_MAKE, UiText.DIM)
+	if has:
+		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), UiText.DIM)
+	return c
+
+
+## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
 static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, chests: Array[WorldData.Chest] = []) -> Content:
 	if worn == null:
 		var c: Content = Content.new("갑옷 칸")

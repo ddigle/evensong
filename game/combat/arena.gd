@@ -1065,12 +1065,15 @@ func on_emptied() -> void:
 ## too). Nobody holding: the progress resets.
 func _revive(players: Array[Player]) -> void:
 	for p: Player in players:
+		p.reviving = false
+	for p: Player in players:
 		if p.vitals.life != Vitals.Life.DOWN:
 			continue
 		var reviver: Player = reviver_for(p, players)
 		if reviver == null:
 			p.vitals.revive_ticks = 0
 			continue
+		reviver.reviving = true  # Player.hands_busy
 		p.vitals.revive_ticks += 1
 		if p.vitals.revive_ticks >= revive_needed(reviver):
 			p.revive_now()

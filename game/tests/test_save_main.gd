@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	await _check_choice_kept()
 	await _check_foes_carried()
 	await _check_character_kept()
+	await _check_hat_given()
 	await _check_cut_write()
 	await _check_down_quit()
 	await _check_processes()
@@ -1048,9 +1049,8 @@ func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
 ## as .tmp.broken), not refused for good.
 ## format-29 (docs/design/format.md "캐릭터 저장 2", the row of commit 3): what a character's file holds beside its bag goes through a run
 ## and its saves. The recipe kept on the screen ("pinned") is the screen's; the gifts it has had and a later build's keys are the file's
-## (nothing in this build reads or changes them: Main carries them from save to save); the hidden hat and a worn piece of another part are
-## the inventory's. No item of this build is a hat and no key hides one, so the file is written by hand and one piece called a hat for
-## the length of the test (ItemDB's def, put back at the end).
+## (Main carries them from save to save; a new one's has the hat's, CharacterSave.give_hat); the hidden hat and a worn piece of another part are
+## the inventory's. No key hides a hat, so the file is written by hand.
 func _check_character_kept() -> void:
 	var a: Main = await _open(["--world=kept", "--character=keeper", "--class=paladin"])
 	_step(a, 1)
@@ -1058,18 +1058,16 @@ func _check_character_kept() -> void:
 	var path: String = _character_file("keeper")
 	var fresh: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	check_eq([JSON.stringify(fresh.get("worn")), fresh.get("hide_hat"), fresh.get("gifts"), fresh.has("pinned")],
-		[JSON.stringify({"hat": null, "gloves": null, "bottom": null, "shoes": null, "cloak": null}), false, [], false],
-		"a new character's file: five parts with nothing on them, the hat shown, no gifts, nothing kept on the screen")
+		[JSON.stringify({"hat": null, "gloves": null, "bottom": null, "shoes": null, "cloak": null}), false, ["hat"], false],
+		"a new character's file: five parts with nothing on them, the hat shown, no hat owed, nothing kept on the screen")
 	var pin: Crafting.Recipe = null
 	for r: Crafting.Recipe in Crafting.recipes():
 		if pin == null and Crafting.pinnable(r, "paladin") and not r.is_upgrade():
 			pin = r
 	if not check(pin != null, "setup: a recipe a paladin may keep on the screen"):
 		return
-	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
-	def.part = Gear.PART_HAT
 	var later: Dictionary = {"records": {"leader": [1200, 4294967295]}, "keep": [3, 17]}
-	fresh["worn"] = {"hat": {"item": "armor_t2", "count": 1, "durability": 31, "rune": 7}}
+	fresh["worn"] = {"hat": {"item": "hat_t2", "count": 1, "durability": 31, "rune": 7}}
 	fresh["hide_hat"] = true
 	fresh["pinned"] = String(pin.id)
 	fresh["gifts"] = ["hat", "spring_2"]
@@ -1099,7 +1097,7 @@ func _check_character_kept() -> void:
 	var end: CharacterSave.Result = CharacterSave.load_from(path)
 	var end_text: String = FileAccess.get_file_as_string(path)
 	if check(end.ok() and end.fitted.is_empty(), "quitting wrote a file that reads with nothing fitted: %s %s" % [end.error, end.fitted]):
-		check_eq([end.character.pinned, end_text.contains("\"pinned\""), end.character.hide_hat, end.character.worn[0] == null, _held(path, &"armor_t2")],
+		check_eq([end.character.pinned, end_text.contains("\"pinned\""), end.character.hide_hat, end.character.worn[0] == null, _held(path, &"hat_t2")],
 			[&"", false, false, true, 1], "no recipe kept (no \"pinned\" in the file), the hat shown, nothing on the head, the piece in the bag")
 		check_eq([end.character.gifts, end.character.kept], [PackedStringArray(["hat", "spring_2"]), later], "the gifts and the later build's keys as they were")
 		check(end_text.contains("4294967295") and not end_text.contains("4294967295."), "its whole number still whole")
@@ -1109,7 +1107,38 @@ func _check_character_kept() -> void:
 	check(c.hud.pinned == null and c.character != null and c.character.gifts.size() == 2, "opened again: nothing on the screen, the gifts known")
 	_quit(c)
 	check_eq(SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(path)), SaveWorldTest.unsaved(end_text.to_ascii_buffer()), "a run that changes nothing writes the same file")
-	def.part = Gear.PART_TOP
+
+
+## A character's file from before the hats (docs/design/gear.md 1): opened it wears one that goes with its armour, that is saved, and a hat thrown
+## away since does not come back.
+func _check_hat_given() -> void:
+	var a: Main = await _open(["--world=given", "--character=old", "--class=miner"])
+	_step(a, 1)
+	_quit(a)
+	var path: String = _character_file("old")
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	old["version"] = 1
+	for key: String in ["worn", "hide_hat", "gifts"]:
+		old.erase(key)
+	old["armor"] = {"item": "armor_t2", "count": 1, "durability": 50}
+	var by_hand: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	by_hand.store_string(JSON.stringify(old, "\t", false))
+	by_hand.close()
+	var b: Main = await _open(["--world=given", "--character=old"])
+	_step(b, 1)
+	var hat: ItemStack = b.player.inventory.piece(Gear.PART_HAT)
+	check(hat != null and hat.id == &"hat_t2" and hat.durability == Gear.max_durability(&"hat_t2") and b.player.inventory.armor.durability == 50 and b.player.inventory.has_seen(&"hat_t2"),
+		"an old character in silver: the silver hat on, whole, its armour as it was")
+	check_eq(Gear.defence(b.player.inventory), 5, "its defence as before")
+	_quit(b)
+	var mid: CharacterSave.Result = CharacterSave.load_from(path)
+	check(mid.ok() and mid.fitted.is_empty() and mid.character.worn[Gear.PART_HAT - 1] != null and mid.character.gifts == PackedStringArray(["hat"]), "saved with it, and that it was given: %s" % mid.error)
+	var c: Main = await _open(["--world=given", "--character=old"])
+	c.player.inventory.put_on(Gear.PART_HAT, null)
+	_quit(c)
+	var d: Main = await _open(["--world=given", "--character=old"])
+	check(d.player.inventory.piece(Gear.PART_HAT) == null and d.player.inventory.armor != null, "thrown away: not given again")
+	_quit(d)
 
 
 func _check_cut_write() -> void:

@@ -20,8 +20,8 @@ const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water
 	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron",
 	&"crystal_fire", &"crystal_ice", &"crystal_earth"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
-## M11b: repairs beyond the gear he sells (2-3: the six silver pieces').
-const RARE_REPAIRS: int = 7
+## M11b: repairs beyond the gear he sells (2-3: the six silver pieces'; the two hats').
+const RARE_REPAIRS: int = 9
 ## Never bought (written out): money, the basic tools, seeds, placeables, build pieces, holy water, the debug-only items.
 const NOT_BOUGHT: Array[StringName] = [&"money", &"pickaxe", &"hoe", &"sickle", &"watering_can", &"sword", &"bow",
 	&"holy_light", &"axe", &"seed_healing", &"seed_buff", &"seed_poison", &"torch", &"alchemy_table", &"workbench", &"anvil",
@@ -203,8 +203,9 @@ func _check_no_profit() -> void:
 		"money alone smelts the shop's copper ore (%s)" % str(cost.keys()))
 	check(cost.has(&"ingot_iron") and cost[&"ingot_iron"] == float(Shop.price_of(&"ore_iron")),
 		"and (M12c-fix) its iron ore")
-	var by_circle: int = Element.CRYSTALS.size() * (1 + GEAR.size())  # ● R116: with his crystals, the dusts and his own gear enchanted
-	check_eq(cost.size(), Shop.offers().size() + 2 + by_circle, "the two ingots and what the circle makes of his goods are all money alone can craft (no wood: no station, no gear): %s" % [cost.keys()])
+	var by_circle: int = Element.CRYSTALS.size() * (1 + GEAR.size() + 1)  # ● R116: with his crystals, the dusts and his own gear enchanted, and the iron hat
+	check(cost.has(&"hat_t1") and not cost.has(&"hat_t2"), "his ores make the iron hat, none of them the silver one")
+	check_eq(cost.size(), Shop.offers().size() + 3 + by_circle, "the two ingots, the iron hat and what the circle makes of his goods are all money alone can craft (no wood: no station, no gear): %s" % [cost.keys()])
 	# M11b: what the collection's recipes need cannot be had with money: the rare armour never (its material comes from a capture), the snare
 	# never either (the merchant sells a worn hide but no wood).
 	check(not cost.has(&"armor_rare"), "the rare armour is out of money's reach")

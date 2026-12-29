@@ -1540,9 +1540,7 @@ func _check_worn_flow() -> void:
 		check_eq([hinv.hide_hat, cinv.hide_hat, hinv.armor != null and cinv.armor != null], [hide == 1, hide == 1, true],
 			"the hat %s (ARMOR_HAT), on both; nothing else moved" % ("hidden" if hide == 1 else "shown again"))
 	check_eq(m.ops_done.get("armor_hat", 0), done + 2, "both counted")
-	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
-	def.part = Gear.PART_HAT
-	hinv.slots[12] = ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE, 31)
+	hinv.slots[12] = ItemStack.new(&"hat_t2", 1, ItemDB.Grade.NONE, 31)
 	m.inventory_dirty = true
 	_tick(r, 3)
 	var wear: NetBot.Action = NetBot.Action.new()
@@ -1562,9 +1560,8 @@ func _check_worn_flow() -> void:
 	off.op = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
 	press(r, null, c, off)
 	_tick(r, 3)
-	check(hinv.piece(Gear.PART_HAT) == null and cinv.piece(Gear.PART_HAT) == null and cinv.count_of(&"armor_t2") == 1 and cinv.armor != null
+	check(hinv.piece(Gear.PART_HAT) == null and cinv.piece(Gear.PART_HAT) == null and cinv.count_of(&"hat_t2") == 1 and cinv.armor != null
 		and hinv.armor != null, "taken off by its part: into the bag, the top still on, on both")
-	def.part = Gear.PART_TOP
 	# The worn look.
 	var host_slot: int = r.s.local.slot
 	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look, Gear.look_of(hinv)], [0, 0, 0, 0, 0],
@@ -2184,8 +2181,8 @@ func _measure_build_traffic() -> void:
 		own += r.bytes_by_kind.get(k2, 0) - was2
 	var own_rate: float = own * float(Config.NET_TICK_RATE) / (12 * 20)
 	# format-29: 800 -> 900 B/s. A move sends the mover its inventory, which carries five more worn slots and their flags (16 B: 96 B/s of the
-	# 894 here; the rest is as it was, 798).
-	check(r.host.chest_moves >= moves - 2 and own_rate < 900.0 and chest_rate < 3000.0,
+	# 894 here; the rest is as it was, 798). The hats: 124 items, so the inventory's list of what was seen takes a byte more (6 B/s: 900).
+	check(r.host.chest_moves >= moves - 2 and own_rate < 910.0 and chest_rate < 3000.0,
 		"a chest session: %.0f B/s to two clients for %d moves, of which the chest's own (edits + inventories) %.0f B/s" % [
 		chest_rate, r.host.chest_moves, own_rate])
 	note("one chest slot edit = %d B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % [

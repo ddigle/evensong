@@ -46,7 +46,7 @@ extends CanvasLayer
 ## it is for (_watch_relics), the lamps grid on a framed plate a little lower, and the turn's words (yours under the prompt, another's
 ## under the grid).
 
-signal armor_clicked
+signal armor_clicked(part: int)
 ## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
 signal slot_clicked(i: int)
 ## A Shift+click (the controller's X) on armour in the open bag: put it on where it lies.
@@ -270,8 +270,8 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
 var _under_way: Dictionary[StringName, bool] = {}  # of those: not all of it yet
 var _note_long: Dictionary[String, int] = {}  # msec: the notes said to stay another time than Config.NOTE_MS
-## R79 (_watch_armor): the armour whose trait worked at the last look (&"": none, or broken), whether there was one look, whether the note was given.
-var _armor_worn: StringName = &""
+## R79 (_watch_armor): the pieces worn whose trait worked at the last look, whether there was one look, whether the note was given.
+var _armor_worn: Array[StringName] = []
 var _armor_seen: bool = false
 var _armor_told: Dictionary[StringName, bool] = {}
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
@@ -304,7 +304,8 @@ var _snd_items: Dictionary[StringName, int] = {}
 ## What is worn off all the gear of that bag.
 var _snd_gone: int = 0
 var _snd_bag: Inventory = null
-var _snd_worn: StringName = &""
+var _snd_worn: Array[StringName] = []
+var _snd_worn_plain: Array[StringName] = []
 var _snd_panel: int = 0
 ## That inventory has held something (a client's is empty until the host's first message: what that brings was not picked up now).
 var _snd_had: bool = false
@@ -740,21 +741,26 @@ func set_hold(fill: float) -> void:
 		_redraw_soon()  # _text_key does not know it
 
 
-## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
-## for one already worn at the first look). While it does it: a broken one says nothing till it is mended (Gear.steady_piece, Gear.dash_cost).
+## R79, R116: an armour with a trait of its own (steady, a light dash, a hat's hold) was put on: says once what it does (offline and in a session: it watches the inventory; not
+## for one already worn at the first look). While it does it: a broken one says nothing till it is mended (Gear.has_trait).
 func _watch_armor() -> void:
-	var on: ItemStack = inventory.armor
-	var steady: bool = Gear.steady_piece(on)
-	var light: bool = Gear.dash_cost(on) < Config.DASH_STAMINA
-	var worn: StringName = Element.plain(on.id) if steady or light else &""  # R89: with an element or not
-	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
-		_armor_told[worn] = true
-		if steady:
+	var now: Array[StringName] = []
+	for on: ItemStack in Gear.wearing(inventory):
+		var id: StringName = Element.plain(on.id)  # R89: with an element or not
+		if not Gear.has_trait(on):
+			continue
+		now.append(id)
+		if not _armor_seen or _armor_worn.has(id) or _armor_told.has(id):
+			continue
+		_armor_told[id] = true
+		if Gear.part_of(id) == Gear.PART_HAT:
+			note(NamesKo.hat_note(id))
+		if Gear.steady_piece(on):
 			note(NamesKo.STEADY_ARMOR_NOTE)
-		if light:
-			note(NamesKo.dash_armor_note(worn))
+		if Gear.dash_cost(on) < Config.DASH_STAMINA:
+			note(NamesKo.dash_armor_note(id))
 	_armor_seen = true
-	_armor_worn = worn
+	_armor_worn = now
 
 
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
@@ -762,10 +768,7 @@ func _watch_armor() -> void:
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
 func _watch_wear() -> void:
 	var now: Dictionary[StringName, PackedInt32Array] = {}
-	var all: Array[ItemStack] = []
-	all.append_array(inventory.slots)
-	all.append(inventory.armor)
-	for s: ItemStack in all:
+	for s: ItemStack in Gear.all_of(inventory):
 		if s == null or s.max_durability() <= 0:
 			continue
 		var plain: StringName = Element.plain(s.id)
@@ -1082,9 +1085,13 @@ func _sounds() -> void:
 		var s: ItemStack = inventory.stack_at(i)
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
-	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var on: Array[StringName] = []
+	var on_plain: Array[StringName] = []
+	for s: ItemStack in Gear.wearing(inventory):
+		on.append(s.id)
+		on_plain.append(Element.plain(s.id))
 	var gone: int = 0
-	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+	for s: ItemStack in Gear.all_of(inventory):
 		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
@@ -1092,7 +1099,7 @@ func _sounds() -> void:
 	elif _snd_had:
 		_watch_relics(_snd_items, items)
 		# R89: only its element came or went (the circle, the break): nothing was put on.
-		if worn != _snd_worn and (Element.plain(worn) != Element.plain(_snd_worn) or Sfx.gained(_snd_items, items)):
+		if on != _snd_worn and (on_plain != _snd_worn_plain or Sfx.gained(_snd_items, items)):
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
@@ -1101,8 +1108,9 @@ func _sounds() -> void:
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
-	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
-	_snd_worn = worn
+	_snd_had = _snd_had or not items.is_empty() or not on.is_empty()
+	_snd_worn = on
+	_snd_worn_plain = on_plain
 	_snd_items = items
 	_snd_gone = gone
 
@@ -1240,7 +1248,7 @@ func card_now() -> InfoCard.Content:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG  # format-29: in a session too
-		return InfoCard.of_armor(inventory.armor, from, inventory, crafting.chests)
+		return InfoCard.of_armor(Gear.frailest(inventory), from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
 	if crafting.is_open():
@@ -1733,7 +1741,7 @@ func _draw_hud() -> void:
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
 	for i: int in better_slots():
 		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
-	if open or inventory.armor != null:
+	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
 
 
@@ -1922,25 +1930,26 @@ static func skill_text_lift(hotbar: int, view: Vector2i) -> int:
 	return top - least
 
 
-## M7a: the armour slot: the worn piece (and its bar), else a dim armour outline.
+## M7a: the armour slot: of what is worn the piece with the least left (and its bar), else a dim armour outline.
 func _draw_armor_slot(o: Vector2i) -> void:
 	var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
 	canvas.draw_rect(Rect2(r), FILL)
 	_frame(r, FRAME_DARK)
 	_frame(r.grow(-1), FRAME)
 	var tex: Texture2D = ItemIcons.texture_for(&"armor_t1")
-	if inventory.armor == null:
+	var on: ItemStack = Gear.frailest(inventory)
+	if on == null:
 		if tex != null:
 			canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)), ARMOR_EMPTY)
 		return
-	var worn: Texture2D = ItemIcons.texture_for(inventory.armor.id)
-	if worn != null:
-		canvas.draw_texture(worn, Vector2(o + Vector2i(1, 1)))
-	if inventory.armor.worn():
-		draw_durability(canvas, o, inventory.armor.durability, inventory.armor.max_durability())
+	var icon: Texture2D = ItemIcons.texture_for(on.id)
+	if icon != null:
+		canvas.draw_texture(icon, Vector2(o + Vector2i(1, 1)))
+	if on.worn():
+		draw_durability(canvas, o, on.durability, on.max_durability())
 	else:
-		draw_tempered(canvas, o, inventory.armor)
-	if _blinks(inventory.armor):
+		draw_tempered(canvas, o, on)
+	if _blinks(on):
 		_frame(r, DUR_LOW)
 		_frame(r.grow(-1), DUR_LOW)
 
@@ -1968,7 +1977,7 @@ static func draw_tempered(ci: CanvasItem, o: Vector2i, s: ItemStack) -> void:
 
 
 ## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them), the armour slot or
-## the worn gear's panel (read only: a click there is no use of what is in hand).
+## the worn gear's panel (a click there is no use of what is in hand).
 func over_bag(point: Vector2) -> bool:
 	if not open or inventory == null:
 		return false
@@ -1986,7 +1995,8 @@ const BAG_ACTIONS: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"co
 const PRESSES: Array[StringName] = [&"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
 
 
-## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
+## M7a: a click on the armour slot while the inventory is open takes off the piece it shows, one on a part's slot in the worn gear's panel that one
+## (armor_clicked, Main), one on another slot is slot_clicked.
 ## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
 ## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
 func _input(event: InputEvent) -> void:
@@ -2008,11 +2018,9 @@ func _input(event: InputEvent) -> void:
 	if mine and PRESSES.any(func(a: StringName) -> bool: return mb.is_action(a)):
 		player.take_presses()
 	if mb.button_index == MOUSE_BUTTON_LEFT:
-		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
-		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):
+		if _part_clicked(at):
 			if mine:
 				player.take_use()  # this click is the HUD's: it uses nothing the player holds
-			armor_clicked.emit()
 			get_viewport().set_input_as_handled()
 			return
 		var i: int = slot_at(at)
@@ -2177,6 +2185,19 @@ func _pad_stand(r: Rect2i) -> void:
 	_selected_seen = Vector2i(crafting.selected, shop.selected)
 
 
+## A click at `at` on the armour slot or on a part's slot with something on: armor_clicked with the part it takes off. Whether it was one.
+func _part_clicked(at: Vector2) -> bool:
+	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(at):
+		var on: ItemStack = Gear.frailest(inventory)
+		armor_clicked.emit(Gear.part_of(on.id) if on != null else Gear.PART_TOP)
+		return true
+	var part: int = Gear.PARTS.find(worn.part_at(at))
+	if part < 0 or inventory.piece(part) == null:
+		return false
+	armor_clicked.emit(part)
+	return true
+
+
 ## A click there (`shift`: Shift+click), as the windows take the mouse's.
 func pad_click(shift: bool) -> void:
 	if pad_at != NOWHERE and choice.visible and not choice.at(pad_at).is_empty():
@@ -2186,9 +2207,7 @@ func pad_click(shift: bool) -> void:
 		return
 	if crafting.is_open() and crafting.click_at(pad_at, shift) >= 0:
 		return
-	if open and inventory != null \
-			and Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):
-		armor_clicked.emit()  # whatever window is open beside the bag, as the mouse's click
+	if open and inventory != null and _part_clicked(pad_at):  # whatever window is open beside the bag, as the mouse's click
 		return
 	if chest.is_open():
 		chest.click_at(pad_at, shift)

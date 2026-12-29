@@ -80,7 +80,7 @@ func _check_every_card() -> void:
 			if full <= 0:
 				continue
 			var line: String = "%s" % Gear.base(id)
-			for beside: StringName in ([&"", &"armor_t1_earth", &"armor_t2_ice", &"armor_rare_fire"] if Gear.is_armor(id) else [&"", Gear.base(id), StringName(line + "_t1_earth"), StringName(line + "_t2_ice")]) as Array[StringName]:
+			for beside: StringName in ([&"", &"hat_t1_earth", &"hat_t2_ice"] if Gear.part_of(id) == Gear.PART_HAT else [&"", &"armor_t1_earth", &"armor_t2_ice", &"armor_rare_fire"] if Gear.is_armor(id) else [&"", Gear.base(id), StringName(line + "_t1_earth"), StringName(line + "_t2_ice")]) as Array[StringName]:
 				for uses: int in [0, 1, Config.HAMMER_KEEPS] as Array[int]:
 					var s: ItemStack = ItemStack.new(id, 1, 0, full)
 					s.tempered = uses
@@ -90,7 +90,7 @@ func _check_every_card() -> void:
 						if other.max_durability() > 0:
 							other.durability = 43
 						if Gear.is_armor(id):
-							inv.armor = other
+							inv.wear(other)
 						else:
 							inv.slots[0] = other
 					var bag: InfoCard.Content = InfoCard.of_gear(s, inv, who)

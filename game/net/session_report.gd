@@ -288,15 +288,15 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 	return out
 
 
-## M7c: every item with durability in `inv` ("<slot>:<item> <left>/<full>", the worn armour as "armor:..."), for the results.
+## M7c: every item with durability in `inv` ("<slot>:<item> <left>/<full>", what is worn as "armor:...", "hat:..."), for the results.
 static func gear_of(inv: Inventory) -> Array:
 	var out: Array = []
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
 		if st != null and st.max_durability() > 0:
 			out.append("%d:%s" % [i, Gear.describe(st)])
-	if inv.armor != null:
-		out.append("armor:%s" % Gear.describe(inv.armor))
+	for s: ItemStack in Gear.wearing(inv):
+		out.append("%s:%s" % [Gear.PARTS[Gear.part_of(s.id)], Gear.describe(s)])
 	return out
 
 

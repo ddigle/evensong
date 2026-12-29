@@ -2865,18 +2865,19 @@ func _start_altar2(options: CliOptions) -> void:
 static func ready_kit(p: Player, gear: String = "iron") -> void:
 	var inv: Inventory = p.inventory
 	var suffix: String = Config.READY_GEAR[gear][0]
-	var armor: StringName = Config.READY_GEAR[gear][1]
+	var pieces: Array = Config.READY_GEAR[gear].slice(1)  # what is worn
 	var weapon: StringName = StringName(String(Combat.class_weapon(p.class_id())) + suffix)
 	var kit: Dictionary[StringName, int] = Config.BOSS2_TEST_KIT.duplicate()
 	kit[weapon] = 1
-	if inv.armor == null:
-		kit[armor] = 1
+	for piece: StringName in pieces:
+		if inv.piece(Gear.part_of(piece)) == null:
+			kit[piece] = 1
 	for id: StringName in kit:
 		inv.add(id, maxi(kit[id] - inv.count_of(id), 0))
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
-		if st != null and st.id == armor and inv.armor == null:
-			Gear.equip(inv, i)
+		if st != null and pieces.has(st.id) and inv.piece(Gear.part_of(st.id)) == null:
+			Gear.equip(inv, i, true)
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
 		if st != null and st.id == weapon:
@@ -3441,7 +3442,7 @@ static func _made(kind: StringName, inv: Inventory, met: Array[StringName], gone
 
 ## Whether bag `inv` holds (or wears) any gear of tier 2 (Gear.tier: the silver gear and the rare armour, both made at a station).
 static func has_silver_gear(inv: Inventory) -> bool:
-	if inv.armor != null and Gear.tier(inv.armor.id) > 1:
+	if Gear.wearing(inv).any(func(s: ItemStack) -> bool: return Gear.tier(s.id) > 1):
 		return true
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
@@ -4918,15 +4919,19 @@ func wear_slot(i: int) -> void:
 		equip_armor(i, true)
 
 
-## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
-func unequip_armor() -> void:
+## A click on the armour slot of the open inventory or on a part's slot beside it: take the piece of `part` off (Gear.PARTS' place; -1: the one
+## the armour slot shows). Gear.unequip.
+func unequip_armor(part: int = -1) -> void:
 	if player == null or not player.gear_on:
 		return
+	if part < 0:
+		var on: ItemStack = Gear.frailest(player.inventory)
+		part = Gear.part_of(on.id) if on != null else Gear.PART_TOP
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP))  # M7c; format-29: the part to take off
+		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, part))  # M7c; format-29: the part to take off
 		print("EVENSONG_GEAR unequip request")
 		return
-	var why: String = Gear.unequip(player.inventory)
+	var why: String = Gear.unequip(player.inventory, part)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
 	say_refused(why)
 
@@ -6753,6 +6758,9 @@ func open_saves(flags: CliOptions) -> bool:
 				"" if r.skipped.is_empty() else " (skipped %s)" % r.skipped])
 			if not r.fitted.is_empty():
 				print("EVENSONG_SAVE character fitted name=%s to this game's values: %s" % [character_name, "; ".join(r.fitted)])
+			var hat: StringName = CharacterSave.give_hat(character)
+			if not hat.is_empty():
+				print("EVENSONG_SAVE character given name=%s hat=%s (it is from before the hats)" % [character_name, hat])
 		elif flags.class_id.is_empty():
 			return _refuse_start("character %s does not exist: making it needs --class (its class is fixed for good)" % character_name,
 				2)
@@ -6864,6 +6872,7 @@ func _write_new() -> void:
 		character.hair = player.character.hair_color  # 2-2
 		character.outfit = player.character.outfit_color
 		character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
+		character.gifts = PackedStringArray([CharacterSave.HAT_GIFT])  # made with the hats there: nothing to make up for
 	if save_writes:
 		if not _save_files("new", not world_name.is_empty() and loaded == null, new_character) and hud != null:
 			hud.note(_unsaved_words())  # at once, not at the first autosave
@@ -7062,6 +7071,8 @@ func _character_part(why: String) -> SaveStore.Part:
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)
+	else:
+		character.gifts = PackedStringArray([CharacterSave.HAT_GIFT])  # a guest's new character: as _write_new's
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

@@ -171,6 +171,9 @@ var action_cell: Vector2i = Vector2i.ZERO
 var action_aim: int = 0
 var vitals: Vitals = Vitals.new()
 var interact_held: bool = false
+## Whether it gets a downed player up right now (Arena._revive says it each tick, of the one it chose; F held alone does not). Not sent: the hits are the
+## host's.
+var reviving: bool = false
 ## M6a: drinking and throwing potions (Main turns it on for the offline player; M6b: the session for its local
 ## player). `ui_locked`: a panel (crafting) takes the keys, the player stands (offline here, in a session
 ## SessionBots.local_action). The
@@ -945,11 +948,12 @@ func load_sim(st: PlayerSim) -> void:
 ## PlayerSim event bits (HURT, DOWNED; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
-## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard).
+## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
+## some of them the same way (Gear.firm_against).
 func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE) -> int:
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = pool and gear_on and Gear.steady(inventory)
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy()))
 	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
@@ -978,6 +982,13 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
+
+
+## Whether it does one of the things with the hands a hat keeps going (Config.HATS_HANDS): it drinks or eats, pours holy water, purifies, gets a
+## fallen one up. By the item: a skill plays the same action.
+func hands_busy() -> bool:
+	return channel_tick > 0 or reviving or action_anim >= 0 \
+		and (action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item) or Purify.is_holy_water(action_item))
 
 
 ## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.

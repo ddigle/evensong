@@ -153,9 +153,9 @@ func room_for_stack(stack: ItemStack) -> int:
 	return free_slots() * stack.max_count()
 
 
-## M7a: puts `stack` in the armour slot (the one there, if any, is returned; null = none). Emits changed.
+## M7a: puts armour `stack` on its own part (null: takes the top's off; the one there, if any, is returned; null = none). Emits changed.
 func wear(stack: ItemStack) -> ItemStack:
-	return put_on(Gear.PART_TOP, stack)
+	return put_on(Gear.part_of(stack.id) if stack != null else Gear.PART_TOP, stack)
 
 
 ## format-29: what is worn on part `part` (Gear.PARTS' place; null: nothing, or no such part).

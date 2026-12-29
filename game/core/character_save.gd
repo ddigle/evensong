@@ -36,7 +36,7 @@ extends RefCounted
 ##   top: Gear.PARTS. A missing part, a missing or a null "worn" is nothing worn. A piece that is not of its part, a part this game has not
 ##   and a "worn" that is neither are refused. No item of this build is of one of the five, so every file it writes has five nulls.)
 ##   "hide_hat": <true|false>  (the hat is worn and not shown; anything else is false with a note)
-##   "gifts": ["<name>", ...]  (the once-only gifts it has had, by name: no gift of this build, so no table of names. The names are kept
+##   "gifts": ["<name>", ...]  (the once-only gifts it has had, by name: this build's is "hat", give_hat. The names are kept
 ##   as written, in the file's order, a second mention of one left out; a name is 1..GIFT_NAME_MAX of a-z 0-9 _ and there are at most
 ##   GIFTS_MAX: anything else is refused, since a gift forgotten is a gift given twice)
 ##   optional "pinned": "<recipe id>"  (the recipe kept on the screen, Hud.pinned; written only while there is one. One this build does
@@ -66,8 +66,9 @@ const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", 
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
-## format-29: the most gifts a file names and the longest name. PROVISIONAL (no gift yet: gear's hat is the first).
+## format-29: the most gifts a file names and the longest name. PROVISIONAL (the hat is the only one yet).
 const GIFTS_MAX: int = 64
+const HAT_GIFT: String = "hat"
 const GIFT_NAME_MAX: int = 32
 
 
@@ -102,7 +103,7 @@ class Sheet:
 	var hide_hat: bool = false
 	## format-29: the recipe kept on the screen (Hud.pinned; &"" = none). The screen's, not the inventory's: Main carries it.
 	var pinned: StringName = &""
-	## format-29: the once-only gifts it has had, by name, as the file wrote them (no gift of this build: nothing reads or adds one yet).
+	## format-29: the once-only gifts it has had, by name, as the file wrote them (give_hat).
 	var gifts: PackedStringArray = []
 	## format-29: the file's keys this build has no word for, as they were read (written back after its own: encode).
 	var kept: Dictionary = {}
@@ -176,6 +177,24 @@ static func _refused(why: String) -> Result:
 	var r: Result = Result.new()
 	r.error = why
 	return r
+
+
+## The hats came after the armours and took over a part of what they gave (docs/design/gear.md 1): a character's file from before them is given,
+## once, the hat that goes with the best armour it wears or carries (Config.HAT_OF), on. "gifts" holds that it was, also when there was no armour
+## to go by. Main gives it where it has read the file. Returns the hat (&"": none).
+static func give_hat(c: Sheet) -> StringName:
+	if c.gifts.has(HAT_GIFT) or c.gifts.size() >= GIFTS_MAX:
+		return &""
+	c.gifts.append(HAT_GIFT)
+	var best: StringName = &""
+	for s: ItemStack in [c.armor] + c.stacks:
+		var hat: StringName = Config.HAT_OF.get(Element.plain(s.id), &"") if s != null else &""
+		if not hat.is_empty() and (best.is_empty() or Config.ARMOR_DEFENCE[hat] > Config.ARMOR_DEFENCE[best]):
+			best = hat
+	if best.is_empty() or c.worn[Gear.PART_HAT - 1] != null:
+		return &""
+	c.worn[Gear.PART_HAT - 1] = ItemStack.new(best, 1, ItemDB.Grade.NONE)
+	return best
 
 
 ## Character `name` of class `class_id` holding what `inv` holds now (a copy).
