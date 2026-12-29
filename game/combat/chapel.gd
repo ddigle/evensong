@@ -110,7 +110,6 @@ func _praying() -> bool:
 func _wake() -> void:
 	for h: HereticSim in _all():
 		h.praying = false
-		h.look_now = true
 
 
 ## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.stands_ok, lamps_hold) and out of every player's

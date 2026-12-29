@@ -294,6 +294,8 @@ var third: ThirdHit = ThirdHit.new(self)
 var ambush: Ambush = null
 ## The first dungeon's chapel (as ambush; null: none).
 var chapel: Chapel = null
+## The surface's procession (as ambush; null: none).
+var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
@@ -815,7 +817,7 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive() and not h.praying:
+		if h.alive() and not (h.praying and chapel != null):
 			n += 1  # those at prayer in their room leave the rest of the dungeon as it was
 	return n
 
@@ -897,6 +899,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
 			ambush.step(self, players)
+		if procession != null:
+			edits.append_array(procession.step(self, players))
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
@@ -1182,7 +1186,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if h.watch_ticks > 0:
 			h.watch_ticks += 1
 		return
-	if h.praying and h.alive():
+	if h.praying and h.alive() and h.state != HereticSim.State.HURT:
 		h.walking = false
 		return
 	if h.sink_in > 0 and h.alive():
@@ -1223,6 +1227,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.walking = false
 	if h.lit_out:
 		_walk_out_of_light(h)  # M12b: the altar's wider light reached it
+		return
+	if h.devout:
+		h.has_target = false
+		_march(h)
 		return
 	if h.state == HereticSim.State.RETURN:
 		_go_home(h)
@@ -2321,8 +2329,8 @@ func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -
 ## light. Returns how far it went.
 func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
-	if h.rooted():
-		return gone  # R75: grown into the ground
+	if h.rooted() or h.devout and h.praying:
+		return gone  # R75: grown into the ground; a procession's priest at his prayer
 	var steps: int = ceili(dist)
 	for i: int in steps:
 		var step: float = minf(1.0, dist - gone)
@@ -3651,20 +3659,32 @@ func _to_post(h: HereticSim) -> void:
 
 
 ## The way back for `h` that was drawn off its march, from its wave's map (WayMap). While that has not grown as far as here it waits, some ticks
-## at most: false. With no way there at all its march is over.
+## at most: false. With no way there at all its march is over. One of no wave (march_by) goes back to the nearest place of its march and on along it.
 func _way_back(h: HereticSim) -> bool:
 	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var root: Vector2i = h.march_by if h.march_by.x >= 0 and not h.seeking else end
+	var root: Vector2i = h.march_by if not h.seeking else Vector2i(-1, -1)
+	var rest: PackedVector2Array = []
+	if root.x < 0:
+		var near: int = 0
+		for i: int in h.march.size():
+			if h.march[i].distance_squared_to(h.pos) < h.march[near].distance_squared_to(h.pos):
+				near = i
+		root = Aim.feet_cell(h.march[near])
+		end = root
+		rest = h.march.slice(near + 1)
 	var terrain: int = dungeon_terrain_key(data)
+	var light: SafeZone = null if Config.HERETIC_ENTERS_LIGHT else safe
 	var map: WayMap = _way_maps.get(root)
-	if map == null or map.key != terrain and map.rest > 0:  # one that is waited for grows to its end, however often somebody hits a wall
-		map = WayMap.new(root, terrain)
+	if map == null or (map.key != terrain or map.safe != light) and map.rest > 0:  # one that is waited for grows to its end, however often somebody hits a wall
+		map = WayMap.new(root, terrain, light)
 		_way_maps[root] = map
 	map.asked = true
 	var way: PackedVector2Array = map.way(data, h.pos, end)
 	if way.is_empty() and not map.done():
 		return false
 	h.astray = false
+	if not way.is_empty():
+		way.append_array(rest)
 	h.march = way
 	return not way.is_empty()
 

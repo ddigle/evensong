@@ -626,8 +626,8 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	return c
 
 
-## A stack of the player's at the merchant: the item and what it sells for.
-static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> Content:
+## A stack of the player's at the merchant: the item, what it sells for and, with `day` (ShopPanel.day), what he still buys of its lane.
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day: WorldProgress = null) -> Content:
 	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
@@ -636,10 +636,18 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> 
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
 		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
+	var still: int = Shop.still_buys(s.id, day)
+	if still <= 0:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), 0), BAD)
+		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		return c
+	var n: int = mini(s.count, Shop.takes(still, each))
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
-		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
+		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], [("모두 %d" if n == s.count else "%d개에 %%d" % n) % (each * n), UiText.GOLD]])
+	if day != null:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
 	_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c

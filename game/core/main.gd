@@ -1717,6 +1717,8 @@ func ensure_combat(id: int) -> bool:
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
 			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
+	if id == Config.MAP_SURFACE:
+		a.procession = Procession.new()
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -1806,6 +1808,8 @@ func step_day() -> void:
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
+		if shop_open():
+			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land != null and land.data != null:
 		star.follow(land.data, sky_day(), day_clock.ticks)
@@ -2383,8 +2387,11 @@ func _note_daylight(was: int, now: int) -> void:
 		else:
 			hud.note(NamesKo.DUSK)
 		_first_dusk_said = true
+		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
+		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
+			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
 		_ring_due = true
 		_note_ring()
@@ -2814,18 +2821,22 @@ func put_test_boss(options: CliOptions) -> void:
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty():
+	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)
 	a.elite_rest = 0
-	if options.test_room == "chapel":
+	if options.test_room == "procession":
+		var by: Vector2 = a.procession.march_for_test(a, world_seed())
+		if by != Vector2.ZERO:
+			player.teleport(by)
+	elif options.test_room == "chapel":
 		player.teleport(a.chapel.gather_for_test(a))
 	else:
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
@@ -3226,6 +3237,25 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## Dusk: whether a procession sets out tonight, and from where (Procession; alone only so far).
+func _call_procession() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a == null or a.procession == null:
+		return
+	var from: Vector2 = a.procession.call_up(a.spread, world_seed(), sky_day())
+	if from != Vector2.ZERO:
+		hud.note(NamesKo.procession_comes(from), Config.NOTE_GOAL_MS)
+
+
+## What a procession came to: said on any map.
+func _note_procession() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a == null or a.procession == null:
+		return
+	for e: StringName in a.procession.take_events():
+		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
+
+
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3263,7 +3293,7 @@ func _update_trick_names() -> void:
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
-		if not h.elite or not h.alive():
+		if not h.elite or not h.alive() or h.devout:  # a procession's priest prays, he has no trick to tell
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -3285,6 +3315,7 @@ func _guide_tick() -> void:
 		return
 	_note_ambush()
 	_note_chapel()
+	_note_procession()
 	_note_loaded_bag()
 	_note_lantern_how()
 	_watch_leader()
@@ -4354,6 +4385,7 @@ func open_shop(tile: Vector2i) -> void:
 	var col: Collection = world_collection()
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
 	hud.shop.class_id = player.class_id()
+	hud.shop.day = sale_day()
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -4384,20 +4416,33 @@ var _sells_told: bool = false
 func _say_what_sells(why: String) -> void:
 	if why != Shop.WHY_MONEY or _sells_told:
 		return
+	var outside: Array[StringName] = []
+	for id: StringName in [&"wild_healing", &"log"] as Array[StringName]:
+		if Shop.still_buys(id, sale_day()) > 0:
+			outside.append(Shop.lane_of(id))
+	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day()), outside)
+	if text.is_empty():
+		return  # none of it today
 	_sells_told = true
-	hud.note(NamesKo.sells_how(best_to_sell(player.inventory)), Config.NOTE_GOAL_MS)
+	hud.note(text, Config.NOTE_GOAL_MS)
+
+
+## The progress of the world whose day the merchant buys by (Config.SHOP_DAY_BUYS); null, he buys without an end, in a session: its host counts no
+## day yet, and what was spent would never come back.
+func sale_day() -> WorldProgress:
+	return null if _in_session() else world_progress()
 
 
 ## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
-## (&"": none): never what is hard to come by.
-static func best_to_sell(inv: Inventory) -> StringName:
+## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys).
+static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringName:
 	var out: StringName = &""
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
 			continue
-		var brings: int = Shop.pays_for(s.id) * inv.count_of(s.id)
+		var brings: int = mini(Shop.pays_for(s.id) * inv.count_of(s.id), Shop.still_buys(s.id, day))
 		if brings > most:
 			most = brings
 			out = s.id
@@ -4455,13 +4500,18 @@ func shop_sell(slot: int, whole: bool) -> void:
 			return
 		_shop_request(NetProtocol.Op.SELL, slot, whole, hint)
 		return
-	var d: Shop.Deal = shop.sell(player.inventory, slot, whole)
+	var d: Shop.Deal = shop.sell(player.inventory, slot, whole, sale_day())
 	if d.ok():
+		if d.cut:
+			hud.note(NamesKo.SOLD_PART, Config.NOTE_GOAL_MS)
 		print("EVENSONG_SHOP sell item=%s count=%d got=%d left=%d money=%d" % [d.item, d.count, d.money, d.left,
 			Shop.money_in(player.inventory)])
 	else:
 		hud.shop.flash(d.why, -1, slot)
-		say_refused(d.why)
+		if d.why == Shop.WHY_DAY:
+			say_refused_text(NamesKo.still_buys(Shop.lane_of(d.item), 0))
+		else:
+			say_refused(d.why)
 		print("EVENSONG_SHOP sell refused slot=%d item=%s: %s" % [slot, d.item, d.why])
 	hud.shop.queue_redraw()
 
@@ -6867,6 +6917,8 @@ func _apply_loaded() -> void:
 	world_ticks = loaded.ticks
 	day_clock.set_ticks(loaded.clock)  # 2-3 (a file from before it: the morning)
 	WorldSave.apply_spread(spread, loaded.spread)  # 2-3 (a file from before it: the sources fresh, nothing spread yet)
+	if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
+		arenas[Config.MAP_SURFACE].procession.from_file(loaded.procession)
 
 
 ## A loaded surface with no altar (no place allowed it when it was saved: WorldSave writes a carried altar put down) gets it back now, before
@@ -6945,8 +6997,9 @@ func capture_world() -> PackedByteArray:
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
-	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss or a procession: the file's as they were
-	live.procession = loaded.procession if loaded != null else null  # (the procession until that night is over: step_day)
+	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss: the file's as it was
+	var land: Arena = arenas.get(Config.MAP_SURFACE, null)
+	live.procession = land.procession.record() if land != null and land.procession != null else loaded.procession if loaded != null else null
 	return WorldSave.capture(live)
 
 

@@ -1015,6 +1015,21 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8, &"hat_t1": 4,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
 }
+## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
+## past the last: the last's). One purse for the whole world, full again at dawn (WorldProgress.bought); the thing that reaches the end of it is still
+## bought at its price. Every SHOP_BUYS item is in one lane. The names are in the world files (SOLD) and their order is the lanes' numbers: only ever
+## added to, at the end.
+const SHOP_LANES: Dictionary[StringName, Array] = {
+	&"stone": [&"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould"],
+	&"mushroom": [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"],
+	&"herb": [&"wild_healing", &"wild_buff", &"wild_poison"],
+	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
+	&"wood": [&"log", &"planks"],
+	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
+}
+const SHOP_DAY_BUYS: Array[int] = [100, 200]
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1873,6 +1888,34 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
+## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
+## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
+## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
+## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together (with that many they do not come). They come from a shrine PROCESSION_FAR_TILES
+## from there before a nearer one, and wait while somebody is within PROCESSION_HOLD_PX of it, PROCESSION_HOLD_LOOKS seconds at most. The first search
+## for the way goes over PROCESSION_WAY_TILES at most (in vain that takes some 30 ms); a strayed one looks for it every PROCESSION_LOOK_TICKS, and
+## after PROCESSION_LOOKS in vain no more. They count toward the night's cap, and come when it is full too.
+## Measured with tools/procession_bot.gd (one player alone who waits at the very place, three potions; five classes, eight seeds): the novice, who never
+## dodges, stopped 38 of 40 with the basic gear (the archer 6 of 8) and all 40 with the iron, the ordinary hand all 80, in 7 to 20 seconds. What
+## there is to it is to find the place in time.
+const PROCESSION_FROM_DAY: int = 3
+const PROCESSION_EVERY_DAYS: int = 3
+const PROCESSION_GUARDS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"knife"]
+const PROCESSION_GAP_TICKS: int = 36
+const PROCESSION_PRAYER_TICKS: int = 40 * 60
+const PROCESSION_BLOW_TICKS: int = 60
+const PROCESSION_FAR_TILES: float = 16.0
+const PROCESSION_HOLD_PX: float = 48.0
+const PROCESSION_HOLD_LOOKS: int = 5  # a second apart
+const PROCESSION_NEAR_TILES: int = 3
+const PROCESSION_THERE_PX: float = 20.0
+const PROCESSION_ASH_TILES: int = 2
+const PROCESSION_ASH_MOST: int = 60
+const PROCESSION_LOOK_TICKS: int = 3 * 60
+const PROCESSION_WAY_TILES: int = 8000
+const PROCESSION_LOOKS: int = 3
+const PROCESSION_TORCH_RADIUS_PX: int = 40
+const PROCESSION_TORCH_ENERGY: float = 0.8
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

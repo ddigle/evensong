@@ -39,8 +39,8 @@ var served: Array[StringName] = []
 ## after the known ones and gone with the day like them (pass_time). Nothing here adds one: only a file of a build that knows more.
 var served_unknown: Array[StringName] = []
 ## format-29 (docs/design/format.md, the world file's SOLD): the money the merchant bought today, by the name of its lane, in the order the
-## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). Nothing fills it yet: the lanes are life's to make (a name is kept as the file
-## has it, whatever this build knows).
+## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). A sale adds to it (buy; Config.SHOP_LANES); a name is kept as the file
+## has it, whatever this build knows.
 var bought: Dictionary[StringName, int] = {}
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
@@ -198,6 +198,13 @@ func pass_time(was: int, now: int) -> bool:
 	bought.clear()
 	revision += 1
 	return true
+
+
+## The merchant paid `money` for something of lane `lane` today (Shop.sell). The world's next save has it, with the bag that sold it.
+func buy(lane: StringName, money: int) -> void:
+	var spent: int = bought.get(lane, 0)
+	bought[lane] = mini(spent + money, SOLD_MAX)
+	revision += 1
 
 
 ## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`).
