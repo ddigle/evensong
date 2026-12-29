@@ -163,23 +163,27 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 				break
 	check(off.is_empty(), "each cell of it is flat low lawn south of the altar, off the ways, the places and the plots (%s)" % [off])
 	check_eq([far, dark, fields], [0, 0, green.size()], "with the altar at home no creature comes up on it; the second tier's light is on all of it, and all of it is tilled then")
-	# All five stations and three chests at once, put down by the game's own rules by one who stands beside: each can be walked up to from the start, and
-	# every station has a chest it takes from.
+	# All five stations and two chests at once, put down by the game's own rules by one who stands beside, each on the first cell that leaves every piece a
+	# cell to stand against (no puzzle: packed tight it holds a little more): each can be walked up to from the start, and every station has a chest it
+	# takes from.
 	var w: WorldData = oak()
 	var down: Dictionary[Rect2i, StringName] = {}
-	for id: StringName in [&"workbench", &"storage_chest", &"anvil", &"relic_bench", &"storage_chest", &"alchemy_table", &"magic_circle", &"storage_chest"] as Array[StringName]:
+	for id: StringName in [&"workbench", &"storage_chest", &"anvil", &"relic_bench", &"storage_chest", &"alchemy_table", &"magic_circle"] as Array[StringName]:
 		for c: Vector2i in green:
 			var rect: Rect2i = _put(w, id, c)
 			if not rect.has_area():
 				continue
 			down[rect] = id
+			if id == &"storage_chest":
+				w.chest_at(rect.position)  # opened once: Crafting.chests_about looks at those only
 			if down.keys().all(func(r: Rect2i) -> bool: return not _beside(w, r).is_empty()):
 				break
 			down.erase(rect)
+			w.chests.erase(rect.position)
 			for y: int in range(rect.position.y, rect.end.y):
 				for x: int in range(rect.position.x, rect.end.x):
 					w.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_NONE)
-	check_eq(down.size(), 8, "the five stations and three chests all go down on it (%s)" % [down.values()])
+	check_eq(down.size(), 7, "the five stations and two chests all go down on it (%s)" % [down.values()])
 	var reached: Dictionary[Vector2i, bool] = {}
 	for p: Vector2i in _walked(w, AltarMove.slot_feet(w.altar_rect, w)[0]):
 		reached[p / Config.TILE] = true
