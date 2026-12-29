@@ -263,6 +263,27 @@ func _check_favours() -> void:
 	_ask(r, m, _brings(&"farmer", p.day))
 	check_eq(m.refused(WorldItems.WHY_REACH), 2, "out in the field")
 	m.player.teleport(home)
+	r.host.move_to_map(m, Config.MAP_DUNGEON)
+	_ask(r, m, _brings(&"farmer", p.day))
+	var below: NetProtocol.InputFrame = _brings(&"farmer", p.day)
+	below.map = Config.MAP_DUNGEON
+	_ask(r, m, below)
+	check(m.map_id == Config.MAP_DUNGEON and m.refused(WorldItems.WHY_REACH) == 3 and m.refused("wrong map") == 1, "from the dungeon, whichever map it names (%s)" % [m.ops_refused])
+	r.host.move_to_map(m, Config.MAP_SURFACE)
+	m.player.teleport(home)
+	_tick(r, 2 * r.delay + 4)
+	var tries: int = 0
+	while m.refused("rate") == 0 and tries < 60:
+		r.host.run_frame(m, _brings(&"farmer", p.day + 1))
+		tries += 1
+	r.host.run_frame(m, _brings(&"farmer", p.day))
+	check(m.refused("rate") == 2, "asked on and on: no more for a while (%s)" % [m.ops_refused])
+	own.player.vitals.hp = 0
+	own.player.vitals.life = Vitals.Life.DOWN
+	_ask(r, own, _brings(&"farmer", p.day))
+	own.player.vitals.life = Vitals.Life.ALIVE
+	own.player.vitals.hp = Config.PLAYER_HP_MAX
+	check_eq(own.refused(SessionHost.WHY_DOWN), 1, "down (%s)" % [own.ops_refused])
 	check(p.served.is_empty() and money_of(m) == 0 and m.player.inventory.count_of(want.item) == want.count + 1, "nothing was taken")
 	_tick(r, 30)
 	c.action = NetBot.Action.new()
@@ -339,12 +360,27 @@ func _check_dishes() -> void:
 	m.player.teleport(Arena.spawn_feet(south_of_altar(r, 24)))
 	var h: HereticSim = r.host.arenas[Config.MAP_SURFACE].spawn_heretic(m.player.sim_position + Vector2(5 * Config.TILE, 0), HereticSim.KNIFE, true)
 	h.state = HereticSim.State.CHASE
+	h.has_target = true
+	h.target_id = m.player.get_instance_id()
 	h.stun_ticks = 900
 	_tick(r, 2 * r.delay + 30)
 	c.s.client.combat.sample(r.s.tick - r.delay, 2.0)  # as each frame it draws does
 	_tick(r, Meal.LOOK_TICKS + 1)
-	check(m.player.meal.foes and me.meal.foes and not near.meal.foes and Potions.drink_refusal(Meal.ROAST, 0, me.vitals, me.meal) == Meal.WHY_FOES,
-		"a foe after him: both machines know that nobody eats now (%s, %s)" % [m.player.meal.foes, me.meal.foes])
+	check(m.player.meal.foes and not me.meal.foes and not near.meal.foes, "a foe after him: the host knows, his machine sees one that runs (%s, %s)" % [m.player.meal.foes, me.meal.foes])
+	var says: Array[Vector2i] = []
+	var hears: Callable = func(note: int, cell: Vector2i, n: int, _map: int) -> void:
+		if note == NetProtocol.Note.MEAL_REFUSED:
+			says.append(Vector2i(cell.x, n))
+	c.s.told.connect(hears)
+	_tick(r, 30)
+	stock_up(m, 0, [[Meal.ROAST, 1]])
+	var roast: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, slot_of(m.player.inventory, Meal.ROAST))
+	roast.map = m.map_id
+	roast.cell = Aim.feet_cell(m.player.sim_position) + Vector2i.DOWN
+	r.host.run_frame(m, roast)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [Vector2i(Meal.WHYS.find(Meal.WHY_FOES), m.slot)] as Array[Vector2i], "he tries to eat: the host tells him why not, once")
+	c.s.told.disconnect(hears)
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	_tick(r, 2 * r.delay + 6)
 	check(m.player.meal.soup == 0 and me.meal.soup == 0 and me.meal.roast == 0, "down: over, on his machine too")

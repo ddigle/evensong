@@ -1089,7 +1089,8 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
-	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME}
+	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME,
+	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
