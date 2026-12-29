@@ -151,6 +151,7 @@ func _check_call(main: Main, p: Player) -> void:
 	said.call(NetProtocol.Note.CALL_REFUSED, 1, awake)
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "his own: why")
 	_clear_notes(main)
+	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)  # the leader's first fall was said a moment ago here
 	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
 	main._say_fall(false)
 	check_eq(main.hud._note_texts.size(), 1, "its fall is said once, seen or told")
@@ -170,17 +171,22 @@ func _check_call(main: Main, p: Player) -> void:
 	check(main.crafting_open() and main.hud.crafting.recipes.size() == rows + 1 and main.hud.crafting.recipes.has(Crafting.recipe(Config.CALL_LEADER)),
 		"an open bench is drawn again (%d, %d)" % [rows, main.hud.crafting.recipes.size()])
 	main.close_crafting()
-	# His file: nothing while he only owes, then once.
+	# His file: once when he has paid, once when he is paid back.
 	main._character_live = true
 	main.character_name = "guest"
 	progress.set_paid(WorldProgress.BOSS_LEADER, 1 << Config.CLASSES.find(p.class_id()) | 1 << Config.CLASSES.find("archer"))
+	main._calls_owed = -1
 	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, 0], "come in with it paid: nothing to write")
+	main._calls_owed = 0
+	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, Main.CALL_SAVE_TICKS - 1], "paid now: written shortly after")
 	for i: int in 2 * Main.CALL_SAVE_TICKS:
 		main._tick_progress_saves()
-	check_eq([main._calls_owed, main._call_save_in], [1, 0], "paid: nothing to write yet")
+	check_eq([main._calls_owed, main._call_save_in], [1, 0], "once")
 	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
 	main._tick_progress_saves()
-	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: written shortly after")
+	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: the same")
 	for i: int in Main.CALL_SAVE_TICKS:
 		main._tick_progress_saves()
 	check_eq(main._call_save_in, 0, "and once")

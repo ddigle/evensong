@@ -1345,13 +1345,14 @@ func _check_called_boss() -> void:
 	nb.on_called(false)
 	check(nb.last.state == BossSim.State.DEAD, "called no more: dead")
 	nb.on_called(true)
-	var dying: NetProtocol.BossState = NetProtocol.BossState.new()
-	dying.state = BossSim.State.DEAD
-	dying.since = 5
-	dying.hp_max = 100
-	nb.on_body(nb.last_tick, dying)
-	nb.on_rest(nb.last_tick)
-	check(nb.last.state == BossSim.State.SLEEP, "a late body of the death before the call: asleep all the same")
+	for since: int in [5, 0]:
+		var dying: NetProtocol.BossState = NetProtocol.BossState.new()
+		dying.state = BossSim.State.DEAD
+		dying.since = since
+		dying.hp_max = 100
+		nb.on_body(nb.last_tick, dying)
+		nb.on_rest(nb.last_tick)
+		check(nb.last.state == BossSim.State.SLEEP, "a late body (%d) of the death before the call: asleep all the same" % since)
 	nb.on_called(false)
 	# What a file whose BOS3 says "killed" gives a host's progress (no map has a third boss yet): the clients are told.
 	var hp: WorldProgress = r.host.world_progress()

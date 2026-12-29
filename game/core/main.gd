@@ -327,9 +327,10 @@ var _character_live: bool = false
 var _left_save_due: bool = false
 var _progress_seen: int = -1
 var _relics_seen: int = -1
-## A client's: the calls of a boss his class has paid for and not been paid back (WorldProgress.paid), and the ticks to the save after one was.
+## A client's: the calls of a boss his class has paid for and not been paid back (WorldProgress.paid; -1: not looked yet), and the ticks to the save after
+## that changed: the money has gone, or the reward come, by then.
 const CALL_SAVE_TICKS: int = 30
-var _calls_owed: int = 0
+var _calls_owed: int = -1
 var _call_save_in: int = 0
 var _owns_close: bool = false
 var _closing: bool = false
@@ -3429,7 +3430,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		NetProtocol.Note.TOMB_OPENED:
 			_tomb_sure = 0
 		NetProtocol.Note.CALL_REFUSED:
-			if friend.is_empty() and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host's own machine foresaw it (_on_request_made)
+			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
 				say_refused(Crafting.CALL_WHYS[cell.x], "recipe")
 			return
 		NetProtocol.Note.CALL_WON:
@@ -7527,7 +7528,7 @@ func _tick_saves() -> void:
 
 ## M13 review: offline and on a host the world (and the character) is written as soon as the world's progress changes (Config.SAVE_ON_PROGRESS:
 ## the boss killed, the altar raised); a client writes its character as soon as the host's inventory raised its relics
-## (Config.SAVE_CLIENT_ON_RELIC), and when a called boss it had paid for fell. The first tick only takes the values (a loaded world's, a test's flags).
+## (Config.SAVE_CLIENT_ON_RELIC), and when it paid for a boss's call or was paid back. The first tick only takes the values (a loaded world's, a test's flags).
 func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
@@ -7540,8 +7541,8 @@ func _tick_progress_saves() -> void:
 		if world_progress() != null:
 			for paid: int in world_progress().paid:
 				owed += int(paid & (1 << Config.CLASSES.find(player.class_id())) != 0)
-		if owed < _calls_owed:
-			_call_save_in = CALL_SAVE_TICKS  # a called boss he had paid for fell: his share is in the bag by then
+		if _calls_owed >= 0 and owed != _calls_owed:
+			_call_save_in = CALL_SAVE_TICKS
 		_calls_owed = owed
 		if _call_save_in > 0:
 			_call_save_in -= 1
