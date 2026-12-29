@@ -130,6 +130,9 @@ static func table(fights: Array[Fight]) -> String:
 var drinks: bool = true
 var casts: bool = true
 var dodges: bool = true
+## Of the attacks he could see coming, the share he minds (drawn once for each attack; the rest he meets as a novice does).
+var minds: float = 1.0
+var _minded: Dictionary[int, bool] = {}
 var react: int = REACT
 ## Whom he goes for before the others when it is not far (null: nobody), and where he waits for who does not come till `seeks_from` (tick), before he
 ## goes looking (INF: nowhere).
@@ -223,8 +226,8 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 	return out
 
 
-## The iron set's weapon alone, and what is worn of it alone.
-const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron"}
+## The iron set's weapon alone, what is worn of it alone, and the weapon with one piece worn.
+const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron"}
 
 
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
@@ -233,10 +236,11 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 	if gear != "basic":
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
-	if gear == "iron-weapon":
+	if gear in ["iron-weapon", "iron-hat"]:
 		inv.armor = null
+	if gear in ["iron-weapon", "iron-top"]:
 		inv.worn.fill(null)
-	elif gear == "iron-armour":  # nor in the bag: a skill takes the best there
+	if gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
 			if inv.stack_at(i) != null and inv.stack_at(i).id != Combat.class_weapon(p.class_id()) and Gear.base(inv.stack_at(i).id) == Combat.class_weapon(p.class_id()):
 				inv.remove(i, 1)
@@ -304,6 +308,11 @@ func _act() -> void:
 	_foe = _pick()
 	_down_one = _to_lift()
 	var threats: Array[Threat] = _threats()
+	if minds < 1.0:
+		threats = threats.filter(func(t: Threat) -> bool:
+			if not _minded.has(t.key):
+				_minded[t.key] = _rng.randf() < minds
+			return _minded[t.key])
 	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
 	var mouse: Vector2 = _aim() if _has_foe() else _p.sim_position

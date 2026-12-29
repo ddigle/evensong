@@ -3,7 +3,8 @@ extends "res://tools/fight_bot.gd"
 ## their HP: he starts beside it, it wakes, and the time counts from there.
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
-## fight's time says nothing). --water: holy water.
+## fight's time says nothing), then what each of its attacks cost him (by=attack:blows/HP; others: the called ones, and what the arena counts) and the
+## last that hurt him. --water: holy water.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -81,7 +82,9 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	if f.sim.phase >= 2 and b.half_at < 0.0:
 		b.half_at = b.fight.seconds
 	b.fight.damage = f.stat("boss_damage")
-	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets")]
+	b.name_blows()
+	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d by=%s last=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow]
 
 
 func won(a: Arena) -> bool:
@@ -92,6 +95,11 @@ class BossPlayer:
 	extends PlayerBot
 	var woke: bool = false
 	var half_at: float = -1.0
+	## What hurt him: how often, and the HP of it.
+	var blows: Dictionary[String, Vector2i] = {}
+	var last_blow: String = ""
+	var _hurt_by: PackedInt32Array = []
+	var _told: Dictionary[String, int] = {}
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
@@ -101,9 +109,23 @@ class BossPlayer:
 	func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> void:
 		super(main, a, p, hand, gear, world_seed)
 		_f = a.boss
+		p.hurt.connect(func(amount: int, _down: bool) -> void: _hurt_by.append(amount))
 
 	func now() -> int:
 		return _tick
+
+	## Gives what hurt him since the last look the name the fight counted it by; it counts right after the blow, in the same order.
+	func name_blows() -> void:
+		var names: PackedStringArray = []
+		for key: String in _f.stats:
+			if key.begins_with("player_hits_"):
+				for i: int in _f.stat(key) - _told.get(key, 0):
+					names.append(key.trim_prefix("player_hits_"))
+				_told[key] = _f.stat(key)
+		for i: int in _hurt_by.size():
+			last_blow = names[i] if names.size() == _hurt_by.size() else "others" if names.is_empty() else "mixed"
+			blows[last_blow] = blows.get(last_blow, Vector2i.ZERO) + Vector2i(1, _hurt_by[i])
+		_hurt_by.clear()
 
 	# --- whom he is at: a called one near him, the miner's pillar, else the leader -------------------------------------
 
