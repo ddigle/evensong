@@ -40,7 +40,8 @@ const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
 ## The most lamplight a player's card takes (light_on; 1: its own colours as painted; 0: all there is; --test-hero-light). Without it a dungeon's entrance has
 ## 5.9 (his own light 2.5, the arch's 2.4, both within a tile of his chest) and a dark corridor 3.0: his face was white or yellow. PROVISIONAL: chosen
-## blind from 90 pairs, 12-29.
+## blind from 90 pairs, 12-29. At night above ground a heretic takes no more either: his own torch in a procession, half a tile before him, gave him 1.9 to
+## 2.6, three of them close together up to 7, and pale hoods were white patches. PROVISIONAL: chosen blind by four, 12-30, of 0.7, 1.0, this and all there is.
 const HERO_MOST: float = 1.5
 ## The same in a wide dungeon's own picture (Deep3D), where nothing gets brighter than white: with 1.6 to 2.7, as he had with two lights of his own, white
 ## cloth was one yellow patch. PROVISIONAL: chosen blind by three, 12-30, of 0.8 to 1.5 and all there is.
@@ -1409,7 +1410,7 @@ func _light(_delta: float) -> void:
 			_dimmed[flat_lamp.get_instance_id()] = flat_lamp.range_item_cull_mask
 			flat_lamp.range_item_cull_mask = 0
 		var holder: Node2D = carried[flat_lamp].node
-		if not (holder is Player or holder.has_meta(&"shrine_rect")):
+		if not (holder is Player or holder.has_meta(&"shrine_rect") or holder is Heretic and (holder as Heretic).torch == flat_lamp):
 			_deeds[flat_lamp.get_instance_id()] = true
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
@@ -1466,7 +1467,8 @@ func _mark_lamps() -> void:
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
-## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. In a wide dungeon's
+## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. A procession's torches are lamps. The ground and the lamps stay as
+## they are, and the foes below ground (_calm_foes). In a wide dungeon's
 ## own picture (Deep3D) it is DEEP_MOST, and no less than DEEP_LEAST. That is what he shows of it, `lift` and all.
 func _calm_folk(delta: float = INF) -> void:
 	var asked: float = CliOptions.current().test_hero_light
@@ -1489,6 +1491,18 @@ func _calm_folk(delta: float = INF) -> void:
 			c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
 		if delve != null:
 			c.mesh.set_instance_shader_parameter(&"body", bears((light.x + light.y) * lift, least))
+	if delve == null and cave == null:
+		_calm_foes(deeds, most)
+
+
+## The heretics' cards above ground: no more than `most` of the lamps for them either. By day no lamp shines.
+func _calm_foes(deeds: Array[Node], most: float) -> void:
+	for c: Cards3D.Card in cards.foes():
+		var light: Vector2 = light_on(c.at, deeds) if _hour > 0.0 else Vector2.ZERO
+		var much: float = calm(light.x, light.y, most)
+		if much != c.calm:
+			c.calm = much
+			c.mesh.set_instance_shader_parameter(&"calm", much)
 
 
 ## What is left of a card's colours so that of `lamps` it shows `most`, and of `deeds` all.
