@@ -58,10 +58,10 @@ func _init(p_settings: GameSettings) -> void:
 	look_row.add_child(_screen)
 	var aim_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(aim_row)
-	var aim_label: Label = MenuTheme.label("스킬 2·3·R")
-	aim_label.custom_minimum_size = Vector2(70, 0)
+	var aim_label: Label = MenuTheme.label("스킬 키를 누르는 동안 겨누기")
+	aim_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	aim_row.add_child(aim_label)
-	_aim = MenuTheme.button("", _toggle_aim, 180)
+	_aim = MenuTheme.button("", _toggle_aim, 36)
 	_aim.name = &"Aim"
 	aim_row.add_child(_aim)
 	var list_row: HBoxContainer = HBoxContainer.new()
@@ -183,7 +183,7 @@ func _on_sfx(v: float) -> void:
 
 func _refresh() -> void:
 	_low.text = "가볍게" if settings.low else "좋게"
-	_aim.text = "누르고 있으면 겨눔" if settings.aim_skills else "누르면 바로"
+	_aim.text = "켬" if settings.aim_skills else "끔"
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()
