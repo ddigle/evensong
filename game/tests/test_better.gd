@@ -1,15 +1,25 @@
 extends "res://tests/base_test.gd"
-## The merchant's arrow (gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better).
+## The merchant's triangle (the "arrow" below: gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better), and that
+## the card of the same slot says so too.
 
+const C := preload("res://tests/test_combat.gd")
+## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the slot's px.
+const TIER_STARS: Rect2i = Rect2i(1, 1, 4, 8)
 const CLASSES: Array[String] = ["paladin", "archer", "cleric", "miner", "herbalist"]
+
+
+var _nodes: Array[Node] = []
 
 
 func run() -> Array[String]:
 	_check_rule()
+	_check_cards()
 	_check_every_piece()
 	_check_corner()
-	for what: String in ["better", "better_chest", "better_pad", "better_sell"]:
+	for what: String in ["better", "better_chest", "better_pad", "better_sell", "better_tool"]:
 		await _check_show(what)
+	for n: Node in _nodes:
+		n.free()
 	return failures
 
 
@@ -24,7 +34,7 @@ func _bag(ids: Array[StringName], armor: StringName = &"") -> Inventory:
 
 
 func _marks(inv: Inventory, who: String = "paladin") -> Array[int]:
-	return Gear.bettering(inv, who, Main.weapon_slot(inv, who))
+	return Gear.bettering(inv, who)
 
 
 ## In words: against the weapon in hand, or the one X takes with another thing in hand.
@@ -55,7 +65,72 @@ func _check_rule() -> void:
 	inv.slots[0] = ItemStack.new(&"bow_t2", 1, 0)
 	inv.select(3)
 	check_eq(_marks(inv), [Config.HOTBAR_SLOTS + 2] as Array[int], "X takes another class's there, which is not what one fights with")
-	check(Gear.bettering(null, "paladin", -1).is_empty(), "no bag")
+	inv.slots[Config.HOTBAR_SLOTS + 5] = ItemStack.new(&"sword_t2", 1, 0)
+	check_eq(_marks(inv), [Config.HOTBAR_SLOTS + 5] as Array[int], "two behind it: the better one alone")
+	inv.slots[Config.HOTBAR_SLOTS + 2] = null
+	inv.slots[Config.HOTBAR_SLOTS + 5].durability = 0
+	check_eq(_marks(inv), none, "one broken and no other: no better than it is")
+	inv.wear(ItemStack.new(&"armor_t1", 1, 0))
+	check(not Gear.betters(inv, inv.armor, "paladin"), "the armour on is no better than itself")
+	check(Gear.bettering(null, "paladin").is_empty(), "no bag")
+
+
+## The arrow and the card on one slot, in the bag, a chest and at the merchant's, whatever is in hand: no arrow over a card that says less damage or
+## defence, none missing where it says more. What it is set beside is what X takes (Main.weapon_slot).
+func _check_cards() -> void:
+	var with_arrow: int = 0
+	var without: int = 0
+	var shop: Shop = Shop.new()
+	for who: String in CLASSES:
+		var p: Player = Player.new()
+		p.setup(C.open_world(), who, Vector2(160, 160))
+		_nodes.append(p)
+		var own: StringName = Combat.class_weapon(who)
+		var pieces: Array[StringName] = [&"", own, StringName("%s_t1" % own), StringName("%s_t2_fire" % own)]
+		for on_bar: StringName in pieces:
+			for behind: StringName in pieces:
+				for third: StringName in pieces:
+					for hand: int in 3:
+						var inv: Inventory = _bag([on_bar, &"planks", &"bow_t1" if own != &"bow" else &"sword_t1"] as Array[StringName], &"armor_t1")
+						inv.slots[Config.HOTBAR_SLOTS + 1] = ItemStack.new(behind, 1, 0) if not behind.is_empty() else null
+						inv.slots[Config.HOTBAR_SLOTS + 2] = ItemStack.new(third, 1, 0, 0 if hand == 2 and third != own else -1) if not third.is_empty() else null
+						inv.slots[Config.HOTBAR_SLOTS + 3] = ItemStack.new(&"armor_t2", 1, 0)
+						inv.select(hand)
+						var fights: ItemStack = inv.stack_at(Main.weapon_slot(inv, who))
+						if fights != null and Gear.base(fights.id) == own:
+							check(not Gear.betters(inv, fights, who), "%s: what X takes is no better than itself" % who)
+							check_eq(Gear.rival(inv, ItemStack.new(own, 1, 0), who), fights, "%s, slot %d in hand: beside what X takes" % [who, hand])
+						var marks: Array[int] = _marks(inv, who)
+						for i: int in inv.size():
+							var s: ItemStack = inv.stack_at(i)
+							if s == null or Gear.base(s.id) != own and not Gear.is_armor(s.id):
+								check(not marks.has(i), "%s: nothing on slot %d" % [who, i])
+								continue
+							var says: int = _says_more(InfoCard.of_gear(s, inv, p))
+							check((says > 0) == marks.has(i) or says == 0 and Gear.rival(inv, s, who) == null, "%s, slot %d in hand, %s of %s: arrow %s, the card %d" % [who, hand, s.id, marks, marks.has(i), says])
+							with_arrow += int(marks.has(i))
+							without += int(says < 0)
+							var there: ItemStack = s.copy()  # the like of it in a chest
+							says = _says_more(InfoCard.of_gear(there, inv, p))
+							check(Gear.betters(inv, there, who) == (says > 0) or says == 0 and Gear.rival(inv, there, who) == null, "%s: %s in a chest" % [who, s.id])
+						var more: int = 0
+						for k: int in Shop.offers().size():
+							var o: Shop.Offer = Shop.offers()[k]
+							var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
+							if Gear.base(o.item) == own or Gear.is_armor(o.item):
+								more = _says_more(InfoCard.of_offer(shop, inv, k, 0, p))
+								check(Gear.betters(inv, piece, who) == (more > 0) or more == 0 and Gear.rival(inv, piece, who) == null, "%s: %s at the merchant's" % [who, o.item])
+	check(with_arrow > 100 and without > 100, "setup: %d arrows, %d cards that say less" % [with_arrow, without])
+
+
+## 1 where card `c` says more damage or defence than what it is set beside, -1 less, 0 neither.
+static func _says_more(c: InfoCard.Content) -> int:
+	for block: Array in c.blocks:
+		for seg: Array in block:
+			var text: String = seg[0]
+			if text.contains("→") and (text.begins_with("피해 ") or text.begins_with("방어 ")):
+				return 1 if seg[1] == UiText.GOLD else -1 if seg[1] == InfoCard.BAD else 0
+	return 0
 
 
 ## Any two pieces, one in hand or on and one in the bag: the merchant's own rule for the same piece (Gear.betters), with every class.
@@ -80,17 +155,35 @@ func _check_every_piece() -> void:
 	check(marked > 100, "setup: some are better: %d" % marked)
 
 
-## The arrow's place is no other mark's: a FINE dot stands there, which no gear has.
+## The arrow's place is no other mark's, and its shape no cross: each row of its colour wider than the one over it.
 func _check_corner() -> void:
-	var arrow: Rect2i = Rect2i(Vector2i(2, 2), Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
+	var arrow: Rect2i = Rect2i(ShopPanel.BETTER_AT, Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
 	check(not arrow.intersects(Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
+	var last: int = 0
+	for y: int in ShopPanel.BETTER.size() - 1:
+		var row: String = ShopPanel.BETTER[y]
+		var wide: int = row.count("g")
+		check(wide == last if y == 0 else wide > last, "row %d: %d wide under %d: no stem" % [y, wide, last])
+		check(wide == 0 or row.contains("g".repeat(wide)), "row %d: filled" % y)
+		last = wide
+		for x: int in row.length():
+			check(row[x] == "." or not TIER_STARS.has_point(ShopPanel.BETTER_AT + Vector2i(x, y)), "(%d, %d): off the tier's stars" % [x, y])
+	var starred: int = 0
+	for id: StringName in ItemDB.ids():
+		if Config.WEAPON_ATTACKS.has(Gear.base(id)) and Element.of(id).is_empty() and id != Gear.base(id):
+			starred += 1
+			var img: Image = ItemIcons.texture_for(id).get_image()
+			check(img.get_pixelv(Vector2i(2, 2)).get_luminance() > 0.7 and img.get_pixelv(Vector2i(1, 2)).a8 == 255 and img.get_pixelv(Vector2i(3, 2)).a8 == 255, "%s: its tier's star is where TIER_STARS says" % id)
+	check(starred >= 10, "setup: %d with stars" % starred)
 	var stone: int = ItemIcons.ELEMENT_MARK.size()
 	check(not arrow.intersects(Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
 	for id: StringName in ItemDB.ids():
 		if Gear.max_durability(id) <= 0:
 			continue
 		var each: int = Shop.pays_for_stack(ItemStack.new(id, 1, 0))
-		check(arrow.end.x <= Hud.SLOT - 3 - (str(each).length() * 4 - 1), "%s: clear of its price, %d" % [id, each])
+		var digits: int = str(each).length() * 4 - 1
+		check(not arrow.intersects(Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
+		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - arrow.end.x + 1), "%s: clear of how many he has" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(Gear.max_durability(r.output) <= 0 or r.out_grade != ItemDB.Grade.FINE, "%s: no gear is FINE" % r.id)
 
@@ -110,7 +203,14 @@ func _check_show(what: String) -> void:
 	var want: Array[StringName] = [&"armor_t2", &"sword_t1", &"sword_t2_fire"]
 	want.sort()
 	check_eq(marked, want, "%s: marked in the bag" % what)
-	check(main.hud.open and main.chest_open() == (what == "better_chest") and main.shop_open() == (what == "better_sell") and Pad.on == (what == "better_pad"), "%s: where" % what)
+	var other: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.max_durability() <= 0 and s.id != &"sword")
+	inv.select(other)
+	marked.clear()
+	for slot: int in main.hud.better_slots():
+		marked.append(inv.stack_at(slot).id)
+	marked.sort()
+	check(other >= 0 and other < inv.hotbar_size and marked == want, "%s: the same with %s in hand: %s" % [what, inv.stack_at(other).id, marked])
+	check(main.hud.open and main.chest_open() == (what == "better_chest") and main.shop_open() == (what in ["better_sell", "better_tool"]) and Pad.on == (what == "better_pad"), "%s: where" % what)
 	if what == "better_chest":
 		var there: Array[StringName] = []
 		for i: int in main.hud.chest.chest.slots.size():
@@ -118,7 +218,12 @@ func _check_show(what: String) -> void:
 				there.append(main.hud.chest.chest.slots[i].id)
 		check_eq(there, [&"sword_t2", &"armor_t2_fire"] as Array[StringName], "marked in the chest: no bow, nor the first sword")
 		main.close_chest()
-	elif what == "better_sell":
+	elif main.shop_open():
+		if what == "better_tool":
+			inv.select(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"pickaxe"))
+			var iron: int = Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == &"sword_t1")
+			check(inv.selected >= 0 and main.hud.shop.selected == iron and main.hud.shop.better(iron), "the pickaxe in hand: the merchant's iron sword is better than the first one, whatever lies in the bag")
+			check_eq(_says_more(main.hud.card_now()), 1, "and its card says so")
 		main.close_shop()
 	main.hud.set_open(false)
 	check(main.hud.better_slots().is_empty(), "%s: the bag shut: none on the hotbar" % what)

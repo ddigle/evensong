@@ -136,8 +136,8 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	var l: Village.Layout = Village.layout(kind)
 	var o: Vector2i = Village.origin_of(d)
 	check_eq(green.size(), 33, "the green south of the plaza")
-	check(Village.has_green(kind) and not Village.has_open_ground(kind) and not Village.has_green(Village.Kind.OAK) and not Village.has_green(Village.Kind.FRONT),
-		"the river village alone has a green, and no open ground beyond it")
+	check(Village.has_green(kind) and not Village.has_open_ground(kind) and not Village.has_green(Village.Kind.OAK) and not Village.has_green(Village.Kind.FRONT)
+		and not Village.has_green(Village.Kind.NEAR), "the river village alone has a green, and no open ground beyond it")
 	var kept: Array[Vector2i] = []
 	for place: Vector2i in l.places.values():
 		kept.append(o + place)
@@ -203,11 +203,19 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	check_eq(NamesKo.refusal(WorldItems.WHY_VILLAGE, "place", true), "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", "the village's ground names it")
 	check(NamesKo.refusal(WorldItems.WHY_VILLAGE, "place") == NamesKo.REFUSALS[WorldItems.WHY_VILLAGE] and NamesKo.refusal(WorldItems.WHY_EMPTY, "use", true) == NamesKo.REFUSALS_FOR["use"][WorldItems.WHY_EMPTY]
 		and NamesKo.refusal(WorldItems.WHY_SELF, "place", true) == NamesKo.REFUSALS[WorldItems.WHY_SELF], "and elsewhere, or for another reason, the words are as they were")
+	for why: String in [WorldItems.WHY_VILLAGE, Building.WHY_PAVED, Storage.WHY_HOME, Storage.WHY_PAVED] as Array[String]:
+		check(NamesKo.refusal(why, "", true).contains("광장 남쪽 풀밭") and not NamesKo.refusal(why).contains("광장 남쪽 풀밭"),
+			"%s: the green is named, in a village that has one only" % why)
 	var bag: Inventory = Inventory.new()
 	bag.add(&"workbench", 1)
 	check_eq(Main.next_step(bag, true, null, [] as Array[StringName], false, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], true)[1],
 		NamesKo.NEXT_PLACE_BENCH_GREEN, "the workbench in the bag: the green south of the plaza is named")
 	check(NamesKo.next_place(Crafting.ANVIL, true, true).contains("광장 남쪽 풀밭") and NamesKo.next_place(Crafting.ANVIL, true).contains("마을 밖"), "and for the anvil")
+	var smith: Inventory = Inventory.new()
+	smith.add(Crafting.ANVIL, 1)
+	var met: Array[StringName] = [Crafting.WORKBENCH]
+	check_eq(Main.next_step(smith, true, WorldProgress.new(), met, false, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], true)[1],
+		NamesKo.next_place(Crafting.ANVIL, true, true), "an anvil made and in the bag: the step says the green too (Main.next_step)")
 	var late: WorldProgress = WorldProgress.new()
 	late.altar_tier = Main.NEXT_STEP_LAST_TIER
 	late.boss2_defeated = true
@@ -217,6 +225,12 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	var gone: Array[StringName] = [Crafting.RELIC]
 	var said: PackedStringArray = Main.tier2_step(relic_bag, late, Config.MAP_SURFACE, Vector2i.ZERO, false, false, gone, false, true, {} as Dictionary[StringName, Array], true)
 	check(said.size() == 2 and said[1] == NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), true, true), "and for the relic bench of the second raise (%s)" % [said])
+	var anvil_bag: Inventory = Inventory.new()
+	anvil_bag.add(Config.SAINT_RELIC, 1)
+	anvil_bag.add(Crafting.ANVIL, 1)
+	var both: Array[StringName] = [Crafting.RELIC, Crafting.ANVIL]
+	said = Main.tier2_step(anvil_bag, late, Config.MAP_SURFACE, Vector2i.ZERO, false, false, both, false, true, {} as Dictionary[StringName, Array], true)
+	check(said.size() == 2 and said[1] == NamesKo.next_place(Crafting.ANVIL, true, true), "and for its anvil, taken up again (%s)" % [said])
 
 
 ## Item `id` put down on `c` of `w` by one who stands on a cell beside it, as a player does (WorldItems.place): where it stands now (no area: refused).
@@ -543,6 +557,14 @@ func l_cells() -> Array[Vector2i]:
 	return l.solid + l.water + l.floor_cells
 
 
+## Takes all of `id` out of `inv` again: what a check put there for its own words.
+static func _take(inv: Inventory, id: StringName) -> void:
+	for slot: int in inv.size():
+		var stack: ItemStack = inv.stack_at(slot)
+		if stack != null and stack.id == id:
+			inv.remove(slot, stack.count)
+
+
 ## The option is a new world's: the game started with it opens a saved oak world as it was, and gives a world it makes the river.
 func _check_kept_kind() -> void:
 	var dir: String = OS.get_temp_dir().path_join("evensong_test_river_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
@@ -678,6 +700,21 @@ func _check_shows() -> void:
 	check(View3D.live == view and MapCam.now == MapCam.LAND and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
 	check((main.world.village_floor.get_child_count() == 0) != Town3D.is_drawn(kind) and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
 	check(main.world.altar.seen != null, "but the altar's")
+	# What Main says there names the green (Village.has_green): a refusal, the first hour's step and the second raise's.
+	main.say_refused(WorldItems.WHY_VILLAGE, "place", false)
+	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_VILLAGE, "place", true), "a refusal on its ground names the green (Main.say_refused)")
+	main.player.inventory.add(Crafting.WORKBENCH, 1)
+	main._update_next_step()
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.NEXT_PLACE_BENCH_GREEN, "a workbench in his bag: the next step names it (%s)" % [main.hud.next_step])
+	_take(main.player.inventory, Crafting.WORKBENCH)
+	var relic_bench: StringName = Crafting.station_icon(Crafting.RELIC)
+	main.world_progress().altar_tier = Main.NEXT_STEP_LAST_TIER  # past the first hour: the second raise's steps (Main.tier2_step)
+	main.player.inventory.add(Config.SAINT_RELIC, 1)
+	main.player.inventory.add(relic_bench, 1)
+	main._update_next_step()
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.next_place(relic_bench, true, true), "past the first hour, the relic bench in his bag: the green again (%s)" % [main.hud.next_step])
+	_take(main.player.inventory, Config.SAINT_RELIC)
+	_take(main.player.inventory, relic_bench)
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()
 	main.raise_village()
