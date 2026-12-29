@@ -6,12 +6,13 @@ extends SceneTree
 ## with nobody in sight back in the middle or in the corner it chose: lived or not; and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
-## and had not struck two seconds later, and who still walks a minute after he is gone.
+## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks a minute after he is gone.
 
 const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
 const BY_TICKS: int = 120
 const STAND_TICKS: int = 60 * 60
+const PACED: int = 5
 const LAST_TICKS: int = 15 * 60
 
 var map: int = Config.MAP_DUNGEON
@@ -161,6 +162,7 @@ func _stand(world_seed: int) -> void:
 	var walking: PackedStringArray = []
 	var idle: PackedStringArray = []
 	var fro: PackedStringArray = []
+	var paced: PackedStringArray = []
 	for place: Ambush.Place in a.ambush.places:
 		for at: Vector2 in _places(a, place.floor):
 			stands += 1
@@ -173,11 +175,14 @@ func _stand(world_seed: int) -> void:
 			p.teleport(Arena.spawn_feet(place.floor.get_center()))
 			main.step_combat(TICK)
 			p.teleport(at)
+			var spot: String = "%s@%s" % [world_seed, (at / Config.TILE).snapped(Vector2(0.1, 0.1))]
 			var all: Array[HereticSim] = []
 			var by: Dictionary[int, int] = {}  # the tick it was first beside him, and has not struck since
 			var late: Dictionary[int, bool] = {}
 			var steps: Dictionary[int, int] = {}  # walked in the last LAST_TICKS, without a blow in them
 			var struck: Dictionary[int, bool] = {}
+			var had: Dictionary[int, bool] = {}
+			var lost: Dictionary[int, int] = {}
 			for t: int in STAND_TICKS:
 				a.spawn_timer = 1
 				p.vitals.hp = Config.PLAYER_HP_MAX
@@ -186,6 +191,13 @@ func _stand(world_seed: int) -> void:
 				for h: HereticSim in a.heretics:
 					if not all.has(h):
 						all.append(h)
+					if h.state == HereticSim.State.ATTACK:
+						lost[h.id] = 0
+					elif had.get(h.id, false) and not h.has_target:
+						lost[h.id] = lost.get(h.id, 0) + 1
+						if lost[h.id] == PACED:
+							paced.append("%s %s" % [spot, h.kind])
+					had[h.id] = h.has_target
 					if t >= STAND_TICKS - LAST_TICKS:
 						steps[h.id] = -STAND_TICKS if h.state == HereticSim.State.ATTACK else steps.get(h.id, 0) + int(h.walking)
 					if h.state == HereticSim.State.ATTACK:
@@ -195,7 +207,6 @@ func _stand(world_seed: int) -> void:
 					if by.has(h.id) and not struck.has(h.id) and t - by[h.id] > BY_TICKS:
 						late[h.id] = true
 			came += all.size()
-			var spot: String = "%s@%s" % [world_seed, (at / Config.TILE).snapped(Vector2(0.1, 0.1))]
 			for h: HereticSim in all:
 				if steps.get(h.id, 0) > LAST_TICKS / 2:
 					fro.append("%s %s" % [spot, h.kind])
@@ -216,8 +227,8 @@ func _stand(world_seed: int) -> void:
 			for h: HereticSim in a.heretics:
 				if h.alive() and not h.has_target and walked.has(h.id):
 					walking.append("%s %s" % [spot, h.kind])
-	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; to and fro at the end %d %s; still walking %d %s" % [map, world_seed, stands,
-		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6)])
+	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s" % [map, world_seed, stands,
+		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6)])
 	_close(main)
 
 
