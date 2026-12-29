@@ -6,7 +6,7 @@ extends RefCounted
 ##   the silver stag   stands at the light's edge in the morning, strolls by day and is back there at dusk;
 ##   the ash owl   dozes by day with its eyes shut, wakes at dusk and flits about at night.
 ## They look at a player who comes near, and F strokes one that stands (FKey.Does.BEAST, `stroke`): it turns to him and what glows on it flares up, the owl
-## wakes. At night the fox runs out to the light's edge to meet this machine's player on his way home (`_greet`) and goes back with him.
+## wakes; and if he walks off then, it goes after him for a while, in the light, and home again (`_follow`). At night the fox runs out to the light's edge to meet this machine's player on his way home (`_greet`) and goes back with him.
 ## Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
 ## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves (but
 ## for whom the fox meets and who was stroked: each machine its own player's).
@@ -40,6 +40,10 @@ const SEARCH_TICKS: int = 2 * 60
 const MET_PX: float = 2.0 * Config.TILE
 const NEAR_ENOUGH: float = 0.5
 const STANDS_TICKS: int = 100
+## PROVISIONAL (by eye): how long a stroked one goes after him (ticks), at RUN_SPEED and no nearer than MET_PX (F strokes it from nearer: it is not in the
+## way of another F). IMPL: ticks between two looks where he is.
+const FOLLOW_TICKS: int = 20 * 60
+const FOLLOW_LOOK_TICKS: int = 6
 ## A stroked one's glow lights the ground about it too (in the 3D view what glows is on or off): that light's reach (px) and strength at the most.
 const FLARE_PX: int = 40
 const FLARE: float = 0.7
@@ -108,6 +112,10 @@ class Beast:
 	var to_him: bool = false
 	var met: bool = false
 	var stands: int = 0  # ticks it still stands with him
+	## Ticks it still goes after who stroked it, the open way he went that it has yet to go, and whether it has set out.
+	var follows: int = 0
+	var trail: PackedVector2Array = []
+	var led: bool = false
 
 
 var beasts: Array[Beast] = []
@@ -157,7 +165,10 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 		var p: Pose = pose(b.kind, b.seat, b.stroll, ticks, player_feet, into) if lit and b.seat.x >= 0 else null
 		if p == null:
 			b.run.clear()
-		elif b.kind == &"lamp_fox":
+			b.follows = 0
+		elif b.follows > 0:
+			_follow(b, p, data, zone, player_feet)
+		elif b.kind == &"lamp_fox" or not b.run.is_empty():
 			_greet(b, p, data, zone, ticks, player_feet)
 		if p != null and b.stroked > 0:
 			_mind(b, p, player_feet)
@@ -181,6 +192,7 @@ func mind_away(data: WorldData, feet: Vector2) -> void:
 func rest() -> void:
 	for b: Beast in beasts:
 		b.run.clear()
+		b.follows = 0
 
 
 ## --test-greet: this machine's player counts as long away.
@@ -204,6 +216,57 @@ func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> Beast:
 
 func stroke(b: Beast) -> void:
 	b.stroked = STROKE_TICKS
+	if b.run.is_empty():  # else it came to meet him, and goes home with him as it is
+		b.follows = FOLLOW_TICKS
+		b.led = b.led and not b.trail.is_empty()
+		b.trail = [b.sim.pos]
+		b.greets_at = b.sim.pos
+
+
+## A stroked one goes after him, its pose `p`: by the way he went, wherever that is open to it (the light, no field, not the prayer's circle; where it is not
+## it waits for him to come round), then home. He has not walked off by the time it minds him no more: nothing comes of it.
+func _follow(b: Beast, p: Pose, data: WorldData, zone: SafeZone, feet: Vector2) -> void:
+	b.follows -= 1
+	if not b.led:  # as it goes about
+		b.greets_at = p.pos
+		b.trail = [p.pos]
+	if not b.led and b.stroked == 0 or not feet.is_finite():
+		b.follows = 0
+	elif _clock % FOLLOW_LOOK_TICKS == 0 and zone.is_in_safe_zone(feet):
+		if _is_leg(data, b.greets_at, feet):
+			b.trail = [feet]
+		elif _is_leg(data, b.trail[b.trail.size() - 1], feet):
+			b.trail.append(feet)
+	if b.follows > 0 and _clock % LOOK_TICKS == 0 and not is_way(data, b.greets_at, b.trail[0]):
+		b.follows = 0  # something was built in its way
+	if b.follows == 0:
+		b.trail.clear()
+		if b.led:
+			b.led = false
+			b.met = true
+			b.to_him = false
+			b.stands = 0
+			b.waited = 0
+			_turn_home(b, data, zone, Villagers.feet(b.seat))
+			p.pos = b.greets_at if not b.run.is_empty() else p.pos
+		return
+	var was: Vector2 = b.greets_at
+	if was.distance_to(feet) > MET_PX:
+		b.greets_at = was.move_toward(b.trail[0], RUN_SPEED / Config.NET_TICK_RATE)
+		if b.greets_at == b.trail[0] and b.trail.size() > 1:
+			b.trail.remove_at(0)
+	if b.greets_at != was:
+		b.led = true
+	if not b.led:
+		return
+	p.pos = b.greets_at
+	p.asleep = false
+	p.walking = p.pos != was
+	p.flits = p.walking
+	if p.walking:
+		p.facing = RigData.facing_toward(was, p.pos)
+	elif not feet.is_equal_approx(p.pos):
+		p.facing = RigData.facing_toward(p.pos, feet)
 
 
 ## `p` of a stroked one: awake, turned to who stroked it, and what glows on it flares up and dies down.
@@ -445,6 +508,7 @@ static func _is_stale(b: Beast, data: WorldData, zone: SafeZone, day: int, ticks
 static func _plan(b: Beast, data: WorldData, zone: SafeZone, day: int, ticks: int, places: Array[Vector2i]) -> void:
 	if b._zone.center != zone.center or b._zone.radius != zone.radius:
 		b.run.clear()  # its edge is elsewhere now
+		b.follows = 0
 	b._round = ticks / ROUND_TICKS
 	b._day = day
 	b._zone = zone
