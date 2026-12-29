@@ -305,14 +305,16 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
 	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
 }
-## PROVISIONAL, all of it (docs/design/combat.md "시프"; Thief, alone with --test-thief). THIEF_LOOK, THIEF_WEAPON: whose clothes he wears and which
-## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
+## PROVISIONAL, all of it (docs/design/combat.md "시프"; Thief, alone with --test-thief). THIEF_LOOK: whose clothes he wears
+## till his own are drawn. THIEF_WEAPON: his twin blades (쌍검), and THIEF_GEAR: whose rows they and their better ones go by (the anvil's, the damage,
+## the wear and the mending: Gear.like), by tier; items of the trial alone (ItemDB.set_trial). One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
 ## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
 ## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
 ## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke. His dashes have no DASH_COOLDOWN_TICKS between them (his
 ## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
-const THIEF_WEAPON: StringName = &"sword"
+const THIEF_WEAPON: StringName = &"dagger"
+const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2"}
 const THIEF_DAMAGE: int = 5
 const THIEF_REACH_PX: float = 22.0
 const THIEF_ARC_DEG: float = 110.0

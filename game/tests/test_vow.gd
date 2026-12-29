@@ -58,11 +58,13 @@ func _check_rules() -> void:
 	r.ticks += 1
 	check_eq(Vow.broken(ASIDE, r, 7, "paladin"), "ticks", "a tick late")
 	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)  # his blades are in his own game's table only
 		var silver: StringName = Vow.silver(class_id)
 		check(ItemDB.has(silver) and Vow.names_it(silver, class_id) and Vow.names_it(StringName(String(silver) + "_fire"), class_id), "%s: his silver one, an element on it or not" % class_id)
 		for other: StringName in [StringName(String(Combat.class_weapon(class_id)) + "_t1"), &"armor_t2", &"hat_t2", &"planks", &""] as Array[StringName]:
 			check(not Vow.names_it(other, class_id), "%s: not %s" % [class_id, other])
 	check(not Vow.names_it(&"sword_t2", "archer"), "not another class's")
+	ItemDB.set_trial(false)
 
 
 func _check_words() -> void:

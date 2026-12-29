@@ -411,6 +411,7 @@ var _spread_entrance_noted: bool = false
 
 
 func _ready() -> void:
+	ItemDB.set_trial((save_flags if save_flags != null else CliOptions.current()).test_thief)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()

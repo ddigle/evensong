@@ -12,6 +12,7 @@ var _nodes: Array[Node] = []
 
 
 func run() -> Array[String]:
+	ItemDB.set_trial(true)  # his blades are items of the trial
 	_check_flag()
 	_check_swing()
 	_check_drawn()
@@ -34,6 +35,7 @@ func run() -> Array[String]:
 	await _check_game()
 	for n: Node in _nodes:
 		n.free()
+	ItemDB.set_trial(false)
 	return failures
 
 
@@ -61,7 +63,7 @@ static func _foe(a: Arena, at: Vector2) -> HereticSim:
 
 ## One blade to the east.
 static func _cut(a: Arena, p: Player) -> void:
-	a.player_attack(p, &"sword", Combat.aim_code(Vector2.RIGHT))
+	a.player_attack(p, Combat.class_weapon(p.class_id()), Combat.aim_code(Vector2.RIGHT))
 
 
 func _check_flag() -> void:
@@ -77,8 +79,8 @@ func _check_flag() -> void:
 ## Held down, his swings follow one another in half the sword's time; with another weapon he is as quick as anybody.
 func _check_swing() -> void:
 	var whole: int = Player.action_ticks(RigData.Anim.SWORD)
-	check(whole % Config.THIEF_PACE == 0 and Combat.impact_tick(&"sword") % Config.THIEF_PACE == 0, "his pace steps on the frame that lands and on the last")
-	for row: Array in [[Thief.ID, &"sword", whole / Config.THIEF_PACE], [Thief.ID, &"pickaxe", Player.action_ticks(RigData.Anim.PICKAXE)], ["paladin", &"sword", whole]]:
+	check(whole % Config.THIEF_PACE == 0 and Combat.impact_tick(Config.THIEF_WEAPON) % Config.THIEF_PACE == 0, "his pace steps on the frame that lands and on the last")
+	for row: Array in [[Thief.ID, Config.THIEF_WEAPON, whole / Config.THIEF_PACE], [Thief.ID, &"sword", whole], [Thief.ID, &"pickaxe", Player.action_ticks(RigData.Anim.PICKAXE)], ["paladin", &"sword", whole]]:
 		var who: String = row[0]
 		var item: StringName = row[1]
 		var p: Player = _player(C.open_world(), Vector2(160, 160), who)
@@ -100,7 +102,7 @@ func _check_swing() -> void:
 func _check_drawn() -> void:
 	for who: String in [Thief.ID, "paladin"]:
 		var p: Player = _player(C.open_world(), Vector2(160, 160), who)
-		p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+		p.inventory.slots[0] = ItemStack.new(Combat.class_weapon(who), 1, 0)
 		var seen: Array[PackedInt32Array] = []
 		var lands: Array[Array] = []
 		p.action_started.connect(func(_i: StringName, _a: int, _c: Vector2i) -> void: seen.append(PackedInt32Array()))
@@ -188,7 +190,7 @@ func _check_beasts() -> void:
 
 
 func _check_damage() -> void:
-	var by: Dictionary[StringName, Array] = {&"sword": [5, 8], &"sword_t1": [8, 12], &"sword_t2": [10, 16]}
+	var by: Dictionary[StringName, Array] = {&"dagger": [5, 8], &"dagger_t1": [8, 12], &"dagger_t2": [10, 16]}
 	for id: StringName in by:
 		var s: ItemStack = ItemStack.new(id, 1, 0)
 		check_eq([Thief.damage(s, 0), Thief.damage(s, Config.THIEF_RUN_MOST)], by[id], "%s: with no run, with all of it" % id)
@@ -305,12 +307,13 @@ func _minute(class_id: String, item: StringName, every: int) -> int:
 func _check_minute() -> void:
 	for tier: String in ["", "_t1", "_t2"]:
 		var sword: StringName = StringName("sword" + tier)
-		var best: int = _minute(Thief.ID, sword, 0)
-		var worst: int = _minute(Thief.ID, sword, 300)
+		var blades: StringName = StringName("dagger" + tier)
+		var best: int = _minute(Thief.ID, blades, 0)
+		var worst: int = _minute(Thief.ID, blades, 300)
 		var paladin: int = _minute("paladin", sword, 0)
 		var miner: int = _minute("miner", StringName("pickaxe" + tier), 0)
 		check(worst < miner and miner < paladin and paladin < best and best < paladin * 5 / 4, "a minute with %s: hit every five seconds %d, miner %d, paladin %d, never hit %d" % [
-			sword, worst, miner, paladin, best])
+			blades, worst, miner, paladin, best])
 
 
 ## A knife that walks up to him comes within his reach, and he cuts it down where he stands.
@@ -462,7 +465,7 @@ func _check_flurry() -> void:
 		var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
 		var landed: Array[Skills.Landed] = []
 		var p: Player = _ready_one(a, Vector2(200, 160), landed)
-		p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+		p.inventory.slots[0] = ItemStack.new(&"dagger_t1", 1, 0)
 		var s: ItemStack = p.inventory.selected_stack()
 		var whole: int = s.durability
 		var h: HereticSim = _foe(a, p.sim_position + Vector2(14, 0))
@@ -638,7 +641,7 @@ func _check_game() -> void:
 	var a: Arena = main.arenas[Config.MAP_SURFACE]
 	a.spawning = false
 	p.teleport(main.world.data.altar_center_px() + Vector2(0, Config.safe_radius_px() + 40.0))
-	p.inventory.slots[Config.START_WEAPON_SLOT] = ItemStack.new(&"sword_t1", 1, 0)
+	p.inventory.slots[Config.START_WEAPON_SLOT] = ItemStack.new(&"dagger_t1", 1, 0)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	var s: ItemStack = p.inventory.selected_stack()
 	check(str(InfoCard.of_gear(s, p.inventory, p).blocks).contains(str(Thief.damage(s, 0))) and InfoCard.third_line(s, p).is_empty(), "the card: his damage, no third")
