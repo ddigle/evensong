@@ -1,5 +1,5 @@
 extends "res://tools/fight_bot.gd"
-## One player alone against one pack of three hounds (Config.HERETIC_KINDS hound), in the second dungeon or above ground at night out of the light,
+## One player alone against one pack of hounds (Config.HERETIC_KINDS hound, as many as its `pack` says), in the second dungeon or above ground at night out of the light,
 ## with nobody else about: they come together from one side, the first 100 to 130 px off, and have seen him.
 ##   godot --headless --path game --script res://tools/hound_bot.gd -- [--where=dungeon2|night] (and fight_bot.gd's flags)
 
@@ -23,6 +23,7 @@ func map() -> int:
 func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, where])
+	var many: int = roundi(HereticSim.kind_num(HereticSim.HOUND, "pack"))
 	for turn: int in 4000:
 		var at: Vector2 = Arena.spawn_feet(Vector2i(rng.randi_range(6, a.data.size.x - 7), rng.randi_range(6, a.data.size.y - 7)))
 		var first: Vector2 = at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(100.0, 130.0)
@@ -31,9 +32,9 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 		var pack: PackedVector2Array = [first]
 		for i: int in 40:
 			var to: Vector2 = first + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(14.0, 48.0)
-			if pack.size() < 3 and _open(a, to, at) and to.distance_to(at) >= 80.0 and Array(pack).all(func(o: Vector2) -> bool: return o.distance_to(to) >= 14.0):
+			if pack.size() < many and _open(a, to, at) and to.distance_to(at) >= 80.0 and Array(pack).all(func(o: Vector2) -> bool: return o.distance_to(to) >= 14.0):
 				pack.append(to)
-		if pack.size() < 3:
+		if pack.size() < many:
 			continue
 		p.teleport(at)
 		for to: Vector2 in pack:

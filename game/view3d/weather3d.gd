@@ -78,7 +78,7 @@ func _init() -> void:
 
 static func _material(path: String) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load(path) as Shader
+	m.shader = View3D.shader(path)
 	return m
 
 
@@ -144,6 +144,7 @@ func _build_leaves() -> void:
 	leaves.visibility_aabb = AABB(Vector3(-45, -5, -30), Vector3(90, 14, 60))
 	leaves.emitting = false
 	add_child(leaves)
+	View3D.hold("driven leaves", m)
 
 
 ## How high `ground` is, a px of the picture to a unit: the village and as far round it as its heights run out.

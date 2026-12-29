@@ -882,7 +882,8 @@ func _check_game() -> void:
 	await await_frames(3)
 	if not check(View3D.live == view and view.cam.is_current() and not view._curtain.visible, "then it draws"):
 		return
-	check(View3D._floor_key.has(Village.Kind.OAK), "the kept floor is this village's (the near one lies on the same tiles, with other hills)")
+	var floor_of: Array = View3D._floors[Config.MAP_SURFACE][0]
+	check(floor_of.has(Village.Kind.OAK), "the kept floor is this village's (the near one lies on the same tiles, with other hills)")
 	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
 	# the mouse: the ground at the middle of the picture is where the camera looks
 	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))
@@ -1312,13 +1313,127 @@ func _check_game() -> void:
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 		await _check_dungeon(main, view, map)
 	CliOptions.current().weather = -1
-	main.travel(Config.MAP_SURFACE)
-	await await_frames(3)
+	await _check_kept(main, view)
 	check(View3D.live == view and view.cave == null and view.world == world and view.sun.visible, "and the surface in 3D again")
 	check(view._deeds.keys().all(func(id: int) -> bool: return view._lamps.has(id)), "nothing kept of the dungeon's fires")
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
+
+
+## Below, as _check_dungeon left it: what a map's picture is made of is kept while another map is shown, and what changed meanwhile is built when he is back.
+func _check_kept(main: Main, view: View3D) -> void:
+	var below: GameWorld = view.world
+	var id: int = below.data.map_id
+	var rock: Cave3D = view.cave
+	check(view._decor_kept != null and View3D._floors.has(id), "the meadow waits")
+	var meadow: Decor3D = view._decor_kept
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(view.decor == meadow and view._decor_kept == null and view._caves_kept.has(id) and view._caves_kept[id] == rock, "it is the same one, and the rock waits")
+	_check_meadow(view)
+	# below, a wall is mined while nobody looks
+	var d: WorldData = below.data
+	var face: Vector2i = Walls.NO_CELL
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			if face == Walls.NO_CELL and Cave3D.faced(d, Vector2i(x, y)) and Walls.is_natural(d, Vector2i(x, y - 1)):
+				face = Vector2i(x, y)
+	var i: int = face.y * d.size.x + face.x
+	var was: int = d.layers[WorldData.Layer.WALL][i]
+	d.layers[WorldData.Layer.WALL][i] = Walls.KIND_NONE
+	below.cave.redraw_wall(face)
+	for s: Sprite2D in below.cave.faces.values():
+		check(s.visibility_layer == 1, "the flat game has its pictures back meanwhile")
+		break
+	main.travel(id)
+	await await_frames(3)
+	check(view.cave == rock and not view._caves_kept.has(id) and view._floor_mat == rock.drawn, "down again: the same rock on the same floor")
+	_check_rock(view, "what was mined meanwhile is gone from it")
+	d.layers[WorldData.Layer.WALL][i] = was
+	below.cave.redraw_wall(face)
+	await await_frames(2)
+	_check_rock(view, "and what is mined now")
+	# above, a tile with flowers is taken while nobody looks
+	var top: GameWorld = main.worlds[Config.MAP_SURFACE]
+	var c: Vector2i = Vector2i.ZERO
+	for at: Vector2i in top.decor.sprites:
+		if mini(at.x, at.y) > 20:
+			c = at
+			break
+	var ground_was: int = top.data.get_value(WorldData.Layer.FLOOR, c)
+	top.data.set_value(WorldData.Layer.FLOOR, c, Terrain.ASH)
+	top.data.set_value(WorldData.Layer.CORRUPTION, c, 1)
+	top.decor.update_around(c)
+	check(not top.decor.sprites.has(c), "nothing grows there now")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(view.decor == meadow, "the same meadow")
+	_check_meadow(view)
+	check(not meadow._born.has(c), "what changed while he was away stands as it is: it does not come up before his eyes")
+	top.data.set_value(WorldData.Layer.FLOOR, c, ground_was)
+	top.data.set_value(WorldData.Layer.CORRUPTION, c, 0)
+	top.decor.update_around(c)
+	await await_frames(2)
+	_check_meadow(view)
+	# he leaves while the square he stands on is half built, and it changes again before he is back
+	var here: Vector2 = main.player.position / Config.TILE
+	for at: Vector2i in top.decor.sprites:
+		if Decor3D._kinds.has(top.decor.sprites[at].texture) and here.distance_to(at) < here.distance_to(c):
+			c = at
+	ground_was = top.data.get_value(WorldData.Layer.FLOOR, c)
+	var k: Vector2i = Vector2i((Vector2(c) / DecorView.SQUARE).floor())
+	meadow._job = meadow._begin(k)
+	while meadow._job.y <= c.y and not meadow._row(meadow._job):
+		pass
+	main.travel(id)
+	await await_frames(3)
+	top.data.set_value(WorldData.Layer.FLOOR, c, Terrain.ASH)
+	top.decor.update_around(c)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(view.decor == meadow and here.distance_to(c) < 10.0, "a square in the picture (%.1f tiles away)" % here.distance_to(c))
+	_check_meadow(view)
+	top.data.set_value(WorldData.Layer.FLOOR, c, ground_was)
+	top.decor.update_around(c)
+	await await_frames(2)
+	# another world was loaded: nothing of the old one stays
+	rock.data = top.data
+	view._forget(false)
+	check(not view._caves_kept.has(id) and not is_instance_valid(rock), "the rock of a world that is gone goes too")
+
+
+## The meadow is as one built just now.
+func _check_meadow(view: View3D) -> void:
+	var fresh: Decor3D = Decor3D.new()
+	fresh.setup(view.world.decor, view.ground, view.cards)
+	view.decor.finish()
+	var off: int = 0
+	for s: Sprite2D in view.world.decor.sprites.values():
+		off += int(s.visibility_layer != (Flat3D.NOWHERE if Decor3D._kinds.has(s.texture) else 1))
+	fresh.follow(view.main.player.position)
+	fresh.finish()
+	for k: Vector2i in fresh._all:
+		if not view.decor._all.has(k) or fresh.drifts[k] != view.decor.drifts[k] or fresh._all[k].multimesh.instance_count != view.decor._all[k].multimesh.instance_count:
+			off += 1
+	check(off == 0 and fresh._all.size() == view.decor._all.size(), "the kept meadow is as a new one (%d of %d differ)" % [off, fresh._all.size()])
+	fresh.free()
+
+
+## The rock is as one built just now.
+func _check_rock(view: View3D, what: String) -> void:
+	var fresh: Cave3D = Cave3D.new()
+	fresh.setup(view.world.cave, view._floor_mat)
+	var off: int = 0
+	for k: Vector2i in fresh._parts:
+		var a: ArrayMesh = fresh._parts[k].mesh as ArrayMesh
+		var b: ArrayMesh = view.cave._parts[k].mesh as ArrayMesh
+		var same: bool = a.get_surface_count() == b.get_surface_count() and fresh._parts[k].get_child_count() == view.cave._parts[k].get_child_count()
+		for n: int in a.get_surface_count() if same else 0:
+			same = same and a.surface_get_arrays(n)[Mesh.ARRAY_VERTEX] == b.surface_get_arrays(n)[Mesh.ARRAY_VERTEX]
+		off += int(not same)
+	check(off == 0 and fresh._parts.size() > 20, "%s (%d of %d squares differ)" % [what, off, fresh._parts.size()])
+	fresh.free()
 
 
 ## As when the player goes to another map: it lets go of everything.

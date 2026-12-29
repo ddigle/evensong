@@ -166,7 +166,7 @@ func motes(box: Rect2, n: int, hue: Color) -> void:
 func _mark(wave: float) -> MeshInstance3D:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://view3d/rite.gdshader") as Shader
+		_mat.shader = View3D.shader("res://view3d/rite.gdshader")
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.material_override = _mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

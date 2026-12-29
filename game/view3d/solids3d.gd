@@ -84,7 +84,7 @@ static func info(file: String = "solids") -> Dictionary:
 static func material(file: String = "solids") -> ShaderMaterial:
 	if not _mat.has(file):
 		_mat[file] = ShaderMaterial.new()
-		_mat[file].shader = load("res://view3d/solid.gdshader") as Shader
+		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
 		_mat[file].set_shader_parameter(&"atlas", load(DIR + file + ".png") as Texture2D)
 	return _mat[file]
 
@@ -320,7 +320,7 @@ func _burn(m: MeshInstance3D) -> void:
 	b.mesh = m
 	b.top = m.get_aabb().end.y
 	b.fire = ShaderMaterial.new()
-	b.fire.shader = load("res://view3d/burning.gdshader") as Shader
+	b.fire.shader = View3D.shader("res://view3d/burning.gdshader")
 	b.fire.set_shader_parameter(&"atlas", (m.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"atlas"))
 	b.fire.set_shader_parameter(&"top", b.top)
 	m.material_override = b.fire
