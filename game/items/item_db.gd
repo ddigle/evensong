@@ -364,6 +364,7 @@ static func set_trial(on: bool) -> void:
 	_build()
 	if on == trial():
 		return
+	Collection.test_entries = Config.COLLECTION_TEST_ENTRIES if on else []  # and his collection page with them
 	if on:
 		_trial_from = _order.size()
 		for id: StringName in Config.THIEF_GEAR:
