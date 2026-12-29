@@ -29,6 +29,9 @@ static func describe(main: Main, cells: Array) -> Dictionary:
 		var worn: Array[ItemStack] = [p.inventory.armor]
 		marked_rows.append_array(marked("bag", p.inventory.slots))
 		marked_rows.append_array(marked("armor", worn))
+		if p.inventory.get("worn") != null:
+			var parts: Array[ItemStack] = p.inventory.get("worn")
+			marked_rows.append_array(marked("worn", parts))
 		for m: int in main.worlds:
 			var d: WorldData = main.worlds[m].data
 			for c: Vector2i in d.held_chests():
@@ -52,6 +55,12 @@ static func describe(main: Main, cells: Array) -> Dictionary:
 	var clock: Object = main.get("day_clock")
 	out["clock"] = clock.get("ticks") if clock != null else null  # 2-3 (null before it)
 	out["altar"] = rect(main.worlds[Config.MAP_SURFACE].data.altar_rect)
+	# What the merchant has left of each thing, by its name: a later build sells more, and a file before them says nothing of it.
+	var shop: Shop = main.worlds[Config.MAP_SURFACE].data.shop
+	var left: Dictionary = {}
+	for o: Shop.Offer in (Shop.offers() if shop != null else [] as Array[Shop.Offer]):
+		left[String(o.item)] = shop.left_of(o.item)
+	out["stock"] = left
 	var maps: Dictionary = {}
 	for m: int in main.worlds:
 		maps[str(m)] = describe_map(main, m, cells)

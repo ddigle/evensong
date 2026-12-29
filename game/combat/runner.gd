@@ -119,16 +119,23 @@ func _step_run(a: Arena) -> void:
 			_events.append(&"caught")
 			a.count("runners_caught")
 		_over()
+	elif him.taunted():
+		_turn(a)
+	elif ticks < Config.RUNNER_SHOUT_TICKS:
+		return  # also with his friend beside him: there is always the time to go for him
 	elif friend.alive() and a.heretics.has(friend) and him.pos.distance_to(friend.pos) <= Config.RUNNER_THERE_PX:
-		_call(a)
-	elif ticks < Config.RUNNER_SHOUT_TICKS and not him.taunted():
-		return
-	elif ticks == Config.RUNNER_SHOUT_TICKS and not him.taunted():
+		_call(a)  # though the friend has seen a player meanwhile: the others round him have not
+	elif ticks == Config.RUNNER_SHOUT_TICKS:
 		him.march = _way
-	elif him.march.is_empty() or ticks >= Config.RUNNER_TICKS or him.taunted():
-		_send(him)
-		a.count("runners_turned")
-		_over()
+	elif him.march.is_empty() or ticks >= Config.RUNNER_TICKS:
+		_turn(a)
+
+
+## Back to where he set out, to fight.
+func _turn(a: Arena) -> void:
+	_send(him)
+	a.count("runners_turned")
+	_over()
 
 
 ## Those near who have seen nobody go to where he set out (Arena._way_back finds the way: one map for them all), he with them.

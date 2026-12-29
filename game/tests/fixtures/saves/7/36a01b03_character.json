@@ -1,0 +1,161 @@
+{
+	"format": "evensong-character",
+	"version": 2,
+	"name": "corpus",
+	"class": "miner",
+	"saved": "2026-12-29T15:54:55",
+	"selected": 2,
+	"slots": [
+		{
+			"item": "stone_a",
+			"count": 11,
+			"grade": "none"
+		},
+		{
+			"item": "ore_iron",
+			"count": 4,
+			"grade": "none"
+		},
+		{
+			"item": "boss_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "crystal_fire",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "saint_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "log",
+			"count": 2,
+			"grade": "none"
+		},
+		null,
+		{
+			"item": "pickaxe",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "stone_a",
+			"count": 3,
+			"grade": "none"
+		},
+		{
+			"item": "money",
+			"count": 137,
+			"grade": "none"
+		},
+		{
+			"item": "wild_healing",
+			"count": 3,
+			"grade": "fine"
+		},
+		{
+			"item": "sword_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 41,
+			"rune": 7,
+			"element2": "fire",
+			"tempered": 3
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"armor": {
+		"item": "armor_t1",
+		"count": 1,
+		"grade": "none",
+		"durability": 23,
+		"rune": 1,
+		"element2": "ice",
+		"tempered": 1
+	},
+	"worn": {
+		"hat": {
+			"item": "hat_t1_ice",
+			"count": 1,
+			"grade": "none",
+			"durability": 57,
+			"rune": 4,
+			"tempered": 2
+		},
+		"gloves": null,
+		"bottom": null,
+		"shoes": null,
+		"cloak": null
+	},
+	"hide_hat": true,
+	"seen": [
+		"armor_t1",
+		"boss_relic",
+		"crystal_fire",
+		"door",
+		"hat_t1_ice",
+		"holy_water",
+		"ingot_copper",
+		"lantern",
+		"log",
+		"money",
+		"ore_iron",
+		"pickaxe",
+		"pickaxe_t1",
+		"saint_relic",
+		"seed_buff",
+		"seed_healing",
+		"stone_a",
+		"stone_floor",
+		"stone_wall",
+		"storage_chest",
+		"sword_t1",
+		"torch",
+		"wild_healing",
+		"workbench"
+	],
+	"colors": {
+		"hair": 1,
+		"outfit": 2
+	},
+	"gifts": [
+		"hat",
+		"corpus_gift"
+	],
+	"pinned": "potion_healing_common",
+	"bag": {
+		"world": "corpus",
+		"map": 0,
+		"x": 55,
+		"y": 46
+	},
+	"corpus_records": {
+		"first": [
+			1200,
+			4294967295
+		],
+		"second": [
+			0.5,
+			-3
+		]
+	},
+	"corpus_marks": [
+		3,
+		17
+	]
+}

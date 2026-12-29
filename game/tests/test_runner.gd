@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_run()
 	_check_caught()
 	_check_hit()
+	_check_beside()
 	_check_never()
 	_check_called_who()
 	_check_barred()
@@ -122,6 +123,20 @@ func _check_hit() -> void:
 	check(_last.state == HereticSim.State.HURT and _last.errand, "a hit staggers him")
 	_go(HereticSim.hurt_ticks() + 30)
 	check(_last.errand and _last.pos.x > at.x + 8.0, "and he runs on")
+
+
+## His friend beside him from the start: he shouts as long all the same, and calls then.
+func _check_beside() -> void:
+	_fight()
+	var near: HereticSim = _a.spawn_heretic(C.feet(FRIEND), HereticSim.CROSSBOW)
+	_until_out()
+	near.pos = _last.pos + Vector2(8 * Config.TILE, 0)
+	for i: int in Config.RUNNER_SHOUT_TICKS - 3:
+		_friend.pos = _last.pos + Vector2(Config.TILE, 0)  # it has seen the player and would be off
+		_go(1)
+	check(_last.errand and not near.called and K.stat(_a, "runners_came") == 0, "no call before the shout is over")
+	_go(5)
+	check(not _last.errand and near.called and K.stat(_a, "runners_came") == 1, "then it comes")
 
 
 func _check_never() -> void:
