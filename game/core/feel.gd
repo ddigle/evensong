@@ -28,6 +28,9 @@ const SPARK_ORIGIN: Vector2 = Vector2(13, 14)
 ## and spark tints (gold-white on a foe, rust on a player, stone grey and wood brown for chips).
 const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25),
 	Color8(0x8f, 0x84, 0x76)]
+## PROVISIONAL (read blind by three, 12-30): the density of the corners of a number's rim. With none the ivory is lost on the day's pale stones,
+## a full one is a black slab.
+const NUMBER_RIM_CORNERS: float = 0.6
 const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
@@ -489,4 +492,4 @@ class Number:
 		modulate.a = clampf(float(ends - now) / (Config.NUMBER_MS * Config.NUMBER_FADE_SHARE), 0.0, 1.0)
 
 	func _draw() -> void:
-		UiText.draw(self, Vector2i(0, -UiText.LINE), text, Feel.TONE_COLOURS[tone], 1)
+		UiText.draw(self, Vector2i(0, -UiText.LINE), text, Feel.TONE_COLOURS[tone], 1, Feel.NUMBER_RIM_CORNERS)
