@@ -1164,7 +1164,7 @@ func _check_called_back() -> void:
 		f.wake([main.player] as Array[Player])
 		f.hit(50, main.player.get_instance_id())
 		f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)
-		check(f.called and f.pillars[0].fallen and not BossFight.awaited_ground(f.data, f.pillars[0].tile), "rubble of the fight itself waits for nothing")
+		check(f.called and f.pillars[0].fallen, "a fight as any")
 		f.reset("test")
 		check(f.called and f.sim.hp == f.sim.hp_max and f.stat("resets") == resets + 1, "lost: it waits, whole")
 		main.save_now("test")
@@ -1175,24 +1175,15 @@ func _check_called_back() -> void:
 		progress = main.world_progress()
 		inv = main.player.inventory
 		check(f.called and f.sim.state == BossSim.State.SLEEP and (progress.boss2_defeated if saint else progress.boss_defeated), "opened again: it still waits")
-		# A session's fight on the same file keeps the call and leaves it lying among its rubble; what it writes is what it was given.
+		check_eq([progress.paid_by(WorldProgress.boss_of_call(id)), Crafting.refusal(r, "paladin", inv, progress)], [1 << Config.CLASSES.find("paladin"), Crafting.WHY_CALLED],
+			"and who paid is known")
+		# A session's fight on the same file waits there too; what it writes is what it was given.
 		var rec: WorldSave.BossRecord = WorldSave.boss_record(f)
 		var hosted: BossFight = _set_up(f, map)
-		check(hosted.defeated() and hosted.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen), "a session's: dead, its pillars broken")
+		check(hosted.defeated() and hosted.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen), "a fight set up anew: dead, its pillars broken")
 		WorldSave.apply_boss(hosted, rec)
-		check(hosted.called and hosted.defeated() and hosted.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen), "a session: lying, the call kept")
+		check(hosted.called and hosted.sim.state == BossSim.State.SLEEP and _all_stand(hosted), "the file's call: asleep in its room, every pillar standing")
 		check(WorldSave._record_bytes(WorldSave.boss_record(hosted)) == WorldSave._record_bytes(rec), "and written as it was")
-		f.data.boss_fight = hosted
-		var rubble: Vector2i = hosted.pillars[0].tile
-		check_eq(WorldItems.place_refusal(f.data, Arena.spawn_feet(rubble + Vector2i(0, 1)), WorldData.PLACEABLE_TORCH, rubble), WorldItems.WHY_BOSS_HOME,
-			"no torch on rubble that stands up again")
-		hosted.called = false
-		check_eq(WorldItems.place_refusal(f.data, Arena.spawn_feet(rubble + Vector2i(0, 1)), WorldData.PLACEABLE_TORCH, rubble), "", "on any other rubble there is")
-		hosted.called = true
-		var home_again: BossFight = _set_up(f, map)
-		home_again.calls_on = true
-		WorldSave.apply_boss(home_again, WorldSave.boss_record(hosted))
-		check(home_again.sim.state == BossSim.State.SLEEP and _all_stand(home_again), "alone again after a session: it waits, every pillar standing")
 		f.data.boss_fight = f
 		var ore_before: int = inv.count_of(ore)
 		var calls: int = progress.calls

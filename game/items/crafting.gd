@@ -95,8 +95,11 @@ const WHY_NO_ALTAR: String = "no altar to raise here"
 ## A boss that cannot be called back now: never killed here or in a session, already standing, someone in its room, something built on its places.
 const WHY_NO_CALL: String = "no boss to call back here"
 const WHY_CALLED: String = "the boss stands in its room already"
+const WHY_CALL_AWAKE: String = "the boss is awake"
 const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
 const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
+## Why a call is refused that a guest cannot see for itself, in the order a word of its host names them (NetProtocol.Note.CALL_REFUSED: append only).
+const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
 const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
@@ -205,6 +208,8 @@ class Outcome:
 	var edits: Array[EditLog.WorldEdit] = []
 	## How many of the inputs came out of storage chests (chests_near).
 	var stored: int = 0
+	## A boss's call: the first payment, which has it stand up again (WorldProgress.pay_call).
+	var first: bool = false
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -424,7 +429,7 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
 		if not r.call.is_empty():
-			if progress != null and progress.fight_for(r.call) != null:
+			if progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
@@ -853,8 +858,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if r.is_repair() and not Gear.repair_on:
 		return WHY_NO_REPAIR  # M7-fix: Config.GEAR_REPAIR_AT_ANVIL off
 	if not r.call.is_empty():
-		var fight: BossFight = progress.fight_for(r.call) if progress != null else null
-		var no: String = fight.call_refusal() if fight != null else WHY_NO_CALL
+		var no: String = progress.call_refusal(r.call, class_id) if progress != null else WHY_NO_CALL
 		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
 	if not unlocked(r, inv):
 		return WHY_LOCKED
@@ -926,8 +930,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if not r.call.is_empty():
 		_take_inputs(r, inv)
-		progress.fight_for(r.call).call_back()
-		progress.note_call()
+		o.first = progress.pay_call(r.call, class_id)
 		o.item = r.call
 		o.count = 1
 		return o

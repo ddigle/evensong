@@ -1373,9 +1373,14 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data, chests)
+	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
+		if not r.call.is_empty() and Crafting.CALL_WHYS.has(o.why):
+			tell(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(o.why), 0), m.slot, of, true)
 		return
+	if not r.call.is_empty():
+		tell(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, m.slot, of, true)
 	for i: int in chests.size():
 		var was: Array[ItemStack] = before[i]
 		var key: Vector2i = p.data.chests.find_key(chests[i])
@@ -3673,9 +3678,8 @@ func _creature_snapshot(peer: int) -> void:
 	creature_bytes_sent += payload.size()
 
 
-## format-29: the bosses that lie called back here, as the world message's bits (bit i: WorldProgress.BOSS_LEADER, BOSS_SAINT): the fights
-## know (BossFight.called: the world file had the boss killed and its fight not dead; a session leaves it lying and keeps the call for the
-## next game alone), not the progress, so the message goes when this changes too (_calls_sent).
+## format-29: the bosses that wait called back here, as the world message's bits (bit i: WorldProgress.BOSS_LEADER, BOSS_SAINT): the fights
+## know (BossFight.called), not the progress, so the message goes when this changes too (_calls_sent).
 func called_bits() -> int:
 	var bits: int = 0
 	for map: int in arenas:
@@ -3766,6 +3770,8 @@ func _setup_boss(a: Arena, w: GameWorld) -> void:
 	a.boss.players_now = players_on.bind(w.data.map_id)  # M12c-fix: the members on its map at a blow (a leaver's Player is freed at once)
 	a.boss.test_hp = s.options.test_boss_hp
 	a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(s.options.test_boss_attack), BossSim.Attack.NONE)
+	if w.data.progress != null:
+		w.data.progress.keep_fight(a.boss)
 	# M13b: the test pillar hits go on after a saved world's, then the room is logged (_setup_combat)
 
 
@@ -3883,11 +3889,18 @@ func _step_boss() -> void:
 		_boss_kills_seen[map] = killed
 		if f.record != null and s.local != null and s.local.map_id == map:
 			s.fight_won.emit(f.record, f.saint())
+		if f.call_won:
+			tell(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, map, true)
+			for of: int in f.shares_left:
+				tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, map, true)
 		if f.saint() and spread != null:
 			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():
 			var m: NetMember = s.members[slot]
 			var pid: int = m.player.get_instance_id()
+			if f.rewarded.has(pid):
+				m.inventory_dirty = true
+				m.count_combat("call_rewards")
 			if not f.relics_given.has(pid):
 				continue
 			m.inventory_dirty = true

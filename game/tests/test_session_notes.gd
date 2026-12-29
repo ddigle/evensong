@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_daylight(main)
 	_check_room(main, p)
 	_check_bag(main, p)
+	_check_call(main, p)
 	main.net.client = null
 	main.net.role = role
 	_check_clock_hold()
@@ -119,6 +120,72 @@ func _check_boss(main: Main) -> void:
 	main.world.data.progress.defeat_boss()
 	main._say_saint_fell()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.BOSS_FELL]), "the leader's death (the world message's flag): said")
+
+
+## A boss called back (NetProtocol.Note.CALL_*), as this machine reads it; and the guest's own file, written once his payment is paid back.
+func _check_call(main: Main, p: Player) -> void:
+	var me: NetMember = NetMember.new()
+	me.slot = 1
+	me.player = p
+	me.map_id = Config.MAP_SURFACE
+	var other: NetMember = NetMember.new()
+	other.slot = 2
+	other.class_id = "archer"
+	main.net.local = me
+	main.net.members[1] = me
+	main.net.members[2] = other
+	var said: Callable = func(note: int, n: int, cell: Vector2i = Walls.NO_CELL) -> PackedStringArray:
+		_clear_notes(main)
+		main._on_told(note, cell, n, Config.MAP_DUNGEON)
+		return main.hud._note_texts.duplicate()
+	var friend: String = NamesKo.friend_name("", "archer")
+	check_eq(said.call(NetProtocol.Note.CALL_STANDS, 1), PackedStringArray([NamesKo.told(NetProtocol.Note.CALL_STANDS, 1, Config.MAP_DUNGEON)]), "one's own call")
+	var theirs: PackedStringArray = said.call(NetProtocol.Note.CALL_STANDS, 2)
+	check(theirs.size() == 2 and theirs.has(NamesKo.told(NetProtocol.Note.CALL_STANDS, 2, Config.MAP_DUNGEON, friend)) and theirs.has(NamesKo.CALL_EACH),
+		"another's: who, and that each pays for his own (%s)" % [theirs])
+	var share: PackedStringArray = said.call(NetProtocol.Note.CALL_SHARE_LEFT, 2)
+	check(share.size() == 1 and share[0].contains(NamesKo.class_name_of("archer")), "a share left: the class of the number, not the player of that slot (%s)" % [share])
+	var awake: Vector2i = Vector2i(Crafting.CALL_WHYS.find(Crafting.WHY_CALL_AWAKE), 0)
+	var not_mine: PackedStringArray = said.call(NetProtocol.Note.CALL_REFUSED, 2, awake)
+	check(not_mine.is_empty() and main.hud.refused_now() != NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "another's refusal: nothing")
+	said.call(NetProtocol.Note.CALL_REFUSED, 1, awake)
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "his own: why")
+	_clear_notes(main)
+	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	main._say_fall(false)
+	check_eq(main.hud._note_texts.size(), 1, "its fall is said once, seen or told")
+	main.net.members.clear()
+	main.net.local = null
+	# An open bench follows what the host's word changes: the row comes with the first word of a host, here.
+	var progress: WorldProgress = main.world_progress()
+	progress.fights.clear()  # this world was played alone: a guest has none
+	var bench: Crafting.StationAt = Crafting.StationAt.new()
+	bench.kind = Crafting.RELIC
+	main.open_crafting(bench)
+	main._redraw_chest()
+	var rows: int = main.hud.crafting.recipes.size()
+	progress.heard_calls = 0
+	progress.revision += 1
+	main._redraw_chest()
+	check(main.crafting_open() and main.hud.crafting.recipes.size() == rows + 1 and main.hud.crafting.recipes.has(Crafting.recipe(Config.CALL_LEADER)),
+		"an open bench is drawn again (%d, %d)" % [rows, main.hud.crafting.recipes.size()])
+	main.close_crafting()
+	# His file: nothing while he only owes, then once.
+	main._character_live = true
+	main.character_name = "guest"
+	progress.set_paid(WorldProgress.BOSS_LEADER, 1 << Config.CLASSES.find(p.class_id()) | 1 << Config.CLASSES.find("archer"))
+	main._tick_progress_saves()
+	for i: int in 2 * Main.CALL_SAVE_TICKS:
+		main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [1, 0], "paid: nothing to write yet")
+	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
+	main._tick_progress_saves()
+	check_eq([main._calls_owed, main._call_save_in], [0, Main.CALL_SAVE_TICKS - 1], "paid back: written shortly after")
+	for i: int in Main.CALL_SAVE_TICKS:
+		main._tick_progress_saves()
+	check_eq(main._call_save_in, 0, "and once")
+	main._character_live = false
+	main.character_name = ""
 
 
 ## start-7, night-8: a session's evening and morning say what they mean (since 2-4a a client runs the host's hour from its world message, and

@@ -1219,7 +1219,10 @@ func _keep_progress(data: WorldData) -> void:
 ## passes one; the money bought today has no lane's name to be kept under.
 func _keep_tales(c: NetProtocol.WorldState) -> void:
 	progress.road = c.road
-	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call (nothing reads them yet either)
+	if progress.paid != c.paid or progress.heard_calls != c.called:
+		progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call, and which stand called back (the relic bench)
+		progress.heard_calls = c.called
+		progress.revision += 1
 	for i: int in VillagerTalk.IDS.size():
 		if c.tale_at(i) > 0:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
@@ -1227,13 +1230,12 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales.erase(VillagerTalk.IDS[i])
 
 
-## format-29: the mirror fight of the map this client is on lies called back or not as the host's last world message says (`hour`): a
-## called boss's rubble takes nothing, not even a torch (BossFight.awaited_ground), and this client's preview asks its mirror. After a
+## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a
 ## world message and after the mirror is made (_combat_on), whichever comes last.
 func _keep_calls() -> void:
-	if hour == null or combat == null or combat.arena == null or combat.arena.boss == null:
+	if hour == null or combat == null or combat.boss == null:
 		return
-	combat.arena.boss.called = hour.called_at(WorldProgress.boss_on(combat.map))
+	combat.boss.on_called(hour.called_at(WorldProgress.boss_on(combat.map)))
 
 
 ## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is

@@ -583,7 +583,7 @@ func _check_main() -> void:
 	friend.class_id = "archer"
 	main.net.members[3] = friend
 	main._on_told(NetProtocol.Note.TOMB_WARNED, t.rect.position, 3, Config.MAP_DUNGEON2)
-	check(main.hud._note_texts.has(NamesKo.tomb_friend("", "archer")) and not main.hud._note_texts.has(NamesKo.TOMB_WARNED), "a friend's press: who it was")
+	check(main.hud._note_texts.has(NamesKo.told(NetProtocol.Note.TOMB_WARNED, 3, Config.MAP_DUNGEON2, NamesKo.friend_name("", "archer"))) and not main.hud._note_texts.has(NamesKo.TOMB_WARNED), "a friend's press: who it was")
 	main.net.members.erase(3)
 	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB[1], "the next F would open it")
 	main.net.role = NetSession.Role.OFFLINE
