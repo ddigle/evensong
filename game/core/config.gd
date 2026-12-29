@@ -289,7 +289,7 @@ const HIT_PUSH_PX: float = 4.0
 ## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
 ## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
 ## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
-## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him or (show_on) over each it struck.
 const THIRD_GAP_TICKS: int = 150
 ## PROVISIONAL: how many the third bolt spreads to, the nearest first (with no end to it five in a heap gave the cleric two thirds more).
 const THIRD_SPREAD_MOST: int = 2
@@ -297,7 +297,7 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
 	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
 	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
-	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 14.0, "show_at_px": 16.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
 	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
 }
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
