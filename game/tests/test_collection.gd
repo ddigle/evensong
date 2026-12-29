@@ -924,6 +924,8 @@ func _check_panel_layout() -> void:
 		check(cell.encloses(pip), "pip %d inside its cell" % k)
 		for k2: int in k:
 			check(not pip.intersects(CollectionPanel.pip_rect(kills, k2, 10, view)), "pips %d and %d apart" % [k, k2])
+	for id: String in [""] + Array(Config.CLASSES) + [Thief.ID]:
+		check(UiText.width("%s · %s" % [CollectionPanel.TITLE, NamesKo.page(id)]) + UiText.width("10/10") + 6 <= p.size.x - 2 * CollectionPanel.PAD, "the header has room for %s" % NamesKo.page(id))
 	for j: int in CollectionPanel.BENEFITS.size():
 		var b: Rect2i = CollectionPanel.benefit_rect(j, view)
 		check(p.encloses(b), "benefit %d inside the panel" % j)

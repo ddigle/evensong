@@ -446,7 +446,7 @@ func _check_fits() -> void:
 	for j: int in CollectionPanel.BENEFITS.size():
 		var which: StringName = CollectionPanel.BENEFITS[j]
 		var need: int = Config.COLLECTION_BENEFITS[which]
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width("%d/%d" % [need, need]) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:

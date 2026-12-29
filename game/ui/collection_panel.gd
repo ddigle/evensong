@@ -9,12 +9,12 @@ extends Node2D
 ##   - Header: its name, the page's, entries registered / all of the page's, a gold underline.
 ##   - One cell per row of the page (Config.COLLECTION_ENTRIES): what its `pic` names (an item's or a skill's icon), else the creature (CreatureView.icon: its east standing picture,
 ##     cropped to what is drawn; M11 creature art made the cell CELL 40 px, from 30, so the silver stag's 37 x 36 fits) or the item (ItemIcons) once registered,
-##     its dark silhouette until then, and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). One that takes several
+##     its dark silhouette until then (a "deed" entry's picture, darker), and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). One that takes several
 ##     has a pip for each, or (more than PIPS_MAX) a bar.
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
 ##     the HUD's card beside the panel (ui/info_card.gd).
-##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and entries / needed; lit, framed gold, at its
-##     count; dimmed before that.
+##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and whose entries / needed; lit, framed like
+##     a registered cell, at its count; dimmed before that.
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -37,8 +37,12 @@ const TAB: int = 18
 const TAB_GAP: int = 2
 const PAGE_MARK_ALL: StringName = &"benefit_all"
 const SILHOUETTE: Color = Color8(0x3f, 0x37, 0x30)
+## What takes many times is no secret: its picture shows, darker until it is done.
+const NOT_YET: Color = Color(0.55, 0.52, 0.5)
 const CELL_DARK: Color = Color8(0x1a, 0x17, 0x14)
 const VEIL: Color = Color(0.102, 0.090, 0.078, 0.72)
+## A tab that is not the page shown: lighter than VEIL, for it is not locked.
+const TAB_VEIL: Color = Color(0.102, 0.090, 0.078, 0.4)
 const UNIT_COLOURS: Dictionary[String, Color] = {"creature": Color8(0xc0, 0x6a, 0x2e), "resource": Color8(0xef, 0xe3, 0xc6),
 	"achievement": Color8(0xf4, 0xc9, 0x5d)}
 ## The benefits, left to right, and their marks' pictures (ItemIcons.MAPS).
@@ -297,7 +301,7 @@ func _tab(r: Rect2i, id: String) -> void:
 		var weapon: StringName = Config.CLASS_WEAPONS.get(id, &"dagger")
 		draw_texture(ItemIcons.texture_for(weapon), Vector2(r.position + Vector2i(1, 1)))
 	if not here:
-		draw_rect(Rect2(r.grow(-1)), VEIL)
+		draw_rect(Rect2(r.grow(-1)), TAB_VEIL)
 	_frame(r, Hud.SELECT if here else (Hud.SELECT_INNER if collection.page_count(id) == Collection.page_rows(id).size() else Hud.FRAME_DARK))
 
 
@@ -308,8 +312,9 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	var done: bool = collection.has(id)
 	draw_rect(Rect2(r), Hud.FILL if done else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if done else Hud.FRAME_DARK)
-	var tex: ImageTexture = picture_texture(row) if done else shadow_texture(row)
-	draw_texture(tex, Vector2(picture_at(i, Vector2i(tex.get_size()), view)))
+	var plain: bool = done or row["how"] == "deed"
+	var tex: ImageTexture = picture_texture(row) if plain else shadow_texture(row)
+	draw_texture(tex, Vector2(picture_at(i, Vector2i(tex.get_size()), view)), Color.WHITE if done or not plain else NOT_YET)
 	var unit: String = row["unit"]
 	draw_rect(Rect2(Vector2(r.position + Vector2i(2, 2)), Vector2(DOT, DOT)), UNIT_COLOURS[unit])
 	var need: int = row["count"]
@@ -325,20 +330,26 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 		_frame(r.grow(1), Hud.SELECT)
 
 
-## Benefit line `j`: its mark, what it gives, entries / needed; lit and framed gold at its count, dim before.
+## "아처 2/5": whose entries benefit `which` counts, and how many of those it needs.
+static func counted_text(which: StringName, have: int) -> String:
+	return "%s %d/%d" % [NamesKo.page(Config.COLLECTION_CLASS) if which == &"class" else NamesKo.PAGES_TOGETHER, have, Config.COLLECTION_BENEFITS[which]]
+
+
+## Benefit line `j`: its mark, what it gives, whose entries / needed; lit and framed like a registered cell at its count (the brighter frame is
+## the selected one's alone), dim before.
 func _benefit(j: int, view: Vector2i) -> void:
 	var r: Rect2i = benefit_rect(j, view)
 	var which: StringName = BENEFITS[j]
 	var lit: bool = collection.benefit(which)
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
-	_frame(r, Hud.SELECT if lit else Hud.FRAME_DARK)
+	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
 	var at: Vector2i = r.position + Vector2i(2, 1)
 	draw_texture(mark_texture(which), Vector2(at))
 	if not lit:
 		draw_rect(Rect2(Vector2(at), Vector2(16, 16)), VEIL)
 	var need: int = Config.COLLECTION_BENEFITS[which]
 	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
-	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), "%d/%d" % [mini(collection.counted_for(which), need), need],
+	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), counted_text(which, mini(collection.counted_for(which), need)),
 		UiText.GOLD if lit else UiText.DIM, 2)
 
 

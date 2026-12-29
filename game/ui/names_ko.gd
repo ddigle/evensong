@@ -172,22 +172,25 @@ const ENTRY_HOW: Dictionary[String, String] = {
 ## And a "deed" row, by its `what`. PROVISIONAL words.
 const DEEDS: Dictionary[StringName, String] = {
 	&"capture": "{archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
-	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 남은 오염이 없어도 찹니다.",
+	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"taunt": "{paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
 	&"elite": "{paladin}이 때리거나 도발한 정예 이단 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"dig": "{miner}가 바위와 광석을 {need}칸 캡니다.",
-	&"iron": "{miner}가 철광석을 {need}칸 캡니다. 남은 철이 없어도 찹니다.",
+	&"iron": "{miner}가 철광석을 {need}칸 캡니다. 월드에 철이 더 없으면 다 한 것으로 칩니다.",
 	&"slam": "{miner}가 땅 울리기로 적 {need}명을 맞힙니다. 같은 적은 한 번만 셉니다.",
 	&"heal": "{cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
 	&"pray": "{cleric}가 {need}일 동안 기도나 묵상을 마칩니다. 하루에 한 번만 셉니다.",
 	&"burst": "{cleric}가 성광 폭발로 적 {need}명을 맞힙니다. 같은 적은 한 번만 셉니다.",
 	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
 	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
-	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 같은 적은 한 번만 셉니다.",
+	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
 }
+## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
+const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
+const PAGES_TOGETHER: String = "전체"
 ## 2-3: what each benefit gives (Config.COLLECTION_BENEFITS ids), as one line of the panel.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인 물건 {restock_fast}마다 채움",
+	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
 }
 
 const GRADE_FINE: String = "상급"

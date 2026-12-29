@@ -1586,7 +1586,7 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"take_silver_stag", "page": "archer", "tier": 2, "unit": "creature", "how": "capture", "what": &"silver_stag", "count": 1},
 	{"id": &"take_ash_owl", "page": "archer", "tier": 2, "unit": "creature", "how": "capture", "what": &"ash_owl", "count": 1},
 	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
-	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"rare_essence"},
+	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
 	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10},
 	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
 		"left": &"corruption"},

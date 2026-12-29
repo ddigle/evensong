@@ -702,10 +702,11 @@ static func of_entry(row: Dictionary, col: Collection) -> Content:
 	var c: Content = Content.new(NamesKo.entry(id))
 	c.line(NamesKo.entry_how(row))
 	var need: int = row["count"]
+	var unit: String = row["unit"]
+	var far: Array = ["아직 등록하지 않았습니다", UiText.DIM]
 	if col.has(id):
-		c.line("등록했습니다", UiText.GOLD)
+		far = ["등록했습니다", UiText.GOLD]
 	elif need > 1:
-		c.line("지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM)
-	else:
-		c.line("아직 등록하지 않았습니다", UiText.DIM)
+		far = ["지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM]
+	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])  # the unit in the colour of the cell's corner dot
 	return c
