@@ -514,6 +514,9 @@ func _check_milestone_fits() -> void:
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.CALL_EACH)
+	for n: int in range(2, 10):
+		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
+		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))
 	for note: int in range(NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_NONE + 1):
 		for turn: int in NamesKo.COMPASS.size():
 			lines.append(NamesKo.told(note, turn, Config.MAP_SURFACE))
