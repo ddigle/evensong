@@ -16,6 +16,7 @@ var _worn: Dictionary[ItemStack, int] = {}
 var _wear: Dictionary[ItemStack, int] = {}
 var _dead: Dictionary[int, bool] = {}
 var _fell: int = 0
+var _kinds: Dictionary[String, int] = {}
 var _drunk: int = 0
 var _bottles: int = 0
 
@@ -46,6 +47,7 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	_worn.clear()
 	_wear.clear()
 	_dead.clear()
+	_kinds.clear()
 	_fell = 0
 	_drunk = 0
 	_bottles = potions
@@ -76,6 +78,7 @@ func _gear() -> Array[ItemStack]:
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.way_tiles = WAY_FAR
+	bot.roams = true
 	for s: ItemStack in _wear:
 		_wear[s] += _worn[s] - s.durability
 		if s.durability * 4 < s.max_durability():  # as if mended
@@ -84,6 +87,9 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	for h: HereticSim in a.heretics:
 		if not h.alive() and not _dead.has(h.id):
 			_dead[h.id] = h.elite
+			if h.elite:
+				var what: String = "%s%s" % [h.kind, "*" if h.trick else ""]
+				_kinds[what] = _kinds.get(what, 0) + 1
 	var bottles: int = _player.inventory.count_of(&"potion_healing")
 	_drunk += maxi(_bottles - bottles, 0)
 	_bottles = bottles
@@ -93,8 +99,8 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 		_player.vitals.hp = Config.PLAYER_HP_MAX
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d fell=%d drunk=%d" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _dead.size(),
-		_dead.values().count(true), _fell, _drunk]
+	bot.fight.note = "worn=%s killed=%d elites=%d fell=%d drunk=%d kinds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _dead.size(),
+		_dead.values().count(true), _fell, _drunk, ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]]))]
 
 
 func won(_a: Arena) -> bool:
