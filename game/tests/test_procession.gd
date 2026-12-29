@@ -482,6 +482,16 @@ func _check_saved(main: Main) -> void:
 			t += 1
 		check_eq(said, ([&"done"] if when == "at prayer" else [&"prays", &"done"]) as Array[StringName], "%s: to its end (%d ticks)" % [when, t])
 		check_eq(a.heretics.size(), Config.PROCESSION_GUARDS.size() + 1, "%s: five of them in all" % when)
+	var way: PackedVector2Array = Procession.way_from(a.data, Arena.spawn_feet(a.spread.sources[a.spread.standing_shrines()[0]].rect.position + Vector2i(0, 1)))
+	Spread.put(a.data, Procession.ash_edits(a.data, Vector2i((way[-1] / Config.TILE).floor())))
+	var ash: int = Procession.ash_taken(a.data)
+	var saved: WorldSave.Saved = WorldSave.read(main.capture_world())
+	if check(ash > 0 and saved.ok() and saved.fitted.is_empty(), "their ash (%d tiles) is written and read as it is (%s %s)" % [ash, saved.error, saved.fitted]):
+		var again: WorldData = saved.maps[Config.MAP_SURFACE]
+		var from: CorruptionSpread = CorruptionSpread.new()
+		from.setup(again, null, again.world_seed, SurfaceGen.ash_zones_of(again))
+		var told: Callable = func(s: CorruptionSpread.Source) -> Array: return [s.kind, s.zone, s.rect]
+		check(from.sources.map(told) == a.spread.sources.map(told) and Procession.ash_taken(again) == ash, "and opened again it has the same shrines in the same order")
 	a.heretics.clear()
 	var late: Procession = Procession.new()
 	var rec: WorldSave.ProcessionRecord = WorldSave.ProcessionRecord.new()
