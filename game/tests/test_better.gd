@@ -175,7 +175,7 @@ static func _clear(arrow: Array[Vector2i], r: Rect2i) -> bool:
 ## The arrow (eyes new to the game chose it): its place, its green in a dark rim, a head wider than its stem. No other mark's px are under it.
 func _check_corner() -> void:
 	check_eq(ShopPanel.BETTER, ARROW as Array, "the shape chosen")
-	check_eq(ShopPanel.BETTER_AT, Vector2i(3, 7), "where it stands in the slot")
+	check_eq(ShopPanel.BETTER_AT, Vector2i(-Hud.GAP, 7), "on the left edge of the slot, as far as the slot before it")
 	check_eq(ShopPanel.BETTER_COLORS["g"], Color8(0xa8, 0xd8, 0x5c), "green: gold read as a blessing")
 	check(ShopPanel.BETTER_COLORS["k"].get_luminance() < 0.15, "a dark rim")
 	var px: Dictionary[Vector2i, Color] = ShopPanel.better_px(Vector2i(100, 50))
@@ -198,7 +198,14 @@ func _check_corner() -> void:
 	check_eq(wide, [0, 1, 3, 5, 3, 3, 0] as Array[int], "a head of five on a stem of three, rows of the rim alone over and under it")
 	for y: int in TIER_STARS.size():
 		for x: int in TIER_STARS[y].length():
-			check(TIER_STARS[y][x] == "." or not arrow.has(Vector2i(x + 1, y + 1)), "(%d, %d): no star's px" % [x + 1, y + 1])
+			var at: Vector2i = Vector2i(x + 1, y + 1)
+			check(TIER_STARS[y][x] == "." or not arrow.has(at) or TIER_STARS[y][x] == "k" and px[Vector2i(100, 50) + at] == ShopPanel.BETTER_COLORS["k"], "(%d, %d): no star's px, or its dark rim under the arrow's" % [at.x, at.y])
+	check(arrow.all(func(at: Vector2i) -> bool: return at.x >= -Hud.GAP), "nothing on the slot before")
+	for id: StringName in ItemDB.ids():
+		if Gear.is_armor(id) or Config.WEAPON_ATTACKS.has(Gear.base(id)):
+			var icon: Image = ItemIcons.texture_for(id).get_image()
+			var hidden: int = arrow.filter(func(at: Vector2i) -> bool: return at.x > 0 and icon.get_pixel(at.x - 1, at.y - 1).a8 > 0).size()
+			check(hidden <= 8, "%s: %d px of it under the arrow: its grip shows" % [id, hidden])
 	check(_clear(arrow, Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
 	check(_clear(arrow, Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "clear of the corner of what is needed")
 	var starred: int = 0
