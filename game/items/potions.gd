@@ -18,7 +18,7 @@ extends RefCounted
 ## Values by grade (COMMON / FINE: the herbs' grade, ● gameplay-design §3.4) are PROVISIONAL rows of Config.
 ## M11a: eating goes through the same path (is_drink: the meat, ItemDB.Kind.FOOD): a click, Config.DRINK_ANIM, the effect frame, one
 ## taken from the stack (release), the same refusals (full HP, not up); it heals Config.MEAT_HEAL_HP. It is no potion: is_potion and
-## effect_of stay potions' (the throw, the splash, the recipes).
+## effect_of stay potions' (the throw, the splash, the recipes). The three dishes go the same way to their effect frame and then work on by Meal's rules.
 
 enum Effect { HEAL, BUFF, POISON }
 
@@ -97,12 +97,15 @@ static func impact_tick(anim: int) -> int:
 
 
 ## Why drinking potion `id` at `grade` with vitals `vit` is refused now ("" = it may be drunk).
-static func drink_refusal(id: StringName, grade: int, vit: Vitals) -> String:
+## `meal`: what he has eaten, for a dish (null: a dish is not looked at further).
+static func drink_refusal(id: StringName, grade: int, vit: Vitals, meal: Meal = null) -> String:
 	if not is_drink(id):
 		return WHY_NOT_POTION
 	var effect: int = ItemDB.get_def(id).effect
 	if not vit.alive():
 		return WHY_NOT_UP
+	if Meal.is_dish(id):
+		return meal.refusal(id, vit) if meal != null else ""
 	if effect == Effect.HEAL and Config.DRINK_AT_FULL_HP:
 		return ""
 	if effect == Effect.POISON and not Config.DRINK_POISON_HARMS:
@@ -171,6 +174,8 @@ class Released:
 	## The throw's bottle; the drink's PlayerSim event bits (HEALED, BUFFED, POISONED; 0 = no effect).
 	var flask: Arena.Flask
 	var events: int = 0
+	## A dish: what it does comes with time (Meal).
+	var eaten: bool = false
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -194,7 +199,7 @@ static func release(p: Player, item: StringName, anim: int, arena: Arena, owner_
 		r.why = WHY_NO_ARENA
 		return r
 	if not r.thrown:
-		r.why = drink_refusal(item, r.grade, p.vitals)
+		r.why = drink_refusal(item, r.grade, p.vitals, p.meal)
 		if not r.ok():
 			return r
 	if not take_one(p.inventory, p.action_slot, item, r.grade):
@@ -202,6 +207,9 @@ static func release(p: Player, item: StringName, anim: int, arena: Arena, owner_
 		return r
 	if r.thrown:
 		r.flask = arena.throw_potion(p, item, r.grade, p.action_target, owner_slot, follow)
+	elif Meal.is_dish(item):
+		p.meal.eat(item)
+		r.eaten = true
 	else:
 		r.events = p.apply_potion(item, r.grade)
 	return r

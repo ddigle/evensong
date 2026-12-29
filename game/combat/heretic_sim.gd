@@ -115,6 +115,9 @@ var march: PackedVector2Array = []
 var praying: bool = false
 ## It minds nobody and goes its march (Procession's priest; not saved).
 var devout: bool = false
+## It runs for help and minds nobody on its way (Runner); it ran or was called once (both not saved).
+var errand: bool = false
+var called: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
@@ -258,7 +261,7 @@ func first_strike_px() -> float:
 ## 2-3: its walking speed unslowed (the knife's = Config.HERETIC_SPEED), its sight (Config.HERETIC_SIGHT_PX), its telegraph and its
 ## cooldown after an attack (Config.HERETIC_TELEGRAPH_TICKS, HERETIC_ATTACK_COOLDOWN_TICKS).
 func base_speed() -> float:
-	return num("speed")
+	return Config.RUNNER_SPEED if errand else num("speed")
 
 
 func sight() -> float:

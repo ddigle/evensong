@@ -170,6 +170,8 @@ var action_cell: Vector2i = Vector2i.ZERO
 ## the last frame held F.
 var action_aim: int = 0
 var vitals: Vitals = Vitals.new()
+## What this player has eaten and what is left of it. The host's and the lone game's: a session's client knows nothing of it yet.
+var meal: Meal = Meal.new()
 var interact_held: bool = false
 ## Whether it gets a downed player up right now (Arena._revive says it each tick, of the one it chose; F held alone does not). Not sent: the hits are the
 ## host's.
@@ -725,7 +727,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		else:
 			potion_refused.emit("throw", why_throw)
 	elif free and potions_on and use_pressed and selected != null and Potions.is_drink(selected.id):  # M11a: the meat too
-		var why_drink: String = Potions.drink_refusal(selected.id, selected.grade, vitals)
+		var why_drink: String = Potions.drink_refusal(selected.id, selected.grade, vitals, meal)
 		if why_drink.is_empty():
 			f.op = NetProtocol.Op.USE
 			f.slot = inventory.selected
@@ -1016,10 +1018,15 @@ func near_miss() -> bool:
 		return false
 	_near_missed = true
 	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
+	show_near_miss()
+	return true
+
+
+## What it looks and sounds like (a session's client: at the host's word).
+func show_near_miss() -> void:
 	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there
 		Sfx.play(&"near_miss", sim_position)
 	Feel.near_miss(self)
-	return true
 
 
 ## M4a: a revive (combat/arena.gd) gets a downed player up with Config.REVIVE_HP.

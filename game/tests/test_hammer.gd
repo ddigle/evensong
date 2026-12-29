@@ -13,6 +13,8 @@ func run() -> Array[String]:
 	_check_card()
 	_check_every_card()
 	await _check_main()
+	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
+		await _check_session(role)
 	return failures
 
 
@@ -21,6 +23,9 @@ func _check_moment() -> void:
 	check(Hammer.judge(Config.HAMMER_GRACE_TICKS) == Hammer.Blow.EARLY and Hammer.judge(Config.HAMMER_FROM_TICKS - 1) == Hammer.Blow.EARLY, "early")
 	check(Hammer.judge(Config.HAMMER_FROM_TICKS) == Hammer.Blow.HIT and Hammer.judge(Config.HAMMER_UNTIL_TICKS - 1) == Hammer.Blow.HIT, "the moment")
 	check_eq(Hammer.judge(Config.HAMMER_UNTIL_TICKS), Hammer.Blow.LATE, "late")
+	var lag: int = Config.HAMMER_LAG_TICKS
+	check(not Hammer.allows(Config.HAMMER_FROM_TICKS - lag - 1) and Hammer.allows(Config.HAMMER_FROM_TICKS - lag) and Hammer.allows(Config.HAMMER_UNTIL_TICKS + lag - 1)
+		and not Hammer.allows(Config.HAMMER_UNTIL_TICKS + lag), "a host takes one the link moved by so much and no more")
 	var hits: int = 0
 	for t: int in range(Config.HAMMER_GRACE_TICKS, Config.HAMMER_TICKS):
 		hits += int(Hammer.judge(t) == Hammer.Blow.HIT)
@@ -235,6 +240,147 @@ func _check_main() -> void:
 	check(back >= 0, "the sword is back, without them")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The same row in a session, on the host's own machine and on a guest's: Main asks (NetSession.local_ops), the host answers (SessionHost.run_frame) and
+## a guest's bag is what the host sends. The machine that shows the metal judges; nothing but a hit is sent.
+func _check_session(role: NetSession.Role) -> void:
+	var who: String = "host's own" if role == NetSession.Role.HOST else "guest"
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--no-village"]))
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	at.map = main.current_map
+	at.rect = _anvil(main, p)
+	var s: NetSession = NetSession.new()
+	add_node(s)
+	s.set_physics_process(false)
+	s.world = main.world
+	s.options = CliOptions.new()
+	s.role = NetSession.Role.HOST
+	_host = SessionHost.new(s)
+	s.host = _host
+	var m: NetMember = s.add_member(2, 7, "paladin", p.sim_position, RigData.Dir.NORTH)
+	if role == NetSession.Role.HOST:
+		m.remove_player()
+		m.player = p
+	main.net.role = role
+	var bag: Inventory = m.player.inventory  # the one that counts
+	bag.clear()
+	bag.add(&"ingot_iron", 20)
+	for left: int in [50, 60]:
+		bag.add_stack(ItemStack.new(&"sword_t1", 1, 0, left))
+	var first: ItemStack = bag.stack_at(1)
+	var second: ItemStack = bag.stack_at(2)
+	_answer(main, m, role)
+	var panel: CraftingPanel = main.hud.crafting
+	main.open_crafting(at)
+	var row: int = panel.recipes.find(Crafting.recipe(REPAIR))
+	if not check(row >= 0 and panel.card().says(NamesKo.hammer_then()) and not panel.many, "%s: the repair's card tells of the blow; Shift makes one" % who):
+		return
+	# Nothing but the repair is sent for a press that is no hit.
+	for t: int in [0, Config.HAMMER_GRACE_TICKS - 1, Config.HAMMER_GRACE_TICKS, Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS, Config.HAMMER_TICKS + 1]:
+		first.durability = 50
+		_answer(main, m, role)
+		var iron: int = bag.count_of(&"ingot_iron")
+		main.craft_row(row)
+		check(panel.hammer != null and panel.hammer.recipe == Crafting.recipe(REPAIR), "%s: hot as it is asked for" % who)
+		check_eq(_run(main, m, role), 1, "%s: one request" % who)
+		check(first.durability == 120 and bag.count_of(&"ingot_iron") == iron - 2, "%s: the host mended it" % who)
+		_wait(main, s, t)
+		main.craft_row(row)
+		check_eq(_run(main, m, role), 0, "%s: a press %d ticks on: nothing is sent" % [who, t])
+		_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+		check(panel.hammer == null and first.tempered == 0 and second.durability == 60 and bag.count_of(&"ingot_iron") == iron - 2, "%s: it cooled, nothing more came of it" % who)
+	# In time: the uses come from the host, and the note with them.
+	first.durability = 50
+	first.tempered = 3
+	_answer(main, m, role)
+	main.craft_row(row)
+	_wait(main, s, 7)  # the frame it goes out on is the first of the ticks both count, however long it waited here
+	_run(main, m, role)
+	check_eq(panel.hammer.ticks, 0, "%s: counted from the frame it went out on" % who)
+	var iron_left: ItemStack = bag.slots[0]
+	bag.slots[0] = null  # the iron was enough for that one repair: a blow needs none
+	_answer(main, m, role)
+	_wait(main, s, Config.HAMMER_FROM_TICKS)
+	main.hud._note_texts.clear()
+	main.craft_row(row)
+	check_eq(panel.hammer.blow, Hammer.Blow.HIT, "%s: the panel shows the hit at once" % who)
+	_wait(main, s, 1)
+	check(first.tempered == 3 and not main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")), "%s: the note waits for the host" % who)
+	main.hud.clear_refusal()
+	check_eq(_run(main, m, role), 1, "%s: the blow is sent" % who)
+	check_eq(main.hud.refused_now(), "", "%s: and is no refusal here" % who)
+	_wait(main, s, 1)
+	check(first.tempered == Config.HAMMER_KEEPS and p.inventory.stack_at(1).tempered == Config.HAMMER_KEEPS and main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")),
+		"%s: the uses are made up, his bag has them, the note says so (%s)" % [who, m.ops_refused])
+	bag.slots[0] = iron_left
+	_answer(main, m, role)
+	main.craft_row(row)
+	check(_run(main, m, role) == 0 and second.durability == 60, "%s: a press too many right after: the second sword waits" % who)
+	_wait(main, s, Config.HAMMER_REST_TICKS)
+	main.craft_row(row)
+	_run(main, m, role)
+	check(second.durability == 120 and second.tempered == 0, "%s: then it is mended" % who)
+	# The panel closed and opened again: that is a repair, whatever time it is.
+	first.durability = 50
+	_answer(main, m, role)
+	main.close_crafting()
+	_wait(main, s, Config.HAMMER_FROM_TICKS)
+	main.open_crafting(at)
+	main.craft_row(row)
+	_run(main, m, role)
+	check(first.durability == 120 and second.tempered == 0, "%s: closed and opened, the next press mends the next piece" % who)
+	# What this machine sees will be refused is not hot.
+	_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+	first.durability = 50
+	bag.slots[0] = null
+	_answer(main, m, role)
+	main.craft_row(row)
+	check(panel.hammer == null, "%s: no iron, nothing hot" % who)
+	_run(main, m, role)
+	check_eq(main.hud.refused_now().is_empty(), false, "%s: and it is told why" % who)
+	main.net.role = NetSession.Role.OFFLINE
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+var _host: SessionHost = null
+
+
+## `n` ticks of the panel here and of the host's clock.
+func _wait(main: Main, s: NetSession, n: int) -> void:
+	for i: int in n:
+		s.tick += 1
+		main._ticks_run += 1
+		main._check_crafting()
+
+
+## What waits here goes out (NetSession.request_made) and the host runs it; a guest's bag is then what the host sends. How many requests went.
+func _run(main: Main, m: NetMember, role: NetSession.Role) -> int:
+	var n: int = main.net.local_ops.size()
+	for f: NetProtocol.InputFrame in main.net.local_ops:
+		f.map = Config.MAP_SURFACE
+		main._on_request_made(f)
+		for t: int in Config.NET_OP_INTERVAL_TICKS:
+			m.refill_ops()
+		m.player.begin_tick()
+		_host.run_frame(m, f)
+	main.net.local_ops.clear()
+	_answer(main, m, role)
+	return n
+
+
+## A guest's bag here is the host's as its inventory message tells it; the host's own is that bag.
+func _answer(main: Main, m: NetMember, role: NetSession.Role) -> void:
+	if role == NetSession.Role.CLIENT:
+		SessionClient.take_inventory(main.player.inventory, NetProtocol.decode_inventory(NetProtocol.encode_inventory(m.player.inventory, 1)), 0)
 
 
 ## An anvil on the ground beside `p`.

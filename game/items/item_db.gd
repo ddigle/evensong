@@ -345,12 +345,14 @@ static func _build() -> void:
 			_add(_table[gear_id].with_element(element))
 	for dust: StringName in Dust.ALL:  # R89
 		_plain(dust, Kind.CONSUMABLE, Config.STACK_DUST, false)
-	# The hats (appended; docs/design/gear.md 1), then each with each element on it: 124 of 254 (NetProtocol.ITEMS_MAX).
+	# The hats (appended; docs/design/gear.md 1), then each with each element on it.
 	_armor(&"hat_t1", 1, Gear.PART_HAT)
 	_armor(&"hat_t2", 2, Gear.PART_HAT)
 	for hat: StringName in [&"hat_t1", &"hat_t2"] as Array[StringName]:
 		for element: StringName in Element.ALL:
 			_add(_table[hat].with_element(element))
+	for dish: StringName in Meal.DISHES:  # appended: 127 of 254 (NetProtocol.ITEMS_MAX)
+		_plain(dish, Kind.FOOD, Config.STACK_MATERIAL, false)
 
 
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).

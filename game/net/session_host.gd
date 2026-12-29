@@ -1361,6 +1361,10 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if at == null:
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
 		return
+	if frame.blow:
+		_strike(m, frame, r)
+		return
+	var mended: ItemStack = Gear.most_worn(p.inventory, r.repair) if r.is_repair() else null
 	# M12c: the world's progress (the altar upgrade raises its tier: the relic held, below the slice's maximum, all or nothing).
 	var chests: Array[WorldData.Chest] = Crafting.chests_near(p.data, at)
 	var before: Array[Array] = []
@@ -1375,6 +1379,9 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var key: Vector2i = p.data.chests.find_key(chests[i])
 		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):
 			apply_world_edit(e, m.map_id)
+	m.hot = mended  # another thing made: the metal of the last repair is left, as alone
+	m.hot_recipe = r
+	m.hot_at = s.tick
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
@@ -1382,6 +1389,26 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
+
+
+## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
+## if `m` did that repair last, the ticks since then allow it and it still has the piece. One blow a repair; it never makes, spends or mends.
+func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
+	var piece: ItemStack = m.hot
+	var since: int = s.tick - m.hot_at
+	m.hot = null
+	if piece == null or m.hot_recipe != r or not Gear.holds(m.player.inventory, piece):
+		_refuse_op(m, frame, Hammer.LOG_COLD)
+		return
+	if not Hammer.allows(since):
+		_refuse_op(m, frame, Hammer.LOG_MISSED)
+		return
+	piece.tempered = Config.HAMMER_KEEPS
+	m.player.inventory.changed.emit()
+	m.count_done("hammer")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("hammer", "slot=%d item=%s ticks=%d" % [m.slot, piece.id, since])
 
 
 ## Whether a later notch of the host's own wheel waits to go: it shows already (NetSession.queue_op), and this one would step the hand back.
@@ -1526,6 +1553,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 	f.grade = q.grade
 	f.cell = q.cell
 	f.recipe = q.recipe
+	f.blow = q.blow
 	f.chest_take = q.chest_take
 	f.chest_half = q.chest_half
 	f.sell_all = q.sell_all  # M8b
@@ -1933,6 +1961,7 @@ func _setup_combat() -> void:
 		var a: Arena = Arena.new()
 		a.setup(w.data, w.data.world_seed)
 		a.logging = true
+		a.third.on = true
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
@@ -3794,6 +3823,8 @@ func _step_boss() -> void:
 		if killed <= _boss_kills_seen.get(map, 0):
 			continue
 		_boss_kills_seen[map] = killed
+		if f.record != null and s.local != null and s.local.map_id == map:
+			s.fight_won.emit(f.record, f.saint())
 		if f.saint() and spread != null:
 			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():

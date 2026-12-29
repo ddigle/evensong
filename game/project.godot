@@ -199,6 +199,10 @@ leaf_tint={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+folk_lift={
+"type": "float",
+"value": 1.0
+}
 gale={
 "type": "float",
 "value": 0.0

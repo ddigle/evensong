@@ -2,11 +2,17 @@ extends SceneTree
 ## R112: makes the river village's scene (art/river_village/town/town.scn, Town3D) cheaper to draw without another look: what lies all over the
 ## village in one piece is cut into squares, so that only those that are seen, or throw a shadow into what is seen, are drawn; of the low
 ## plants only the taller ones throw a shadow; and of the leaves that stand there only for a tree's shadow every third is enough, a little larger. To be run once on every scene that comes from the program that makes the village's art:
-##   godot --headless --path game --script res://tools/thin_town.gd            (a scene that is thinned already is left as it is)
+##   godot --headless --path game --script res://tools/thin_town.gd            (what is done already on a scene is left as it is)
 ##   ... -- --into=<file>                                                       writes it there instead
+## And on the cells where a player may put down his own things (the green, the store yard) it leaves a lawn: no flowers or bushes there, which stood through them.
 ## Nothing else changes: every piece keeps its material, its metadata (Town3D goes by them) and its place.
 
 const DONE: StringName = &"thinned"
+const MOWN: StringName = &"mown"  # for who looks at it: it is mown anew each time, for the cells may have changed
+## PROVISIONAL (chosen blind by two, 12-30): what stays of the lawn, up to so many dots high, and of the flowers.
+const LAWN: float = 9.0
+const HEADS: float = 6.0
+const PETALS: float = 0.08  # so much of it in petals: it is a flower
 ## PROVISIONAL (by the counts at the nine places: smaller ones save little more and cost draws): a square's side (units).
 const LEAVES: float = 12.0
 const SHADE: float = 10.0
@@ -38,16 +44,23 @@ func _init() -> void:
 		if a.begins_with("--into="):
 			into = a.trim_prefix("--into=")
 	var scene: Node3D = (load(from) as PackedScene).instantiate() as Node3D
-	if scene.has_meta(DONE):
-		print("EVENSONG_THIN nothing to do: %s is thinned" % from)
+	var was: int = scene.get_child_count()
+	var gone: int = 0
+	var open: Dictionary[Vector2i, bool] = open_cells()
+	for n: Node in scene.get_children():
+		if n is MultiMeshInstance3D and _shader(n as MultiMeshInstance3D) == "plants.gdshader":
+			gone += mow(n as MultiMeshInstance3D, open)
+	if scene.has_meta(DONE) and gone == 0:
+		print("EVENSONG_THIN nothing to do: %s is thinned and mown" % from)
 		quit()
 		return
-	var was: int = scene.get_child_count()
-	for n: Node in scene.get_children():
-		if n is MultiMeshInstance3D:
-			_sow(scene, n as MultiMeshInstance3D)
-		elif n is MeshInstance3D:
-			_carve(scene, n as MeshInstance3D)
+	if not scene.has_meta(DONE):
+		for n: Node in scene.get_children():
+			if n is MultiMeshInstance3D:
+				_sow(scene, n as MultiMeshInstance3D)
+			elif n is MeshInstance3D:
+				_carve(scene, n as MeshInstance3D)
+	scene.set_meta(MOWN, true)
 	scene.set_meta(DONE, true)
 	for n: Node in scene.get_children():
 		n.owner = scene
@@ -55,9 +68,68 @@ func _init() -> void:
 	var err: Error = pack.pack(scene)
 	if err == OK:
 		err = ResourceSaver.save(pack, into, ResourceSaver.FLAG_COMPRESS)
-	print("EVENSONG_THIN %s: %d pieces, now %d (%s)" % [into, was, scene.get_child_count(), error_string(err)])
+	print("EVENSONG_THIN %s: %d pieces, now %d; %d plants mown (%s)" % [into, was, scene.get_child_count(), gone, error_string(err)])
 	scene.free()
 	quit(0 if err == OK else 1)
+
+
+## The village's cells that are nothing: there one may put things down.
+static func open_cells() -> Dictionary[Vector2i, bool]:
+	var l: Village.Layout = Village.layout(Village.Kind.RIVER)
+	var out: Dictionary[Vector2i, bool] = {}
+	for y: int in l.size.y:
+		for x: int in l.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if not (l.solid_at.has(c) or l.fine.has(c) or l.under.has(c) or l.floor_cells.has(c) or l.soil.has(c)):
+				out[c] = true
+	return out
+
+
+## Takes from `n` what stands on the cells `open` and reaches higher over the ground than a lawn (a flower on a bush too); how many.
+static func mow(n: MultiMeshInstance3D, open: Dictionary[Vector2i, bool]) -> int:
+	var all: MultiMesh = n.multimesh
+	if not all.use_colors or not all.use_custom_data:
+		return 0
+	var land: VillageLand = Village.layout(Village.Kind.RIVER).land
+	var mid: Vector2 = land.middle + Vector2(0.5, 0.5)
+	var sheet: Texture2D = (n.material_override as ShaderMaterial).get_shader_parameter(&"atlas")
+	var atlas: Image = sheet.get_image()
+	if atlas.is_compressed():
+		atlas.decompress()
+	var rows: PackedFloat32Array = all.buffer
+	var stay: PackedFloat32Array = []
+	for i: int in all.instance_count:
+		var row: PackedFloat32Array = rows.slice(i * STRIDE, (i + 1) * STRIDE)
+		var at: Vector3 = n.transform * Vector3(row[3], row[7], row[11])
+		var on: Vector2 = Vector2(at.x, at.z) + mid
+		if open.has(Vector2i(on.floor())):
+			var size: Vector2i = Vector2i(roundi(Vector3(row[0], row[4], row[8]).length() * DOTS), roundi(Vector3(row[1], row[5], row[9]).length() * DOTS))
+			var top: int = size.y + maxi(roundi((at.y - land.height_at(on * Config.TILE)) * DOTS), 0)
+			if top > HEADS and (top > LAWN or _flowers(atlas, Rect2i(Vector2i(int(absf(row[16])), int(row[17])), size))):
+				continue
+		stay.append_array(row)
+	var left: int = stay.size() / STRIDE
+	var gone: int = all.instance_count - left
+	if gone > 0:
+		all.instance_count = 0
+		all.instance_count = left
+		if left > 0:
+			all.buffer = stay
+	return gone
+
+
+## Whether what `r` of the atlas shows has petals: its green says which row of colours a dot takes, as plants.gdshader reads it.
+static func _flowers(atlas: Image, r: Rect2i) -> bool:
+	var dots: int = 0
+	var petals: int = 0
+	var in_it: Rect2i = r.intersection(Rect2i(Vector2i.ZERO, atlas.get_size()))
+	for y: int in range(in_it.position.y, in_it.end.y):
+		for x: int in range(in_it.position.x, in_it.end.x):
+			var c: Color = atlas.get_pixel(x, y)
+			if c.a > 0.5:
+				dots += 1
+				petals += int(not (c.g8 <= 63 or c.g8 >= 186 and c.g8 <= 200 or c.g8 >= 232))
+	return petals > PETALS * dots
 
 
 ## `n` cut into one for each square that has some of it.
