@@ -266,7 +266,7 @@ static func _make() -> void:
 	_box = BoxMesh.new()
 	_box.size = Vector3(2.0, 2.0, 2.0) * Ground3D.PX
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load("res://view3d/bits.gdshader") as Shader
+	m.shader = View3D.shader("res://view3d/bits.gdshader")
 	_box.material = m
 	var puff: GPUParticles3D = View3D._specks(DUST, 0.75, 0.2, Color(0.66, 0.57, 0.45, 0.4))
 	_dust = puff.process_material as ParticleProcessMaterial

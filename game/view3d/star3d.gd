@@ -51,7 +51,7 @@ static func strip(beam: float) -> MeshInstance3D:
 	var a: ArrayMesh = ArrayMesh.new()
 	a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load("res://view3d/star.gdshader") as Shader
+	m.shader = View3D.shader("res://view3d/star.gdshader")
 	m.set_shader_parameter(&"beam", beam)
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = a

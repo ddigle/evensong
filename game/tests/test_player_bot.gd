@@ -29,7 +29,36 @@ func run() -> Array[String]:
 		_check_kind(kind, true, 0)
 	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
 	_check_kind(HereticSim.BLOATED, false, 0, true)
+	_check_corners()
 	return failures
+
+
+## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.
+func _check_corners() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	for c: Vector2i in [Vector2i(19, 19), Vector2i(20, 19), Vector2i(21, 19), Vector2i(19, 20), Vector2i(20, 20), Vector2i(21, 20)] as Array[Vector2i]:
+		C.wall(d, c)
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(Vector2.ZERO, HereticSim.ROOT)
+	var hung: PackedStringArray = []
+	var tried: int = 0
+	for i: int in 24:
+		var from: Vector2 = Vector2(328, 320) + Vector2(56, 0).rotated(i * TAU / 24.0)
+		for turn: float in [70.0, 100.0, 130.0]:
+			h.pos = Vector2(328, 320) + Vector2(56, 0).rotated(i * TAU / 24.0 + deg_to_rad(turn))
+			if not Movement.can_stand(d, from) or not Movement.can_stand(d, h.pos):
+				continue
+			tried += 1
+			var p: Player = Player.new()
+			p.setup(d, "miner", from)
+			p.inventory.add(&"pickaxe", 1)
+			PlayerBot.dress(p, "basic", {})
+			var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+			if not bot.walks_up(10 * Config.NET_TICK_RATE):
+				hung.append("%s to %s" % [from.round(), h.pos.round()])
+			p.free()
+	check(tried > 40, "%d ways round the block" % tried)
+	check(hung.is_empty(), "he hangs on the corner: %s" % ", ".join(hung.slice(0, 6)))
 
 
 func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -> void:

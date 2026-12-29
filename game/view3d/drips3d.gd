@@ -126,6 +126,6 @@ static func shape() -> ArrayMesh:
 	_shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	_shape.custom_aabb = AABB(Vector3(-0.7, -0.1, -0.7), Vector3(1.4, 6.0, 1.4))
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load("res://view3d/drip.gdshader") as Shader
+	m.shader = View3D.shader("res://view3d/drip.gdshader")
 	_shape.surface_set_material(0, m)
 	return _shape

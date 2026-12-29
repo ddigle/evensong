@@ -323,6 +323,8 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
+		_prop(FixtureView.TOMB_SEALED, &"tomb_sealed")
+		_prop(FixtureView.TOMB_OPEN, &"tomb_open")
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
@@ -477,12 +479,12 @@ func material(tex: Texture2D, sway: float) -> ShaderMaterial:
 	var key: String = "%d/%.2f" % [tex.get_instance_id(), sway]
 	if not _mats.has(key):
 		var m: ShaderMaterial = ShaderMaterial.new()
-		m.shader = load("res://view3d/card.gdshader") as Shader
+		m.shader = View3D.shader("res://view3d/card.gdshader")
 		m.set_shader_parameter(&"sheet", tex)
 		m.set_shader_parameter(&"sway", sway)
 		if sway == 0.0:
 			var soft: ShaderMaterial = ShaderMaterial.new()
-			soft.shader = load("res://view3d/card_soft.gdshader") as Shader
+			soft.shader = View3D.shader("res://view3d/card_soft.gdshader")
 			soft.set_shader_parameter(&"sheet", tex)
 			m.next_pass = soft
 		_mats[key] = m
@@ -855,7 +857,7 @@ func _on_mark(n: Node, holder: Node2D) -> void:
 static func glow_mark() -> ShaderMaterial:
 	if _mark == null:
 		_mark = ShaderMaterial.new()
-		_mark.shader = load("res://view3d/glow_mark.gdshader") as Shader
+		_mark.shader = View3D.shader("res://view3d/glow_mark.gdshader")
 	return _mark
 
 

@@ -523,6 +523,9 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	_add_dungeon2()
+	var tomb_line: String = WorldRules.place_tomb(worlds[Config.MAP_DUNGEON2], loaded)
+	if not tomb_line.is_empty():
+		print(tomb_line)
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
@@ -1077,7 +1080,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
 		return
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
-		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
+		var here: String = nothing_here(player, f.cell, true)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
 		if not here.is_empty():
 			hud.refuse(here)
 			return
@@ -1249,6 +1252,9 @@ func pick_up() -> bool:
 		beasts.stroke(stroked)
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
+	if does == FKey.Does.TOMB:
+		_press_tomb()
+		return true
 	if does == FKey.Does.GRINDSTONE:
 		hone()
 		return true
@@ -1303,6 +1309,14 @@ func pick_up() -> bool:
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
+func _press_tomb() -> void:
+	if _in_session() or not ensure_combat(current_map) or arenas[current_map].tomb == null:
+		say_refused_text(NamesKo.TOMB_SESSION)
+		return
+	for e: EditLog.WorldEdit in arenas[current_map].tomb.press():
+		current_world().apply_edit(e)
+
+
 ## What F by player `p` on tile `cell` does with this machine's people, creatures and villagers' things (FKey.press).
 func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
@@ -1338,7 +1352,7 @@ func read_pinwheel() -> void:
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
 ## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
 ## the trees and stones are outside), ash for a class that cannot channel, an ore. Words only: what F does is FKey.press's.
-static func nothing_here(p: Player, c: Vector2i) -> String:
+static func nothing_here(p: Player, c: Vector2i, session: bool = false) -> String:
 	var d: WorldData = p.data
 	if d == null:
 		return ""
@@ -1348,8 +1362,13 @@ static func nothing_here(p: Player, c: Vector2i) -> String:
 			var t: Vector2i = Vector2i(x, y)
 			if t != c and d.in_bounds(t) and WorldItems.is_portal(d, t) and WorldItems.in_reach(p.sim_position, t):
 				return NamesKo.F_FACE_STAIRS if d.get_value(WorldData.Layer.PLACEABLE, t) == WorldData.PLACEABLE_EXIT else NamesKo.F_FACE_ENTRANCE
-	if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
-		return NamesKo.F_VILLAGE
+	match d.get_value(WorldData.Layer.PLACEABLE, c):
+		WorldData.PLACEABLE_VILLAGE:
+			return NamesKo.F_VILLAGE
+		WorldData.PLACEABLE_TOMB_OPEN:
+			return NamesKo.TOMB_SESSION if session else NamesKo.TOMB_OPEN
+		WorldData.PLACEABLE_TOMB_EMPTY:
+			return NamesKo.TOMB_EMPTY
 	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
 		return NamesKo.F_ASH.format(NamesKo.facts())
 	var ore: String = Mining.unmined(d, p.class_id(), p.inventory, c)
@@ -1449,6 +1468,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
 			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
+		FKey.Does.TOMB:
+			var tomb: Tomb = arenas[d.map_id].tomb if not _in_session() and arenas.has(d.map_id) else null
+			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if tomb != null and tomb.sure > 0 else 0]])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
@@ -1773,6 +1795,9 @@ func ensure_combat(id: int) -> bool:
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
 			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
+	if Tomb.on(w.data).has_area():
+		a.tomb = Tomb.new()
+		a.tomb.setup(Tomb.on(w.data), QuietRooms.tombs(w.data.world_seed, w.data.size, id))
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
 	a.tricks_on = true
@@ -2901,12 +2926,18 @@ func put_test_boss(options: CliOptions) -> void:
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = {"ambush2": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
+	if options.test_room == "tomb":
+		if a.tomb != null:
+			ready_kit(player)
+			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
+			camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
@@ -3363,6 +3394,17 @@ func _note_chapel() -> void:
 		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
 
 
+## The tomb pressed, opened and empty: said.
+func _note_tomb() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.tomb == null:
+		return
+	for e: StringName in a.tomb.take_events():
+		hud.note(NamesKo.TOMB[e], Config.NOTE_GOAL_MS)
+		if e == &"warned":
+			Sfx.play(&"knife_ready", player.sim_position)
+
+
 ## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3413,6 +3455,7 @@ func _guide_tick() -> void:
 		return
 	_note_ambush()
 	_note_chapel()
+	_note_tomb()
 	_note_procession()
 	_note_loaded_bag()
 	_note_lantern_how()

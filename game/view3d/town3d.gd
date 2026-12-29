@@ -410,7 +410,7 @@ func lay(ground: Ground3D, flat: Flat3D) -> void:
 	var known: bool = laid != null  # the land keeps its heights
 	if not known:
 		laid = ShaderMaterial.new()
-		laid.shader = load("res://view3d/town/laid.gdshader") as Shader
+		laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
 		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	laid.set_shader_parameter(&"signs", flat.signs.get_texture())
@@ -446,7 +446,7 @@ func finish(layer: CanvasLayer, env: Environment) -> void:
 	_corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_corners.draw.connect(_draw_corners.bind(_corners))
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load("res://view3d/town/corners.gdshader") as Shader
+	m.shader = View3D.shader("res://view3d/town/corners.gdshader")
 	_corners.material = m
 	layer.add_child(_corners)
 	env.adjustment_enabled = true
