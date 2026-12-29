@@ -518,7 +518,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		_round_till = _tick + 3 * WAY_TICKS
 		_nearer_till = _round_till
 		_foe_hp_at = _tick
-	if (waits or sees) and (_tick >= _round_till or waits and not lifts):
+	if _clear(stay) if waits and not lifts else sees and _tick >= _round_till:
 		_way.clear()
 	else:  # round the corner
 		var to: Vector2i = Aim.feet_cell(goal)
@@ -526,7 +526,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			_way_to = to
 			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
 			_way_again = _tick + WAY_TICKS
-			if _way.is_empty() and _foe != null and not lifts:
+			if _way.is_empty() and _foe != null and not lifts and not waits:
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
 			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
@@ -648,6 +648,17 @@ func walks_up(ticks: int) -> bool:
 		if _sees() and _in_reach():
 			return true
 		_p.sim_position = Movement.step(_p.data, _p.sim_position, _best_dir([], _sees()), TICK)
+	return false
+
+
+## Whether he is back at `stay` within `ticks`, nobody there to fight.
+func walks_back(ticks: int) -> bool:
+	for t: int in ticks:
+		_tick += 1
+		_foe = null
+		if _p.sim_position.distance_to(stay) < Config.TILE:
+			return true
+		_p.sim_position = Movement.step(_p.data, _p.sim_position, _best_dir([], false), TICK)
 	return false
 
 

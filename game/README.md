@@ -169,6 +169,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리 앞의 한 사람 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, 맞을 때마다 나아 시간만 견주려면 `--heal`, 스킬 하나만 쓰게 하려면 `--only=ground_slam`)
 "$GODOT" --headless --path game --script res://tools/party_bot.gd -- --at=ambush --seeds=1,2,3 --taunts=guard   # 여럿이 한 아레나에서 (`--at=ambush|leader|saint|tomb`, `--party=paladin,cleric`): 팔라딘의 도발이 동료에게 붙은 적을 떼어 내는 횟수
 "$GODOT" --headless --path game --script res://tools/hour_bot.gd -- --where=dungeon --minutes=20 --gears=iron --classes=paladin --seeds=1   # 쉬지 않고 싸울 때 닳는 무기와 갑옷, 잡은 수 (`--where=dungeon|dungeon2|night`)
+"$GODOT" --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --map=new --class=paladin --seed=1   # 다음 할 일의 줄만 따라가는 첫 하루: 줄마다 몇 분인지, 어디에서 멈추는지 (첫 던전에 들면 끝)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
