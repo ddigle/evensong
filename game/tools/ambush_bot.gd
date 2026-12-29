@@ -1,9 +1,8 @@
-extends SceneTree
-## The ambush rooms (Ambush, Config.AMBUSH), the real game offline, nothing written. Two things to count again after a change:
-##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4]
-##         [--wait=middle|corner]
-## one player alone who springs it, goes at the nearest and swings, and never dodges, drinks or uses a skill (a person does better),
-## with nobody in sight back in the middle or in the corner it chose: lived or not; and
+extends "res://tools/fight_bot.gd"
+## The ambush rooms (Ambush, Config.AMBUSH). Two things to count again after a change:
+##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
+## one player alone who springs it and for the first half minute waits in the middle or in the corner for whom he does not see, then goes looking.
+## Won: the wave is beaten; and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
@@ -16,98 +15,84 @@ extends SceneTree
 ## an archer with the first bow, 2 and 4 tiles outside a room whose wave has come to rest, who for a minute shoots so many ticks and is gone so many:
 ## the waves he hurt, what they lost, how often they struck at him, and the waves he hurt that never touched him.
 
-const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
 const BY_TICKS: int = 120
 const STAND_TICKS: int = 60 * 60
 const PACED: int = 5
 const LAST_TICKS: int = 15 * 60
 
-var map: int = Config.MAP_DUNGEON
-var classes: PackedStringArray = Config.CLASSES.duplicate()
-var gears: PackedStringArray = ["basic", "iron"]
-var seeds: PackedStringArray = ["1", "2", "3", "4"]
+const LOOKS_FROM: int = 30 * Config.NET_TICK_RATE
+
+var dungeon: int = Config.MAP_DUNGEON
 var sweep: bool = false
 var corner: bool = false
 var peek: PackedInt32Array = []
 var snipe: PackedInt32Array = []
 
 
-func _initialize() -> void:
-	for arg: String in OS.get_cmdline_user_args():
-		var value: PackedStringArray = arg.get_slice("=", 1).split(",", false)
-		match arg.get_slice("=", 0):
-			"--dungeon":
-				if not value in [PackedStringArray(["1"]), PackedStringArray(["2"])]:
-					_wrong("%s: 1 or 2" % arg)
-					return
-				map = Config.MAP_DUNGEON2 if value == PackedStringArray(["2"]) else Config.MAP_DUNGEON
-			"--classes":
-				classes = value
-			"--gears":
-				gears = value
-			"--seeds":
-				seeds = value
-			"--wait":
-				if not value in [PackedStringArray(["middle"]), PackedStringArray(["corner"])]:
-					_wrong("%s: middle or corner" % arg)
-					return
-				corner = value == PackedStringArray(["corner"])
-			"--sweep":
-				sweep = true
-			"--peek":
-				if value.size() != 2 or not value[0].is_valid_int() or not value[1].is_valid_int() or value[0].to_int() < 0 or value[1].to_int() < 1:
-					_wrong("%s: ticks seen and ticks gone" % arg)
-					return
-				peek = [value[0].to_int(), value[1].to_int()]
-			"--snipe":
-				if value.size() != 2 or not value[0].is_valid_int() or not value[1].is_valid_int() or value[0].to_int() < 1 or value[1].to_int() < 1:
-					_wrong("%s: ticks shooting and ticks gone" % arg)
-					return
-				snipe = [value[0].to_int(), value[1].to_int()]
-			_:
-				_wrong("there is no %s" % arg)
-				return
-	if classes.is_empty() or gears.is_empty() or seeds.is_empty():
-		_wrong("--classes, --gears and --seeds need one or more")
-		return
-	for c: String in classes:
-		if not c in Config.CLASSES:
-			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])
-			return
-	for gear: String in gears:
-		if gear != "basic" and not Config.READY_GEAR.has(gear):
-			_wrong("--gears=%s is not one of basic, %s" % [gear, ", ".join(Config.READY_GEAR.keys())])
-			return
-	for text: String in seeds:
-		if not text.is_valid_int():
-			_wrong("--seeds=%s: whole numbers" % text)
-			return
-	_go.call_deferred()
+func own_flag(flag: String, value: String) -> bool:
+	match flag:
+		"--dungeon":
+			dungeon = Config.MAP_DUNGEON2 if value == "2" else Config.MAP_DUNGEON
+			return value in ["1", "2"]
+		"--wait":
+			corner = value == "corner"
+			return value in ["middle", "corner"]
+		"--sweep":
+			sweep = true
+			return true
+		"--peek":
+			peek = _two(value)
+			return peek.size() == 2 and peek[0] >= 0 and peek[1] >= 1
+		"--snipe":
+			snipe = _two(value)
+			return snipe.size() == 2 and snipe[0] >= 1 and snipe[1] >= 1
+	return false
 
 
-func _wrong(why: String) -> void:
-	push_error("ambush_bot: " + why)
-	quit(2)
+static func _two(value: String) -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	for one: String in value.split(",", false):
+		if one.is_valid_int():
+			out.append(one.to_int())
+	return out
+
+
+func title() -> String:
+	return "ambush%d@%s" % [2 if dungeon == Config.MAP_DUNGEON2 else 1, "corner" if corner else "middle"]
+
+
+func map() -> int:
+	return dungeon
+
+
+func set_up(a: Arena, p: Player, _world_seed: int) -> String:
+	a.spawning = true
+	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	return ""
+
+
+func each_tick(a: Arena, bot: PlayerBot) -> void:
+	a.spawn_timer = 1  # nobody but the wave
+	bot.stay = Arena.spawn_feet(a.ambush.places[0].floor.position if corner else a.ambush.places[0].floor.get_center())
+	bot.seeks_from = LOOKS_FROM
+
+
+func won(a: Arena) -> bool:
+	return a.ambush.beaten > 0
 
 
 func _go() -> void:
-	if not peek.is_empty():
-		for s: String in seeds:
+	if not (sweep or peek or snipe):
+		await super()
+		return
+	for s: String in seeds:
+		if not peek.is_empty():
 			await _peek(s.to_int())
-	elif not snipe.is_empty():
-		for s: String in seeds:
+		elif not snipe.is_empty():
 			await _snipe(s.to_int())
-	elif sweep:
-		for s: String in seeds:
+		else:
 			await _stand(s.to_int())
-	else:
-		for gear: String in gears:
-			for c: String in classes:
-				var out: PackedStringArray = []
-				for s: String in seeds:
-					out.append(await _fight(c, gear, s.to_int()))
-				print("EVENSONG_AMBUSH map=%d %s %s %s: %s" % [map, "corner" if corner else "middle", gear, c, " | ".join(out)])
 	quit(0)
 
 
@@ -118,7 +103,7 @@ func _open(c: String, world_seed: int) -> Main:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
-	main.travel(map)
+	main.travel(dungeon)
 	main.player.local_input = false
 	return main
 
@@ -128,59 +113,9 @@ func _close(main: Main) -> void:
 	main.free()
 
 
-func _fight(c: String, gear: String, world_seed: int) -> String:
-	var main: Main = await _open(c, world_seed)
-	var p: Player = main.player
-	if gear != "basic":
-		Main.ready_kit(p, gear)
-	else:
-		for i: int in p.inventory.hotbar_size:
-			if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == Combat.class_weapon(c):
-				p.inventory.select(i)
-	var a: Arena = main.arenas[map]
-	a.heretics.clear()
-	a.elite_rest = 0
-	var middle: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center())
-	p.teleport(middle)
-	var stand: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.position) if corner else middle
-	var t: int = 0
-	var way: PackedVector2Array = []
-	while p.vitals.alive() and t < 90 * 60 and a.ambush.beaten == 0:
-		a.spawn_timer = 1  # nobody but the wave
-		var near: HereticSim = null
-		for h: HereticSim in a.heretics:
-			if h.alive() and (near == null or h.pos.distance_to(p.sim_position) < near.pos.distance_to(p.sim_position)):
-				near = h
-		var go: Vector2i = Vector2i.ZERO
-		var hit: bool = false
-		var aim: Vector2 = middle
-		if near != null:
-			aim = Combat.body_point(near.pos)
-			var v: Vector2 = near.pos - p.sim_position
-			var sees: bool = Combat.line_clear(a.data, Combat.body_point(p.sim_position), aim)
-			hit = sees and v.length() <= (150.0 if c == "archer" else 18.0)
-			if sees and not hit:
-				go = Vector2i(int(signf(v.x)) if absf(v.x) > 4 else 0, int(signf(v.y)) if absf(v.y) > 4 else 0)
-			elif not sees and t > 30 * 60:  # it waits in the room at first, then looks for who does not come
-				if t % 20 == 0 or way.is_empty():
-					var to: Vector2i = Aim.feet_cell(near.pos)
-					way = Movement.way_to(a.data, p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, 900)
-				go = Movement.along(way, p.sim_position)
-			elif not sees and p.sim_position.distance_to(stand) > 6.0:
-				go = Vector2i((stand - p.sim_position).sign())
-		elif t > 2 and p.sim_position.distance_to(stand) > 6.0:
-			go = Vector2i((stand - p.sim_position).sign())
-		p.tick_controls(go, aim, true, hit and t % 6 == 0, hit, TICK)
-		main.step_combat(TICK)
-		t += 1
-	var out: String = "%s %ds hp=%d" % ["down" if not p.vitals.alive() else ("lived" if a.ambush.beaten > 0 else "late"), t / 60, p.vitals.hp]
-	_close(main)
-	return out
-
-
 func _stand(world_seed: int) -> void:
 	var main: Main = await _open("paladin", world_seed)
-	var a: Arena = main.arenas[map]
+	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	var stands: int = 0
 	var came: int = 0
@@ -200,7 +135,7 @@ func _stand(world_seed: int) -> void:
 			a.ambush.emptied()
 			p.vitals.hp = Config.PLAYER_HP_MAX
 			p.teleport(Arena.spawn_feet(place.floor.get_center()))
-			main.step_combat(TICK)
+			main.step_combat(PlayerBot.TICK)
 			p.teleport(at)
 			var spot: String = "%s@%s" % [world_seed, (at / Config.TILE).snapped(Vector2(0.1, 0.1))]
 			var all: Array[HereticSim] = []
@@ -214,7 +149,7 @@ func _stand(world_seed: int) -> void:
 				a.spawn_timer = 1
 				p.vitals.hp = Config.PLAYER_HP_MAX
 				p.sim_position = at
-				main.step_combat(TICK)
+				main.step_combat(PlayerBot.TICK)
 				for h: HereticSim in a.heretics:
 					if not all.has(h):
 						all.append(h)
@@ -247,7 +182,7 @@ func _stand(world_seed: int) -> void:
 			for t: int in 70 * 60:
 				a.spawn_timer = 1
 				p.vitals.hp = Config.PLAYER_HP_MAX
-				main.step_combat(TICK)
+				main.step_combat(PlayerBot.TICK)
 				for h: HereticSim in a.heretics:
 					if t >= 60 * 60 and h.walking:
 						walked[h.id] = walked.get(h.id, 0) + 1
@@ -256,14 +191,14 @@ func _stand(world_seed: int) -> void:
 					outside.append("%s %s" % [spot, h.kind])
 				if h.alive() and not h.has_target and walked.has(h.id):
 					walking.append("%s %s" % [spot, h.kind])
-	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [map, world_seed, stands,
+	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [dungeon, world_seed, stands,
 		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6), outside.size(), outside.slice(0, 6)])
 	_close(main)
 
 
 func _peek(world_seed: int) -> void:
 	var main: Main = await _open("paladin", world_seed)
-	var a: Arena = main.arenas[map]
+	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	var ps: Array[Player] = [p]
 	var rounds: int = 0
@@ -316,14 +251,14 @@ func _peek(world_seed: int) -> void:
 					outside.append("%s@%s %s" % [world_seed, Aim.feet_cell(h.pos), h.kind])
 					gave_up += int(tired.has(h.id))
 	off.sort()
-	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from the places they were given %d px, who did not give up at most %d" % [peek[0], peek[1], map, world_seed, rounds, left, outside.size(), gave_up,
+	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from the places they were given %d px, who did not give up at most %d" % [peek[0], peek[1], dungeon, world_seed, rounds, left, outside.size(), gave_up,
 		outside.slice(0, 6), roundi(off[off.size() / 2]) if not off.is_empty() else 0, roundi(kept)])
 	_close(main)
 
 
 func _snipe(world_seed: int) -> void:
 	var main: Main = await _open("archer", world_seed)
-	var a: Arena = main.arenas[map]
+	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	for i: int in p.inventory.hotbar_size:
 		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == Combat.class_weapon("archer"):
@@ -348,7 +283,7 @@ func _snipe(world_seed: int) -> void:
 				a.spawn_timer = 1
 				p.vitals.hp = Config.PLAYER_HP_MAX
 				p.sim_position = Arena.spawn_feet(place.floor.get_center()) if t < 2 else gone
-				main.step_combat(TICK)
+				main.step_combat(PlayerBot.TICK)
 			var stand: Vector2 = _sees_most(a, place.floor, off)
 			waves += 1
 			foes += a.ambush.came.size()
@@ -368,8 +303,8 @@ func _snipe(world_seed: int) -> void:
 				for h: HereticSim in a.ambush.came:
 					if here and h.alive() and (near == null or h.pos.distance_to(stand) < near.pos.distance_to(stand)) and Combat.line_clear(a.data, Combat.body_point(stand), Combat.body_point(h.pos)):
 						near = h
-				p.tick_controls(Vector2i.ZERO, Combat.body_point(near.pos) if near != null else stand + Vector2.RIGHT, true, near != null and t % 6 == 0, near != null, TICK)
-				main.step_combat(TICK)
+				p.tick_controls(Vector2i.ZERO, Combat.body_point(near.pos) if near != null else stand + Vector2.RIGHT, true, near != null and t % 6 == 0, near != null, PlayerBot.TICK)
+				main.step_combat(PlayerBot.TICK)
 				touched += Config.PLAYER_HP_MAX - p.vitals.hp
 				for h: HereticSim in a.ambush.came:
 					if not hp.has(h.id):
@@ -384,7 +319,7 @@ func _snipe(world_seed: int) -> void:
 			lost += took
 			cost += touched
 			free += int(took > 0 and touched == 0)
-	print("EVENSONG_AMBUSH snipe=%d,%d map=%d seed=%d: %d waves, %d foes; hurt %d waves, %d hp, %d fell; %d attacks, he lost %d hp; %d waves never touched him" % [snipe[0], snipe[1], map, world_seed, waves, foes, hurt, lost, fell, attacks, cost, free])
+	print("EVENSONG_AMBUSH snipe=%d,%d map=%d seed=%d: %d waves, %d foes; hurt %d waves, %d hp, %d fell; %d attacks, he lost %d hp; %d waves never touched him" % [snipe[0], snipe[1], dungeon, world_seed, waves, foes, hurt, lost, fell, attacks, cost, free])
 	_close(main)
 
 
