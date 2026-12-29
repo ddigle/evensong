@@ -339,7 +339,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		c.icons(made)  # under the stations it goes to
 	var note: String = note_of(s, inv, chests)
 	c.reword(NamesKo.item_note(s.id), note)
-	var mine: ItemStack = Gear.rival(inv, s)
+	var mine: ItemStack = _rival(inv, s, who)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
@@ -361,6 +361,10 @@ static func note_of(s: ItemStack, inv: Inventory, chests: Array[WorldData.Chest]
 	return NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests)) if r != null else NamesKo.item_note(s.id)
 
 
+static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:
+	return Gear.rival(inv, s, who.class_id() if who != null else "")
+
+
 static func _against(inv: Inventory, mine: ItemStack) -> String:
 	if mine == null:
 		return ""
@@ -380,7 +384,7 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 			return []
 		return compare(NamesKo.COMPARE_ENCHANT, piece, ItemStack.new(r.output, 1, piece.grade, piece.durability), who)
 	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
-	var mine: ItemStack = Gear.rival(inv, made)
+	var mine: ItemStack = _rival(inv, made, who)
 	return compare(_against(inv, mine), mine, made, who)
 
 
@@ -560,7 +564,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	c.line(NamesKo.item_does(o.item, o.grade))
 	c.line(NamesKo.item_note(o.item), UiText.DIM)
 	var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
-	var mine: ItemStack = Gear.rival(inv, piece)
+	var mine: ItemStack = _rival(inv, piece, who)
 	var change: Array = compare(_against(inv, mine), mine, piece, who)
 	if not change.is_empty():
 		c.blocks.append(change)

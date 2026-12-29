@@ -249,8 +249,9 @@ func _draw() -> void:
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + HEADER + 1), BUYS_TOO, UiText.DIM)
 	var all: Array[Shop.Offer] = Shop.offers()
+	var marked: Array[int] = needed()
 	for i: int in all.size():
-		_entry(i, all[i], money)
+		_entry(i, all[i], money, marked.has(i))
 	_sell_marks()
 
 
@@ -270,17 +271,20 @@ static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
 				ci.draw_rect(Rect2(Vector2(o + Vector2i(2 + x, 2 + y)), Vector2.ONE), BETTER_COLORS[row[x]])
 
 
-## Whether entry `i` is in stock and the recipe kept on the screen is still short of it (Hud.pin_needs).
-func needed(i: int) -> bool:
-	var o: Shop.Offer = Shop.offers()[i]
-	if not needs.is_valid() or shop.left_of(o.item) <= 0:
-		return false
-	var short: Array[Crafting.Ingredient] = needs.call()
-	return Crafting.does_any(ItemStack.new(o.item, 1, o.grade), short)
+## The entries in stock the recipe kept on the screen is still short of (Hud.pin_needs). Asked once a drawing, as ChestPanel's.
+func needed() -> Array[int]:
+	var out: Array[int] = []
+	if needs.is_valid():
+		var short: Array[Crafting.Ingredient] = needs.call()
+		var all: Array[Shop.Offer] = Shop.offers()
+		for i: int in all.size():
+			if shop.left_of(all[i].item) > 0 and Crafting.does_any(ItemStack.new(all[i].item, 1, all[i].grade), short):
+				out.append(i)
+	return out
 
 
-## Entry `i` (offer `o`), for a player holding `money`.
-func _entry(i: int, o: Shop.Offer, money: int) -> void:
+## Entry `i` (offer `o`), for a player holding `money`; `marked`: the kept recipe is short of it.
+func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 	var r: Rect2i = entry_rect(i)
 	var o_slot: Vector2i = r.position
 	var sq: Rect2i = Rect2i(o_slot, Vector2i(Hud.SLOT, Hud.SLOT))
@@ -296,7 +300,7 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
 	if better(i):
 		draw_better(self, o_slot)
-	if needed(i):
+	if marked:
 		Hud.draw_needed(self, o_slot)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
