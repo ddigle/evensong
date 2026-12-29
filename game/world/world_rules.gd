@@ -104,9 +104,14 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	a.day = day
 	if spread != null and spread.data == a.data:
 		a.spread = spread
+	a.tricks_on = true
 	if QuietRooms.AMBUSHES.has(a.map_id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))
+		if QuietRooms.chapel(a.data.world_seed, a.data.size, a.map_id).has_area():
+			a.chapel = Chapel.new()
+			a.chapel.floor = QuietRooms.chapel(a.data.world_seed, a.data.size, a.map_id)
+			a.chapel.door = QuietRooms.chapel_door(a.data.world_seed, a.data.size, a.map_id)
 	if a.map_id == Config.MAP_DUNGEON:
 		a.runner = Runner.new()
 	if Tomb.on(a.data).has_area():

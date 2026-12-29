@@ -21,7 +21,6 @@ var _fell: bool = false
 var _read: Array[HereticSim] = []
 var _looked: bool = false
 var _hp: Dictionary[int, int] = {}
-var _events: Array[StringName] = []
 
 
 func gathered() -> bool:
@@ -36,12 +35,6 @@ func fill() -> float:
 ## The gold ring on the floor (px; 0: none): it closes on the priest as his prayer nears its end. No blow: nothing in it hurts.
 func ring_px() -> float:
 	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, fill()) if fill() > 0.0 else 0.0
-
-
-func take_events() -> Array[StringName]:
-	var out: Array[StringName] = _events
-	_events = []
-	return out
 
 
 func step(a: Arena, players: Array[Player]) -> void:
@@ -66,19 +59,19 @@ func step(a: Arena, players: Array[Player]) -> void:
 		_wake()
 	if prayed == 0 and _seen(a, players):
 		prayed = 1
-		_events.append(&"seen")
+		_tell(a, NetProtocol.Note.CHAPEL_SEEN)
 	elif prayed > 0:
 		prayed += 1
 		if not priest.alive():
 			prayed = -1
 			_wake()
-			_events.append(&"broken")
+			_tell(a, NetProtocol.Note.CHAPEL_BROKEN)
 			for h: HereticSim in flock:
 				a.stun_heretic(h, Config.CHAPEL_LOST_TICKS)
 		elif prayed >= Config.CHAPEL_PRAYER_TICKS:
 			prayed = -1
 			_wake()
-			_events.append(&"done")
+			_tell(a, NetProtocol.Note.CHAPEL_DONE)
 			for h: HereticSim in _all():
 				if h.alive():
 					h.shield = priest.num_i("shield_hp")
@@ -88,6 +81,10 @@ func step(a: Arena, players: Array[Player]) -> void:
 		_wake()
 	if _all().all(func(h: HereticSim) -> bool: return not h.alive()):
 		_over()
+
+
+func _tell(a: Arena, note: int) -> void:
+	a.told.emit(note, Aim.feet_cell(priest.pos), 0)
 
 
 func _over() -> void:

@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_meshes()
 	_check_places()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	_check_title()
 	await _check_game()
 	Village.new_kind = Village.Kind.NONE
 	return failures
@@ -948,6 +949,24 @@ func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 		out[n.get_instance_id()] = (n as CanvasItem).visibility_layer
 	for c: Node in n.get_children():
 		_items_of(c, out)
+
+
+## Behind the start menu lies the village that new worlds get, if its picture is there; its lights are in the picture, which fills any window.
+func _check_title() -> void:
+	var was: Village.Kind = Village.new_kind as Village.Kind
+	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.RIVER] as Array[Village.Kind]:
+		Village.new_kind = kind
+		var back: TitleBack = TitleBack.new()
+		var river: bool = kind == Village.Kind.RIVER and ResourceLoader.exists(TitleBack.RIVER)
+		check_eq(back.picture.resource_path, TitleBack.RIVER if river else TitleBack.PICTURE.resource_path, "kind %d: its picture lies behind the menu" % kind)
+		check_eq(back.lights, TitleBack.RIVER_LIGHTS if river else TitleBack.LIGHTS, "kind %d: with its lights" % kind)
+		for view: Vector2 in [Vector2(1920, 1080), Vector2(1280, 960), Vector2(3440, 1440)] as Array[Vector2]:
+			for t: float in [0.0, TitleBack.DRIFT_SEC * 0.25, TitleBack.DRIFT_SEC * 0.75] as Array[float]:
+				check(TitleBack.picture_rect(back.picture.get_size(), view, t).encloses(Rect2(Vector2.ZERO, view)), "kind %d: it fills %s at second %.0f" % [kind, view, t])
+		back.free()
+	Village.new_kind = was
+	for l: Vector4 in TitleBack.LIGHTS + TitleBack.RIVER_LIGHTS:
+		check(Rect2(0, 0, 1, 1).has_point(Vector2(l.x, l.y)) and l.z > 0.0 and l.w > 0.0, "the light %s is in its picture" % l)
 
 
 func _check_game() -> void:

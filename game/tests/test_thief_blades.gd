@@ -10,6 +10,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	ItemDB.set_trial(false)
+	check(ItemIcons.texture_for(PLAIN[0]) == null, "asked for while the trial is off: no picture, and that is not kept (_check_words)")
 	_check_table()
 	_check_rows()
 	_check_none_kept()
