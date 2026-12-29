@@ -4,6 +4,7 @@ extends SceneTree
 ## Pictures: OUT/grow_<day|dusk|night|dawn>_w<--weather>_<sown|grown|ripe>_<ticks since>.png, and beside it _x4.png: the garden alone, four times as large.
 ## Then every tile round him that takes a crop ripens in one tick: grow_..._all_<ticks since>.png, and OUT/grow_..._all.txt says how many there were, how
 ## long the edits took and the longest frames after them and before (ms).
+## Without a window only the course is run: there is no View3D, so nothing of Grows3D runs or is measured (tests/test_view3d.gd _check_grows does).
 const AGES: PackedInt32Array = [-1, 4, 10, 16, 24, 34, 46, 62]
 const PLACE: Vector2i = Vector2i(480, 270)
 const WIDE: Vector2i = Vector2i(14, 9)
