@@ -1189,8 +1189,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 105
-## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink.
-const CHOICE_SINK_TICKS: int = 36
+## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink and
+## their dust to settle (0.9 s).
+const CHOICE_SINK_TICKS: int = 56
 ## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
 const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
@@ -1891,6 +1892,15 @@ const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
 const HERETIC_NIGHT_WANDER_WALK_TICKS: int = 3 * 60
 const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
+## ● R116 (사람이 정함): from when the second entrance opens until the corrupted saint is dead a pack of hounds is among the surface's night. PROVISIONAL
+## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
+## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
+const NIGHT_PACK_ONE_IN: int = 11
+## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
+## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
+## HERETIC_DAY_LEAVE_PX.
+const HOUND_OFF_TICKS: int = 30 * 60
+const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
