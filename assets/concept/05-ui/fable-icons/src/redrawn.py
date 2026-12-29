@@ -3,8 +3,8 @@
 hide_worn (planks, a stump).
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck and dull gold; the herb has its leaves apart and its berries under them, as on the seed's bag; the
-snare is a coil of thick rope with its noose standing out of it (one thin ring is a letter); the hide has the outline of hide_fine's, torn at one side and
-without a hole (with one it is a stump)."""
+snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
+hide_fine's, with a bite out of one side and no hole (with one it is a stump)."""
 from hats import draw
 
 REDRAWN = {
@@ -44,37 +44,37 @@ REDRAWN = {
 ................"""),
     "snare": ({"k": "341c14", "T": "8a4f22", "u": "c98a48", "U": "e8b878"}, """
 ................
-.........kkkk...
-........kUuTuk..
-.......kTukkUuk.
-...kkkkkuk.kTuk.
-..kUUuTTUUkkuTk.
-.kUuukkkkkTUuk..
-.kUkkUUTukkkUuk.
-.kTukkuTuUkuTuk.
-.kuTUukkkkuUTkk.
-.kkuTuUUuTuukUk.
-.kUkkkkkkkkkuTk.
-.kuTUukkkuTUuk..
-..kkuTUUuTuukk..
-....kkkkkkkk....
+..........kkkk..
+.........kUUuuk.
+........kuTkkTk.
+...kkkkkkkkkkUk.
+..kUUUuuUUukkUk.
+.kUUTkkkkkuTuTk.
+.kUTkUUTUUukUuk.
+.kUukkkkkkkkUuk.
+.kTuuUUTuuUuTTk.
+.kUkkkkkkkkkkuk.
+.kuUUuTUUUTuuTk.
+.kTuukkkkkuuTk..
+..kkuuTuuuTkk...
+....kkkkkkk.....
 ................"""),
-    "hide_worn": ({"k": "2a1a14", "b": "6b4a36", "c": "866046", "d": "a07a58", "e": "bb9670"}, """
+    "hide_worn": ({"k": "2a1a14", "c": "866046", "d": "a07a58", "e": "c4a27c"}, """
 ................
 ......kkkk......
-.....kbddbk.....
-.kkkkbdeedbkkkk.
-.kcbccdeedccbck.
-..kcdddccdddck..
-...kdcbbbbcdk...
-..kcdcbbbbcdk...
-..kcdcbbbbkk....
-..kcdccbbck.....
-..kcdddccckkkk..
-.kbcddeeddccbbk.
-.kcbkkbbkkbccbk.
-.kbk..kk..kkbbk.
-..k.........kk..
+.....kdeedk.....
+.kkk.kceeck.kkk.
+.kedkkdccdkkdek.
+.kcdeedccdeedck.
+..kkdedccdedkk..
+...kedcccckk....
+...kedccccck....
+...kedccccdek...
+...kedccccdek...
+..kkdedccdedkk..
+.kcdeeddddeedck.
+.kedkkkddkkkdek.
+.kkk...kk...kkk.
 ................"""),
 }
 
