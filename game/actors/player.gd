@@ -978,7 +978,8 @@ func near_miss() -> bool:
 		return false
 	_near_missed = true
 	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
-	Sfx.play(&"near_miss", sim_position)
+	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there
+		Sfx.play(&"near_miss", sim_position)
 	Feel.near_miss(self)
 	return true
 

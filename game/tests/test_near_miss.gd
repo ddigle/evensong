@@ -13,7 +13,9 @@ func run() -> Array[String]:
 	_check_knife()
 	_check_window()
 	_check_others()
+	_check_charges()
 	_check_leader()
+	_check_sound()
 	_check_told()
 	for n: Node in _nodes:
 		n.free()
@@ -54,7 +56,12 @@ func _check_knife() -> void:
 	check(p.vitals.dashing() and p.vitals.stamina == Config.STAMINA_MAX - Config.DASH_STAMINA, "in a dash")
 	var h: HereticSim = _about_to_cut(a, p)
 	var other: HereticSim = _about_to_cut(a, p)
+	var stars: int = _dazes(a).size()
 	a.step(party)
+	var dazes: Array[Arena.Burst] = _dazes(a)
+	var reeling: HereticSim = h if h.stun_ticks > 0 else other
+	check(stars == 0 and dazes.size() == 1 and dazes[0].pos == reeling.pos and dazes[0].owner_id == p.get_instance_id(),
+		"one burst of stars, on the one who reels, by the one who dashed")
 	check_eq(p.vitals.hp, Config.PLAYER_HP_MAX, "the blow passes")
 	check_eq(p.vitals.stamina, Config.STAMINA_MAX - Config.DASH_STAMINA + Config.NEAR_MISS_STAMINA, "stamina comes back once, though two struck")
 	check_eq(K.stat(a, "near_misses"), 1, "one near miss a dash")
@@ -68,6 +75,10 @@ func _check_knife() -> void:
 	_about_to_cut(a, p)
 	a.step(party)
 	check_eq(K.stat(a, "near_misses"), 2, "a new dash, a new one")
+
+
+static func _dazes(a: Arena) -> Array[Arena.Burst]:
+	return a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.DAZE)
 
 
 ## Every tick of the dash counts, none before or after it.
@@ -136,6 +147,33 @@ func _check_others() -> void:
 	check_eq(q.vitals.stamina, left + Config.NEAR_MISS_STAMINA, "once")
 
 
+## Who runs at them and is dashed through gives stamina and does not reel (it is past them already).
+func _check_charges() -> void:
+	for kind: StringName in [HereticSim.HOUND, HereticSim.FLAGELLANT] as Array[StringName]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), kind)
+		var p: Player = _player(d, h.pos + Vector2(70, 0))
+		var party: Array[Player] = [p]
+		for i: int in 300:
+			if h.state == HereticSim.State.ATTACK and h.state_ticks >= h.telegraph() - 1 and h.pos.distance_to(p.sim_position) < 45.0:
+				break
+			a.step(party)
+		check(h.state == HereticSim.State.ATTACK and p.vitals.hp == Config.PLAYER_HP_MAX, "%s: running at them (%s)" % [kind, h.describe()])
+		var way: Vector2i = Vector2i((h.pos - p.sim_position).normalized().round())
+		var back: int = 0
+		var stunned: int = 0
+		for i: int in Config.DASH_TICKS:
+			p.tick_controls(way, h.pos, true, false, false, 1.0 / 60.0, i == 0, false, false, -1)
+			var had: int = p.vitals.stamina
+			a.step(party)
+			back += p.vitals.stamina - had
+			stunned = maxi(stunned, h.stun_ticks)
+		check(p.vitals.hp == Config.PLAYER_HP_MAX and K.stat(a, "near_misses") == 1 and back == Config.NEAR_MISS_STAMINA,
+			"%s: dashed through, stamina back once (%d; %s)" % [kind, back, a.stats])
+		check(stunned == 0 and _dazes(a).is_empty(), "%s: it does not reel" % kind)
+
+
 ## A leader does not reel; his blow gives the stamina all the same.
 func _check_leader() -> void:
 	var d: WorldData = P.open_dungeon()
@@ -149,12 +187,31 @@ func _check_leader() -> void:
 	check_eq(a.boss.sim.stun_ticks, 0, "he does not reel")
 
 
-## What a client takes for the host's near miss: more stamina, no more than one gives, and nothing else (Prediction.near_miss_event).
+## It is heard where it is seen: a guest on a map the host does not show makes no sound there.
+func _check_sound() -> void:
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	sfx.clock_ms = 1000
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for seen: bool in [false, true] as Array[bool]:
+		var map: Node2D = add_node(Node2D.new()) as Node2D
+		map.visible = seen
+		var p: Player = Player.new()
+		p.setup(d, "archer", C.feet(Vector2i(10, 10)))
+		map.add_child(p)
+		_dash(p, 3)
+		sfx.played.clear()
+		check(p.near_miss(), "it counts on either map")
+		check(sfx.played.has(&"near_miss") == seen, "heard only where it is seen (%s)" % seen)
+
+
+## What a client takes for the host's near miss: just the stamina one gives, in the dash's wait, and nothing else (Prediction.near_miss_event).
 func _check_told() -> void:
 	var mine: Vitals = Vitals.new()
 	mine.stamina = 50
 	mine.dash_ticks = 5
-	for row: Array in [[Config.NEAR_MISS_STAMINA, 0, true], [1, 0, true], [Config.NEAR_MISS_STAMINA + 1, 0, false], [0, 0, false], [-1, 0, false],
+	mine.stamina_wait = Config.STAMINA_REGEN_DELAY_TICKS - 5
+	for row: Array in [[Config.NEAR_MISS_STAMINA, 0, true], [1, 0, false], [Config.NEAR_MISS_STAMINA - 1, 0, false], [Config.NEAR_MISS_STAMINA + 1, 0, false], [0, 0, false], [-1, 0, false],
 			[Config.NEAR_MISS_STAMINA, 1, false]]:
 		var more: int = row[0]
 		var ticks: int = row[1]
@@ -162,3 +219,8 @@ func _check_told() -> void:
 		host.stamina += more
 		host.dash_ticks += ticks
 		check_eq(Prediction.near_miss_event(mine, host), row[2], "%+d stamina, %+d ticks of the dash" % [more, ticks])
+	mine.dash_ticks = 0
+	mine.stamina_wait = 0
+	var later: Vitals = mine.copy()
+	later.stamina += Config.NEAR_MISS_STAMINA
+	check(not Prediction.near_miss_event(mine, later), "past the wait it is the regeneration out of step")
