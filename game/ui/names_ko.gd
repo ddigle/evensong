@@ -1379,7 +1379,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다. 벽에 부딪히면 더 다칩니다.",
-	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리를 뽑고, {cover_ticks} 동안 화살을 막습니다.",
+	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리를 뽑고, {cover_ticks} 동안 화살과 침을 막습니다.",
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪히면 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 	&"bulwark": "선 자리 둘레 {radius_px}에 {delay_ticks} 동안 방패를 세워 날아오는 것을 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",

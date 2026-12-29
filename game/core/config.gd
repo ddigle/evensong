@@ -1185,8 +1185,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 105
-## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink.
-const CHOICE_SINK_TICKS: int = 36
+## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink and
+## their dust to settle (0.9 s).
+const CHOICE_SINK_TICKS: int = 56
 ## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
 const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned

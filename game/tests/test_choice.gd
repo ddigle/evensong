@@ -200,7 +200,10 @@ func _check_rock_cover() -> void:
 	check_eq(_flies(a, ps, ahead[2] + Vector2(0, -60), Vector2.DOWN), "bulwark", "across them too")
 	check_eq(_flies(a, ps, ahead[2], Vector2.UP), "spent", "one let go among them flies out")
 	check_eq(_flies(a, ps, body + Vector2(-90, 0), Vector2.RIGHT), "player", "nothing stands behind him")
-	check(Movement.can_stand(d, c.spots[2]), "who walks goes through")
+	var walker: Player = player(d, "archer", c.spots[0] - Vector2(20, 0), &"")
+	for i: int in 120:
+		walker.tick_controls(Vector2i(1, 0), walker.sim_position + Vector2(40, 0), true, false, false, 1.0 / 60.0, false, false, false, -1)
+	check(walker.sim_position.x > c.spots[-1].x + c.radius, "who walks goes through (%s)" % walker.sim_position)
 	var foe: HereticSim = a.spawn_heretic(c.spots[-1] + Vector2(24, 0))
 	foe.stun_ticks = 400
 	a._let_go(p, Combat.Kind.ARROW, &"wood_bow", Combat.aim_code(Vector2.RIGHT), 3, 240.0, 60, 0)
@@ -208,7 +211,9 @@ func _check_rock_cover() -> void:
 		a.step(ps)
 	check_eq(foe.max_hp() - foe.hp, 3, "a player's arrow flies through them")
 	a.heretics.clear()
-	while c.age < c.lands_at(c.spots.size() - 1) + 2 * 60 - 1:
+	check_eq(c.cover, 2 * 60, "two seconds")
+	check(NamesKo.skill_does(Skills.UPHEAVAL).contains(NamesKo.span(c.cover) + " 동안"), "and the card says so: %s" % NamesKo.skill_does(Skills.UPHEAVAL))
+	while c.age < c.lands_at(c.spots.size() - 1) + c.cover - 1 and a.casts.list.has(c):
 		a.casts.step(ps)
 	var step_: Array[Vector2] = [ahead[2] + Vector2(0, 15), ahead[2] + Vector2(0, 13)]
 	check(c.cover_left() == 1 and a.casts.stops(step_[0], step_[1]), "to the last tick of two seconds")
@@ -217,6 +222,11 @@ func _check_rock_cover() -> void:
 	for i: int in Config.CHOICE_SINK_TICKS:
 		a.casts.step(ps)
 	check(a.casts.list.is_empty(), "and are gone")
+	var other: Player = player(d, "paladin", C.feet(Vector2i(10, 14)), Skills.JUDGEMENT)
+	other.action_target = other.sim_position + Vector2(48, 0)
+	var sword: ChoiceCasts.Cast = Skills.land(other, Skills.JUDGEMENT, a, [other] as Array[Player]).cast
+	var under: Vector2 = Combat.body_point(sword.spots[0])
+	check(sword.done == 0 and not a.casts.stops(under + Vector2(0, sword.radius + 1.0), under), "nor does another skill's place stop anything")
 	var room: WorldData = P.open_dungeon()
 	var b: Arena = P.fight_on(room, P.test_room([P.SPOT] as Array[Vector2i]))
 	var m: Player = player(room, "miner", Arena.spawn_feet(P.SPOT + Vector2i(-3, 4)), Skills.UPHEAVAL)
