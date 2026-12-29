@@ -67,8 +67,9 @@ func _go() -> void:
 
 
 func _play(c: String, gear: String, world_seed: int) -> String:
+	Village.new_kind = Village.Kind.RIVER if maps == "new" else Village.Kind.OAK  # a new map brings the wide dungeons
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--world=RunnerBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c, "--map=new" if maps == "new" else "--no-save",
+	main.save_flags = CliOptions.parse(PackedStringArray(["--world=RunnerBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c,
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_runner_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)

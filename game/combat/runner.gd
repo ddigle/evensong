@@ -3,7 +3,7 @@ extends RefCounted
 ## The last one of a fight runs for help (docs/design/foes.md, 발굴; Config.RUNNER_*; the first dungeon, offline only so far): two of the heretics
 ## near each other fell within a short while and only a plain knife is left awake, so he leaves the players alone, shouts and runs to the nearest heretic
 ## who has seen nobody; those near that one then come to where he set out, he with them. Killed on the way he calls nobody; held up, or too long
-## under way, he turns round and fights. Once a fight, and nobody who was called runs himself. Nobody new comes up for it. Nothing is saved.
+## under way, he comes back and fights. Once a fight, and nobody who was called runs himself. Nobody new comes up for it. Nothing is saved.
 
 var him: HereticSim = null
 ## Where he set out, and whom he runs to.
@@ -126,8 +126,7 @@ func _step_run(a: Arena) -> void:
 	elif ticks == Config.RUNNER_SHOUT_TICKS and not him.taunted():
 		him.march = _way
 	elif him.march.is_empty() or ticks >= Config.RUNNER_TICKS or him.taunted():
-		him.march.clear()
-		him.look_now = true
+		_send(him)
 		a.count("runners_turned")
 		_over()
 
@@ -137,15 +136,20 @@ func _call(a: Arena) -> void:
 	var n: int = 0
 	for h: HereticSim in a.heretics:
 		if h == him or _can_be_called(h) and h.pos.distance_to(him.pos) <= Config.RUNNER_NEAR_PX:
-			h.called = true
-			h.march = PackedVector2Array([WayMap.middle_of(origin)])
-			h.march_by = origin
-			h.astray = true
+			_send(h)
 			n += 1
 	_events.append(&"came")
 	a.count("runners_came")
 	a.count("runners_called", n - 1)
 	_over()
+
+
+func _send(h: HereticSim) -> void:
+	h.called = true
+	h.march = PackedVector2Array([WayMap.middle_of(origin)])
+	h.march_by = origin
+	h.astray = true
+	h.look_now = true
 
 
 func _over() -> void:
