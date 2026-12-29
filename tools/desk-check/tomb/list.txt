@@ -1,0 +1,1 @@
+script|many.gd|--class=paladin --test-room=tomb --test-ally=archer,cleric,miner --test-no-creatures --weather=clear --test-no-spawns

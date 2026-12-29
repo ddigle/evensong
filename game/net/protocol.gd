@@ -535,7 +535,7 @@ const SPOT_UNITS: float = 16.0
 const ENEMY_HEADER: int = 4 + 1 + 2 + 1
 const ENEMY_SIZE: int = 19
 ## Most enemies one batch carries (lowest ids first; at most 18 are alive, Arena.cap with five players or more and
-## the rest of the last pack of hounds, plus corpses and what is called).
+## the rest of the last pack of hounds, plus corpses and what is called; the tomb brings 31 at most, Config.TOMB_CROWD).
 const ENEMY_BATCH_MAX: int = 64
 const SHOT_SPAWN_SIZE: int = 20
 const SHOT_END_SIZE: int = 18
