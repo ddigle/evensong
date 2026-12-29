@@ -973,7 +973,9 @@ const MERCHANT_BLOCKS: bool = true
 ## raises the altar at (● game-concept §9.3 R49 "아처가 없는 파티의 진행이 막힌다"; ● gameplay-design §3.0 R11 "어떤 클래스가 비어도 진행은 되지만",
 ## the miner's 대체 수단 "상점의 저급 광석 소량"). M8a's "the lower of the slice's two ores" reading is superseded for iron: its stock (3) is exactly
 ## the anvil's 2 and the relic bench's 1 per restock; its price above what he pays (4) and low enough that the tier-1 gear stays dearer
-## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45).
+## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
+## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
+## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -989,6 +991,9 @@ const SHOP_SELLS: Array = [
 	[&"hide_worn", 10, 3],
 	[&"meat", 6, 4],
 	[&"ore_iron", 10, 3],
+	[&"crystal_fire", 20, 1],
+	[&"crystal_ice", 20, 1],
+	[&"crystal_earth", 20, 1],
 ]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).

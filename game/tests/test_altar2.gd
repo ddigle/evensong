@@ -344,7 +344,7 @@ func _check_old_world() -> void:
 	SaveWorldTest._write(store.world_path("Old"), FileAccess.get_file_as_bytes(FIXTURE_WORLD))
 	SaveWorldTest._write(store.character_path("r79"), FileAccess.get_file_as_bytes(FIXTURE_CHARACTER))
 	var saved: WorldSave.Saved = WorldSave.load_from(store.world_path("Old"))
-	if not check(saved.ok() and saved.fitted.is_empty(), "it loads: %s" % saved.error):
+	if not check(saved.ok() and SaveWorldTest.only_his_goods(saved), "it loads: %s" % saved.error):
 		return
 	var before: String = saved.maps[Config.MAP_SURFACE].content_hash()
 	var flags: Array = ["--world=Old", "--character=r79", "--test-no-spawns"]
