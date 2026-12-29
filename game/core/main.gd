@@ -3316,18 +3316,25 @@ func note_collection() -> void:
 	for a: Player in allies:
 		if is_instance_valid(a):
 			col.note_inventory(a.inventory)
+	if world_ticks % Config.COLLECTION_LOOK_TICKS == 0:
+		col.settle(open_maps(world.data, _live_world))
 	var fresh: Array[StringName] = col.take_fresh()
-	if fresh.is_empty():
-		return
-	var before: int = col.count() - fresh.size()
-	for id: StringName in fresh:
-		before += 1
-		var unit: String = Collection.row_of(id)["unit"]
-		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
-		_note_entry(id, before)
-		for which: StringName in Config.COLLECTION_BENEFITS:
-			if Config.COLLECTION_BENEFITS[which] == before:
-				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
+	for i: int in fresh.size():
+		var unit: String = Collection.row_of(fresh[i])["unit"]
+		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		_note_entry(fresh[i], col.count_with(fresh, i))
+	for which: StringName in col.take_lit():
+		print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, col.counted_for(which)])
+
+
+## The maps one can go to now (null: that world is not here): the surface `surface`, the dungeon, the second one once it opens.
+static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData]:
+	var out: Array[WorldData] = [surface]
+	for id: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		if id == Config.MAP_DUNGEON or surface.entrance2_open():
+			var w: GameWorld = world_at.call(id)
+			out.append(w.data if w != null else null)
+	return out
 
 
 ## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
@@ -3390,7 +3397,7 @@ func toggle_collection() -> void:
 		return
 	if _praying_refuses("collection"):
 		return
-	hud.collection.open_for(col)
+	hud.collection.open_for(col, player.class_id())
 	if choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
@@ -4409,6 +4416,8 @@ func _go_offline_combat() -> void:
 	_asked = null  # no answer comes any more
 	_hone_asked = &""
 	_served_day = 0
+	if world_collection() != null:
+		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
@@ -6402,6 +6411,7 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 		w.apply_edit(e)
 	w.purify_view.flash(r.cells)
 	purified += r.cells.size()
+	Collection.deed(p, &"purify", r.cells.size())
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):

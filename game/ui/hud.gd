@@ -2198,8 +2198,10 @@ func pad_targets() -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	var view: Vector2i = view_size()
 	if collection.is_open():
-		for i: int in Collection.total():
+		for i: int in Collection.page_rows(collection.page).size():
 			out.append(CollectionPanel.cell_rect(i, view))
+		for j: int in collection.pages().size():
+			out.append(CollectionPanel.tab_rect(j, view))
 		for i: int in (choice.ids.size() if choice.visible else 0):
 			out.append(ChoicePanel.row_rect(i, view))
 		return out
@@ -2337,7 +2339,10 @@ func pad_click(shift: bool) -> void:
 	if pad_at != NOWHERE and choice.visible and not choice.at(pad_at).is_empty():
 		choice.chosen.emit(choice.at(pad_at))
 		return
-	if pad_at == NOWHERE or collection.is_open():
+	if pad_at == NOWHERE:
+		return
+	if collection.is_open():
+		collection.click_at(pad_at)
 		return
 	if crafting.is_open() and crafting.click_at(pad_at, shift) >= 0:
 		return

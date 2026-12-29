@@ -676,13 +676,10 @@ func _check_bonuses() -> void:
 	check(want > base, "zeal raises it")
 	a.player_attack(p, &"sword", aim_at_boss(p, a), [p] as Array[Player])
 	check_eq(boss_lost(a), want, "a swing: zeal on the boss")
-	# The archer's collection benefit (3 entries registered).
+	# The archer's collection benefit (its page registered).
 	var d2: WorldData = open_dungeon()
 	d2.collection = Collection.new()
-	for i: int in Config.COLLECTION_BENEFITS[&"class"]:
-		var entry: Dictionary = Config.COLLECTION_ENTRIES[i]
-		var entry_id: StringName = entry["id"]
-		d2.collection.register(entry_id)
+	d2.collection.put_test_page(Config.COLLECTION_CLASS)
 	var a2: Arena = fight_on(d2, test_room())
 	var r: Player = player(d2, "archer", near_home(a2, Vector2(-70, 0)))
 	wake_frozen(a2, [r] as Array[Player])

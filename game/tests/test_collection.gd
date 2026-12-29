@@ -27,6 +27,9 @@ func run() -> Array[String]:
 	_check_two_worlds()
 	_check_recipes()
 	_check_rare_armour()
+	_check_deeds()
+	_check_settled()
+	_check_tried()
 	_check_panel_layout()
 	await _check_ally_bag()
 	await _check_main()
@@ -74,8 +77,8 @@ static func fill(c: Collection, n: int) -> void:
 
 func _check_table() -> void:
 	var rows: Array = Config.COLLECTION_ENTRIES
-	check_eq(rows.size(), 8, "8 entries")
-	check(rows.size() >= 5 and rows.size() <= 10, "game-concept §12 항목 5~10개")
+	check_eq(rows.size(), 20, "20 entries")
+	check(rows.size() <= Collection.TEST_ROWS_AT and Collection.TEST_ROWS_AT < Collection.ROWS, "the table stays below the rows of a class being tried")
 	var ids: Array[StringName] = []
 	var units: Dictionary[String, int] = {}
 	for row: Dictionary in rows:
@@ -96,13 +99,21 @@ func _check_table() -> void:
 			"kills":
 				var need: int = row["count"]
 				check(need > 1, "%s: a count" % id)
+			"deed":
+				var goal: int = row["count"]
+				var page: String = row["page"]
+				check(goal > 1 and goal <= Collection.COUNT_MAX and Config.CLASSES.has(page) and NamesKo.DEEDS.has(what), "%s: a class's, a count, its words" % id)
 			_:
 				fail("%s: an unknown rule" % id)
-	check_eq(units, {"creature": 5, "resource": 2, "achievement": 1} as Dictionary[String, int], "● the units 생물, 자원, 업적")
+	check_eq(units, {"creature": 5, "resource": 4, "achievement": 11} as Dictionary[String, int], "● the units 생물, 자원, 업적")
 	check_eq(ids, [&"hunt_hare", &"hunt_deer", &"take_lamp_fox", &"take_silver_stag", &"take_ash_owl", &"first_hide_fine", &"first_rare_essence",
-		&"hunted_ten"] as Array[StringName], "the table")
-	check_eq(Config.COLLECTION_BENEFITS, {&"class": 3, &"all": 5, &"world": 8} as Dictionary[StringName, int], "● the three scopes and their counts")
-	check_eq(Config.COLLECTION_BENEFITS[&"world"], rows.size(), "the world's benefit takes every entry")
+		&"hunted_ten", &"paladin_purify", &"paladin_taunt", &"paladin_elite", &"miner_dig", &"miner_iron", &"miner_slam", &"cleric_heal", &"cleric_pray",
+		&"cleric_burst", &"herbalist_gather", &"herbalist_brew", &"herbalist_throw"] as Array[StringName], "the table")
+	for id: String in Config.CLASSES:
+		var first: int = Array(Collection.page_rows(id)).filter(func(i: int) -> bool: return Collection.row_at(i)["tier"] == 1).size()
+		check_eq(first, 3, "docs/design/life.md 1: the %s's page has three for the first tier" % id)
+	check(Collection.page_rows(Config.COLLECTION_CLASS).size() >= Config.COLLECTION_BENEFITS[&"class"], "the class benefit's page has enough")
+	check_eq(Config.COLLECTION_BENEFITS, {&"class": 5, &"all": 5, &"world": 8} as Dictionary[StringName, int], "● the three scopes and their counts")
 	check_eq(Config.COLLECTION_CLASS, Config.HUNTER_CLASS, "the class benefit is the archer's")
 	check_eq(Collection.row_of(&"nothing"), {}, "no such entry")
 
@@ -200,7 +211,7 @@ func _check_cells() -> void:
 	check(copy.has(&"take_ash_owl") and copy.count_at(0) == 3 and copy.count_at(3) == 9 and copy.take_fresh() == ([&"take_ash_owl"] as Array[StringName]),
 		"those two are the host's, the third is as it was, the new row is news")
 	check_eq(c.rows_differing(copy), PackedInt32Array([3]), "one row still differs")
-	check(copy.take_rows(5, Collection.new().chosen(), PackedInt32Array([0, last]), PackedByteArray([0, 0]), PackedInt32Array([0, 1])), "a row named as not registered")
+	check(copy.take_rows(5, Collection.new().chosen(), PackedInt32Array([0, 7, last]), PackedByteArray([0, 0, 0]), PackedInt32Array([0, 0, 1])), "a row named as not registered")
 	check(not copy.has(&"hunt_hare") and not copy.has(&"hunted_ten") and copy.count_at(last) == 1 and copy.has(&"hunt_deer") and copy.kills == 5
 		and copy.chosen() == Collection.new().chosen(), "goes, its count the host's; the kills and the chosen skills are the message's; the rows not named stay")
 	check(copy.take_from(Collection.new()) and copy.count() == 0 and copy.counts() == Collection.new().counts() and copy.kills == 0, "absolute: an empty state empties it")
@@ -280,8 +291,7 @@ func _check_triggers() -> void:
 	inv.remove(inv.slots.size() - 1, 1)
 	inv.add(Config.RARE_MATERIAL, 1)
 	i2.note_inventory(inv)
-	check(i2.has(&"first_rare_essence"), "the first rare material")
-	check_eq(i2.count(), 2, "those two")
+	check_eq(i2.count(), 1, "a rare material held is none: its entry is three captures (docs/design/life.md 2)")
 	# Sold or spent, the entry stays: it is the world's.
 	var i3: Collection = Collection.new()
 	var inv2: Inventory = Inventory.new()
@@ -330,8 +340,8 @@ func _check_thresholds() -> void:
 			var row: Dictionary = Config.COLLECTION_ENTRIES[n]
 			var id: StringName = row["id"]
 			check(c.register(id), "registering %s" % id)
-	check_eq(",".join(lit), "0:,1:,2:,3:c,4:c,5:ca,6:ca,7:ca,8:caw", "each benefit on its exact entry")
-	check_eq(c.describe().get_slice(" ", 0), "8/8", "the log's count")
+	check_eq(",".join(lit), "0:,1:,2:,3:,4:,5:a,6:a,7:ca,8:caw", "each benefit on its exact entry")
+	check_eq(c.describe().get_slice(" ", 0), "8/20", "the log's count")
 
 
 # --- the class benefit, in numbers -------------------------------------------------------------------------
@@ -350,8 +360,8 @@ func _check_arrows() -> void:
 	check_eq(Collection.arrow_hit(0), 0, "nothing stays nothing")
 	check_eq(Collection.arrow_hit(15), 17, "1.5 rounds up")
 	# Basic attacks: [item, entries, zeal, want].
-	for row: Array in [[&"bow", 0, -1, 12], [&"bow", 2, -1, 12], [&"bow", 3, -1, 13], [&"bow", 8, -1, 13], [&"bow_t1", 0, -1, 18], [&"bow_t1", 3, -1, 20],
-			[&"bow", 0, 20, 14], [&"bow", 3, 20, 16], [&"bow_t1", 0, 20, 22], [&"bow_t1", 3, 20, 24]]:
+	for row: Array in [[&"bow", 0, -1, 12], [&"bow", 6, -1, 12], [&"bow", 7, -1, 13], [&"bow", 8, -1, 13], [&"bow_t1", 0, -1, 18], [&"bow_t1", 7, -1, 20],
+			[&"bow", 0, 20, 14], [&"bow", 7, 20, 16], [&"bow_t1", 0, 20, 22], [&"bow_t1", 7, 20, 24]]:
 		var item: StringName = row[0]
 		var entries: int = row[1]
 		var pct: int = row[2]
@@ -383,7 +393,7 @@ func _check_arrows() -> void:
 	check_eq(hp - h.hp, Combat.attack_for(&"sword").damage, "an archer's sword is no arrow")
 	# On a creature too (the same arrow).
 	var d3: WorldData = open_world()
-	fill(d3.collection, 3)
+	fill(d3.collection, 7)
 	var a3: Arena = arena_for(d3)
 	var q: Player = player(d3, "archer", Vector2(100, 100))
 	var stag: CreatureSim = a3.herd.spawn(&"silver_stag", Vector2(200, 100))
@@ -414,9 +424,9 @@ func _landed_skill(a: Arena, p: Player, id: StringName) -> Skills.Landed:
 func _check_arrow_skills() -> void:
 	# [skill, entries, zeal, tier-1, want]: base 14, 8; the rain's own table.
 	var rain: int = Skills.num_i(Skills.ARROW_RAIN, "damage") + 40 * Skills.num_i(Skills.ARROW_RAIN, "damage_per_focus_pct") / 100
-	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 13], [Skills.PIERCING_ARROW, 3, 0, false, 14], [Skills.PIERCING_ARROW, 3, 20, false, 17],
-			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 3, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 3, 0, true, 13],
-			[Skills.FAN_SHOT, 3, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 3, 0, false, Collection.arrow_hit(rain)]]:
+	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 13], [Skills.PIERCING_ARROW, 7, 0, false, 14], [Skills.PIERCING_ARROW, 7, 20, false, 17],
+			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 7, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 7, 0, true, 13],
+			[Skills.FAN_SHOT, 7, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 7, 0, false, Collection.arrow_hit(rain)]]:
 		var id: StringName = row[0]
 		var entries: int = row[1]
 		var pct: int = row[2]
@@ -563,7 +573,7 @@ func _check_restock() -> void:
 func _check_two_worlds() -> void:
 	var a: WorldData = open_world()
 	var b: WorldData = open_world()
-	fill(a.collection, 5)
+	fill(a.collection, 7)
 	check_eq(b.collection.count(), 0, "월드마다 독립: another world's starts empty")
 	check_ne(a.collection, b.collection, "two objects")
 	var p: Player = player(a, "archer", Vector2(100, 100))
@@ -719,6 +729,159 @@ func _check_rare_armour() -> void:
 
 # --- the panel ---------------------------------------------------------------------------------------------------------
 
+# --- what the players of a class did --------------------------------------------------------------------------------------
+
+func _check_deeds() -> void:
+	var d: WorldData = open_world()
+	var c: Collection = d.collection
+	var a: Arena = arena_for(d)
+	a.kinds_on = true
+	# Only that class's, up to the row's count; the row is then the world's.
+	c.did("miner", &"purify", 5)
+	check_eq(c.progress_of(&"paladin_purify"), 0, "a miner's holy water is no paladin's")
+	c.did("paladin", &"purify", 99)
+	check(c.progress_of(&"paladin_purify") == 99 and not c.has(&"paladin_purify"), "99 of 100")
+	c.did("paladin", &"purify", 9)
+	check(c.has(&"paladin_purify") and c.count_at(Collection.number_of(&"paladin_purify")) == 100, "a hundred: it is registered, the count stops")
+	check_eq(c.take_fresh(), [&"paladin_purify"] as Array[StringName], "news once")
+	var copy: Collection = Collection.new()
+	copy.counts_here = false
+	copy.did("paladin", &"purify", 100)
+	copy.settle([d] as Array[WorldData])
+	check(copy.count() == 0 and copy.counts() == Collection.new().counts(), "a guest's copy counts nothing by itself")
+	# The taunt, the slam and the burst: a foe once for each row.
+	var pal: Player = player(d, "paladin", Vector2(100, 100))
+	var miner: Player = player(d, "miner", Vector2(100, 100))
+	var cleric: Player = player(d, "cleric", Vector2(100, 100))
+	var herb: Player = player(d, "herbalist", Vector2(100, 100))
+	var all: Array[Player] = [pal, miner, cleric, herb]
+	var one: HereticSim = a.spawn_heretic(Vector2(118, 100))
+	var two: HereticSim = a.spawn_heretic(Vector2(100, 118))
+	for h: HereticSim in [one, two] as Array[HereticSim]:
+		h.hp = 1000
+	for k: int in 2:
+		a.taunt(pal, 60.0, 60)
+		a.slam(miner, 60.0, 1, 0.0)
+		a.area_hit(cleric, Vector2(100, 100), 60.0, 1, Arena.BurstKind.HOLY)
+	check_eq([c.progress_of(&"paladin_taunt"), c.progress_of(&"miner_slam"), c.progress_of(&"cleric_burst")], [2, 2, 2], "two foes, twice each: two")
+	# An elite is everyone's who hit or taunted it, once, whoever kills it.
+	var elite: HereticSim = a.spawn_heretic(Vector2(118, 110))
+	elite.elite = true
+	a.pull(elite, pal.get_instance_id(), 60)
+	a.hit_heretic(elite, 100000, miner.get_instance_id())
+	check_eq(c.progress_of(&"paladin_elite"), 1, "the miner's blow, the paladin's too")
+	var alone: HereticSim = a.spawn_heretic(Vector2(118, 110))
+	alone.elite = true
+	a.hit_heretic(alone, 100000, miner.get_instance_id())
+	check_eq(c.progress_of(&"paladin_elite"), 1, "one no paladin touched is not his")
+	# The heal, the blessing.
+	miner.vitals.hp = Config.PLAYER_HP_MAX - 10
+	cleric.action_skill_target = miner.get_instance_id()
+	check(Skills.land(cleric, Skills.HEAL, a, all).ok(), "setup: the heal lands")
+	check_eq(c.progress_of(&"cleric_heal"), 10, "what it gave back")
+	pal.vitals.hp = Config.PLAYER_HP_MAX - 3
+	var z: Arena.Zone = a.add_zone(Arena.ZoneKind.BLESSING, Vector2(100, 100), 60.0, 60, 10, 5, cleric.get_instance_id(), cleric.get_instance_id())
+	a._pulse(z, all)
+	check_eq(c.progress_of(&"cleric_heal"), 13, "and the blessing's")
+	# The flask: foes once, a friend each time it does something for him, never oneself.
+	for k: int in 2:
+		for q: Player in all:
+			q.vitals.hp = Config.PLAYER_HP_MAX - 50
+		for item: StringName in [&"potion_poison", &"potion_healing"]:
+			var f: Arena.Flask = Arena.Flask.new()
+			f.item = item
+			f.grade = ItemDB.Grade.COMMON
+			f.owner_id = herb.get_instance_id()
+			a._splash(f, Vector2(108, 108), [pal, herb] as Array[Player])
+	check_eq(c.progress_of(&"herbalist_throw"), 4, "two foes once each, the paladin twice, not the herbalist")
+	# A day's prayers count once, whichever cleric's.
+	d.progress = WorldProgress.new()
+	var pr: Prayer = Prayer.new()
+	pr.setup(d, 1)
+	pr._led(miner)
+	pr._led(cleric)
+	pr._led(cleric)
+	check_eq(c.progress_of(&"cleric_pray"), 1, "one a day")
+	d.progress.marks = 0
+	pr._led(cleric)
+	check_eq(c.progress_of(&"cleric_pray"), 2, "and the next day's")
+	# The herbs and the potions, by the class that does it.
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(6, 6), 0)
+	check(herb.inventory.add(&"wild_healing", 40) == 0, "setup: herbs")
+	var brewed: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		if brewed == 0 and r.output == &"potion_healing" and Crafting.refusal(r, "herbalist", herb.inventory, null, d).is_empty():
+			check(Crafting.craft(r, "herbalist", herb.inventory, null, d).ok() and Crafting.craft(r, "paladin", herb.inventory, null, d) != null, "setup: brewed")
+			brewed = r.out_count
+	check(brewed > 0 and c.progress_of(&"herbalist_brew") == brewed, "the potions a herbalist made (%d)" % brewed)
+	c.did("herbalist", &"gather", 30)
+	check(c.has(&"herbalist_gather"), "thirty herbs")
+
+
+## A cave of `n` rock tiles, `iron` of them iron.
+static func cave(n: int, iron: int) -> WorldData:
+	var d: WorldData = WorldData.new(Vector2i(60, 40))
+	d.map_id = Config.MAP_DUNGEON
+	for i: int in n:
+		var at: Vector2i = Vector2i(5 + i, 5)
+		d.set_value(WorldData.Layer.WALL, at, Walls.pack(Walls.KIND_ROCK, 0))
+		d.set_value(WorldData.Layer.ORE, at, Walls.ORE_IRON if i < iron else Walls.ORE_NONE)
+	return d
+
+
+func _check_settled() -> void:
+	# The pickaxe: rock and ore, the iron for itself, by a miner.
+	var d: WorldData = cave(3, 1)
+	d.collection = Collection.new()
+	var c: Collection = d.collection
+	for class_id: String in ["paladin", "miner"]:
+		for k: int in 8:
+			var x: int = 5 if class_id == "miner" else 7
+			for e: EditLog.WorldEdit in Mining.strike(d, Arena.spawn_feet(Vector2i(x, 6)), class_id, Inventory.new(), Vector2i(x, 5)).edits:
+				EditLog.apply_to_data(d, e)
+	check(d.layers[WorldData.Layer.WALL].count(0) == d.layers[WorldData.Layer.WALL].size(), "setup: all three dug")
+	check(c.progress_of(&"miner_dig") == 2 and c.progress_of(&"miner_iron") == 1, "the miner's two tiles, one of them iron (%s)" % c.describe_counts())
+	# What a world runs out of: with none left the row is full.
+	var top: WorldData = open_world()
+	top.collection = c
+	c.settle([top, null] as Array[WorldData])
+	c.settle([top, cave(0, 0)] as Array[WorldData])
+	check(not c.has(&"miner_iron"), "a dungeon that is not here or not made yet is not one without iron")
+	check(not Collection.new().has(&"paladin_purify"), "setup")
+	c.settle([top, cave(4, 2)] as Array[WorldData])
+	check(not c.has(&"miner_iron"), "iron left")
+	c.settle([top, cave(4, 0)] as Array[WorldData])
+	check(c.has(&"miner_iron") and c.has(&"paladin_purify"), "no iron and no corruption left anywhere: both rows are full")
+	var ash: Collection = Collection.new()
+	top.set_value(WorldData.Layer.CORRUPTION, Vector2i(9, 9), 1)
+	ash.settle([top, cave(4, 0)] as Array[WorldData])
+	check(ash.has(&"miner_iron") and not ash.has(&"paladin_purify"), "a corrupted tile left")
+	check(Collection.new().bits() != ash.bits() and ash.take_lit().is_empty(), "one entry lights nothing")
+
+
+## Rows of a class that is only being tried: known to a file and the wire by numbers of their own, in no count and no benefit, on a page only it has.
+func _check_tried() -> void:
+	var was: Array = Collection.test_entries
+	Collection.test_entries = [{"id": &"try_one", "page": "thief", "tier": 1, "unit": "achievement", "how": "deed", "what": &"chain", "count": 2, "pic": &"flurry"}]
+	var c: Collection = Collection.new()
+	c.did("thief", &"chain")
+	check(c.progress_of(&"try_one") == 1 and c.count_at(Collection.TEST_ROWS_AT) == 1, "it counts, at its own number")
+	c.did("thief", &"chain")
+	check(c.has(&"try_one") and c.count() == 0 and Collection.total() == Config.COLLECTION_ENTRIES.size(), "registered, in no count")
+	var sent: NetProtocol.RowsState = NetProtocol.decode_rows(NetProtocol.encode_rows(c, Collection.all_rows()))
+	check(sent.ok and sent.rows[-1] == Collection.TEST_ROWS_AT and sent.registered[-1] == 1, "the wire knows it")
+	check(Collection.bits_known(c.bits()), "a file too")
+	var panel: CollectionPanel = CollectionPanel.new()
+	panel.mine = "paladin"
+	check(not panel.pages().has("thief"), "nobody else sees its page")
+	panel.mine = "thief"
+	check_eq(panel.pages()[-1], "thief", "it does")
+	panel.free()
+	var bits: PackedByteArray = c.bits()
+	Collection.test_entries = was
+	check(not Collection.bits_known(bits), "a build without it does not know the row")
+
+
 func _check_panel_layout() -> void:
 	var view: Vector2i = Config.VIEW_SIZE
 	var p: Rect2i = CollectionPanel.panel_rect_for(view)
@@ -729,12 +892,15 @@ func _check_panel_layout() -> void:
 	check_eq(CollectionPanel.rows(), 2, "two rows")
 	var seen: Array[Rect2i] = []
 	var rows: Array = Config.COLLECTION_ENTRIES
+	for j: int in Config.CLASSES.size() + 2:  # with a class being tried
+		seen.append(CollectionPanel.tab_rect(j, view))
+	for i: int in CollectionPanel.rows() * CollectionPanel.COLUMNS:
+		seen.append(CollectionPanel.cell_rect(i, view))
+	for i: int in seen.size():
+		check(p.encloses(seen[i]), "tab or cell %d inside the panel" % i)
+		for k: int in i:
+			check(not seen[i].intersects(seen[k]), "tab or cell %d overlaps none" % i)
 	for i: int in rows.size():
-		var r: Rect2i = CollectionPanel.cell_rect(i, view)
-		check(p.encloses(r), "cell %d inside the panel" % i)
-		for o: Rect2i in seen:
-			check(not r.intersects(o), "cell %d overlaps none" % i)
-		seen.append(r)
 		var row: Dictionary = rows[i]
 		var img: Image = CollectionPanel.picture_of(row)
 		check(img != null and img.get_width() <= CollectionPanel.CELL - 2 and img.get_height() <= CollectionPanel.CELL - 2,
@@ -750,7 +916,8 @@ func _check_panel_layout() -> void:
 						wrong += 1
 		check(drawn > 20, "%s draws something" % row["id"])
 		check_eq(wrong, 0, "%s: its silhouette is one dark colour" % row["id"])
-	var kills: int = rows.size() - 1
+	var kills: int = 7
+	check(CollectionPanel.cell_rect(kills, view).encloses(CollectionPanel.bar_rect(kills, view)), "a cell's bar inside it")
 	var cell: Rect2i = CollectionPanel.cell_rect(kills, view)
 	for k: int in 10:
 		var pip: Rect2i = CollectionPanel.pip_rect(kills, k, 10, view)
@@ -760,7 +927,7 @@ func _check_panel_layout() -> void:
 	for j: int in CollectionPanel.BENEFITS.size():
 		var b: Rect2i = CollectionPanel.benefit_rect(j, view)
 		check(p.encloses(b), "benefit %d inside the panel" % j)
-		check(b.position.y >= CollectionPanel.cell_rect(rows.size() - 1, view).end.y, "benefit %d under the cells" % j)
+		check(b.position.y >= CollectionPanel.cell_rect(kills, view).end.y, "benefit %d under the cells" % j)
 		check(ItemIcons.image_from_map(CollectionPanel.BENEFIT_MAPS[CollectionPanel.BENEFITS[j]]) != null, "benefit %d's picture" % j)
 		check(b.size.x >= 28, "room for the mark and its count")
 
@@ -789,10 +956,10 @@ func _check_ally_bag() -> void:
 	var main: Main = await _main()
 	var col: Collection = main.world_collection()
 	var ally: Player = main.add_ally("miner", false)
-	ally.inventory.add(Config.RARE_MATERIAL, 1)
-	check(not col.has(&"first_rare_essence"), "main: not yet")
+	ally.inventory.add(&"hide_fine", 1)
+	check(not col.has(&"first_hide_fine"), "main: not yet")
 	main.step_creatures()
-	check(col.has(&"first_rare_essence"), "main: the first material, in an ally's bag")
+	check(col.has(&"first_hide_fine"), "main: the first whole hide, in an ally's bag")
 
 
 func _check_main() -> void:
@@ -859,6 +1026,16 @@ func _check_panel() -> void:
 	check_eq(key.physical_keycode, KEY_K, "K")
 	press(main, &"collection")
 	check(main.collection_open() and panel.visible, "K opens it")
+	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["archer", 0, &"take_lamp_fox"], "on the archer's own page")
+	press(main, &"move_left")
+	check_eq([panel.page, panel.selected], ["miner", 2], "left of the first cell: the page before, its last one")
+	press(main, &"move_right")
+	press(main, &"move_down")
+	check_eq([panel.page, panel.selected], ["archer", 4], "and back; down stays on the page")
+	press(main, &"move_right")
+	check_eq([panel.page, panel.selected], ["cleric", 0], "right of the last cell: the page after")
+	var tab: Vector2 = CollectionPanel.tab_rect(0, main.hud.view_size()).get_center()
+	check(main.hud.pad_targets().size() == 3 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
 	check(p.ui_locked, "the player stands")
 	check(not main.hud.open, "no inventory with it")
 	# The input gate: move keys, a use and a skill key do nothing; the game goes on.
@@ -939,7 +1116,8 @@ func _check_panel() -> void:
 
 
 ## The whole loop on the real world, through the real rules and Main: hunt with arrows, pick up, craft snares at a workbench, wound and
-## snare the three rare creatures, make the armour at an anvil, ten kills: all eight entries, all three benefits.
+## snare the three rare creatures, make the armour at an anvil, ten kills: the archer's page and everybody's, all three
+## benefits.
 func _check_loop() -> void:
 	var main: Main = await _main()
 	var p: Player = main.player
@@ -985,7 +1163,7 @@ func _check_loop() -> void:
 	check_eq(p.inventory.count_of(&"hide_fine"), 3, "loop: a hare's and a deer's")
 	check_eq(p.inventory.count_of(&"meat"), 3, "loop: and their meat")
 	check_eq(col.count(), 3, "loop: three entries")
-	check(col.benefit(&"class"), "loop: the class benefit lit")
+	check(not col.benefit(&"class"), "loop: not yet the class benefit")
 	# A workbench, snares.
 	var inv: Inventory = p.inventory
 	inv.add(&"planks", 1)
@@ -1047,7 +1225,8 @@ func _check_loop() -> void:
 			p.begin_tick()
 			p.tick_controls(Vector2i.ZERO, mouse, true, false, false, TICK)
 	check_eq(inv.count_of(Config.RARE_MATERIAL), 3, "loop: three of the material")
-	check(col.has(&"first_rare_essence"), "loop: the first material")
+	check(col.has(&"first_rare_essence"), "loop: three captures")
+	check(col.benefit(&"class"), "loop: the archer's five: the class benefit lit")
 	check_eq(col.count(), 7, "loop: seven entries")
 	check(col.benefit(&"all"), "loop: the all-classes benefit lit")
 	check(not col.world_benefit(), "loop: not the world's yet")

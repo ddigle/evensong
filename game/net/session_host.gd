@@ -331,6 +331,7 @@ var captures: int = 0
 var capture_refusals: Dictionary[String, int] = {}
 var collection_msgs_sent: int = 0
 var _collection_sent: int = -1
+var _collection_at: int = -Config.NET_COLLECTION_COUNT_TICKS
 ## format-29: the collection as the clients were last told (a collection message names the rows that are not as they are here).
 var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
@@ -2704,6 +2705,7 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 	if w != null and w.purify_view != null:
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
+	Collection.deed(m.player, &"purify", r.cells.size())
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)
@@ -3638,16 +3640,15 @@ func _note_collection() -> void:
 		return
 	for slot: int in s.slots():
 		col.note_inventory(s.members[slot].player.inventory)
+	if s.tick % Config.COLLECTION_LOOK_TICKS == 0:
+		col.settle(Main.open_maps(s.world.data, s.world_of))
 	var fresh: Array[StringName] = col.take_fresh()
-	var at: int = col.count() - fresh.size()
-	for id: StringName in fresh:
-		at += 1
-		var unit: String = Collection.row_of(id)["unit"]
-		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [id, unit, at, Collection.total()])
-		s.collection_grew.emit(id, at)
-		for which: StringName in Config.COLLECTION_BENEFITS:
-			if Config.COLLECTION_BENEFITS[which] == at:
-				s.log_event("collection", "benefit=%s at=%d" % [which, at])
+	for i: int in fresh.size():
+		var unit: String = Collection.row_of(fresh[i])["unit"]
+		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		s.collection_grew.emit(fresh[i], col.count_with(fresh, i))
+	for which: StringName in col.take_lit():
+		s.log_event("collection", "benefit=%s at=%d" % [which, col.counted_for(which)])
 
 
 ## CAPTURE (a click with the snare at a creature): a dash pressed in the same frame refuses it (the dash wins, as for a skill), the request
@@ -3817,15 +3818,20 @@ func _send_world() -> void:
 
 ## format-29: the collection message to every client when the collection changed (a client on any map, since its panel shows it there too):
 ## the kills and the chosen skills, and the rows whose registered bit or count is not what the clients were last told (a kill alone: no row).
-## Someone still receiving the world is not among them and is told every row when it arrives (send_collection_snapshot).
+## Someone still receiving the world is not among them and is told every row when it arrives (send_collection_snapshot). What only counts further
+## waits until Config.NET_COLLECTION_COUNT_TICKS after the last message.
 func _send_collection() -> void:
 	var col: Collection = collection()
 	if col == null or col.revision == _collection_sent:
 		return
-	_collection_sent = col.revision
 	var rows: PackedInt32Array = col.rows_differing(_collection_told)
-	if rows.is_empty() and col.kills == _collection_told.kills and col.chosen() == _collection_told.chosen():
+	var now: bool = col.kills != _collection_told.kills or col.chosen() != _collection_told.chosen() or col.bits() != _collection_told.bits()
+	if not now and not rows.is_empty() and s.tick - _collection_at < Config.NET_COLLECTION_COUNT_TICKS:
+		return
+	_collection_sent = col.revision
+	if not now and rows.is_empty():
 		return  # nothing a message would say (the first look at a world with nothing in its collection)
+	_collection_at = s.tick
 	var payload: PackedByteArray = NetProtocol.encode_rows(col, rows)
 	_collection_told.take_from(col)
 	_collection_told.take_fresh()

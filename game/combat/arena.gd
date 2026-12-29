@@ -1762,6 +1762,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
 		h.look_now = true  # R85
+		if h.elite:
+			h.met[by] = true
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	if amount <= 0:
 		h.flash_ticks = Config.HIT_FLASH_TICKS
@@ -2006,6 +2008,7 @@ func _splash(f: Flask, at: Vector2, players: Array[Player]) -> void:
 					and poison_heretic(h, Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_ticks(f.grade),
 						f.owner_id):
 				s.heretics += 1
+				Collection.deed_by(f.owner_id, &"throw", 1, h)
 		for c: CreatureSim in hunted():  # M11a: the same poison, by the thrower (a death by it counts as his class's blow)
 			if c.alive() and in_splash(at, c.pos) and creature_open(c, f.owner_id) \
 					and herd.poison(c, Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_ticks(f.grade),
@@ -2014,6 +2017,7 @@ func _splash(f: Flask, at: Vector2, players: Array[Player]) -> void:
 		if boss != null and boss.sim != null and boss.sim.open_to_hits() and in_splash(at, boss.sim.pos) \
 				and boss.poison(Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_boss_ticks(f.grade), f.owner_id):
 			count("splash_boss")  # M12a
+			Collection.deed_by(f.owner_id, &"throw", 1, boss.sim)
 	if effect != Potions.Effect.POISON or Config.FRIENDLY_FIRE:
 		for p: Player in players:
 			if not in_splash(at, p.sim_position):
@@ -2024,6 +2028,8 @@ func _splash(f: Flask, at: Vector2, players: Array[Player]) -> void:
 			var hp_before: int = p.vitals.hp
 			if p.vitals.alive() and p.apply_potion(f.item, f.grade) != 0:
 				s.players += 1
+				if p.get_instance_id() != f.owner_id:
+					Collection.deed_by(f.owner_id, &"throw")
 				if effect == Potions.Effect.HEAL:
 					heal_threat(f.owner_id, p, p.vitals.hp - hp_before, players)  # M9a (threat_on): the thrower's heal
 	count("splash_players", s.players)
@@ -2312,6 +2318,9 @@ func pull(h: HereticSim, pid: int, ticks: int) -> void:
 	h.taunt_by = pid
 	h.taunt_ticks = ticks
 	h.look_now = true  # R85
+	if h.elite:
+		h.met[pid] = true
+	Collection.deed_by(pid, &"taunt", 1, h)
 	if threat_on:
 		h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
 
@@ -2328,6 +2337,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 		if d.length() > radius or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)):
 			continue
 		hit_heretic(h, damage, p.get_instance_id())
+		Collection.deed(p, &"slam", 1, h)
 		n += 1
 		if h.alive() and push > 0.0:
 			var away: Vector2 = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing))
@@ -2345,6 +2355,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	if boss != null:
 		if boss.in_circle(p.sim_position, radius):
 			boss.hit(damage, p.get_instance_id())  # M12a: no push (Config.BOSS_PUSHABLE off)
+			Collection.deed(p, &"slam", 1, boss.sim)
 			n += 1
 			if Config.BOSS_PUSHABLE and boss.sim.alive():
 				boss.sim.pos += (boss.sim.pos - p.sim_position).normalized() * push
@@ -2600,6 +2611,8 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 	for h: HereticSim in heretics:
 		if in_circle(at, radius, h):
 			hit_heretic(h, damage, p.get_instance_id())
+			if kind == BurstKind.HOLY:
+				Collection.deed(p, &"burst", 1, h)
 			n += 1
 	foes_met = n
 	for c: CreatureSim in hunted():  # M11a
@@ -2608,6 +2621,8 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 			n += 1
 	if boss != null and boss.in_circle(at, radius):
 		boss.hit(damage, p.get_instance_id())  # M12a
+		if kind == BurstKind.HOLY:
+			Collection.deed(p, &"burst", 1, boss.sim)
 		n += 1
 		foes_met += 1
 	add_burst(kind, at, radius, 0, p.get_instance_id())
@@ -2744,6 +2759,7 @@ func _pulse(z: Zone, players: Array[Player]) -> void:
 			continue
 		z.healed += gained
 		count("zone_healed", gained)
+		Collection.deed_by(z.owner_id, &"heal", gained)
 		heal_threat(z.owner_id, p, gained, players)
 		add_burst(BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), z.owner_id)
 
@@ -4109,6 +4125,8 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 
 ## 2-3: what a heretic's death does besides dying: an elite's drops; R75: a bloated one's body swells, then bursts.
 func _on_killed(h: HereticSim) -> void:
+	for by: int in h.met:
+		Collection.deed_by(by, &"elite", 1, h)
 	_drop_elite_reward(h)
 	if h.trick and h.kind == HereticSim.HOUND:
 		for o: HereticSim in heretics:

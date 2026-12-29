@@ -127,8 +127,10 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	_host_tick(r, 1)
 	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "format-29: and nothing again until the next change")
 	var last: int = Collection.total() - 1
-	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row (nothing in the game raises one yet)")
+	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row")
 	_host_tick(r, 1)
+	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "so soon after the last message a count alone waits")
+	_host_tick(r, Config.NET_COLLECTION_COUNT_TICKS)
 	var counted: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "rows")
 	if check(counted.size() == 1, "format-29: a count that changed: one collection message (%d)" % counted.size()):
 		var c: NetProtocol.RowsState = NetProtocol.decode_rows(counted[0])

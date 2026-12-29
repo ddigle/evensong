@@ -1079,7 +1079,8 @@ func _check_main() -> void:
 			e.action = action
 			e.pressed = true
 			main._collection_input(e)
-		check_eq(main.hud.collection.selected, CollectionPanel.COLUMNS, "right, down, left: the second row's first entry")
+		var panel: CollectionPanel = main.hud.collection
+		check(panel.selected == 0 and panel.page == p.class_id(), "right, down, left: the first entry again (a page of three has no second row)")
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()

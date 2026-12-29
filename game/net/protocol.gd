@@ -3991,7 +3991,7 @@ static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 	c.counts.resize(Collection.ROWS)
 	for i: int in Collection.ROWS:
 		c.counts[i] = bytes.decode_u16(COLLECTION_COUNTS_AT + 2 * i)
-		if i >= Collection.total() and c.counts[i] != 0:
+		if c.counts[i] != 0 and Collection.row_at(i).is_empty():
 			c.ok = false
 	for i: int in Collection.CLASSES:
 		if not Collection.choice_known(i, c.chosen[i]):
@@ -4032,7 +4032,7 @@ static func decode_rows(bytes: PackedByteArray) -> RowsState:
 	for k: int in bytes.decode_u8(ROWS_COUNT_AT):
 		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
 		var row: int = bytes.decode_u8(at) & ~ROW_REGISTERED
-		if row <= last or row >= Collection.total():
+		if row <= last or Collection.row_at(row).is_empty():
 			return c
 		last = row
 		c.rows.append(row)

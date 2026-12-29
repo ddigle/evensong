@@ -142,8 +142,13 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 const ENTRIES: Dictionary[StringName, String] = {
 	&"hunt_hare": "토끼 사냥", &"hunt_deer": "사슴 사냥", &"take_lamp_fox": "등불 여우 포획",
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
-	&"first_rare_essence": "첫 희귀 정수", &"hunted_ten": "사냥 열 마리",
+	&"first_rare_essence": "포획 세 번", &"hunted_ten": "사냥 열 마리",
+	&"paladin_purify": "정화 백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
+	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
+	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
+	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
 }
+const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
 const STROKE: String = "쓰다듬기"
@@ -163,6 +168,22 @@ const ENTRY_HOW: Dictionary[String, String] = {
 	"capture": "체력을 {cap}% 아래로 낮춘 뒤 {archer}의 올가미로 잡습니다. 올가미는 {archer}가 작업대에서 만듭니다.",
 	"item": "누구든 처음으로 손에 넣으면 됩니다.",
 	"kills": "짐승을 모두 합쳐 {need}마리 사냥합니다.",
+}
+## And a "deed" row, by its `what`. PROVISIONAL words.
+const DEEDS: Dictionary[StringName, String] = {
+	&"capture": "{archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
+	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 남은 오염이 없어도 찹니다.",
+	&"taunt": "{paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
+	&"elite": "{paladin}이 때리거나 도발한 정예 이단 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"dig": "{miner}가 바위와 광석을 {need}칸 캡니다.",
+	&"iron": "{miner}가 철광석을 {need}칸 캡니다. 남은 철이 없어도 찹니다.",
+	&"slam": "{miner}가 땅 울리기로 적 {need}명을 맞힙니다. 같은 적은 한 번만 셉니다.",
+	&"heal": "{cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
+	&"pray": "{cleric}가 {need}일 동안 기도나 묵상을 마칩니다. 하루에 한 번만 셉니다.",
+	&"burst": "{cleric}가 성광 폭발로 적 {need}명을 맞힙니다. 같은 적은 한 번만 셉니다.",
+	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
+	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
+	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 같은 적은 한 번만 셉니다.",
 }
 ## 2-3: what each benefit gives (Config.COLLECTION_BENEFITS ids), as one line of the panel.
 const BENEFITS: Dictionary[StringName, String] = {
@@ -298,7 +319,7 @@ static func entry(id: StringName) -> String:
 ## 2-3: how the collection entry of Config row `row` is registered.
 static func entry_how(row: Dictionary) -> String:
 	var how: String = row["how"]
-	var text: String = ENTRY_HOW.get(how, "")
+	var text: String = DEEDS.get(row["what"], "") if how == "deed" else ENTRY_HOW.get(how, "")
 	var f: Dictionary = facts()
 	f["need"] = row["count"]
 	return text.format(f)
@@ -317,6 +338,11 @@ const CLASSES: Dictionary[String, String] = {
 
 static func class_name_of(id: String) -> String:
 	return THIEF if id == Thief.ID else CLASSES.get(id, id)
+
+
+## The collection's page `page`: a class's, or everybody's ("").
+static func page(id: String) -> String:
+	return PAGE_ALL if id.is_empty() else class_name_of(id)
 
 
 ## 2-3: the crafting stations (Crafting's kinds: the item's name; the hand panel's).

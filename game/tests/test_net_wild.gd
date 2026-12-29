@@ -429,7 +429,7 @@ func _check_rows_codec() -> void:
 	var bytes: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
 	var c: NetProtocol.RowsState = NetProtocol.decode_rows(bytes)
 	check(c.ok and c.kills == 3 and c.chosen == col.chosen() and c.rows == Collection.all_rows(), "round trip: the kills, the chosen skills, the rows")
-	check(c.ok and c.registered == PackedByteArray([1, 1, 1, 1, 1, 0, 0, 0]) and c.counts[last] == Collection.COUNT_MAX and c.counts.count(0) == Collection.total() - 1,
+	check(c.ok and c.registered.slice(0, 5) == PackedByteArray([1, 1, 1, 1, 1]) and c.registered.count(1) == 5 and c.counts[last] == Collection.COUNT_MAX and c.counts.count(0) == Collection.total() - 1,
 		"five registered, 65535 in the last row")
 	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE], NetProtocol.ROW_REGISTERED, "row 0, registered: its number with bit 7")
 	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * last], last, "the last row, not registered: its number alone")
@@ -847,8 +847,10 @@ func _check_capture_landing() -> void:
 	check_eq(herd.stat("captured"), 1, "the herd counted it")
 	check_eq(herd.waiting.size(), 1, "its place waits")
 	check(m.inventory_dirty, "the owner gets its inventory")
+	m.player.inventory.add(&"hide_fine", 1)
 	_tick(r, 2 + r.delay)
-	check(r.host.collection().has(&"first_rare_essence"), "holding the material is an entry too")
+	check(r.host.collection().has(&"first_hide_fine"), "holding a whole hide is an entry too")
+	check(p2.s.client.collection.progress_of(&"first_rare_essence") == 1 and not p2.s.client.collection.counts_here, "and the capture one of the archer's three, by the host's count")
 	for peer: Client in [c, p2]:
 		check_eq(peer.s.client.collection.bits(), r.host.collection().bits(), "client %d has the entries" % peer.peer)
 		check_eq(peer.s.client.collection.describe(), r.host.collection().describe(), "client %d: the same words" % peer.peer)
@@ -871,7 +873,7 @@ func _check_capture_landing() -> void:
 		var host_chosen: String = r.host.hunt_result()["chosen"]
 		var counts_here: String = peer.s.client.hunt_result()["counts"]
 		var chosen_here: String = peer.s.client.hunt_result()["chosen"]
-		check(host_counts == "%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
+		check(host_counts == "6:1,%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
 			and counts_here == host_counts and chosen_here == host_chosen, "review: client %d's report has the count and the chosen skill as the host's (%s | %s)" % [
 			peer.peer, counts_here, chosen_here])
 	check(p2.s.client.rows_msgs == 3 and p2.s.client.tally_msgs == 1 and said.size() == 4, "format-29: in one more collection message, nothing said (%s)" % [said])
@@ -1455,7 +1457,7 @@ func _check_benefits() -> void:
 	var deer: CreatureSim = herd.put_resting(DEER, f + Vector2(90, 0), 100)
 	check_eq(Collection.arrow_damage(12, m.player), 12, "no entries: a bow's 12")
 	check_eq(Collection.defence_bonus(m.player.data), 0, "no defence")
-	col.put_test(3, 0)
+	col.put_test_page(ARCHER)
 	_tick(r, 2)
 	check(c.s.client.collection.benefit(&"class"), "the client lights the class benefit")
 	check_eq(Collection.arrow_damage(12, m.player), 13, "the host's number: 13")
@@ -1493,7 +1495,7 @@ func _check_benefits() -> void:
 	sh.clock = Config.COLLECTION_RESTOCK_TICKS - 2
 	var restocks: int = r.host.restocks
 	_tick(r, 3)
-	check_eq(r.host.restocks, restocks, "at seven minutes with five entries: not yet")
+	check_eq(r.host.restocks, restocks, "at seven minutes with seven entries: not yet")
 	col.put_test(8, 0)
 	_tick(r, 2)
 	check(c.s.client.collection.world_benefit(), "the client lights the world benefit")

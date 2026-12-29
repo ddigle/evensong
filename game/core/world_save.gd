@@ -1505,6 +1505,8 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 		var entries_out: int = 0
 		var counts_out: int = 0
 		for i: int in range(Collection.total(), Collection.ROWS):
+			if not Collection.row_at(i).is_empty():
+				continue
 			var bit_at: int = 1 + (i >> 3)
 			if (col[bit_at] & (1 << (i & 7))) != 0:
 				col[bit_at] &= ~(1 << (i & 7))
