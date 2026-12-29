@@ -313,6 +313,12 @@ static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 	for text: String in texts:
 		if height_of(c, rows_of(c).size()) <= most:
 			return
+		if text.contains("\n"):  # a note of two lines (note_of): its first goes before what repairs it
+			var last: String = text.get_slice("\n", 1)
+			c.reword(text, last)
+			if height_of(c, rows_of(c).size()) <= most:
+				return
+			text = last
 		c.leave_out([text])
 
 
@@ -355,10 +361,15 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	return c
 
 
-## The item's note, for a worn piece of gear with what repairs it and how much of that `inv` has (`chests`: beside the open anvil): no line more.
+## The item's note, for a worn piece of gear with what repairs it and how much of that `inv` has (`chests`: beside the open anvil): in as many lines,
+## or where it would run over, on a line of its own (a number alone on the last line read as a stray).
 static func note_of(s: ItemStack, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
 	var r: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % Element.plain(s.id))) if inv != null and s.worn() and Gear.repair_on else null
-	return NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests)) if r != null else NamesKo.item_note(s.id)
+	var whole: String = NamesKo.item_note(s.id)
+	if r == null:
+		return whole
+	var note: String = NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests))
+	return note if UiText.wrap(note, row_width()).size() <= UiText.wrap(whole, row_width()).size() else note.replace(" " + NamesKo.MEND, "\n" + NamesKo.MEND)
 
 
 static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:

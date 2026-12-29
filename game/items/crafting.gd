@@ -600,8 +600,8 @@ class Take:
 
 ## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
 ## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
-## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on (Main, offline); a
-## session's host and its clients pass none.
+## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on: Main offline, a
+## session's host for the station of the recipe's kind nearest the player (SessionHost._craft).
 static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \

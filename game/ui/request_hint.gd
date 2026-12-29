@@ -59,7 +59,8 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			what = "recipe"
 			var all: Array[Crafting.Recipe] = Crafting.recipes()
 			if f.recipe >= 0 and f.recipe < all.size():
-				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface)
+				var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, all[f.recipe].station)
+				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface, Crafting.chests_near(p.data, at))
 		NetProtocol.Op.ARMOR:
 			why = _armor(p.inventory, f.slot)
 		NetProtocol.Op.CHEST:
