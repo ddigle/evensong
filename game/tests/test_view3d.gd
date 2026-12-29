@@ -146,12 +146,13 @@ func _check_share(casts: Casts3D) -> void:
 ## One player's skills shine as they were made, however many go on; three players' in one place are held down, and across the room they are not. Every sheet of
 ## light knows of it, and once all is over so do the warnings.
 func _check_held(casts: Casts3D) -> void:
-	var by: Callable = func(owners: PackedInt32Array, apart: float) -> Array[float]:
+	var by: Callable = func(owners: PackedInt32Array, apart: float, age: int = 900) -> Array[float]:
 		var list: Array[ChoiceCasts.Cast] = []
 		for i: int in owners.size():
 			var c: ChoiceCasts.Cast = ChoiceCasts.Cast.new()
 			c.owner_id = owners[i]
 			c.from = Vector2(apart * i, 0.0)
+			c.age = age
 			list.append(c)
 		casts.crowded(list, [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], CastFx.CROWD_SEC)
 		return [casts.crowd, casts.lit]
@@ -168,6 +169,11 @@ func _check_held(casts: Casts3D) -> void:
 	casts.share_light()
 	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
 	glow.free()
+	var flashes: Array[bool] = []
+	for i: int in 4:  # CROWD_SEC apart, a skill landing in each
+		by.call([7, 8, 9], 10.0, 0)
+		flashes.append(is_equal_approx(casts.held, 1.0 - CastFx.FLASH))
+	check_eq(flashes, [true, false, true, false] as Array[bool], "a landing flashes, and no more than twice a second")
 	check_eq(by.call([7, 8, 9], CastFx.CROWD_PX + 1.0), [0.0, 1.0] as Array[float], "each somewhere else")
 	check_eq(by.call([], 0.0), [0.0, 0.0] as Array[float], "nobody's")
 	check(CastFx._bit_mat(false).albedo_color == Color.WHITE, "and all as it was")

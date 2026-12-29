@@ -7,6 +7,8 @@ extends SceneTree
 ## Pictures: OUT/<class>_<fight>_<quiet|one|two>_<up|down>_<ticks since the danger began>.png: quiet is the fight with no skill at all; one and two are the
 ## classes' signatures (R) and then their first (second) choice skills (3); in down one of the allies is.
 ## Words: OUT/crowd_<class>_<fight>.txt, for each picture where on it everything is, in its own pixels: me, each ally (down or not), and what is about to hit.
+## With --ticks=-14,-11,-8 (flash.txt): the pictures at these ticks since the danger began instead, of the first half only, to look at one after another;
+## with --no-flash as well: as they would be if a landing were held down like the rest (CastFx.FLASH).
 ## With --apart (apart.txt): the most crowded moment of `one` stands still and is taken again and again with one thing of it gone each time (only_: with nothing
 ## else of the skills), to see what a white
 ## spot or a wrong colour is made of. OUT/apart_<class>_<fight>_<what is gone>.png; the words say what there was.
@@ -122,7 +124,7 @@ func _round(round: String, middle: Vector2) -> void:
 			var far: float = 34.0 if i < 8 else 74.0
 			a.spawn_heretic(_near(_all[0], middle + Vector2(far, 0.0).rotated(TAU * i / 7.0 + 0.4)), PACK[i])
 		_strikers = a.heretics.slice(0, STRIKERS.size())
-	for half: int in 2:
+	for half: int in 1 if _ticks() != SHOTS else 2:
 		for p: Player in _all:
 			p.skills.resource = 100
 			var due: Array[int] = []
@@ -148,7 +150,7 @@ func _round(round: String, middle: Vector2) -> void:
 			if _apart() and half == 1 and age == DANGER_AT + SHOTS[-1]:
 				await _take_apart()
 				return
-			if SHOTS.has(age - DANGER_AT):
+			if _ticks().has(age - DANGER_AT):
 				await _shot("%s_%s_%s_%s_%d" % [_all[0].class_id(), _fight, round, ["up", "down"][half], age - DANGER_AT], a)
 		_say("CROWD %s %s %d not used: %s %s" % [_fight, round, half, _due.values(), _no])
 	_let_go()
@@ -216,6 +218,8 @@ func _let_go() -> void:
 
 ## Nobody dies of it: the foes and the boss keep two thirds, the players most of theirs (the one put down is out of it). And between the dangers nobody strikes.
 func _keep() -> void:
+	if View3D.live != null and OS.get_cmdline_user_args().has("--no-flash"):
+		View3D.live.casts._flashed = 0.2
 	for h: HereticSim in _main.arenas[_main.current_map].heretics:
 		if h.alive():
 			h.hp = maxi(h.hp, h.max_hp() * 2 / 3)
@@ -232,8 +236,11 @@ func _keep() -> void:
 
 func _shot(name: String, a: Arena) -> void:
 	var line: String = "CROWD %s casts=%d strikes=%d zones=%d" % [name, a.casts.list.size(), a.strikes.size(), a.zones.size()]
+	for c: ChoiceCasts.Cast in a.casts.list:
+		line += " %s%+d" % [c.skill, c.age - c.lands_at(0)]
 	if View3D.live != null:
 		await RenderingServer.frame_post_draw
+		line += " held=%.2f" % View3D.live.casts.held
 		var image: Image = root.get_texture().get_image()
 		_shots["%s/%s.png" % [OS.get_environment("OUT"), name]] = image
 		line += " image=%s view=%s" % [image.get_size(), View3D.live.get_viewport().get_visible_rect().size]
@@ -266,6 +273,16 @@ func _shot(name: String, a: Arena) -> void:
 
 static func _apart() -> bool:
 	return OS.get_cmdline_user_args().has("--apart")
+
+
+static func _ticks() -> PackedInt32Array:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--ticks="):
+			var out: PackedInt32Array = []
+			for t: String in arg.get_slice("=", 1).split(","):
+				out.append(t.to_int())
+			return out
+	return SHOTS
 
 
 ## What stands still is taken whole, then without one kind of thing, without one skill's picture, and with other strengths (TRIES).
