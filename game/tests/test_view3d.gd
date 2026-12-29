@@ -113,6 +113,8 @@ func _check_calm(main: Main, view: View3D) -> void:
 	flash.visible = true  # the cheap picture has none
 	check(view.light_on(card.at).y > before.y + 1.0, "nor is a skill's flash (%s)" % view.light_on(card.at))
 	flash.free()
+	_check_share(view.casts)
+	_check_held(view.casts)
 	check(is_equal_approx(View3D.calm(3.0, 0.0, 1.5), 0.5) and is_equal_approx(View3D.calm(3.0, 5.0, 1.5) * 8.0, 6.5) and View3D.calm(1.4, 9.0, 1.5) == 1.0,
 		"of the lamps the bound, of the flash all")
 	view._lamps.erase(-1)
@@ -120,6 +122,55 @@ func _check_calm(main: Main, view: View3D) -> void:
 	options.test_hero_light = was
 	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
+
+
+## The skills' lights that hang in one place are together as bright as the brightest of them; one alone, or across the room, is as it was made.
+func _check_share(casts: Casts3D) -> void:
+	var were: int = casts._glows.size()
+	var glows: Array[CastFx.Glow] = []
+	for at: Vector3 in [Vector3(500.0, 0.0, 0.0), Vector3(500.5, 0.0, 0.0), Vector3(540.0, 0.0, 0.0)] as Array[Vector3]:
+		glows.append(casts.lamp(at, Color.WHITE, 3.0, 6.0))
+	glows[1].bright = 9.0
+	casts.share_light()
+	var both: float = glows[0].light_energy + glows[1].light_energy
+	check(is_equal_approx(both, 9.0) and is_equal_approx(glows[1].light_energy, 3.0 * glows[0].light_energy), "two in one place are one (%.2f)" % both)
+	check(glows[2].light_energy == 3.0, "one across the room is itself")
+	glows[1].bright = 0.0
+	casts.share_light()
+	check(glows[0].light_energy == 3.0, "and the other has its own again when it goes out")
+	for g: CastFx.Glow in glows:
+		g.free()
+	check(casts._glows.size() == were, "none is kept")
+
+
+## One player's skills shine as they were made, however many go on; three players' in one place are held down, and across the room they are not. Every sheet of
+## light knows of it, and once all is over so do the warnings.
+func _check_held(casts: Casts3D) -> void:
+	var by: Callable = func(owners: PackedInt32Array, apart: float) -> Array[float]:
+		var list: Array[ChoiceCasts.Cast] = []
+		for i: int in owners.size():
+			var c: ChoiceCasts.Cast = ChoiceCasts.Cast.new()
+			c.owner_id = owners[i]
+			c.from = Vector2(apart * i, 0.0)
+			list.append(c)
+		casts.crowded(list, [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], CastFx.CROWD_SEC)
+		return [casts.crowd, casts.lit]
+	check_eq(by.call([7, 7, 7], 10.0), [0.0, 1.0] as Array[float], "one player's three")
+	check_eq(by.call([7, 8], 10.0), [0.5, 1.0] as Array[float], "two players'")
+	check_eq(by.call([7, 8, 9, 10, 11], 10.0), [1.0, 1.0] as Array[float], "five players'")
+	for path: String in [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR]:
+		var code: String = casts.shader(path).shader.code
+		check_eq(casts.shader(path).get_shader_parameter(&"crowd"), 1.0, path)
+		check(code.contains("ALBEDO = held(") and code.contains("ALPHA = gives_way(ALBEDO)"), path)
+	check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS), "the specks too")
+	check_eq(casts.shader(CastFx.SOLID).get_shader_parameter(&"crowd"), 1.0, "what is solid")
+	var glow: CastFx.Glow = casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+	casts.share_light()
+	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
+	glow.free()
+	check_eq(by.call([7, 8, 9], CastFx.CROWD_PX + 1.0), [0.0, 1.0] as Array[float], "each somewhere else")
+	check_eq(by.call([], 0.0), [0.0, 0.0] as Array[float], "nobody's")
+	check(CastFx._bit_mat(false).albedo_color == Color.WHITE, "and all as it was")
 
 
 ## Only a lamp that throws shadows is behind something, and only behind the rock; what comes of a step out of its shadow takes a moment.
@@ -349,7 +400,7 @@ func _check_grouped(view: View3D) -> void:
 	for file: String in DirAccess.get_files_at("res://view3d"):
 		if file.ends_with(".gd") and not file in ["view3d.gd", "town3d.gd"]:
 			var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
-			check(code.count("OmniLight3D.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
+			check(code.count("OmniLight3D.new()") + code.count("Glow.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
 
 
 ## Only the river village's day lifts the light on people: whatever it was, the hour puts it back.
