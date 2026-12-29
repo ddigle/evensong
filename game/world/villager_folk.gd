@@ -27,6 +27,8 @@ var _rains: Array[Vector2i] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
+## Who says hello (VillagerHello), by number: for how many ticks now.
+var _hails: Dictionary[int, int] = {}
 
 
 ## Puts the villagers of `entries` (the layout's) under `parent` (the y-sorted entities) for a village whose cell (0, 0) lies on map cell
@@ -60,6 +62,7 @@ func clear() -> void:
 	_last.clear()
 	views.clear()
 	holds.clear()
+	_hails.clear()
 	_rains = []
 
 
@@ -127,12 +130,18 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 		if not is_instance_valid(views[i]):
 			continue
 		var here: bool = plans[i] != null and _is_here(i, raised)
-		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF) if plans[i] != null else Villagers.Spot.new()
+		var reach: float = VillagerHello.REACH_PX + Config.TILE if _hails.has(i) else Config.VILLAGER_TALK_PX
+		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF, reach) if plans[i] != null else Villagers.Spot.new()
 		if not here:
 			s.outdoors = false
 			s.shown = 0.0
 		if _last[i] != null and not jumped:
 			s = _eased(_last[i], s)
+		if _hails.has(i):
+			s.hop = maxf(s.hop, VillagerHello.hop(_hails[i]))
+			_hails[i] += 1
+			if _hails[i] >= VillagerHello.TURN_TICKS:
+				_hails.erase(i)
 		_last[i] = s
 		views[i].show_spot(s, origin)
 	_name_nearest(player_feet)
@@ -189,3 +198,31 @@ func say(id: StringName, text: String) -> void:
 	for v: VillagerView in views:
 		if is_instance_valid(v) and v.id == id and v.visible:
 			v.say(text)
+
+
+## Who may say hello (VillagerHello) to a player at `player_feet` (world px): the nearest in its reach of those `may` allows that is wholly there, sees him
+## and does not dance, run or have enough of waiting for him; &"" for nobody, and while anybody speaks.
+func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
+	var best: StringName = &""
+	var least: float = VillagerHello.REACH_PX
+	for i: int in views.size():
+		var v: VillagerView = views[i]
+		if not is_instance_valid(v) or not v.visible:
+			continue
+		if v.bubble.talking():
+			return &""
+		var s: Villagers.Spot = _last[i]
+		var far: float = v.position.distance_to(player_feet)
+		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
+		if far <= least and free and may.call(v.id) and VillagerHello.sees(data, v.position, player_feet):
+			least = far
+			best = v.id
+	return best
+
+
+## Villager `id` says hello with `text`: it stops, turns to the player and hops.
+func hail(id: StringName, text: String) -> void:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			_hails[i] = 0
+	say(id, text)
