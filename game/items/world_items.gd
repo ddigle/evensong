@@ -224,6 +224,8 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		o.count = 1
 		o.grade = grade
 		o.gathered = true
+		if data.collection != null and Farming.herb_kind(plant) != Farming.KIND_NONE:
+			data.collection.did(class_id, &"gather")
 		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 		return o
 	var d: WorldData.Drop = drop_to_take(data, inv, c)

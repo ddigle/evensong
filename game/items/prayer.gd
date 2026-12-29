@@ -738,6 +738,7 @@ func _step_meditations(players: Array[Player]) -> void:
 			p.skills.add_zeal(Config.MEDITATE_ZEAL_PCT, Config.MEDITATE_ZEAL_TICKS, false)
 			count("meditated")
 			_event("meditated", id)
+			_led(p)
 
 
 # --- one tick ------------------------------------------------------------------------------------------------
@@ -873,6 +874,7 @@ func _end() -> void:
 			var p: Player = person(id)
 			if p != null and is_instance_valid(p):
 				p.skills.add_zeal(r.zeal_pct, Config.PRAYER_ZEAL_TICKS, true)
+				_led(p)
 		count("completed")
 	else:
 		r.why = WHY_FAITH
@@ -887,6 +889,14 @@ func _end() -> void:
 	answered = false
 	shown_until = clock + Config.PRAYER_RESULT_SHOW_TICKS
 	_event("end", cleric_id, r.why)
+
+
+## `p` prayed or meditated to the end: a cleric's counts once a day for the collection, whichever cleric's it is.
+func _led(p: Player) -> void:
+	if p.class_id() != CLERIC or data.progress == null or data.progress.marked(WorldProgress.MARK_LED):
+		return
+	data.progress.mark(WorldProgress.MARK_LED)
+	Collection.deed(p, &"pray")
 
 
 ## Whether the altar may not be lifted now (a prayer under way or anyone meditating at it: README "M10a F").

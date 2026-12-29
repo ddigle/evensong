@@ -117,6 +117,7 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		return r
 	var hits: int = power(class_id)
 	var drops_left: int = Config.MAX_DROPS - data.drops.size()
+	var iron: int = 0
 	for c: Vector2i in area(owner, Aim.feet_cell(feet), class_id):
 		if not Walls.is_wall(data, c) or Walls.hardness(data, c) > cap:
 			continue
@@ -127,6 +128,7 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 			continue
 		r.broken.append(c)
 		var ore: int = Walls.ore_at(data, c)
+		iron += int(ore == Walls.ORE_IRON)
 		var item: StringName = Walls.ORE_ITEMS[ore] if ore != Walls.ORE_NONE else Config.MINED_ROCK_ITEM
 		r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
 		if ore != Walls.ORE_NONE:
@@ -149,6 +151,9 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 				r.lost += 1
 	if r.hit.is_empty():
 		r.why = too_hard(data, owner)
+	if data.collection != null:
+		data.collection.did(class_id, &"dig", r.broken.size())
+		data.collection.did(class_id, &"iron", iron)
 	return r
 
 
