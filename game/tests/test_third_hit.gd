@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_sword()
 	_check_pickaxe()
 	_check_sickle()
+	_check_shield()
 	_check_bow()
 	_check_holy_light()
 	_check_spread()
@@ -235,6 +236,14 @@ func _check_pickaxe() -> void:
 	h.state = HereticSim.State.ATTACK
 	_strike(a, p, &"pickaxe", 1)
 	check(h.stun_ticks > 0 and h.state != HereticSim.State.ATTACK, "the third cuts off what it was about to do")
+	var other: HereticSim = _foe(a, p.sim_position + Vector2(8, 10))
+	h.pos = p.sim_position + Vector2(-2, 0)
+	a.bursts.clear()
+	_strike(a, p, &"pickaxe", 2)
+	h.pos = p.sim_position + Vector2(6, 0)
+	_strike(a, p, &"pickaxe", 1)
+	check_eq(a.bursts.map(func(b: Arena.Burst) -> Vector2: return b.pos), [h.pos, other.pos], "the stars over each it stunned, where he stands")
+	check(a.bursts.all(func(b: Arena.Burst) -> bool: return b.blow and b.kind == Arena.BurstKind.DAZE), "a basic blow's")
 
 
 func _check_sickle() -> void:
@@ -245,6 +254,7 @@ func _check_sickle() -> void:
 	_strike(a, p, &"sickle", 2)
 	check_eq(h.slow_pct, 0, "two blows slow nobody")
 	_strike(a, p, &"sickle", 1)
+	check(a.bursts.size() == 1 and a.bursts[0].blow and a.bursts[0].arc_deg == Combat.attack_for(&"sickle").arc_deg, "its band is as wide as the swing")
 	check(h.slow_pct == roundi(ThirdHit.num(&"sickle", "slow_pct")) and h.slow_ticks == roundi(ThirdHit.num(&"sickle", "slow_ticks")), "the third does")
 	# a stronger slow (Slow.add) neither gives way to the third's nor lasts longer for it
 	var mine: Vector2i = Vector2i(roundi(ThirdHit.num(&"sickle", "slow_pct")), roundi(ThirdHit.num(&"sickle", "slow_ticks")))
@@ -257,6 +267,26 @@ func _check_sickle() -> void:
 		_strike(a, p, &"sickle", 1)
 		check_eq(Vector2i(foe.slow_pct, foe.slow_ticks), Vector2i(mine.x + 30, left), "a stronger slow with %d ticks left stays as it was" % left)
 		check_eq(foe.slow_next, mine if left < mine.y else Vector2i.ZERO, "the third's waits only when it outlasts it")
+
+
+## A priest's shield that takes the whole third blow takes what comes with it; one that breaks under it does not. It is a blow all the same.
+func _check_shield() -> void:
+	for item: StringName in [&"sword", &"pickaxe", &"sickle"] as Array[StringName]:
+		for holds: bool in [true, false]:
+			var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+			var p: Player = _player(a.data, "paladin", Vector2(160, 160))
+			var h: HereticSim = _foe(a, p.sim_position + Vector2(6, 0))
+			_strike(a, p, item, 2)
+			h.shield = Combat.attack_for(item).damage - int(not holds)
+			h.shield_ticks = 600
+			var was: Vector2 = h.pos
+			a.bursts.clear()
+			_strike(a, p, item, 1)
+			var said: String = "%s on a shield that %s" % [item, "holds" if holds else "breaks"]
+			check_eq(a.stat("third_hits"), 1, said + ": the third")
+			var thrown: bool = h.pos.x - was.x > Config.HIT_PUSH_PX + 0.1
+			check_eq(thrown or h.stun_ticks > 0 or h.slow_pct > 0, not holds, said + ": felt or not")
+			check_eq(a.bursts.any(func(b: Arena.Burst) -> bool: return b.blow), not holds, said + ": shown or not")
 
 
 func _check_bow() -> void:
