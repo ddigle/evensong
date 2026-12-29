@@ -5402,7 +5402,7 @@ func potion_impact(p: Player, item: StringName, anim: int) -> void:
 			roundi(r.flask.origin.x), roundi(r.flask.origin.y), roundi(r.flask.target.x), roundi(r.flask.target.y)])
 		return
 	print("EVENSONG_POTION drink item=%s grade=%s hp=%d buff=%d poison=%d%s" % [item, ItemDB.GRADE_NAMES[r.grade],
-		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 else " (no effect)"])
+		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 or r.eaten else " (no effect)"])
 
 
 func _on_potion_refused(what: String, why: String) -> void:
