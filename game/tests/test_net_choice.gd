@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	await _check_first_choice()
 	await _check_sword()
 	await _check_late()
+	await _check_raise()
 	await _check_marks()
 	for cls: String in Config.CHOICE_SKILLS:
 		await _check_class(cls)
@@ -458,4 +459,56 @@ func _check_class(cls: String) -> void:
 		m.player.skills.resource = 0
 		m.player.teleport(f)
 		watch(r, 30)
+	_free_rig(r)
+
+
+## ● R116: a cleric three ticks away gets the fallen host up with her window: her ring is his before the press, the bar over him fills on her
+## machine as the light burns, and he is up on the tick the host's ends (and lies there on her screen until then).
+func _check_raise() -> void:
+	var r: Rig = _rig(PALADIN)
+	r.delay = 3
+	await await_frames(1)
+	var c: Client = _join(r, 101, "cleric", spot(r))
+	var m: NetMember = hm(r, c)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var fallen: Player = r.s.local.player
+	r.host.collection().choose(Config.CLASSES.find("cleric"), Skills.num_i(Skills.ROSE_WINDOW, "number"))
+	r.host._fill_choice(m)
+	fallen.teleport(m.player.sim_position + Vector2(60, 0))
+	watch(r, 10)
+	fallen.take_hit(Config.PLAYER_HP_MAX * 2)
+	watch(r, 14)
+	var mine: Player = c.s.local.player
+	var his: Player = c.s.members[r.s.local.slot].player
+	var party: Array[Player] = [mine, his]
+	check(Skills.raise_target(mine, party, his.sim_position) == his and Skills.raise_target(mine, party, mine.sim_position - Vector2(30, 0)) == null,
+		"raise: she sees that her window would reach him")
+	press(r, null, c, key_at(Skills.Slot.CHOICE, fallen.sim_position))
+	check(tick_until(r, func() -> bool:
+		draw_all(r)
+		return not arena.casts.list.is_empty(), 60) < 60, "raise: the host cast it (%s)" % [m.ops_refused])
+	var cast: ChoiceCasts.Cast = arena.casts.list[0]
+	var bars: Array[float] = []
+	var early: int = 0
+	while cast.done == 0 and bars.size() < cast.delay + 5:
+		watch(r, 1)
+		var bar: Node2D = c.s.client.combat_view._bars.get(his.get_instance_id(), null)
+		var share: float = bar.get_meta(&"revive", 0.0) if bar != null else 0.0
+		bars.append(share)
+		if cast.done == 0 and (fallen.vitals.alive() or his.vitals.alive()):
+			early += 1
+	check(fallen.vitals.alive() and fallen.vitals.hp == Config.REVIVE_HP and cast.age == cast.delay and early == 0, "raise: he is up as the light ends, no sooner (%d, %d)" % [cast.age, early])
+	check(range(1, bars.size() - 1).all(func(i: int) -> bool: return bars[i] >= bars[i - 1]) and bars[60] > 0.2 and bars[60] < 0.4 and bars[-2] > 0.9, "raise: his bar fills on her screen (%s)" % [bars.slice(0, -1).map(func(b: float) -> int: return roundi(b * 100.0))])
+	var lies: int = 0
+	var empty: int = 0
+	while not his.vitals.alive() and lies < 20:
+		var over: Node2D = c.s.client.combat_view._bars.get(his.get_instance_id(), null)
+		var full: float = over.get_meta(&"revive", 0.0) if over != null else 0.0
+		empty += int(full < 0.9)
+		lies += 1
+		watch(r, 1)
+	check(lies > 0 and lies < 14 and empty == 0, "raise: drawn a little behind her light he lies %d ticks more, under a full bar (%d)" % [lies, empty])
+	watch(r, 4)
+	check(his.vitals.alive() and his.vitals.hp == Config.REVIVE_HP and Skills.raise_target(mine, party, his.sim_position, true) == null, "raise: and there he stands, no ring round him")
+	check_eq([arena.stat("revived"), arena.stat("cast_raised")], [1, 1], "raise: once, and counted")
 	_free_rig(r)

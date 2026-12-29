@@ -30,7 +30,7 @@ const CLASS_SILVER: Dictionary[String, Array] = {
 }
 ## R84: one silver ingot (was iron or copper, two).
 const SILVER_REPAIRS: Dictionary[StringName, StringName] = {
-	&"sword_t2": &"ingot_silver", &"pickaxe_t2": &"ingot_silver", &"armor_t2": &"ingot_silver",
+	&"sword_t2": &"ingot_silver", &"pickaxe_t2": &"ingot_silver", &"armor_t2": &"ingot_silver", &"hat_t2": &"ingot_silver",
 	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 
@@ -167,13 +167,17 @@ func _check_silver() -> void:
 	var root: HereticSim = ka.spawn_heretic(Arena.spawn_feet(Vector2i(6, 5)), HereticSim.ROOT)
 	var full: int = root.hp
 	check(ka.dig_roots(miner, &"pickaxe_t2", Vector2i(6, 5)) == 1 and full - root.hp == root.num_i("dig_damage"), "and digs a root out as the pickaxe does")
-	# the armour: tier 1 takes 4, silver 5, the rare one 6
+	# the armour: with its hat what it gave alone before there were hats, tier 1 4, silver and the rare one 5
 	var got: Array[int] = []
+	var sets: Array[int] = []
 	for armor: StringName in [&"armor_t1", &"armor_t2", &"armor_rare"]:
 		var inv: Inventory = Inventory.new()
 		inv.wear(ItemStack.new(armor, 1, 0))
 		got.append(Config.HERETIC_DAMAGE - Gear.after_armor(Config.HERETIC_DAMAGE, inv))
-	check_eq(got, [4, 5, 5] as Array[int], "the armours' defence")
+		inv.wear(ItemStack.new(Config.HAT_OF[armor], 1, 0))
+		sets.append(Config.HERETIC_DAMAGE - Gear.after_armor(Config.HERETIC_DAMAGE, inv))
+	check_eq(got, [3, 3, 3] as Array[int], "the armours' defence")
+	check_eq(sets, [4, 5, 5] as Array[int], "each with its hat")
 	# a death
 	var bag: Inventory = Inventory.new()
 	bag.add(&"bow_t2", 1)
@@ -429,31 +433,33 @@ func _check_equip() -> void:
 		check(Gear.equip_refusal(bag, 0) == Gear.WHY_NOT_ARMOR, "%s: a stone is not armour" % c)
 
 
-## format-29 (docs/design/format.md, the row of commit 3): six parts where one armour slot was. Every armour of this build is a top, so the
-## five other places are reached here by calling one piece a hat for the length of the test (ItemDB's def, put back at the end): nothing
-## in play puts anything there.
+## format-29 (docs/design/format.md, the row of commit 3): six parts where one armour slot was. The hats are the only pieces beside the tops yet:
+## the four places after are reached here as no play does.
 func _check_parts() -> void:
 	check_eq(Gear.PARTS, [&"armor", &"hat", &"gloves", &"bottom", &"shoes", &"cloak"] as Array[StringName],
 		"the parts in the order they are saved and sent: the top first, by their names in the character's file")
 	check_eq([Gear.PART_TOP, Gear.PART_HAT, Inventory.new().worn.size()], [0, 1, Gear.PARTS.size() - 1], "the top, the hat, and a place for each of the other five")
 	var tops: int = 0
+	var hats: int = 0
 	for id: StringName in ItemDB.ids():
 		if Gear.is_armor(id):
 			tops += int(Gear.part_of(id) == Gear.PART_TOP)
-			check_eq(Gear.part_of(id), Gear.PART_TOP, "%s is a top (no piece of another part yet)" % id)
-	check(tops > 0 and Gear.part_of(&"sword_t1") == -1 and Gear.part_of(&"no_such") == -1, "%d armours, all tops; a sword and nothing are of no part" % tops)
+			hats += int(Gear.part_of(id) == Gear.PART_HAT)
+			check_eq(Gear.part_of(id), Gear.PART_HAT if String(id).begins_with("hat_") else Gear.PART_TOP, "%s's part" % id)
+	check_eq([tops, hats], [12, 8], "three armours and two hats, each plain and with an element")
+	check(Gear.part_of(&"sword_t1") == -1 and Gear.part_of(&"no_such") == -1, "a sword and nothing are of no part")
 	check_eq(ItemDB.get_def(&"armor_t2_ice").part, ItemDB.get_def(&"armor_t2").part, "an element's variant is of its piece's part")
 	var inv: Inventory = Inventory.new()
 	var changes: Array[int] = [0]
 	inv.changed.connect(func() -> void: changes[0] += 1)
 	var top: ItemStack = ItemStack.new(&"armor_t1", 1, 0, 40)
-	var hat: ItemStack = ItemStack.new(&"armor_t2", 1, 0, 9)
+	var hat: ItemStack = ItemStack.new(&"hat_t2", 1, 0, 9)
 	check(inv.put_on(Gear.PART_TOP, top) == null and inv.armor == top and inv.piece(Gear.PART_TOP) == top and changes[0] == 1,
 		"put on the top: the armour slot it always was")
 	for part: int in range(Gear.PART_HAT, Gear.PARTS.size()):
 		check(inv.piece(part) == null and inv.put_on(part, hat) == null and inv.piece(part) == hat and inv.worn[part - 1] == hat
 			and inv.put_on(part, null) == hat and inv.piece(part) == null, "%s: a place of its own, what was there given back" % Gear.PARTS[part])
-	check(inv.armor == top and inv.has_seen(&"armor_t2") and changes[0] == 11, "the top untouched; what was put on was had; each change told")
+	check(inv.armor == top and inv.has_seen(&"hat_t2") and changes[0] == 11, "the top untouched; what was put on was had; each change told")
 	check(inv.piece(-1) == null and inv.piece(6) == null and inv.put_on(6, hat) == null and inv.put_on(-1, hat) == null and changes[0] == 11
 		and inv.worn == ([null, null, null, null, null] as Array[ItemStack]), "no seventh part: nothing happens")
 	check(not inv.hide_hat, "the hat is shown until it is hidden")
@@ -465,13 +471,11 @@ func _check_parts() -> void:
 	check_eq(Gear.worn_refusal(ItemStack.new(&"sword_t1", 1, 0), Gear.PART_CLOAK), "cloak holds sword_t1, which is no armour", "a sword is no cloak")
 	check_eq(Gear.worn_refusal(ItemStack.new(&"armor_t1", 2, 0), Gear.PART_TOP), "armor holds armor_t1, which is no armour", "two pieces are not one")
 	check_eq(Gear.look_of(inv), 0, "what the others see of it: nothing yet")
-	# One piece called a hat: the click puts it on its own part and takes it off from there.
-	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
-	def.part = Gear.PART_HAT
-	check_eq([Gear.part_of(&"armor_t2"), Gear.worn_refusal(hat, Gear.PART_HAT), Gear.worn_refusal(hat, Gear.PART_TOP)],
-		[Gear.PART_HAT, "", "armor holds armor_t2, which is worn as hat"], "a hat is a hat, and no top")
+	# The click puts a hat on its own part and takes it off from there.
+	check_eq([Gear.part_of(&"hat_t2"), Gear.worn_refusal(hat, Gear.PART_HAT), Gear.worn_refusal(hat, Gear.PART_TOP)],
+		[Gear.PART_HAT, "", "armor holds hat_t2, which is worn as hat"], "a hat is a hat, and no top")
 	inv.slots[2] = hat
-	inv.slots[inv.hotbar_size + 3] = ItemStack.new(&"armor_t2", 1, 0, 77)
+	inv.slots[inv.hotbar_size + 3] = ItemStack.new(&"hat_t2", 1, 0, 77)
 	check_eq(Gear.equip(inv, 2), "", "the hat goes on")
 	check(inv.piece(Gear.PART_HAT) == hat and inv.armor == top and inv.stack_at(2) == null, "on its part: the top stays on, its slot empty")
 	check_eq(Gear.equip(inv, inv.hotbar_size + 3, true), "", "another from the bag")
@@ -479,26 +483,24 @@ func _check_parts() -> void:
 	check_eq(WornPanel.PARTS.size(), Gear.PARTS.size(), "the panel shows the same six")
 	check_eq([Gear.unequip(inv, Gear.PART_GLOVES), Gear.unequip(inv, 6)], [Gear.WHY_NO_ARMOR, Gear.WHY_NO_ARMOR], "no gloves on, no seventh part: nothing to take off")
 	check_eq(Gear.unequip(inv, Gear.PART_HAT), "", "the hat comes off")
-	check(inv.piece(Gear.PART_HAT) == null and inv.armor == top and inv.count_of(&"armor_t2") == 2, "into the bag, the top still on")
+	check(inv.piece(Gear.PART_HAT) == null and inv.armor == top and inv.count_of(&"hat_t2") == 2, "into the bag, the top still on")
 	check_eq(Gear.unequip(inv), "", "and the top, as before")
 	check(inv.armor == null and inv.count_of(&"armor_t1") == 1, "by itself")
 	# A copy to try a craft on, and an emptied bag.
 	inv.put_on(Gear.PART_TOP, top)
 	inv.put_on(Gear.PART_HAT, hat)
-	inv.put_on(Gear.PART_CLOAK, ItemStack.new(&"armor_t2", 1, 0, 3))
+	inv.put_on(Gear.PART_CLOAK, ItemStack.new(&"hat_t2", 1, 0, 3))
 	var copy: Inventory = Crafting.copy_of(inv)
 	check(copy.armor != top and copy.armor.durability == 40 and copy.worn[0] != hat and copy.worn[0] != null and copy.worn[0].durability == 9
 		and copy.worn[4] != null and copy.worn[4].durability == 3 and copy.worn.slice(1, 4) == ([null, null, null] as Array[ItemStack]) and copy.hide_hat, "a copy of the inventory has copies of all it wears")
 	inv.clear()
 	check(inv.armor == null and inv.worn == ([null, null, null, null, null] as Array[ItemStack]) and inv.hide_hat,
 		"emptied: nothing worn on any part (that the hat is hidden is no thing: it stays)")
-	def.part = Gear.PART_TOP
-	check_eq(Gear.part_of(&"armor_t2"), Gear.PART_TOP, "(the piece is a top again)")
 
 
-## The armour on a heretic's knife (Player.take_hit with `armored`): every class takes 12 - 4 = 8 and it wears 1; without
+## The armour on a heretic's knife (Player.take_hit with `armored`): every class takes 12 - 3 = 9 and it wears 1; without
 ## armour 12; broken armour 12 and no wear; a hit that does not land (invulnerable) no wear; gear_on off (a session) 12.
-## In an arena: the knife lands 8 on the armoured player. Poison is not lessened.
+## In an arena: the knife lands 9 on the armoured player. Poison is not lessened.
 func _check_defence() -> void:
 	for c: String in Config.CLASSES:
 		var d: WorldData = open_world()
@@ -510,10 +512,10 @@ func _check_defence() -> void:
 		q.gear_on = true
 		q.inventory.wear(ItemStack.new(&"armor_t1", 1, 0))
 		q.take_hit(Config.HERETIC_DAMAGE, true)
-		check_eq(q.vitals.hp, 100 - 8, "%s with armour: 8" % c)
+		check_eq(q.vitals.hp, 100 - 9, "%s with armour: 9" % c)
 		check_eq(q.inventory.armor.durability, 99, "%s: the armour wore 1" % c)
 		q.take_hit(Config.HERETIC_DAMAGE, true)
-		check_eq([q.vitals.hp, q.inventory.armor.durability], [92, 99], "%s: an invulnerable moment takes nothing and wears nothing" % c)
+		check_eq([q.vitals.hp, q.inventory.armor.durability], [91, 99], "%s: an invulnerable moment takes nothing and wears nothing" % c)
 		var b: Player = player(d, c, Arena.spawn_feet(Vector2i(9, 10)))
 		b.gear_on = true
 		b.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 0))
@@ -530,10 +532,12 @@ func _check_defence() -> void:
 	# ● docs/design/spine.md 2: whatever is stacked, a hit keeps its half (rounded up)
 	for amount: int in range(1, 41):
 		check(Gear.after_armor(amount, inv, 100) == ceili(amount / 2.0), "%d with 104 defence: half of it lands" % amount)
-	check_eq([Gear.after_armor(8, inv), Gear.after_armor(9, inv), Gear.after_armor(7, inv)], [4, 5, 4], "4 defence: all of it from a hit of 8 on")
+	check_eq([Gear.after_armor(6, inv), Gear.after_armor(7, inv), Gear.after_armor(5, inv)], [3, 4, 3], "3 defence: all of it from a hit of 6 on")
+	inv.wear(ItemStack.new(&"hat_t1", 1, 0))
+	check_eq([Gear.after_armor(8, inv), Gear.after_armor(9, inv), Gear.after_armor(7, inv)], [4, 5, 4], "4 with its hat: all of it from a hit of 8 on")
 	check_eq(Gear.after_armor(4, inv), 2, "a pool's pulse (4): 2")
 	check_eq(Gear.after_armor(0, inv), 0, "nothing stays nothing")
-	# The arena: a heretic next to an armoured player outside any light lands its knife for 8.
+	# The arena: a heretic next to an armoured player outside any light lands its knife for 9.
 	var d2: WorldData = open_world()
 	var arena: Arena = Arena.new()
 	arena.setup(d2, 1)
@@ -549,7 +553,7 @@ func _check_defence() -> void:
 		arena.step(players)
 		if me.vitals.hp < 100:
 			break
-	check_eq(me.vitals.hp, 92, "the heretic's knife on an armoured paladin: 8")
+	check_eq(me.vitals.hp, 91, "the heretic's knife on an armoured paladin: 9")
 	check_eq(me.inventory.armor.durability, 99, "the armour wore 1")
 	# Poison: not lessened (M6a: poison ignores defence).
 	var pz: Player = player(d2, "cleric", Arena.spawn_feet(Vector2i(20, 10)))
@@ -615,14 +619,14 @@ func _check_compare() -> void:
 	check_eq(Gear.rival(inv, silver), iron, "an armour: beside the worn one")
 	check_eq(Gear.rival(inv, iron), null, "the worn one: beside nothing")
 	var row: Array = InfoCard.compare("", iron, silver)
-	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | 웅덩이에 움찔하지 않음 | 얼음→원소 없음", "iron with ice to silver")
-	check_eq([row[1][1], row[4][1]], [UiText.GOLD, InfoCard.BAD], "better gold, worse rust")
+	check_eq(_said(row), " | 방어 3→3 | 내구 60→130 | 웅덩이에 움찔하지 않음 | 얼음→원소 없음", "iron with ice to silver")
+	check_eq([row[1][1], row[2][1], row[4][1]], [UiText.DIM, UiText.GOLD, InfoCard.BAD], "as good dim, better gold, worse rust")
 	var rare: ItemStack = ItemStack.new(&"armor_rare", 1, 0, 130)
 	row = InfoCard.compare("", silver, rare)
-	check_eq(_said(row), " | 방어 5→5 | 웅덩이에 움찔함 | 대시 스태미나 35→28", "silver to the rare armour: one trait for another")
+	check_eq(_said(row), " | 방어 3→3 | 웅덩이에 움찔함 | 대시 스태미나 35→28", "silver to the rare armour: one trait for another")
 	check_eq([row[2][1], row[3][1]], [InfoCard.BAD, UiText.GOLD], "what is lost rust, what is won gold")
 	row = InfoCard.compare("", rare, silver)
-	check_eq(_said(row), " | 방어 5→5 | 웅덩이에 움찔하지 않음 | 대시 스태미나 28→35", "and back")
+	check_eq(_said(row), " | 방어 3→3 | 웅덩이에 움찔하지 않음 | 대시 스태미나 28→35", "and back")
 	check_eq([row[2][1], row[3][1]], [UiText.GOLD, InfoCard.BAD], "and back: the other way round")
 	inv.wear(rare)
 	check(not Gear.betters(inv, silver, "paladin"), "no arrow between the two")
@@ -900,12 +904,13 @@ func _check_repair_on(r: Crafting.Recipe) -> void:
 ## (every class), one of its material is refused, two restore the most worn one fully and leave the other as it was.
 func _check_repair_every_item() -> void:
 	check_eq(Config.GEAR_REPAIR_MATERIAL.size(), REPAIRS.size(), "six items repair")
-	check_eq(Config.GEAR_REPAIR_SILVER.size(), SILVER_REPAIRS.size(), "and six of silver (R79)")
+	check_eq(Config.GEAR_REPAIR_SILVER.size() + 1, SILVER_REPAIRS.size(), "and six of silver (R79) and its hat")
 	var all: Dictionary[StringName, StringName] = REPAIRS.duplicate()
 	all.merge(SILVER_REPAIRS)
+	all[&"hat_t1"] = &"ingot_iron"
 	for item: StringName in all:
 		var mat: StringName = all[item]
-		var need: int = 1 if SILVER_REPAIRS.has(item) else 2
+		var need: int = 1 if SILVER_REPAIRS.has(item) or item == &"hat_t1" else 2
 		var rr: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % item))
 		if not check(rr != null and rr.is_repair() and rr.repair == item, "%s has a repair" % item):
 			continue
@@ -931,7 +936,7 @@ func _check_repair_every_item() -> void:
 			inv.add(mat, 1)
 			check(Crafting.shown_recipes(Crafting.ANVIL, inv).has(rr), "%s: the anvil's panel shows the repair" % item)
 			var o: Crafting.Outcome = Crafting.craft(rr, class_id, inv)
-			var worst: int = inv.armor.durability if Gear.is_armor(item) else inv.stack_at(1).durability
+			var worst: int = inv.piece(Gear.part_of(item)).durability if Gear.is_armor(item) else inv.stack_at(1).durability
 			check(o.ok() and worst == full and inv.stack_at(0).durability == full / 2 and inv.count_of(mat) == 0,
 				"%s by a %s with %d %s: the most worn one full (%d), the other as it was (%s)" % [item, class_id, need, mat, worst, o.why])
 
@@ -1328,6 +1333,11 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"hat", "hat_on", "hat_none":
+				check(main.hud.card_now() != null and main.hud.card_now().says("입고 있습니다 · 클릭하면 벗습니다" if what == "hat_on" else NamesKo.PART_MAKE if what == "hat_none" else NamesKo.PART_WEAR), "%s: the hat's place, its card" % what)
+			"hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_sell":
+				var hat: StringName = GearShow.HATS.get(what, &"hat_t1")
+				check(main.hud.card_now() != null and main.hud.card_now().icon == hat and main.shop_open() == (what == "hat_sell"), "%s: %s's card" % [what, hat])
 			"batch":
 				var row: Crafting.Recipe = main.hud.crafting.selected_recipe()
 				check(main.crafting_open() and row.id == &"ingot_silver" and main.hud.card_now().says(NamesKo.batch(main.hud.crafting.batch_now())) and main.hud.crafting.batch_now().times == 3, "batch: three, said (%d)" % main.hud.crafting.batch_now().times)
@@ -1479,6 +1489,7 @@ func _check_worn_panel(main: Main) -> void:
 		kept.append(s.copy() if s != null else null)
 	var was: int = inv.selected
 	var armor_was: ItemStack = inv.armor
+	var hat_was: ItemStack = inv.piece(Gear.PART_HAT)
 	inv.clear()
 	var own: StringName = Combat.class_weapon(p.class_id())
 	var better: StringName = StringName(String(own) + "_t1")
@@ -1490,14 +1501,19 @@ func _check_worn_panel(main: Main) -> void:
 	hud.hover_at(Hud.NOWHERE)
 	hud.set_open(true)
 	await _hud_looks(main)
-	check(hud.worn.visible and hud.worn._pieces[0] == inv.stack_at(1) and hud.worn._pieces[1] == inv.armor, "with a torch in hand: the weapon X takes, and the armour")
+	check(hud.worn.visible and hud.worn._weapon == inv.stack_at(1) and hud.worn._worn == ({&"armor": inv.armor, &"hat": null} as Dictionary[StringName, ItemStack]),
+		"with a torch in hand: the weapon X takes, the armour, and a place for a hat")
 	check(hud.worn._lines.size() > WornPanel.rows(p).size(), "with the usual keys what a death wears is there")
 	check(WornPanel.said(p, inv.stack_at(1)).ends_with("내구 43/120"), "the weapon's line: %s" % WornPanel.said(p, inv.stack_at(1)))
-	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0])).map(func(row: Array) -> String: return row[0]))
+	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.weapon(p))).map(func(row: Array) -> String: return row[0]))
 	var text: String = said.call()
-	check(text.contains("맞으면 이단의 칼 12→%d" % (8 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	check(text.contains("맞으면 이단의 칼 12→%d" % (9 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	inv.wear(ItemStack.new(&"hat_t1", 1, 0))
+	text = said.call()
+	check(text.contains("맞으면 이단의 칼 12→%d" % (8 - shared)), "and its hat: %s" % text)
 	check(text.replace("\n", " ").contains("쓰러지면 %s" % NamesKo.item(better)), "a death wears the weapon that fights: %s" % text)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	inv.wear(ItemStack.new(&"hat_t2_ice", 1, 0))
 	text = said.call()
 	check(text.contains("맞으면 ") and not text.contains("맞으면 석궁"), "'when struck' before the first of them alone: %s" % text)
 	for of: StringName in Element.ALL:
@@ -1505,27 +1521,29 @@ func _check_worn_panel(main: Main) -> void:
 		check(WornPanel.rows(p).all(func(row: Array) -> bool: return UiText.width(str(row[0])) <= WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM), "%s: in the panel's width" % of)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	check(text.contains("석궁 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
-	# The numbers add up with the collection lit too: 4 of iron, 1 of the collection, 2 of earth on the knife's line.
+	# The numbers add up with the collection lit too: 4 of iron (its hat 1), 1 of the collection, 2 of earth (the hat's) on the knife's line.
 	var col_was: Collection = p.data.collection
 	p.data.collection = Collection.new()
 	p.data.collection.put_test(Config.COLLECTION_BENEFITS[&"all"], 0)
-	inv.armor = ItemStack.new(&"armor_t1_earth", 1, 0)
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
+	inv.wear(ItemStack.new(&"hat_t1_earth", 1, 0))
 	text = said.call()
-	check(text.contains("방어 5 = 갑옷 4 + 컬렉션 1") and text.contains("이단의 칼 12→6 (땅 +2, 절반)") and text.contains("석궁 10→5"), "iron, earth, the collection: %s" % text)
+	check(text.contains(NamesKo.worn_sum(4, 1)) and text.contains("이단의 칼 12→6 (땅 +2, 절반)") and text.contains("석궁 10→5"), "iron, earth, the collection: %s" % text)
 	p.data.collection = col_was
 	# The iron sword in the bag alone, a torch in hand: the panel shows what a death wears; the first sword in hand beside it, the death's line says which.
 	inv.armor = null
+	inv.put_on(Gear.PART_HAT, null)
 	inv.move(1, 15)
-	check(WornPanel.pieces(p)[0] == inv.stack_at(15), "the bag's weapon, for want of another")
+	check(WornPanel.weapon(p) == inv.stack_at(15), "the bag's weapon, for want of another")
 	text = said.call()
 	check(not text.contains("지닌") and text.contains("쓰러지면"), "the one shown wears: %s" % text)
 	inv.slots[0] = ItemStack.new(own, 1, 0)
-	check(WornPanel.pieces(p)[0] == inv.stack_at(0), "the first weapon in hand")
+	check(WornPanel.weapon(p) == inv.stack_at(0), "the first weapon in hand")
 	text = said.call()
 	check(text.replace("\n", " ").contains("지닌 " + NamesKo.item(better)), "another wears: %s" % text)
 	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
 	text = said.call()
-	check(text.replace("\n", " ").contains("쓰러지면 %s과 지닌 %s의" % [NamesKo.item(&"armor_t1"), NamesKo.item(better)]), "the armour on is not told of as carried: %s" % text)
+	check(text.replace("\n", " ").contains("쓰러지면 %s과 지닌 %s의" % [NamesKo.WORN_ALL, NamesKo.item(better)]), "the armour on is not told of as carried: %s" % text)
 	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
 	inv.move(15, 1)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
@@ -1543,6 +1561,7 @@ func _check_worn_panel(main: Main) -> void:
 	check(text.contains("이단의 칼 12→%d" % (hp - p.vitals.hp)), "as a real knife lands: %s" % text)
 	p.load_sim(whole)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
+	inv.wear(ItemStack.new(&"hat_t2_ice", 1, 0))
 	p.vitals.hp = Config.PLAYER_HP_MAX
 	var bolt: int = Config.HERETIC_KINDS[&"crossbow"]["damage"]
 	p.take_hit(bolt, true, false, Element.Hit.SHOT)
@@ -1621,42 +1640,48 @@ func _check_worn_panel(main: Main) -> void:
 			check(Hud.worn_at(Config.HOTBAR_SLOTS, view).y < at.y, "setup: wide key names lift it")
 			at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
 		var tallest: int = 0
+		var with_death: int = 0
+		var looks: int = 0
 		for a: StringName in ids:
 			if not Gear.is_armor(a):
 				continue
 			for w: StringName in ids:
 				if not Config.WEAPON_ATTACKS.has(Gear.base(w)):
 					continue
-				inv.armor = ItemStack.new(a, 1, 0)
+				inv.wear(ItemStack.new(a, 1, 0))
 				inv.slots[0] = ItemStack.new(w, 1, 0)
 				hud._refresh_worn()
 				tallest = maxi(tallest, hud.worn.rect.size.y)
-				check((hud.worn._lines.size() == WornPanel.rows(p).size()) == wide, "what a death wears: never with wide key names, else always")
+				check(not wide or hud.worn._lines.size() == WornPanel.rows(p).size(), "what a death wears: never with wide key names")
+				with_death += int(hud.worn._lines.size() > WornPanel.rows(p).size())
+				looks += 1
 				# The first weapon in hand, this one in the bag: "지닌", the longest.
 				inv.slots[0] = ItemStack.new(own, 1, 0)
 				inv.slots[15] = ItemStack.new(w, 1, 0)
 				hud._refresh_worn()
 				tallest = maxi(tallest, hud.worn.rect.size.y)
-				for row: Array in WornPanel.death_rows(p, WornPanel.pieces(p)[0]):
+				for row: Array in WornPanel.death_rows(p, WornPanel.weapon(p)):
 					var carried: String = row[0]
 					check(UiText.width(carried) <= inside, "'%s' fits" % carried)
 				inv.slots[15] = null
 				inv.slots[0] = ItemStack.new(w, 1, 0)
-				for row: Array in WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.pieces(p)[0]):
+				for row: Array in WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.weapon(p)):
 					var line: String = row[0]
 					check(UiText.width(line) <= inside, "'%s' fits" % line)
-				for s: ItemStack in WornPanel.pieces(p):
+				for s: ItemStack in [WornPanel.weapon(p)] as Array[ItemStack]:
 					check(maxi(UiText.width(NamesKo.item(s.id)), UiText.width(WornPanel.said(p, s))) <= inside - Hud.SLOT - 4, "%s's lines fit" % s.id)
-		note("the worn gear's panel: %d px at the most of %d (wide key names: %s)" % [tallest, at.y - Hud.notes_end(), wide])
+		note("the worn gear's panel: %d px at the most of %d (wide key names: %s), what a death wears told in %d of %d" % [tallest, at.y - Hud.notes_end(), wide, with_death, looks])
+		check(wide or with_death == looks, "what a death wears: always with the usual key names")
 		check(at.y - tallest >= Hud.notes_end(), "it leaves the notes their place (wide key names: %s)" % wide)
 	p.data.collection = col_was
 	hud.set_open(false)
 	GameSettings.new().apply()
 	at = Hud.worn_at(Config.HOTBAR_SLOTS, view)
-	check(UiText.width(NamesKo.worn_defence(5, 1)) <= inside, "and the defence's")
+	check(UiText.width(NamesKo.worn_sum(5, 1)) <= inside, "and the defence's")
 	check(at.x - WornPanel.WIDTH > Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT, "right of the bag")
 	inv.clear()
 	inv.armor = armor_was
+	inv.put_on(Gear.PART_HAT, hat_was)
 	inv.load_state(kept, was)
 
 
@@ -1742,6 +1767,10 @@ func _check_wear_click(main: Main) -> void:
 	main.unequip_armor()
 	check_eq([main.net.local_ops.size(), main.net.local_ops[0].slot, main.net.local_ops[0].count], [1, NetProtocol.ARMOR_OFF, Gear.PART_TOP],
 		"and taking it off names the top")
+	main.net.local_ops.clear()
+	main.hud.armor_clicked.emit(Gear.PART_HAT)
+	check_eq([main.net.local_ops.size(), main.net.local_ops[0].slot, main.net.local_ops[0].count], [1, NetProtocol.ARMOR_OFF, Gear.PART_HAT],
+		"the hat's place names the hat")
 	main.net.local_ops.clear()
 	main.net.role = role
 	p.local_input = false
@@ -1864,9 +1893,15 @@ func _check_session() -> void:
 	m.player.inventory.wear(ItemStack.new(&"armor_t1", 1, 0))
 	m.inventory_dirty = false
 	m.player.take_hit(Config.HERETIC_DAMAGE, true)
-	check_eq(m.player.vitals.hp, 92, "a host player's armour takes 4 off a knife (M7c)")
+	check_eq(m.player.vitals.hp, 91, "a host player's armour takes 3 off a knife (M7c)")
 	check_eq(m.player.inventory.armor.durability, 99, "and wears 1")
 	check(m.inventory_dirty, "the owner gets its inventory again")
+	m.player.inventory.wear(null)
+	m.player.inventory.wear(ItemStack.new(&"hat_t1", 1, 0))
+	m.player.vitals.invuln_ticks = 0
+	m.inventory_dirty = false
+	m.player.take_hit(Config.HERETIC_DAMAGE, true)
+	check(m.inventory_dirty and m.player.inventory.piece(Gear.PART_HAT).durability == 99, "a hat alone: worn too, and its owner is told")
 
 
 ## The same armoured fight twice: the same HP, heretic HP and durabilities every 25 ticks.

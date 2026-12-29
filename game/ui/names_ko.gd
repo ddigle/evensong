@@ -16,6 +16,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
+	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -122,16 +123,16 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다.", "{crystal_from}"],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
 	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
-## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
-const ARMOR_T2_DEFENCE: int = 5
 
 ## Collection entries (Config.COLLECTION_ENTRIES ids).
 const ENTRIES: Dictionary[StringName, String] = {
@@ -202,6 +203,8 @@ static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> Str
 ## R89: what the element on `id` does.
 static func element_does(id: StringName) -> String:
 	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
+	if Gear.part_of(id) == Gear.PART_HAT:
+		text = text.replace("(합쳐서 절반까지)", "")  # the armours' cards say it; a hat's has no row for it (InfoCard.BAG_MAX_H)
 	return text.format(facts(id))
 
 
@@ -244,7 +247,7 @@ static func used_at(id: StringName) -> String:
 ## defence, its potion's row of Config).
 static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dictionary:
 	var g: int = maxi(grade, ItemDB.Grade.COMMON)
-	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), ARMOR_T2_DEFENCE)
+	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), 0)
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
@@ -376,7 +379,7 @@ const HINTS: Dictionary[String, String] = {
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
-const WEAR_FROM_BAG: String = "가방 갑옷에"
+const WEAR_FROM_BAG: String = "가방에서"
 
 
 ## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
@@ -794,10 +797,13 @@ static func cut_to(text: String, w: int) -> String:
 
 ## Another player on this map went down, said by its class (Main reads it from the Player, which has no name; v21's room names are only in
 ## the join and leave notes and the pause menu).
-## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone).
-static func friend_down(class_id: String, can_help: bool = true) -> String:
+## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone); `afar`: its key 3 raises too.
+static func friend_down(class_id: String, can_help: bool = true, afar: bool = false) -> String:
 	if not can_help:
 		return "%s 쓰러짐" % class_name_of(class_id)
+	if afar:
+		return "%s 쓰러짐 · 곁에서 %s 길게, 멀리서는 %s %s으로 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를"),
+			GameSettings.action_label(&"skill_3"), skill(Skills.ROSE_WINDOW)]
 	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
@@ -940,6 +946,11 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 ## ● R116: what an armour of Config.DASH_ARMOR does, said when it is first put on.
 static func dash_armor_note(id: StringName) -> String:
 	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
+
+
+## What a hat does (Config.HATS_HANDS, HATS_SHOT), said when it is first put on.
+static func hat_note(id: StringName) -> String:
+	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
 
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
@@ -1120,7 +1131,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
 	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
-	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
+	Gear.WHY_NOT_ARMOR: "입는 것이 아닙니다", Gear.WHY_NO_ARMOR: "입은 것이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
 	# The altar (AltarMove, Prayer).
 	AltarMove.WHY_NO_ALTAR: "제단이 없습니다", AltarMove.WHY_SURFACE: "제단은 지상에만 둡니다",
 	AltarMove.WHY_CARRYING: "제단을 든 채로는 할 수 없습니다", AltarMove.WHY_NOT_OPEN: "제단을 놓을 빈 땅이 아닙니다",
@@ -1293,7 +1304,6 @@ static func with_key(label: String) -> String:
 
 ## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
 const WORN_TITLE: String = "내 장비"
-const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
 const WORN_NO_WEAPON: String = "든 무기가 없습니다"
 const WORN_KNIFE: String = "이단의 칼"
 const WORN_SHOT: String = "석궁"
@@ -1301,8 +1311,8 @@ const WORN_HALF: String = "절반"
 const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
 
 
-static func worn_defence(armor: int, shared: int) -> String:
-	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
+## On an armour's card while no hat is on (InfoCard.with_hat).
+const WITH_HAT: String = "{hat}까지 입으면 방어 {n}"
 
 
 ## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
@@ -1310,6 +1320,8 @@ const PARTS: Dictionary[StringName, String] = {
 	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
 }
 const PART_EMPTY: String = "비어 있습니다."
+const PART_WEAR: String = "손에 들고 클릭하면 입습니다."
+const PART_MAKE: String = "모루에서 만듭니다."
 const WORN_ALL: String = "입은 것"
 
 
@@ -1346,6 +1358,8 @@ const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
 const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
+const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
+const COMPARE_SHOT_NOT: String = "날아오는 것에 끊김"
 const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
@@ -1478,7 +1492,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}으로 드는 화살·침·불덩이를 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
 	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지, {range_px} 안의 벽에 가리지 않은 적마다 별이 하나씩 떨어져 피해 {damage}.",
 	&"evening_bell": "둘레 {radius_px}의 적에게 종이 {tolls}번 울려 밀치고 피해 {damage}씩. 벽에 부딪히면 더 다칩니다. 안의 불과 오염 웅덩이가 꺼집니다.",
-	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 쓰러진 하나를 일으키고 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 하나에 지구력 {endurance}({endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 사제의 기도가 끊깁니다.",
 }

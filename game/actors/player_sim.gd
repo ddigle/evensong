@@ -274,17 +274,18 @@ func _dash_move(data: WorldData, delta: float) -> void:
 ## A hit of `amount` (M4a): nothing while down, dead or invulnerable (after a hit, dashing). Otherwise
 ## the HP drop (less Config.PLAYER_DEFENCE, 0 in M4a); at 0 the player goes DOWN (its action and dash
 ## stop), else it is staggered (its action is cut off) and invulnerable for a moment. Returns HURT and /
-## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour): the HP drop, the
-## flash and going down are the same, but what it does (its action, its channel, its dash, its walk) goes on and it gets no moment of
-## invulnerability (standing in a pool would shield it from everything else).
-## R84 (사람이 정함): a corruption pool's pulse (`pool`) leaves no invulnerability after it, whatever armour is worn (the silver armour's
-## `steady` already left none): standing in pools before the saint no longer shields from its blows.
+## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour; a blow a hat
+## holds against, Gear.firm_against): the HP drop, the flash, going down and the moment of invulnerability are the same (a leader's three bolts at once
+## land one), but what it does (its action, its channel, its dash, its walk) goes on.
+## R84 (사람이 정함): a corruption pool's pulse (`pool`) leaves no invulnerability after it, whatever armour is worn: standing in pools before the
+## saint no longer shields from its blows.
 func hurt(amount: int, steady: bool = false, pool: bool = false) -> int:
 	if vit.life != Vitals.Life.ALIVE or vit.invulnerable():
 		return 0
 	vit.hp = maxi(vit.hp - maxi(amount - Config.PLAYER_DEFENCE, 0), 0)
 	vit.flash_ticks = Config.HIT_FLASH_TICKS
 	if steady and vit.hp > 0:
+		vit.invuln_ticks = 0 if pool else Config.HURT_INVULN_TICKS
 		return HURT
 	action = -1
 	action_tick = 0

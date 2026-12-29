@@ -145,6 +145,11 @@ func staggered() -> bool:
 	return hurt_ticks > 0
 
 
+## A blow landed a moment ago (as long as a stagger lasts), also one a hat held against: that one leaves only its shield (PlayerSim.hurt).
+func struck() -> bool:
+	return staggered() or invuln_ticks > Config.HURT_INVULN_TICKS - Config.HURT_TICKS
+
+
 ## No damage lands now (after a hit, or dashing with Config.DASH_INVULNERABLE).
 func invulnerable() -> bool:
 	return invuln_ticks > 0 or (Config.DASH_INVULNERABLE and dash_ticks > 0)

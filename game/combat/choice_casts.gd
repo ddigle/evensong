@@ -37,6 +37,8 @@ class Cast:
 	var announced: bool = false
 	## A mirror's: how many came down too long before it was first seen here to be shown or heard (LATE_TICKS).
 	var missed: int = 0
+	## rose_window, a mirror's: whom its light was about to get up when last asked (raising; an instance id).
+	var friend: int = 0
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
@@ -372,6 +374,7 @@ func step(players: Array[Player] = []) -> void:
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
 			_land(c, c.spots[c.done - 1])
+			_raise(c, players)
 		if c.age < c.over_at():
 			going.append(c)
 	list = going
@@ -391,6 +394,46 @@ func _heal(c: Cast, players: Array[Player]) -> void:
 			a.count("cast_healed", gained)
 			a.heal_threat(c.owner_id, p, gained, players)
 			a.add_burst(Arena.BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), c.owner_id)
+
+
+## rose_window: as its light ends, who is down in it gets up.
+func _raise(c: Cast, players: Array[Player]) -> void:
+	if Skills.num_i(c.skill, "raises") <= 0:
+		return
+	var p: Player = raised(c.spots[0], c.radius, c.owner_id, players)
+	if p == null:
+		return
+	p.revive_now()
+	var a: Arena = _arena.get_ref()
+	a.count("revived")
+	a.count("cast_raised")
+
+
+## The one of `players` a rose window's light at `at` gets up when it ends in `ticks`: of those down in it who have longer than that left, the
+## nearest to its middle. Not its caster `by` (○: put down before a fall it would be a second life). Null: nobody.
+static func raised(at: Vector2, radius: float, by: int, players: Array[Player], ticks: int = -1) -> Player:
+	var best: Player = null
+	for p: Player in players:
+		if p.vitals.life != Vitals.Life.DOWN or p.get_instance_id() == by or Config.DOWN_TICKS - p.vitals.life_ticks <= ticks:
+			continue
+		var far: float = p.sim_position.distance_to(at)
+		if far <= radius and (best == null or far < best.sim_position.distance_to(at)):
+			best = p
+	return best
+
+
+## How far the light over `p` has come to getting it up (0..1; 0: none is about to), as things stand: for its bars. On a mirror too.
+func raising(p: Player, players: Array[Player]) -> float:
+	var share: float = 0.0
+	for c: Cast in list:
+		if Skills.num_i(c.skill, "raises") <= 0:
+			continue
+		if c.done == 0 and raised(c.spots[0], c.radius, c.owner_id, players, c.delay - c.age) == p:
+			c.friend = p.get_instance_id()
+			share = maxf(share, float(c.age) / c.delay)
+		elif mirror and c.done > 0 and c.friend == p.get_instance_id():
+			share = 1.0  # her own cast is drawn a few ticks ahead of her friends: he is about to be seen getting up
+	return share
 
 
 ## It comes down though its caster is down by now, as an arrow in the air does (whoever is hit does not turn to one that is down).
