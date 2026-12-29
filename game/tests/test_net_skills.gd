@@ -602,6 +602,11 @@ func _check_hand_codec() -> void:
 		var later: NetProtocol.InputFrame = Main.request(op, i, day + 1)
 		later.map = f.map
 		check(not f.same_request(other) and not f.same_request(later), "another villager's, another day's: another request")
+		f.thing = true
+		var at_thing: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		var q: NetProtocol.InputPacket = NetProtocol.decode_inputs(at_thing)
+		check(at_thing.size() == bytes.size() and at_thing[at + 1] == i | 0x80 and q.ok and q.frames[0].thing and q.frames[0].slot == i and not p.frames[0].thing
+			and not f.same_request(p.frames[0]), "at villager %d's thing: one bit more, no byte, another request" % i)
 	var literal: NetProtocol.InputFrame = Main.request(op, 2, 0x0A0B)
 	literal.map = Config.MAP_SURFACE
 	var good: PackedByteArray = NetProtocol.encode_inputs([literal] as Array[NetProtocol.InputFrame])

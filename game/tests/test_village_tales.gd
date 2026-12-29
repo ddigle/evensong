@@ -13,7 +13,7 @@ func run() -> Array[String]:
 	_check_told()
 	_check_words(&"farmer", "회복 약초 씨앗 3개")
 	_check_words(&"smith", "등불 기둥 3개")
-	_check_words(&"miller", "")
+	_check_words(&"miller", "버섯 수프 3개")
 	_check_scene()
 	_check_hone()
 	for kind: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
@@ -106,14 +106,20 @@ func _check_end() -> void:
 	check_eq(VillagerTalk.hand_over(&"farmer", r, bag, p), "", "the next favour")
 	check_eq(bag.count_of(&"seed_healing"), 3, "the gift comes once")
 	var other: WorldProgress = WorldProgress.new()
+	other.tales[&"innkeeper"] = 11
+	var wish: VillagerTalk.Request = VillagerTalk.request(&"innkeeper", 5, 1, 0)
+	bag.clear()
+	bag.add(wish.item, wish.count)
+	check(VillagerTalk.hand_over(&"innkeeper", wish, bag, other).is_empty() and other.tale(&"innkeeper") == 11, "one whose tale has no end yet: thanked as ever, and his number waits before it")
+	other.tales[&"innkeeper"] = 40
+	other.pass_time(1, 0)
+	check(other.serve(&"innkeeper") and other.tale(&"innkeeper") == 11, "one that was past it comes back to wait")
+	# The miller had none till the dishes came: a world that waited for it has his soups with the next favour.
 	other.tales[&"miller"] = 11
 	var iron: VillagerTalk.Request = VillagerTalk.request(&"miller", 5, 1, 0)
 	bag.clear()
 	bag.add(iron.item, iron.count)
-	check(VillagerTalk.hand_over(&"miller", iron, bag, other).is_empty() and other.tale(&"miller") == 11, "one whose tale has no end yet: thanked as ever, and his number waits before it")
-	other.tales[&"miller"] = 40
-	other.pass_time(1, 0)
-	check(other.serve(&"miller") and other.tale(&"miller") == 11, "one that was past it comes back to wait")
+	check(VillagerTalk.hand_over(&"miller", iron, bag, other).is_empty() and other.tale(&"miller") == 12 and bag.count_of(Meal.SOUP) == 3, "the miller's end: three soups")
 
 
 func _says(v: VillagerTalk.Visit, p: WorldProgress, n: int) -> Array[String]:
@@ -187,7 +193,7 @@ func _check_hone() -> void:
 	p.mark(WorldProgress.MARK_LED)
 	p.pass_time(DayClock.cycle() - 1, 0)
 	check_eq(VillageTales.hone(p, sword), "", "a new dawn: again")
-	for why: String in [VillageTales.WHY_SESSION, VillageTales.WHY_DONE, VillageTales.WHY_HAND, VillageTales.WHY_PLAIN, VillageTales.WHY_BROKEN, VillageTales.WHY_KEEN] as Array[String]:
+	for why: String in [VillageTales.WHY_DONE, VillageTales.WHY_HAND, VillageTales.WHY_PLAIN, VillageTales.WHY_BROKEN, VillageTales.WHY_KEEN] as Array[String]:
 		check(NamesKo.knows_refusal(why), "it has words: %s" % why)
 
 
@@ -323,6 +329,25 @@ func _check_stone(kind: int) -> void:
 	check(main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")), "%s: and a note says so" % name)
 	inv.selected_stack().tempered = 0
 	check(main.pick_up() and inv.selected_stack().tempered == 0 and main.prompt_for(me)[1] == NamesKo.GRINDSTONE, "%s: once a day" % name)
+	# A session's guest: the host is asked, and nothing is said before the bag has it (SessionHost._hone: tests/test_net_day.gd).
+	p.marks = 0
+	main.net.role = NetSession.Role.CLIENT
+	main.hud._note_texts.clear()
+	check(main.pick_up() and main.pick_up() and main.net.local_ops.size() == 1 and main.net.local_ops[0].thing and main.net.local_ops[0].op == NetProtocol.Op.HAND,
+		"%s: in a session the host is asked, once" % name)
+	main._await_hone()
+	check(inv.selected_stack().tempered == 0 and p.marks == 0 and main.hud._note_texts.is_empty(), "%s: nothing yet" % name)
+	inv.selected_stack().tempered = Config.HAMMER_KEEPS
+	main._await_hone()
+	check(p.marked(WorldProgress.MARK_HONED) and main.hud._note_texts.count(NamesKo.hammered(&"sword_t1")) == 1, "%s: the bag has it: the note" % name)
+	p.marks = 0  # one who left and came back: his copy does not know
+	inv.selected_stack().tempered = 0
+	main.pick_up()
+	main._ticks_run += Main.BLOW_WAIT_TICKS
+	main._await_hone()
+	check_eq(main.hud.refused_now(), NamesKo.refusal(VillageTales.WHY_DONE), "%s: no answer: he had his turn" % name)
+	main.net.local_ops.clear()
+	main.net.role = NetSession.Role.OFFLINE
 	inv.slots[inv.selected] = here
 	me.carrying_altar = true
 	check_ne(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: not with the altar in his arms" % name)

@@ -8,8 +8,8 @@ extends RefCounted
 ## OUTSIDE: past the map's edge (the press is taken, and refused). NOTHING: the press is free to be the prayer's tap. STATION (R82 craft-5): a
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
-## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales), on this machine only; the
-## first played alone, in a session it is refused. TOMB: the second dungeon's tomb, shut (Tomb.press; not in a session yet).
+## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
+## host's to give in a session (SessionHost._hone), the second on this machine only. TOMB: the second dungeon's tomb, shut (Tomb.press; not in a session yet).
 enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB }
 
 

@@ -57,6 +57,8 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = Building.demolish(p.data, p.sim_position, Inventory.new(), f.cell, around.bodies, around.players).why
 		NetProtocol.Op.CRAFT:
 			what = "recipe"
+			if f.blow:
+				return PackedStringArray(["", what])  # the one more blow (Hammer): a poor one is no refusal
 			var all: Array[Crafting.Recipe] = Crafting.recipes()
 			if f.recipe >= 0 and f.recipe < all.size():
 				var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, all[f.recipe].station)
@@ -75,7 +77,8 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			what = "choose"
 			why = "" if p.choice_shared else Skills.WHY_LOCKED  # a host with the choice skills judges it (SessionHost._choose)
 		NetProtocol.Op.HAND:
-			why = VillagerTalk.WHY_SESSION  # v29: nor a villager's request handed over (a session's villagers ask for nothing)
+			# v29: nor a villager's request handed over (a session's villagers ask for nothing)
+			why = VillageTales.hone_refusal(around.progress, p.inventory.selected_stack()) if f.thing else VillagerTalk.WHY_SESSION
 	return PackedStringArray([why, what])
 
 

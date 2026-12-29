@@ -3,12 +3,14 @@ extends "res://tests/test_net_shop.gd"
 ## alone (WorldProgress.pass_time, Morning). The day's number on both machines: tests/test_net_skills.gd (_check_day_cells).
 ##   - what the dawn brings goes to the guest as edits: the same world, and he reads the same news off it as the host is told
 ##   - the wind's sprout is among the plots of the host's farm
+##   - the smith's grindstone: once a day for each, for who stands by it with something that wears; who left and came back has had his
 ##   - the merchant's money for the day is one purse for all who play, larger with more of them, and whole again at dawn
 
 
 func run() -> Array[String]:
 	await _check_mornings()
 	await _check_day_money()
+	await _check_grindstone()
 	return failures
 
 
@@ -132,3 +134,94 @@ func _check_day_money() -> void:
 	_tick(r, 12)
 	check(p.bought == ({&"wood": each} as Dictionary[StringName, int]) and inventories_agree(r), "and he buys")
 	_free_rig(r)
+
+
+## The smith's grindstone (SessionHost._hone).
+func _check_grindstone() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 2
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	p.altar_tier = Config.ALTAR_TIER_MAX
+	p.revision += 1
+	_tick(r, Config.NET_TICK_RATE + 2)
+	var its: Array[Vector2i] = VillageTales.tiles(d, &"smith")
+	if not check(not its.is_empty(), "setup: the smithy stands"):
+		_free_rig(r)
+		return
+	var before: Vector2 = feet_in(its[0] + Vector2i.DOWN)
+	var c: Client = _join(r, 101, "archer", before, false)
+	var m: NetMember = hm(r, c)
+	r.s.local.player.teleport(before)
+	for who: NetMember in [m, r.s.local] as Array[NetMember]:
+		var bag: Inventory = who.player.inventory
+		bag.clear()
+		bag.add(&"sword_t1", 1)
+		bag.add(&"pickaxe_t1", 1)
+		bag.add(&"log", 1)
+		bag.select(0)
+	_tick(r, 2 * r.delay + 4)
+	_ask(r, m, _stone())
+	check(m.refused(WorldItems.WHY_REACH) == 1 and m.player.inventory.stack_at(0).tempered == 0, "no favour done: no new grindstone")
+	p.tales[&"smith"] = VillageTales.GIVES
+	p.serve(&"smith")
+	p.tales[&"smith"] = VillageTales.GIVES
+	_ask(r, m, _stone())
+	check_eq(m.refused(WorldItems.WHY_REACH), 2, "the day of the seventh: not yet")
+	p.served.clear()
+	m.player.teleport(before + Vector2(0, 5 * Config.TILE))
+	_ask(r, m, _stone())
+	check_eq(m.refused(WorldItems.WHY_REACH), 3, "five tiles off")
+	m.player.teleport(before)
+	var other: NetProtocol.InputFrame = _stone()
+	other.slot = VillagerTalk.IDS.find(&"miller")
+	_ask(r, m, other)
+	check_eq(m.refused(WorldItems.WHY_REACH), 4, "the miller's: nothing the host does")
+	m.player.inventory.select(2)
+	_ask(r, m, _stone())
+	check_eq(m.refused(VillageTales.WHY_HAND), 1, "a log in hand")
+	m.player.inventory.select(0)
+	c.action = NetBot.Action.new()
+	c.action.op = _stone()
+	_tick(r, 2 * r.delay + 6)
+	check(m.player.inventory.stack_at(0).tempered == Config.HAMMER_KEEPS and c.s.local.player.inventory.stack_at(0) != null
+		and c.s.local.player.inventory.stack_at(0).tempered == Config.HAMMER_KEEPS and p.marks == 0, "the guest's sword: his bag has it, the host's own turn is still to come (%s)" % [m.ops_refused])
+	m.player.inventory.select(1)
+	_ask(r, m, _stone())
+	check(m.refused(VillageTales.WHY_DONE) == 1 and m.player.inventory.stack_at(1).tempered == 0, "once a day")
+	_ask(r, r.s.local, _stone())
+	check(r.s.local.player.inventory.stack_at(0).tempered == Config.HAMMER_KEEPS and p.marked(WorldProgress.MARK_HONED), "the host has his own, and his world's file will say so")
+	_ask(r, r.s.local, _stone())
+	check_eq(r.s.local.refused(VillageTales.WHY_DONE), 1, "once too")
+	r.host.on_peer_disconnected(c.peer)
+	r.clients.erase(c)
+	var again: Client = _join(r, 102, "archer", before, false)
+	m = hm(r, again)
+	m.player.inventory.clear()
+	m.player.inventory.add(&"sword_t1", 1)
+	m.player.inventory.select(0)
+	_ask(r, m, _stone())
+	check_eq(m.refused(VillageTales.WHY_DONE), 1, "the archer left and is back: he had his today")
+	_dawn(r)
+	m.player.teleport(before)
+	_ask(r, m, _stone())
+	r.s.local.player.inventory.select(1)
+	_ask(r, r.s.local, _stone())
+	check(m.player.inventory.stack_at(0).tempered == Config.HAMMER_KEEPS and r.s.local.player.inventory.stack_at(1).tempered == Config.HAMMER_KEEPS, "a new day: both again")
+	_free_rig(r)
+
+
+## One request on the host, once the budget of the ones before is back.
+func _ask(r: Rig, m: NetMember, f: NetProtocol.InputFrame) -> void:
+	_tick(r, 30)
+	r.host.run_frame(m, f)
+
+
+static func _stone() -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 1)
+	f.map = Config.MAP_SURFACE
+	f.thing = true
+	return f

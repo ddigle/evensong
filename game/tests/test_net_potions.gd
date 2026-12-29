@@ -22,6 +22,8 @@ const HERB: String = "herbalist"
 func run() -> Array[String]:
 	_check_codec()
 	await _check_craft_requests()
+	await _check_hammer()
+	await _check_hammer_link()
 	await _check_throw_requests()
 	await _check_poison_kill()
 	await _check_heal_and_buff()
@@ -202,6 +204,11 @@ func _check_codec() -> void:
 		"a THROW round trips (M9c: its cursor in whole px: %s)" % (p.frames[0].cursor if p.ok else Vector2.INF))
 	check(p.ok and p.frames[2].op == NetProtocol.Op.CRAFT and p.frames[2].recipe == Crafting.recipe_count() - 1
 		and p.frames[2].map == Config.MAP_SURFACE and p.frames[1].op == NetProtocol.Op.NONE, "a CRAFT round trips")
+	frames[2].blow = true
+	var blow: PackedByteArray = NetProtocol.encode_inputs(frames)
+	var told: NetProtocol.InputPacket = NetProtocol.decode_inputs(blow)
+	check(blow.size() == bytes.size() and told.ok and told.frames[2].blow and told.frames[2].recipe == Crafting.recipe_count() - 1 and p.ok and not p.frames[2].blow
+		and not told.frames[2].same_request(p.frames[2]), "a blow (Hammer) is that CRAFT with one bit more, no byte, and another request")
 	check(NetProtocol.op_has_map(NetProtocol.Op.THROW) and NetProtocol.op_has_map(NetProtocol.Op.CRAFT),
 		"both name the map they were made on (\"wrong map\" on any other)")
 	var at: int = NetProtocol.INPUT_HEADER + 3 + 1
@@ -488,6 +495,117 @@ func _check_craft_requests() -> void:
 
 
 # --- the host against a malicious client: throwing and drinking ------------------------------------------
+
+## The one more blow after a repair (Hammer) as the host takes it: which it refuses, and that none of them makes, spends or mends anything.
+func _check_hammer() -> void:
+	var r: Rig = _rig(HERB)
+	await await_frames(1)
+	var tile: Vector2i = south_of_altar(r, 4)
+	r.surface.data.put_placeable(Rect2i(tile, Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	var c: Client = await _join_quiet(r, 101, "paladin", _feet(tile + Vector2i(0, 2)))
+	var m: NetMember = hm(r, c)
+	var inv: Inventory = m.player.inventory
+	var sword: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 50)
+	var spare: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 60)
+	inv.seen[&"sword_t1"] = true
+	var lag: int = Config.HAMMER_LAG_TICKS
+	# [ticks after the repair, what happens between, why it is refused ("" = taken)]
+	for row: Array in [[Config.HAMMER_FROM_TICKS - lag - 1, "", Hammer.LOG_MISSED], [Config.HAMMER_FROM_TICKS - lag, "", ""], [40, "", ""],
+			[Config.HAMMER_UNTIL_TICKS + lag - 1, "", ""], [Config.HAMMER_UNTIL_TICKS + lag, "", Hammer.LOG_MISSED], [40, "no repair", Hammer.LOG_COLD],
+			[40, "given away", Hammer.LOG_COLD], [40, "worn part", Hammer.LOG_COLD], [40, "another made", Hammer.LOG_COLD], [40, "away", Crafting.WHY_NO_STATION]]:
+		var wait: int = row[0]
+		var between: String = row[1]
+		var why: String = row[2]
+		var named: String = "%d ticks, '%s'" % [wait, between]
+		inv.clear()
+		inv.add(&"ingot_iron", 9)
+		inv.add(&"ore_iron", 9)
+		inv.slots[5] = sword
+		inv.slots[6] = spare
+		sword.durability = 50
+		sword.tempered = 0
+		m.hot = null
+		m.player.teleport(_feet(tile + Vector2i(0, 2)))
+		_refill(m)
+		if between != "no repair":
+			host_frame(r, m, _craft(Config.MAP_SURFACE, &"repair_sword_t1"))
+			check(sword.durability == 120 and m.hot == sword, "%s: mended (%s)" % [named, m.ops_refused])
+		if between == "given away":
+			inv.slots[5] = null
+		elif between == "another made":
+			inv.seen[&"ore_iron"] = true
+			host_frame(r, m, _craft(Config.MAP_SURFACE, &"ingot_iron"))
+			check(m.hot == null, "%s: the metal is left" % named)
+		elif between == "away":
+			m.player.teleport(_feet(tile + Vector2i(0, 9)))
+		_refill(m)
+		r.s.tick = m.hot_at + wait - 1
+		var iron: int = inv.count_of(&"ingot_iron")
+		var refused: int = m.refused(why)
+		var done: int = m.ops_done.get("craft", 0)
+		m.inventory_dirty = false
+		host_frame(r, m, _blow(&"repair_hat_t1" if between == "worn part" else &"repair_sword_t1"))
+		var made: int = m.ops_done.get("craft", 0)
+		check_eq(sword.tempered, Config.HAMMER_KEEPS if why.is_empty() else 0, "%s: its uses (%s)" % [named, m.ops_refused])
+		check(m.inventory_dirty == why.is_empty() and (why.is_empty() or m.refused(why) == refused + 1), "%s: told to its owner, or refused as '%s'" % [named, why])
+		check(spare.durability == 60 and spare.tempered == 0 and inv.count_of(&"ingot_iron") == iron and made == done, "%s: and nothing else" % named)
+		if why.is_empty():
+			sword.tempered = 0
+			host_frame(r, m, _blow(&"repair_sword_t1"))
+			check(sword.tempered == 0 and spare.durability == 60, "%s: one blow a repair" % named)
+	_free_rig(r)
+
+
+static func _blow(repair: StringName) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = _craft(Config.MAP_SURFACE, repair)
+	f.blow = true
+	return f
+
+
+static func _refill(m: NetMember) -> void:
+	for i: int in Config.NET_OP_INTERVAL_TICKS * Config.NET_OP_BURST:
+		m.refill_ops()
+
+
+## A guest strikes in every tick of the moment his own machine shows, over a link of 100 ms each way with +-30 ms of jitter that loses one packet in
+## twenty: the host takes them all, though its own count of the ticks is not his.
+func _check_hammer_link() -> void:
+	var r: Rig = _rig(HERB)
+	await await_frames(1)
+	var tile: Vector2i = south_of_altar(r, 4)
+	r.surface.data.put_placeable(Rect2i(tile, Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	var c: Client = _join(r, 101, "paladin", _feet(tile + Vector2i(0, 2)), false)
+	var m: NetMember = hm(r, c)
+	var inv: Inventory = m.player.inventory
+	var index: int = Crafting.index_of(&"repair_sword_t1")
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var off: Dictionary[int, int] = {}
+	var hits: int = 0
+	for press: int in range(Config.HAMMER_FROM_TICKS, Config.HAMMER_UNTIL_TICKS):
+		inv.clear()
+		inv.add(&"ingot_iron", 4)
+		inv.add_stack(ItemStack.new(&"sword_t1", 1, 0, 50))
+		var phase: float = rng.randf()
+		for t: int in press + 40:
+			c.action = idle_for(c.s.local.player)
+			if t == 1 or t == 1 + press:
+				c.action.op = Main.craft_request(index, t > 1)
+			r.delay = ceili(phase + rng.randf_range(70.0, 130.0) * Config.NET_TICK_RATE / 1000.0)
+			var sent: int = r.up.size()
+			var hot: ItemStack = m.hot
+			_tick(r)
+			if r.up.size() > sent and rng.randf() < 0.05:
+				r.up.pop_back()
+			if hot != null and m.hot == null:
+				var by: int = r.s.tick - m.hot_at - press
+				off[by] = off.get(by, 0) + 1
+		hits += int(inv.stack_at(1).tempered == Config.HAMMER_KEEPS and inv.count_of(&"ingot_iron") == 2)
+	off.sort()
+	check_eq(hits, Config.HAMMER_UNTIL_TICKS - Config.HAMMER_FROM_TICKS, "every one of them is taken (the host's count off by %s)" % [off])
+	check(off.size() > 1, "the link did move them")
+	_free_rig(r)
+
 
 func _check_throw_requests() -> void:
 	var r: Rig = _rig("paladin")

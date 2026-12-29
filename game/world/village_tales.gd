@@ -3,9 +3,8 @@ extends RefCounted
 ## A villager's tale (docs/design/life.md "이야기줄", ○): so many favours (WorldProgress.tales, saved and sent already) and it begins, so many more and
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
 ## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
-## not wear for its next uses; and lantern posts), and the miller's but for its end (his pinwheel tells tomorrow morning's weather). The words:
-## NamesKo.VILLAGER_TALES.
-## In a session the things stand and the seeds come as alone; the tales are told alone only, as the requests are.
+## not wear for its next uses; and lantern posts), and the miller's (his pinwheel tells tomorrow morning's weather; and mushroom soups). The words: NamesKo.VILLAGER_TALES.
+## In a session the things stand and work and the seeds come as alone; the tales are told alone only, as the requests are.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3
@@ -16,6 +15,7 @@ const ENDS: int = 12
 const GIFTS: Dictionary[StringName, Array] = {
 	&"farmer": [[&"seed_healing", 3], [&"seed_buff", 3]],
 	&"smith": [[&"lantern", 3]],
+	&"miller": [[&"mushroom_soup", 3]],
 }
 ## What lies by the scarecrow of a morning, day about (the poison herb's seed is the herbalist's, ● R37).
 const SEEDS: Array[StringName] = [&"seed_healing", &"seed_buff"]
@@ -38,7 +38,6 @@ const REACH: int = 5
 ## IMPL: how far to each side of its foot (px) a thing takes up a tile, so that where it stands astride two either is it.
 const HALF_WIDTH: int = 4
 ## Why the grindstone does nothing (hone_refusal); none of them takes the day's turn.
-const WHY_SESSION: String = "the grindstone is not for a session yet"
 const WHY_DONE: String = "the grindstone was used today"
 const WHY_HAND: String = "no weapon or tool in hand for the grindstone"
 const WHY_PLAIN: String = "what is in hand never wears"
@@ -95,6 +94,12 @@ static func foot(data: WorldData, id: StringName) -> Vector2:
 	return Vector2.INF
 
 
+## Whether whoever stands at `feet` (px) reaches `id`'s thing, which stands in `data`'s village.
+static func reached(data: WorldData, id: StringName, feet: Vector2) -> bool:
+	return data != null and data.map_id == Config.MAP_SURFACE and stands(data.progress, id) \
+		and tiles(data, id).any(func(c: Vector2i) -> bool: return WorldItems.in_reach(feet, c))
+
+
 ## The tiles `id`'s thing takes up (none: that village has none, or its plot does not stand yet).
 static func tiles(data: WorldData, id: StringName) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -111,8 +116,11 @@ static func tiles(data: WorldData, id: StringName) -> Array[Vector2i]:
 
 ## Why the grindstone does nothing for `piece` in hand (null: an empty hand) in the world of `p` ("": it does).
 static func hone_refusal(p: WorldProgress, piece: ItemStack) -> String:
-	if p == null or p.marked(WorldProgress.MARK_HONED):
-		return WHY_DONE
+	return WHY_DONE if p == null or p.marked(WorldProgress.MARK_HONED) else piece_refusal(piece)
+
+
+## The same of `piece` alone, whoever's turn it is.
+static func piece_refusal(piece: ItemStack) -> String:
 	if piece == null or piece.def() == null or piece.def().kind != ItemDB.Kind.TOOL:
 		return WHY_HAND
 	if piece.max_durability() == 0:

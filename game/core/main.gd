@@ -721,6 +721,7 @@ func _physics_process(delta: float) -> void:
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 			_look_for_morning()
+			_await_hone()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
 		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
@@ -1069,6 +1070,9 @@ func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if player == null or not is_instance_valid(player) or hud == null:
 		return
+	var h: Hammer = hud.crafting.hammer
+	if f.op == NetProtocol.Op.CRAFT and not f.blow and h != null and h.recipe == Crafting.recipe_at(f.recipe):
+		h.ticks = 0  # the repair went out only now: the host counts from this frame
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
@@ -1332,19 +1336,53 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	return FKey.press(p, cell, folk, beasts, things)
 
 
-## F at the smith's new grindstone (VillageTales.hone), played alone: what is in hand does not wear for its next uses, as after the blow at the anvil.
+## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
+## session once for each: the host is asked (SessionHost._hone), and it is told of when the bag has the uses (_await_hone).
 func hone() -> void:
 	var piece: ItemStack = player.inventory.selected_stack()
-	var why: String = VillageTales.WHY_SESSION if _in_session() else VillageTales.hone(world_progress(), piece)
+	var why: String = VillageTales.hone_refusal(world_progress(), piece)
 	if not why.is_empty():
 		say_refused(why, "hone")
 		return
-	print("EVENSONG_VILLAGE honed item=%s day=%d" % [piece.id, world_progress().day])
-	player.inventory.changed.emit()
+	if not _in_session():
+		VillageTales.hone(world_progress(), piece)
+		player.inventory.changed.emit()
+		_honed(piece.id)
+	elif _hone_asked.is_empty():
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), world_progress().day)
+		f.thing = true
+		net.queue_op(f)
+		_hone_asked = piece.id
+		_hone_uses = Gear.tempered_uses(player.inventory, piece.id)
+		_hone_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+## The day's turn at the grindstone was taken for `id`.
+func _honed(id: StringName) -> void:
+	print("EVENSONG_VILLAGE honed item=%s day=%d" % [id, world_progress().day])
 	Sfx.ui(&"hammer_hit")
 	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
 	hud.clear_refusal()
-	hud.note(NamesKo.hammered(piece.id))
+	hud.note(NamesKo.hammered(id))
+
+
+## What the host was asked for at the grindstone (&"": nothing), the uses its kind had in all, and until when (_ticks_run) an answer is waited for.
+var _hone_asked: StringName = &""
+var _hone_uses: int = 0
+var _hone_waits: int = 0
+
+
+## In a session: the turn asked for, told of once the bag has it. No answer: he had his today (one who left and came back; his own copy does not know).
+func _await_hone() -> void:
+	if _hone_asked.is_empty():
+		return
+	if Gear.tempered_uses(player.inventory, _hone_asked) > _hone_uses:
+		world_progress().mark(WorldProgress.MARK_HONED)  # a guest's own copy (the host's has it)
+		_honed(_hone_asked)
+		_hone_asked = &""
+	elif _ticks_run >= _hone_waits:
+		_hone_asked = &""
+		say_refused(VillageTales.WHY_DONE, "hone")
 
 
 ## F at the miller's pinwheel (VillageTales): tomorrow morning's weather. As often as one likes, and in a session as alone: all of it is in the seed and the day.
@@ -1495,7 +1533,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.STROKE])
 		FKey.Does.GRINDSTONE:
 			var piece: ItemStack = p.inventory.selected_stack()
-			return PackedStringArray([f, NamesKo.GRINDSTONE if _in_session() or not VillageTales.hone_refusal(world_progress(), piece).is_empty()
+			return PackedStringArray([f, NamesKo.GRINDSTONE if not VillageTales.hone_refusal(world_progress(), piece).is_empty()
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
@@ -4839,7 +4877,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
-	hud.crafting.hammers = not _in_session()
+	hud.crafting.many = not _in_session()
 	hud.crafting.chests = _craft_chests(at)
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -4893,6 +4931,7 @@ func close_crafting() -> void:
 ## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
+	_await_blow()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
@@ -4938,15 +4977,17 @@ func craft_row(i: int) -> void:
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	if _in_session():
-		net.queue_op(craft_request(Crafting.index_of(r.id)))
-		print("EVENSONG_CRAFT request recipe=%s" % r.id)
-		return
 	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
 		_strike(hud.crafting.hammer)
 		return
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
+	if _in_session():
+		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		print("EVENSONG_CRAFT request recipe=%s" % r.id)
+		if piece != null and Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
+		return
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and piece != null:
@@ -4970,22 +5011,47 @@ func craft_row(i: int) -> void:
 const FIRST_BELL_SEC: float = 0.22
 
 
-## A press on the hot row of a repair (Hammer; offline only): at the right moment its piece does not wear for a while. It never makes, spends or
-## refuses anything.
+## The blow a session's host was asked to take, and the uses its piece's kind then has in all (_await_blow; null: none waits).
+var _blow_asked: Hammer = null
+var _blow_uses: int = 0
+var _blow_waits: int = 0
+## IMPL: how long an answer is waited for (ticks after the blow).
+const BLOW_WAIT_TICKS: int = 180
+
+
+## A press on the hot row of a repair (Hammer): at the right moment its piece does not wear for a while. It never makes, spends or refuses anything.
+## In a session the host is asked for that (SessionHost._strike): the blow is felt at once, the note comes with the uses (_await_blow).
 func _strike(h: Hammer) -> void:
 	var blow: Hammer.Blow = h.strike()
 	if blow == Hammer.Blow.NONE:
 		return
 	print("EVENSONG_CRAFT hammer item=%s tick=%d %s" % [h.piece.id, h.ticks, Hammer.Blow.keys()[blow]])
 	hud.crafting.queue_redraw()
-	if blow != Hammer.Blow.HIT or not Gear.holds(player.inventory, h.piece):
+	if blow != Hammer.Blow.HIT or not (_in_session() or Gear.holds(player.inventory, h.piece)):
 		Sfx.ui(&"hammer_miss")
+		return
+	Sfx.ui(&"hammer_hit")
+	Feel.hammered(player, _station_feet())
+	if _in_session():
+		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
+		_blow_asked = h
+		_blow_uses = Gear.tempered_uses(player.inventory, h.piece.id) - h.piece.tempered + Config.HAMMER_KEEPS
+		_blow_waits = _ticks_run + BLOW_WAIT_TICKS
 		return
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
-	Sfx.ui(&"hammer_hit")
-	Feel.hammered(player, _station_feet())
 	hud.note(NamesKo.hammered(h.piece.id))
+
+
+## In a session: says of the last blow sent what it gave, once the bag has it (a host that took none says nothing, and so does this).
+func _await_blow() -> void:
+	if _blow_asked == null:
+		return
+	if Gear.tempered_uses(player.inventory, _blow_asked.piece.id) >= _blow_uses:
+		hud.note(NamesKo.hammered(_blow_asked.piece.id))
+		_blow_asked = null
+	elif _ticks_run >= _blow_waits:
+		_blow_asked = null
 
 
 ## Where the open panel's station stands (its bottom's middle).
@@ -5053,9 +5119,11 @@ func _note_entrance2(tier: int) -> void:
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
-static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
+## `blow`: the one more blow on that repair (Hammer).
+static func craft_request(recipe_index: int, blow: bool = false) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = request(NetProtocol.Op.CRAFT)
 	f.recipe = recipe_index
+	f.blow = blow
 	return f
 
 
@@ -5392,7 +5460,7 @@ func potion_impact(p: Player, item: StringName, anim: int) -> void:
 			roundi(r.flask.origin.x), roundi(r.flask.origin.y), roundi(r.flask.target.x), roundi(r.flask.target.y)])
 		return
 	print("EVENSONG_POTION drink item=%s grade=%s hp=%d buff=%d poison=%d%s" % [item, ItemDB.GRADE_NAMES[r.grade],
-		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 else " (no effect)"])
+		p.vitals.hp, p.vitals.buff_ticks, p.vitals.poison_ticks, "" if r.events != 0 or r.eaten else " (no effect)"])
 
 
 func _on_potion_refused(what: String, why: String) -> void:

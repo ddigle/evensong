@@ -263,6 +263,9 @@ var pickups: int = 0
 var _last_take_usec: int = 0
 ## Something a request changed this tick (a selection shows in the state batch: not quiet).
 var _changed: bool = false
+## The classes whose turn at the smith's grindstone was today (_hone), but for the host's own (WorldProgress.MARK_HONED: its world's file has that): by
+## class, so one who left and came back has had his.
+var _honed: Array[String] = []
 ## Remote frames handled this tick (each moves the acknowledgement in the next state batch).
 var _frames: int = 0
 ## M4b: the arenas, their views and their enemy broadcasts by map; deaths so far (the bag's seed);
@@ -833,7 +836,7 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
 		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
-	elif frame.op == NetProtocol.Op.HAND:
+	elif frame.op == NetProtocol.Op.HAND and not frame.thing:
 		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
 		# that, whoever it names, whatever day it says and however its sender stands, and nothing changes (life's part takes it into the
 		# checks below with the day it names).
@@ -876,6 +879,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_skill(m, frame)  # M9c
 	elif frame.op == NetProtocol.Op.CHOOSE:
 		_choose(m, frame)
+	elif frame.op == NetProtocol.Op.HAND:
+		_hone(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1361,6 +1366,10 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if at == null:
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
 		return
+	if frame.blow:
+		_strike(m, frame, r)
+		return
+	var mended: ItemStack = Gear.most_worn(p.inventory, r.repair) if r.is_repair() else null
 	# M12c: the world's progress (the altar upgrade raises its tier: the relic held, below the slice's maximum, all or nothing).
 	var chests: Array[WorldData.Chest] = Crafting.chests_near(p.data, at)
 	var before: Array[Array] = []
@@ -1375,6 +1384,9 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var key: Vector2i = p.data.chests.find_key(chests[i])
 		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):
 			apply_world_edit(e, m.map_id)
+	m.hot = mended  # another thing made: the metal of the last repair is left, as alone
+	m.hot_recipe = r
+	m.hot_at = s.tick
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
@@ -1382,6 +1394,53 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
+
+
+## F at a villager's new thing (VillageTales): only the smith's grindstone does something, for what the sender has in hand, once a day for each who plays.
+func _hone(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var own: bool = m == s.local
+	var piece: ItemStack = p.inventory.selected_stack()
+	var why: String = VillageTales.piece_refusal(piece)
+	if not m.take_op():
+		why = "rate"
+	elif frame.slot != VillagerTalk.IDS.find(&"smith") or not VillageTales.reached(p.data, &"smith", p.sim_position):
+		why = WorldItems.WHY_REACH
+	elif own and world_progress().marked(WorldProgress.MARK_HONED) or _honed.has(m.class_id):
+		why = VillageTales.WHY_DONE
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	piece.tempered = Config.HAMMER_KEEPS
+	if own:
+		world_progress().mark(WorldProgress.MARK_HONED)
+	else:
+		_honed.append(m.class_id)
+	p.inventory.changed.emit()
+	m.count_done("hone")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("honed", "slot=%d item=%s day=%d" % [m.slot, piece.id, world_progress().day])
+
+
+## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
+## if `m` did that repair last, the ticks since then allow it and it still has the piece. One blow a repair; it never makes, spends or mends.
+func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
+	var piece: ItemStack = m.hot
+	var since: int = s.tick - m.hot_at
+	m.hot = null
+	if piece == null or m.hot_recipe != r or not Gear.holds(m.player.inventory, piece):
+		_refuse_op(m, frame, Hammer.LOG_COLD)
+		return
+	if not Hammer.allows(since):
+		_refuse_op(m, frame, Hammer.LOG_MISSED)
+		return
+	piece.tempered = Config.HAMMER_KEEPS
+	m.player.inventory.changed.emit()
+	m.count_done("hammer")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("hammer", "slot=%d item=%s ticks=%d" % [m.slot, piece.id, since])
 
 
 ## Whether a later notch of the host's own wheel waits to go: it shows already (NetSession.queue_op), and this one would step the hand back.
@@ -1526,6 +1585,8 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 	f.grade = q.grade
 	f.cell = q.cell
 	f.recipe = q.recipe
+	f.blow = q.blow
+	f.thing = q.thing
 	f.chest_take = q.chest_take
 	f.chest_half = q.chest_half
 	f.sell_all = q.sell_all  # M8b
@@ -2244,6 +2305,7 @@ func _step_day() -> void:
 		var stood: Array[StringName] = VillageTales.standing(progress)  # the day's end takes away who was served on it
 		if progress.pass_time(before, day.ticks):
 			_changed = true
+			_honed.clear()
 			s.log_event("day", "day=%d tier=%d" % [progress.day, progress.day_tier])
 			if not s.bots.finishing:
 				_break_day(stood)
