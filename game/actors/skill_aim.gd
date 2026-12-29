@@ -15,7 +15,11 @@ var slot: int = -1
 
 ## The skill key player `p` presses this tick as far as the game is to know (Skills.Slot, -1: none).
 func read(p: Player) -> int:
-	return step(p, Player.pressed_skill_slot(), Input.is_action_just_pressed(&"dash"), func(s: int) -> bool: return Input.is_action_pressed(ACTIONS[s]))
+	return step(p, Player.pressed_skill_slot(), Input.is_action_just_pressed(&"dash"), key_down)
+
+
+static func key_down(s: int) -> bool:
+	return Input.is_action_pressed(ACTIONS[s])
 
 
 ## The same with the keys given: `pressed` this tick, `dash` this tick, whether a slot's key is `down`.

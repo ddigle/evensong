@@ -18,9 +18,9 @@ func run() -> Array[String]:
 	_check_called_off()
 	_check_blow()
 	_check_dash()
+	_check_session()  # before the keys below: a key pressed is "just pressed" for the whole frame
 	_check_would_go()
 	_check_place()
-	_check_session()
 	SkillAim.on = was
 	for n: Node in _nodes:
 		n.free()
@@ -170,6 +170,13 @@ func _check_would_go() -> void:
 	for slot: int in [Skills.Slot.WEAPON, Skills.Slot.SIGNATURE] as Array[int]:
 		check_eq([_tick(c, slot, true), _tick(c, -1, true), c.aim.skill(c)], [-1, -1, Skills.kit_skill("cleric", slot)], "the cleric's slot %d: held" % slot)
 		check_eq([_tick(c, -1, false), _tick(c, -1, false)], [slot, -1], "and goes once")
+	for slot: int in SkillAim.ACTIONS:  # each is held by its own key and no other
+		for key: int in SkillAim.ACTIONS:
+			Input.action_press(SkillAim.ACTIONS[key])
+			c.aim.slot = slot
+			check_eq(c.aim.step(c, -1, false, SkillAim.key_down), -1 if key == slot else slot, "slot %d with the key of %d down" % [slot, key])
+			Input.action_release(SkillAim.ACTIONS[key])
+	check_eq(SkillAim.ACTIONS, {Skills.Slot.WEAPON: &"skill_2", Skills.Slot.CHOICE: &"skill_3", Skills.Slot.SIGNATURE: &"skill_signature"} as Dictionary[int, StringName], "the keys")
 	_tick(c, Skills.Slot.SIGNATURE, true)
 	c.skills.resource -= 1
 	check_eq(c.aim.skill(c), &"", "too little faith: not shown")
