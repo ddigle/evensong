@@ -126,6 +126,8 @@ func _check_pictures(panel: WornPanel, what: String) -> void:
 	for part: StringName in panel.shown():
 		var s: ItemStack = panel.test_worn[part]
 		var tex: Texture2D = panel.picture(part)
+		var seen: Color = UiText.DIM * panel.shade(part)
+		check(seen.is_equal_approx(UiText.DIM if s == null or part == &"armor" else UiText.INK), "%s: %s: an outline as bright as the words where something is worn" % [what, part])
 		if s != null and part == &"armor":
 			check(tex != null and tex == ItemIcons.texture_for(s.id), "%s: %s: what is worn there" % [what, part])
 			continue

@@ -1,0 +1,2 @@
+script|film.gd|--class=paladin --test-boss=0,3 --test-no-spawns
+script|film.gd|--class=herbalist --test-boss=0,3 --test-no-spawns
