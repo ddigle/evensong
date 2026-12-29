@@ -415,12 +415,16 @@ func _check_growth() -> void:
 		plant(data, farm, "herbalist" if fast else "paladin", Farming.KIND_HEALING, c)
 		var per_stage: int = Config.CROP_STAGE_TICKS * 100 / Config.CROP_HERBALIST_GROWTH_PCT if fast else Config.CROP_STAGE_TICKS
 		var stage_at: Array[int] = []
+		check_eq(farm.ripe_in(c), 4 * per_stage, "sown: all of it to go")
+		var told: bool = true
 		for t: int in range(1, 5 * Config.CROP_STAGE_TICKS):
 			apply(data, farm.water(feet_for(c), c).edits)  # kept wet every tick
 			var before: int = Farming.field_at(data, c).stage
 			apply(data, farm.step())
+			told = told and farm.ripe_in(c) == maxi(4 * per_stage - t, 0)
 			if Farming.field_at(data, c).stage != before:
 				stage_at.append(t)
+		check(told, "and each wet tick one less, until it is ripe (ripe_in)")
 		check_eq(stage_at, [per_stage, 2 * per_stage, 3 * per_stage, 4 * per_stage] as Array[int],
 			"%s crop: a stage every %d wet ticks, ripe at stage 4" % ["the herbalist's" if fast else "a common", per_stage])
 		check(Farming.field_at(data, c).ripe(), "ripe and stays ripe (no rotting)")
@@ -440,8 +444,13 @@ func _check_growth() -> void:
 	apply(dry, dry_farm.water(feet_for(d), d).edits)
 	var w: int = Config.WATER_TICKS
 	var s: int = Config.CROP_STAGE_TICKS
-	steps(dry, dry_farm, w)
-	check(not Farming.field_at(dry, d).wet, "dried")
+	check_eq(dry_farm.wet_for(d), w, "all its water")
+	steps(dry, dry_farm, w - 1)
+	check(Farming.field_at(dry, d).wet and dry_farm.wet_for(d) == 1, "the last of its water")
+	steps(dry, dry_farm, 1)
+	check(not Farming.field_at(dry, d).wet and dry_farm.wet_for(d) == 0, "dried")
+	check_eq(dry_farm.ripe_in(d), 4 * s - w, "what it still needs once it has water")
+	check_eq(dry_farm.ripe_in(d + Vector2i(0, -40)), -1, "nothing grows there")
 	check_eq(Farming.field_at(dry, d).stage, w / s, "grew %d wet ticks' worth" % w)
 	check_eq(steps(dry, dry_farm, 5000), 0, "dry: nothing for 5000 ticks")
 	apply(dry, dry_farm.water(feet_for(d), d).edits)

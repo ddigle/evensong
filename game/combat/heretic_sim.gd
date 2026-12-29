@@ -108,6 +108,8 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+var praying: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false

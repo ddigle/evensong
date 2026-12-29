@@ -59,11 +59,11 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"bow": ["화살을 멀리 쏩니다. 화살은 줄지 않습니다.", "{archer_first}"],
 	&"holy_light": ["성스러운 빛을 쏩니다.", "{cleric_first}"],
 	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다."],
-	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin_first}. 모루에서 고칩니다."],
-	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer_first}. 모루에서 고칩니다."],
-	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_first}. 모루에서 고칩니다."],
-	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
-	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
+	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin_skills}. 모루에서 고칩니다."],
+	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer_skills}. 모루에서 고칩니다."],
+	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_skills}. 모루에서 고칩니다."],
+	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
@@ -116,11 +116,11 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
 	# ● R79: the silver gear.
 	&"ingot_silver": ["은 장비에 드는 주괴입니다.", "모루에서 은광석을 녹입니다."],
-	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_first}. 모루에서 고칩니다."],
-	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_first}. 모루에서 고칩니다."],
-	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_first}. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
-	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
+	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
+	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
+	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
@@ -256,6 +256,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		out[class_id] = CLASSES[class_id]
 		# R85 (사람이 정함): anyone uses any weapon; the card says whose it is at the start ("팔라딘이 처음 드는 무기")
 		out[class_id + "_first"] = josa(CLASSES[class_id], "이", "가") + " 처음 드는 무기"
+		out[class_id + "_skills"] = CLASSES[class_id] + "의 무기 스킬에 쓰입니다"  # ● R116: a better one's card (nobody starts with it)
 	return out
 
 
@@ -342,6 +343,12 @@ const PROMPT_SHRINE_ARM: String = "무기로 이단의 제단 부수기"
 const PROMPT_ASH_SHRINE_ARM: String = "무기로 이단 사당 부수기"
 const PROMPT_HARVEST: String = "낫으로 거두기"
 const PROMPT_DRY: String = "물뿌리개로 물 주기"
+## A wet crop that grows (crop_grows; no key does anything there): how long it still needs, and the water's time where that is shorter.
+## PROVISIONAL words.
+const CROP_RIPE_IN: String = "익기까지 {time}"
+const CROP_WATER_FOR: String = " · 물은 {time}"
+## PROVISIONAL (not in the docs): both times are told in steps of this many seconds, rounded up.
+const CROP_STEP_SEC: int = 10
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
 const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -510,7 +517,8 @@ static func boss(saint: bool) -> String:
 
 
 ## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
-## till now, 0 none; one called back says so and has its own), what every class does, and what is its own.
+## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
+## 기록"): what each class's own line tells, and its words.
 static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
 	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
 	if before > 0:
@@ -787,10 +795,13 @@ static func way_prompt(to: int, repairs: int = 0) -> String:
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
+const MEND: String = "모루 수리: "
+
+
 ## The note of gear `id` with what the anvil takes for it (held / needed, as its row's materials read) in place of "모루에서 고칩니다.", its last words.
 ## The rare armour's either hide is a hide, as those words have it: with both named it is a row longer.
 static func mend_note(id: StringName, i: Crafting.Ingredient, have: int) -> String:
-	return "%s모루 수리: %s %d/%d" % [item_note(id).get_slice("모루에서 ", 0), ingredient(i) if i.others.is_empty() else "가죽", have, i.count]
+	return "%s%s%s %d/%d" % [item_note(id).get_slice("모루에서 ", 0), MEND, ingredient(i) if i.others.is_empty() else "가죽", have, i.count]
 
 
 static func to_mend(repairs: int) -> String:
@@ -878,6 +889,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## The chapel (Chapel; 임시 글).
+const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
+	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
@@ -1458,6 +1472,10 @@ const VILLAGERS: Dictionary[StringName, String] = {
 const TALK: String = "말 걸기"
 const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
+## The note as the bag comes to hold more of what `who` asked for (errand), and what follows with all of it. PROVISIONAL words.
+const ERRAND: String = "{who}의 부탁 · "
+const ERRAND_COUNT: String = "{item} {have}/{need}"
+const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
@@ -1654,6 +1672,15 @@ const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 }
 
 
+## What each says to a player who comes near with all that it asked for (VillagerHello). PROVISIONAL words, all of them.
+const VILLAGER_BROUGHT: Dictionary[StringName, String] = {
+	&"farmer": "벌써 다 모아 오셨어요? 고생하셨어요!",
+	&"innkeeper": "어머, 부탁드린 걸 다 구해 오셨네요!",
+	&"smith": "부탁한 것을 다 가져오셨군요. 이리 주십시오.",
+	&"miller": "아, 다 모아 오셨군요! 기다리고 있었습니다.",
+}
+
+
 ## `id`'s hello on day `day`, in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind); `asks`: it has a request to tell of.
 static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day: int) -> String:
 	var all: Dictionary = VILLAGER_HELLOS.get(id, {})
@@ -1664,6 +1691,13 @@ static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day
 
 static func villager(id: StringName) -> String:
 	return VILLAGERS.get(id, "")
+
+
+## A crop that is ripe in `ripe` ticks on earth that stays wet for `wet` (-1: as long as it needs).
+static func crop_grows(ripe: int, wet: int) -> String:
+	var step: int = CROP_STEP_SEC * Config.NET_TICK_RATE
+	var up: Callable = func(ticks: int) -> String: return span(ceili(float(ticks) / step) * step)
+	return CROP_RIPE_IN.format({"time": up.call(ripe)}) + (CROP_WATER_FOR.format({"time": up.call(wet)}) if wet >= 0 and wet < ripe else "")
 
 
 ## A remark's words with their numbers and names.
@@ -1681,6 +1715,15 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
+
+
+## How the note on `id`'s request begins (Hud.recount: one note for each), and the whole of it with `have` of the `need` things in the bag.
+static func errand_of(id: StringName) -> String:
+	return ERRAND.format({"who": villager(id)})
+
+
+static func errand(id: StringName, item_id: StringName, have: int, need: int) -> String:
+	return errand_of(id) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

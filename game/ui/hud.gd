@@ -393,7 +393,7 @@ func bind_player(p: Player) -> void:
 var _skill_text: String = ""
 var _skill_text_refused: bool = false
 var _skill_text_until: int = 0
-## show_record: its lines and until when (ms).
+## show_record: its lines and until when (ms; 0: not seen yet, its time starts when the place is free).
 var _record: PackedStringArray = []
 var _record_until: int = 0
 
@@ -599,10 +599,10 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		o.x += PEEK_STEP
 
 
-## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
+## 2-1a: shows what key `key` does here (`words`); with neither the prompt hides, words without a key stand alone (a crop that grows).
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
-	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
@@ -622,16 +622,33 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
-## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS.
+## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
+func recount(head: String, text: String, last: bool = false) -> void:
+	for i: int in _note_texts.size():
+		if not _note_texts[i].begins_with(head):
+			continue
+		if last:
+			_note_texts.remove_at(i)
+			_note_until.remove_at(i)
+			break
+		_note_texts[i] = text
+		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		_redraw_soon()
+		return
+	note(text)
+
+
+## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it
+## lying down reads it once up again.
 func show_record(lines: PackedStringArray) -> void:
 	_record = lines
-	_record_until = Time.get_ticks_msec() + Config.RECORD_MS
+	_record_until = 0
 	_redraw_soon()
 
 
 ## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar, a prayer or while the player is down (they have the place).
 func record_now() -> PackedStringArray:
-	if Time.get_ticks_msec() >= _record_until or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+	if (_record_until > 0 and Time.get_ticks_msec() >= _record_until) or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
 			or boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() \
 			or player == null or not is_instance_valid(player) or not player.vitals.alive():
 		return PackedStringArray()
@@ -650,7 +667,7 @@ func _draw_record(view: Vector2i, now: int) -> void:
 	var lines: PackedStringArray = record_now()
 	if lines.is_empty():
 		return
-	var a: float = clampf(float(_record_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+	var a: float = clampf(float(_record_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0) if _record_until > 0 else 1.0
 	var at: Rect2i = record_rect(lines, view)
 	canvas.draw_rect(Rect2(at), Color(FILL, REFUSED_PLATE * a))
 	for i: int in lines.size():
@@ -802,7 +819,7 @@ func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the triangle of better gear (bottom left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (bottom left) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
@@ -925,6 +942,8 @@ func _text_key() -> String:
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
 	var record: int = record_now().size()
+	if record > 0 and _record_until == 0:
+		_record_until = now + Config.RECORD_MS
 	if record > 0 and _record_until - now < Config.NOTE_FADE_MS:
 		anim = true
 	return " ".join(pin_line()) + (str(peek) if peeking else "") + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
@@ -1048,10 +1067,10 @@ func _draw_text() -> void:
 	if inventory != null and not open:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
-			var key: String = key_tag(prompt[0])
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
-			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
-			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if not prompt[0].is_empty():
+				UiText.draw(canvas, Vector2i(x, y), key_tag(prompt[0]), UiText.GOLD)
+			UiText.draw(canvas, Vector2i(x + _key_width(prompt[0]), y), prompt[1])
 			if peeking:
 				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
@@ -1095,8 +1114,13 @@ func _draw_hold_bar() -> void:
 ## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
 ## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
-	var w: int = UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width(words)
+	var w: int = _key_width(key) + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## How far the words stand from the line's left: past the key and its gap (0 without a key).
+static func _key_width(key: String) -> int:
+	return 0 if key.is_empty() else UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP
 
 
 ## Review (12-12): key `key` as the prompt and the next step's line show it: in [ ], or in < > when its name has a bracket (GameSettings.
@@ -1666,7 +1690,7 @@ func _draw_hud() -> void:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's green triangle). None while it is shut: the hotbar is
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
 ## looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):

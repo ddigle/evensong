@@ -665,6 +665,8 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	if _ticks_run % ERRAND_TICKS == 0:
+		_note_errands()
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
@@ -1419,6 +1421,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
+	var farm: Farm = farms.get(d.map_id) if not _in_session() else null  # a session's timers are the host's
+	if field != null and farm != null and farm.data == d and farm.ripe_in(cell) > 0:
+		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
@@ -1674,6 +1679,10 @@ func ensure_combat(id: int) -> bool:
 	if QuietRooms.AMBUSHES.has(id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
+		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
+			a.chapel = Chapel.new()
+			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -1943,15 +1952,37 @@ func step_folk() -> void:
 		_note_waiting_plots()
 
 
+## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
+const ERRAND_TICKS: int = 10
+
+
+## Something a villager asked for came into the bag, on any map: a note says how much of it there is by now (VillagerTalk.Visit.gathered).
+func _note_errands() -> void:
+	var p: WorldProgress = world_progress()
+	if visit == null or hud == null or p == null:
+		return
+	for id: StringName in visit.gathered(p, player.inventory):
+		var r: VillagerTalk.Request = visit.open_request(id, p)
+		var have: int = VillagerTalk.held(player.inventory, r.item)
+		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
+
+
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
 func _step_hello(here: bool) -> void:
 	if visit == null:
 		return
 	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight(player)
-	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
+	var p: WorldProgress = world_progress()
+	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today,
+		func(who: StringName) -> bool: return p != null and not hello.is_known(who, p.day) and visit.brings(who, p, player.inventory))
 	if id.is_empty():
 		return
-	var p: WorldProgress = world_progress()
+	if hello.brought:
+		hello.knows(id, p.day)
+		folk.hail(id, NamesKo.VILLAGER_BROUGHT[id])
+		print("EVENSONG_VILLAGE brought id=%s" % id)
+		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
@@ -2149,6 +2180,8 @@ func talk_to(id: StringName) -> void:
 			hud.clear_refusal()
 		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
+	if visit.brings(id, world_progress(), player.inventory):
+		hello.knows(id, world_progress().day)
 	var favour: String = _favour(id) if r.gave != null else ""
 	folk.say(id, r.text if favour.is_empty() else favour)
 	if not favour.is_empty() and VillageFavour.is_told(id):
@@ -2672,12 +2705,15 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if a.ambush == null or a.ambush.places.is_empty():
+	if a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty():
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)
 	a.elite_rest = 0
-	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	if options.test_room == "chapel":
+		player.teleport(a.chapel.gather_for_test(a))
+	else:
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
 
 
@@ -3039,6 +3075,15 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The chapel's prayer as this player first sees it, broken off and done: said.
+func _note_chapel() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.chapel == null:
+		return
+	for e: StringName in a.chapel.take_events():
+		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
+
+
 ## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3088,6 +3133,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_ambush()
+	_note_chapel()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
