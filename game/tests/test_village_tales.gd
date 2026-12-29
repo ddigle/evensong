@@ -322,6 +322,11 @@ func _check_stone(kind: int) -> void:
 	me.carrying_altar = true
 	check_ne(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: not with the altar in his arms" % name)
 	me.carrying_altar = false
+	var was: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
+	d.set_value(WorldData.Layer.PLACEABLE, cell, WorldData.PLACEABLE_ALTAR)
+	check_ne(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: the altar on its tile: F is the altar's" % name)
+	d.set_value(WorldData.Layer.PLACEABLE, cell, was)
+	check_eq(main._pressed(me, cell), FKey.Does.GRINDSTONE, "%s: and its again" % name)
 	p.tales.clear()
 	look.call()
 	check(yard.stone_tiles.is_empty() and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible) and main._pressed(me, cell) != FKey.Does.GRINDSTONE,

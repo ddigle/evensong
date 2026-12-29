@@ -36,7 +36,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 	var lies: String = WorldItems.pickup_check(d, p.sim_position, c)
 	if lies.is_empty() or take_cell(p, c) != c:
 		return Does.PICK_UP
-	if stone.has(c) and d.map_id == Config.MAP_SURFACE and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE:
+	if stone.has(c) and d.map_id == Config.MAP_SURFACE and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE \
+			and not AltarMove.is_altar_cell(d, c):  # in the river village its tile is open: the altar may stand on it
 		return Does.GRINDSTONE
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
