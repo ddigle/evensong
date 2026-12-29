@@ -553,6 +553,75 @@ func _check_ice(view: View3D) -> void:
 
 
 
+static func _bursts(view: View3D) -> int:
+	return view.debris.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).size()
+
+
+## A crop springs up as it grows and throws leaves as it ripens, a seed's earth flies; a whole field at once no more than so much, none of it out of the
+## window or in a world just taken over.
+func _check_grows(view: View3D) -> void:
+	var g: Grows3D = view.grows
+	var w: GameWorld = view.world
+	var veg: int = WorldData.Layer.VEGETATION
+	var here: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
+	var kept: PackedByteArray = w.data.layers[veg].duplicate()
+	var cells: Array[Vector2i] = []
+	for y: int in range(-5, 6):
+		for x: int in range(-9, 10):
+			cells.append(here + Vector2i(x, y))
+	var put: Callable = func(c: Vector2i, stage: int) -> void: w.apply_edit(EditLog.WorldEdit.new(veg, c, Farming.Field.new(Farming.KIND_HEALING, stage).value()))
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, 0))
+	g.since = Time.get_ticks_msec()
+	var before: int = _bursts(view)
+	put.call(here, 0)
+	put.call(here, 1)
+	check(g.plots.is_empty() and _bursts(view) == before, "what comes in with a world just taken over did not grow now")
+	g.since -= Grows3D.FRESH_MSEC
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, 0))
+	await await_frames(1)
+	before = _bursts(view)
+	put.call(here, 0)
+	check(g.plots.is_empty() and _bursts(view) == before + 1, "a seed: earth flies, nothing springs")
+	put.call(here, 1)
+	check(g.plots.has(here) and _bursts(view) == before + 1, "its next stage: it springs")
+	g.plots[here] = 0.0
+	g.follow(view, Grows3D.SEC * 0.3)
+	var card: Cards3D.Card = _card_of(view, w.fields.crops[here])
+	if card == null:
+		view.cards._dress(w.fields.crops[here])
+		card = _card_of(view, w.fields.crops[here])
+	g.follow(view, 0.0)
+	var high: float = card.mesh.scale.y
+	g.follow(view, Grows3D.SEC)
+	check(g.plots.is_empty() and high > card.mesh.scale.y * 1.05, "higher than it is, then as it is (%.3f, %.3f)" % [high, card.mesh.scale.y])
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, Farming.Field.new(Farming.KIND_HEALING, 1, true).value()))
+	check(g.plots.is_empty(), "it is watered: it does not spring")
+	put.call(here + Vector2i(17, 0), 1)
+	check(g.plots.is_empty(), "out of the window: nothing")
+	w.apply_edit(EditLog.WorldEdit.new(veg, here + Vector2i(17, 0), kept[(here.y * w.data.size.x) + here.x + 17]))
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE - 1)
+	g.plots.clear()
+	await await_frames(1)
+	before = _bursts(view)
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE)
+	var all: int = g.plots.size()
+	g.follow(view, 0.0)
+	check(all > Grows3D.MOST and g.plots.size() == Grows3D.MOST and g._leaves.size() == Grows3D.MOST_BITS, "a field of %d ripens at once: %d spring, %d throw leaves" % [
+		all, g.plots.size(), g._leaves.size()])
+	for i: int in 60:
+		view.debris._frame = -1  # as another frame
+		g.follow(view, 0.02)
+	var thrown: int = _bursts(view) - before
+	check(g.plots.is_empty() and thrown == Grows3D.MOST_BITS, "each once (%d)" % thrown)
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, kept[c.y * w.data.size.x + c.x]))
+	g.plots.clear()
+	await await_frames(1)
+
+
 ## A wall that breaks, comes down or goes up throws stone or dust; a door that opens does not.
 func _check_debris(view: View3D) -> void:
 	var rock: int = Walls.KIND_ROCK
@@ -903,6 +972,7 @@ func _check_game() -> void:
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
 	_check_rite(view)
 	_check_debris(view)
+	await _check_grows(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
 		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
