@@ -7,6 +7,9 @@ extends RefCounted
 ## were there are ordinary ones, and new ones gather once the elites have rested).
 
 var floor: Rect2i = Rect2i()
+## The side of the room somebody from the arrival comes in by: they turn their backs to it, and nobody stands in the
+## straight way from it to the priest.
+var door: Vector2i = Vector2i(0, 1)
 var priest: HereticSim = null
 var flock: Array[HereticSim] = []
 ## Ticks of the prayer so far (0: not seen yet; -1: over, broken off or done).
@@ -23,6 +26,11 @@ func gathered() -> bool:
 ## How far the prayer has come (0..1; 0: none under way): the circle under the priest.
 func fill() -> float:
 	return float(prayed) / Config.CHAPEL_PRAYER_TICKS if gathered() and prayed > 0 and priest.alive() else 0.0
+
+
+## The gold ring on the floor (px; 0: none): it closes on the priest as his prayer nears its end. No blow: nothing in it hurts.
+func ring_px() -> float:
+	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, fill()) if fill() > 0.0 else 0.0
 
 
 func take_events() -> Array[StringName]:
@@ -101,7 +109,7 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 		kinds.append(Config.CHAPEL_FLOCK[i % Config.CHAPEL_FLOCK.size()])
 	var at: Array[Vector2] = [middle]
 	for i: int in kinds.size():
-		at.append(middle + Vector2(0.0, Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
+		at.append(middle + (Vector2(door) * Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
 	for feet: Vector2 in at:
 		if not a.spawn_ok(feet, players) or Ambush._seen(a, players, feet):
 			return
@@ -113,7 +121,7 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 		flock.append(a.spawn_heretic(at[i + 1], kinds[i]))
 	for h: HereticSim in _all():
 		h.praying = true
-		h.facing = RigData.facing_toward(h.pos, middle) if h != priest else RigData.Dir.NORTH
+		h.facing = RigData.facing_toward(Vector2(door), Vector2.ZERO)
 		_hp[h.id] = h.hp
 	prayed = 0
 	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
@@ -126,7 +134,7 @@ func gather_for_test(a: Arena) -> Vector2:
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
 	for far: int in [6, 5, 7, 8, 4]:
 		for i: int in 16:
-			var feet: Vector2 = middle + Vector2(0.0, far * Config.TILE).rotated(TAU * i / 16.0)
+			var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
 			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
 				return feet
 	return middle

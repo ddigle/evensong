@@ -43,6 +43,7 @@ func _arena(d: WorldData) -> Arena:
 	if room.has_area():
 		a.chapel = Chapel.new()
 		a.chapel.floor = room
+		a.chapel.door = QuietRooms.chapel_door(d.world_seed, d.size, d.map_id)
 	return a
 
 
@@ -102,6 +103,17 @@ func _check_gather(s: int, deep: bool) -> void:
 	var priest: HereticSim = a.chapel.priest
 	check(priest.elite == deep and priest.bearer == not deep, "seed %d: the priest an elite only deep in (deep: %s)" % [s, deep])
 	check_eq(a.heretics.size(), 1 + Config.CHAPEL_FLOCK.size(), "with his flock")
+	var way: Dictionary[Vector2i, int] = Arena.arrival_distances(a.data)
+	var first: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in way:
+		if a.chapel.floor.has_point(c) and (first.x < 0 or way[c] < way[first]):
+			first = c
+	var before: Vector2i = first + a.chapel.door
+	check(first.x >= 0 and not a.chapel.floor.has_point(before) and way.has(before) and way[before] < way[first], "the door is where the way from the arrival comes in")
+	for h: HereticSim in a.chapel._all():
+		check_eq(h.facing, RigData.facing_toward(Vector2(a.chapel.door), Vector2.ZERO), "its back to the door")
+		var off: Vector2 = h.pos - priest.pos
+		check(h == priest or absf(off.angle_to(Vector2(a.chapel.door))) > PI / 6.0, "nobody between the door and the priest")
 	check_eq(a.alive_heretics(), 0, "and the map's cap is left as it was")
 	check(a.elite_rest > 0, "the elites rest after it")
 	K.ticks(a, ps, 60)
@@ -255,6 +267,10 @@ func _check_main() -> void:
 	main._physics_process(1.0 / 60.0)
 	check(a.chapel.gathered() and a.chapel.priest.praying and a.chapel.prayed > 0, "--test-room=chapel: they pray, seen and not woken")
 	var rings: Array[DeepSign] = DeepWarn.signs(a).filter(func(g: DeepSign) -> bool: return g.shape == DeepSign.Shape.RING)
+	var shown: Object = HereticKindsView._shown.get_ref()
+	var flat: HereticKindsView = shown as HereticKindsView
+	check(not DeepWarn.tells and flat != null and flat.arena == a and flat._drawn_any, "the ordinary dungeon's ground is drawn anew while they pray")
+	check(is_equal_approx(rings[0].wide, a.chapel.ring_px()) and a.chapel.ring_px() > Config.TILE / 2.0 and a.chapel.ring_px() <= Config.CHAPEL_RING_PX, "the ring closes (%.1f px)" % a.chapel.ring_px())
 	check(rings.size() == 1 and rings[0].fill == 1.0 and DeepSign.ring(Vector2.ZERO, 10.0).fill == 0.0, "its ring is the gold one, not the player's")
 	main.get_parent().remove_child(main)
 	main.free()

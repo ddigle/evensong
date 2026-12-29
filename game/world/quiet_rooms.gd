@@ -13,6 +13,8 @@ class Picks:
 	var ambushes: Array[Rect2i] = []
 	## The first dungeon's room farthest from its boss (no area: none).
 	var chapel: Rect2i = Rect2i()
+	## The side of it the way from the arrival comes in by.
+	var door: Vector2i = Vector2i(0, 1)
 
 static var _known: Dictionary[Vector4i, Picks] = {}
 
@@ -25,6 +27,10 @@ static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]
 ## The floor of dungeon `map`'s chapel (Chapel).
 static func chapel(world_seed: int, size: Vector2i, map: int) -> Rect2i:
 	return _of(world_seed, size, map).chapel
+
+
+static func chapel_door(world_seed: int, size: Vector2i, map: int) -> Vector2i:
+	return _of(world_seed, size, map).door
 
 
 static func _of(world_seed: int, size: Vector2i, map: int) -> Picks:
@@ -63,10 +69,25 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	if map == Config.MAP_DUNGEON and rows.size() > 1:
 		rows = rows.filter(func(row: Array) -> bool: return row[3] != far)
 		out.chapel = BossRoom.walk_of(gen.rooms[far])
+		out.door = _door(out.chapel, from_arrival)
 	var most: int = AMBUSHES.get(map, 0)
 	for row: Array in rows.slice(0, most):
 		var at: int = row[3]
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
+	return out
+
+
+## The side of `floor` with the tile outside it that is nearest by the steps `from_arrival`.
+static func _door(floor: Rect2i, from_arrival: Dictionary[Vector2i, int]) -> Vector2i:
+	var out: Vector2i = Vector2i(0, 1)
+	var least: int = 1 << 30
+	for d: Vector2i in DungeonGen.STEPS:
+		for y: int in range(floor.position.y, floor.end.y):
+			for x: int in range(floor.position.x, floor.end.x):
+				var c: Vector2i = Vector2i(x, y) + d
+				if not floor.has_point(c) and from_arrival.has(c) and from_arrival[c] < least:
+					least = from_arrival[c]
+					out = d
 	return out
 
 

@@ -1674,6 +1674,7 @@ func ensure_combat(id: int) -> bool:
 		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
