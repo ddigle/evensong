@@ -47,7 +47,12 @@ static func _about_to_cut(a: Arena, p: Player) -> HereticSim:
 
 
 func _check_knife() -> void:
-	check(Config.NEAR_MISS_STAMINA < Config.DASH_STAMINA, "it gives back less than the dash cost: no dashing for ever")
+	var rests: int = (Config.DASH_TICKS + Config.DASH_COOLDOWN_TICKS - Config.STAMINA_REGEN_DELAY_TICKS) / Config.STAMINA_REGEN_TICKS  # what comes back by the next dash
+	var least: int = Config.DASH_STAMINA
+	for id: StringName in Config.DASH_ARMOR:
+		least = mini(least, Config.DASH_ARMOR[id])
+	check(rests > 0 and Config.NEAR_MISS_STAMINA + rests < least, "it gives back less than the dash cost, even the lightest and with the rest between: no dashing for ever (%d + %d < %d)" % [
+		Config.NEAR_MISS_STAMINA, rests, least])
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = K.kind_arena(d)
 	var p: Player = _player(d, C.feet(Vector2i(10, 10)))

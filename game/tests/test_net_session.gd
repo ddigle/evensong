@@ -1023,6 +1023,10 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		# M11c: the world's collection and the rare zone, on every machine (a client on any map).
 		var client_hunt: Dictionary = r.get("hunt", {})
 		check_eq(client_hunt.get("collection", ""), host_hunt.get("collection", "?"), "%s/%s: the host's collection" % [label, c.name])
+		# format-29 (review): and its counts and chosen skills, which those words do not say ("" on both sides while nothing in a session
+		# sets one: a missing key is "!" against "?").
+		check_eq(client_hunt.get("counts", "!"), host_hunt.get("counts", "?"), "%s/%s: the host's collection counts" % [label, c.name])
+		check_eq(client_hunt.get("chosen", "!"), host_hunt.get("chosen", "?"), "%s/%s: the host's chosen skills" % [label, c.name])
 		check_eq(client_hunt.get("zone", ""), host_hunt.get("zone", "?"), "%s/%s: the host's rare zone" % [label, c.name])
 		check_eq(r.get("positions_hash", ""), h.get("positions_hash", "?"), "%s/%s: positions = host (%s vs %s)" % [
 			label, c.name, JSON.stringify(r.get("players", [])), JSON.stringify(h.get("players", []))])

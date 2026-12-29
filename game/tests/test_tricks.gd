@@ -274,7 +274,7 @@ func _check_saved() -> void:
 		had[h.id] = h.trick
 	var saved: WorldSave.Saved = WorldSave.Saved.new()
 	saved.maps[Config.MAP_DUNGEON] = d
-	check_eq(WorldSave._read_arena(WorldSave._arena_bytes(a), Config.MAP_DUNGEON, saved), "", "the arena's bytes read again")
+	check_eq(WorldSave._read_arena(WorldSave._arena_bytes(a), Config.MAP_DUNGEON, saved, WorldSave.FORMAT_VERSION), "", "the arena's bytes read again")
 	var b: Arena = K.game_arena(d, K.pinned("day"))
 	b.tricks_on = true
 	WorldSave.apply_arena(b, saved.arenas[Config.MAP_DUNGEON])

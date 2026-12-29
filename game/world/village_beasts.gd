@@ -223,6 +223,14 @@ func stroke(b: Beast) -> void:
 		b.greets_at = b.sim.pos
 
 
+## Their names' tags, shown or not.
+func tags() -> Array[HeadName]:
+	var out: Array[HeadName] = []
+	for b: Beast in beasts:
+		out.append(b.tag)
+	return out
+
+
 ## He is in a fight: who goes after him turns home.
 func let_go() -> void:
 	for b: Beast in beasts:

@@ -29,6 +29,17 @@ const WHY_NO_ARMOR: String = "no armour worn"
 const WHY_FULL: String = "inventory full"
 const WHY_BROKEN: String = "broken"
 
+## format-29 (docs/design/format.md): the parts a piece is worn on, in the order they are saved and sent, by their names in the character's
+## file ("armor" is the top: the one part this build's pieces are of, Inventory.armor; the others are Inventory.worn's places). A part's
+## number is its place here (ItemDB.ItemDef.part, the ARMOR request's part to take off).
+const PARTS: Array[StringName] = [&"armor", &"hat", &"gloves", &"bottom", &"shoes", &"cloak"]
+const PART_TOP: int = 0
+const PART_HAT: int = 1
+const PART_GLOVES: int = 2
+const PART_BOTTOM: int = 3
+const PART_SHOES: int = 4
+const PART_CLOAK: int = 5
+
 ## M7-fix: Config.GEAR_BROKEN_UNUSABLE as unusable() reads it (tests turn it on to check the host refuses a broken item's
 ## use, and put it back).
 static var broken_unusable: bool = Config.GEAR_BROKEN_UNUSABLE
@@ -62,6 +73,29 @@ static func is_armor(item: StringName) -> bool:
 	return def != null and def.is_armor()
 
 
+## format-29: the part armour `item` is worn on (PARTS' place; -1: no armour, or a part there is none of).
+static func part_of(item: StringName) -> int:
+	var def: ItemDB.ItemDef = ItemDB.get_def(item)
+	return def.part if def != null and def.is_armor() and def.part >= 0 and def.part < PARTS.size() else -1
+
+
+## format-29: what the others see of what `inv` wears (a session's player info and the worn message carry it: sixteen bits, any value).
+## The bits' meaning is gear's to give with its pieces; until then there is nothing to show.
+static func look_of(_inv: Inventory) -> int:
+	return 0
+
+
+## format-29: why `stack` cannot be what is worn on part `part` ("" = it can; null: nothing is worn there): one piece of armour of that part.
+static func worn_refusal(stack: ItemStack, part: int) -> String:
+	if stack == null:
+		return ""
+	if not is_armor(stack.id) or stack.count != 1:
+		return "%s holds %s, which is no armour" % [PARTS[part], stack.id]
+	if part_of(stack.id) != part:
+		return "%s holds %s, which is worn as %s" % [PARTS[part], stack.id, PARTS[part_of(stack.id)] if part_of(stack.id) >= 0 else "nothing"]
+	return ""
+
+
 ## The damage an attack with `stack` (its item's base attack does `base_damage`) lands: a better weapon's Config.GEAR_DAMAGE_PCT of it while
 ## not broken (rounded down), else `base_damage`.
 static func attack_damage(stack: ItemStack, base_damage: int) -> int:
@@ -92,6 +126,14 @@ static func steady(inv: Inventory) -> bool:
 ## Whether armour `worn` is one of those (and not broken).
 static func steady_piece(worn: ItemStack) -> bool:
 	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
+
+
+## The stamina a dash takes with `worn` on (● R116, Config.DASH_ARMOR; Config.DASH_STAMINA with none, another or a broken one).
+static func dash_cost(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
+		return Config.DASH_STAMINA
+	var cost: int = Config.DASH_ARMOR.get(Element.plain(worn.id), Config.DASH_STAMINA)
+	return cost
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
@@ -226,25 +268,24 @@ static func equip_refusal(inv: Inventory, slot: int, bag: bool = false) -> Strin
 
 
 ## Puts on the armour in `slot` (the piece worn before, if any, takes its place in that slot). Returns why not ("" = done).
+## format-29: on the part it is worn on (part_of; every piece of this build: the top).
 static func equip(inv: Inventory, slot: int, bag: bool = false) -> String:
 	var why: String = equip_refusal(inv, slot, bag)
 	if not why.is_empty():
 		return why
 	var s: ItemStack = inv.stack_at(slot)
-	inv.slots[slot] = inv.armor  # the old piece (or nothing) where the new one was
-	inv.wear(s)
+	inv.slots[slot] = inv.put_on(part_of(s.id), s)  # the old piece (or nothing) where the new one was
 	return ""
 
 
-## Takes the worn armour off into the first empty slot. Returns why not ("" = done).
-static func unequip(inv: Inventory) -> String:
-	if inv.armor == null:
+## Takes the worn armour off into the first empty slot. Returns why not ("" = done). format-29: `part`: the piece of that part (PARTS).
+static func unequip(inv: Inventory, part: int = PART_TOP) -> String:
+	if inv.piece(part) == null:
 		return WHY_NO_ARMOR
 	var to: int = inv.slots.find(null)
 	if to < 0:
 		return WHY_FULL
-	inv.slots[to] = inv.armor
-	inv.wear(null)
+	inv.slots[to] = inv.put_on(part, null)
 	return ""
 
 

@@ -1,6 +1,7 @@
 # 2-3 새 화풍 스킬 아이콘(● R73 "아이콘은 새 화풍으로"). 입력은 src/raw/(PixelLab 후보 a0..a63, id는 ../prompts.md), 출력은 ../<skill id>_f01.png
 # (16x16, 자물쇠는 lock_f01.png).
-# 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py [icons|all] [--copy]   (all = 아이콘 + 대조표)
+# 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py [icons|choice|all] [--copy]   (all = 아이콘 + 대조표)
+# choice: 선택 스킬 열 개(3번 키)만. 손으로 찍은 지도 src/choice.py -> ../<skill id>_f01.png와 대조표 ../contact_choice_f01.png.
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/로 복사한다(--copy, test_skill_art가 md5 확인).
 # sheet: 클래스마다 HUD의 스킬 줄(1 2 3 R) 그대로, 기존(코드 지도, game/ui/skill_icons.gd) 대 새 아이콘 ../contact_f01.png (4배 + 1배).
 # /// script
@@ -11,6 +12,8 @@
 import re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+
+from choice import CHOICE
 
 SRC = Path(__file__).parent
 OUT = SRC.parent
@@ -57,6 +60,11 @@ KITS = {
     "cleric": ["heal", "holy_burst", "blessing"], "miner": ["ground_slam", "heavy_strike", "rockfall"],
     "herbalist": ["potion_throw", "sweep", "healing_mist"],
 }
+# What key 3 can hold (Config.CHOICE_SKILLS).
+CHOICES = {
+    "paladin": ["bulwark", "judgement"], "archer": ["spirit_herd", "star_rain"], "cleric": ["evening_bell", "rose_window"],
+    "miner": ["upheaval", "bright_vein"], "herbalist": ["moon_caps", "night_forest"],
+}
 CLASS_KO = {"paladin": "성기사", "archer": "궁수", "cleric": "성직자", "miner": "광부", "herbalist": "약초사"}
 
 
@@ -98,13 +106,15 @@ def raw(cell):
     return im
 
 
-def hand(sid):
+def hand(sid, rows=None, pal=None):
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    for y, r in enumerate(HAND[sid]):
+    rows, pal = rows or HAND[sid], pal or HAND_PAL
+    assert len(rows) == S, sid
+    for y, r in enumerate(rows):
         assert len(r) == S, (sid, y)
         for x, ch in enumerate(r):
             if ch != ".":
-                h = HAND_PAL[ch]
+                h = pal[ch]
                 im.putpixel((x, y), (int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16), 255))
     return im
 
@@ -115,6 +125,16 @@ def icons():
         done[sid] = snap(hand(sid) if cell == "hand" else raw(cell))
         done[sid].save(OUT / f"{sid}_f01.png")
     print("wrote", len(done), "icons to", OUT.relative_to(REPO))
+    return done
+
+
+def choice_icons():
+    """The choice skills in their own colours, not snapped to PAL."""
+    done = {}
+    for sid, (pal, rows) in CHOICE.items():
+        done[sid] = hand(sid, rows, pal)
+        done[sid].save(OUT / f"{sid}_f01.png")
+    print("wrote", len(done), "choice icons to", OUT.relative_to(REPO))
     return done
 
 
@@ -168,12 +188,12 @@ def slot(icon, key, locked=False, veil=0):
     return im
 
 
-def row(icons_by_id, kit, scale):
+def row(icons_by_id, kit, scale, third="lock", veil=7):
     keys = ["1", "2", "3", "R"]
-    ids = [kit[0], kit[1], "lock", kit[2]]
+    ids = [kit[0], kit[1], third, kit[2]]
     out = Image.new("RGBA", (4 * 18 + 3 * 2, 18), (0, 0, 0, 0))
     for i, sid in enumerate(ids):
-        out.alpha_composite(slot(icons_by_id[sid], keys[i], sid == "lock", 7 if i == 1 else 0), (i * 20, 0))
+        out.alpha_composite(slot(icons_by_id[sid], keys[i], sid == "lock", veil if i == 1 else 0), (i * 20, 0))
     return out.resize((out.width * scale, out.height * scale), Image.NEAREST)
 
 
@@ -212,18 +232,43 @@ def sheet(done):
     print("wrote", p.relative_to(REPO))
 
 
-def copy():
+def choice_sheet(done):
+    """Per class its HUD row with each of its two choice skills on key 3, at 5x and 1x."""
+    known = {sid: Image.open(OUT / f"{sid}_f01.png").convert("RGBA") for sid in ICONS} | done
+    text = NAMES.read_text(encoding="utf-8")
+    text = text[text.index("const CHOICE_SKILLS"):]
+    names = dict(re.findall(r'&"(\w+)": "([^"]+)"', text[:text.index("}")]))
+    classes = dict(re.findall(r'"(\w+)": "([^"]+)"', NAMES.read_text(encoding="utf-8").split("const CLASSES")[1].split("}")[0]))
+    font = ImageFont.truetype(str(FONT), 12)
+    wide = 78 * 5 + 78 + 30
+    out = Image.new("RGBA", (wide * 2, len(KITS) * 116 + 6), (30, 28, 26, 255))
+    d = ImageDraw.Draw(out)
+    for i, (cls, kit) in enumerate(KITS.items()):
+        for j, sid in enumerate(CHOICES[cls]):
+            x, y = 6 + j * wide, 6 + i * 116
+            d.text((x, y), f"{classes[cls]} 3: {names[sid]}", font=font, fill=(239, 227, 198, 255))
+            out.alpha_composite(row(known, kit, 5, sid, 0), (x, y + 16))
+            out.alpha_composite(row(known, kit, 1, sid, 0), (x + 78 * 5 + 10, y + 16))
+    p = OUT / "contact_choice_f01.png"
+    out.save(p)
+    print("wrote", p.relative_to(REPO))
+
+
+def copy(ids):
     """Byte copies of the icons into game/art/fable/skills/ (test_skill_art compares md5)."""
     GAME.mkdir(parents=True, exist_ok=True)
-    for sid in ICONS:
+    for sid in ids:
         shutil.copyfile(OUT / f"{sid}_f01.png", GAME / f"{sid}_f01.png")
-    print("copied", len(ICONS), "icons to", GAME.relative_to(REPO))
+    print("copied", len(ids), "icons to", GAME.relative_to(REPO))
 
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
-    built = icons()
+    built = icons() if what != "choice" else {}
     if what in ("sheet", "all"):
         sheet(built)
+    chosen = choice_icons() if what in ("choice", "all") else {}
+    if chosen:
+        choice_sheet(chosen)
     if "--copy" in sys.argv:
-        copy()
+        copy([*built, *chosen])

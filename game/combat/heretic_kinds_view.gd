@@ -29,7 +29,7 @@ const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xf0)
 const AIM_HOT: Color = Color8(0xff, 0x7a, 0x1a)         # demon orange: it lets go now
 const AIM_EDGE: Color = Color8(0x19, 0x10, 0x0f, 0xb0)   # the figures' outline
 const RING: Color = Color8(0xff, 0x7a, 0x1a, 0xd0)       # demon orange
-## PROVISIONAL (by eye): the ring round a priest at prayer (Chapel.ring_px), gold, unbroken and thin: no blow (warn.gdshader's `prayer`).
+## PROVISIONAL (by eye): the ring round a priest at prayer (Chapel.ring_px, Procession.ring_px), gold, unbroken and thin: no blow (warn.gdshader's `prayer`).
 const PRAYER: Color = Color8(0xff, 0xbd, 0x47)
 ## IMPL (R77: a scatter's five pools end on one tick): a pool's picture fades to this alpha over its last ticks (it hurts until it is gone).
 const POOL_FADE_TICKS: int = 45
@@ -188,7 +188,9 @@ func sync() -> void:
 
 ## The ring drawn here round the priest at prayer (px; 0: none, or DeepWarn draws it).
 func prayer_ring() -> float:
-	return arena.chapel.ring_px() if arena.chapel != null and not DeepWarn.tells else 0.0
+	if DeepWarn.tells:
+		return 0.0
+	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
 
 
 ## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
@@ -400,9 +402,10 @@ func _draw_ground() -> void:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
 	var prayer: float = prayer_ring()
 	if prayer > 0.0:
-		BossFightView._ring(ground, arena.chapel.priest.pos, prayer + 1.0, AIM_EDGE, 1.0)
-		BossFightView._ring(ground, arena.chapel.priest.pos, prayer, PRAYER, 1.0)
-		BossFightView._ring(ground, arena.chapel.priest.pos, prayer - 1.0, PRAYER, 1.0)
+		var by: Vector2 = arena.chapel.priest.pos if arena.chapel != null else arena.procession.priest.pos
+		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
+		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
+		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:
