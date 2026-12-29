@@ -824,7 +824,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
-		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
+		elif spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
@@ -1896,7 +1896,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	count("creature_hits")
 	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
-	if logging:
+	if logging and amount > 0:  # arrow_on leaves nothing to take of one at its last HP
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
 		r.creature = c.kind
 		r.heretic_id = c.id
@@ -2125,7 +2125,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 		n += 1
 		if h.alive() and push > 0.0:
 			var away: Vector2 = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing))
-			_push(h, away, push)
+			shove(h, away, push, damage, p.get_instance_id())
 	for c: CreatureSim in hunted():  # M11a
 		var to: Vector2 = c.pos - p.sim_position
 		if not c.alive() or to.length() > radius or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(c.pos)):
@@ -2135,7 +2135,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 		hit_creature(c, damage, p.get_instance_id())
 		n += 1
 		if c.alive() and push > 0.0:
-			herd.push(c, to.normalized() if to.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing)), push)
+			shove_creature(c, to.normalized() if to.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(p.facing)), push, damage, p.get_instance_id())
 	if boss != null:
 		if boss.in_circle(p.sim_position, radius):
 			boss.hit(damage, p.get_instance_id())  # M12a: no push (Config.BOSS_PUSHABLE off)
@@ -2188,6 +2188,53 @@ func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> fl
 	if gone > 0.0 and counted:
 		count("pushed")
 	return gone
+
+
+## A skill's push (_push) of live heretic `h` by its blow of `blow`: thrown against a wall it takes part of it again and reels (Config.WALL_HIT_*).
+func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
+	if h.rooted():
+		return
+	var gone: float = _push(h, dir, dist)
+	if not _at_wall(h.pos, dir, dist, gone):
+		return
+	hit_heretic(h, _wall_blow(blow), by)
+	stun_heretic(h, Config.WALL_HIT_STUN_TICKS)
+	_show_walled(h.pos, dir, by, h.alive())
+
+
+## shove for a creature.
+func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: int) -> void:
+	var gone: float = herd.push(c, dir, dist)
+	if not _at_wall(c.pos, dir, dist, gone):
+		return
+	var more: int = arrow_on(c, _wall_blow(blow))  # R91: only the archer throws a rare one, and what his snare could take lives
+	if more > 0:
+		hit_creature(c, more, by)
+	herd.stun(c, Config.WALL_HIT_STUN_TICKS)
+	_show_walled(c.pos, dir, by, c.alive())
+
+
+## Whether what was pushed `dist` px along `dir`, went only `gone` and stands at `at` now was held by something that stops a shot: a tile its feet would
+## have stepped into, or the map's edge. Water, the light and a beast's own ground are no wall, whatever stands behind them.
+func _at_wall(at: Vector2, dir: Vector2, dist: float, gone: float) -> bool:
+	if Config.WALL_HIT_PCT <= 0 or dist <= 0.0 or gone >= dist / 2.0:
+		return false
+	var box: Rect2 = Movement.feet_box(at + dir * minf(1.0, dist - gone))  # the step it did not take, summed as _push and Creatures.push do
+	if not Movement.move_bounds(data).encloses(box):
+		return true
+	return Movement.blocked_cells(data, box).any(func(c: Vector2i) -> bool: return Combat.blocks_line(data, c) and Movement.stands_in(data, c, box))
+
+
+static func _wall_blow(blow: int) -> int:
+	return maxi(blow * Config.WALL_HIT_PCT / 100, 1)
+
+
+## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over one that lives.
+func _show_walled(at: Vector2, dir: Vector2, by: int, lives: bool) -> void:
+	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
+	if lives:
+		add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
+	count("walled")
 
 
 ## M9a: shows a skill's burst of `kind` at feet `pos` reaching `radius` px (CombatView), following the player with node instance

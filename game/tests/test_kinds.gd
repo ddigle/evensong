@@ -292,6 +292,12 @@ func _check_elite_rest() -> void:
 	a.step(ps)
 	check(a.take_elite(ids[1], c), "then the next elite may come")
 	_check_elite_rest_spawns()
+	# somebody comes and the tries are nearer together at once: the clock jumps past the tick the deep tiles are worked out on ahead of the try
+	var b: Arena = game_arena(d, pinned("day"))
+	b.spawn_timer = b.spawn_interval() - Arena.SPAWN_CELLS_AHEAD_TICKS + 2
+	b.step(ps)
+	b.step(ps)
+	check(b.stat("deep_built") == 1 and b.spawn_timer == b.spawn_interval() - 1, "past that tick they still are, before the try (%d)" % b.stat("deep_built"))
 	var rec: WorldSave.ArenaRecord = WorldSave.ArenaRecord.new()
 	var read: Arena = game_arena(d, pinned("day"))
 	check_eq(read.elite_rest, 0, "a new world's map: an elite may come at once")
