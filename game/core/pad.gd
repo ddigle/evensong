@@ -12,8 +12,8 @@ extends Node
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
-##                    on the screen (PIN), in the chest = stow what is alike; the player stands still meanwhile, and a button held as the window closes does nothing until it
-##                    is let go
+##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK);
+##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
 ## `on`: the last input was the controller's: the prompts and cards name its buttons (GameSettings.action_label, words) and the mouse
@@ -31,6 +31,9 @@ const STICK: String = "스틱"
 const START: String = "b:6"
 ## PROVISIONAL (R89): in the crafting panel, keeps the framed recipe on the screen (Hud.pin_row); the way of WORDS' A and X: a window's own button.
 const PIN: String = "b:3"
+## PROVISIONAL (not in the docs): in the chest, what the frame is on is to stay in the bag when PIN stows, or no longer (Main.chest_stay): the button
+## that is the right click in the world (demolish), as the mouse's right click does it.
+const MARK: String = "t:4"
 ## PROVISIONAL (not in the docs): the first layout. Moving and aiming are the sticks'.
 const DEFAULTS: Dictionary[StringName, String] = {
 	&"use_item": "t:5", &"demolish": "t:4", &"interact": "b:0", &"dash": "b:1", &"skill_1": "b:2", &"skill_2": "b:3", &"skill_3": "b:9",
@@ -516,6 +519,11 @@ static func can_stow() -> bool:
 	return binds.get(&"toggle_inventory", "") != PIN
 
 
+## Likewise MARK's.
+static func can_mark() -> bool:
+	return can_stow() and binds.get(&"toggle_inventory", "") != MARK
+
+
 func pins() -> bool:
 	return main.crafting_open() and can_pin()
 
@@ -532,6 +540,9 @@ func _window_button(code: String) -> void:
 		return
 	if code == PIN and main.chest_open() and can_stow():
 		main.chest_stow()
+		return
+	if code == MARK and main.chest_open() and can_mark():
+		main.chest_stay(main.hud.chest.inventory_slot_at(main.hud.pad_at))
 		return
 	match code:
 		"b:0":
