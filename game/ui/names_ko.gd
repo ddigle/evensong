@@ -156,6 +156,13 @@ const PINWHEEL_SAYS: Array[String] = [
 	"바람개비: 내일 아침은 맑겠습니다", "바람개비: 내일 아침은 비가 오겠습니다",
 	"바람개비: 내일 아침은 안개가 끼겠습니다", "바람개비: 내일 아침은 바람이 세겠습니다",
 ]
+## F at the innkeeper's table: what everybody wants today, how much of it is in the bag and what it pays. PROVISIONAL words.
+const TABLE: String = "오늘의 부탁 보기"
+const TABLE_SHUT: String = "닫기"
+const BOARD: String = "오늘의 부탁"
+const BOARD_DONE: String = "들어주었습니다"
+const BOARD_PAYS: String = "은화 {money}닢"
+const BOARD_HOW: String = "찾아가서 건네주세요"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -723,7 +730,7 @@ const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
-	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차",
+	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차", &"innkeeper": "여관 주인이 식탁에 오늘의 부탁을 적어 두었습니다 · {way} 여관",
 }
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
@@ -1802,6 +1809,11 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 		VillageTales.GIVES: "풍차 곁에 바람개비를 세웠습니다. 도는 모양을 보면 내일 아침 날씨를 알 수 있어요.",
 		VillageTales.ENDS: "바람이 멎은 날을 이제 세지 않습니다. 멎으면 멎은 대로 수프를 끓이면 되더군요. 식기 전에 가져가세요.",
 	},
+	&"innkeeper": {
+		VillageTales.BEGINS: "위층에 비워 둔 방이 하나 있어요. 곧 돌아온다던 손님이 짐을 두고 갔거든요.",
+		VillageTales.GIVES: "여관 앞 식탁에 오늘의 부탁을 모두 적어 두었어요. 나서기 전에 한번 들여다보세요.",
+		VillageTales.ENDS: "그 방을 오늘 다른 손님에게 내드렸어요. 짐은 제가 맡아 두려고요. 스튜가 넉넉하니 가져가세요.",
+	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
@@ -1879,6 +1891,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["모두 제단에 모여 기도하는 저녁이 저는 제일 좋아요.", {"at": _LATE, "home": true}],
 		["날이 맑으니 오늘 저녁엔 다들 춤추러 나올 거예요. 해 질 녘에 제단 앞으로 오세요.", {"feast": true, "at": _LIT, "sky": [Weather.Kind.CLEAR, Weather.Kind.WIND]}],
 		["여관을 비워 두고 나왔어요. 이런 밤에 방에 있을 손님은 없으니까요.", {"feast": true, "at": _LATE}],
+		["떠나는 손님에게는 언제 오시는지 꼭 여쭤봐요. 대답을 못 들은 적이 있어서요.", {"tale": VillageTales.BEGINS}],
+		["식탁의 부탁은 새벽마다 새로 써요. 글씨가 삐뚤어도 봐주세요.", {"tale": VillageTales.GIVES + 1}],
+		["그 방 창에 불이 켜지니까 여관이 꽉 찬 것 같아요.", {"tale": VillageTales.ENDS}],
 	],
 	&"smith": [
 		["장비는 부서지기 전에 고치세요. 모루에 주괴만 있으면 됩니다.", {}],
@@ -2058,7 +2073,12 @@ static func errand_of(who: Array[StringName]) -> String:
 
 
 static func errand(who: Array[StringName], item_id: StringName, have: int, need: int) -> String:
-	return errand_of(who) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
+	return errand_of(who) + wanted_of(item_id, have, need) + (ERRAND_WHOLE if have >= need else "")
+
+
+## "회복 약초 3/5"
+static func wanted_of(item_id: StringName, have: int, need: int) -> String:
+	return ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need})
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

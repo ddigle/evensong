@@ -1298,6 +1298,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.PINWHEEL:
 		read_pinwheel()
 		return true
+	if does == FKey.Does.TABLE:
+		read_table()
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1419,6 +1422,27 @@ func read_pinwheel() -> void:
 	hud.clear_refusal()
 	if not hud.noting(says):
 		hud.note(says)
+
+
+## F at the innkeeper's table (VillageTales): the card says what everybody in the village wants today, and all of it is as good as told. It stays until F once
+## more, a few steps away or a window. In a session as alone: the requests are in the seed and the day, and who was served is on every machine.
+func read_table() -> void:
+	_reads_table = not _reads_table
+	hud.set_open(false)
+	hud.clear_refusal()
+	print("EVENSONG_VILLAGE table %s" % ("read" if _reads_table else "left"))
+	_step_table(true)
+
+
+var _reads_table: bool = false
+
+
+func _step_table(here: bool) -> void:
+	_reads_table = _reads_table and here and visit != null and not hud.open and VillageTales.reached(world.data, &"innkeeper", player.sim_position)
+	if _reads_table:
+		visit.read_all(world_progress())
+	if hud != null:
+		hud.board = InfoCard.of_table(visit, world_progress(), player.inventory) if _reads_table else null
 
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
@@ -1563,6 +1587,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
+		FKey.Does.TABLE:
+			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -2173,6 +2199,7 @@ func step_folk() -> void:
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
+		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
 	folk.altar_at(world.data.altar_rect)
@@ -2191,6 +2218,7 @@ func step_folk() -> void:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
 
@@ -5994,7 +6022,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -7089,6 +7117,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tale(&"smith")
 	if options.test_pinwheel:
 		put_test_tale(&"miller")
+	if options.test_long_table:
+		put_test_tale(&"innkeeper")
 	if options.test_sown:
 		put_test_sown()
 	if options.test_dance and player.data != world.data:
@@ -7185,7 +7215,7 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone, --test-pinwheel: the morning after the seventh favour of the farmer, the smith or the miller (`id`; VillageTales): his
+## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the seventh favour of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
 ## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
@@ -7201,7 +7231,7 @@ func put_test_tale(id: StringName) -> void:
 	_tales_new = Morning.new_tales(world.data, before)
 	var its: Array[Vector2i] = VillageTales.tiles(world.data, id)
 	var at: Vector2i = its[0] if VillageTales.PRESSED.has(id) and not its.is_empty() else VillageTales.spots(world.data)[0]
-	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
+	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i.ZERO] as Array[Vector2i]:
 		if not Movement.is_blocked(world.data, at + off):
 			player.teleport(Arena.spawn_feet(at + off))
 			player.aim_sector = Aim.sector(Vector2(-off))
