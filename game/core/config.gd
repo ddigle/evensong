@@ -309,7 +309,8 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
 ## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
 ## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
-## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke.
+## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke. His dashes have no DASH_COOLDOWN_TICKS between them (his
+## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"sword"
 const THIEF_DAMAGE: int = 5
@@ -322,10 +323,13 @@ const THIEF_RUN_PCT: float = 0.6
 const THIEF_RUN_KEPT_TICKS: int = 240
 const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
+const THIEF_DASH_TICKS: int = 60
+const THIEF_DASH_RUN: int = 10
 ## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
 ## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
-## most): stepping out of every blow he does 15.6 and a paladin with his skill 16.0; out of none he does 12.1, a miner with his 13.7.
+## most): stepping out of every blow he does 16.2 (15.6 before his dashes) and a paladin with his skill 16.0; out of none he does 12.1, a miner with
+## his 13.7.
 const THIEF_KIT: Array[StringName] = [&"slip_behind", &"flurry", &"", &"finisher"]
 const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	## 파고들기: past the foe nearest the cursor, within `range_px` of him, to `past_px` beyond it; there it is cut, if it is still within `reach_px`.
@@ -337,8 +341,6 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
 }
-## Whose pictures they have till they have their own (SkillIcons).
-const THIEF_PICTURES: Dictionary[StringName, StringName] = {&"slip_behind": &"piercing_arrow", &"flurry": &"crushing_blow", &"finisher": &"judgement"}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -1064,6 +1066,8 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
+## PROVISIONAL (○ docs/design/life.md, "세션의 날"): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
+const SHOP_DAY_PER_PLAYER_PCT: int = 25
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1716,6 +1720,16 @@ const CALL_SAINT: StringName = &"call_saint"
 const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
+## through, at most "ticks" long. VOW_CLASS: a class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
+## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
+## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
+## the time only keeps him from dashing about a leader he does not strike.
+const VOWS: Dictionary[StringName, Dictionary] = {
+	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
+	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60}}
+const VOW_CLASS: Dictionary[StringName, Dictionary] = {
+	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2006,6 +2020,8 @@ const RUNNER_SPEED: float = 64.0
 const RUNNER_SHOUT_TICKS: int = 75
 const RUNNER_TICKS: int = 20 * 60
 const RUNNER_THERE_PX: float = 2.0 * TILE
+## PROVISIONAL: a player so near where he set out (about half a screen) is of that fight, and hears of him.
+const RUNNER_HEARD_PX: float = 16.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -2806,6 +2822,13 @@ const OWN_HIT_TICKS: int = 6
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
 const NUMBER_FADE_SHARE: float = 0.35
+## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
+## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no
+## more can come) and takes no more NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the older one up.
+const NUMBER_JOIN_MS: int = 260
+const NUMBER_JOIN_MOST_MS: int = 1000
+const NUMBER_STAYS_MS: int = 510
+const NUMBER_LINE_PX: float = 10.0
 const FEEL_SCATTER_PX: int = 3
 ## IMPL (2-1a): the effects' z (above every map's figures and marks) and at most this many new ones a frame (a burst of
 ## edits cannot flood the screen).

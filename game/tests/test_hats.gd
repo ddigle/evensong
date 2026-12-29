@@ -208,17 +208,19 @@ func _check_shown() -> void:
 		Arena.ground_frame = Engine.get_physics_frames() - 100
 		s.p.teleport(s.p.sim_position)
 		feel.played.clear()
-		var before: Array[Node] = feel.get_children()  # (the health _doing set)
+		for n: Node in feel.get_children():  # (the health _doing set: the number would go into that one)
+			feel.remove_child(n)
+			n.queue_free()
 		if poison:
 			s.p.vitals.hp -= 3
 		else:
 			s.p.take_hit(Config.HERETIC_DAMAGE, true, false, how)
 		s.p.teleport(s.p.sim_position)
-		var tones: Array[Color] = []
+		var tones: Array[int] = []
 		for n: Node in feel.get_children():
-			if n is Feel.Number and not before.has(n):
-				tones.append((n as Feel.Number).colour)
-		check_eq(tones, [Feel.TONE_COLOURS[Feel.Tone.POISON if poison else Feel.Tone.HURT]] as Array[Color], "%s with '%s': the number's colour" % [row[0], hat])
+			if n is Feel.Number:
+				tones.append((n as Feel.Number).tone)
+		check_eq(tones, [Feel.Tone.POISON if poison else Feel.Tone.HURT] as Array[int], "%s with '%s': the number's colour" % [row[0], hat])
 		check_eq(feel.played.get(&"player_hurt", 0), 0 if poison else 1, "%s with '%s': the spark and the shake" % [row[0], hat])
 		root.queue_free()
 		await await_frames(2)

@@ -149,6 +149,8 @@ const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
 const RUN_BROKE_MS: int = 700
+## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
+const NEXT_ALPHA: float = 0.45
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -1016,7 +1018,7 @@ func _text_key() -> String:
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
-				_held_name = NamesKo.item(s.id, s.grade) if s != null else ""
+				_held_name = NamesKo.item_of_deed(s.id, s.grade, deed, player.class_id() if player != null else "") if s != null else ""
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
 	_sounds()
@@ -1077,7 +1079,7 @@ func notes_at() -> Vector2i:
 	if not _panel_top_right():
 		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
 		# while the local player is down or dead under the bars and the count at the top middle.
-		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER if boss_fill(boss_ratio) >= 0 else 4
+		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 else 4
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
@@ -1445,7 +1447,13 @@ func prayer_key() -> String:
 
 ## M12a: what the boss bar shows (redrawn when it changes).
 func boss_key() -> String:
-	return "%d/%d/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded]
+	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line]
+
+
+## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
+var vow_line: String = ""
+## The deed the player's silver weapon goes by (Vow.shown), said when it comes into the hand.
+var deed: StringName = &""
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;
@@ -1470,6 +1478,10 @@ static func boss_bar_at(view: Vector2i) -> Vector2i:
 	return Vector2i((view.x - BOSS_BAR.x) / 2, BOSS_BAR_TOP)
 
 
+func vow_line_at() -> Vector2i:
+	return Vector2i(view_size().x / 2 - UiText.width(vow_line) / 2, BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER)
+
+
 func _draw_boss_bar() -> void:
 	var w: int = boss_fill(boss_ratio)
 	if w < 0:
@@ -1481,6 +1493,10 @@ func _draw_boss_bar() -> void:
 	var name_x: int = view_size().x / 2 - (UiText.width(named) + (BOSS_STATE_GAP + UiText.width(state) if not state.is_empty() else 0)) / 2
 	UiText.draw(canvas, Vector2i(name_x, BOSS_NAME_TOP), named)
 	UiText.draw(canvas, Vector2i(name_x + UiText.width(named) + BOSS_STATE_GAP, BOSS_NAME_TOP), state, UiText.GOLD if boss_exposed and not boss_warded else UiText.DIM)
+	if not vow_line.is_empty():
+		var line_at: Vector2i = vow_line_at()
+		canvas.draw_rect(Rect2(note_plate(line_at, vow_line, true)), Color(FILL, REFUSED_PLATE))  # as a note's: the new dungeon's walls are bright
+		UiText.draw(canvas, line_at, vow_line, UiText.GOLD)
 	canvas.draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(BOSS_BAR + Vector2i(2, 2))), BOSS_EXPOSED if boss_exposed else FRAME_DARK)
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
@@ -1918,6 +1934,10 @@ func _draw_skill_row() -> void:
 			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
 				Color(SKILL_TEXT_REFUSED, gone))
+		if player.skills.dashed > 0:  # a thief's next blade: what it would add shows ahead of the run
+			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
+			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)
+			canvas.draw_rect(Rect2(bar.position.x + at, bar.position.y, next - at, bar.size.y), Color(colour, NEXT_ALPHA))
 		if Skills.signature_cost(class_id) <= 0:
 			return
 		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)

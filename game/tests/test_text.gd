@@ -509,7 +509,7 @@ func _check_milestone_fits() -> void:
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.CHAPEL.values())
-	lines.append_array(NamesKo.RUNNER.values())
+	lines.append_array(NamesKo.TOLD.values())
 	for turn: int in 8:
 		var toward: Vector2 = Vector2.RIGHT.rotated(TAU * turn / 8.0)
 		lines.append(NamesKo.procession_comes(toward))
@@ -1490,6 +1490,9 @@ func _check_request_hints() -> void:
 	# v29: a HAND (a villager's request handed over in a session): no host takes one yet either, and the line says a session has no requests.
 	for i: int in VillagerTalk.IDS.size():
 		check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)), [VillagerTalk.WHY_SESSION, ""], "a HAND to villager %d: no requests in a session" % i)
+	var at_stone: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 3)
+	at_stone.thing = true
+	check_eq(RequestHint.refused(p, at_stone, around)[0], VillageTales.hone_refusal(around.progress, p.inventory.selected_stack()), "his grindstone is another matter")
 	var no_requests: String = NamesKo.refusal(VillagerTalk.WHY_SESSION)
 	_korean(no_requests, "a HAND refused")
 	check(no_requests != NamesKo.REFUSED_ANY and no_requests.contains("부탁") and UiText.width(no_requests) <= VIEW.x - 2 * InfoCard.MARGIN,

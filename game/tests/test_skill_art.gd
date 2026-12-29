@@ -26,6 +26,8 @@ func _check_icons() -> void:
 	for c: String in Config.CLASSES:
 		ids.append_array(Skills.choices(c))
 	check_eq(ids.size(), Skills.ALL.size() + Config.CHOICE_ROWS.size(), "every choice skill is some class's")
+	for id: StringName in Config.THIEF_SKILLS:
+		ids.append(id)
 	ids.append(SkillIcons.LOCK_ID)
 	var seen: Dictionary[String, StringName] = {}
 	for id: StringName in ids:

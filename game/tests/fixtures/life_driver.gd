@@ -15,6 +15,8 @@ extends SceneTree
 const HERB: Vector2i = Vector2i(70, 49)
 const SHROOM: Vector2i = Vector2i(57, 49)
 const MET: String = "met"
+## The day of the host's world: one that ends in a dance (tests/test_net_life.gd asks for it of its seed).
+const DAY: int = 3
 
 
 ## The bot of the flags, but for its last command (a wait), which begins as the day goes on: then it goes round with the ring while the village dances.
@@ -60,6 +62,7 @@ func _go() -> void:
 	main.net.bots.bot = dancer
 	if main.net.role == NetSession.Role.HOST:
 		main.day_clock.pinned = true
+		main.world_progress().day = DAY
 	while is_instance_valid(main):
 		if view.debris != _debris and view.debris != null:  # another one with each map, and with the world a guest is sent
 			_debris = view.debris
