@@ -10,7 +10,7 @@ const WIDTH: int = InfoCard.WIDTH
 const PAD: int = 4
 const HEADER: int = 16
 const PIECE: int = 25
-## The parts from head to foot, by their names in the character's file (docs/design/format.md; "armor" is the top).
+## The parts as they are shown, from head to foot (not the order they are saved and sent in, whose first is the top), by their names in the character's file (docs/design/format.md; "armor" is the top).
 const PARTS: Array[StringName] = [&"hat", &"armor", &"gloves", &"bottom", &"shoes", &"cloak"]
 ## How several parts are shown (○, docs/design/gear.md): six icons in a line and their sum under them, or each beside its name and defence, two in
 ## a row, which leaves no room for what a death wears.
@@ -48,7 +48,7 @@ func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	var h: int = 0
 	if many():
 		_pieces.resize(1)
-		h = height(0, 1) + slots_height(look)
+		h = height(0, 1) + slots_height(look, shown().size())
 		var room: int = (at.y - Hud.notes_end() - h) / UiText.LINE
 		_lines = _lines.slice(0, room)
 		if _lines.size() + dying.size() > room:
@@ -81,20 +81,25 @@ func many() -> bool:
 	return _worn.size() > 1
 
 
-static func slots_height(how: Look) -> int:
-	return LINE_STEP.y if how == Look.LINE else ceili(PARTS.size() / 2.0) * NAMED_STEP.y
+## The parts there is a place for, in PARTS' order.
+func shown() -> Array[StringName]:
+	return PARTS.filter(func(part: StringName) -> bool: return _worn.has(part))
 
 
-## Part `i`'s slot in a panel at `panel`, under the weapon's row.
+static func slots_height(how: Look, n: int) -> int:
+	return LINE_STEP.y if how == Look.LINE else ceili(n / 2.0) * NAMED_STEP.y
+
+
+## Slot `i` in a panel at `panel`, under the weapon's row.
 static func slot_rect(panel: Rect2i, how: Look, i: int) -> Rect2i:
 	var step: Vector2i = Vector2i(i, 0) * LINE_STEP if how == Look.LINE else Vector2i(i % 2, i / 2) * NAMED_STEP
 	return Rect2i(panel.position + Vector2i(PAD, PAD + HEADER + PIECE + 1) + step, Vector2i(Hud.SLOT, Hud.SLOT))
 
 
-## The parts' slots a pointer or the controller can stand on, in PARTS' order (none: no such slots here, or the panel is not shown).
+## The parts' slots a pointer or the controller can stand on, in shown()'s order (none: no such slots here, or the panel is not shown).
 func slots() -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
-	for i: int in (PARTS.size() if visible and many() else 0):
+	for i: int in (shown().size() if visible and many() else 0):
 		out.append(slot_rect(rect, look, i))
 	return out
 
@@ -102,7 +107,7 @@ func slots() -> Array[Rect2i]:
 ## The part whose slot is at view px `point` (&"": none).
 func part_at(point: Vector2) -> StringName:
 	var i: int = slots().find_custom(func(r: Rect2i) -> bool: return Rect2(r).has_point(point))
-	return PARTS[i] if i >= 0 else &""
+	return shown()[i] if i >= 0 else &""
 
 
 func part_defence(part: StringName) -> int:
@@ -204,9 +209,9 @@ func _draw() -> void:
 		_piece(at, _pieces[i], i == 1)
 		at.y += PIECE
 	if many():
-		for i: int in PARTS.size():
-			_slot(slot_rect(rect, look, i), PARTS[i])
-		at.y += slots_height(look)
+		for i: int in shown().size():
+			_slot(slot_rect(rect, look, i), shown()[i])
+		at.y += slots_height(look, shown().size())
 	for row: Array in _lines:
 		var text: String = row[0]
 		var color: Color = row[1]

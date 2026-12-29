@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## as it was; the parts' slots stand clear of the bag, the skill row and the notes, the controller walks to each and back, and their cards say no
 ## more than the panel knows (core/gear_show.gd: --test-gear=slots...).
 
-const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full"]
+const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two"]
 const WIDE: Array[Array] = [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]
 const INSIDE: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
 
@@ -50,13 +50,13 @@ func _check_show(what: String) -> void:
 	var hud: Hud = main.hud
 	var panel: WornPanel = hud.worn
 	var named: bool = panel.look == WornPanel.Look.NAMED
-	check(panel.visible and panel.many() and panel.slots().size() == WornPanel.PARTS.size(), "%s: six slots" % what)
-	check_eq(named, what.begins_with("slots_named"), "%s: the look" % what)
+	check(panel.visible and panel.many() and panel.slots().size() == (2 if what == "slots_two" else 6), "%s: its slots" % what)
+	check_eq(named, what.begins_with("slots_named") or what == "slots_two", "%s: the look" % what)
 	var filled: int = panel.test_worn.values().filter(func(s: ItemStack) -> bool: return s != null).size()
 	check_eq(filled, 0 if what == "slots_empty" else 6 if what.contains("full") or what == "slots_pad" else 2, "%s: how many are worn" % what)
 	# The sum is the rules' own, and the parts' numbers come to it.
 	var sum: int = 0
-	for part: StringName in WornPanel.PARTS:
+	for part: StringName in panel.shown():
 		sum += panel.part_defence(part)
 	check_eq(sum, Gear.defence(main.player.inventory), "%s: the parts add up" % what)
 	check_eq(str(panel._lines[0][0]), NamesKo.worn_sum(sum, Collection.defence_bonus(main.player.data)), "%s: the sum first, under the slots" % what)
@@ -104,7 +104,7 @@ func _check_place(hud: Hud, panel: WornPanel, what: String) -> void:
 			check(not all[i].intersects(all[j]), "%s: slots %d and %d apart" % [what, i, j])
 		if panel.look == WornPanel.Look.NAMED:
 			var end: int = all[i + 1].position.x if i % 2 == 0 else inside.end.x
-			check(all[i].end.x + 3 + UiText.width(NamesKo.PARTS[WornPanel.PARTS[i]] + " +9") < end, "%s: part %d's words" % [what, i])
+			check(all[i].end.x + 3 + UiText.width(NamesKo.PARTS[panel.shown()[i]] + " +9") < end, "%s: part %d's words" % [what, i])
 	check(not panel._lines.is_empty(), "%s: the sum at least" % what)
 	var first: int = all[-1].end.y
 	check(r.end.y - WornPanel.PAD - panel._lines.size() * UiText.LINE >= first, "%s: the lines under the slots" % what)
@@ -117,9 +117,9 @@ func _check_place(hud: Hud, panel: WornPanel, what: String) -> void:
 
 func _check_cards(hud: Hud, panel: WornPanel, what: String) -> void:
 	var was: Vector2 = hud.hover_point
-	for i: int in WornPanel.PARTS.size():
+	for i: int in panel.shown().size():
 		hud.hover_at(Rect2(panel.slots()[i]).get_center())
-		var part: StringName = WornPanel.PARTS[i]
+		var part: StringName = panel.shown()[i]
 		var c: InfoCard.Content = hud.card_now()
 		var empty: bool = panel.test_worn[part] == null
 		check(c != null and c.title.begins_with(NamesKo.PARTS[part]) and c.says(NamesKo.PART_EMPTY) == empty, "%s: %s's card" % [what, part])
@@ -155,7 +155,7 @@ func _check_walk(hud: Hud, panel: WornPanel, what: String) -> void:
 				check(seen.has(start), "%s: from %s back to the bag" % [what, from])
 			else:
 				for i: int in panel.slots().size():
-					check(seen.has(panel.slots()[i]), "%s: the controller comes to %s" % [what, WornPanel.PARTS[i]])
+					check(seen.has(panel.slots()[i]), "%s: the controller comes to %s" % [what, panel.shown()[i]])
 	# Along the line: right goes to the next part.
 	if panel.look == WornPanel.Look.LINE:
 		hud.hover_at(Hud.NOWHERE)
@@ -164,6 +164,6 @@ func _check_walk(hud: Hud, panel: WornPanel, what: String) -> void:
 		hud._pad_stand(all[0])
 		for i: int in range(1, all.size()):
 			hud.pad_step(Vector2i.RIGHT)
-			check(all[i].has_point(Vector2i(hud.pad_at)), "%s: right to %s" % [what, WornPanel.PARTS[i]])
+			check(all[i].has_point(Vector2i(hud.pad_at)), "%s: right to %s" % [what, panel.shown()[i]])
 	hud.pad_at = was
 	hud.hover_at(was)

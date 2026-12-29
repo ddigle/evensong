@@ -24,10 +24,11 @@ extends Node
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
-##            (borrowed icons), _pad the controller on the hat; _named the other look
+##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
+##            a top alone
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
-	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full"]
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -90,7 +91,7 @@ func set_up() -> void:
 			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
 			main.camera.follow()
 			p.test_aim = Vector2(0, -16)
-		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full":
+		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two":
 			_six_parts()
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
@@ -262,11 +263,11 @@ func _moment() -> void:
 func _six_parts() -> void:
 	var inv: Inventory = main.player.inventory
 	var panel: WornPanel = main.hud.worn
-	var full: bool = what != "slots" and what != "slots_named" and what != "slots_empty"
+	var full: bool = what in ["slots_full", "slots_pad", "slots_named_full"]
 	inv.wear(ItemStack.new(&"armor_t2_ice" if full else &"armor_t1", 1, 0, 60))
 	if what == "slots_empty":
 		inv.armor = null
-	for part: StringName in WornPanel.PARTS:
+	for part: StringName in ([&"hat", &"armor"] if what == "slots_two" else WornPanel.PARTS) as Array[StringName]:
 		panel.test_worn[part] = null
 	panel.test_worn[&"armor"] = inv.armor
 	if inv.armor != null:
@@ -274,7 +275,7 @@ func _six_parts() -> void:
 		panel.test_defence = {&"hat": 2 if full else 1, &"armor": 3}
 	for part: StringName in ([&"gloves", &"bottom", &"shoes", &"cloak"] if full else []) as Array[StringName]:
 		panel.test_worn[part] = ItemStack.new(&"armor_rare", 1, 0)
-	panel.look = WornPanel.Look.NAMED if what.begins_with("slots_named") else WornPanel.Look.LINE
+	panel.look = WornPanel.Look.NAMED if what.begins_with("slots_named") or what == "slots_two" else WornPanel.Look.LINE
 	main.hud.set_open(true)
 
 
