@@ -158,7 +158,7 @@ func _over() -> void:
 	friend = null
 
 
-## --test-room=runner and tools/runner_bot.gd: the dungeon filled as it fills by itself, two just fallen beside a plain knife. Returns where to stand
+## --test-room=runner: the dungeon filled as it fills by itself, two just fallen beside a plain knife. Returns where to stand
 ## to be the one he fought (ZERO: nobody came).
 func end_of_fight_for_test(a: Arena) -> Vector2:
 	a.heretics.clear()
