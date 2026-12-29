@@ -36,6 +36,7 @@ func _go() -> void:
 		_go_down()
 	await _film(NetProtocol.Note.AMBUSHED)
 	if _who == "host":
+		await _wait(60)  # the guest was told a little later
 		_fell()
 	await _film(NetProtocol.Note.AMBUSH_BEATEN)
 	for name: String in _kept:
