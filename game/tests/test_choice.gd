@@ -33,6 +33,8 @@ func run() -> Array[String]:
 	_check_bulwark()
 	_check_rock_cover()
 	_check_line()
+	_check_line_by_wall()
+	_check_spent_number()
 	_check_leader()
 	_check_poison_beat()
 	_check_panel()
@@ -249,6 +251,43 @@ func _check_line() -> void:
 	check(not line.is_empty() and line[-1].x < 14 * 16 and line[-1].x > 14 * 16 - 6, "it ends at the wall (%s)" % line)
 	check_eq(ChoiceCasts.line(d, from, Vector2.LEFT, 96.0, 16.0).size(), 6, "open ground: one a tile")
 	check_eq(ChoiceCasts.line(d, Vector2(14 * 16 - 1, from.y), Vector2.RIGHT, 96.0, 16.0).size(), 1, "right at a wall: one")
+
+
+## Close to a wall on any side of him a line reaches who stands there with him: none of its points lies in the wall.
+func _check_line_by_wall() -> void:
+	for dir: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN] as Array[Vector2]:
+		var d: WorldData = C.open_world(Vector2i(30, 30))
+		var side: Vector2i = Vector2i(dir.orthogonal())
+		for i: int in range(-3, 4):
+			C.wall(d, Vector2i(15, 15) + Vector2i(dir) * 3 + side * i)
+		var at: Vector2 = C.feet(Vector2i(15, 15))
+		while Movement.can_stand(d, at + dir):
+			at += dir
+		for gap: int in 9:
+			var feet: Vector2 = at - dir * gap
+			for id: StringName in [Skills.UPHEAVAL, Skills.SPIRIT_HERD] as Array[StringName]:
+				var a: Arena = K.kind_arena(d)
+				var p: Player = player(d, "miner" if id == Skills.UPHEAVAL else "archer", feet, id)
+				var foes: Array[HereticSim] = []
+				for i: int in [-1, 1] as Array[int]:
+					foes.append(a.spawn_heretic(feet + Vector2(side) * 5.0 * i))
+				p.action_target = feet + dir * 80.0
+				a.casts.begin(id, p, 5)
+				for i: int in 90:
+					a.casts.step()
+				check(foes.all(func(h: HereticSim) -> bool: return h.hp < h.max_hp()), "%s, a wall %s at %d px: both" % [id, dir, gap])
+			for turn: int in range(-8, 9):
+				for spot: Vector2 in ChoiceCasts.line(d, feet, dir.rotated(turn * PI / 18.0), 96.0, 16.0):
+					check(spot == feet.round() or Combat.ground_clear(d, feet, spot), "from %s, %s turned by %d0 degrees: %s in the wall" % [feet, dir, turn, spot])
+
+
+## Stars that find nobody take their number all the same: who comes after them is who came when they were numbered first.
+func _check_spent_number() -> void:
+	var a: Arena = K.kind_arena(C.open_world())
+	var p: Player = player(a.data, "archer", C.feet(Vector2i(10, 10)), Skills.STAR_RAIN)
+	var was: int = a.next_id
+	check(a.casts.begin(Skills.STAR_RAIN, p, 1) == null and a.casts.list.is_empty(), "nobody marked: no cast")
+	check_eq(a.next_id, was + 1, "its number is gone")
 
 
 ## A leader takes each cast once, is neither pushed nor stunned, looks to the paladin; a pillar takes one blow of the miner's rocks.

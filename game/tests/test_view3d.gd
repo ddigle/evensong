@@ -483,6 +483,21 @@ func _check_sails(view: View3D) -> void:
 				var n: MeshInstance3D = view.solids.shown[e]
 				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
 	check(view.solids.rising.is_empty(), "and stands")
+	# the sails go round by the wind there is, the view's sky
+	var sails: Node3D = view.solids.shown[parts[0] if parts[0].spec.what == &"sails" else parts[1]]
+	var went: Array[float] = []
+	for blows: float in [0.0, 0.5, 1.0] as Array[float]:
+		view.solids.wind = blows
+		var was: Basis = sails.basis.orthonormalized()
+		view.solids.follow(0.1)
+		went.append((was.inverse() * sails.basis.orthonormalized()).get_rotation_quaternion().get_angle())
+	check(absf(went[0] - 0.1 * Solids3D.SAIL_SPEED) < 0.002 and went[0] < went[1] and went[1] < went[2] and absf(went[2] - 0.1 * Solids3D.SAIL_GALE) < 0.002,
+		"the sails turn as ever in a calm, faster the more it blows (%s)" % [went])
+	view.solids.wind = 0.0
+	view._sky.wind = 1.0
+	view._process(0.0)
+	check(view.solids.wind > 0.9, "the wind the sails go by is the sky's (%.2f)" % view.solids.wind)
+	view._sky = Weather.new()
 	var early: PackedStringArray = []
 	view._light(0.0)
 	for l: Node in view.world.lighting.torches.get_children():
@@ -605,6 +620,7 @@ func _check_game() -> void:
 	await _check_props(main, view)
 	_check_jetty(view)
 	_check_ice(view)
+	await _check_key_aim(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()
@@ -1445,6 +1461,29 @@ func _check_casts(main: Main, view: View3D) -> void:
 	p.aim.slot = Skills.Slot.CHOICE
 	view.casts.show_aim(p, a, p.sim_position)
 	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	var marked: Array[HereticSim] = []
+	for i: int in 3:
+		marked.append(a.spawn_heretic(p.sim_position + Vector2(20 + 12 * i, 0)))
+		a.casts.note(p.get_instance_id(), marked[i])
+	view.casts.show_aim(p, a, p.sim_position)
+	var under: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible).map(func(n: MeshInstance3D) -> Vector3: return n.position)
+	check(under.size() == 3 and marked.all(func(h: HereticSim) -> bool: return under.has(view.casts.over(h.pos, 0.04))), "three marked: a light under each (%s)" % [under])
+	for h: HereticSim in marked:
+		a.heretics.erase(h)
+	a.casts.clear()
+	# a line: one strip from its first point to its last, as wide as it hits, cut where it ends
+	p.skills.choice = Skills.SPIRIT_HERD
+	view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+	var herd: ChoiceCasts.Cast = a.casts.plan(Skills.SPIRIT_HERD, p, Skills.point_for(p, Skills.SPIRIT_HERD, p.sim_position + Vector2(60, 0)))
+	var strip: MeshInstance3D = view.casts._aims[0]
+	var mid: Vector2 = (herd.spots[0] + herd.spots[-1]) / 2.0
+	check(herd.spots.size() > 1 and strip.position.is_equal_approx(view.casts.over(mid, 0.04)), "the strip lies on the middle of the line")
+	check_eq(strip.get_instance_shader_parameter(&"kind"), CastFx.Mark.AIM, "its own look")
+	check_eq(strip.get_instance_shader_parameter(&"mid"), strip.global_position, "drawn round there")
+	check_eq(strip.get_instance_shader_parameter(&"reach"), herd.radius * Casts3D.PX, "as wide as it hits")
+	check_eq(strip.get_instance_shader_parameter(&"along"), (herd.spots[-1] - herd.spots[0]) * Casts3D.PX, "from the first point to the last")
+	var cut_at: float = strip.get_instance_shader_parameter(&"cut")
+	check(is_equal_approx(cut_at, (herd.reach - (mid - herd.from).dot(herd.dir)) * Casts3D.PX), "and cut where nobody is hit any more")
 	p.aim.slot = -1
 	SkillAim.on = false
 	p.skills.choice = &""
@@ -1464,6 +1503,32 @@ func _check_casts(main: Main, view: View3D) -> void:
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)
 	check(Vector2(view.sun.light_energy, view.env.ambient_light_energy).is_equal_approx(was), "and comes back as it was")
+
+
+## The game running, the key itself down (SkillAim): one light on the ground, where the skill would come down.
+func _check_key_aim(main: Main, view: View3D) -> void:
+	var p: Player = main.player
+	var was: Array = [p.local_input, p.test_aim, p.skills.choice, p.controls]
+	SkillAim.on = true
+	p.skills.choice = Skills.JUDGEMENT
+	p.local_input = true
+	p.controls = true
+	p.test_aim = Vector2(50, 10)
+	Input.action_press(&"skill_3")
+	for i: int in 3:
+		await tree.physics_frame
+	await await_frames(2)
+	var on_ground: Array[MeshInstance3D] = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+	check(on_ground.size() == 1 and on_ground[0].position.is_equal_approx(view.casts.over(Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world()), 0.04)),
+		"key 3 down in the running game: one light, where it would come down (%d)" % on_ground.size())
+	p.aim.slot = -1  # nothing is cast here
+	Input.action_release(&"skill_3")
+	await tree.physics_frame
+	SkillAim.on = false
+	p.local_input = was[0]
+	p.test_aim = was[1]
+	p.skills.choice = was[2]
+	p.controls = was[3]
 
 
 func _check_glints(main: Main, view: View3D) -> void:
