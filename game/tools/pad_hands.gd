@@ -147,7 +147,7 @@ func act(a: NetBot.Action) -> void:
 	if a.tab:
 		var open: bool = main.hud.open or main.crafting_open() or main.shop_open() or main.chest_open()
 		todo.append(JOY_BUTTON_B if open else JOY_BUTTON_BACK)
-	for row: Array in [["row", a.craft_row, false], ["slot", a.store_slot, false], ["chest", a.take_slot, false], ["entry", a.buy_entry, false],
+	for row: Array in [["row", main.bot_row(a.craft_row, a.craft), false], ["slot", a.store_slot, false], ["chest", a.take_slot, false], ["entry", a.buy_entry, false],
 			["slot", a.sell_slot, a.sell_all]]:
 		var n: int = row[1]
 		if n >= 0:

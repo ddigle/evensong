@@ -938,26 +938,21 @@ class Director:
 			return ""
 		var near: Dictionary[Vector2i, int] = reachable()
 		var benches: Array[Vector2i] = cells_with(WorldData.Layer.PLACEABLE, func(v: int) -> bool: return v == WorldData.PLACEABLE_RELIC, near)
-		var row: int = 0
 		var want: StringName = Config.ALTAR_UPGRADE if wp.altar_tier == 0 else Config.ALTAR_UPGRADE2
-		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(Crafting.RELIC, inv)
-		for i: int in shown.size():
-			if shown[i].id == want:
-				row = i + 1
-		if row == 0:
+		if not Crafting.shown_recipes(Crafting.RELIC, inv).has(Crafting.recipe(want)):
 			return ""
 		var plan: Array[Array] = approaches(benches, 1, near)
 		if not plan.is_empty():
 			var n: Vector2i = plan[0][0]
 			var b: Vector2i = plan[0][1]
-			return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;tab;wait:10;craft:%d;wait:200;tab" % [n.x, n.y, b.x, b.y, row]
+			return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;tab;wait:10;craft:%s;wait:200;tab" % [n.x, n.y, b.x, b.y, want]
 		var slot: int = slot_of(&"relic_bench")
 		if slot == 0:
 			return ""
 		for c: Vector2i in near:
 			var t: Vector2i = c + Vector2i(0, -1)
 			if near[c] >= 2 and WorldItems.place_refusal(d, feet_at(c), WorldData.PLACEABLE_RELIC, t).is_empty():
-				return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;tab;wait:10;craft:%d;wait:200;tab" % [slot, c.x, c.y, t.x, t.y, row]
+				return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;tab;wait:10;craft:%s;wait:200;tab" % [slot, c.x, c.y, t.x, t.y, want]
 		return ""
 
 	## A potion: drunk (use), or thrown by the herbalist (key 1 toward a heretic or the ground ahead).

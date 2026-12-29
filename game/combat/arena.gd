@@ -949,6 +949,7 @@ func _altar_regen(players: Array[Player]) -> void:
 		var wait: int = _regen_wait.get(pid, Config.ALTAR_REGEN_DELAY_TICKS)
 		var lit: bool = safe != null and safe.is_in_safe_zone(p.sim_position)
 		var rests: bool = not lit and p.vitals.alive() and _rests(pid, p)
+		p.meal.look(p, self)
 		var fed: int = p.meal.step(p, rests)
 		if fed > 0:
 			count("meal_regen", fed)

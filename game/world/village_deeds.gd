@@ -26,14 +26,14 @@ var _shelter: bool = false
 
 
 ## `seen` but for a shelter not looked for yet on the map as it is (knows).
-func look(data: WorldData, alone: bool) -> Array[StringName]:
+func look(data: WorldData) -> Array[StringName]:
 	if data == null:
 		return []
 	var known: bool = knows(data)
-	var key: Array = _rooms_key(data) + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, alone, known and _shelter]
+	var key: Array = _rooms_key(data) + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, known and _shelter]
 	if key != _key:
 		_key = key
-		_saw = _all(data, alone, known and _shelter)
+		_saw = _all(data, known and _shelter)
 	return _saw.duplicate()
 
 
@@ -69,17 +69,17 @@ static func _rooms_key(data: WorldData) -> Array:
 	return [data.get_instance_id(), hash(data.layers[WorldData.Layer.WALL]), hash(data.layers[WorldData.Layer.PLACEABLE]), data.altar_rect, WorldProgress.radius_px(data)]
 
 
-## All that is to be seen on `data`; nothing while the altar is carried (no light, no creature in it). `alone`: played alone (the pilgrim comes only then).
-static func seen(data: WorldData, alone: bool) -> Array[StringName]:
-	return _all(data, alone, has_shelter(data)) if data != null else [] as Array[StringName]
+## All that is to be seen on `data`; nothing while the altar is carried (no light, no creature in it).
+static func seen(data: WorldData) -> Array[StringName]:
+	return _all(data, has_shelter(data)) if data != null else [] as Array[StringName]
 
 
-static func _all(data: WorldData, alone: bool, shelter: bool) -> Array[StringName]:
+static func _all(data: WorldData, shelter: bool) -> Array[StringName]:
 	var out: Array[StringName] = []
 	if data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
 	out.append_array(VillageBeasts.living(data.collection))
-	if alone and has_road(data):
+	if has_road(data):
 		out.append(ROAD)
 	if shelter:
 		out.append(SHELTER)

@@ -3,11 +3,11 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--stats]
-## --gears: also iron-weapon and iron-armour, the one without the other. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels] [--stats]
+## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
-## --stand: how far off he stands with a bow or the holy light (px), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 
@@ -23,6 +23,7 @@ var dash_chance: float = PlayerBot.DASH_CHANCE
 var choice: StringName = &""
 var only: StringName = &""
 var never: PackedStringArray = []
+var cancels: bool = false
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
@@ -98,18 +99,20 @@ func _initialize() -> void:
 				never = value.split(",", false)
 			"--stand":
 				stand = value.to_float()
+			"--cancels":
+				cancels = true
 			"--stats":
 				pass
 			_:
 				if not own_flag(arg.get_slice("=", 0), value):
 					_wrong("there is no %s" % arg)
 					return
-	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES)
+	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES + PackedStringArray([Thief.ID]))
 			and _known("--gears", gears, PackedStringArray(["basic"] + PlayerBot.HALF_GEAR.keys() + Config.READY_GEAR.keys()))):
 		return
 	for c: String in classes:
-		if not choice.is_empty() and not Skills.choices(c).has(choice) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
-			_wrong("the %s has no %s" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
+		if not choice.is_empty() and (not Skills.choices(c).has(choice) or c == Thief.ID) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
+			_wrong("the %s has no %s, or the bot does not know it" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
 			return
 	for s: String in seeds:
 		if not s.is_valid_int():
@@ -149,7 +152,7 @@ func _go() -> void:
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c, "--weather=clear",
+	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -177,6 +180,7 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.dash_chance = dash_chance
 	bot.only = only
 	bot.never = never
+	bot.cancels = cancels
 	bot.stand = stand
 	p.skills.choice = choice
 	for t: int in max_seconds * Config.NET_TICK_RATE:

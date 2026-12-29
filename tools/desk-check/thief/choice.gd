@@ -3,6 +3,7 @@ extends "film.gd"
 ## ends with two? Is a blow the husk took seen as one that struck the husk, not one that did nothing? Is it seen when its two seconds are over?
 ## For list.txt:
 ##   script|choice.gd|--test-thief --test-choice --test-no-spawns --test-no-creatures --weather=clear
+## and with --map=new too: the new village is seen from nearer.
 ## Pictures: OUT/thief_<day|night>_<what>.png: five_<ticks since the key was pressed>, two_<ticks>, husk_<ticks>, struck_<ticks since the blow>, out_<ticks to
 ## the end of it, less than none: after>, panel. The FILM lines: who lost what on which tick, and how long he stood.
 

@@ -62,9 +62,14 @@ func _up_again() -> void:
 func _down(who: Array[NetMember]) -> void:
 	var host: SessionHost = _main.net.host
 	var f: BossFight = host.boss_fight()
+	var gate: Vector2i = f.room.home_tile
+	for d: Vector2i in BossRoom.doorways(f.data, f.room.walk):
+		for step: Vector2i in DungeonGen.STEPS:
+			if not f.room.holds(Arena.spawn_feet(d + step)) and not Arena.terrain_blocked(f.data, d + step):
+				gate = d + step  # on its floor they would wake it: it is seen asleep from the door
 	for m: NetMember in who:
 		host.move_to_map(m, Config.MAP_DUNGEON)
-		m.player.teleport(Arena.spawn_feet(f.room.home_tile + Vector2i(-1 if m == _main.net.local else 1, 7)))
+		m.player.teleport(Arena.spawn_feet(gate))
 
 
 ## The relic bench's panel opened, a picture of the call's row, and the row pressed.

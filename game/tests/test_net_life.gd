@@ -70,7 +70,7 @@ func _session_life() -> void:
 		var lines: PackedStringArray = _log_lines(inst)
 		var hellos: int = _count_lines(lines, "EVENSONG_VILLAGE hello id=")
 		check(hellos > 0, "life/%s: a villager said hello" % inst.name)
-		check_eq(_count_lines(lines, "asks=false"), hellos, "life/%s: and none had a request" % inst.name)
+		check_eq(_count_lines(lines, "asks=true"), hellos, "life/%s: and each had a request" % inst.name)
 		for line: String in lines:
 			if line.contains("LIFE hello id="):  # a step's way more than its reach: the villager or he may have gone one since
 				check(line.get_slice(" far=", 1).to_float() <= VillagerHello.REACH_PX + 4.0, "life/%s: greeted for being near himself (%s)" % [inst.name, line])

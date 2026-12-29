@@ -1491,16 +1491,16 @@ func _check_request_hints() -> void:
 	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),
 		"it names the choice skill: neither the plain line nor the skill row's two words ('%s')" % locked)
 	check(UiText.width(locked) <= VIEW.x - 2 * InfoCard.MARGIN, "and fits a refusal's one line: %d px" % UiText.width(locked))
-	# v29: a HAND (a villager's request handed over in a session): no host takes one yet either, and the line says a session has no requests.
+	# v29: a HAND (a villager's request handed over in a session): one each a day, for all who play.
+	around.progress = WorldProgress.new()
+	around.progress.served.append(&"smith")
 	for i: int in VillagerTalk.IDS.size():
-		check_eq(Array(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)), [VillagerTalk.WHY_SESSION, ""], "a HAND to villager %d: no requests in a session" % i)
+		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)[0], VillagerTalk.WHY_SERVED if VillagerTalk.IDS[i] == &"smith" else "",
+			"a HAND to %s" % VillagerTalk.IDS[i])
+	around.progress = null
 	var at_stone: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 3)
 	at_stone.thing = true
 	check_eq(RequestHint.refused(p, at_stone, around)[0], VillageTales.hone_refusal(around.progress, p.inventory.selected_stack()), "his grindstone is another matter")
-	var no_requests: String = NamesKo.refusal(VillagerTalk.WHY_SESSION)
-	_korean(no_requests, "a HAND refused")
-	check(no_requests != NamesKo.REFUSED_ANY and no_requests.contains("부탁") and UiText.width(no_requests) <= VIEW.x - 2 * InfoCard.MARGIN,
-		"it names the requests and fits a refusal's one line ('%s', %d px)" % [no_requests, UiText.width(no_requests)])
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
 		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)

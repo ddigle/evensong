@@ -64,13 +64,15 @@ static func grows(v: int) -> bool:
 	return v != 0 and (f == null or f.kind != Farming.KIND_NONE)
 
 
-## The player at `feet` hands `n` of `id` to someone at `to` (world px), before his bag has what he gets for it.
-static func handed(id: StringName, n: int, feet: Vector2, to: Vector2) -> void:
+## The player at `feet` hands `n` of `id` to someone at `to` (world px), before his bag has what he gets for it (`pays`: he is this machine's).
+static func handed(id: StringName, n: int, feet: Vector2, to: Vector2, pays: bool = true) -> void:
 	var v: View3D = View3D.live
 	if v == null or v.takes == null:
 		return
 	for i: int in mini(n, EACH):
 		v.takes._throw(id, feet, to)
+	if not pays:
+		return  # another's: the silver is his
 	v.takes._places.clear()
 	v.takes._took(to)
 	v.takes._late = BACK

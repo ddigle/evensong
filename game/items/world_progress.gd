@@ -56,8 +56,8 @@ var marks: int = 0
 ## grows the wild after pass_time, and what grows that morning may ask what was done the day before.
 var marks_yesterday: int = 0
 ## format-29 (LIFE): the pilgrim road's two bytes: ROADS roads, four bits each (road 0 the low four), the outermost place repaid on it as
-## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place). Nothing in play
-## sets it yet.
+## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place): what the
+## pilgrim left a crystal for (PilgrimRoad.thank).
 var road: int = 0
 ## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's and a host's (keep_fight). Held
 ## weakly: the arenas own them.

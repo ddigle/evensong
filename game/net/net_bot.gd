@@ -45,7 +45,8 @@ extends RefCounted
 ## M6a (offline: Main handles them; M6b: in sessions too, Main through NetSession.bot_ui, a craft becomes a
 ## CRAFT request and a throw a THROW frame):
 ##   tab                          press Tab this tick (the crafting panel at a station, else the inventory)
-##   craft:<row>                  craft row <row> (1 = the top) of the open crafting panel
+##   craft:<recipe|row>           craft the row of <recipe> (Crafting.Recipe.id) in the open crafting panel, wherever it stands; or row <row> (1 = the top),
+##                                whose order goes by the class (Crafting.own_first)
 ##   throw                        press the skill key 1 this tick (the herbalist throws the selected potion
 ##                                toward the aim)
 ## M5c (the fields as this machine's world has them, `world`, set by the session or Main before each step):
@@ -199,6 +200,8 @@ class Action:
 	## M6a: Tab this tick, a crafting panel row to craft (0-based, -1 = none), the skill key 1 this tick.
 	var tab: bool = false
 	var craft_row: int = -1
+	## The same by the recipe's id (Main.bot_row).
+	var craft: StringName = &""
 	var skill: bool = false
 	## M7a: a chest panel click this tick (0-based inventory / chest slot, -1 = none), the armour slot clicked.
 	var store_slot: int = -1
@@ -492,9 +495,15 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 				return "expected skill:<1|2|3|r>"
 			c.slot = keys.find(args[0].to_lower())
 		"craft":
-			if args.size() != 1 or not _whole(args[0], 1):
-				return "expected craft:<row>"
-			c.count = args[0].to_int() - 1
+			if args.size() != 1 or args[0].is_empty() or args[0].is_valid_int() and not _whole(args[0], 1):
+				return "expected craft:<recipe|row>"
+			if args[0].is_valid_int():
+				c.count = args[0].to_int() - 1
+			elif Crafting.recipe(StringName(args[0])) == null:
+				return "unknown recipe %s" % args[0]
+			else:
+				c.item = StringName(args[0])
+				c.count = -1
 		"buy":
 			if args.size() != 1 or not _whole(args[0], 1) or args[0].to_int() > Shop.offers().size():
 				return "expected buy:<entry 1..%d>" % Shop.offers().size()
@@ -816,6 +825,7 @@ func _advance(a: Action, feet: Vector2) -> void:
 				return
 			"craft":
 				a.craft_row = c.count
+				a.craft = c.item
 				_next()
 				return
 			"throw":
