@@ -4,7 +4,8 @@ extends SceneTree
 ## The picture (View3D), which a game without a window has none of, is put in for it, and once the bot's script is at its last command the player goes
 ## round with the dancers. Lines:
 ##   LIFE bits <r>,<g>,<b> something small flew up (Debris3D.burst with bits), in that colour
-##   LIFE own_hop / ally_hop             the local player's figure, another's, was off the ground for the first time in the dance
+##   LIFE own_hop / ally_hop ms=<t>      the local player's figure, another's, was off the ground for the first time in the dance, at the wall clock's <t>
+##   LIFE clock <ticks> ms=<t>           the day's clock here during the dance, twice a second: by it alone the beat goes
 ##   LIFE feast others=<n>               the village dances, as this machine has it, and so many others are drawn
 ## The host puts HERB and SHROOM down once a guest is in: nobody saw them made at the start.
 
@@ -77,9 +78,15 @@ func _look(main: Main) -> void:
 			_once("ally_hop")
 	if main.feast:
 		_once("feast others=%d" % others.size())
+		if Engine.get_physics_frames() % 30 == 0:
+			print("LIFE clock %d ms=%d" % [main.day_clock.ticks, _ms()])
 
 
 func _once(what: String) -> void:
 	if not _said.has(what):
 		_said[what] = true
-		print("LIFE %s" % what)
+		print("LIFE %s ms=%d" % [what, _ms()])
+
+
+static func _ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)

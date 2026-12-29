@@ -5,10 +5,14 @@ extends "res://tests/test_net_session.gd"
 ##   - what either picks flies up in its colour on both machines
 ##   - a villager's hello comes on each machine by itself, with no word of a request, and nothing of it goes to the host
 ##   - each sees both hop in the dance: the other's is worked out from where he goes, nothing of it is sent
+## The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
 ## The runner flag --net-keep applies.
 
 ## A seed whose session dances on its first evening, and a clock 600 ticks before the villagers gather for it.
 const SEED: int = 4
+const LAG: int = 80
+## The beat goes by the day's clock: the two machines' at one moment are no more than so many ticks apart (a hop is Feast.BEAT_TICKS long).
+const APART_TICKS: float = 6.0
 const HOST_BOT: String = "wait:200;walkto:69,49;aimat:70,49;pick;wait:60;aim:off;mark:picked;walkto:67,49;wait:1300"
 const GUEST_BOT: String = "wait:200;walkto:58,49;aimat:57,49;pick;wait:60;aim:off;mark:picked;walkto:60,49;wait:1300"
 
@@ -44,7 +48,7 @@ func _session_life() -> void:
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "life: host listens"):
 		await _reap()
 		return
-	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--bot=" + GUEST_BOT])
+	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + GUEST_BOT])
 	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 70.0), "life: both wrote their results")
 	await _reap()
 	if not _load_results(dir, [host, guest]):
@@ -57,8 +61,32 @@ func _session_life() -> void:
 		check(hellos > 0, "life/%s: a villager said hello" % inst.name)
 		check_eq(_count_lines(lines, "asks=false"), hellos, "life/%s: and none had a request" % inst.name)
 		for id: StringName in [&"wild_healing", &"mushroom_c"] as Array[StringName]:
-			var c: Color = Debris3D.PICKED[id]
+			var c: Color = Debris3D.lit(Debris3D.PICKED[id])
 			check_eq(_count_lines(lines, "LIFE bits %.2f,%.2f,%.2f" % [c.r, c.g, c.b]), 1, "life/%s: the %s picked flew up in its colour" % [inst.name, id])
 		check_eq(_count_lines(lines, "LIFE feast others=1"), 1, "life/%s: the village danced, the other there" % inst.name)
 		check_eq(_count_lines(lines, "LIFE own_hop"), 1, "life/%s: hopped along on its own machine" % inst.name)
 		check_eq(_count_lines(lines, "LIFE ally_hop"), 1, "life/%s: and saw the other hop" % inst.name)
+	var ours: float = _clock_at_zero(host)
+	var theirs: float = _clock_at_zero(guest)
+	check(absf(ours - theirs) <= APART_TICKS, "life: one beat on both, %.1f ticks apart" % (theirs - ours))
+	note("life: at %d ms the guest's beat is %.1f ticks from the host's; the host's first hop is seen %d ms later by the guest, the guest's %d ms later by the host" % [
+		LAG, theirs - ours, _ms_of(guest, "LIFE ally_hop") - _ms_of(host, "LIFE own_hop"), _ms_of(host, "LIFE ally_hop") - _ms_of(guest, "LIFE own_hop")])
+
+
+## The day's tick `inst` would have had at the wall clock's 0 (of this hour): the mean of what it printed.
+func _clock_at_zero(inst: Instance) -> float:
+	var sum: float = 0.0
+	var n: int = 0
+	for line: String in _log_lines(inst):
+		if line.contains("LIFE clock "):
+			sum += line.get_slice("LIFE clock ", 1).get_slice(" ", 0).to_int() - (_ms_in(line) % 3600000) * 0.06
+			n += 1
+	return sum / maxi(n, 1)
+
+
+func _ms_of(inst: Instance, what: String) -> int:
+	return _ms_in(_line_with(_log_lines(inst), what))
+
+
+static func _ms_in(line: String) -> int:
+	return line.get_slice(" ms=", 1).to_int()
