@@ -1,8 +1,9 @@
 class_name DeepSpots
 extends RefCounted
 ## What there is to see on the floor of the second wide dungeon's rooms (DeepWork), by rule from how it was made: heaps that fell from the vault, roots that
-## creep over sick ground, and where the old pavement (DeepLaid) lost a side to bare earth. The first two lie near the walls and off the ways, so that the
-## middle stays free to fight in, and all of it so low that people walk over it.
+## creep over sick ground, and in some a wide place where the paving is gone to the bare earth. The first two lie near the walls and off the ways, so that
+## the middle stays free to fight in, and all of it so low that people walk over it. No figure laid in other stones: whatever it showed and wherever it lay,
+## people took it for a thing to step on.
 
 enum What {FALL, ROOTS, WORN}
 
@@ -14,13 +15,13 @@ const FROM_WALL: Vector2i = Vector2i(1, 3)
 const WAY: float = 0.15
 const REACH: Vector2 = Vector2(1.0, 1.5)
 const SPREAD: float = 1.9  ## how far the earth of one goes: so many times its reach
-## Of an old pavement: how far from its middle it broke (tiles) and how wide, always toward the room's; a second time, so far aside (radians), for so many of
-## them. One that is whole looks like something to step on and use.
-const BROKE: float = 2.7
-const BROKEN: Vector2 = Vector2(1.25, 1.8)
-const AGAIN: float = 0.7
-const ASIDE: Vector2 = Vector2(0.8, 1.5)
-const CHIPPED: Vector2 = Vector2(0.8, 1.2)
+## Of the wide bare places: so many of the rooms have one, so far from its walls (of its size), so wide (tiles); a second, smaller one that runs into it, so
+## far from the first (tiles).
+const SHARE: float = 0.6
+const INSIDE: Vector2 = Vector2(0.28, 0.72)
+const WIDE: Vector2 = Vector2(1.25, 1.8)
+const BESIDE: float = 2.4
+const LESS: Vector2 = Vector2(0.8, 1.2)
 
 
 class Spot:
@@ -39,7 +40,6 @@ var all: Array[Spot] = []
 var by_tile: Dictionary[Vector2i, Spot] = {}
 var _plan: DeepPlan
 var _ways: DeepWays
-var _laid: Array[Vector2i] = []
 
 
 func _init(plan: DeepPlan, ways: DeepWays) -> void:
@@ -47,27 +47,24 @@ func _init(plan: DeepPlan, ways: DeepWays) -> void:
 	_ways = ways
 	if not plan.second:
 		return
-	_laid = DeepLaid.places(plan)
-	for at: Vector2i in _laid:
-		_break(at)
 	for i: int in plan.rooms.size():
 		if i != plan.boss_room and i != plan.shrine_room:
+			if DeepPlan.hash01(plan.rooms[i].position.x + 61, plan.rooms[i].position.y + 17) < SHARE:
+				_wear(plan.rooms[i])
 			_room(plan.rooms[i])
 	_plan = null  # it holds these: neither would ever go
 	_ways = null
 
 
-## The pavement whose first tile is `c`.
-func _break(c: Vector2i) -> void:
-	var middle: Vector2 = Vector2(c) + Vector2.ONE * DeepLaid.WIDE * 0.5
-	var way: float = 0.0
-	for r: Rect2i in _plan.rooms:
-		if r.has_point(c):
-			way = (Vector2(r.get_center()) - middle).angle() + 0.7 * (DeepPlan.hash01(c.x + 41, c.y + 13) - 0.5)
-	all.append(Spot.new(What.WORN, middle + Vector2.from_angle(way) * BROKE, lerpf(BROKEN.x, BROKEN.y, DeepPlan.hash01(c.x + 43, c.y + 13))))
-	if DeepPlan.hash01(c.x + 47, c.y + 13) < AGAIN:
-		way += lerpf(ASIDE.x, ASIDE.y, DeepPlan.hash01(c.x + 53, c.y + 13)) * (1.0 if DeepPlan.hash01(c.x + 61, c.y + 13) < 0.5 else -1.0)
-		all.append(Spot.new(What.WORN, middle + Vector2.from_angle(way) * BROKE, lerpf(CHIPPED.x, CHIPPED.y, DeepPlan.hash01(c.x + 59, c.y + 13))))
+func _wear(r: Rect2i) -> void:
+	var at: Vector2 = Vector2(r.position) + Vector2(r.size) * Vector2(_by(r, 41, INSIDE), _by(r, 43, INSIDE))
+	all.append(Spot.new(What.WORN, at, _by(r, 47, WIDE)))
+	all.append(Spot.new(What.WORN, at + Vector2.from_angle(_by(r, 53, Vector2(0.0, TAU))) * BESIDE, _by(r, 59, LESS)))
+
+
+## Between the two, by room `r` and `n`.
+static func _by(r: Rect2i, n: int, two: Vector2) -> float:
+	return lerpf(two.x, two.y, DeepPlan.hash01(r.position.x + n, r.position.y + 13))
 
 
 ## Corners and sick ground first.
@@ -94,11 +91,8 @@ func _room(r: Rect2i) -> void:
 		by_tile[c] = s
 
 
-## Nothing stands on it or beside it, no old pavement lies there, and it is nobody's way.
+## Nothing stands on it or beside it, and it is nobody's way.
 func _free(c: Vector2i) -> bool:
-	for at: Vector2i in _laid:
-		if Rect2i(at, Vector2i.ONE * DeepLaid.WIDE).has_point(c):
-			return false
 	for v: int in range(-1, 2):
 		for u: int in range(-1, 2):
 			if not _plan.made_open(c.x + u, c.y + v) or _plan.held(c.x + u, c.y + v):

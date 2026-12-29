@@ -168,12 +168,7 @@ func _material(k: StringName) -> ShaderMaterial:
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
-			var m: ShaderMaterial = look.floor_of(_ask, _more, Vector2(data.size))
-			if plan.second and DeepLaid.is_there():
-				m.set_shader_parameter(&"laid", ImageTexture.create_from_image(DeepLaid.picture(plan)))
-				for part: StringName in DeepLaid.PARTS:
-					m.set_shader_parameter(part, DeepLook.picture(DeepLaid.NAME + DeepLaid.PARTS[part]))
-			return m
+			return look.floor_of(_ask, _more, Vector2(data.size))
 		&"small":
 			return look.small(_more, Vector2(data.size))
 		&"things":

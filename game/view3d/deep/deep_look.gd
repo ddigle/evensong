@@ -86,9 +86,6 @@ func paths() -> PackedStringArray:
 		out.append(FOLDER + cut[0] + _n + ("_" + cut[1] if cut.size() > 1 else "") + ".png")
 	for n: String in SHARED:
 		out.append(FOLDER + n + ".png")
-	if second and DeepLaid.is_there():
-		for n: String in DeepLaid.PARTS.values():
-			out.append(FOLDER + DeepLaid.NAME + n + ".png")
 	for n: String in SHADER_NAMES:
 		out.append(SHADERS + n + ".gdshader")
 	return out

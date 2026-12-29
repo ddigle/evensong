@@ -1,5 +1,5 @@
 extends SceneTree
-## The floors of the second wide dungeon's rooms (DeepSpots, DeepLaid), with nobody there and then with three heretics about to strike and a pool. For list.txt:
+## The floors of the second wide dungeon's rooms (DeepSpots), with nobody there and then with three heretics about to strike and a pool. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --time=day
 ## Pictures: OUT/floor_<seed>_<room>.png, floor_<seed>_fight_<room>.png. Without the dungeon's art there are none.
 const KINDS: Array[StringName] = [HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.FLAGELLANT]

@@ -102,28 +102,22 @@ static func _sum(w: DeepWork) -> Dictionary[Vector2i, int]:
 	return out
 
 
-## What lies on the floors of the second one's rooms: nothing where the saint is, no heap where people go, and no old pavement that is whole or in a room's middle.
+## What lies on the floors of the second one's rooms: nothing where the saint is, no heap where people go.
 func _check_spots(s: int) -> void:
 	var w: DeepWork = _work(Config.MAP_DUNGEON2, s, _dungeon(Config.MAP_DUNGEON2, s))
 	var p: DeepPlan = w.plan
 	check(p.boss_room >= 0, "seed %d: the saint has a room" % s)
-	var laid: Array[Vector2i] = DeepLaid.places(p)
-	check(not p.spots.by_tile.is_empty() and (not laid.is_empty() or not DeepLaid.is_there()), "seed %d: there is something to see (%d, %d pavements)" % [s, p.spots.by_tile.size(), laid.size()])
+	var worn: int = 0
 	for t: DeepSpots.Spot in p.spots.all:
 		var c: Vector2i = Vector2i(t.at.floor())
+		worn += int(t.what == DeepSpots.What.WORN)
 		check(not p.rooms[p.boss_room].has_point(c), "seed %d: %s not in the saint's room" % [s, c])
+	check(not p.spots.by_tile.is_empty() and worn > 0, "seed %d: there is something to see (%d, %d worn)" % [s, p.spots.by_tile.size(), worn])
 	for c: Vector2i in p.spots.by_tile:
 		check(p.made_open(c.x, c.y) and not p.held(c.x, c.y) and w.ways.way[(c.y * DeepWays.PER + 2) * p.size.x * DeepWays.PER + c.x * DeepWays.PER + 2] < DeepSpots.WAY,
 			"seed %d: %s on free floor, in nobody's way" % [s, c])
 	var held: WeakRef = weakref(_work(Config.MAP_DUNGEON2, s, _dungeon(Config.MAP_DUNGEON2, s)).plan)
 	check(held.get_ref() == null, "seed %d: a picture nobody looks at goes" % s)
-	for c: Vector2i in laid:
-		check(p.rooms.all(func(r: Rect2i) -> bool: return not Rect2i(c, Vector2i.ONE * DeepLaid.WIDE).grow(-1).has_point(r.get_center())), "seed %d: the one at %s leaves the middle free" % [s, c])
-		var worst: float = 0.0
-		for y: int in DeepLaid.WIDE * 2:
-			for x: int in DeepLaid.WIDE * 2:
-				worst = maxf(worst, w.ground.earth_at(Vector2(c) + Vector2(x + 0.5, y + 0.5) * 0.5))
-		check(worst > 0.8, "seed %d: the one at %s lost a side (%.2f)" % [s, c, worst])
 
 
 ## Rock taken away here and there, a torch and a wall put down, land gone bad: in steps, and all at once in a new picture.
