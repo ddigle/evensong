@@ -180,6 +180,7 @@ var dummies: Array[Character] = []
 ## R92: the oak village's people on this machine (null: another world), the surface data they were made for, and this run's talks with them.
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
+var hello: VillagerHello = VillagerHello.new()
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
@@ -653,6 +654,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
+	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1668,6 +1670,7 @@ func ensure_combat(id: int) -> bool:
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	a.tricks_on = true
+	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
@@ -1904,6 +1907,7 @@ func step_folk() -> void:
 			visit.requests = not _in_session()
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			hello = VillagerHello.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -1929,8 +1933,28 @@ func step_folk() -> void:
 	if visit != null:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
+	_step_hello(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
+func _step_hello(here: bool) -> void:
+	if visit == null:
+		return
+	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight()
+	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
+	if id.is_empty():
+		return
+	var p: WorldProgress = world_progress()
+	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
+	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
+	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## Whether the local player is being hit, dashes or is in the middle of a blow or a tool's work.
+func _in_fight() -> bool:
+	return player.vitals.hurt_ticks > 0 or player.vitals.flash_ticks > 0 or player.vitals.dash_ticks > 0 or player.action_anim >= 0
 
 
 ## One tick of the local player in the village's dance (DanceAlong), on this machine only: his figure's hop, and a word from the nearest dancer the first
@@ -1941,8 +1965,7 @@ func step_dance() -> void:
 		along.rest()
 	else:
 		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
-		var fights: bool = player.vitals.hurt_ticks > 0 or player.vitals.flash_ticks > 0 or player.vitals.dash_ticks > 0 or player.action_anim >= 0
-		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, fights) and _along_said != sky_day():
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight()) and _along_said != sky_day():
 			_along_said = sky_day()
 			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
 			var word: String = NamesKo.FEAST_ALONG.get(who, "")
@@ -2091,6 +2114,7 @@ func _favour_words(id: StringName, watered: int = 0) -> String:
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
+	hello.met(id, visit.today)
 	if visit.tells_again(id, world_progress()):
 		folk.say(id, _favour_words(id))  # as it is now: the ore may be dug by now
 		if hud != null:
@@ -5816,6 +5840,25 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
+## --test-hello: the local player three tiles from villager `id` (east of it, or north), where the clock has it, in its sight: it says hello.
+func put_test_hello(id: StringName) -> void:
+	raise_village(true)
+	step_folk()
+	var its: Array[VillagerView] = []
+	if folk != null and world.visible:
+		its.assign(folk.views.filter(func(v: VillagerView) -> bool: return v.id == id and v.visible))
+	for i: int in 16 if not its.is_empty() else 0:
+		var at: Vector2 = its[0].position + Vector2.from_angle(i * TAU / 16.0 - (PI / 2.0 if CliOptions.current().test_hello_north else 0.0)) * 3.0 * Config.TILE
+		var c: Vector2i = Aim.feet_cell(at)
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c) and Combat.ground_clear(world.data, its[0].position, at):
+			player.teleport(at)
+			camera.follow()
+			hello._wait = 0  # before it walks on
+			print("EVENSONG_TEST_HELLO id=%s at=%s" % [id, c])
+			return
+	print("EVENSONG_TEST_HELLO none")
+
+
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
 func put_test_favour(id: StringName) -> void:
 	raise_village(true)
@@ -5960,6 +6003,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_hello.is_empty():
+		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
 		put_test_favour(options.test_favour)
 	for d: Vector2i in options.test_durability:

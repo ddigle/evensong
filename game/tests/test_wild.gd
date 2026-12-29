@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_many_fields()
 	_check_give_way()
 	_check_beside_picture()
+	_check_houses()
 	return failures
 
 
@@ -460,4 +461,78 @@ func _check_beside_picture() -> void:
 			check_eq(dark, 0, "%s: a shadow on the ground, none in the air" % what)
 			check(popped == 0 and w.fled == 0, "%s: none was made in the picture, none flew up (%d, %d)" % [what, popped, w.fled])
 			w.free()
+	MapCam.now = was
+
+
+## A village without grass of its own has sparrows among its houses, off the people's ways; scared off they come down again in the picture, which shows
+## the whole of it, when nobody is by. The other villages, and the deer and the rabbits, are as they were.
+func _check_houses() -> void:
+	var flocks: int = 0
+	var one: Array[Variant] = []
+	var its: WorldData = null
+	var square: Vector2i = Vector2i.ZERO
+	for s: int in range(1, 13):
+		var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, Village.Kind.RIVER)
+		var zone: SafeZone = SafeZone.for_world(d)
+		for i: int in 80:
+			var q: Vector2i = Vector2i(i % 10, i / 10)
+			var h: Array[Variant] = Wild3D.herd(d, zone, q)
+			if h.is_empty():
+				continue
+			var kind: int = h[0]
+			var c: Vector2i = h[2]
+			if not Wild3D.by_houses(d, c):
+				check(DecorView.free_grass(d, c), "seed %d: at home in the grass: %s" % [s, c])
+				continue
+			check(kind == Wild3D.Kind.BIRD and Village.near(d, c) and not Village.keeps_clear(d, c) and not Movement.is_blocked(d, c), "seed %d: only birds, off the ways and the plots: %s" % [s, c])
+			flocks += 1
+			if one.is_empty() and Vector2(c - d.altar_rect.get_center()).length() < 15.0:
+				one = h
+				its = d
+				square = q
+	var fine: Dictionary[int, int] = Village.fine_cells(its)
+	check(not fine.is_empty() and fine.keys().all(func(i: int) -> bool: return not Wild3D.by_houses(its, Vector2i(i % its.size.x, i / its.size.x))), "nor by a cart or a tub that fills part of a tile")
+	check(flocks >= 24 and flocks <= 60, "some two to five flocks a village: %d in 12" % flocks)
+	for kind: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK, Village.Kind.NEAR] as Array[int]:
+		var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, kind)
+		var any: bool = false
+		for i: int in d.size.x * d.size.y:
+			any = any or Wild3D.by_houses(d, Vector2i(i % d.size.x, i / d.size.x))
+		check(not any, "village %d: as it was" % kind)
+	if not check(not one.is_empty(), "a flock near the altar"):
+		return
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.LAND
+	var at: Vector2i = one[2]
+	var many: int = one[1]
+	var home: Vector2 = Vector2(at * Config.TILE) + Vector2(8.0, 8.0)
+	var middle: Vector2 = home + Vector2(0.0, 120.0)
+	var w: Wild3D = Wild3D.new()
+	w._rng.seed = 2
+	w.setup(its, Ground3D.new())
+	var ours: Callable = func(b: Wild3D.Beast) -> bool: return b.herd == square
+	var clear: Weather = Weather.new()
+	var run_for: Callable = func(sec: float, who: Dictionary[int, Vector2]) -> void:
+		for i: int in ceili(sec / 0.05):
+			w.follow(middle, VIEW, who, 0.0, clear, 0.05, MapCam.now.corners(VIEW))
+	var nobody: Dictionary[int, Vector2] = {}
+	var by: Dictionary[int, Vector2] = {1: home}
+	run_for.call(4.0, nobody)
+	check_eq(w.beasts.filter(ours).size(), many, "there from the first look")
+	run_for.call(8.0, by)
+	check_eq(w.beasts.filter(ours).size(), 0, "off when he comes near")
+	run_for.call(Wild3D.AWAY + 10.0, by)
+	check_eq(w.beasts.filter(ours).size(), 0, "and not back while he stands there")
+	var came_down: bool = false
+	for i: int in 200:
+		run_for.call(0.05, nobody)
+		var flock: Array[Wild3D.Beast] = w.beasts.filter(ours)
+		if not flock.is_empty():
+			came_down = flock.all(func(b: Wild3D.Beast) -> bool: return b.doing == Wild3D.Doing.LAND and b.up > 20.0)
+			break
+	check(came_down, "back on the wing, not out of nothing")
+	run_for.call(12.0, nobody)
+	var back: Array[Wild3D.Beast] = w.beasts.filter(ours)
+	check(back.size() == many and back.all(func(b: Wild3D.Beast) -> bool: return b.up == 0.0 and b.at.distance_to(home) < 90.0 and b.doing != Wild3D.Doing.LAND), "and down by its home: %d" % back.size())
+	w.free()
 	MapCam.now = was

@@ -97,6 +97,8 @@ class Shot:
 	## creature's id negated, the two count from 1 apart).
 	var pierce: bool = false
 	var pierced: Dictionary[int, bool] = {}
+	## ThirdHit: the foe it flew on through (its instance id; 0: none).
+	var through: int = 0
 	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
 	var element: StringName = &""
 
@@ -283,6 +285,7 @@ var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
 ## starts with the whole rest (WorldSave.apply_arena).
 var elite_rest: int = 0
+var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).
 var ambush: Ambush = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
@@ -297,7 +300,8 @@ const TRICK_MARK_PX: float = 12.0
 var shrine_hp: int = 0
 var shrine_flash: int = 0
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
-## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
+## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
 var spawn_cells: Array[Vector2i] = []:
 	get:
 		if _spawn_cells_due:
@@ -308,6 +312,11 @@ var spawn_cells: Array[Vector2i] = []:
 		_spawn_cells_due = false
 		spawn_cells = v
 var _spawn_cells_due: bool = false
+## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
+var _grounds: Array[Dictionary] = []
+var _grounds_ways: int = 0
+var _ground_due: bool = false  ## somebody came in the last tick
+var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
 ## Counters for logs and tests.
@@ -455,6 +464,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	next_id = 1
 	spawn_timer = 0
 	elite_rest = 0
+	grounds_walked = 0
 	occupied = false
 	stats.clear()
 	_shrine_data = null
@@ -773,6 +783,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
+	if spawning and map_id != Config.MAP_SURFACE and not players.is_empty():
+		# the two walks over the map its first spawn try needs (some 5 ms each in a wide dungeon): as somebody comes in, one a tick, not seconds
+		# later in the middle of it
+		if not occupied:
+			_ground_due = true
+			if kinds_on:
+				deep_cells()
+		elif _ground_due:
+			_ground_due = false
+			_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
@@ -807,6 +827,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
 	casts.step(players)
+	third.clock += 1
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -944,6 +965,7 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	third.forget()
 	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
@@ -1872,9 +1894,9 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 
 ## The heretic a shot at ground point `point` hits (Combat.shot_hits_body: the drawn shot inside its
 ## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null.
-func heretic_at(point: Vector2) -> HereticSim:
+func heretic_at(point: Vector2, but: int = 0) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos):
+		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but:
 			return h
 	return null
 
@@ -1886,9 +1908,9 @@ func hunted() -> Array[CreatureSim]:
 
 ## M11a: the creature a shot at ground point `point` hits (Creatures.shot_hits: inside its kind's drawn box), the first in the list,
 ## or null.
-func creature_at(point: Vector2) -> CreatureSim:
+func creature_at(point: Vector2, but: int = 0) -> CreatureSim:
 	for c: CreatureSim in hunted():
-		if c.alive() and Creatures.shot_hits(point, c):
+		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but:
 			return c
 	return null
 
@@ -1957,18 +1979,25 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		var struck: Array[HereticSim] = []
+		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
+				struck.append(h)
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
+				if not c.rare():
+					beasts.append(c)  # a rare one feels no third, nor is it one of the three (_step_shot: the same)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
+		if (foes_met > 0 or not beasts.is_empty()) and third.landed(p.get_instance_id()):
+			third.swing(p, item, dir, struck, beasts)
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
@@ -2674,6 +2703,14 @@ func ward_events(players: Array[Player], tick: int) -> Array[NetProtocol.ShotEve
 	return out
 
 
+## A weapon's shot `s` struck foe `foe` at `at`: whether it flies on (ThirdHit; what it meets behind is no blow of its own).
+func _third(s: Shot, foe: int, at: Vector2) -> bool:
+	if s.through != 0 or not third.landed(s.owner_id) or not third.shot(s, foe, at):
+		return false
+	s.through = foe
+	return true
+
+
 func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	if s.done:
@@ -2738,23 +2775,29 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				boss.hit(s.damage, s.owner_id)
 				count("pierce_hits")
 			continue
-		var h: HereticSim = heretic_at(s.pos)
+		var h: HereticSim = heretic_at(s.pos, s.through)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
+				if _third(s, h.get_instance_id(), h.pos):
+					continue
 			_stop(s, "heretic")
 			return edits
-		var cr: CreatureSim = creature_at(s.pos)  # M11a
+		var cr: CreatureSim = creature_at(s.pos, s.through)  # M11a
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
+				if not cr.rare() and _third(s, cr.get_instance_id(), cr.pos):
+					continue
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
 			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
+			if not Skills.ALL.has(s.item) and s.through == 0:
+				third.landed(s.owner_id)
 			_stop(s, "boss")
 			return edits
 		if Config.FRIENDLY_FIRE:
@@ -2943,7 +2986,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var free: HereticSim = _try_spawn_free(players)
 		if free != null or spawn_cells.is_empty():
 			return free
-	var within: Dictionary[Vector2i, bool] = {}
+	var within: Array[Dictionary] = []
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
@@ -2957,26 +3000,43 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 ## ash came up to). In a dungeon: whether one leads to the stairs or to someone. In a room or a wing the players walled off
 ## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
 ## whether one leads away from it at all (_try_spawn_free's rule for the night).
-## `within`: the tiles walked to from there, filled by the first call of a spawn try (one walk over the map, not one for every tile tried).
-func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> bool:
+## `within`: the grounds round them (_ground_of), filled by the first call of a spawn try, after an empty one that says they were looked for.
+func _leads_away(c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> bool:
 	var none: Dictionary[Vector2i, bool] = {}
 	if map_id == Config.MAP_SURFACE:
 		return Building.reaches(data, c, none, {}, -1, {}, true)
 	if within.is_empty():
-		within[Walls.NO_CELL] = true  # looked for
+		within.append({})
 		for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
 			var at: Vector2i = Aim.feet_cell(feet)
-			if not within.has(at) and Building.reaches(data, at, none, {}, -1, {}, true):
-				var seen: Dictionary[Vector2i, bool] = {}
-				Building.reaches(data, at, none, seen, data.size.x + data.size.y, {}, true)
-				within.merge(seen)
-	return within.has(c) if within.size() > 1 else Building.reaches(data, c, none, {}, -1, {}, true)
+			if not within.any(func(ground: Dictionary) -> bool: return ground.has(at)) and Building.reaches(data, at, none, {}, -1, {}, true):
+				within.append(_ground_of(at))
+	if within.size() > 1:
+		return within.any(func(ground: Dictionary) -> bool: return ground.has(c))
+	return Building.reaches(data, c, none, {}, -1, {}, true)
+
+
+## All the tiles a walk gets to from tile `at`, a closed door shut. Walked once and kept while nothing opens or shuts a way: it took a spawn try
+## up to 9 ms in a wide dungeon. (The hits a rock has taken change nothing here.)
+func _ground_of(at: Vector2i) -> Dictionary:
+	var ways: int = hash([data.blocked_grid(), data.blockers])
+	if ways != _grounds_ways:
+		_grounds_ways = ways
+		_grounds.clear()
+	for ground: Dictionary in _grounds:
+		if ground.has(at):
+			return ground
+	var seen: Dictionary[Vector2i, bool] = {}
+	Building.reaches(data, at, {}, seen, data.size.x + data.size.y, {}, true)
+	_grounds.append(seen)
+	grounds_walked += 1
+	return seen
 
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
 ## tile instead (none free: a bloated one stays at `feet`), a hound brings the rest of its pack (no elites) to the free tiles round it (so a
 ## pack may go past the cap). `within`: _leads_away's, filled by this try. Returns the first one.
-func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> HereticSim:
+func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> HereticSim:
 	if not kinds_on:
 		return null  # nothing but the corrupted lives there
 	var kind: StringName = roll_kind(next_id)
@@ -2999,12 +3059,13 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
+	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
 				var c: Vector2i = at + Vector2i(x, y)
 				var feet: Vector2 = spawn_feet(c)
-				if n >= left or maxi(absi(x), absi(y)) != r or not spawn_cells.has(c) or not spawn_ok(feet, players) \
+				if n >= left or maxi(absi(x), absi(y)) != r or cells.bsearch(c) >= cells.size() or cells[cells.bsearch(c)] != c or not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
 				spawn_heretic(feet, HereticSim.HOUND)
@@ -3014,10 +3075,12 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 
 
 ## R75: a random corrupted spawn tile for a root: free, and no other live root on it or next to it (Walls.NO_CELL: none).
-func _root_cell(players: Array[Player], within: Dictionary[Vector2i, bool]) -> Vector2i:
+func _root_cell(players: Array[Player], within: Array[Dictionary]) -> Vector2i:
 	var ground: Array[Vector2i] = []
+	var corrupt: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]  # Purify.is_corrupted, for thousands of tiles
+	var wide: int = data.size.x
 	for c: Vector2i in spawn_cells:
-		if Purify.is_corrupted(data, c):
+		if corrupt[c.y * wide + c.x] != 0:
 			ground.append(c)
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]

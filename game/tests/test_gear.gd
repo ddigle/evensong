@@ -11,6 +11,7 @@ extends "res://tests/base_test.gd"
 ## 2-3 (● gameplay-design §7 R79): the silver gear (tier 2): each weapon's basic attack and weapon skill at 200%, its mining, harvesting, pillar
 ## blows and root digging as its base's, wear, broken, death, repair and recipes; the armour's defence (its steadiness: test_steady.gd).
 
+const C := preload("res://tests/test_combat.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
 const TICK: float = 1.0 / 60.0
 
@@ -538,6 +539,12 @@ func _check_compare() -> void:
 	var grid: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, Vector2i(480, 270)).y - Hud.ROW_GAP
 	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2
 	var tallest: int = 0
+	var who: Player = Player.new()  # as the HUD asks, played alone: the third blow's line is there where it takes no other's place
+	who.setup(C.open_world(), "paladin", Vector2(160, 160))
+	who.third_on = true
+	_nodes.append(who)
+	var with_third: int = 0
+	var weapons: int = 0
 	var left_of: Callable = func(id: StringName, left: int) -> ItemStack: return ItemStack.new(id, 1, 0, left if Gear.max_durability(id) > 0 else -1)
 	var shop: Shop = Shop.new()
 	for mine: StringName in ids:
@@ -552,17 +559,23 @@ func _check_compare() -> void:
 				if Gear.base(next) != Gear.base(mine) and not (Gear.is_armor(next) and Gear.is_armor(mine)):
 					continue
 				var other: ItemStack = left_of.call(next, pair.y)
-				var card: InfoCard.Content = InfoCard.of_gear(other, has)
+				var card: InfoCard.Content = InfoCard.of_gear(other, has, who)
+				_check_same_but_third(card, InfoCard.of_gear(other, has), other, who)
+				if not Gear.is_armor(next):
+					weapons += 2
+					with_third += int(card.says(InfoCard.third_line(other, who)))
 				if InfoCard._low(other) and other.max_durability() > 0:
 					check(card.says(InfoCard._left_line(other)), "%s about to break: said so" % next)
 				card.line(NamesKo.hint("store"))
 				tallest = maxi(tallest, InfoCard.height_of(card, InfoCard.rows_of(card).size()))
 				if Gear.is_armor(next):  # in the bag: what both clicks do (Hud.card_now)
-					var bagged: InfoCard.Content = InfoCard.of_gear(other, has)
+					var bagged: InfoCard.Content = InfoCard.of_gear(other, has, who)
 					bagged.line(NamesKo.hint("swap"))
 					bagged.line(NamesKo.hint("wear"))
 					tallest = maxi(tallest, InfoCard.height_of(bagged, InfoCard.rows_of(bagged).size()))
-				var sale: InfoCard.Content = InfoCard.of_sale(other, has)
+				var sale: InfoCard.Content = InfoCard.of_sale(other, has, who)
+				_check_same_but_third(sale, InfoCard.of_sale(other, has), other, who)
+				with_third += int(not Gear.is_armor(next) and sale.says(InfoCard.third_line(other, who)))
 				var price: bool = sale.says(NamesKo.hint("sell_one")) or sale.says(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(next) > 0 else Shop.WHY_NOT_BOUGHT))
 				check(price, "%s sold: the card keeps its price or why not" % next)
 				tallest = maxi(tallest, InfoCard.height_of(sale, InfoCard.rows_of(sale).size()))
@@ -580,9 +593,20 @@ func _check_compare() -> void:
 					var too: String = NamesKo.item_does_too(r.output)
 					if not (r.is_repair() or r.enchants() or too.is_empty()):
 						check(beside.says(too) or beside.says(NamesKo.item_does(r.output)), "%s's card keeps '%s'" % [r.id, too])
+	print("GEAR the third blow's line on %d of %d weapon cards, the tallest %d px" % [with_third, weapons, tallest])
+	check(with_third > 0, "short cards tell of the third blow")
 	check(tallest <= InfoCard.BAG_MAX_H and grid - InfoCard.BAG_MAX_H - UiText.LINE >= effects_end, "BAG_MAX_H holds (%d) and is low enough" % tallest)
 	check(grid - tallest - UiText.LINE >= effects_end, "the tallest in the bag (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
 		tallest, grid - tallest - UiText.LINE, effects_end])
+
+
+## The third blow's line takes no other line's place on `card` of `s` (`plain`: the same card without it).
+func _check_same_but_third(card: InfoCard.Content, plain: InfoCard.Content, s: ItemStack, who: Player) -> void:
+	var lines: Array = card.blocks.duplicate()
+	if not Gear.is_armor(s.id):
+		lines = lines.filter(func(b: Array) -> bool: return b[0][0] != InfoCard.third_line(s, who))
+	if lines != plain.blocks:
+		check(false, "%s's card loses a line to the third blow's: %s, not %s" % [s.id, lines, plain.blocks])
 
 
 func _said(row: Array) -> String:

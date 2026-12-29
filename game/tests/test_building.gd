@@ -884,7 +884,7 @@ func _check_spawn_tiles() -> void:
 	check_eq(Arena.surface_spawn_cells(w, SafeZone.for_world(w)), cells0, "worked out from scratch: the same tiles")
 	# Ash behind walls: in a shut ring nobody could leave it, and he kept a place of the cap.
 	var no: Array[Player] = []
-	var tiles: Dictionary[Vector2i, bool] = {}
+	var tiles: Array[Dictionary] = []
 	check(arena._leads_away(spawn, no, tiles), "a spawn tile in the open: a way leads off")
 	for x: int in range(-3, 4):
 		for y: int in range(-3, 4):

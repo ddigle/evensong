@@ -14,6 +14,8 @@ func run() -> Array[String]:
 	_check_words()
 	_check_plots()
 	await _check_played()
+	_check_river_garden()
+	await _check_river_played()
 	return failures
 
 
@@ -187,6 +189,83 @@ func _check_played() -> void:
 		var its: Array[VillagerView] = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == id)
 		check(main.world_progress().served.has(id) and its[0].position.distance_to(main.player.sim_position) <= 24.0, "--test-favour=%s: beside it, handed over" % id)
 	check_eq(wet.call(), VillageFavour.WATERS, "sown anew, and his four are wet")
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
+## The river village (--map=new): every plot of its garden is sown, watered, grown and reaped from a tile that can be walked to, by the hand of one who is no herbalist.
+func _check_river_garden() -> void:
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.RIVER)
+	d.progress = WorldProgress.new()
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
+	var plots: Array[Vector2i] = VillageFavour._garden(d)
+	check_eq(plots.size(), 10, "ten plots")
+	var farm: Farm = Farm.new(d)
+	farm.stage_ticks_base = 60
+	var bag: Inventory = Inventory.new()
+	bag.add(&"seed_healing", plots.size())
+	var by: Dictionary[Vector2i, Vector2] = {}
+	for c: Vector2i in plots:
+		for s: Vector2i in DungeonGen.STEPS:
+			if walk.has(c + s) and (not by.has(c) or not plots.has(c + s)):  # off the plots, if there is a way; one walks over them too
+				by[c] = Villagers.feet(c + s)
+		if not check(by.has(c), "%s: a place to stand beside it" % c):
+			return
+		_do(d, farm.plant(by[c], "paladin", bag, 0, c), "%s: sown" % c)
+		check(not Farming.field_at(d, c).wet, "%s: dry" % c)
+	for i: int in 100:
+		_put(d, farm.step())
+	check(plots.all(func(c: Vector2i) -> bool: return Farming.field_at(d, c).stage == 0), "without water nothing grows")
+	for c: Vector2i in plots:
+		_do(d, farm.water(by[c], c), "%s: watered" % c)
+	for i: int in 60 * Farming.RIPE_STAGE + 10:
+		_put(d, farm.step())
+	bag.clear()
+	for c: Vector2i in plots:
+		var f: Farming.Field = Farming.field_at(d, c)
+		check(f.ripe() and not f.withered, "%s: ripe, not withered" % c)
+		_do(d, farm.harvest(by[c], "paladin", bag, c), "%s: reaped" % c)
+	check_eq(bag.count_of(Farming.HERBS[Farming.KIND_HEALING]), plots.size() * Config.CROP_HARVEST_HERBS, "all of it in the bag")
+
+
+func _put(d: WorldData, edits: Array[EditLog.WorldEdit]) -> void:
+	for e: EditLog.WorldEdit in edits:
+		EditLog.apply_to_data(d, e)
+
+
+func _do(d: WorldData, r: Farm.Result, what: String) -> void:
+	check(r.ok(), "%s: %s" % [what, r.why])
+	_put(d, r.edits)
+
+
+## There too the farmer waters in return: four of the dry plots, then the ones that are left, and says how many; with none dry he says that.
+func _check_river_played() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var d: WorldData = main.world.data
+	check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_UNSOWN, "river: nothing sown")
+	for c: Vector2i in VillageFavour._garden(d):
+		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 0).value()))
+	main.farms[Config.MAP_SURFACE].setup(d)
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
+	var r: VillagerTalk.Request = main.visit.open_request(&"farmer", main.world_progress())
+	main.player.inventory.clear()
+	main.player.inventory.add(r.item, r.count)
+	main.talk_to(&"farmer")
+	main.talk_to(&"farmer")
+	var his: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"farmer")[0]
+	check_eq(his.bubble.lines, SpeechBubble.lines_of(NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS})), "river: handed over, he says what he watered")
+	var dry: int = 10 - VillageFavour.WATERS
+	while dry > 0:
+		var n: int = mini(dry, VillageFavour.WATERS)
+		check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_WATERED.format({"n": n}), "river: %d more" % n)
+		dry -= n
+	check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_NO_DRY, "river: none dry")
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE

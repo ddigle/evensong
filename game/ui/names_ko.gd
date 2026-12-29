@@ -1310,6 +1310,16 @@ static func gear_broken(id: StringName) -> String:
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
 
 
+## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+const THIRD_HITS: Dictionary[StringName, String] = {
+	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 맞히면 옆의 적 둘까지 절반이 번집니다.",
+	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다.",
+}
+
+
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
 ## {heal_hp}, ... as they are, a *_ticks one as a span ({stun_ticks} = "1초"), a *_px one in tiles ({radius_px} = "4칸").
 const SKILL_INFO: Dictionary[StringName, String] = {
@@ -1586,6 +1596,44 @@ const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "고맙습니다. 이제 불을 다시 올려야겠군요."],
 	&"miller": ["고맙습니다. 손이 하얘서 은화에도 밀가루가 묻었네요.", "덕분에 풍차가 쉬지 않겠습니다. 받아 주세요."],
 }
+
+
+## What each says to a player it sees for the first time that day (VillagerHello): that it has a request (another one the next day), else a word in the
+## rain, by day, and from dusk on. PROVISIONAL words, all of them.
+const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?"],
+		&"rain": ["비 맞으셨네요! 이쪽으로 오세요."],
+		&"day": ["안녕하세요! 오늘도 부지런하시네요."],
+		&"late": ["이제 들어오세요? 고생하셨어요."],
+	},
+	&"innkeeper": {
+		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요."],
+		&"rain": ["어머, 다 젖으셨네요! 어서 오세요."],
+		&"day": ["어서 오세요! 잘 주무셨어요?"],
+		&"late": ["어서 오세요. 오늘도 무사히 오셨네요."],
+	},
+	&"smith": {
+		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다."],
+		&"rain": ["비가 옵니다. 쇠붙이는 닦아 두십시오."],
+		&"day": ["오셨습니까. 다친 데는 없으시지요?"],
+		&"late": ["늦으셨군요. 살펴 다니십시오."],
+	},
+	&"miller": {
+		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?"],
+		&"rain": ["비가 오네요. 밀가루가 젖지 않아야 할 텐데요."],
+		&"day": ["반갑습니다! 오늘 바람은 어떻던가요?"],
+		&"late": ["반갑습니다. 저녁 바람이 좋지요?"],
+	},
+}
+
+
+## `id`'s hello on day `day`, in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind); `asks`: it has a request to tell of.
+static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day: int) -> String:
+	var all: Dictionary = VILLAGER_HELLOS.get(id, {})
+	var when: StringName = &"asks" if asks else (&"rain" if sky == Weather.Kind.RAIN else (&"day" if phase == DayClock.Phase.DAY else &"late"))
+	var lines: Array = all.get(when, [""])
+	return lines[posmod(day, lines.size())]
 
 
 static func villager(id: StringName) -> String:
