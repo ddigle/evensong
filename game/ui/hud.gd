@@ -2301,6 +2301,11 @@ func stamina_color() -> Color:
 	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
 
 
+## What the fallen player is told under their bars.
+func down_help() -> String:
+	return NamesKo.down_line(down_alone, raising > 0.0)
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2326,7 +2331,7 @@ func _draw_vitals() -> void:
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.
-		var help: String = NamesKo.down_line(down_alone)
+		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), down_block_tall())
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)

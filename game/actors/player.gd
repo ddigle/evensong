@@ -1002,10 +1002,15 @@ func near_miss() -> bool:
 		return false
 	_near_missed = true
 	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
+	show_near_miss()
+	return true
+
+
+## What it looks and sounds like (a session's client: at the host's word).
+func show_near_miss() -> void:
 	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there
 		Sfx.play(&"near_miss", sim_position)
 	Feel.near_miss(self)
-	return true
 
 
 ## M4a: a revive (combat/arena.gd) gets a downed player up with Config.REVIVE_HP.
