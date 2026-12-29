@@ -14,9 +14,11 @@ extends "res://tests/base_test.gd"
 
 ## Written out here on purpose: the ● R11 대체 수단 column's entries whose item exists in the slice, in the panel's order
 ## (potions: 약초사 "상점 포션", 성직자 "상점 치유 포션"; 팔라딘 "상점의 성수"; 기술자 "기본 키트 (횃불 …)"; 광부 "상점의 저급 광석";
-## 룬마스터 "상점 1티어 장비"). M11a: 아처 "상점의 일반 가죽·고기". M12c-fix: 광부 "상점의 저급 광석 소량" for iron too, at the end.
+## 룬마스터 "상점 1티어 장비"). M11a: 아처 "상점의 일반 가죽·고기". M12c-fix: 광부 "상점의 저급 광석 소량" for iron too, at the end. ● R116: 마법사
+## "상인이 파는 원소 결정 몇 개", after it.
 const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water", &"torch", &"ore_copper", &"sword_t1",
-	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron"]
+	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron",
+	&"crystal_fire", &"crystal_ice", &"crystal_earth"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
 ## M11b: repairs beyond the gear he sells (2-3: the six silver pieces').
 const RARE_REPAIRS: int = 7
@@ -25,7 +27,7 @@ const NOT_BOUGHT: Array[StringName] = [&"money", &"pickaxe", &"hoe", &"sickle", 
 	&"holy_light", &"axe", &"seed_healing", &"seed_buff", &"seed_poison", &"torch", &"alchemy_table", &"workbench", &"anvil",
 	&"relic_bench", &"storage_chest", &"stone_wall", &"door", &"stone_floor", &"lantern", &"holy_water", &"stone_block",
 	&"herb_clump", &"snare", &"armor_rare", &"ore_silver", &"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2",
-	&"sickle_t2", &"armor_t2"]
+	&"sickle_t2", &"armor_t2", &"crystal_fire", &"crystal_ice", &"crystal_earth"]
 const BIG: int = 1 << 40
 
 
@@ -99,6 +101,8 @@ func _check_tables() -> void:
 		if GEAR.has(o2.item):
 			check_eq(o2.cap, 1, "%s: one at a time (tier 1 is the cap)" % o2.item)
 			check_eq(def.tier, 1, "%s is tier 1" % o2.item)
+		elif Element.CRYSTALS.has(o2.item):
+			check(o2.cap < Config.ELEMENT_CRYSTALS and 2 * o2.price <= Shop.price_of(&"holy_water"), "%s: a restock has less than an enchant takes, and holy water stays the dearest" % o2.item)
 		elif o2.item != &"holy_water":
 			dearest_other = maxi(dearest_other, o2.price)
 			smallest_other = mini(smallest_other, o2.cap)
@@ -114,7 +118,7 @@ func _check_tables() -> void:
 				iron_need += ing0.count
 	check(Shop.price_of(&"ore_iron") > 0 and Shop.offer_of(&"ore_iron").cap == iron_need,
 		"iron ore: a small stock, the anvil's and the relic bench's %d (소량)" % iron_need)
-	check(index_of(&"ore_iron") == all.size() - 1, "iron ore at the end (the older offers keep their index)")
+	check_eq(index_of(&"ore_iron"), 13, "iron ore after the older offers (they keep their index)")
 	check(Shop.price_of(&"ingot_iron") < 0 and Shop.price_of(&"ingot_copper") < 0, "ore only, no ingot")
 	# The gear costs more than its materials: at what the materials fetch, and at the shop's prices for what the shop sells.
 	for g: StringName in GEAR:
@@ -199,7 +203,8 @@ func _check_no_profit() -> void:
 		"money alone smelts the shop's copper ore (%s)" % str(cost.keys()))
 	check(cost.has(&"ingot_iron") and cost[&"ingot_iron"] == float(Shop.price_of(&"ore_iron")),
 		"and (M12c-fix) its iron ore")
-	check_eq(cost.size(), Shop.offers().size() + 2, "the two ingots are all money alone can craft (no wood: no station, no gear)")
+	var by_circle: int = Element.CRYSTALS.size() * (1 + GEAR.size())  # ● R116: with his crystals, the dusts and his own gear enchanted
+	check_eq(cost.size(), Shop.offers().size() + 2 + by_circle, "the two ingots and what the circle makes of his goods are all money alone can craft (no wood: no station, no gear): %s" % [cost.keys()])
 	# M11b: what the collection's recipes need cannot be had with money: the rare armour never (its material comes from a capture), the snare
 	# never either (the merchant sells a worn hide but no wood).
 	check(not cost.has(&"armor_rare"), "the rare armour is out of money's reach")

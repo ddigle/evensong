@@ -4,7 +4,6 @@ extends SceneTree
 ## pickaxe (a blow, F). For list.txt:
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures
 ## Pictures: OUT/words_<village>_<iron | short | lamp | weapon | fell | blow | f>.png
-const Soak := preload("res://tools/soak.gd")
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -67,15 +66,14 @@ func _go() -> void:
 		for x: int in d.size.x:
 			if Walls.ore_at(d, Vector2i(x, y)) == Walls.ORE_COPPER:
 				ores.append(Vector2i(x, y))
-	var eyes: Soak.Director = Soak.Director.new(_main, "surface", 1)
-	var plan: Array[Array] = eyes.hits(ores, 1, eyes.reachable(400))
+	var plan: Array[Vector2i] = _copper(d, ores)
 	if plan.is_empty():
 		print("FILM no copper to be walked to")
 		quit(1)
 		return
-	var stand: Vector2i = plan[0][0]
-	var wall: Vector2i = plan[0][1]
-	_main.player.teleport(eyes.feet_at(stand))
+	var stand: Vector2i = plan[0]
+	var wall: Vector2i = plan[1]
+	_main.player.teleport((Vector2(stand) + Vector2(0.5, 0.5)) * Config.TILE)
 	_main.camera.follow()
 	await _wait(60)
 	_main.bot.parse("select:%d;aimat:%d,%d;use:40" % [Config.START_WEAPON_SLOT + 1, wall.x, wall.y])  # blows at the wall
@@ -103,3 +101,22 @@ func _shot(what: String) -> void:
 	if not _blind:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
+
+
+## [where to stand, the wall] of the nearest copper that can be walked to (tools/soak.gd is not in an exported build).
+func _copper(d: WorldData, ores: Array[Vector2i]) -> Array[Vector2i]:
+	var queue: Array[Vector2i] = [Aim.feet_cell(_main.player.sim_position)]
+	var seen: Dictionary[Vector2i, bool] = {queue[0]: true}
+	var i: int = 0
+	while i < queue.size():
+		var c: Vector2i = queue[i]
+		i += 1
+		for step: Vector2i in DungeonGen.STEPS:
+			var n: Vector2i = c + step
+			if ores.has(n):
+				return [c, n]
+			if seen.has(n) or not d.in_bounds(n) or not Movement.can_stand(d, (Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE):
+				continue
+			seen[n] = true
+			queue.append(n)
+	return []
