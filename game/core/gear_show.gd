@@ -39,8 +39,9 @@ extends Node
 ##            _tool there with the pickaxe in hand: his iron sword beside the first one on the hotbar, not the silver one behind it
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
-
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+##   vow      the relic bench on the leader's call with a vow; _fight the fight with how it stands under his bar, _broken the moment it breaks,
+##            _kept he has fallen and the silver weapon goes by its new name
+const SHOWS: PackedStringArray = ["vow", "vow_fight", "vow_broken", "vow_kept", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -83,6 +84,8 @@ func set_up() -> void:
 	p.teleport(p.sim_position + Vector2(Config.TILE, 0))  # from the bench to the anvil (Altar2Start.set_up)
 	main.camera.follow()
 	match what:
+		"vow", "vow_fight", "vow_broken", "vow_kept":
+			_call_with_a_vow()
 		"compare":
 			open_on(&"armor_t2")
 		"pin", "pinned":
@@ -376,6 +379,53 @@ func open_on(id: StringName) -> void:
 	main.hud.crafting.queue_redraw()
 
 
+## The leader dead once, called back at the relic bench; for the fight, beside him.
+func _call_with_a_vow() -> void:
+	var p: Player = main.player
+	main.world_progress().defeat_boss()
+	if not main.ensure_combat(Config.MAP_DUNGEON):
+		return
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+	f.sim.state = BossSim.State.DEAD
+	p.inventory.add(ItemDB.MONEY, 200)
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.RELIC)
+	if at == null:
+		return
+	main.open_crafting(at)
+	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(Crafting.recipe(&"few_wounds")), 0)
+	main.hud.crafting.queue_redraw()
+	if what == "vow":
+		return
+	main.craft_row(main.hud.crafting.selected)
+	main.close_crafting()
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(StringName(String(Combat.class_weapon(p.class_id())) + "_t2"), 1, 0)
+	main.travel(Config.MAP_DUNGEON)
+	p.teleport(f.sim.home + Vector2(0, 40))
+	main.camera.follow()
+
+
+func _in_the_fight() -> void:
+	var p: Player = main.player
+	var f: BossFight = main.boss_fight()
+	if f == null or not f.called:
+		return
+	if not f.sim.awake():
+		f.wake([p] as Array[Player])
+	f.sim.hp = f.sim.hp_max * 3 / 5
+	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, 4 if what == "vow_broken" else 2)
+	if what == "vow_kept":
+		f.hit(f.sim.hp, p.get_instance_id())
+		p.inventory.select(p.inventory.selected + 1)
+		_back_in_hand.call_deferred(p)
+
+
+## The weapon put away and drawn again: the HUD says its name.
+func _back_in_hand(p: Player) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	p.inventory.select(p.inventory.selected - 1)
+
+
 func _process(_delta: float) -> void:
 	_since += 1
 	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what == "first" else frames - BEFORE):
@@ -386,7 +436,9 @@ func _process(_delta: float) -> void:
 func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
-	if what == "sell":  # now: the card leaves a slot when the offer picked changes
+	if what.begins_with("vow_"):
+		_in_the_fight()
+	elif what == "sell":  # now: the card leaves a slot when the offer picked changes
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "hat_sell":
 		_hover(&"hat_t1")

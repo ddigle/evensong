@@ -32,8 +32,10 @@ func keep() -> void:
 	drop()
 
 
+## The last one this build has a name for.
 func shown() -> StringName:
-	return names[-1] if not names.is_empty() else &""
+	var known: Array[StringName] = names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id))
+	return known[-1] if not known.is_empty() else &""
 
 
 func copy() -> Vow:
