@@ -123,8 +123,9 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	var changed: Array[PackedByteArray] = _payloads(after, "rows")
 	if check(changed.size() == 1 and _payloads(after, "tally").is_empty(), "format-29: a change of the collection: one collection message, no world message"):
 		var c: NetProtocol.RowsState = NetProtocol.decode_rows(changed[0])
-		check(c.ok and c.kills == 1 and c.rows == PackedInt32Array([1, 4]) and c.registered == PackedByteArray([1, 1]) and c.counts == PackedInt32Array([0, 0]),
-			"it names the two rows that changed, and the kills (%s)" % [c.rows])
+		# (Row 1, the deer, by the kill that is all it asks, so with its count; row 4 was put in by its name alone.)
+		check(c.ok and c.kills == 1 and c.rows == PackedInt32Array([1, 4]) and c.registered == PackedByteArray([1, 1]) and c.counts == PackedInt32Array([1, 0]),
+			"it names the two rows that changed, the count of the one just done, and the kills (%s: %s)" % [c.rows, c.counts])
 	_host_tick(r, 1)
 	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "format-29: and nothing again until the next change")
 	var last: int = Collection.total() - 1
