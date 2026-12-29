@@ -107,6 +107,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 ## 인챈트 (R89, 2026-12-23, 생성 0회)
 
 원소 결정 셋(`crystal_{fire,ice,earth}_f01.png`)과 마법진(`magic_circle_f01.png`)은 생성 도구 없이 `src/elements.py`가 글자 그림과 도형으로 찍는다. 색은 북극성의 돌 단계와 원소마다 네 단계. 같은 스크립트가 놓인 마법진(`../../04-env/fable-stations/magic_circle_f01.png`)도 만들고, `--copy`로 게임 폴더(두 그림 세트 모두 같은 그림)에 바이트 복사한다. 원소를 입힌 장비의 아이콘은 파일이 없다: `game/items/item_icons.gd`가 원래 아이콘 오른쪽 아래에 작은 보석을 얹는다.
+- 결정 셋을 다시 그림(2026-12-30, 생성 0회): 둥근 끝이 셋으로 갈라진 앞 그림은 땅(초록)일 때 처음 보는 눈(모델) 둘이 하나만 보고 둘 다 식물(알로에, 선인장)로 읽었다. 양 끝이 뾰족한 여섯 모 기둥 하나와 앞에 겹친 작은 것 하나로 바꾸니 둘 다 초록 결정이라 읽었다(확신 4와 3). 셋이 같은 꼴이고 색만 다른 것은 그대로다. 땅바닥에 놓인 모습은 `tools/desk-check/crystals`로 찍는다
 가루 주머니 셋(`dust_{fire,ice,earth}_f01.png`, 원소-지형)도 같은 스크립트가 찍는다. 언 냇물과 탄 자리는 파일 없이 `game/world/dust_view.gd`가 그린다.
 - 다시 만들기: `uv run -q assets/concept/05-ui/fable-icons/src/elements.py --copy` → Godot `--import`
 

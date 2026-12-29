@@ -26,23 +26,27 @@ RAMP = {
     "ice": [rgb(h) for h in ("414e5e", "5d7b82", "8fb0b4", "d6e4e0")],
     "earth": [rgb(h) for h in ("2f4a22", "46692e", "6a8f3c", "b9c66a")],
 }
+# 가장 밝은 모서리(w): 원소마다 흰빛에 가까운 한 색
+GLINT = {"fire": rgb("fff3c4"), "ice": rgb("f7fbf4"), "earth": rgb("eef2b0")}
+# 양 끝이 뾰족한 여섯 모 기둥 하나와 앞에 겹친 작은 것 하나. 면마다 한 색으로 끊어 모나게 한다.
+# (둥근 끝이 셋으로 갈라진 앞 그림은 초록일 때 선인장으로 읽혔다)
 CRYSTAL = """
-................
-.......kk.......
-......k43k......
-.....k4332k.....
-.....k4332k.kk..
-..kk.k4332kk43k.
-.k43kk4332kk432k
-.k432k4332kk432k
-.k432k4332k4322k
-..k432k332k4321k
-..k432k332k321k.
-...k43k332k321k.
-...k432k3k3211k.
-....k32k2k211k..
-.....kkkkkkkk...
-................
+.......k........
+......kwk.......
+.....kw43k......
+....kw4432k.....
+...kw444322k....
+...k34443221k...
+...k34443221k...
+...k34443221kk..
+...k3444322kwk..
+...k344432kw43k.
+...k344432k4432k
+...k333222k3321k
+....k33221k3321k
+.....k321k.k21k.
+......k1k...kk..
+.......k........
 """
 
 # 가루 주머니: 갈색 천에 묶은 끈, 벌어진 입에 원소 색 가루(a~d는 천)
@@ -76,7 +80,7 @@ def crystal(name, art=CRYSTAL):
     for y, row in enumerate(art.split()):
         for x, ch in enumerate(row):
             if ch != ".":
-                im.putpixel((x, y), K if ch == "k" else CLOTH[ch] if ch in CLOTH else RAMP[name][int(ch) - 1])
+                im.putpixel((x, y), K if ch == "k" else GLINT[name] if ch == "w" else CLOTH[ch] if ch in CLOTH else RAMP[name][int(ch) - 1])
     return im
 
 
