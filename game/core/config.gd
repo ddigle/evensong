@@ -2554,7 +2554,7 @@ const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
 const NET_REFUSAL_LOG_EVERY: int = 60
-## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a called boss, gone within
+## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a boss, gone within
 ## NET_SHARE_BACK_TICKS (ENet lets a dead line go after 5 to 30 s) without having left: the share never reached it and lies where the boss stood.
 const NET_SHARE_SURE_TICKS: int = 60
 const NET_SHARE_BACK_TICKS: int = 35 * 60

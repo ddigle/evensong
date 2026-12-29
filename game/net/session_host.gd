@@ -1971,7 +1971,7 @@ func is_leaving(p: Player) -> bool:
 	return s.members.values().any(func(m: NetMember) -> bool: return m.player == p and m.leaving)
 
 
-## Member `m`'s connection ended: his share of a called boss, if his line was dead already as he got it (nobody can tell then: one who stands still
+## Member `m`'s connection ended: his share of a boss (its relic, a called one's reward), if his line was dead already as he got it (nobody can tell then: one who stands still
 ## is as silent), goes to where the boss stood, and everybody hears whose it is.
 func _share_back(m: NetMember) -> void:
 	if m.share.is_empty() or m.leaving or m.heard_tick > m.share_tick + Config.NET_SHARE_SURE_TICKS or s.tick - m.share_tick > Config.NET_SHARE_BACK_TICKS:
@@ -4039,8 +4039,8 @@ func _step_boss() -> void:
 			s.fight_won.emit(f.record, f.saint())
 		if f.call_won:
 			tell(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, map, true)
-			for of: int in f.shares_left:
-				tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, map, true)
+		for of: int in f.shares_left:
+			tell(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, map, true)
 		if f.saint() and spread != null:
 			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():
@@ -4051,7 +4051,8 @@ func _step_boss() -> void:
 				m.share_tick = s.tick
 				m.share_map = map
 				m.inventory_dirty = true
-				m.count_combat("call_rewards")
+				if f.call_won:
+					m.count_combat("call_rewards")
 			if not f.relics_given.has(pid):
 				continue
 			m.inventory_dirty = true
