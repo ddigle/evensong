@@ -495,11 +495,11 @@ static func answers(item: StringName) -> Array[StringName]:
 	return out
 
 
-## Whether one of them still asks for a crystal on `p`'s day (DayMark).
-static func wants_crystal(world_seed: int, p: WorldProgress) -> bool:
-	return IDS.any(func(id: StringName) -> bool:
-		var r: Request = request(id, world_seed, p.day, p.day_tier) if not p.served.has(id) else null
-		return r != null and Element.CRYSTALS.has(r.item))
+## Whether one of those who live in the village of surface `data` by now still asks for a crystal on `p`'s day (DayMark).
+static func wants_crystal(data: WorldData, p: WorldProgress) -> bool:
+	return Village.grows(Village.kind_of(data)) and IDS.any(func(id: StringName) -> bool:
+		var r: Request = request(id, data.world_seed, p.day, p.day_tier) if not p.served.has(id) else null
+		return r != null and Element.CRYSTALS.has(r.item) and lives(data, id))
 
 
 ## How many things in `inv` answer a request for `item`, of any grade.
@@ -548,10 +548,15 @@ static func hand_over(id: StringName, r: Request, inv: Inventory, p: WorldProgre
 	return ""
 
 
-## Takes the request's things out of `inv`: the plainest grade first, from the last slot on (the hotbar's stay longest, as Shop.take_money).
+## Takes the request's things out of `inv`: the plainest grade first, from the last slot on (the hotbar's stay longest, as Shop.take_money). Of the
+## crystals an odd one first: those of a pair are kept for an enchant (Config.ELEMENT_CRYSTALS of one element).
 static func _take(inv: Inventory, r: Request) -> void:
 	var need: int = r.count
-	for id: StringName in answers(r.item):
+	var ids: Array[StringName] = answers(r.item)
+	if Element.CRYSTALS.has(r.item):
+		var spare: Array[StringName] = ids.filter(func(id: StringName) -> bool: return inv.count_of(id) % Config.ELEMENT_CRYSTALS != 0)
+		ids = spare + ids.filter(func(id: StringName) -> bool: return not spare.has(id))
+	for id: StringName in ids:
 		for grade: int in ItemDB.GRADE_NAMES.size():
 			for slot: int in range(inv.size() - 1, -1, -1):
 				var s: ItemStack = inv.stack_at(slot)

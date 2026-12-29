@@ -1991,7 +1991,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"planks": "닭장 문이 떨어졌어요. {item} {n}개만 있으면 되는데, 은화 {money}닢에 부탁드려도 될까요?",
 	},
 	&"innkeeper": {
-		&"crystal_fire": "손님방 등잔에 넣을 {item} 하나가 필요해요. 은화 {money}닢 드릴게요.",
+		&"crystal_fire": "손님방 등잔에 넣을 결정이 필요해요. {item}이나 하나만 부탁드려요. 은화 {money}닢 드릴게요.",
 		&"torch": "밤길 가시는 손님께 들려 드릴 {item}이 떨어졌어요. {n}개만 부탁드려요. 은화 {money}닢이에요.",
 		&"meat": "저녁에 스튜를 끓이려는데 {item}가 없네요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
@@ -2007,7 +2007,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"stone_a": "화덕 벽에 금이 갔습니다. {item}이나 {n}개만 모아 주십시오. 은화 {money}닢 드리지요.",
 		&"ingot_copper": "경첩을 만들려는데 {item}가 모자랍니다. {n}개에 은화 {money}닢, 어떻습니까?",
 		&"ore_silver": "제단 등잔을 손보려고 합니다. {item} {n}개만 구해 주시면 은화 {money}닢을 드리지요.",
-		&"crystal_fire": "연장에 박을 {item} 하나가 필요합니다. 은화 {money}닢 드리지요.",
+		&"crystal_fire": "연장에 박을 결정이 필요합니다. {item}이나 하나만 가져다주십시오. 은화 {money}닢 드리지요.",
 	},
 	&"miller": {
 		&"stone_a": "풍차 언덕의 돌담이 헐었습니다. {item}이나 {n}개만 모아 주시겠어요? 은화 {money}닢 드릴게요.",
@@ -2019,10 +2019,10 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"ingot_copper": "맷돌 축에 두를 {item}가 모자랍니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
 	},
 }
-## The same of a crystal while the elite of the day is to be found (DayMark; 임시 글): {way} NamesKo.COMPASS, {trick} its trick's name with 을 or 를.
+## The same of a crystal while the elite of the day is to be found (DayMark; 임시 글): {way} NamesKo.COMPASS from the stairs down there, {trick} its trick's name with 을 or 를.
 const VILLAGER_MARKS: Dictionary[StringName, String] = {
-	&"smith": "던전 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져다주십시오. 은화 {money}닢 드리지요.",
-	&"innkeeper": "던전 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시겠어요? 은화 {money}닢 드릴게요.",
+	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
+	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "이렇게 빨리 구해 오시다니요. 여기 은화 받으세요."],

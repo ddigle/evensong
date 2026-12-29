@@ -2609,30 +2609,26 @@ func _show_served(id: StringName) -> void:
 		folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
-## Alone: the elite of the day (DayMark), worked out once a day if somebody asks for a crystal that day, told to the first dungeon and, until it has
-## fallen, to the villagers. In a session nobody is told of one yet, and none stands there.
+## Alone: the elite of the day (DayMark), worked out once a day if somebody asks for a crystal that day, for the first dungeon and, until it has fallen,
+## for the villagers' words. In a session nobody is told of one yet, and none stands there; nor for a guest left alone without that dungeon.
 func _mark_the_day() -> void:
 	var p: WorldProgress = world_progress()
 	if p == null:
 		return
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
-	if _in_session():
+	if a == null or a.mark == null or _in_session():
 		_day_mark = null
-	elif _day_mark == null or _day_mark.day != p.day or _day_mark_of != world.data.world_seed:
-		_day_mark = null
-		_day_mark_of = world.data.world_seed
-		if Village.grows(Village.kind_of(world.data)) and VillagerTalk.wants_crystal(_day_mark_of, p):
-			_day_mark = DayMark.of(_day_mark_of, DungeonSet.under(world.data).sizes[Config.MAP_DUNGEON], p.day)
+	elif _day_mark == null or _day_mark.day != p.day:
+		_day_mark = DayMark.of(a.data.world_seed, a.data.size, p.day) if VillagerTalk.wants_crystal(world.data, p) else null
 	if a != null and a.mark != null:
-		a.mark.spot = _day_mark
+		a.mark.give(a, _day_mark, p)
 	if visit != null:
-		visit.mark = _day_mark if _day_mark != null and (a == null or a.mark == null or a.mark.fell_on != _day_mark.day) else null
+		visit.mark = _day_mark if _day_mark != null and a.mark.to_be_found() else null
 
 
 ## IMPL: how often that is looked at.
 const DAY_MARK_LOOK_TICKS: int = 30
 var _day_mark: DayMark.Spot = null
-var _day_mark_of: int = 0
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -3413,11 +3409,12 @@ func put_test_room(options: CliOptions) -> void:
 			camera.follow()
 		return
 	if options.test_room == "mark":
-		var today: DayMark.Spot = DayMark.of(world_seed(), a.data.size, world_progress().day if world_progress() != null else 1)
+		var p: WorldProgress = world_progress()
+		var today: DayMark.Spot = DayMark.of(world_seed(), a.data.size, p.day) if p != null else null
 		if today != null:
 			ready_kit(player)
 			a.elite_rest = 0
-			player.teleport(a.mark.stand_for_test(a, today))
+			player.teleport(a.mark.stand_for_test(a, today, p))
 			camera.follow()
 		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):

@@ -3,9 +3,9 @@ extends RefCounted
 ## The elite of the day (docs/design/foes.md, 발굴 "오늘의 표적"; Config.DAY_MARK_*): on a day a villager asks for a crystal (Config.VILLAGER_REQUESTS), an
 ## elite of a known kind and trick stands on a known deep place of the first dungeon from the morning, and whoever asks says where and which
 ## (NamesKo.VILLAGER_MARKS). Any other crystal answers the request too, so nobody is stuck without it. One a day: it comes only once the elites have
-## rested and starts their rest as it falls, so that it brings no more an hour than they do. Nothing of it is saved: a world opened again takes the
-## one its file has for it (_read), and one that had fallen may come once more, after the rest the file does keep. Played alone for now
-## (Main._mark_the_day): a session's arenas are given no spot.
+## rested and starts their rest as it falls, but while it stands others come as ever: on such a day there is one more than their rest lets by. It is
+## called away by nobody (Runner). The file keeps that it stood (WorldProgress.MARK_ELITE), not which it is: a world opened again looks for it (_find),
+## and has none on that day if it is no more. Played alone for now (Main._mark_the_day): a session's arenas are given no spot.
 
 
 class Spot:
@@ -19,12 +19,12 @@ class Spot:
 	var way: int = 0
 
 
-## Today's (null: none is asked for).
+## Today's (null: none is asked for), and the day it is of.
 var spot: Spot = null
+var progress: WorldProgress = null
 var foe: HereticSim = null
-## The day `foe` stands here for, and the one the last fell on.
+## The day `foe` stands here for.
 var _day: int = -1
-var fell_on: int = -1
 var _looked: bool = false
 
 
@@ -47,37 +47,58 @@ static func of(world_seed: int, size: Vector2i, day: int) -> Spot:
 	return out
 
 
+## `today` for arena `a` on `p`'s day (null: none), now and then; the first time the one that stood there when the world was saved is looked for.
+func give(a: Arena, today: Spot, p: WorldProgress) -> void:
+	spot = today
+	progress = p
+	if spot == null or _looked:
+		return
+	_looked = true
+	if p.marked(WorldProgress.MARK_ELITE):
+		_find(a)
+
+
+## Whether today's stands, or is still to come.
+func to_be_found() -> bool:
+	return spot != null and (foe != null or not progress.marked(WorldProgress.MARK_ELITE))
+
+
 func step(a: Arena, players: Array[Player]) -> void:
 	if foe != null and not foe.alive():
 		foe = null
-		fell_on = _day
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	elif foe != null and not a.heretics.has(foe):
 		foe = null  # taken off the map
 	if foe != null and (spot == null or spot.day != _day):
 		if not foe.has_target and not Ambush._seen(a, players, foe.pos):
 			a.remove_heretics([foe.id] as Array[int])
+		foe.called = false
 		foe = null  # the day before's, somebody by: an elite like any other from now on
-	if spot == null or foe != null or fell_on == spot.day:
-		return
-	if not _looked:
-		_looked = true
-		_read(a)
-	if foe == null and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
+	if a.spawn_timer % Config.NET_TICK_RATE == 0:
+		_stand_if_due(a, players)
+
+
+func _stand_if_due(a: Arena, players: Array[Player]) -> void:
+	if spot != null and foe == null and spot.day == progress.day and not progress.marked(WorldProgress.MARK_ELITE) and a.elite_rest == 0:
 		_stand(a, players)
 
 
-## The one a saved world was read with: its trick is not in the file and was rolled anew.
-func _read(a: Arena) -> void:
-	var home: Vector2 = Arena.spawn_feet(spot.cell)
+## The elite of its kind whose home is nearest its place, wherever it was drawn to: its trick is not in the file and was rolled anew.
+func _find(a: Arena) -> void:
+	var place: Vector2 = Arena.spawn_feet(spot.cell)
 	var near: float = Config.DAY_MARK_APART_TILES * Config.TILE
 	for h: HereticSim in a.heretics:
-		if h.alive() and h.elite and h.kind == spot.kind and h.pos.distance_to(home) <= near:
-			near = h.pos.distance_to(home)
+		if h.alive() and h.elite and h.kind == spot.kind and h.home.distance_to(place) <= near:
+			near = h.home.distance_to(place)
 			foe = h
 	if foe != null:
-		foe.trick = spot.trick
-		_day = spot.day
+		_take()
+
+
+func _take() -> void:
+	foe.trick = spot.trick
+	foe.called = true  # nobody who runs for help calls it away from where the villagers say it stands (Runner)
+	_day = spot.day
 
 
 ## It comes out of nowhere only while nobody sees it, on its tile or, that one built on, on one beside it.
@@ -87,15 +108,16 @@ func _stand(a: Arena, players: Array[Player]) -> void:
 		if not a.stands_ok(feet, players) or a.lamps_hold(feet) or Ambush._seen(a, players, feet):
 			continue
 		foe = a.spawn_heretic(feet, spot.kind, true)
-		foe.trick = spot.trick
-		_day = spot.day
+		_take()
+		progress.mark(WorldProgress.MARK_ELITE)
 		a.count("day_marks")
 		return
 
 
 ## --test-room=mark: it stands there now; where to stand to come upon it (its own tile: no such place).
-func stand_for_test(a: Arena, today: Spot) -> Vector2:
+func stand_for_test(a: Arena, today: Spot, p: WorldProgress) -> Vector2:
 	spot = today
+	progress = p
 	_looked = true
 	_stand(a, [] as Array[Player])
 	var home: Vector2 = Arena.spawn_feet(spot.cell)
