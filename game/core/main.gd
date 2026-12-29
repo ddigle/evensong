@@ -712,7 +712,7 @@ func _physics_process(delta: float) -> void:
 	step_beasts()
 	_name_one()
 	step_tracks()
-	NamesKo.road_on = net.role == NetSession.Role.CLIENT or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
+	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states

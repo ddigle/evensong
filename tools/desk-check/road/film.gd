@@ -1,9 +1,9 @@
 extends SceneTree
 ## Films the pilgrim's night in a session, on the host's screen and on a guest's at the same time. For list.txt, two lines that start together:
-##   script|film.gd|--host=24658 --net-start=1 --class=paladin --village=oak --seed=8 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
-##   script|film2.gd|--join=127.0.0.1:24658 --class=archer --weather=clear --bot=wait:99999
+##   script|film.gd|--host=24671 --net-start=1 --class=paladin --map=new --seed=8 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+##   script|film2.gd|--join=127.0.0.1:24671 --class=archer --weather=clear --bot=wait:99999
 ## The morning he is due (what both are told), his road lit, his walk in, him by the altar, and what he leaves at dawn. Each picture is of the same tick of
-## the day on both. Pictures: OUT/<host | guest>_<what>.png; the FILM lines say where he stands on each.
+## the day on both (the clock is put forward to the next part: the guest is told twice that a day broke). Pictures: OUT/<host | guest>_<what>.png; the FILM lines say where he stands on each.
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -41,8 +41,7 @@ func _go() -> void:
 		await _wait(60)
 		_clock(Pilgrim.SETS_OUT - 60)
 		await _wait(120)
-		var stands: Vector2 = _main.pilgrim.way[mini(_main.pilgrim.way.size() - 1, _main.pilgrim.way.size() / 2)]
-		_stand(stands)
+		_stand(_main.pilgrim.spot(d, Pilgrim.SETS_OUT + 480).pos)
 	for i: int in 3:
 		await _until(Pilgrim.SETS_OUT + 300 + 180 * i)
 		await _shot("2_walks_%d" % i)
@@ -53,7 +52,7 @@ func _go() -> void:
 	await _shot("3_by_the_altar")
 	await _until(Pilgrim.LEAVES + 60)
 	await _shot("4_left")
-	print("FILM %s done road=%x" % [_who, _main.world_progress().road])
+	print("FILM %s done road=%x lantern=%s" % [_who, _main.world_progress().road, NamesKo.item_note(Building.LANTERN)])
 	await _wait(60)
 	quit()
 
