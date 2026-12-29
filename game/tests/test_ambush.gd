@@ -573,11 +573,18 @@ func _check_losses() -> void:
 		if h.state == HereticSim.State.ATTACK:
 			break
 	check(h.state == HereticSim.State.ATTACK and h.losses == 0, "a blow: anew")
-	# hit from hiding twice a second it looks up and loses him each time: no more than one of those a second counts; seen by itself, every one
+	# hit from hiding twice a second it looks up, has him for some ticks and loses him: no more than one of those a second counts; seen by itself on its
+	# march, or from its place in the room, every one
 	h.kind = &"knife"
 	ps[0].sim_position = middle
 	var none: Array[Player] = []
-	for hit: bool in [true, false]:
+	for how: String in ["hit from hiding", "seen on its march", "seen from its place"]:
+		var hit: bool = how == "hit from hiding"
+		h.post = room.get_center()
+		h.home = middle + Vector2(40, 0)
+		h.seeking = false
+		h.blind_ticks = 0
+		h.march.clear()
 		h.pos = middle + Vector2(40, 0)
 		h.state = HereticSim.State.CHASE
 		h.has_target = false
@@ -586,15 +593,15 @@ func _check_losses() -> void:
 		h.cooldown = 1000
 		var counted: PackedInt32Array = []
 		for t: int in 90:
-			h.march = PackedVector2Array([middle + Vector2(-32, 0)])
-			h.march_by = room.get_center()
-			h.blind_ticks = 100 if hit and not h.has_target else 0
+			if how != "seen from its place":
+				h.march = PackedVector2Array([middle + Vector2(-32, 0)])
+				h.blind_ticks = 100 if hit and not h.has_target else 0
 			h.look_now = t % 30 == 0
 			var had: int = h.losses
-			a._step_heretic(h, ps if t % 30 == 0 else none)
+			a._step_heretic(h, ps if t % 30 < 4 else none)
 			if h.losses > had:
 				counted.append(t)
-		check(counted == (PackedInt32Array([1, 61]) if hit else PackedInt32Array([1, 31, 61])), "%s: the losses that count: %s" % ["hit from hiding" if hit else "seen by itself", counted])
+		check(counted == (PackedInt32Array([4, 64]) if hit else PackedInt32Array([4, 34, 64])), "%s: the losses that count: %s" % [how, counted])
 	h.losses = 2
 	h.kind = &"crossbow"
 	a._start_attack(h, Vector2.RIGHT)
@@ -703,8 +710,8 @@ func _check_sought_round_walls() -> void:
 	check_eq(h.losses, 1, "seen and lost where it looked")
 
 
-## Drawn off a little again and again, by somebody who shows himself and is gone, one of the wave goes back to its place each time; one of no room makes
-## where it lost him its home, as ever.
+## Drawn off a little by somebody who shows himself and is gone, one of the wave goes back to its place; the third time in a row it goes to look for him
+## first. One of no room makes where it lost him its home, as ever.
 func _check_home(a: Arena, p: Player, h: HereticSim) -> void:
 	var none: Array[Player] = []
 	var post: Vector2i = h.post
@@ -715,23 +722,46 @@ func _check_home(a: Arena, p: Player, h: HereticSim) -> void:
 		if off == Vector2.ZERO and Movement.can_stand(a.data, at + v) and Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(at + v)):
 			off = v
 	check(off != Vector2.ZERO, "setup: open ground by its place")
-	var far: PackedFloat32Array = []
-	for posted: bool in [true, false]:
+	var draw: Callable = func() -> void:
+		p.sim_position = at + off
+		h.look_now = true
+		for t: int in 20:
+			a._step_heretic(h, [p] as Array[Player])
+		for t: int in 60:
+			a._step_heretic(h, none)
+	for posted: bool in [false, true]:
 		h.post = post if posted else Vector2i(-1, -1)
 		h.pos = at
 		h.home = at
+		h.losses = 0
 		h.state = HereticSim.State.IDLE
 		h.march.clear()
-		h.cooldown = 1000
-		for turn: int in 3:
-			p.sim_position = at + off
-			h.look_now = true
-			for t: int in 20:
-				a._step_heretic(h, [p] as Array[Player])
-			for t: int in 60:
-				a._step_heretic(h, none)
-		far.append(h.pos.distance_to(at))
-	check(far[0] < Config.TILE / 2.0 and far[1] > 20.0, "drawn off three times: it stands %.0f px from its place, one of no room %.0f" % [far[0], far[1]])
+		h.cooldown = 1000000
+		for turn: int in 2:
+			draw.call()
+		if not posted:
+			check(h.pos.distance_to(at) > 20.0 and h.losses == 0, "one of no room, drawn off twice: %.0f px off" % h.pos.distance_to(at))
+	check(h.pos.distance_to(at) <= Config.HERETIC_HOME_IDLE_PX and h.losses == 2 and not h.seeking, "drawn off twice: back in its place (%.1f px)" % h.pos.distance_to(at))
+	draw.call()
+	check(h.seeking and h.march[-1] == at + off, "a third time: to where it saw him")
+	for t: int in 60 * 60:
+		a._step_heretic(h, none)
+		a._grow_way_maps()
+		if not h.seeking and h.march.is_empty():
+			break
+	check(Aim.feet_cell(h.pos) == post, "nobody there: back in its place")
+	h.pos = at
+	h.home = at
+	for turn: int in 20:
+		h.losses = 0
+		draw.call()
+	check(h.home == at and h.pos.distance_to(at) <= Config.HERETIC_HOME_IDLE_PX, "twenty times: its place has not moved (%.1f px)" % h.home.distance_to(at))
+	# with no way back to it, it stays where it is held up
+	h.home = at + off * 100.0
+	h.state = HereticSim.State.RETURN
+	for t: int in 60 * 60:
+		a._step_heretic(h, none)
+	check(h.state == HereticSim.State.IDLE and h.home == h.pos, "no way back: there")
 
 
 ## The maps of all who wait look at no more than MARCH_MAP_STEP tiles a tick together; one is made anew once the terrain is another, and with the last

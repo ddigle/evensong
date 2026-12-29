@@ -1217,7 +1217,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if lost and (h.seeking or not h.march.is_empty()):
+		if lost and (h.seeking or not h.march.is_empty() or h.post.x >= 0):
 			if not h.stirred or h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
 				h.lost_at = h.clock
 				h.losses += 1
@@ -1252,7 +1252,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.has_target = true
 	h.watch_ticks = 0
 	if not lost:
-		h.stirred = h.blind_ticks > 0
+		h.stirred = h.blind_ticks > 0 and not h.march.is_empty()
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position
@@ -1547,7 +1547,8 @@ func _go_home(h: HereticSim) -> void:
 	else:
 		h.stuck += 1
 	if h.pos.distance_to(h.home) <= Config.HERETIC_HOME_ARRIVE_PX or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
-		h.home = h.pos
+		if h.post.x < 0 or h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
+			h.home = h.pos  # its place in a room stays where it is, unless there is no way back
 		_set_state(h, HereticSim.State.IDLE)
 		h.walking = false
 

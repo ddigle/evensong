@@ -1829,7 +1829,7 @@ const AMBUSH_SHUT_OUT: int = 3
 ## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
 ## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
 const AMBUSH_BLIND_TICKS: int = 60
-## Having lost it so many times without a blow of its own between, it goes to where it last saw it instead, with eyes for nobody farther off for so
+## Having lost it so many times without a blow of its own between, on its march or at rest in the room, it goes to where it last saw it instead, with eyes for nobody farther off for so
 ## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any
 ## march. After twice as many it goes no farther and is as any other from there on.
 const AMBUSH_LOSSES: int = 3
