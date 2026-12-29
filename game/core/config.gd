@@ -341,8 +341,6 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
 }
-## Whose pictures they have till they have their own (SkillIcons).
-const THIEF_PICTURES: Dictionary[StringName, StringName] = {&"slip_behind": &"piercing_arrow", &"flurry": &"crushing_blow", &"finisher": &"judgement"}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
