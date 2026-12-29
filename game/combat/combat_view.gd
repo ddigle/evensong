@@ -715,7 +715,7 @@ func _sync_down_bars(players: Array[Player]) -> void:
 		var reviver: Player = Arena.reviver_for(p, players)
 		if reviver != null:
 			need = maxi(Arena.revive_needed(reviver), 1)
-		b.set_meta(&"revive", clampf(float(p.vitals.revive_ticks) / need, 0.0, 1.0))
+		b.set_meta(&"revive", clampf(maxf(float(p.vitals.revive_ticks) / need, arena.casts.raising(p, players) if arena != null else 0.0), 0.0, 1.0))
 		b.queue_redraw()
 	for key: int in _bars.keys():
 		if not seen.has(key):

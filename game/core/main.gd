@@ -234,6 +234,8 @@ var shop_on: bool = false
 var merchant_moves: int = 0
 ## M9a (offline): the ring under the ally a heal or buff would go to; skills landed (logs, tests).
 var ally_mark: AllyMark
+## ● R116: the ring round the fallen friend a rose window put down now would get up.
+var raise_mark: AllyMark
 var skills_landed: int = 0
 ## M10a (offline): the surface altar's prayer and its circle; the F press waiting to be a tap (pressed, ticks held, taken by
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
@@ -438,6 +440,9 @@ func _ready() -> void:
 	ally_mark = AllyMark.new()
 	world.add_child(ally_mark)
 	world.move_child(ally_mark, world.entities.get_index())  # M9a: who a heal or buff would go to
+	raise_mark = AllyMark.new(true)
+	world.add_child(raise_mark)
+	world.move_child(raise_mark, world.entities.get_index())
 	prayer_view = PrayerView.new()
 	world.add_child(prayer_view)
 	world.move_child(prayer_view, world.entities.get_index())  # M10a: the prayer circle (the surface's altar)
@@ -602,12 +607,14 @@ func _show_map(to: int) -> void:
 			w.add_child(build_ghost)
 		w.move_child(build_ghost, w.entities.get_index())  # M7b: the build ghost goes with the local player's map
 		build_ghost.hide_ghost()
-	if ally_mark != null:
-		if ally_mark.get_parent() != w:
-			ally_mark.get_parent().remove_child(ally_mark)
-			w.add_child(ally_mark)
-		w.move_child(ally_mark, w.entities.get_index())  # M9a: the ally ring goes with the local player's map
-		ally_mark.show_for(null)
+	for ring: AllyMark in [ally_mark, raise_mark] as Array[AllyMark]:
+		if ring == null:
+			continue
+		if ring.get_parent() != w:
+			ring.get_parent().remove_child(ring)
+			w.add_child(ring)
+		w.move_child(ring, w.entities.get_index())  # M9a: the ally rings go with the local player's map
+		ring.show_for(null)
 
 
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
@@ -692,7 +699,7 @@ func _physics_process(delta: float) -> void:
 		_redraw_chest()  # M7c: the host's chest slot edits change an open panel
 		_redraw_shop()  # M8b: the host's shop stock edits change an open panel
 		_show_merchant()  # M8b (M8: and which way he looks)
-		ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9c: as this machine sees the players
+		_show_rings()  # M9c: as this machine sees the players
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
@@ -729,7 +736,7 @@ func _physics_process(delta: float) -> void:
 	_show_purify()
 	_show_build_ghost()  # M7b
 	_show_merchant()  # M8a (M8: and which way he looks)
-	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	_show_rings()
 	_show_boss_bar()  # M12a
 	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
@@ -3311,6 +3318,7 @@ func _guide_tick() -> void:
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
+	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
 	_note_friends_down()
 	_note_shots()
@@ -3342,8 +3350,17 @@ func _note_loaded_bag() -> void:
 	_bag_map = -1
 
 
-## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
+## How far a rose window's light over the fallen player `p` of this machine's map has come (ChoiceCasts.raising).
+func _light_over(p: Player) -> float:
+	var a: Arena = arena_here()
+	return a.casts.raising(p, players_on(p.data.map_id)) if a != null and p.data.map_id == current_map else 0.0
+
+
+## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it (nor
+## does a light that a cleric put over it before she fell).
 func nobody_to_raise(p: Player) -> bool:
+	if _light_over(p) > 0.0:
+		return false
 	for o: Player in players_on(p.data.map_id):
 		if o != p and o.vitals.alive():
 			return false
@@ -3941,7 +3958,7 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
+			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
 
 
@@ -5198,6 +5215,17 @@ func _connect_skills(p: Player) -> void:
 func _has_mark(p: Player) -> bool:
 	var arena: Arena = arena_here()
 	return arena != null and arena.casts.marked(p)
+
+
+## Every tick: the rings under the friends the skill keys would go to now.
+func _show_rings() -> void:
+	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
+	if not player.skills_on:
+		raise_mark.show_for(null)
+		return
+	var party: Array[Player] = _local_party()
+	var fallen: Player = Skills.raise_target(player, party, player.aim_point)
+	raise_mark.show_for(fallen if fallen != null else Skills.raise_target(player, party, player.aim_point, true), fallen == null)
 
 
 ## M9a: the ally the ring goes under (Player.skill_aim_target), or null. M9c: null too when that player is gone (left the session:

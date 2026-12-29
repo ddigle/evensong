@@ -1177,9 +1177,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,
 		"step_ticks": 60, "tolls": 3, "push_px": 8.0},
 	## PROVISIONAL (○ combat.md §3), 인도자 장미창: light on the cursor point heals who stands in it `heal_hp` every `heal_every` for `delay_ticks` (no faith for
-	## it), then strikes the foes in it.
+	## it), then strikes the foes in it and gets `raises` of those down in it up, as F does (● R116; ○ how: "사람이 고를 것" 8).
 	&"rose_window": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 12, "range_px": 112.0, "radius_px": 40.0,
-		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20},
+		"delay_ticks": 3 * 60, "heal_hp": 3, "heal_every": 30, "stun_ticks": 20, "raises": 1},
 	## PROVISIONAL (○ combat.md §3), 광부 빛나는 광맥: around him; each heretic or leader it meets gives `endurance`, `endurance_max` at most.
 	&"bright_vein": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "radius_px": 64.0, "delay_ticks": 18,
 		"endurance": 6, "endurance_max": 30},

@@ -131,7 +131,7 @@ const AHEAD_FRAMES: int = 20  # IMPL: how often it looks whether he walks to a d
 static var _floor_key: Array = []
 static var _floor_kept: Array[ArrayMesh] = []
 
-static var _signs_of: Array[StringName] = [&"AllyMark"]  # draws nothing itself, and its child is unshaded
+static var _signs_of: Array[StringName] = [&"AllyMark", &"RaiseMark"]  # they draw nothing themselves, and their child is unshaded
 
 var main: Main
 var world: GameWorld
