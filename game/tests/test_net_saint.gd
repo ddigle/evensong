@@ -744,11 +744,15 @@ func _check_call_under_loss() -> void:
 			host_pools += 1 if line2.begins_with("p") else 0
 		check(host_pools > 0 and w.nc.arena.pools.size() == host_pools, "seed %d: its pools on the client (%d, the host %d)" % [seed,
 			w.nc.arena.pools.size(), host_pools])
+		w.host.slots[party[0].get_instance_id()] = 2
+		w.nc.local_slot = 2
 		f.hit(f.sim.hp * 4, party[0].get_instance_id())
 		for k2: int in w.behind + roundi(SessionClient.interp_delay_ticks()) + 40:
 			w.step()
 		check(not f.sim.alive() and m.sim.state == BossSim.State.DEAD and m.circles.is_empty() and m.beams.is_empty() and w.nc.arena.pools.is_empty()
 			and w.nc.arena.heretics.is_empty(), "seed %d: killed: dead on the client, its ground and those it called gone" % seed)
+		check(w.nc.won != null and w.nc.won.sub == WorldProgress.BOSS_SAINT and w.nc.won.ticks == f.record.ticks and w.nc.won.row == f.record.by[party[0].get_instance_id()],
+			"seed %d: what he did in it, told as the saint's" % seed)
 		w.free_players()
 
 

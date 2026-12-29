@@ -44,10 +44,12 @@ func _go() -> void:
 		_main.net.bots.bot.parse("aimat:%d,%d;wait:99999" % [over.x, over.y])
 	await _wait(60)
 	await _shot("gold")
+	await _wait(30)  # the client's picture is a few ticks behind
 	if _who == "host":
 		fallen.vitals.life_ticks = Config.DOWN_TICKS - 170
 	await _wait(60)
 	await _shot("grey")
+	await _wait(30)
 	if _who == "host":
 		fallen.vitals.life_ticks = 300
 	await _wait(60)
@@ -81,7 +83,7 @@ func _cleric() -> Player:
 ## The host falls on open ground 5 tiles from `her`.
 func _lie_by(her: Player) -> void:
 	for i: int in 16:
-		var at: Vector2 = her.sim_position + Vector2.from_angle(i * TAU / 16.0) * 80.0
+		var at: Vector2 = her.sim_position + Vector2.from_angle(PI + 0.55 + i * TAU / 16.0) * 80.0  # bare ground first: flowers hide the ring
 		if _main.player.vitals.alive() and Movement.can_stand(her.data, at) and Combat.ground_clear(her.data, her.sim_position, at):
 			_main.player.teleport(at)
 			_main.player.take_hit(Config.PLAYER_HP_MAX * 2)

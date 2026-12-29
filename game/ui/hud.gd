@@ -147,6 +147,8 @@ const SKILL_CARD_GAP: int = 2
 ## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
+## IMPL: how long the meter shows the run a blow broke (Thief), fading.
+const RUN_BROKE_MS: int = 700
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -260,6 +262,12 @@ var _shown: String = ""
 ## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
 var _r_ready_was: int = -1
 var _r_flash_until: int = 0
+## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
+var _run_was: int = 0
+var _run_broke: int = 0
+var _run_broke_until: int = 0
+## The words that stand in the bottom left all the while (NamesKo.TRIAL; "": none).
+var trial: String = ""
 ## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
 var _skill_dims: Array[bool] = []
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
@@ -575,6 +583,9 @@ var peeking: bool = false
 const PEEKS: int = 3
 ## IMPL (px): the side of the gold corner on a slot with what the kept recipe is short of (draw_needed).
 const NEEDED: int = 6
+## IMPL (px): the ribbon on a bag slot whose stack is to stay (draw_ribbon): a hymn book's, its end cut to two points.
+const RIBBON: Array[String] = ["krrrk", "krlrk", "krlrk", "krlrk", "krrrk", "krkrk", ".k.k."]
+const RIBBON_COLORS: Dictionary[String, Color] = {"k": FRAME_DARK, "r": HP_FILL, "l": Color8(0xd9, 0x6a, 0x4a)}
 const PEEK_STEP: int = 18
 const PEEK_GAP: int = 6
 
@@ -844,6 +855,13 @@ func pin_saved(r: Crafting.Recipe) -> void:
 	_pin(r)
 
 
+## Item `id` is to stay in the bag when the chest's key puts its like away, or no longer (Main.chest_stay).
+func toggle_stay(id: StringName) -> void:
+	chest.toggle_stay(id)
+	Sfx.ui(&"select")
+	_redraw_soon()
+
+
 func _pin(r: Crafting.Recipe) -> void:
 	pinned = r
 	crafting.pinned = r
@@ -887,6 +905,16 @@ static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 		ci.draw_rect(Rect2(Vector2(o + Vector2i(from, 2 + y)), Vector2.ONE), FRAME_DARK)
 		if y < NEEDED - 1:
 			ci.draw_rect(Rect2(Vector2(o + Vector2i(from + 1, 2 + y)), Vector2(NEEDED - 1 - y, 1)), SELECT)
+
+
+## The red ribbon on the bag's slot at `o` of `ci`, whose stack is to stay (ChestPanel.ribboned): top right, over the frame, clear of a fine
+## one's mark (top left) and a count (bottom right). The gold corner there is the chest's and the merchant's slots', never the bag's.
+static func draw_ribbon(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in RIBBON.size():
+		var row: String = RIBBON[y]
+		for x: int in row.length():
+			if RIBBON_COLORS.has(row[x]):
+				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - 1 - row.length() + x, y)), Vector2.ONE), RIBBON_COLORS[row[x]])
 
 
 func _pin_full() -> bool:
@@ -1268,6 +1296,8 @@ func card_now() -> InfoCard.Content:
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
+			if there == null and not chest.stay_hint(stack).is_empty():
+				c.line(chest.stay_hint(stack), UiText.DIM)
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
@@ -1661,7 +1691,13 @@ func skills_key() -> String:
 	if ready == 1 and _r_ready_was == 0:
 		_r_flash_until = now + SKILL_READY_FLASH_MS
 	_r_ready_was = ready
+	if player.class_id() == Thief.ID and _run_was - player.skills.resource >= Config.THIEF_RUN_TOLD:
+		_run_broke = _run_was
+		_run_broke_until = now + RUN_BROKE_MS
+	_run_was = player.skills.resource
 	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	if now < _run_broke_until:
+		parts.append(str(now / 50))
 	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
@@ -1765,6 +1801,10 @@ func _draw_hud() -> void:
 	_draw_pin()
 	_draw_text()  # 2-1a
 	_draw_hold_bar()  # playtest (start-3)
+	if not trial.is_empty():
+		var words: Rect2i = trial_rect(trial, view_size())
+		canvas.draw_rect(Rect2(words), Color(FILL, REFUSED_PLATE))
+		UiText.draw(canvas, words.position + Vector2i(NOTE_PAD, 1), trial, UiText.DIM)
 	if inventory == null:
 		return
 	var view: Vector2i = view_size()
@@ -1772,10 +1812,17 @@ func _draw_hud() -> void:
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
+		if chest.ribboned(inventory.stack_at(i)):
+			draw_ribbon(canvas, o)
 	for i: int in better_slots():
 		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## Where the trial's words stand in a view of `view` px: the bottom left corner.
+static func trial_rect(words: String, view: Vector2i) -> Rect2i:
+	return Rect2i(0, view.y - UiText.LINE - 1, UiText.width(words) + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
 ## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
@@ -1832,7 +1879,7 @@ func _draw_skill_row() -> void:
 		var o: Vector2i = skill_slot_origin(slot, hotbar, view)
 		var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
 		var skill: StringName = Skills.slot_skill(player, slot)
-		var locked: bool = slot == Skills.Slot.CHOICE and skill.is_empty()
+		var locked: bool = skill.is_empty()
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
 		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
 		_frame(r.grow(-1), FRAME)
@@ -1866,6 +1913,13 @@ func _draw_skill_row() -> void:
 	var cap: int = Skills.resource_cap(class_id)
 	if cap > 0:
 		_bar(bar.position, bar.size, float(player.skills.resource) / cap, colour, FILL)
+		var gone: float = clampf(float(_run_broke_until - Time.get_ticks_msec()) / RUN_BROKE_MS, 0.0, 1.0)
+		if gone > 0.0:
+			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
+			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
+				Color(SKILL_TEXT_REFUSED, gone))
+		if Skills.signature_cost(class_id) <= 0:
+			return
 		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)
 		canvas.draw_rect(Rect2(Vector2(bar.position.x + cx, bar.position.y), Vector2(1, bar.size.y)), SKILL_COST_MARK)
 		return
@@ -2301,6 +2355,11 @@ func stamina_color() -> Color:
 	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
 
 
+## What the fallen player is told under their bars.
+func down_help() -> String:
+	return NamesKo.down_line(down_alone, raising > 0.0)
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2326,7 +2385,7 @@ func _draw_vitals() -> void:
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.
-		var help: String = NamesKo.down_line(down_alone)
+		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), down_block_tall())
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)

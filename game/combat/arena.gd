@@ -190,8 +190,10 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
-	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	## View only, in no rule: a basic blow's (ThirdHit), not a skill's: its light is smaller (Glints3D.burst); what a skill threw against a wall
+	## (_show_walled). Neither is a skill cast there (NetCombat.casts).
 	var blow: bool = false
+	var walled: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -1535,6 +1537,13 @@ func near_miss(p: Player) -> bool:
 		return false
 	count("near_misses")
 	_did(p.get_instance_id(), FightRecord.Did.NEAR)
+	var slot: int = slot_of(p.get_instance_id())
+	if logging and slot != NetProtocol.NO_SLOT:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+		e.owner = slot
+		e.tick = now
+		shot_events.append(e)
 	return true
 
 
@@ -1740,8 +1749,8 @@ func _walk_out_of_light(h: HereticSim) -> void:
 
 
 ## Damage on heretic `h`: staggered (an attack it started goes on unless
-## Config.HERETIC_HURT_INTERRUPTS_ATTACK), or dead at 0. `by` (M4b): the attacker's node instance id.
-func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
+## Config.HERETIC_HURT_INTERRUPTS_ATTACK), or dead at 0. `by` (M4b): the attacker's node instance id. `reels` false: hurt, but not staggered (Thief).
+func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) -> void:
 	if not h.alive():
 		return
 	casts.note(by, h)
@@ -1781,8 +1790,9 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if h.state == HereticSim.State.ATTACK and not Config.HERETIC_HURT_INTERRUPTS_ATTACK:
 		_sink(h)
 		return
-	h.state = HereticSim.State.HURT
-	h.state_ticks = 0
+	if reels:
+		h.state = HereticSim.State.HURT
+		h.state_ticks = 0
 	_sink(h)
 
 
@@ -2104,7 +2114,7 @@ func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
 func player_attack(p: Player, item: StringName, aim: int, players: Array[Player] = [], owner_slot: int = 255,
 		damage: int = -1, element: StringName = &"") -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
-	var a: Combat.Attack = Combat.attack_for(item)
+	var a: Combat.Attack = Combat.attack_of(p, item)
 	if a == null:
 		return edits
 	var dmg: int = a.damage if damage < 0 else damage  # M7a: offline Main passes a tier-1 weapon's (Gear.attack_damage)
@@ -2116,26 +2126,33 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		var thief: bool = Thief.blades(p, item)
+		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
 		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
 				var had: int = h.hp
-				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
-				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
+				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id(), firm)
+				if firm:
+					knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 				if h.hp < had:
 					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
-				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
+				if firm:
+					knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 				if not c.rare():
 					beasts.append(c)  # a rare one feels no third, nor is it one of the three (_step_shot: the same)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
-		if (foes_met > 0 or not beasts.is_empty()) and third.landed(p.get_instance_id()):
+		var met: bool = foes_met > 0 or not beasts.is_empty()
+		if thief:
+			Thief.swung(p.skills, met)
+		elif met and third.landed(p.get_instance_id()):
 			third.swing(p, item, dir, struck, beasts)
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
@@ -2416,7 +2433,9 @@ static func _wall_blow(blow: int) -> int:
 
 ## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over one that lives.
 func _show_walled(at: Vector2, dir: Vector2, by: int, lives: bool) -> void:
-	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
+	var crack: Burst = add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by)
+	crack.aim = Combat.aim_code(dir)
+	crack.walled = true
 	if lives:
 		add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
 	count("walled")
@@ -2732,6 +2751,7 @@ func burst_event(b: Burst) -> NetProtocol.ShotEvent:
 	e.kind = NetProtocol.ShotEvent.Kind.BURST
 	e.id = b.id
 	e.sub = b.kind
+	e.flags = NetProtocol.BURST_BLOW if b.blow else NetProtocol.BURST_WALLED if b.walled else 0
 	e.owner = slot_of(b.owner_id)
 	e.follow = slot_of(b.follow_id) if b.follow_id != 0 else NetProtocol.NO_SLOT
 	e.tick = now - b.age

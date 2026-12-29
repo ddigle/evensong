@@ -28,12 +28,13 @@ S = 16
 #   "piece"       = drawn with the thing that is put down itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
+#   "hand"        = drawn by hand in redrawn.py, which writes it: left as it is
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
 #   "t2:<base>"   = the base weapon's icon in silver (tier2() below)
 ICONS = {
     "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
     "stone_block": "b56",
-    "wild_healing": "b28", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
+    "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "world", "mushroom_ash": "world",
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
@@ -47,12 +48,12 @@ ICONS = {
     "workbench": "b22", "anvil": "b24", "relic_bench": "c18", "storage_chest": "b53",
     "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "t1:holy_light", "pickaxe_t1": "t1:pickaxe",
     "sickle_t1": "t1:sickle",
-    "armor_t1": "b39",
+    "armor_t1": "hand",
     "axe": "b9",
     "stone_wall": "piece", "door": "piece", "stone_floor": "piece", "lantern": "piece",
     "money": "a41",
-    "hide_fine": "b48", "hide_worn": "b49", "meat": "b46",
-    "snare": "c16", "rare_essence": "a19", "armor_rare": "a53",
+    "hide_fine": "b48", "hide_worn": "hand", "meat": "b46",
+    "snare": "hand", "rare_essence": "a19", "armor_rare": "a53",
     "boss_relic": "a44", "saint_relic": "e0",
     "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "t2:bow", "holy_light_t2": "t2:holy_light",
     "pickaxe_t2": "t2:pickaxe", "sickle_t2": "t2:sickle", "armor_t2": "f22",
@@ -285,6 +286,8 @@ FIXES = {"hoe": hoe_handle, "ore_iron": iron_rust}
 
 def build_one(item, done):
     src = ICONS[item]
+    if src == "hand":
+        return Image.open(OUT / f"{item}_f01.png").convert("RGBA"), None
     if src == "piece":
         return Image.open(PIECES / f"icon_{item}_f01.png").convert("RGBA"), None
     if src == "world":
@@ -316,7 +319,7 @@ def icons():
         p = OUT / f"{item}_f01.png"
         if ICONS[item] == "world":
             shutil.copyfile(FABLE / f"item_{item}_f01.png", p)  # byte for byte: the icon is the ground picture
-        else:
+        elif ICONS[item] != "hand":
             done[item].save(p)
     print("wrote", len(ICONS), "icons to", OUT.relative_to(REPO))
     return done

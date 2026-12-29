@@ -945,6 +945,11 @@ func _check_telegraphs_and_debris() -> void:
 			"peer %d: the rubble walkable here as on the host" % c5.peer)
 		check_eq(looks(_mirror(r, c5)), looks(f), "peer %d: the pillars' looks" % c5.peer)
 	# The paladin client's killing blow.
+	var won: Dictionary[int, FightRecord] = {}
+	for who: NetSession in [r.s, pal.s, arch.s] as Array[NetSession]:
+		who.fight_won.connect(func(rec: FightRecord, saint: bool) -> void:
+			check(not saint and not won.has(who.get_instance_id()), "the leader's fight, told once")
+			won[who.get_instance_id()] = rec)
 	f.sim.hp = 20
 	var pm: NetMember = hm(r, pal)
 	var boss_at: Vector2 = f.sim.pos
@@ -959,7 +964,16 @@ func _check_telegraphs_and_debris() -> void:
 	_tick(r, 12)  # past the drawing buffer
 	check(not f.sim.alive() and host_lines(r, "boss killed by=paladin players=3").size() == 1, "the paladin client's blow killed it (%d ticks)" % t3)
 	check_eq(r.s.local.player.inventory.count_of(Config.BOSS_RELIC), 1, "the host's miner has one relic")
+	var own: FightRecord = won.get(r.s.get_instance_id())
+	check(won.size() == 3 and own == f.record, "each of the three hears of the fight, the host its own record (%d)" % won.size())
 	for c6: Client in clients:
+		var rec: FightRecord = won.get(c6.s.get_instance_id())
+		if rec != null:
+			var on_host: PackedInt32Array = f.record.by.get(hm(r, c6).player.get_instance_id(), PackedInt32Array())
+			var here: PackedInt32Array = rec.by[c6.s.local.player.get_instance_id()]
+			var same: bool = here == on_host or on_host.is_empty() and here.count(0) == here.size()
+			check(rec.ticks == f.record.ticks and rec.people == 3 and same,
+				"peer %d: his own numbers as the host counted them (%s, %s)" % [c6.peer, here, on_host])
 		check_eq(c6.s.local.player.inventory.count_of(Config.BOSS_RELIC), 1, "peer %d: one relic in its inventory" % c6.peer)
 		check(c6.s.client.progress.boss_defeated, "peer %d: the world's flag" % c6.peer)
 		var mf2: BossFight = _mirror(r, c6)

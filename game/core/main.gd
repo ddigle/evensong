@@ -218,7 +218,8 @@ var _respawn_waiting: Dictionary[int, bool] = {}
 const RESPAWN_LATE_TICKS: int = 60
 var _respawn_due: int = 0
 var _gave: bool = false
-## format-29: the recipe the character's file kept on the screen was put back (once, _bind): from then on the screen's is what a save writes.
+## format-29: the recipe the character's file kept on the screen was put back, and what is to stay in the bag (once, _bind): from then on the
+## screen's are what a save writes.
 var _pin_restored: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
@@ -486,6 +487,7 @@ func _ready() -> void:
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
+		net.fight_won.connect(_on_fight_won)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -687,7 +689,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
-	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
+	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -943,6 +945,8 @@ func _bind(p: Player) -> void:
 		_pin_restored = true  # format-29: before the first save, which writes what the screen keeps
 		if character != null and character.class_id == p.class_id() and not character.pinned.is_empty():
 			hud.pin_saved(Crafting.recipe(character.pinned))
+		if character != null:
+			hud.chest.stays = character.stays.duplicate()
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -1372,7 +1376,8 @@ var _hone_uses: int = 0
 var _hone_waits: int = 0
 
 
-## In a session: the turn asked for, told of once the bag has it. No answer: he had his today (one who left and came back; his own copy does not know).
+## In a session: the turn asked for, told of once the bag has it. No answer: the host took none, and does not say why (one who left and came back had
+## his today, which his own copy does not know; or the host has him a step too far off): only that it is not to be had now.
 func _await_hone() -> void:
 	if _hone_asked.is_empty():
 		return
@@ -1382,7 +1387,7 @@ func _await_hone() -> void:
 		_hone_asked = &""
 	elif _ticks_run >= _hone_waits:
 		_hone_asked = &""
-		say_refused(VillageTales.WHY_DONE, "hone")
+		say_refused_text(NamesKo.REFUSED_ANY)
 
 
 ## F at the miller's pinwheel (VillageTales): tomorrow morning's weather. As often as one likes, and in a session as alone: all of it is in the seed and the day.
@@ -2685,9 +2690,13 @@ func _attack(p: Player, item: StringName) -> void:
 	# M7a: the stack that plays it (its tier-1 damage while not broken), then its use wear (M7c: the host's rule too).
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
+	var wears: bool = true
+	if Thief.blades(p, item):
+		damage = Thief.damage(stack, p.skills.resource)
+		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
 		Element.working(stack) if p.gear_on else &"")
-	if p.gear_on and stack != null and stack.max_durability() > 0:
+	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
 		if stack.broken() and not was_broken:
@@ -2788,9 +2797,8 @@ func _log_boss(a: Arena) -> void:
 			continue
 		if e.begins_with("killed"):
 			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
-			if a.boss.record != null and player != null and not _in_session():
-				hud.show_record(NamesKo.fight_record(a.boss.record, a.boss.saint(), player.get_instance_id(), player.class_id(),
-					a.boss.record.remember(a.boss.saint(), player.class_id())))
+			if a.boss.record != null:
+				_on_fight_won(a.boss.record, a.boss.saint())
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2803,6 +2811,12 @@ func _log_boss(a: Arena) -> void:
 		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
+
+
+## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
+func _on_fight_won(r: FightRecord, saint: bool) -> void:
+	if player != null and hud != null:
+		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
 
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
@@ -5202,6 +5216,7 @@ func _connect_gear(p: Player) -> void:
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
+		hud.chest.stay_requested.connect(chest_stay)
 
 
 ## A click with armour selected in hotbar slot `slot`: put it on (Gear.equip; the piece worn before goes to that slot).
@@ -5422,9 +5437,9 @@ func _chest_input(event: InputEvent) -> void:
 func chest_stow() -> void:
 	if not chest_open() or _in_session():
 		return
-	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays)
 	if m.items.is_empty():
-		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
 		if hud.card_now() != null:
 			say_refused(why)
 		else:
@@ -5432,6 +5447,22 @@ func chest_stow() -> void:
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
+
+
+## A right click on inventory slot `slot` while the chest is open: that item is to stay in the bag when chest_stow puts its like away, or no
+## longer. A click on it, half of it, a sale and a recipe take it all the same: there it is picked by hand. Where chest_stow does nothing (a session)
+## there is nothing to say.
+func chest_stay(slot: int) -> void:
+	if not chest_open() or _in_session():
+		return
+	var s: ItemStack = player.inventory.stack_at(slot)
+	if s == null:
+		return
+	if not Storage.stowable(s):
+		say_refused(Storage.WHY_STAYS_ANYWAY)
+		return
+	hud.toggle_stay(s.id)
+	print("EVENSONG_CHEST stay %s %s" % [s.id, hud.chest.stays.has(s.id)])
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -6698,6 +6729,9 @@ func _apply_test_options(options: CliOptions) -> void:
 			player.inventory.changed.emit()
 	if options.test_wear > 0:
 		equip_armor(options.test_wear - 1)
+	if player.class_id() == Thief.ID:
+		hud.trial = NamesKo.TRIAL
+		hud.note(NamesKo.THIEF_START, Config.NOTE_GOAL_MS)
 	if options.test_choice:
 		choice_on = true
 		_fill_choice(player)
@@ -7434,8 +7468,10 @@ func _character_part(why: String) -> SaveStore.Part:
 	# the gifts it has had and a later build's keys are the file's, and go on as they were read.
 	if hud != null and _pin_restored:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
+		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
 	elif before != null:
 		character.pinned = before.pinned
+		character.stays = before.stays.duplicate()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)

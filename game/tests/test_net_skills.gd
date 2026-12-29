@@ -28,12 +28,14 @@ func run() -> Array[String]:
 	_check_marks_codec()
 	_check_events_codec()
 	_check_casts_codec()
+	_check_blows_codec()
 	_check_skills_message_codec()
 	_check_choose_codec()
 	await _check_choose_refused()
 	_check_hand_codec()
 	await _check_hand_refused()
 	await _check_day_cells()
+	await _check_third()
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_ally_after_travel()
@@ -381,7 +383,7 @@ static func _copy_event(e: NetProtocol.ShotEvent) -> NetProtocol.ShotEvent:
 
 
 func _check_casts_codec() -> void:
-	check_eq([NetProtocol.ShotEvent.Kind.CAST, NetProtocol.ShotEvent.Kind.CAST_MARK, NetProtocol.ShotEvent.Kind.size()], [24, 25, 26], "the last two shot events")
+	check_eq([NetProtocol.ShotEvent.Kind.CAST, NetProtocol.ShotEvent.Kind.CAST_MARK], [24, 25], "the choice skills' two shot events")
 	var codes: Dictionary[int, bool] = {}
 	for id: StringName in Config.CHOICE_ROWS:
 		var code: int = Skills.choice_code(id)
@@ -444,6 +446,98 @@ func _check_casts_codec() -> void:
 		for k: int in put.size():
 			spoiled[2 + at + k] = put[k]
 		check(NetProtocol.decode_shots(whole).ok and not NetProtocol.decode_shots(spoiled).ok, "%s: refused" % row[3])
+
+
+## A burst that is no skill's cast, a near miss and a won fight's numbers: both ways, cut short, and spoiled.
+func _check_blows_codec() -> void:
+	var events: Array[NetProtocol.ShotEvent] = []
+	for flags: int in [0, NetProtocol.BURST_BLOW, NetProtocol.BURST_WALLED]:
+		var b: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		b.kind = NetProtocol.ShotEvent.Kind.BURST
+		b.id = 900 + events.size()
+		b.sub = Arena.BurstKind.size() - 1
+		b.owner = 3
+		b.tick = 77
+		b.pos = Vector2(100.5, 200.25)
+		b.radius = 16
+		b.flags = flags
+		events.append(b)
+	var near: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	near.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+	near.owner = 8
+	near.tick = 123456
+	events.append(near)
+	var r: FightRecord = FightRecord.new()
+	r.ticks = 60 * 754
+	r.called = true
+	r.people = 4
+	for what: int in FightRecord.DID_COUNT:
+		r.add(7, what, 1000 * what + 1)
+	events.append(r.event(7, 5, WorldProgress.BOSS_SAINT))
+	check_eq(FightRecord.DID_COUNT, FightRecord.Did.size(), "a place for each number")
+	check(Arena.BurstKind.size() <= NetProtocol.BURST_KIND_MASK + 1, "every burst's kind fits beside its two flags")
+	var bytes: PackedByteArray = NetProtocol.encode_shots(Config.MAP_DUNGEON, events)
+	check_eq(bytes.size(), 2 + 3 * 23 + 6 + 9 + 4 * FightRecord.DID_COUNT, "a burst is as long as before, a near miss 6 B, a fight 9 and 4 a number")
+	var back: NetProtocol.ShotEvents = NetProtocol.decode_shots(bytes)
+	if not check(back.ok and back.events.size() == events.size(), "they read"):
+		return
+	for i: int in events.size():
+		check(back.events[i].same_as(events[i]), "event %d as it was sent" % i)
+	for n: int in bytes.size():
+		check(not NetProtocol.decode_shots(bytes.slice(0, n)).ok, "cut to %d B: refused" % n)
+	var told: FightRecord = FightRecord.told(back.events[4], 42)
+	check(told.ticks == r.ticks and told.called and told.people == 4 and told.by[42] == r.by[7], "the record as the host had it, under this machine's player")
+	for row: Array in [[events[1], 5, 0xC0, "a blow and a wall at once"], [near, 1, 9, "a near miss of no slot"], [events[4], 1, WorldProgress.BOSSES, "no such boss"],
+			[events[4], 2, 9, "numbers of no slot"], [events[4], 3, 2, "neither called nor not"], [events[4], 4, 0, "a fight of nobody"],
+			[events[4], 4, Config.MAX_PLAYERS + 1, "of too many"], [events[4], NetProtocol.FIGHT_ROW_AT + 3, 0x80, "a number under nothing"]]:
+		var one: NetProtocol.ShotEvent = row[0]
+		var at: int = row[1]
+		var put: int = row[2]
+		var whole: PackedByteArray = NetProtocol.encode_shots(Config.MAP_DUNGEON, [one] as Array[NetProtocol.ShotEvent])
+		var spoiled: PackedByteArray = whole.duplicate()
+		spoiled[2 + at] = put | (spoiled[2 + at] if at == 5 else 0)
+		check(NetProtocol.decode_shots(whole).ok and not NetProtocol.decode_shots(spoiled).ok, "%s: refused" % row[3])
+
+
+## docs/design/combat.md "기본 공격의 셋째 타" in a session: a client's third blow pushes the foe on the host, and every machine sees its light as a blow's,
+## no skill of the paladin's; what a skill threw against a wall is none either.
+func _check_third() -> void:
+	var r: Rig = _rig(CLERIC)
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	r.s.local.player.teleport(r.surface.data.altar_center_px() + Vector2(0, 40))
+	var c: Client = _join(r, 101, PALADIN, f + Vector2(-18, 0))
+	var h: HereticSim = arena.spawn_heretic(f)
+	h.stun_ticks = 600
+	var hp: int = h.hp
+	var t: int = 0
+	while arena.stat("third_hits") == 0 and t < 400:
+		h.hp = hp
+		c.action = swing_at(h.pos)
+		_tick(r)
+		t += 1
+	c.action = null
+	check_eq(arena.stat("third_hits"), 1, "the client's third blow counted on the host (%d ticks)" % t)
+	_tick(r, 2)
+	draw_all(r)
+	var blows: Array[NetProtocol.ShotEvent] = skill_events_of(c, NetProtocol.ShotEvent.Kind.BURST)
+	if not check(blows.size() == 1 and blows[0].flags == NetProtocol.BURST_BLOW and blows[0].sub == Arena.BurstKind.SLAM, "told once, as a blow (%d)" % blows.size()):
+		_free_rig(r)
+		return
+	var combat: NetCombat = c.s.client.combat
+	check(combat.arena.bursts.size() == 1 and combat.arena.bursts[0].blow and not combat.arena.bursts[0].walled, "drawn there as a blow's")
+	check(combat.arena.stat("third_hits") == 0, "the client counts none of its own")
+	var slot: int = blows[0].owner
+	check(not combat.casts(slot, 0.0, r.s.tick + 60.0), "no skill cast there")
+	arena._show_walled(f, Vector2.RIGHT, hm(r, c).player.get_instance_id(), true)
+	_tick(r, 2)
+	draw_all(r)
+	var cracks: Array[Arena.Burst] = combat.arena.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.HEAVY)
+	check(cracks.size() == 1 and cracks[0].walled and not cracks[0].blow and not combat.casts(slot, 0.0, r.s.tick + 60.0), "nor is what was thrown against a wall")
+	check_eq(c.s.client.bad_combat, 0, "it read all of it")
+	check_prediction("third blow / client", c)
+	_free_rig(r)
 
 
 func _check_skills_message_codec() -> void:

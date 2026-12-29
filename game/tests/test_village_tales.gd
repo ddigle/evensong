@@ -345,7 +345,7 @@ func _check_stone(kind: int) -> void:
 	main.pick_up()
 	main._ticks_run += Main.BLOW_WAIT_TICKS
 	main._await_hone()
-	check_eq(main.hud.refused_now(), NamesKo.refusal(VillageTales.WHY_DONE), "%s: no answer: he had his turn" % name)
+	check_eq(main.hud.refused_now(), NamesKo.REFUSED_ANY, "%s: no answer: not now, and no guess why" % name)
 	main.net.local_ops.clear()
 	main.net.role = NetSession.Role.OFFLINE
 	inv.slots[inv.selected] = here

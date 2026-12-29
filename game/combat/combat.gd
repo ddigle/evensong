@@ -67,9 +67,14 @@ static func attack_for(item: StringName) -> Attack:
 	return _attacks.get(Gear.base(item), null)
 
 
+## The basic attack of `item` in the hand of player `p`: the weapon's, but a thief's blades are his own.
+static func attack_of(p: Player, item: StringName) -> Attack:
+	return Thief.attack() if Thief.blades(p, item) else attack_for(item)
+
+
 ## The class's weapon item (Config.CLASS_WEAPONS).
 static func class_weapon(class_id: String) -> StringName:
-	return Config.CLASS_WEAPONS.get(class_id, &"")
+	return Config.THIEF_WEAPON if class_id == Thief.ID else Config.CLASS_WEAPONS.get(class_id, &"")
 
 
 ## The tick of a body action played with `item` on which it lands: a weapon's hit frame, else (and for
