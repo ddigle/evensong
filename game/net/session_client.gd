@@ -794,9 +794,9 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 	for q: NetProtocol.InputFrame in s.local_ops:
 		if q.op == NetProtocol.Op.SELECT:
 			selected = q.slot
-	var had: int = mine.count_of(_bottle) if not _bottle.is_empty() else 0
+	var had: Dictionary[StringName, int] = _bottles_held()
 	take_inventory(mine, inv, selected)
-	_count_bottle(had)
+	_count_bottles(had)
 	for asked: NetProtocol.InputFrame in swaps.keys():
 		if asked.seq <= inv.ack:
 			swaps.erase(asked)
@@ -804,17 +804,30 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
 
 
-## The bottle or dish the own player last began to drink, throw or pour (&"": none, or it is counted), and the tick till when
-## the host's bag may still say so.
-var _bottle: StringName = &""
-var _bottle_till: int = 0
+## The bottles and dishes the own player began to drink, throw or pour and has not been told the end of: [which, till what tick the host's bag may still
+## say so], the oldest first. A slow line has the next begun before the last is answered.
+var _bottles: Array[Array] = []
 
 
-## He held `had` of it before this message: one fewer, and he has used it (Player.bottles_used, what a vow asks). A use the host refused takes none.
-func _count_bottle(had: int) -> void:
-	if not _bottle.is_empty() and s.tick <= _bottle_till and s.local.player.inventory.count_of(_bottle) < had:
-		s.local.player.bottles_used += 1
-		_bottle = &""
+## How many of each he holds, before the host's bag is taken over.
+func _bottles_held() -> Dictionary[StringName, int]:
+	_bottles = _bottles.filter(func(b: Array) -> bool: return b[1] >= s.tick)
+	var out: Dictionary[StringName, int] = {}
+	for b: Array in _bottles:
+		var id: StringName = b[0]
+		out[id] = s.local.player.inventory.count_of(id)
+	return out
+
+
+## He held `had` before this message: as many fewer, as many has he used (Player.bottles_used, what a vow asks). A use the host refused takes none.
+func _count_bottles(had: Dictionary[StringName, int]) -> void:
+	for id: StringName in had:
+		for n: int in had[id] - s.local.player.inventory.count_of(id):
+			var at: int = _bottles.find_custom(func(b: Array) -> bool: return b[0] == id)
+			if at < 0:
+				break
+			_bottles.remove_at(at)
+			s.local.player.bottles_used += 1
 
 
 ## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
@@ -998,8 +1011,7 @@ func tick(action: NetBot.Action) -> void:
 	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:
 		me.action_item = f.item
 		if Potions.is_drink(f.item) or Purify.is_holy_water(f.item):
-			_bottle = f.item
-			_bottle_till = s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS
+			_bottles.append([f.item, s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS])
 		_cut_skill = f.skill if frame != null else &""
 		_cut_slot = f.skill_slot
 		_cut_anim = f.anim

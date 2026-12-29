@@ -3042,6 +3042,7 @@ func _take_vow(r: Crafting.Recipe) -> void:
 ## The call asked of a session's host last, with its vow or without (craft_row; null: none waits). The host is asked for the plain call: the vow is this
 ## machine's own, and taken as his word comes that the call was paid (_on_told).
 var _call_asked: Crafting.Recipe = null
+var _call_asked_at: int = 0
 
 
 ## The host's word that the local player's payment for the boss of dungeon `map` was taken.
@@ -3095,7 +3096,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
 func _vow_unfought(map: int) -> void:
-	if not vow.taken.is_empty() and vow.world == _vow_world() and (Vow.boss_of(vow.taken) == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+	if not Vow.boss_of(vow.taken).is_empty() and vow.world == _vow_world() and (Vow.boss_of(vow.taken) == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
 		_vow_broken("absent", null)
 
 
@@ -3877,6 +3878,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		NetProtocol.Note.CALL_REFUSED:
 			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
 				say_refused(Crafting.CALL_WHYS[cell.x], "recipe")
+				_call_asked = null
 			return
 		NetProtocol.Note.CALL_WON:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
@@ -5428,7 +5430,10 @@ func craft_row(i: int) -> void:
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	if _in_session():
 		if not r.call.is_empty():
+			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
+				return  # the last one's answer first: a second would be paid for and take its place, and neither vow be taken
 			_call_asked = r
+			_call_asked_at = _ticks_run
 		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		if piece != null and Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():

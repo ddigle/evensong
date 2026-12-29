@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	await _check_heal_and_buff()
 	await _check_drink_under_a_hat()
 	await _check_guest_eats()
+	await _check_slow_line()
 	await _check_client_crafts()
 	await _check_late_join_effects()
 	await _check_four_potions()
@@ -948,6 +949,34 @@ func _check_guest_eats() -> void:
 		_tick(r, PlayerSim.action_ticks(Config.DRINK_ANIM) + 12)
 		check_eq([mine.inventory.count_of(Meal.SOUP), m.player.bottles_used, mine.bottles_used], [left, 1, 1], "one soup eaten, by both counts")
 	_free_rig(r)
+
+
+## On a slow line (20 ticks each way) the next bottle is begun before the bag tells of the last: each is counted, two of one kind and two kinds.
+func _check_slow_line() -> void:
+	for ids: Array in [[&"potion_healing", &"potion_healing"], [&"potion_healing", &"potion_buff"]]:
+		var r: Rig = _rig(HERB, false, {"paladin": 20})
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+		var m: NetMember = hm(r, c)
+		give(m, &"potion_healing", 2)
+		give(m, &"potion_buff", 1)
+		_tick(r, 8)
+		r.delay = 20
+		_tick(r, 60)
+		var mine: Player = c.s.local.player
+		var overlapped: int = 0
+		for id: StringName in ids:
+			press(r, null, c, _select(slot_of(mine.inventory, id)))
+			for i: int in PlayerSim.action_ticks(Config.DRINK_ANIM) + 1:
+				press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+				overlapped = maxi(overlapped, c.s.client._bottles.size())
+				if c.s.client.prediction.sim.action == Config.DRINK_ANIM and c.s.client.prediction.sim.action_tick < 2:
+					break
+			tick_until(r, func() -> bool: return c.s.client.prediction.sim.action < 0, 90)
+		_tick(r, 120)
+		check(overlapped == 2 and c.s.client._bottles.is_empty(), "%s: setup: the second begun while the first was still waited for (%d)" % [ids, overlapped])
+		check_eq([m.player.bottles_used, mine.bottles_used], [2, 2], "%s: both counted, there and here" % [ids])
+		_free_rig(r)
 
 
 ## The host places the table before a client joins (the welcome's snapshot has it); a herbalist client crafts there

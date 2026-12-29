@@ -95,6 +95,7 @@ func _said(text: String) -> bool:
 
 ## Asks for the bench's row `id`, and what the host was asked for.
 func _asks(id: StringName) -> StringName:
+	_main._ticks_run += Config.NET_SWAP_WAIT_TICKS + 1  # an unanswered one is given up by then
 	_main.net.local_ops.clear()
 	_main.open_crafting(_bench())
 	var row: int = _main.hud.crafting.recipes.find(Crafting.recipe(id))
@@ -135,6 +136,17 @@ func _check_asked() -> void:
 	_main.vow.drop()
 	_told(NetProtocol.Note.CALL_STANDS, ME)
 	check(_main.vow.taken.is_empty(), "one ask, one answer: the next word takes none")
+	# A second call before the first is answered is not sent: it would be paid for too, and its answer be taken for the first's.
+	_asks(FEW)
+	var sent: int = _main.net.local_ops.size()
+	_main.open_crafting(_bench())
+	_main.craft_row(_main.hud.crafting.recipes.find(Crafting.recipe(NIGHT)))
+	check_eq([_main.net.local_ops.size(), _main._call_asked.vow], [sent, FEW], "one call at a time")
+	_told(NetProtocol.Note.CALL_REFUSED, ME)
+	_main.craft_row(_main.hud.crafting.recipes.find(Crafting.recipe(NIGHT)))
+	check_eq([_main.net.local_ops.size(), _main._call_asked.vow], [sent + 1, NIGHT], "answered: the next")
+	_main._call_asked = null
+	_main.close_crafting()
 
 
 ## Every vow's card to every class, with the money and without it, and with what breaks it now: no taller than the others, and never silent on the half
@@ -380,6 +392,12 @@ func _check_host() -> void:
 	_main._vow_unfought(DOWN_THERE)
 	check(_main.hud._note_texts.is_empty(), "no vow, no word of one: %s" % str(_main.hud._note_texts))
 	_main.world_name = named
+	# One of a later build: this one knows neither its boss nor its fight, and keeps it.
+	_main.vow.take(&"of_a_later_build", _main._vow_world())
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		_main._vow_unfought(map)
+	check(_main.vow.taken == &"of_a_later_build" and _main.hud._note_texts.is_empty(), "a vow it does not know stays")
+	_main.vow.drop()
 	# The saint's: his own bottle breaks it, one a friend throws at him does not, silver does.
 	var saint: BossFight = _main.arenas[Config.MAP_DUNGEON2].boss
 	saint.called = true
