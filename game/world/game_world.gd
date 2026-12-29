@@ -38,6 +38,8 @@ signal altar_moved
 signal tier_changed
 ## 2-3: a player raised the altar just now to tier `tier` (here or in the session), `cleansed` tiles going clean with it (-1: not known here).
 signal altar_raised(tier: int, cleansed: int)
+## The rock was struck near a room in it (BuriedRoom), whose middle is `at` (px).
+signal wall_rang(at: Vector2)
 
 ## Generate in _ready from the --seed flag (Config.DEFAULT_SEED without it). Tests turn this off
 ## and call generate() themselves.
@@ -347,6 +349,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 		Feel.chip(self, edit.cell, false)
 	Sfx.edited(self, edit, was)  # 2-3: doors, building, trees, ore, fields, purifying
 	Debris3D.edited(self, edit, was)
+	BuriedRoom.edited(self, edit, was)
 	revision += 1
 	if data.altar_rect != altar_before:
 		# M5-fix: where it stood (picked up: the place it left; put down: the new one).
