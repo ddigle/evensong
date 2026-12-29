@@ -115,7 +115,8 @@ func _check_cards() -> void:
 				cards.append(InfoCard.of_gear(s, inv))
 				cards[-1].line(NamesKo.hint(hint))
 			for c: InfoCard.Content in cards:
-				check_eq(_icons_in(c), makes if s.max_durability() <= 0 else [] as Array[Array], "%s: its card's icons" % id)
+				check_eq(_icons_in(c), makes, "%s: its card's icons" % id)
+				check(makes.is_empty() or s.max_durability() <= 0, "%s: gear is no material" % id)
 				if s.max_durability() <= 0:
 					tallest = maxi(tallest, InfoCard.height_of(c, InfoCard.rows_of(c).size()))
 			check(_icons_in(InfoCard.of_stack(s)).is_empty(), "%s: not where nobody's bag is known" % id)
@@ -134,6 +135,8 @@ func _check_cards() -> void:
 	var full: InfoCard.Content = InfoCard.of_gear(ItemStack.new(SILVER, 1, 0), inv)
 	var rows: int = InfoCard.rows_of(full).size()
 	var high: int = InfoCard.height_of(full, rows)
+	var bare: InfoCard.Content = InfoCard.of_stack(ItemStack.new(SILVER, 1, 0))
+	check_eq(high - InfoCard.height_of(bare, InfoCard.rows_of(bare).size()), InfoCard.ICONS_H, "the card grows by the icons' own height")
 	InfoCard._fit(full, high, [NamesKo.item_note(SILVER)])
 	check_eq(InfoCard.height_of(full, InfoCard.rows_of(full).size()), high, "it fits: nothing goes")
 	full.leave_out(["", NamesKo.item_note(SILVER)])
@@ -145,13 +148,25 @@ func _check_cards() -> void:
 
 ## --test-gear=makes...: each picture has it.
 func _check_shows() -> void:
-	for what: String in ["makes", "makes_chest", "makes_sell", "makes_pad", "makes_many"] as Array[String]:
+	for what: String in ["makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "chest"] as Array[String]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
 		add_node(main)
 		await await_frames(2)
 		main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=" + what, "--frames=1"])))
 		await await_frames(GearShow.AFTER + 3)
+		if what == "chest":  # the anvil open, the silver in the chest beside it: a bag's card counts it as the row does
+			var bag: Inventory = main.player.inventory
+			var on: Vector2 = Vector2(Hud.slot_origin(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SILVER), bag.hotbar_size, main.hud.view_size())) + Vector2(5, 5)
+			main.hud.hover_at(on)
+			check(main.crafting_open() and [&"armor_t2", true] in _icons_in(main.hud.card_now()), "at the anvil: with the chest's silver")
+			main.close_crafting()
+			main.hud.set_open(true)
+			main.hud.hover_at(on)
+			check([&"armor_t2", false] in _icons_in(main.hud.card_now()), "away from it: with the bag's alone: %s" % [_icons_in(main.hud.card_now())])
+			main.queue_free()
+			await await_frames(2)
+			continue
 		var c: InfoCard.Content = main.hud.card_now()
 		check(main.chest_open() == (what == "makes_chest") and main.shop_open() == (what == "makes_sell") and Pad.on == (what == "makes_pad"), "%s: where" % what)
 		check(c != null and c.icon == (&"planks" if what == "makes_many" else SILVER), "%s: the card" % what)

@@ -323,7 +323,7 @@ static func _damage(s: ItemStack, who: Player) -> int:
 ## the open station), the first of all to go.
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
 	var c: Content = of_stack(s, who)
-	if inv != null and s.max_durability() <= 0:
+	if inv != null:
 		c.icons(Crafting.makes(s.id, who.class_id() if who != null else "", inv, chests))  # under the stations it goes to
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
