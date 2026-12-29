@@ -51,6 +51,8 @@ signal armor_clicked(part: int)
 signal slot_clicked(i: int)
 ## A Shift+click (the controller's X) on armour in the open bag: put it on where it lies.
 signal wear_clicked(i: int)
+## The weapon's row in the worn gear's panel: the next of its names (Vow.turn).
+signal name_clicked
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -151,6 +153,9 @@ const SKILL_READY_FLASH_MS: int = 600
 const RUN_BROKE_MS: int = 700
 ## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
 const NEXT_ALPHA: float = 0.45
+## A thief's husk (Thief.HUSK) guards the run: a pale frame round its bar, the top of it as long as the husk has left; gold for a moment (RUN_BROKE_MS) when
+## it took a blow, gone at once when it ran out. PROVISIONAL (by eye).
+const HUSK_FRAME: Color = Color8(0x9f, 0xd8, 0xe0)
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -268,6 +273,9 @@ var _r_flash_until: int = 0
 var _run_breaks: int = 0
 var _run_broke: int = 0
 var _run_broke_until: int = 0
+## How many of his husks had taken a blow then, and how long the bar shows the last.
+var _husks_struck: int = 0
+var _husk_struck_until: int = 0
 ## The words that stand in the bottom left all the while (NamesKo.TRIAL; "": none).
 var trial: String = ""
 ## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
@@ -538,6 +546,7 @@ func _notification(what: int) -> void:
 		if _refused_until != 0:
 			_refused_until += by
 		_r_flash_until += by
+		_husk_struck_until += by
 		for kind: int in _effect_since:
 			_effect_since[kind] += by
 		for plain: StringName in _wear_flash:
@@ -1018,7 +1027,7 @@ func _text_key() -> String:
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
-				_held_name = NamesKo.item_of_deed(s.id, s.grade, deed, player.class_id() if player != null else "") if s != null else ""
+				_held_name = NamesKo.item_of_deed(s.id, s.grade, vow.shown(), player.class_id() if player != null else "") if s != null else ""
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
 	_sounds()
@@ -1316,6 +1325,8 @@ func card_now() -> InfoCard.Content:
 		return InfoCard.of_armor(Gear.frailest(inventory), from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
+	if Rect2(worn.named()).has_point(hover_point):
+		return InfoCard.of_names(vow, worn._weapon, player.class_id())
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
 	if shop.is_open():
@@ -1362,6 +1373,7 @@ func _refresh_worn() -> void:
 			or skill_slot_at(hover_point) >= 0:
 		worn.hide_panel()
 		return
+	worn.vow = vow
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1452,8 +1464,8 @@ func boss_key() -> String:
 
 ## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
 var vow_line: String = ""
-## The deed the player's silver weapon goes by (Vow.shown), said when it comes into the hand.
-var deed: StringName = &""
+## The deeds the player's silver weapon may go by (Main's own), the one it goes by said when it comes into the hand.
+var vow: Vow = Vow.new()
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;
@@ -1714,6 +1726,10 @@ func skills_key() -> String:
 	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))
+	if player.skills.sheds != _husks_struck:
+		_husks_struck = player.skills.sheds
+		_husk_struck_until = now + RUN_BROKE_MS
+	parts.append("husk%d%s" % [player.skills.husk, "!" if now < _husk_struck_until else ""])
 	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
@@ -1934,6 +1950,12 @@ func _draw_skill_row() -> void:
 			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
 				Color(SKILL_TEXT_REFUSED, gone))
+		if player.skills.husk > 0 or Time.get_ticks_msec() < _husk_struck_until:
+			var round_it: Rect2i = bar.grow(1)
+			_frame(round_it, HUSK_FRAME if player.skills.husk > 0 else SELECT)
+			if player.skills.husk > 0:
+				var left: int = ceili(float(player.skills.husk) / Skills.num_i(Thief.HUSK, "husk_ticks") * round_it.size.x)
+				canvas.draw_rect(Rect2(round_it.position.x + left, round_it.position.y, round_it.size.x - left, 1), FRAME_DARK)
 		if player.skills.dashed > 0:  # a thief's next blade: what it would add shows ahead of the run
 			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)
@@ -2196,6 +2218,8 @@ func pad_targets() -> Array[Rect2i]:
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append_array(worn.slots())
+		if worn.named().has_area():
+			out.append(worn.named())
 		if player != null and is_instance_valid(player) and player.skills_on:
 			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
 				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
@@ -2297,6 +2321,9 @@ func _part_clicked(at: Vector2) -> bool:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(at):
 		var on: ItemStack = Gear.frailest(inventory)
 		armor_clicked.emit(Gear.part_of(on.id) if on != null else Gear.PART_TOP)
+		return true
+	if Rect2(worn.named()).has_point(at):
+		name_clicked.emit()
 		return true
 	var part: int = Gear.PARTS.find(worn.part_at(at))
 	if part < 0 or inventory.piece(part) == null:

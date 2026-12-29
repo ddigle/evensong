@@ -39,6 +39,11 @@ var dashed: int = 0
 ## Thief: how often a blow broke his run, and what the last one took of it (Thief.broken), for the picture: spent, it is not broken.
 var breaks: int = 0
 var broke: int = 0
+## Thief: the ticks his husk stays on him (Thief.HUSK), how many of them took a blow, for the picture (one that is over with no more of them went by
+## itself), and whether the last of those has still to startle the foes about him (Thief.step).
+var husk: int = 0
+var sheds: int = 0
+var shed_due: bool = false
 ## Archer: the rhythm of the focus (ticks since the last point gained or lost) and whether he moved on the last tick (the
 ## rhythm starts over when that changes).
 var focus_tick: int = 0
@@ -71,6 +76,9 @@ func copy() -> SkillState:
 	c.dashed = dashed
 	c.breaks = breaks
 	c.broke = broke
+	c.husk = husk
+	c.sheds = sheds
+	c.shed_due = shed_due
 	c.focus_tick = focus_tick
 	c.was_moving = was_moving
 	c.refused_slot = refused_slot

@@ -325,7 +325,7 @@ const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
 const THIEF_DASH_TICKS: int = 60
 const THIEF_DASH_RUN: int = 10
-## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
+## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (key 3: THIEF_CHOICES, with --test-choice too) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
 ## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
 ## most): stepping out of every blow he does 16.2 (15.6 before his dashes) and a paladin with his skill 16.0; out of none he does 12.1, a miner with
@@ -340,7 +340,17 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	## `back_pct` percent of what was spent comes back when it falls.
 	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
+	## 그림자 잇기 (key 3): his shadow cuts the foe nearest the cursor within `range_px`, then ever the next nearest within `link_px` of the last, `most` of
+	## them, each once; the first after `delay_ticks`, then one every `step_ticks`, each `deeper` more than the one before. He stands still for
+	## `held_ticks` at the least and till it is through, and from its first cut on no blow lands on him.
+	&"shadow_chain": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.SWORD, "impact": 1, "damage": 6, "deeper": 2, "most": 5, "range_px": 80.0,
+		"link_px": 48.0, "delay_ticks": 6, "step_ticks": 8, "held_ticks": 36},
+	## 허물벗기 (key 3): for `husk_ticks` the first blow that would land on him lands on his husk: nothing of it reaches him, and the foes within `near_px`
+	## stop for `stun_ticks`. No damage of its own: with 10 of it he was past the fifth the others' choices stay in (8% over, 32 runs).
+	&"shed_skin": {"number": 2, "cooldown": 25 * 60, "anim": RigData.Anim.SWORD, "impact": 6, "pace": 3, "husk_ticks": 2 * 60, "near_px": 40.0, "stun_ticks": 20},
 }
+## What he can choose for key 3, the first one first (CHOICE_SKILLS' way, and apart from it: a saved world and a session go by that).
+const THIEF_CHOICES: Array[StringName] = [&"shadow_chain", &"shed_skin"]
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
