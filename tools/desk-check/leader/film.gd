@@ -1,7 +1,7 @@
 extends SceneTree
 ## The leader's three attacks as somebody who meets him for the first time sees them: is it seen that something comes, where it is dangerous, and when it lands?
 ## One player with his first things stands where the blow would hit him, on each of the leader's four sides, and the picture is taken AT these ticks of the warning
-## (whoever has not begun to move by the second of them is hit: a dash takes him out in time only from there), and once with the leader only standing there.
+## (it takes a person some 20 ticks to do what he sees, so of the swing's 36 the first two or three pictures are what he acts on), and once with the leader only standing there.
 ## The whole screen as it is, with what the HUD says. A line of list.txt per attack (--test-boss-attack); "swing": the player's own weapon is under way when it begins.
 ## Pictures: OUT/<attack>[swing]_<side>_<tick>.png, OUT/none<attack>_<side>.png; words: OUT/leader_<attack>.txt, where on them he, the player and the signs are:
 ## "axes" is where on the picture one goes who goes 40 px east and 40 px south of the player; "signs" what DeepWarn draws on the ground, shape and fill.
