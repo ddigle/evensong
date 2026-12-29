@@ -41,11 +41,14 @@ func _init(d: WorldData) -> void:
 		data.layers[l] = d.layers[l].duplicate()
 	for s: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
 		DecorView.cave_spots(s.sizes[Config.MAP_DUNGEON])  # both threads read these from now on, and neither writes
+	# without a window they are read when they are taken: the renderer there keeps its textures without a lock (RID_PtrOwner in servers/rendering/dummy/storage/
+	# texture_storage.h, 4.7.2), and the game makes some of its own meanwhile
 	# load() on the thread would wait for the main one, which may be waiting for the thread (finish)
 	DeepPieces.load_all()
 	_files = DeepLook.new(data.map_id == Config.MAP_DUNGEON2).paths()
-	for f: String in _files:
-		ResourceLoader.load_threaded_request(f)
+	if DisplayServer.get_name() != "headless":
+		for f: String in _files:
+			ResourceLoader.load_threaded_request(f)
 	_thread.start(Deep3D.made.bind(data, Deep3D.lair_of(d), Deep3D.relief_of(data), THREADS, false))
 
 
@@ -82,5 +85,5 @@ func _take() -> void:
 	var made: DeepWork = _thread.wait_to_finish()
 	_delve = Deep3D.new()
 	for f: String in _files:
-		_delve.files.append(ResourceLoader.load_threaded_get(f))
+		_delve.files.append(ResourceLoader.load_threaded_get(f) if DisplayServer.get_name() != "headless" else load(f))
 	_delve.begin(made)
