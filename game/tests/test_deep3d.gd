@@ -223,8 +223,8 @@ func _check_card_light() -> void:
 	var paint: ShaderMaterial = ShaderMaterial.new()
 	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 	var alone: Vector2 = l.on_card(chest)
-	check(alone.x > 0.5 and alone.y == 0.0 and l.on_card(chest, true) == Vector2.ZERO, "in the dark his own light alone, on a friend and not on him (%s)" % alone)
-	check(l.own.light_cull_mask & View3D.CARRIER == 0 and l.own.shadow_caster_mask & View3D.CARRIER == 0, "nor does it throw his shadow")
+	check(alone == Vector2.ZERO and View3D.falls(l.own, l.own.position, chest) > 0.5, "in the dark his own light alone (%s)" % alone)
+	check(l.own.light_cull_mask & View3D.CARRIER == 0 and l.own.shadow_caster_mask == 0xFFFFFFFF & ~View3D.CARRIER, "it is not on him and throws all shadows but his (%x)" % l.own.shadow_caster_mask)
 	var flat: PointLight2D = PointLight2D.new()
 	flat.texture = PlaceholderTexture2D.new()
 	(flat.texture as PlaceholderTexture2D).size = Vector2.ONE * Config.WALL_TORCH_LIGHT_RADIUS_PX * 2.0
@@ -235,7 +235,7 @@ func _check_card_light() -> void:
 		l.done(DeepLamps.OUT_SEC)
 		l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 		var lit: Vector2 = l.on_card(chest)
-		check(l.shining == 1 and (lit.y > 0.2 if deed else lit.y == 0.0 and l.on_card(chest, true).x > 0.2), "beside a fire, a deed: %s (%s)" % [deed, lit])
+		check(l.shining == 1 and (lit.y > 0.2 if deed else lit.y == 0.0 and lit.x > 0.2), "beside a fire, a deed: %s (%s)" % [deed, lit])
 	l.begin()
 	l.of_boss(flat, Vector3(1.0, 0.0, 0.5))
 	l.done(DeepLamps.OUT_SEC)
@@ -261,6 +261,7 @@ func _check_calm(main: Main, view: View3D, map: int) -> void:
 		var some: Vector2 = view.light_on(c.at, [], {}, INF, true, c == card)
 		var body: Vector3 = c.mesh.get_instance_shader_parameter(&"body")
 		check(body.is_equal_approx(View3D.bears((some.x + some.y) * view.lift)) and (body.x > 0.0) == (some.x < View3D.DEEP_LEAST), "map %d: in the dark he shows himself (%s, %s)" % [map, some, body])
+	_check_own(main, view, map)
 	var by_him: DeepLamps.Lamp = DeepLamps.Lamp.new(view.ground.at(card.at) + Vector3(0.0, 1.0, 1.0), Color.WHITE, 6.0, 9.0)
 	lamps.lamps.append(by_him)
 	lamps.follow(view.ground.at(card.at), view.ground.at(card.at), ShaderMaterial.new(), false)
@@ -282,6 +283,51 @@ func _check_calm(main: Main, view: View3D, map: int) -> void:
 	check(both.y > 1.0 and is_equal_approx(calm * (both.x + both.y), View3D.DEEP_MOST + both.y), "map %d: and all of a flash (%s)" % [map, both])
 	flash.free()
 	lamps.lamps.erase(by_him)
+
+
+## What he carries: a fire armour's is wider, the dead have none, and rock keeps it off a friend.
+func _check_own(main: Main, view: View3D, map: int) -> void:
+	var me: Player = main.player
+	var lamps: DeepLamps = view.delve.lamps
+	var feet: Vector3 = view.ground.at(me.position)
+	var burn: Callable = func() -> void:
+		view.delve.burn(view.world.lighting.torches, view.cards, view.ground, DeepLamps.OUT_SEC)
+		lamps.follow(feet, feet, ShaderMaterial.new(), false)
+	TorchLight.set_body_light(me.body_light, true)
+	burn.call()
+	check(lamps.own.omni_range > DeepLamps.OWN_REACH * 1.5, "map %d: a fire armour's reaches farther (%.1f)" % [map, lamps.own.omni_range])
+	TorchLight.set_body_light(me.body_light, false)
+	me.body_light.enabled = false
+	burn.call()
+	check(not lamps.own.visible, "map %d: the dead have none" % map)
+	me.body_light.enabled = true
+	burn.call()
+	check(lamps.own.visible and lamps.own.shadow_enabled and is_equal_approx(lamps.own.omni_range, DeepLamps.OWN_REACH), "map %d: who is up again has it again" % map)
+	var hidden: int = 0
+	for i: int in 60 * 60:
+		var from: Vector2 = me.position + Vector2(i % 60 - 30, i / 60 - 30) * Config.TILE
+		if hidden > 4:
+			break
+		if not Movement.can_stand(view.world.data, from):
+			continue
+		lamps.follow(view.ground.at(from), view.ground.at(from), ShaderMaterial.new(), false)
+		for off: Vector2 in [Vector2(3, 0), Vector2(0, 3), Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)] as Array[Vector2]:
+			var at: Vector2 = from + off * Config.TILE
+			if not Movement.can_stand(view.world.data, at):
+				continue
+			var chest: Vector3 = view.ground.at(at) + Vector3(0.0, View3D.CHEST, 0.0)
+			var sees: Array = View3D.SHADE_AT.map(func(o: float) -> bool: return view.cave.clear(chest + Vector3(o * Ground3D.PX, 0.0, 0.0), lamps.own.position))
+			var gets: float = view.light_on(at, []).x - view.light_on(at, [], {}, INF, true, true).x
+			var whole: float = View3D.falls(lamps.own, lamps.own.position, chest)
+			if whole < 0.02:
+				continue
+			if not sees.has(true):
+				hidden += 1
+				check(is_zero_approx(gets), "map %d: rock keeps it off a friend (%.2f of %.2f)" % [map, gets, whole])
+			elif not sees.has(false) and i % 50 == 0:
+				check(is_equal_approx(gets, whole), "map %d: a friend before him gets it (%.2f of %.2f)" % [map, gets, whole])
+	check(hidden > 0, "map %d: and somewhere there is rock between" % map)
+	lamps.follow(feet, feet, ShaderMaterial.new(), false)
 
 
 ## What a fight draws over the figures lies before its place on the ground, near him and far: a bolt is where it hurts.

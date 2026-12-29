@@ -42,8 +42,8 @@ const CAVE_WIDE: float = 0.26
 ## 5.9 (his own light 2.5, the arch's 2.4, both within a tile of his chest) and a dark corridor 3.0: his face was white or yellow. PROVISIONAL: chosen
 ## blind from 90 pairs, 12-29.
 const HERO_MOST: float = 1.5
-## The same in a wide dungeon's own picture (Deep3D), where nothing gets brighter than white: whoever is near the player has 1.6 to 2.7 of it everywhere, and
-## white cloth was one yellow patch. PROVISIONAL: chosen blind by three, 12-30, of 0.8 to 1.5 and all there is.
+## The same in a wide dungeon's own picture (Deep3D), where nothing gets brighter than white: with 1.6 to 2.7, as he had with two lights of his own, white
+## cloth was one yellow patch. PROVISIONAL: chosen blind by three, 12-30, of 0.8 to 1.5 and all there is.
 const DEEP_MOST: float = 1.25
 ## And the least there: what the lamps leave to it he has of himself, in this colour. PROVISIONAL, as DeepLamps' own light.
 const DEEP_LEAST: float = 1.05
@@ -1472,6 +1472,7 @@ func _calm_folk(delta: float = INF) -> void:
 	var most: float = (asked if asked >= 0.0 else HERO_MOST if delve == null else DEEP_MOST) / lift
 	if most <= 0.0 and delve == null:
 		return
+	var least: float = DEEP_LEAST if asked < 0.0 else minf(asked, DEEP_LEAST)
 	var deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS)
 	var turn: int = Engine.get_process_frames()
 	var folk: Array[Player] = cards.folk()
@@ -1486,7 +1487,7 @@ func _calm_folk(delta: float = INF) -> void:
 		if most > 0.0:
 			c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
 		if delve != null:
-			c.mesh.set_instance_shader_parameter(&"body", bears((light.x + light.y) * lift))
+			c.mesh.set_instance_shader_parameter(&"body", bears((light.x + light.y) * lift, least))
 
 
 ## What is left of a card's colours so that of `lamps` it shows `most`, and of `deeds` all.
@@ -1495,45 +1496,50 @@ static func calm(lamps: float, deeds: float, most: float) -> float:
 
 
 ## The light a player has of himself in a wide dungeon where he takes `has` of what falls on him: the flat game's body light, on nobody but him, whichever way he looks.
-static func bears(has: float) -> Vector3:
-	var c: Color = DEEP_BODY.srgb_to_linear() * maxf(DEEP_LEAST - has, 0.0)
+static func bears(has: float, least: float = DEEP_LEAST) -> Vector3:
+	var c: Color = DEEP_BODY.srgb_to_linear() * maxf(least - has, 0.0)
 	return Vector3(c.r, c.g, c.b)
 
 
 ## The light on the chest of who stands at `p` (world px), as the renderer has it on a card (its fall, and diffuse_lambert_wrap on the card's normal):
-## x of the lamps, y of the rest (`deeds`: DEEDS' and _deeds'). A lamp that throws shadows (_shadows) counts by how much of the card it reaches past
-## the rock: `shares` has what that was, and it moves by at most `step` toward what the last `look` saw. One that throws none shines through everything, in the picture too.
+## x of the lamps, y of the rest (`deeds`: DEEDS' and _deeds'). One that throws no shadows shines through everything, in the picture too (_past_rock).
 ## `mine`: on the player himself, whose own light in a wide dungeon is not on him.
 func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS), shares: Dictionary[int, Vector2] = {},
 		step: float = INF, look: bool = true, mine: bool = false) -> Vector2:
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
 	var sum: Vector2 = Vector2(falls(near_lamp, near_lamp.position, at) + falls(altar_lamp, altar_lamp.position, at), 0.0)
 	if delve != null:
-		sum += delve.lamps.on_card(at, mine)
+		sum += delve.lamps.on_card(at)
+		if not mine:
+			sum.x += _past_rock(delve.lamps.own.get_instance_id(), delve.lamps.own, at, shares, step, look)
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
-		var much: float = falls(l, l.position, at)
-		if much < 0.01:
-			shares.erase(id)
-		elif _deeds.has(id):
-			sum.y += much
-		elif cave == null or not l.shadow_enabled or l.position.distance_to(at) < 1.0:  # his own may be in the rock he leans on
-			shares.erase(id)
-			sum.x += much
+		if _deeds.has(id):
+			sum.y += falls(l, l.position, at)
 		else:
-			var is_new: bool = not shares.has(id)
-			var share: Vector2 = Vector2.ZERO if is_new else shares[id]
-			if look or is_new:
-				share.y = 0.0
-				for off: float in SHADE_AT:
-					share.y += float(cave.clear(at + Vector3(off * Ground3D.PX, 0.0, 0.0), l.position)) / SHADE_AT.size()
-			share.x = share.y if is_new else move_toward(share.x, share.y, step)
-			shares[id] = share
-			sum.x += much * share.x
+			sum.x += _past_rock(id, l, at, shares, step, look)
 	for n: Node in deeds:
 		var l: OmniLight3D = n as OmniLight3D
 		sum.y += falls(l, to_local(l.global_position), at)
 	return sum
+
+
+## What of `l` falls on a card at `at`: where it throws shadows (_shadows), by how much of the card it reaches past the rock. `shares` has what that was, and it
+## moves by at most `step` toward what the last `look` saw.
+func _past_rock(id: int, l: OmniLight3D, at: Vector3, shares: Dictionary[int, Vector2], step: float, look: bool) -> float:
+	var much: float = falls(l, l.position, at)
+	if much < 0.01 or cave == null or not l.shadow_enabled or l.position.distance_to(at) < 1.0:  # his own may be in the rock he leans on
+		shares.erase(id)
+		return much if much >= 0.01 else 0.0
+	var is_new: bool = not shares.has(id)
+	var share: Vector2 = Vector2.ZERO if is_new else shares[id]
+	if look or is_new:
+		share.y = 0.0
+		for off: float in SHADE_AT:
+			share.y += float(cave.clear(at + Vector3(off * Ground3D.PX, 0.0, 0.0), l.position)) / SHADE_AT.size()
+	share.x = share.y if is_new else move_toward(share.x, share.y, step)
+	shares[id] = share
+	return much * share.x
 
 
 static func falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:

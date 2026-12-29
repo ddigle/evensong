@@ -55,6 +55,8 @@ var lamps: Array[Lamp] = []
 var others: Array[Lamp] = []
 var own: OmniLight3D
 var own_wide: float = 1.0  ## a fire armour's reaches so much farther (TorchLight.set_body_light)
+var own_on: bool = true  ## the dead carry none
+var _own_much: float = 1.0
 var shining: int = 0
 var _bulbs: Array[OmniLight3D] = []
 var _in: Array[Lamp] = []  # what burns in each of them
@@ -71,7 +73,7 @@ func _init(second: bool) -> void:
 	own.light_color = OWN_LIGHT
 	own.omni_attenuation = OWN_FADE
 	own.light_cull_mask &= ~View3D.CARRIER
-	own.shadow_caster_mask = 1
+	own.shadow_caster_mask &= ~View3D.CARRIER
 	own.omni_shadow_mode = OmniLight3D.SHADOW_CUBE
 	own.shadow_bias = BIAS
 	for i: int in REAL - 1:
@@ -116,6 +118,7 @@ func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float, deed: 
 
 func done(delta: float) -> void:
 	others.clear()
+	_own_much = move_toward(_own_much, float(own_on), delta / OUT_SEC)
 	for id: int in _burns.keys():
 		_much[id] = move_toward(_much[id], float(_seen.has(id)), delta / OUT_SEC)
 		if _much[id] <= 0.0 and not _seen.has(id):
@@ -129,11 +132,12 @@ func done(delta: float) -> void:
 
 ## `look`: what the camera looks at, `feet`: the player's; `paint`: the pools' material.
 func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) -> void:
-	own.visible = true
-	own.shadow_enabled = not cheap
+	own.visible = _own_much > 0.0
+	if own.shadow_enabled == cheap:  # set anew it has its shadows drawn again, though nobody moved
+		own.shadow_enabled = not cheap
 	own.position = feet + Vector3(0.0, OWN_OVER, 0.0)
 	own.omni_range = OWN_REACH * own_wide
-	own.light_energy = OWN_FORCE[int(_second)] * clampf(1.0 - floor_light(feet) / OWN_GOAL, OWN_LEAST, 1.0)
+	own.light_energy = _own_much * OWN_FORCE[int(_second)] * clampf(1.0 - floor_light(feet) / OWN_GOAL, OWN_LEAST, 1.0)
 	paint.set_shader_parameter(&"her", look)
 	var near: Array[Lamp] = []
 	var far: Dictionary[Lamp, float] = {}
@@ -159,10 +163,9 @@ func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) ->
 			_bulbs[i].light_energy = l.force * (1.0 - smoothstep(REACH.w, 1.0, far[l] / cut)) * (1.0 + 0.05 * sin(t * 5.3 + l.phase * 40.0) + 0.03 * sin(t * 11.7 + l.phase * 90.0))
 
 
-## The light on a card at `at`, as View3D.light_on has it: x of the lamps and the player's own (through the rock too, which keeps it off a friend behind it; none
-## on `mine`, the player himself), y of what somebody does.
-func on_card(at: Vector3, mine: bool = false) -> Vector2:
-	var sum: Vector2 = Vector2(0.0 if mine else View3D.falls(own, own.position, at), 0.0)
+## The light on a card at `at`, as View3D.light_on has it: x of the lamps (they throw no shadows), y of what somebody does. `own` is not in it.
+func on_card(at: Vector3) -> Vector2:
+	var sum: Vector2 = Vector2.ZERO
 	for i: int in _in.size():
 		sum[int(_in[i].deed)] += View3D.falls(_bulbs[i], _bulbs[i].position, at)
 	return sum
