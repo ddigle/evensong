@@ -34,6 +34,9 @@ var since_hurt: int = 0
 var decay_tick: int = 0
 ## Thief: which blade of the pair his next swing is (0, 1: Thief.second).
 var blade: int = 0
+## Thief: how often a blow broke his run, and what the last one took of it (Thief.broken), for the picture: spent, it is not broken.
+var breaks: int = 0
+var broke: int = 0
 ## Archer: the rhythm of the focus (ticks since the last point gained or lost) and whether he moved on the last tick (the
 ## rhythm starts over when that changes).
 var focus_tick: int = 0
@@ -63,6 +66,8 @@ func copy() -> SkillState:
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick
 	c.blade = blade
+	c.breaks = breaks
+	c.broke = broke
 	c.focus_tick = focus_tick
 	c.was_moving = was_moving
 	c.refused_slot = refused_slot

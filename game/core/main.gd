@@ -5375,6 +5375,7 @@ func _connect_skills(p: Player) -> void:
 	if not p.party_provider.is_valid():
 		p.party_provider = _local_party  # M9c: a session set its own (the players on its map as this machine has them)
 	p.mark_provider = _has_mark.bind(p)
+	p.arena_provider = arena_here
 	for pair: Array in [[p.skill_refused, _on_skill_refused], [p.skill_started, _on_skill_started],
 			[p.prayer_refused, _on_prayer_refused]]:  # M10a: a use, a throw or Space while praying (logged)
 		var sig: Signal = pair[0]
@@ -5430,6 +5431,8 @@ func skill_impact(p: Player, id: StringName) -> void:
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
 		if r.why == Skills.WHY_NO_MARK:
 			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
+		elif id == Thief.FINISHER:
+			p._refuse_skill(Skills.Slot.SIGNATURE, id, r.why)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		current_world().apply_edit(e)

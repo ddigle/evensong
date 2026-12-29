@@ -2492,9 +2492,10 @@ func slow_heretic(h: HereticSim, pct: int, ticks: int) -> bool:
 ## M9b: a melee weapon skill of player `p` (the crushing blow, the heavy strike, the sweep): every live heretic within `reach` px of
 ## its feet inside the `arc_deg` arc around aim code `aim` with nothing blocking (Combat.melee_hits) takes `damage` (threat for
 ## `p`); one left alive is stunned for `stun` ticks and slowed by `slow_pct` for `slow_ticks` (0 = none). The standing shrine in
-## the arc takes the damage too (like a swing: its edits go into `edits`). Shows an arc burst of `kind`. Returns the hits.
+## the arc takes the damage too (like a swing: its edits go into `edits`). Shows an arc burst of `kind` (-1: none). `reels`: hit_heretic's.
+## Returns the hits.
 func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float, stun: int, slow_pct: int, slow_ticks: int,
-		kind: int, edits: Array[EditLog.WorldEdit]) -> int:
+		kind: int, edits: Array[EditLog.WorldEdit], reels: bool = true) -> int:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
 	for h: HereticSim in heretics:
@@ -2504,7 +2505,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
 		var met: bool = Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg)
 		if met:
-			hit_heretic(h, damage, p.get_instance_id())
+			hit_heretic(h, damage, p.get_instance_id(), reels)
 			n += 1
 		if leaping and h.alive() and stun_heretic(h, Config.SWEEP_TRIPS_HOUND_TICKS):
 			count("hounds_tripped")
@@ -2532,12 +2533,18 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
 		edits.append_array(damage_shrine(damage))
 	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
-	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
-	b.aim = posmod(aim, Combat.AIM_STEPS)
-	b.arc_deg = arc_deg
+	if kind >= 0:
+		show_arc(kind, p, aim, reach, arc_deg)
 	count("skill_melee")
 	count("skill_melee_hits", n)
 	return n
+
+
+## The burst of a blow of player `p` along aim code `aim`.
+func show_arc(kind: int, p: Player, aim: int, reach: float, arc_deg: float) -> void:
+	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
+	b.aim = posmod(aim, Combat.AIM_STEPS)
+	b.arc_deg = arc_deg
 
 
 ## M9b: the archer's fan shot: `arrows` ordinary arrows of player `p` (Combat.Kind.ARROW: each stops at the first heretic, a wall or

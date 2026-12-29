@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
+const B := preload("res://tests/test_boss.gd")
 const TICK: float = 1.0 / 60.0
 const MINUTE: int = 3600
 
@@ -22,6 +23,12 @@ func run() -> Array[String]:
 	_check_other_weapon()
 	_check_minute()
 	_check_stands()
+	_check_kit()
+	_check_slip()
+	_check_slip_places()
+	_check_flurry()
+	_check_finisher()
+	_check_leader()
 	_check_words()
 	await _check_game()
 	for n: Node in _nodes:
@@ -322,9 +329,243 @@ func _check_stands() -> void:
 	check(not h.alive() and p.sim_position == at, "it lies after %d ticks, he has not taken a step" % t)
 
 
+# --- his skills -----------------------------------------------------------------------------------------------------------------------------
+
+## One with his skills to use: what lands goes through Skills.land, as in the game.
+func _ready_one(a: Arena, at: Vector2, landed: Array[Skills.Landed] = []) -> Player:
+	var p: Player = _player(a.data, at)
+	p.gear_on = true
+	p.arena_provider = func() -> Arena: return a
+	p.action_impact.connect(func(i: StringName, _an: int, _c: Vector2i) -> void:
+		if Skills.is_skill(i):
+			landed.append(Skills.land(p, i, a, [p] as Array[Player]))
+		else:
+			a.player_attack(p, i, p.action_aim))
+	return p
+
+
+## One tick with the mouse on `mouse`, the key of `slot` pressed (-1: none).
+static func _tick(p: Player, mouse: Vector2, slot: int = -1, dash: bool = false, way: Vector2i = Vector2i.ZERO) -> void:
+	p.begin_tick()
+	p.tick_controls(way, mouse, true, false, false, TICK, dash, false, slot >= 0, slot)
+
+
+static func _over(h: HereticSim) -> Vector2:
+	return Combat.body_centre(h.pos)
+
+
+## Three skills on 1, 2 and R, none of them among those that go over the wire; each lands on a tick his pace steps on.
+func _check_kit() -> void:
+	var names: Array[StringName] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		var id: StringName = Skills.kit_skill(Thief.ID, slot)
+		if slot == Skills.Slot.CHOICE:
+			check(id.is_empty(), "key 3 is locked")
+			continue
+		names.append(id)
+		check(Skills.is_skill(id) and Skills.slot_of(Thief.ID, id) == slot and not Skills.ALL.has(id) and not Config.SKILLS.has(id) and not Config.CHOICE_ROWS.has(id), "%s: his alone" % id)
+		var pace: int = maxi(Skills.num_i(id, "pace"), 1)
+		check(Skills.impact_tick(id) % pace == 0 and Player.action_ticks(Skills.anim(id)) % pace == 0, "%s: its pace steps on the tick that lands" % id)
+		var shows: Array = ThiefArt.PLAYS[id]
+		check_eq(shows.size(), RigData.frame_count(Skills.anim(id)), "%s: a picture for every frame" % id)
+		for tick: int in Player.action_ticks(Skills.anim(id)):
+			if tick == Thief.landing(id, tick):
+				var shown: int = shows[tick / Config.ACTION_FRAME_TICKS]
+				check(shown == ThiefArt.ARC or shown == ThiefArt.ARC_UP, "%s: an arc as it lands on tick %d" % [id, tick])
+		check(SkillIcons.texture_for(id) != null and NamesKo.skill(id) != String(id), "%s: a picture and a name" % id)
+	check_eq(names, [Thief.SLIP, Thief.FLURRY, Thief.FINISHER] as Array[StringName], "which three")
+	check(Skills.kit_skill(Thief.ID, -1).is_empty() and Skills.kit_skill(Thief.ID, 9).is_empty(), "no other slot")
+
+
+## Key 1: a fifth of a second on his way past the foe, no blow lands on him and no dash ends it, then one cut from behind it.
+func _check_slip() -> void:
+	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var landed: Array[Skills.Landed] = []
+	var p: Player = _ready_one(a, Vector2(200, 160), landed)
+	var h: HereticSim = _foe(a, p.sim_position + Vector2(80, 0))
+	var other: HereticSim = _foe(a, h.pos + Vector2(4, 0))
+	var from: Vector2 = p.sim_position
+	p.skills.resource = 50
+	_tick(p, _over(h) + Vector2(-6, 0), Skills.Slot.IDENTITY)
+	check(p.action_skill == Thief.SLIP and p.sim_position == from and p.vitals.invulnerable() and p.skills.cooldown(0) == 0, "it starts where he stands")
+	var before: float = p.sim_position.x
+	var steps: Array[float] = []
+	while landed.is_empty() and steps.size() < 60:
+		check(not Thief.sliding(p) or p.take_hit(10) == 0, "on his way nothing lands on him")
+		_tick(p, _over(h), -1, true)
+		steps.append(p.sim_position.x - before)
+		before = p.sim_position.x
+	check(steps.size() == 12 and steps.all(func(by: float) -> bool: return is_equal_approx(by, steps[0])), "twelve even steps, a dash pressed on the way does not end it (%s)" % [steps])
+	check_eq(p.sim_position, h.pos + Vector2(Skills.num_f(Thief.SLIP, "past_px"), 0), "behind it")
+	check_eq([h.hp, other.hp], [100000 - roundi(Skills.num_i(Thief.SLIP, "damage") * 1.3), 100000], "one cut, with the run he had, to the one he went for")
+	check(h.state == HereticSim.State.HURT and h.pos.x == from.x + 80.0, "it staggers where it stands")
+	check(p.skills.resource == 55 and p.skills.cooldown(0) == Skills.cooldown_ticks(Thief.SLIP), "a blade that met somebody; the rest begins")
+	check_eq(p.facing, RigData.Dir.WEST, "he looks back at it")
+	p.vitals.invuln_ticks = 0
+	check(p.take_hit(10) != 0, "there he is as open as ever")
+	# it falls on the way: he arrives all the same
+	p.vitals = Vitals.new()
+	p.skills.cooldowns.fill(0)
+	landed.clear()
+	a.heretics.erase(other)
+	for i: int in 60:
+		_tick(p, p.sim_position)
+	_tick(p, _over(h), Skills.Slot.IDENTITY)
+	var to: Vector2 = p.action_target
+	h.hp = 0
+	h.state = HereticSim.State.DEAD
+	for i: int in 30:
+		_tick(p, _over(h))
+	check(landed.size() == 1 and landed[0].hits == 0 and p.sim_position == to and p.skills.cooldown(0) > 0, "one that falls meanwhile is not cut")
+
+
+func _why(p: Player, mouse: Vector2) -> String:
+	return Skills.prepare(p, Skills.Slot.IDENTITY, mouse, [p] as Array[Player]).why
+
+
+## Whom he can get behind, and where he stands then: only where his feet could have walked.
+func _check_slip_places() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = _arena(d)
+	var p: Player = _ready_one(a, C.feet(Vector2i(10, 10)))
+	var h: HereticSim = _foe(a, C.feet(Vector2i(14, 10)))
+	check_eq(_why(p, p.sim_position + Vector2(0, 60)), Skills.WHY_NO_FOE, "nobody near the cursor")
+	check_eq(_why(p, _over(h) + Vector2(Config.SKILL_GRAB_RADIUS_PX - 1.0, 0)), "", "near enough to it")
+	h.pos = p.sim_position + Vector2(Skills.num_f(Thief.SLIP, "range_px") + 1.0, 0)
+	check_eq(_why(p, _over(h)), Skills.WHY_NO_FOE, "too far off")
+	h.pos = C.feet(Vector2i(14, 10))
+	C.wall(d, Vector2i(15, 10))
+	var got: Skills.Prepared = Skills.prepare(p, Skills.Slot.IDENTITY, _over(h), [p] as Array[Player])
+	check(got.ok() and got.throw_to.x < 15 * Config.TILE and not is_equal_approx(got.throw_to.y, h.pos.y) and Movement.can_stand(d, got.throw_to), "a wall behind it: beside it (%s)" % got.throw_to)
+	for c: Vector2i in [Vector2i(13, 8), Vector2i(14, 8), Vector2i(15, 8), Vector2i(13, 11), Vector2i(14, 11), Vector2i(15, 11)] as Array[Vector2i]:  # the upper ones' faces take row 9
+		C.wall(d, c)
+	check_eq(_why(p, _over(h)), Skills.WHY_NO_ROOM, "at the end of a passage: no room")
+	var near: HereticSim = _foe(a, C.feet(Vector2i(12, 10)))
+	check_eq(Skills.prepare(p, Skills.Slot.IDENTITY, _over(h), [p] as Array[Player]).foe, near.get_instance_id(), "then the next nearest to the cursor")
+	a.heretics.erase(near)
+	C.wall(d, Vector2i(12, 10))
+	check_eq(_why(p, _over(h)), Skills.WHY_NO_FOE, "nor one he does not see")
+	check(NamesKo.SKILL_REFUSALS.has(Skills.WHY_NO_FOE) and NamesKo.SKILL_REFUSALS.has(Skills.WHY_NO_ROOM) and NamesKo.SKILL_REFUSALS.has(Skills.WHY_NONE_IN_REACH), "the screen says so")
+	var alone: Player = _player(d, p.sim_position)
+	check_eq(_why(alone, _over(h)), Skills.WHY_NO_FOE, "with no fight here: nobody")
+
+
+## Key 2: four blades in one action, each with the run the one before left; the second and the fourth stagger. Cut short, the rest do not come.
+func _check_flurry() -> void:
+	for how: String in ["whole", "hit", "dash"]:
+		var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+		var landed: Array[Skills.Landed] = []
+		var p: Player = _ready_one(a, Vector2(200, 160), landed)
+		p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+		var s: ItemStack = p.inventory.selected_stack()
+		var whole: int = s.durability
+		var h: HereticSim = _foe(a, p.sim_position + Vector2(14, 0))
+		var at: Vector2 = h.pos
+		p.skills.resource = 80
+		_tick(p, _over(h), Skills.Slot.WEAPON)
+		var ticks: Array[int] = []
+		var firm: Array[bool] = []
+		var want: int = 0
+		for t: int in range(1, 60):
+			h.state = HereticSim.State.IDLE
+			var run: int = p.skills.resource
+			var had: int = landed.size()
+			_tick(p, _over(h), -1, how == "dash" and landed.size() == 2, Vector2i.UP if how == "dash" else Vector2i.ZERO)
+			if landed.size() > had:
+				ticks.append(t)
+				firm.append(h.state == HereticSim.State.HURT)
+				want += Thief.damage(s, run, Skills.num_i(Thief.FLURRY, "damage"))
+			if how == "hit" and landed.size() == 2:
+				p.take_hit(10)
+		check_eq(ticks, [6, 18, 30, 42] as Array[int] if how == "whole" else [6, 18] as Array[int], "%s: when they land" % how)
+		check_eq(firm, [false, true, false, true] as Array[bool] if how == "whole" else [false, true] as Array[bool], "%s: which are felt" % how)
+		check(100000 - h.hp == want and h.pos == at, "%s: %d in all, nobody pushed" % [how, want])
+		check_eq(whole - s.durability, Config.GEAR_WEAR_PER_ATTACK, "%s: the blade wears once" % how)
+		check_eq(p.skills.cooldown(1), Skills.cooldown_ticks(Thief.FLURRY) - (59 - 6), "%s: the rest is from the first" % how)
+		if how == "whole":
+			check_eq(p.skills.resource, 100, "four that met somebody")
+	var b: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var q: Player = _ready_one(b, Vector2(200, 160))
+	q.inventory.slots[0] = ItemStack.new(&"pickaxe", 1, 0)
+	_tick(q, q.sim_position + Vector2(20, 0), Skills.Slot.WEAPON)
+	check(q.action_anim < 0 and q.skills.refused_why == Skills.WHY_NO_WEAPON, "not with a pickaxe")
+
+
+## Key R: one foe, all of the run; nobody there, nothing spent; who falls gives it back. It is spent, not broken.
+func _check_finisher() -> void:
+	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var landed: Array[Skills.Landed] = []
+	var p: Player = _ready_one(a, Vector2(200, 160), landed)
+	var h: HereticSim = _foe(a, p.sim_position + Vector2(14, 0))
+	var other: HereticSim = _foe(a, p.sim_position + Vector2(18, 0))
+	p.skills.resource = 49
+	_tick(p, _over(h), Skills.Slot.SIGNATURE)
+	check(p.action_anim < 0 and p.skills.refused_why == Skills.WHY_RESOURCE, "49 is too little")
+	check(NamesKo.skill_refusal(Skills.WHY_RESOURCE, Thief.ID).begins_with(NamesKo.THIEF_RUN_NAME), "and the screen says of what")
+	for row: Array in [[50, 20], [80, 26], [100, 30]]:
+		var run: int = row[0]
+		var want: int = row[1]
+		p.skills.resource = run
+		p.skills.cooldowns.fill(0)
+		h.hp = 100000
+		h.pos = p.sim_position + Vector2(14, 0)
+		landed.clear()
+		_tick(p, _over(h), Skills.Slot.SIGNATURE)
+		for i: int in 24:
+			_tick(p, _over(h))
+		check(landed.size() == 1 and landed[0].spent == run and 100000 - h.hp == want and other.hp == 100000, "%d of the run: %d, to the nearest alone (%d)" % [run, want, 100000 - h.hp])
+		check(p.skills.resource == 0 and p.skills.breaks == 0 and p.action_anim < 0, "all of it, over in four tenths of a second, and nothing broke")
+	p.skills.resource = 70
+	p.skills.cooldowns.fill(0)
+	h.hp = 24
+	h.pos = p.sim_position + Vector2(14, 0)
+	_tick(p, _over(h), Skills.Slot.SIGNATURE)
+	for i: int in 24:
+		_tick(p, _over(h))
+	check(not h.alive() and p.skills.resource == 70, "it falls: his run is whole again (%d)" % p.skills.resource)
+	a.heretics.clear()
+	p.skills.cooldowns.fill(0)
+	landed.clear()
+	_tick(p, p.sim_position + Vector2(20, 0), Skills.Slot.SIGNATURE)
+	for i: int in 24:
+		_tick(p, p.sim_position + Vector2(20, 0))
+	check(landed.size() == 1 and landed[0].why == Skills.WHY_NONE_IN_REACH and p.skills.resource == 70 and p.skills.cooldown(3) == 0, "nobody there: nothing spent")
+	p.take_hit(10)
+	check(p.skills.breaks == 1 and p.skills.broke == 70, "a blow breaks it")
+
+
+## A leader can be got behind and finished, a rare beast is the archer's.
+func _check_leader() -> void:
+	var d: WorldData = B.open_dungeon()
+	var a: Arena = B.fight_on(d, B.test_room())
+	var landed: Array[Skills.Landed] = []
+	var p: Player = _ready_one(a, a.boss.sim.pos + Vector2(-80, 0), landed)
+	a.boss.wake([p] as Array[Player])
+	a.boss.frozen = true
+	var hp: int = a.boss.sim.hp
+	_tick(p, a.boss.aim_point(), Skills.Slot.IDENTITY)
+	for i: int in 24:
+		_tick(p, a.boss.aim_point())
+	check(landed.size() == 1 and hp - a.boss.sim.hp == Skills.num_i(Thief.SLIP, "damage") and p.sim_position.x > a.boss.sim.pos.x, "behind a leader (%d)" % (hp - a.boss.sim.hp))
+	p.skills.resource = 100
+	hp = a.boss.sim.hp
+	_tick(p, a.boss.aim_point(), Skills.Slot.SIGNATURE)
+	for i: int in 24:
+		_tick(p, a.boss.aim_point())
+	check(hp - a.boss.sim.hp == 30 and p.skills.resource == 0, "and the last blow on it")
+	var w: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	w.herd = Creatures.new()
+	w.herd.setup(w.data, 1, false)
+	var q: Player = _ready_one(w, Vector2(200, 160))
+	for kind: StringName in Config.CREATURES:
+		w.herd.list.clear()
+		var c: CreatureSim = w.herd.spawn(kind, q.sim_position + Vector2(40, 0))
+		check_eq(_why(q, c.pos), Skills.WHY_NO_FOE if Creatures.is_rare(kind) else "", "a beast: %s" % kind)
+
+
 func _check_words() -> void:
 	check_eq(NamesKo.class_name_of(Thief.ID), NamesKo.THIEF, "his name")
-	for line: String in [NamesKo.TRIAL, NamesKo.THIEF_START, NamesKo.THIEF_RUN_BROKEN, NamesKo.THIEF_NO_SKILL, NamesKo.resource_how(Thief.ID)]:
+	for line: String in [NamesKo.TRIAL, NamesKo.THIEF_START, NamesKo.THIEF_RUN_BROKEN, NamesKo.resource_how(Thief.ID)]:
 		check(not line.is_empty() and not line.contains("{") and UiText.width(line) < 300, "it fits: %s (%d px)" % [line, UiText.width(line)])
 	var view: Vector2i = Vector2i(480, 270)
 	var words: Rect2i = Hud.trial_rect(NamesKo.TRIAL, view)
@@ -345,9 +586,13 @@ func _check_game() -> void:
 	check(main.hud.trial == NamesKo.TRIAL and main.hud._note_texts.has(NamesKo.THIEF_START), "the screen says it is a trial and how he fights")
 	check(p.character.signature != null and p.character.body.texture == RigData.sheet(p.character.anim, Config.THIEF_LOOK), "he is drawn, in borrowed clothes")
 	for slot: int in SkillState.SLOT_COUNT:
-		check(not Skills.refusal(p, slot).is_empty(), "slot %d: nothing there yet" % slot)
-		check(str(InfoCard.of_skill(Thief.ID, slot, p.inventory.selected_stack(), p).blocks).contains(NamesKo.resource_how(Thief.ID).left(8))
-			or slot == Skills.Slot.CHOICE, "slot %d: its card tells of the run" % slot)
+		check_eq(Skills.refusal(p, slot), {Skills.Slot.CHOICE: Skills.WHY_LOCKED, Skills.Slot.SIGNATURE: Skills.WHY_RESOURCE}.get(slot, ""), "slot %d: whether it goes" % slot)
+	p.skills.resource = 50
+	for row: Array in [[Skills.Slot.IDENTITY, "13"], [Skills.Slot.WEAPON, "5"], [Skills.Slot.SIGNATURE, "20~30"]]:
+		var slot: int = row[0]
+		var lines: String = str(InfoCard.of_skill(Thief.ID, slot, p.inventory.selected_stack(), p).blocks)
+		check(lines.contains("피해 %s" % row[1]) and not lines.contains("{"), "slot %d: its card with the run he has: %s" % [slot, lines.left(160)])
+	p.skills.resource = 0
 	var a: Arena = main.arenas[Config.MAP_SURFACE]
 	a.spawning = false
 	p.teleport(main.world.data.altar_center_px() + Vector2(0, Config.safe_radius_px() + 40.0))
@@ -373,5 +618,14 @@ func _check_game() -> void:
 	main.hud.skills_key()
 	check(p.skills.resource == 0 and main.hud._run_broke == 10 * Config.THIEF_RUN_PER_BLADE and main.hud._run_broke_until > Time.get_ticks_msec(),
 		"a blow: the meter shows what is gone")
+	main.hud._run_broke_until = 0
+	h.pos = p.sim_position + Vector2(14, 0)
+	p.skills.resource = 100
+	main.hud.skills_key()
+	p.action_skill = Thief.FINISHER
+	p.action_skill_slot = Skills.Slot.SIGNATURE
+	main.skill_impact(p, Thief.FINISHER)
+	main.hud.skills_key()
+	check(p.skills.resource == 0 and main.hud._run_broke_until == 0, "spent, the meter shows no break")
 	main.hud.canvas.queue_redraw()
 	await await_frames(2)

@@ -5,8 +5,9 @@ extends RefCounted
 
 const ARC_UP: int = 8
 ## PROVISIONAL (by eye): which frame of the sheet each frame of the action shows. "up", the second blade of a pair: from low, where the first one ended,
-## up to where the next one starts.
-const PLAYS: Dictionary[StringName, Array] = {&"up": [5, 4, ARC_UP, 1, 0, 0, 0, 0]}
+## up to where the next one starts. His skills by their ids: each arc on a frame that lands.
+const PLAYS: Dictionary[StringName, Array] = {&"up": [5, 4, ARC_UP, 1, 0, 0, 0, 0], &"slip_behind": [1, 1, 1, 1, 2, 3, 4, 5],
+	&"flurry": [1, 2, 5, ARC_UP, 1, 2, 5, ARC_UP], &"finisher": [0, 0, 1, 1, 1, 2, 3, 5]}
 ## The sheet's frames the made one is of, and the arc's two colours: the blade's too, but round that there is a dark line.
 const RAISED: int = 1
 const ARC: int = 2
@@ -16,6 +17,13 @@ const LINE: Color = Color8(0x19, 0x10, 0x0f)
 const PIVOT: Vector2i = Vector2i(32, 40)
 
 static var _made: Texture2D = null
+
+
+## How the action of player `p` that frame `frame` starts is drawn (&"": as it is).
+static func play_of(p: Player, frame: NetProtocol.InputFrame) -> StringName:
+	if PLAYS.has(frame.skill):
+		return frame.skill
+	return &"up" if frame.skill.is_empty() and Thief.blades(p, frame.item) and Thief.second(p.skills) else &""
 
 
 ## Shows frame `f` of a sword's action on `c` as `play` has it.
