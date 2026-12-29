@@ -810,6 +810,39 @@ func _check_sails(view: View3D) -> void:
 		view.solids._look(parts[i])
 
 
+## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
+func _check_pinwheel(main: Main, view: View3D) -> void:
+	var thing: Node2D = Node2D.new()
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = VillageView.TALES[&"miller"]
+	sp.centered = false
+	sp.position = -VillageView.TALE_FOOT
+	thing.add_child(sp)
+	thing.position = main.player.position + Vector2(20.0, 30.0)
+	main.world.entities.add_child(thing)
+	await await_frames(2)
+	var c: Cards3D.Card = _card_of(view, thing)
+	if not check(c != null and c.body != null and c.wheel != null and c.wheel.mesh == Solids3D.mesh(&"pinwheel_sails", "props"), "the pinwheel is a solid, and so are its sails"):
+		return
+	var box: AABB = c.body.mesh.get_aabb()
+	var hub: Vector3 = c.wheel.position
+	check(absf(hub.x) < 0.01 and hub.y > box.end.y - 0.1 and hub.y < box.end.y and absf(hub.z - box.end.z) < 0.1, "they sit at the front of its top (%s in %s)" % [hub, box])
+	var went: Array[float] = []
+	for blows: float in [0.0, 1.0] as Array[float]:
+		view.solids.wind = blows
+		var was: Basis = (c.body.basis * c.wheel.basis).orthonormalized()
+		view.cards._turn_wheel(c, 0.1)
+		var now: Basis = c.body.basis * c.wheel.basis
+		check(now.is_equal_approx(now.orthonormalized()) and now.z.is_equal_approx(Vector3.BACK), "round, and facing south")
+		went.append((was.inverse() * now).get_rotation_quaternion().get_angle())
+	check(absf(went[0] - 0.1 * Cards3D.WHEEL_SPEED) < 0.002 and absf(went[1] - 0.1 * Cards3D.WHEEL_GALE) < 0.002, "slowly in a calm, fast in a full wind (%s)" % [went])
+	view.solids.wind = 0.0
+	var wheel: MeshInstance3D = c.wheel
+	thing.free()
+	await await_frames(3)
+	check(not is_instance_valid(wheel), "gone with it")
+
+
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
 func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 	if n is CanvasItem:
@@ -1027,6 +1060,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	await _check_pinwheel(main, view)
 	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
@@ -1353,6 +1387,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_takes(main, view)
 	_check_calm(main, view)
 	_check_shade(main, view, map)
+	_check_mirrored(main, view)  # after the two that weigh the lamps near him: its own go at the frame's end
 	_check_wall_shade(view)
 	await _check_crowd(main, view)
 	_check_grouped(view)
@@ -1685,6 +1720,42 @@ func _check_takes(main: Main, view: View3D) -> void:
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
 ## A choice skill's picture begins with its cast, comes down with its blow and leaves nothing behind it; the light it took comes back.
+## A session client's picture of all ten, from its mirror (NetCombat): from the word that comes of each, for one there from the start, and for one
+## who comes when the first blows are long past.
+func _check_mirrored(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var p: Player = main.player
+	var m: Arena = Arena.mirror(a.data)
+	for id: StringName in Config.CHOICE_ROWS:
+		p.action_target = p.sim_position + Vector2(48, 0)
+		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target)
+		m.heretics.assign([struck])
+		a.casts.note(p.get_instance_id(), struck)
+		var word: NetProtocol.ShotEvent = ChoiceCasts.event(a.casts.begin(id, p, 1), 0, 100)
+		for late: bool in [false, true]:
+			var c: ChoiceCasts.Cast = ChoiceCasts.shown(word)
+			c.owner_id = p.get_instance_id()
+			var first: int = c.lands_at(0) + ChoiceCasts.LATE_TICKS + 1 if late else 0
+			var left: bool = ChoiceCasts.begun(c, first)
+			check(left == (not late or c.spots.size() > 1 and c.missed < c.spots.size() or c.cover > 0) and c.missed >= int(late), "%s: %s, %d missed" % [id, "late" if late else "in time", c.missed])
+			if not left:
+				continue
+			for age: int in range(first, c.over_at()):
+				m.casts.show_at(c, age)
+				m.casts.list.assign([c])
+				view.casts.follow(m, true, 0.016)
+			check(view.casts._shows.has(c.id) and view.casts._shows[c.id].done == c.spots.size(), "%s: a mirror's, every blow of it was shown" % id)
+			m.casts.list.clear()
+			view.casts.follow(m, true, 0.016)
+			check(view.casts._shows.is_empty(), "%s: over" % id)
+		a.casts.clear()
+		a.heretics.erase(struck)
+	p.skills.choice = &""
+	view.casts.follow(a, true, 0.016)
+
+
 func _check_casts(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var p: Player = main.player
@@ -1755,6 +1826,22 @@ func _check_casts(main: Main, view: View3D) -> void:
 	check_eq(view.casts._coils.size(), 1, "two forests on one foe: one root round it")
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
+	# a session client's mirror: the forest is up before the word that its foe is slowed
+	a.casts.mirror = true
+	var told: ChoiceCasts.Cast = ChoiceCasts.shown(ChoiceCasts.event(wood, 0, 100))
+	a.casts.show_at(told, told.lands_at(0))
+	a.casts.list.append(told)
+	view.casts.follow(a, true, 0.016)
+	check(told.met.has(held.get_instance_id()) and view.casts._coils.is_empty(), "a mirror's forest met it: no roots till it is slowed")
+	a.slow_heretic(held, 70, 100)
+	for i: int in 3:
+		a.casts.show_at(told, told.age + 1)
+		view.casts.follow(a, true, 0.016)
+	check_eq(view.casts._coils.size(), 1, "then they go round it, once")
+	a.casts.mirror = false
+	a.casts.clear()
+	held.slow_ticks = 0
+	view.casts.follow(a, true, 0.016)
 	a.heretics.erase(held)
 	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
 		var drawn: Array[int] = []

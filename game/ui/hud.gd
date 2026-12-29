@@ -631,6 +631,11 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
+## Whether a note says `text` now.
+func noting(text: String) -> bool:
+	return _note_texts.has(text)
+
+
 ## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
 ## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
 ## The older of two alike.

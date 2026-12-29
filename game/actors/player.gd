@@ -231,6 +231,8 @@ var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
 var skills_clock_external: bool = false
+## The session it is in has the choice skills (NetSession.choice_on): only then a player with `skills_clock_external` has one on key 3.
+var choice_shared: bool = false
 ## M9a: returns the players the near-cursor pick may choose from (Array[Player]: the players on this player's map, in a fixed
 ## order; Main sets it offline). Unset: this player alone.
 var party_provider: Callable = Callable()

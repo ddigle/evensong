@@ -446,6 +446,7 @@ static func mirror(p_data: WorldData) -> Arena:
 	a.map_id = p_data.map_id
 	a.safe = SafeZone.for_world(p_data)
 	a.spawning = false
+	a.casts.mirror = true
 	a.shrine_hp = Config.SHRINE_HP if a.shrine_rect().has_area() else 0
 	return a
 
@@ -2774,6 +2775,10 @@ func announce_skill_events() -> void:
 		if not s.announced:
 			s.announced = true
 			shot_events.append(strike_event(s))
+	for c: ChoiceCasts.Cast in casts.list:
+		if not c.announced:
+			c.announced = true
+			shot_events.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	for z: Zone in zones:
 		if not z.announced:
 			z.announced = true
@@ -2790,6 +2795,8 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	for c: ChoiceCasts.Cast in casts.list:
+		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
 
 
@@ -4146,9 +4153,22 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 			count("player_hits_dodged")
 			near_miss(p)
 			h.charge_passed[pid] = true
+		if Config.CHARGE_HURTS_FOES and h.kind == HereticSim.FLAGELLANT:
+			_run_down(h)
 		if h.charge_px >= h.num("charge_px"):
 			_end_charge(h, true, players)
 			return
+
+
+## Config.CHARGE_HURTS_FOES: those `h` runs into where it is now (not one behind its back as it sets off).
+func _run_down(h: HereticSim) -> void:
+	for o: HereticSim in heretics:
+		if o == h or not o.alive() or h.charge_passed.has(-o.id) or o.pos.distance_to(h.pos) > h.num("hit_radius_px") \
+				or (o.pos - h.pos).dot(h.attack_dir) < 0.0 or not Combat.ground_clear(data, h.pos, o.pos):
+			continue
+		h.charge_passed[-o.id] = true
+		hit_heretic(o, h.num_i("damage"), h.target_id if h.has_target else 0)
+		count("charge_foes")
 
 
 ## 2-3: a flagellant's charge ends: an elite with a charge left (`again`: not into a wall) crouches again, shorter (elite_gap ticks),

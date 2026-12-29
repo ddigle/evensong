@@ -27,6 +27,8 @@ class Show:
 	var yoke: Node3D
 	## What has struck it and was shown.
 	var seen: int = 0
+	## night_forest: whom its roots went round (instance ids).
+	var bound: Dictionary[int, bool] = {}
 
 var ground: Ground3D
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()

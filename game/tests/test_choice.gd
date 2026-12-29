@@ -88,8 +88,7 @@ func _check_slot() -> void:
 			check(Skills.built(id) and Skills.is_skill(id), "%s has its numbers" % id)
 
 
-## Neither the lists whose order goes over the wire nor the kit know the choice skills. format-29 (v29): slot 3's cooldown and the request that
-## chooses are on the wire, the casts are not: while so, a session keeps the slot locked and its host refuses the request (tests/test_net_skills.gd).
+## Neither the lists whose order goes over the wire nor the kit know the choice skills. What a session does with them: tests/test_net_choice.gd.
 func _check_off_the_wire() -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		check(not Skills.ALL.has(id) and not Config.SKILLS.has(id), "%s: not among the wire's skills" % id)
@@ -99,7 +98,9 @@ func _check_off_the_wire() -> void:
 	check(sent.ok and sent.state.cooldown(Skills.Slot.CHOICE) == 77, "slot 3's cooldown is sent (v29)")
 	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
 	p.skills_clock_external = true
-	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), &"", "and a session's player still has no skill there: its casts are not on the wire")
+	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), &"", "a player in a session without the choice skills has none there")
+	p.choice_shared = true
+	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), Skills.JUDGEMENT, "in one with them (NetSession.choice_on) he has")
 
 
 ## The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.
@@ -954,10 +955,9 @@ func _check_no_mark_main() -> void:
 	a.hit_heretic(foe, 9999)
 	main.skill_impact(p, Skills.STAR_RAIN)
 	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
-	# format-29: a client that lost its host plays on alone in the host's world (Main._go_offline_combat). A game begun as a session never
-	# read --test-choice (Main._apply_test_options is the lone start's), so whatever his class chose in that world his slot stays as the
-	# session left it, empty, key 3 stays locked and the world's cell is as it was. (review: the flag is not turned on by hand here: that
-	# passed for a game no start makes.)
+	# A client that lost its host plays on alone in the host's world (Main._go_offline_combat): key 3 as the host's game had it (NetSession.choice_on),
+	# with what his class chose there, or locked and the world's cell as it was. (review: the flag is not turned on by hand here: that passed for a
+	# game no start makes.)
 	var archer: int = Config.CLASSES.find("archer")
 	p.skills.choice = Skills.SPIRIT_HERD
 	main._fill_choice(p)
@@ -966,13 +966,15 @@ func _check_no_mark_main() -> void:
 	p.skills.choice = &""  # SessionClient.on_welcome
 	main._fill_choice(p)
 	check_eq(p.skills.choice, &"", "nor does it fill an empty slot from the world's cell without the flag (nothing calls it then; asked here all the same)")
-	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
-		var sig: Signal = pair[0]
-		var to: Callable = pair[1]
-		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
-	main._go_offline_combat()
-	check_eq([main.choice_on, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE), main.world_collection().chosen_at(archer)],
-		[false, &"", Skills.WHY_LOCKED, 2], "the host lost: nothing in the slot, key 3 locked, the world's cell as it was")
+	for shared: bool in [false, true]:
+		main.net.choice_on = shared
+		for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+			var sig: Signal = pair[0]
+			var to: Callable = pair[1]
+			sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+		main._go_offline_combat()
+		check_eq([main.choice_on, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE), main.world_collection().chosen_at(archer)],
+			[shared, Skills.STAR_RAIN if shared else &"", "" if shared else Skills.WHY_LOCKED, 2], "the host lost, the choice skills in its game: %s" % shared)
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.

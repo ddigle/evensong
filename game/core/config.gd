@@ -1808,6 +1808,9 @@ const POISON_BLOCKS_PRIEST: bool = true
 const SWEEP_TRIPS_HOUND_TICKS: int = 45
 const SWEEP_TRIPS_HOUND_PX: float = 48.0
 const BURST_HURTS_FOES: bool = true
+## PROVISIONAL (○ docs/design/foes.md, "적끼리 맞는다"; sessions too, the host decides): a flagellant's run hurts the heretics and corrupted it runs through as
+## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
+const CHARGE_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).
