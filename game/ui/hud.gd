@@ -751,8 +751,10 @@ func _pin_look() -> Vector2i:
 
 
 ## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
-## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
-func pin_needs() -> Array[Crafting.Ingredient]:
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for). Nothing in chest `at` beside its station: that line has counted it.
+func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
+	if at != null and pin_chests.has(at):
+		return []
 	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
@@ -1616,7 +1618,7 @@ func _draw_hud() -> void:
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id(), Main.weapon_slot(inventory, player.class_id()))
+	return Gear.bettering(inventory, player.class_id())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).

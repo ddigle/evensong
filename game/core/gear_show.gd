@@ -315,6 +315,8 @@ func _at_the_merchant() -> void:
 	elif what == "find_shop":
 		_better_gear()
 		_no_metal()
+		for ore: StringName in [&"ore_iron", &"ore_copper"] as Array[StringName]:
+			main.player.inventory.note_seen(ore)  # who has had the bars has melted it
 		main.hud._pin(Crafting.recipe(&"armor_t1"))
 	main.open_shop(tile)
 	main.hud.shop.selected = maxi(Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == better), 0)
