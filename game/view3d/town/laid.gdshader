@@ -17,6 +17,20 @@ const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone
 const float EDGE_PX = 40.0;
 uniform float nearer = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
 
+float seed(ivec2 c) {
+	uint n = uint(c.x) * 1597334677u ^ uint(c.y) * 3812015801u;
+	n = (n ^ (n >> 15u)) * 2246822519u;
+	return float((n ^ (n >> 13u)) & 0xffffu) / 65535.0;
+}
+
+// zone_light() at the px `cell`, thinning out over the last px of the disc as zone_dots() does, but in ragged crumbs: its regular dots were a net over the dark earth
+// beside the altar. PROVISIONAL: chosen blind by three, 12-30, of the dots, an even fade (nobody saw where the zone ends) and this.
+vec3 zone_crumbs(vec2 cell) {
+	vec2 px = cell + 0.5;
+	float band = clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0);
+	return zone_light(px) * step(0.03 + 0.47 * (seed(ivec2(cell)) + seed(ivec2(floor(cell / vec2(2.0, 3.0))) + 7919)), band);
+}
+
 void vertex() {
 	high = VERTEX.y;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -44,7 +58,8 @@ void fragment() {
 	float there = max(v.a, dark);
 	float left = 1.0 - s.a;
 	vec2 cell = floor(UV);
-	vec3 rim = zone_dots(cell + 0.5, cell) * smoothstep(zone.z - EDGE_PX, zone.z, distance(cell + 0.5, zone.xy)) * EDGE * vec3(0.10, 0.09, 0.05);
+	vec3 ends = zone_crumbs(cell);
+	vec3 rim = ends * smoothstep(zone.z - EDGE_PX, zone.z, distance(cell + 0.5, zone.xy)) * EDGE * vec3(0.10, 0.09, 0.05);
 	rim *= step(0.02, min(abs(high - rim_lies.x), abs(high - rim_lies.y)));
 	float rain = RAIN_SHADE * wet * (1.0 - there);
 	if (max(max(there, s.a), max(rain, rim.r)) < 0.004) {
@@ -52,6 +67,6 @@ void fragment() {
 	}
 	float glows = shine * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
 	ALBEDO = c * v.a * (1.0 - dark) * left;
-	EMISSION = ALBEDO * (zone_dots(cell + 0.5, cell) + glows) + s.rgb + rim * (1.0 - there);
+	EMISSION = ALBEDO * (ends + glows) + s.rgb + rim * (1.0 - there);
 	ALPHA = 1.0 - (1.0 - there) * left * (1.0 - rain);
 }
