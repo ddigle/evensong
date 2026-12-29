@@ -84,6 +84,9 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
+	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
+	var shares: Dictionary[int, Vector2] = {}
+	var shared_at: Vector2 = Vector2.INF
 
 
 var ground: Ground3D

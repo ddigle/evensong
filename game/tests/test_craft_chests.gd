@@ -11,6 +11,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_near()
+	_check_about()
 	_check_plan()
 	_check_craft()
 	_check_bag_only()
@@ -64,6 +65,40 @@ static func knowing(r: Crafting.Recipe) -> Inventory:
 	return inv
 
 
+## Round an open chest (Storage.stow's order): itself first though another next to it stands before it in the rows, then those in reach; none behind a wall.
+func _check_about() -> void:
+	var d: WorldData = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var at: Vector2i = Vector2i(20, 10)
+	var before: WorldData.Chest = chest(d, at - Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0))  # chests never touch (WorldData.footprint_at)
+	var shut: WorldData.Chest = chest(d, at + Vector2i(0, 4))  # not on the wall's face, where none can stand
+	var mine: WorldData.Chest = chest(d, at)
+	for x: int in range(at.x - 6, at.x + 9):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, at.y + 2), Walls.pack(Walls.KIND_STONE, 0))
+	var most: int = ItemDB.get_def(&"planks").stack_max
+	for c: WorldData.Chest in [before, shut, mine] as Array[WorldData.Chest]:
+		c.slots.fill(ItemStack.new(&"stone_a", 1, 0))
+		c.slots[0] = ItemStack.new(&"planks", most - 3, 0)
+	var about: Array[WorldData.Chest] = Crafting.chests_about(d, d.footprint_at(at))
+	check(about.size() == 2 and about[0] == mine and about[1] == before, "the open one, the one beside it, not the one behind the wall")
+	var inv: Inventory = Inventory.new()
+	inv.slots[inv.hotbar_size] = ItemStack.new(&"planks", 8, 0)
+	var m: Storage.Stowed = Storage.stow(inv, about)
+	check(mine.slots[0].count == most and before.slots[0].count == most and shut.slots[0].count == most - 3 and inv.count_of(&"planks") == 2 and m.full,
+		"the open one filled, then its neighbour; the rest stays in the bag")
+	# Past a wall's end the line from one chest crosses it and the line back does not: neither reaches the other.
+	d = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var up: Vector2i = Vector2i(15, 6)
+	var down: Vector2i = Vector2i(13, 8)
+	var a: WorldData.Chest = chest(d, up)
+	var b: WorldData.Chest = chest(d, down)
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a, b] and Crafting.chests_about(d, d.footprint_at(down)) == [b, a], "no wall: each reaches the other")
+	d.set_value(WorldData.Layer.WALL, Vector2i(14, 6), Walls.pack(Walls.KIND_STONE, 0))
+	check(Crafting._walled_off(d, d.footprint_at(up), d.footprint_at(down)) != Crafting._walled_off(d, d.footprint_at(down), d.footprint_at(up)), "setup: walled off one way alone")
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a] and Crafting.chests_about(d, d.footprint_at(down)) == [b], "a wall in one of the two ways: neither")
+
+
 func _check_near() -> void:
 	var far: int = Config.CRAFT_CHEST_TILES
 	var d: WorldData = world_with_anvil()
@@ -87,17 +122,14 @@ func _check_near() -> void:
 	for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
 		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), 0)
 	check(Crafting.chests_near(d, anvil(d)).has(south), "the wall gone: it counts again")
-	# A door standing alone, the line past it over the tile below (its face): open or shut the same.
-	var by: Rect2i = d.footprint_at(ANVIL_AT)
-	for kind: int in [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
-		for x: int in range(by.position.x, by.end.x):
-			d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y - 3), Walls.pack(kind, 0))
-		var up: WorldData.Chest = chest(d, ANVIL_AT + Vector2i(0, -2))
-		check(not Crafting.chests_near(d, anvil(d)).has(up) and Crafting.chests_near(d, anvil(d)).has(south), "on the face of %s" % Walls.KIND_NAMES[kind])
-	for x: int in range(by.position.x, by.end.x):
-		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y - 3), 0)
-	d.put_placeable(Rect2i(ANVIL_AT + Vector2i(0, -2), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
-	d.chests.erase(ANVIL_AT + Vector2i(0, -2))
+	# Between the anvil and the chest beside it, one tile of wall: on their own row, or a row up with its face on theirs. A door open or shut the same.
+	var gap: Vector2i = ANVIL_AT + Vector2i(Config.ANVIL_FOOTPRINT.x, 0)
+	for up: int in [0, 1]:
+		for kind: int in [Walls.KIND_STONE, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+			d.set_value(WorldData.Layer.WALL, gap + Vector2i(0, -up), Walls.pack(kind, 0))
+			var row: Array[WorldData.Chest] = Crafting.chests_near(d, anvil(d))
+			check(not row.has(east) and row.has(north) and row.has(south), "past %s, %s" % [Walls.KIND_NAMES[kind], "over its face" if up == 1 else "on its own row"])
+		d.set_value(WorldData.Layer.WALL, gap + Vector2i(0, -up), 0)
 	var house: Rect2i = Rect2i(ANVIL_AT + Vector2i(0, 2), Vector2i(3, 1))
 	d.put_placeable(house, WorldData.PLACEABLE_VILLAGE)
 	check(not Crafting.chests_near(d, anvil(d)).has(south) and Crafting.chests_near(d, anvil(d)).has(north), "behind a house")
@@ -350,6 +382,12 @@ func _check_main() -> void:
 		store.slots.fill(null)
 		Storage.put_in(store.slots, ItemStack.new(iron.item, 3, maxi(iron.grade, 0)), 3)
 		panel.refresh()
+		check(panel.mends_from_chest(mend, iron.item) and not panel.mends_from_chest(mend, &"planks"), "its iron marked as the chest's")
+		inv.add(iron.item, iron.count, maxi(iron.grade, 0))
+		check(not panel.mends_from_chest(mend, iron.item), "enough in the bag: no mark")
+		for s: int in inv.size():
+			if inv.stack_at(s) != null and inv.stack_at(s).id == iron.item:
+				inv.slots[s] = null
 		main.craft_row(panel.recipes.find(mend))
 		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
 	# In a session (either side) the bag alone.
