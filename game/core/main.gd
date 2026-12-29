@@ -362,6 +362,14 @@ var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day a
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
 var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale brought this morning (VillageTales), by whose it is, and where it stands
+## A guest's (_look_for_morning): the day last seen here (0: none), whose things stood then and before the morning waited for, how long that is waited for
+## still, and whether the map is yet to be looked at. IMPL: how long the morning's edits have to arrive (ticks).
+const MORNING_WAIT_TICKS: int = 60
+var _day_seen: int = 0
+var _stood_seen: Array[StringName] = []
+var _morning_stood: Array[StringName] = []
+var _morning_waits: int = 0
+var _morning_look: bool = false
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -474,6 +482,7 @@ func _ready() -> void:
 		net.bot_tap.connect(_f_press)  # M10b: a bot's `pray` (F pressed and let go: a tap once it is let go)
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
+		net.day_broke.connect(take_morning)
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.collection_grew.connect(_note_entry)  # loop 12-24
@@ -714,6 +723,8 @@ func _physics_process(delta: float) -> void:
 		_say_saint_fell()  # 2-4c (playtest 12-11: and the leader's)
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
+			_look_for_morning()
+			_await_hone()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
 		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
@@ -1330,24 +1341,59 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	return FKey.press(p, cell, folk, beasts, things)
 
 
-## F at the smith's new grindstone (VillageTales.hone), played alone: what is in hand does not wear for its next uses, as after the blow at the anvil.
+## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
+## session once for each: the host is asked (SessionHost._hone), and it is told of when the bag has the uses (_await_hone).
 func hone() -> void:
 	var piece: ItemStack = player.inventory.selected_stack()
-	var why: String = VillageTales.WHY_SESSION if _in_session() else VillageTales.hone(world_progress(), piece)
+	var why: String = VillageTales.hone_refusal(world_progress(), piece)
 	if not why.is_empty():
 		say_refused(why, "hone")
 		return
-	print("EVENSONG_VILLAGE honed item=%s day=%d" % [piece.id, world_progress().day])
-	player.inventory.changed.emit()
+	if not _in_session():
+		VillageTales.hone(world_progress(), piece)
+		player.inventory.changed.emit()
+		_honed(piece.id)
+	elif _hone_asked.is_empty():
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), world_progress().day)
+		f.thing = true
+		net.queue_op(f)
+		_hone_asked = piece.id
+		_hone_uses = Gear.tempered_uses(player.inventory, piece.id)
+		_hone_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+## The day's turn at the grindstone was taken for `id`.
+func _honed(id: StringName) -> void:
+	print("EVENSONG_VILLAGE honed item=%s day=%d" % [id, world_progress().day])
 	Sfx.ui(&"hammer_hit")
 	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
 	hud.clear_refusal()
-	hud.note(NamesKo.hammered(piece.id))
+	hud.note(NamesKo.hammered(id))
+
+
+## What the host was asked for at the grindstone (&"": nothing), the uses its kind had in all, and until when (_ticks_run) an answer is waited for.
+var _hone_asked: StringName = &""
+var _hone_uses: int = 0
+var _hone_waits: int = 0
+
+
+## In a session: the turn asked for, told of once the bag has it. No answer: the host took none, and does not say why (one who left and came back had
+## his today, which his own copy does not know; or the host has him a step too far off): only that it is not to be had now.
+func _await_hone() -> void:
+	if _hone_asked.is_empty():
+		return
+	if Gear.tempered_uses(player.inventory, _hone_asked) > _hone_uses:
+		world_progress().mark(WorldProgress.MARK_HONED)  # a guest's own copy (the host's has it)
+		_honed(_hone_asked)
+		_hone_asked = &""
+	elif _ticks_run >= _hone_waits:
+		_hone_asked = &""
+		say_refused_text(NamesKo.REFUSED_ANY)
 
 
 ## F at the miller's pinwheel (VillageTales): tomorrow morning's weather. As often as one likes, and in a session as alone: all of it is in the seed and the day.
 func read_pinwheel() -> void:
-	var day: int = net.sky_day() if _in_session() else world_progress().day
+	var day: int = world_progress().day
 	var says: String = NamesKo.PINWHEEL_SAYS[Weather.kind_of(world.data.world_seed, day + 1, 0)]
 	hud.clear_refusal()
 	if not hud.noting(says):
@@ -1492,7 +1538,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.STROKE])
 		FKey.Does.GRINDSTONE:
 			var piece: ItemStack = p.inventory.selected_stack()
-			return PackedStringArray([f, NamesKo.GRINDSTONE if _in_session() or not VillageTales.hone_refusal(world_progress(), piece).is_empty()
+			return PackedStringArray([f, NamesKo.GRINDSTONE if not VillageTales.hone_refusal(world_progress(), piece).is_empty()
 				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
@@ -1889,8 +1935,7 @@ func step_day() -> void:
 	var stood: Array[StringName] = VillageTales.standing(world_progress())  # the day's end takes away who was served on it
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
-		_grow_wild(world_progress().day)
-		_tale_morning(world_progress().day, stood)
+		_break_day(stood)
 		if shop_open():
 			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -1906,61 +1951,60 @@ func step_day() -> void:
 	_show_daylight()
 
 
-## The morning of day `day`: the farmer's seed by his scarecrow, and what a tale has brought since the day before, when `stood` did (VillageTales).
-func _tale_morning(day: int, stood: Array[StringName]) -> void:
-	var land: GameWorld = _live_world(Config.MAP_SURFACE)
-	if land == null or land.data == null:
-		return
-	for e: EditLog.WorldEdit in VillageTales.morning(land.data, day):
-		land.apply_edit(e)
-		print("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
-	_tales_new.clear()
-	for id: StringName in VillageTales.standing(land.data.progress):
-		if not stood.has(id) and VillageTales.foot(land.data, id).is_finite():
-			_tales_new[id] = VillageTales.foot(land.data, id)
-
-
-## The morning of day `day`: what was picked on the surface grows again, a part of it (WildGrowth). The morning's note tells of it (_note_daylight).
-func _grow_wild(day: int) -> void:
-	_grown = NamesKo.Grown.NONE
+## The morning of the day that just began, alone (Morning): put down on the surface, and kept for its notes. `stood`: whose things stood before it.
+func _break_day(stood: Array[StringName]) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data == null:
 		return
 	var bodies: Array[Vector2] = []
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
-	var kept: Array[EditLog.WorldEdit] = WildGrowth.kept(land.data, day)
-	_kept_at = Vector2.INF
-	for e: EditLog.WorldEdit in kept:
+	var farm: Farm = farms.get(Config.MAP_SURFACE)
+	take_morning(Morning.break_on(land.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
-	if not kept.is_empty():
-		_kept_at = (Vector2(kept[0].cell) + Vector2(0.5, 0.5)) * Config.TILE
-	var rained: bool = WildGrowth.rained_on(land.data.world_seed, day - 1)
-	var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(land.data, day, rained, bodies)
-	for e: EditLog.WorldEdit in grown:
-		land.apply_edit(e)
-	var herbs: int = WildGrowth.count_of(grown, &"wild")
-	var mushrooms: int = WildGrowth.count_of(grown, &"mushroom")
-	if rained and mushrooms > 0:
-		_grown = NamesKo.Grown.AFTER_RAIN
-	elif herbs + mushrooms > 0:
-		_grown = NamesKo.Grown.SOME
-	elif not grown.is_empty():
-		_grown = NamesKo.Grown.STONES
-	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(land.data, day, bodies)  # with what grew already lying there
-	_ring_at = Vector2.INF
+		if farm != null and e.kind == EditLog.Kind.CELL:
+			farm.sync_cell(e.cell)))
+
+
+## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_morning and _note_ring.
+func take_morning(m: Morning) -> void:
+	for line: String in m.says:
+		print(line)
+	_grown = m.grown
+	_ring_at = m.ring_at
+	_kept_at = m.kept_at
+	_tales_new = m.tales
 	_ring_due = false
-	for e: EditLog.WorldEdit in ring:
-		land.apply_edit(e)
-	if not ring.is_empty():
-		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
-	for e: EditLog.WorldEdit in sown:
-		land.apply_edit(e)
-		if farms.has(Config.MAP_SURFACE):
-			farms[Config.MAP_SURFACE].sync_cell(e.cell)
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty(), kept.size(), sown.size()])
+
+
+## A session's guest: a moment after a dawn, when the host's edits of that morning are here, the morning's note, and what else it brought read off the
+## map once he is on the surface (Morning.look), as the host is told of it.
+func _look_for_morning() -> void:
+	var p: WorldProgress = world_progress()
+	if net.role != NetSession.Role.CLIENT or p == null or net.client == null or net.client.hour == null or hud == null:
+		return
+	if _day_seen == 0:  # the day he came in on: no morning of his
+		_day_seen = p.day
+		net.client.sprung.clear()
+	if p.day != _day_seen:
+		_day_seen = p.day
+		_morning_waits = MORNING_WAIT_TICKS
+		if not _morning_look:  # (else he is below since an earlier one, and has yet to hear of what that brought too)
+			_morning_stood = _stood_seen
+		_morning_look = false
+	_stood_seen = VillageTales.standing(p)
+	if _morning_waits > 0 and net.client.hour.day >= p.day:  # the host's own dawn is here: what it brought came before that word
+		_morning_waits -= 1
+		if _morning_waits == 0:
+			var up: bool = current_map == Config.MAP_SURFACE
+			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE))
+			_morning_look = true
+	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
+		_morning_look = false
+		take_morning(Morning.look(world.data, _morning_stood, {}))
+		_ring_due = true
+		net.client.sprung.clear()
+		_note_ring()
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -2098,7 +2142,7 @@ func step_folk() -> void:
 			visit.today = sky_day()
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
-			world.village.show_tale(id, VillageTales.stands(world_progress(), id, not _in_session()))
+			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 	if visit != null:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
@@ -2490,6 +2534,8 @@ func _note_daylight(was: int, now: int) -> void:
 		_first_dusk_said = true
 		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
+		if net != null and net.role == NetSession.Role.CLIENT:
+			return  # what came up is on its way: _look_for_morning says it
 		hud.note(NamesKo.dawn(_grown))
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
 			arenas[Config.MAP_SURFACE].procession.night_over()
@@ -4591,10 +4637,9 @@ func _say_what_sells(why: String) -> void:
 	hud.note(text, Config.NOTE_GOAL_MS)
 
 
-## The progress of the world whose day the merchant buys by (Config.SHOP_DAY_BUYS); null, he buys without an end, in a session: its host counts no
-## day yet, and what was spent would never come back.
+## The progress of the world whose day the merchant buys by (Config.SHOP_DAY_BUYS; null, a world without: he buys without an end).
 func sale_day() -> WorldProgress:
-	return null if _in_session() else world_progress()
+	return world_progress()
 
 
 ## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
@@ -4655,10 +4700,12 @@ func shop_sell(slot: int, whole: bool) -> void:
 		print("EVENSONG_SHOP sell ignored: no inventory slot %d" % slot)
 		return
 	if _in_session():
-		var hint: String = Shop.sell_refusal(player.inventory, slot, whole)
+		var hint: String = Shop.sell_refusal(player.inventory, slot, whole, sale_day())
 		if not hint.is_empty():
 			hud.shop.flash(hint, -1, slot)
-			say_refused(hint)
+			_say_unsold(hint, slot)
+		elif whole and Shop.cuts(player.inventory, slot, sale_day()):
+			hud.note(NamesKo.SOLD_PART, Config.NOTE_GOAL_MS)
 		if hint == Shop.WHY_EMPTY:
 			print("EVENSONG_SHOP sell not sent slot=%d: %s" % [slot, hint])
 			return
@@ -4672,12 +4719,18 @@ func shop_sell(slot: int, whole: bool) -> void:
 			Shop.money_in(player.inventory)])
 	else:
 		hud.shop.flash(d.why, -1, slot)
-		if d.why == Shop.WHY_DAY:
-			say_refused_text(NamesKo.still_buys(Shop.lane_of(d.item), 0))
-		else:
-			say_refused(d.why)
+		_say_unsold(d.why, slot)
 		print("EVENSONG_SHOP sell refused slot=%d item=%s: %s" % [slot, d.item, d.why])
 	hud.shop.queue_redraw()
+
+
+## Why the merchant does not take the stack in `slot`: `why`, and for the day's money spent of which lane.
+func _say_unsold(why: String, slot: int) -> void:
+	var st: ItemStack = player.inventory.stack_at(slot)
+	if why == Shop.WHY_DAY and st != null:
+		say_refused_text(NamesKo.still_buys(Shop.lane_of(st.id), 0))
+	else:
+		say_refused(why)
 
 
 ## M8b: a BUY (offer `slot`) or SELL (inventory slot `slot`, `whole`) request at the open panel's merchant tile; `hint` = the
@@ -4697,6 +4750,7 @@ func _shop_request(op: int, slot: int, whole: bool, hint: String) -> void:
 ## M8b: an open shop panel draws again when the host's shop stock edits changed this machine's world (and reads the world's
 ## shop: a new world received means a new shop).
 var _shop_edits_seen: int = -1
+var _shop_day_seen: Array = []  # what the merchant's money for the day went by when last drawn
 
 
 func _redraw_shop() -> void:
@@ -4709,6 +4763,11 @@ func _redraw_shop() -> void:
 		return
 	if hud.shop.shop != sh:
 		hud.shop.shop = sh
+		hud.shop.queue_redraw()
+	hud.shop.day = sale_day()
+	var money: Array = [sale_day().revision, sale_day().people] if sale_day() != null else []
+	if money != _shop_day_seen:
+		_shop_day_seen = money  # someone sold, the day's money is whole again, or there is more of it for one who came
 		hud.shop.queue_redraw()
 	var w: GameWorld = current_world()
 	if w != null and w.shop_edits != _shop_edits_seen:
@@ -6799,7 +6858,9 @@ func put_test_tale(id: StringName) -> void:
 	world_progress().served.erase(id)
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)
-	_tale_morning(world_progress().day, before)
+	for e: EditLog.WorldEdit in VillageTales.morning(world.data, world_progress().day):
+		world.apply_edit(e)
+	_tales_new = Morning.new_tales(world.data, before)
 	var its: Array[Vector2i] = VillageTales.tiles(world.data, id)
 	var at: Vector2i = its[0] if VillageTales.PRESSED.has(id) and not its.is_empty() else VillageTales.spots(world.data)[0]
 	for off: Vector2i in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:

@@ -4,7 +4,7 @@ extends RefCounted
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
 ## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
 ## not wear for its next uses; and lantern posts), and the miller's (his pinwheel tells tomorrow morning's weather; and mushroom soups). The words: NamesKo.VILLAGER_TALES.
-## Played alone only, as the requests are; in a session the things are to be seen and the rest waits for the session's days.
+## In a session the things stand and work and the seeds come as alone; the tales are told alone only, as the requests are.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3
@@ -38,7 +38,6 @@ const REACH: int = 5
 ## IMPL: how far to each side of its foot (px) a thing takes up a tile, so that where it stands astride two either is it.
 const HALF_WIDTH: int = 4
 ## Why the grindstone does nothing (hone_refusal); none of them takes the day's turn.
-const WHY_SESSION: String = "the grindstone is not for a session yet"
 const WHY_DONE: String = "the grindstone was used today"
 const WHY_HAND: String = "no weapon or tool in hand for the grindstone"
 const WHY_PLAIN: String = "what is in hand never wears"
@@ -56,10 +55,9 @@ static func most(id: StringName) -> int:
 	return WorldProgress.TALE_MAX if GIFTS.has(id) else ENDS - 1
 
 
-## Whether what the village has of `id` stands: from the dawn after the favour that brings it. `alone`: played alone; a session's host passes no
-## day, and its clients know nothing of who was served, so there it stands at once.
-static func stands(p: WorldProgress, id: StringName, alone: bool = true) -> bool:
-	return p != null and p.tale(id) >= GIVES and not (alone and p.tale(id) == GIVES and p.served.has(id))
+## Whether what the village has of `id` stands: from the dawn after the favour that brings it.
+static func stands(p: WorldProgress, id: StringName) -> bool:
+	return p != null and p.tale(id) >= GIVES and not (p.tale(id) == GIVES and p.served.has(id))
 
 
 ## The part of `id`'s tale it has to tell now (BEGINS, GIVES; 0: none). The end is told as the last thing is handed over.
@@ -70,10 +68,10 @@ static func chapter(p: WorldProgress, id: StringName) -> int:
 
 
 ## Those of THINGS whose thing stands in the world of `p`.
-static func standing(p: WorldProgress, alone: bool = true) -> Array[StringName]:
+static func standing(p: WorldProgress) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in THINGS:
-		if stands(p, id, alone):
+		if stands(p, id):
 			out.append(id)
 	return out
 
@@ -96,6 +94,12 @@ static func foot(data: WorldData, id: StringName) -> Vector2:
 	return Vector2.INF
 
 
+## Whether whoever stands at `feet` (px) reaches `id`'s thing, which stands in `data`'s village.
+static func reached(data: WorldData, id: StringName, feet: Vector2) -> bool:
+	return data != null and data.map_id == Config.MAP_SURFACE and stands(data.progress, id) \
+		and tiles(data, id).any(func(c: Vector2i) -> bool: return WorldItems.in_reach(feet, c))
+
+
 ## The tiles `id`'s thing takes up (none: that village has none, or its plot does not stand yet).
 static func tiles(data: WorldData, id: StringName) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -112,8 +116,11 @@ static func tiles(data: WorldData, id: StringName) -> Array[Vector2i]:
 
 ## Why the grindstone does nothing for `piece` in hand (null: an empty hand) in the world of `p` ("": it does).
 static func hone_refusal(p: WorldProgress, piece: ItemStack) -> String:
-	if p == null or p.marked(WorldProgress.MARK_HONED):
-		return WHY_DONE
+	return WHY_DONE if p == null or p.marked(WorldProgress.MARK_HONED) else piece_refusal(piece)
+
+
+## The same of `piece` alone, whoever's turn it is.
+static func piece_refusal(piece: ItemStack) -> String:
 	if piece == null or piece.def() == null or piece.def().kind != ItemDB.Kind.TOOL:
 		return WHY_HAND
 	if piece.max_durability() == 0:

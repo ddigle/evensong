@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_rain()
 	await _check_ring_told()
 	await _check_kept_told()
+	await _check_guest_told()
 	return failures
 
 
@@ -356,10 +357,10 @@ func _check_kept_told() -> void:
 	var day: int = 2
 	while Weather.kind_of(d.world_seed, day, 0) != Weather.Kind.FOG or Weather.kind_of(d.world_seed, day + 1, 0) == Weather.Kind.FOG:
 		day += 1
-	main._grow_wild(day)
+	_dawn(main, day)
 	check(main._ring_at.is_finite() and not main._kept_at.is_finite(), "a ring this morning")
 	var middle: Vector2i = Vector2i((main._ring_at / Config.TILE).floor())
-	main._grow_wild(day + 1)
+	_dawn(main, day + 1)
 	for off: Vector2i in WildGrowth.RING_HEART:
 		check(WildGrowth.HEART_OF.has(WorldItems.gatherable_at(d, middle + off)), "a herb in its middle: %s" % off)
 	main.hud._note_texts.clear()
@@ -375,7 +376,7 @@ func _check_kept_told() -> void:
 	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
 		d.set_value(WorldData.Layer.VEGETATION, c, 0)
 	main.farms[Config.MAP_SURFACE].plots.clear()
-	main._grow_wild(blown)
+	_dawn(main, blown)
 	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
 	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
 		d.set_value(WorldData.Layer.VEGETATION, c, 0)
@@ -385,10 +386,10 @@ func _check_kept_told() -> void:
 		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2).value() if c != plots[0] else 0)
 	var stood: Vector2 = main.player.sim_position
 	main.player.sim_position = (Vector2(plots[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	main._grow_wild(blown)
+	_dawn(main, blown)
 	check_eq(d.get_value(WorldData.Layer.VEGETATION, plots[0]), 0, "not where he stands")
 	main.player.sim_position = stood
-	main._grow_wild(blown)
+	_dawn(main, blown)
 	check(d.get_value(WorldData.Layer.VEGETATION, plots[0]) != 0, "he went: there it is")
 	for c: Vector2i in plots:
 		d.set_value(WorldData.Layer.VEGETATION, c, 0)
@@ -411,3 +412,70 @@ func _check_kept_told() -> void:
 	main.queue_free()
 	Village.new_kind = Village.Kind.NONE
 	await await_frames(1)
+
+
+## A session's guest (Main._look_for_morning): the word of a morning a moment after it, and what it brought once he is on the surface.
+func _check_guest_told() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE
+	main.set_physics_process(false)
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	var d: WorldData = main.world.data
+	var p: WorldProgress = main.world_progress()
+	var foggy: int = 3
+	while Weather.kind_of(d.world_seed, foggy, 0) != Weather.Kind.FOG:
+		foggy += 1
+	var wait: Callable = func() -> void:
+		for i: int in Main.MORNING_WAIT_TICKS + 2:
+			main._look_for_morning()
+	wait.call()
+	main.net.client.hour = NetProtocol.WorldState.new()
+	p.day = foggy - 1  # the day he came in on
+	main.hud._note_texts.clear()
+	wait.call()
+	check(main.hud._note_texts.is_empty(), "the day he came in on is no morning: %s" % [main.hud._note_texts])
+	p.begin_day(foggy)
+	for e: EditLog.WorldEdit in WildGrowth.ring(d, foggy):
+		main.world.apply_edit(e)
+	main.net.client.sprung = {&"mushroom": 9}  # the ring's eight, and one that came up by itself
+	wait.call()
+	check(main.hud._note_texts.is_empty(), "the host's dawn is late: he waits for it")
+	main.net.client.hour.day = foggy
+	main._look_for_morning()
+	check(main.hud._note_texts.is_empty(), "not at once: it is on its way")
+	wait.call()
+	var ring: String = NamesKo.ring_grew(Morning.middle_px(WildGrowth.ring_there(d, foggy)) - main.player.sim_position)
+	var grown: String = NamesKo.dawn(NamesKo.Grown.AFTER_RAIN if WildGrowth.rained_on(d.world_seed, foggy - 1) else NamesKo.Grown.SOME)
+	check(main.hud._note_texts.count(ring) == 1 and main.hud._note_texts.count(grown) == 1, "what came up and the ring, each once: %s" % [main.hud._note_texts])
+	main.hud._note_texts.clear()
+	wait.call()
+	check(main.hud._note_texts.is_empty(), "and no more that day")
+	# below as the next one breaks: the bare word there, the rest when he is up
+	main.current_map = Config.MAP_DUNGEON
+	p.tales[&"farmer"] = VillageTales.GIVES
+	p.served.append(&"farmer")
+	main._look_for_morning()
+	p.begin_day(foggy + 1)
+	main.net.client.hour.day = foggy + 1
+	wait.call()
+	var tale: String = NamesKo.tale_new(&"farmer", VillageTales.foot(d, &"farmer") - main.player.sim_position)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.dawn(NamesKo.Grown.NONE)]), "below: only that it is morning")
+	p.begin_day(foggy + 2)
+	main.net.client.hour.day = foggy + 2
+	wait.call()
+	main.current_map = Config.MAP_SURFACE
+	main._look_for_morning()
+	check_eq(main.hud._note_texts.count(tale), 1, "up again two mornings on: the farmer's scarecrow: %s" % [main.hud._note_texts])
+	main.net.role = NetSession.Role.OFFLINE
+	main.net.client = null
+	main.queue_free()
+
+
+## The dawn of day `day` in `main`, played alone.
+static func _dawn(main: Main, day: int) -> void:
+	main.world_progress().day = day
+	main._break_day(VillageTales.standing(main.world_progress()))

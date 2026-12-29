@@ -66,7 +66,7 @@ class Visit:
 	var data: WorldData = null
 	## They dance tonight (Feast).
 	var feast: bool = false
-	## The day of the sky (Main.sky_day; in a session WorldProgress.day stands still); below 0: the progress's own.
+	## The day of the sky (Main.sky_day); below 0: the progress's own.
 	var today: int = -1
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
@@ -312,7 +312,7 @@ static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
-## Every line of `id` that is true now (`alone`: played alone; what grows of a morning grows only there), those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
+## Every line of `id` that is true now (`alone`: played alone; the tales are told only there), those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
 static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
 		feast: bool = false, alone: bool = true) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])

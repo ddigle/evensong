@@ -263,6 +263,9 @@ var pickups: int = 0
 var _last_take_usec: int = 0
 ## Something a request changed this tick (a selection shows in the state batch: not quiet).
 var _changed: bool = false
+## The classes whose turn at the smith's grindstone was today (_hone), but for the host's own (WorldProgress.MARK_HONED: its world's file has that): by
+## class, so one who left and came back has had his.
+var _honed: Array[String] = []
 ## Remote frames handled this tick (each moves the acknowledgement in the next state batch).
 var _frames: int = 0
 ## M4b: the arenas, their views and their enemy broadcasts by map; deaths so far (the bag's seed);
@@ -833,7 +836,7 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
 		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
-	elif frame.op == NetProtocol.Op.HAND:
+	elif frame.op == NetProtocol.Op.HAND and not frame.thing:
 		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
 		# that, whoever it names, whatever day it says and however its sender stands, and nothing changes (life's part takes it into the
 		# checks below with the day it names).
@@ -878,6 +881,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_skill(m, frame)  # M9c
 	elif frame.op == NetProtocol.Op.CHOOSE:
 		_choose(m, frame)
+	elif frame.op == NetProtocol.Op.HAND:
+		_hone(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1395,6 +1400,35 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_altar_raised(m, r, o)
 
 
+## F at a villager's new thing (VillageTales): only the smith's grindstone does something, for what the sender has in hand, once a day for each who plays.
+func _hone(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var own: bool = m == s.local
+	var piece: ItemStack = p.inventory.selected_stack()
+	var why: String = VillageTales.piece_refusal(piece)
+	if not m.take_op():
+		why = "rate"
+	elif p.carrying_altar:
+		why = AltarMove.WHY_CARRYING  # as alone: F is the altar's then (FKey.press)
+	elif frame.slot != VillagerTalk.IDS.find(&"smith") or not VillageTales.reached(p.data, &"smith", p.sim_position):
+		why = WorldItems.WHY_REACH
+	elif own and world_progress().marked(WorldProgress.MARK_HONED) or _honed.has(m.class_id):
+		why = VillageTales.WHY_DONE
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	piece.tempered = Config.HAMMER_KEEPS
+	if own:
+		world_progress().mark(WorldProgress.MARK_HONED)
+	else:
+		_honed.append(m.class_id)
+	p.inventory.changed.emit()
+	m.count_done("hone")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("honed", "slot=%d item=%s day=%d" % [m.slot, piece.id, world_progress().day])
+
+
 ## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
 ## if `m` did that repair last, the ticks since then allow it and it still has the piece. One blow a repair; it never makes, spends or mends.
 func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
@@ -1573,6 +1607,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 	f.cell = q.cell
 	f.recipe = q.recipe
 	f.blow = q.blow
+	f.thing = q.thing
 	f.chest_take = q.chest_take
 	f.chest_half = q.chest_half
 	f.sell_all = q.sell_all  # M8b
@@ -2297,14 +2332,24 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world). format-29: no day is counted here, but the night the file's procession was of ends here as it does alone (the same edge
-## of the clock: WorldProgress.day_began), and from then on the host writes none.
+## (_send_world). Past its end the night's procession of the file is over and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
 	day.step()
 	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
 		s.loaded.procession = null
+	var progress: WorldProgress = world_progress()
+	if progress != null:
+		progress.people = s.members.size()
+		var stood: Array[StringName] = VillageTales.standing(progress)  # the day's end takes away who was served on it
+		if progress.pass_time(before, day.ticks):
+			_changed = true
+			_honed.clear()
+			s.log_event("day", "day=%d tier=%d" % [progress.day, progress.day_tier])
+			if not s.bots.finishing:
+				_break_day(stood)
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
@@ -2312,6 +2357,25 @@ func _step_day() -> void:
 		star.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+
+
+## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.
+func _break_day(stood: Array[StringName]) -> void:
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w == null or w.data == null:
+		return
+	var bodies: Array[Vector2] = []
+	for p: Player in players_on(Config.MAP_SURFACE):
+		bodies.append(p.sim_position)
+	var farm: Farm = farm_of(Config.MAP_SURFACE)
+	var before: int = s.log_for(Config.MAP_SURFACE).size()
+	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+		apply_world_edit(e, Config.MAP_SURFACE, true)
+		if e.kind == EditLog.Kind.CELL:
+			farm.sync_cell(e.cell))
+	var last: int = s.log_for(Config.MAP_SURFACE).size()
+	s.log_event("morning", "edits=%d index=%d world=%s" % [last - before, last - 1, s.edit_hash_text(w.data)])
+	s.day_broke.emit(m)
 
 
 ## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for
@@ -3226,7 +3290,7 @@ func _sell(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if held != null and not NetProtocol.shows(frame, held):
 		why = WHY_SLOT_CHANGED
 	if why.is_empty():
-		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all)
+		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all, world_progress())
 		why = d.why
 	if not why.is_empty():
 		_refuse_shop(m, frame, why)
