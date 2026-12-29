@@ -301,6 +301,70 @@ func _check_short() -> void:
 		check(not PilgrimRoad.too_short(d), "carried: nothing to tell")
 
 
+## Someone goes round the altar all night, by him every eight seconds: his tale and three lines, a minute apart at the least, and none over another's words.
+func _check_lines(main: Main) -> void:
+	var p: Pilgrim = main.pilgrim
+	var parent: Node2D = main.world.entities
+	var d: WorldData = main.world.data
+	p.clear()
+	p.step(parent, d, main.world_progress().day, Pilgrim.SETS_OUT)
+	var at: PackedInt32Array = []
+	var from: int = Pilgrim.LEAVES - 7 * Pilgrim.SAYS_AGAIN / 2
+	for t: int in range(from, Pilgrim.LEAVES, 30):
+		p.step(parent, d, p.day, t)
+		var by: bool = (t - from) % 480 < 60
+		var was: int = p._said
+		p.step(parent, d, p.day, t, p.view.position + Vector2(0, 30 if by else 110))
+		if p._said > was:
+			at.append(t)
+			p.view.bubble._process(100.0)
+	check(at.size() == Pilgrim.SAYS_MOST, "%d lines in a night: at %s" % [Pilgrim.SAYS_MOST, at])
+	for i: int in range(1, at.size()):
+		check(at[i] - at[i - 1] >= Pilgrim.SAYS_AGAIN, "a minute between two: %s" % at)
+	p._said_at = 0
+	p._spoke = false
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 1, p.view.position + Vector2(0, 30))
+	check(not p.view.bubble.talking(), "and no more that night, however long")
+	p.clear()
+	p.step(parent, d, main.world_progress().day, Pilgrim.LEAVES - 100)
+	var other: VillagerView = VillagerView.new()
+	other.id = &"farmer"
+	parent.add_child(other)
+	other.say("...")
+	var near: Vector2 = p.view.position + Vector2(0, 30)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 99, near)
+	check(other.bubble.talking() and not p.view.bubble.talking(), "he waits while another speaks")
+	other.bubble.hush()
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 98, near)
+	check(p.view.bubble.talking(), "then he does")
+	other.say("...")
+	check(other.bubble.talking() and not p.view.bubble.talking(), "who is spoken to speaks at once, and he is silent")
+	# the tale was cut: from its beginning at the next coming, as often as it takes; the other lines are had once
+	var off: Vector2 = near + Vector2(0, 90)
+	var tale: PackedStringArray = p.view.bubble.lines
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 97, near)
+	check(not p.view.bubble.talking(), "not to one who only stays there")
+	other.bubble.hush()
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 96, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 95, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines == tale and p._said == 1, "cut short: the whole tale again")
+	p.hide()
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 94, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 93, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines == tale, "gone below in the middle of it: again")
+	p.view.bubble._process(100.0)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 92, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 91, near)
+	check(not p.view.bubble.talking() and p._said == 1, "heard to its end: not again")
+	p._said_at -= Pilgrim.SAYS_AGAIN
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 90, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines != tale and p._said == 2, "a minute after it a short line")
+	other.say("...")
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 89, near)
+	check_eq(p._said, 2, "that one cut short is said all the same")
+	other.free()
+
+
 ## The whole game, played alone: the morning's word, a lamp built, the night and what lies there in the morning.
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
@@ -344,6 +408,17 @@ func _check_main() -> void:
 	main.player.teleport(main.pilgrim.view.position + Vector2(0, 20))
 	main.step_road()
 	check(main.pilgrim.view.bubble.talking(), "he tells who comes near")
+	var his: HeadName = main.pilgrim.view.tag
+	var farmer: VillagerView = main.folk.views[0]
+	var stood: Vector2 = farmer.position
+	for by: float in [200.0, 5.0]:
+		farmer.position = main.player.sim_position + Vector2(by, 0)
+		his.show_name(NamesKo.PILGRIM, true)
+		farmer.tag.show_name("...", true)
+		main._name_one()
+		check(his.visible == (by > 100.0) and farmer.tag.visible != his.visible, "one name, his among them (%d)" % by)
+	farmer.position = stood
+	_check_lines(main)
 	var before: int = d.drops.size()
 	main.world.visible = false
 	main.step_road()

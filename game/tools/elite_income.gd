@@ -3,9 +3,10 @@ extends SceneTree
 ## party stands where it arrives, above ground in the ash; the shrine of the first dungeon is whole; of the surface it is
 ## the night's share of an hour (by day no elite comes). The real game offline, nothing written.
 ##   godot --headless --path game --script res://tools/elite_income.gd -- [--places=surface,dungeon,dungeon2] [--players=1,2,3,4,5]
-##         [--seeds=1,2,3,4,5,6,7,8] [--maps=old|new] [--rest=30] [--rest-pct=0]
+##         [--seeds=1,2,3,4,5,6,7,8] [--maps=old|new] [--rest=30] [--rest-pct=0] [--tier=0]
 ## --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first
-## (up to HERETIC_PLAYERS_MAX, five: more are as five, like their foes). Prints the party's money an hour, the mean of the seeds
+## (up to HERETIC_PLAYERS_MAX, five: more are as five, like their foes). --tier: the altar's (from Config.ENTRANCE2_TIER on the night has
+## its packs of hounds, none of them an elite). Prints the party's money an hour, the mean of the seeds
 ## with the lowest and the highest, and over that of the first number of players: what one has who takes it all.
 
 const HOUR: int = 60 * 60 * 60
@@ -15,6 +16,7 @@ var places: PackedStringArray = PackedStringArray(PLACES.keys())
 var players: PackedStringArray = ["1", "2", "3", "4", "5"]
 var seeds: PackedStringArray = ["1", "2", "3", "4", "5", "6", "7", "8"]
 var maps: String = "old"
+var tier: int = 0
 var rest_sec: int = Config.HERETIC_ELITE_REST_TICKS / 60
 var rest_pct: int = 0
 
@@ -31,6 +33,11 @@ func _initialize() -> void:
 				seeds = value.split(",", false)
 			"--maps":
 				maps = value
+			"--tier":
+				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > Config.ALTAR_TIER_MAX:
+					_wrong("%s: 0 to %d" % [arg, Config.ALTAR_TIER_MAX])
+					return
+				tier = value.to_int()
 			"--rest", "--rest-pct":
 				if not value.is_valid_int() or value.to_int() < 0:
 					_wrong("%s: a whole number, 0 or more" % arg)
@@ -94,6 +101,8 @@ func _hour(map: int, many: int, world_seed: int) -> int:
 	if map != Config.MAP_SURFACE:
 		main.travel(map)
 	var a: Arena = main.arenas[map]
+	if tier > 0:
+		main.world_progress().altar_tier = tier
 	a.day.pin("night")
 	if map == Config.MAP_SURFACE and a.spawns_now() and not a.spawn_cells.is_empty():  # out by the ash, away from the light
 		main.player.teleport(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]))

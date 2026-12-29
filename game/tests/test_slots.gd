@@ -118,14 +118,17 @@ func _check_place(hud: Hud, panel: WornPanel, what: String) -> void:
 		check(UiText.width(str(row[0])) <= INSIDE, "%s: '%s' fits" % [what, row[0]])
 
 
-## What is worn shows its own icon, an empty part its own outline (test_items: the six files) and no other's.
+## The armour worn shows its own icon, an empty part its own outline (test_items: the six files) and no other's; so does a part whose pieces are no
+## items yet (WornPanel.lent).
 func _check_pictures(panel: WornPanel, what: String) -> void:
 	check(ItemIcons.outline_of(&"nose") == null, "no such part")
 	var had: Array[Texture2D] = []
 	for part: StringName in panel.shown():
 		var s: ItemStack = panel.test_worn[part]
 		var tex: Texture2D = panel.picture(part)
-		if s != null:
+		var seen: Color = UiText.DIM * panel.shade(part)
+		check(seen.is_equal_approx(UiText.DIM if s == null or part == &"armor" else UiText.INK), "%s: %s: an outline as bright as the words where something is worn" % [what, part])
+		if s != null and part == &"armor":
 			check(tex != null and tex == ItemIcons.texture_for(s.id), "%s: %s: what is worn there" % [what, part])
 			continue
 		check(tex != null and tex.resource_path.get_file() == "slot_%s_f01.png" % part and not had.has(tex), "%s: %s: its outline" % [what, part])
@@ -140,6 +143,7 @@ func _check_cards(hud: Hud, panel: WornPanel, what: String) -> void:
 		var part: StringName = panel.shown()[i]
 		var c: InfoCard.Content = hud.card_now()
 		var empty: bool = panel.test_worn[part] == null
+		check((c.picture != null) == (not empty and part != &"armor") and (c.icon == &"") == (empty or part != &"armor"), "%s: %s's card has no other part's picture" % [what, part])
 		check(c != null and c.title.begins_with(NamesKo.PARTS[part]) and c.says(NamesKo.PART_EMPTY) == empty, "%s: %s's card" % [what, part])
 		check(empty or c.says(NamesKo.part_defence(panel.part_defence(part))) == (panel.part_defence(part) > 0), "%s: %s's defence, if it has any" % [what, part])
 	hud.hover_at(was)

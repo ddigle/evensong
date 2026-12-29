@@ -57,6 +57,8 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
+## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved).
+var off_ticks: int = 0
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE
@@ -108,14 +110,21 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+var praying: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
-## Its own place in the wave's room ((-1, -1): none), and whether it is off its march to look where it last saw its prey (Arena._seek): then back there.
+## Its own place in the wave's room ((-1, -1): none, or it gave up), which stays its home however often it is drawn off a little; and whether it is
+## off its march to look where it last saw its prey (Arena._seek): then back there.
 var post: Vector2i = Vector2i(-1, -1)
 var seeking: bool = false
-## How often it lost sight of its prey on its march since it last struck, and where it last saw it.
+## How often it lost sight of its prey, on its march or from its place in the room, since it last struck, and where it last saw it. When, by its clock,
+## that last counted, and whether it looked up from its blind walk before that was over (a blow, poison, a taunt: look_now): then no loss counts
+## within Config.AMBUSH_BLIND_TICKS of the one before.
 var losses: int = 0
+var lost_at: int = 0
+var stirred: bool = false
 var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0

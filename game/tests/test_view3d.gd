@@ -553,6 +553,114 @@ func _check_ice(view: View3D) -> void:
 
 
 
+static func _bursts(view: View3D) -> int:
+	return view.debris.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).size()
+
+
+## A crop springs up as it grows and throws leaves as it ripens, a seed's earth flies; a whole field at once no more than so much, none of it out of the
+## window or in a world just taken over.
+func _check_grows(view: View3D) -> void:
+	var g: Grows3D = view.grows
+	var w: GameWorld = view.world
+	var veg: int = WorldData.Layer.VEGETATION
+	var here: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
+	var kept: PackedByteArray = w.data.layers[veg].duplicate()
+	var cells: Array[Vector2i] = []
+	for y: int in range(-5, 6):
+		for x: int in range(-9, 10):
+			cells.append(here + Vector2i(x, y))
+	var put: Callable = func(c: Vector2i, stage: int) -> void: w.apply_edit(EditLog.WorldEdit.new(veg, c, Farming.Field.new(Farming.KIND_HEALING, stage).value()))
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, 0))
+	g.since = Time.get_ticks_msec()
+	var before: int = _bursts(view)
+	put.call(here, 0)
+	put.call(here, 1)
+	check(g.plots.is_empty() and _bursts(view) == before, "what comes in with a world just taken over did not grow now")
+	g.since -= Grows3D.FRESH_MSEC
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, 0))
+	await await_frames(1)
+	before = _bursts(view)
+	put.call(here, 0)
+	check(g.plots.is_empty() and _bursts(view) == before + 1, "a seed: earth flies, nothing springs")
+	put.call(here, 1)
+	check(g.plots.has(here) and g._leaves.is_empty() and _bursts(view) == before + 1, "its next stage: it springs, no leaves")
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, 0))
+	g.plots.clear()
+	before = _bursts(view)
+	put.call(here, 1)
+	check(g.plots.has(here) and _bursts(view) == before, "one the wind has sown (WildGrowth.sown) springs too")
+	g.plots[here] = 0.0
+	g.follow(view, Grows3D.SEC * 0.3)
+	var card: Cards3D.Card = _card_of(view, w.fields.crops[here])
+	if card == null:
+		view.cards._dress(w.fields.crops[here])
+		card = _card_of(view, w.fields.crops[here])
+	g.follow(view, 0.0)
+	var high: float = card.mesh.scale.y
+	g.follow(view, Grows3D.SEC)
+	check(g.plots.is_empty() and high > card.mesh.scale.y * 1.05, "higher than it is, then as it is (%.3f, %.3f)" % [high, card.mesh.scale.y])
+	var plain: Vector3 = card.mesh.scale
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	check(card.mesh.scale.y < plain.y * 0.99 and card.mesh.scale.x > plain.x * 1.01, "the lower the wider")
+	w.fields.crops[here].visible = false
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	var hid: Vector3 = card.mesh.scale
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	check(card.mesh.scale == hid, "a hidden one does not shrink on")
+	w.fields.crops[here].visible = true
+	view.cards.stretch(w.fields.crops[here], 1.0)
+	g.plots[here] = 0.0
+	g._leaves[here] = true
+	before = _bursts(view)
+	for i: int in 3:
+		g.follow(view, 0.0)
+	g.follow(view, 0.01)
+	g.follow(view, 0.01)
+	check_eq(_bursts(view), before + 1, "leaves once, though a frame took no time")
+	g.follow(view, Grows3D.SEC)
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, Farming.Field.new(Farming.KIND_HEALING, 1, true).value()))
+	check(g.plots.is_empty(), "it is watered: it does not spring")
+	put.call(here + Vector2i(17, 0), 1)
+	check(g.plots.is_empty(), "out of the window: nothing")
+	w.apply_edit(EditLog.WorldEdit.new(veg, here + Vector2i(17, 0), kept[(here.y * w.data.size.x) + here.x + 17]))
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE - 1)
+	g.plots.clear()
+	await await_frames(1)
+	before = _bursts(view)
+	for c: Vector2i in cells:
+		put.call(c, Farming.RIPE_STAGE)
+	var all: int = g.plots.size()
+	var waits: Dictionary[float, bool] = {}
+	for c: Vector2i in g.plots:
+		waits[g.plots[c]] = true
+	var longest: float = waits.keys().max()
+	check(waits.size() > all / 4 and longest <= Grows3D.WAIT, "each waits a little of its own (%d of %d)" % [waits.size(), all])
+	var were: Array[Vector2i] = g.plots.keys()
+	g.follow(view, 0.0)
+	var far: float = 0.0
+	var left_out: float = INF
+	for c: Vector2i in were:
+		var off: float = Grows3D._at(c).distance_to(view.main.player.position)
+		if g.plots.has(c):
+			far = maxf(far, off)
+		else:
+			left_out = minf(left_out, off)
+	check(far <= left_out, "the nearest to him (%.0f, %.0f px)" % [far, left_out])
+	check(all > Grows3D.MOST and g.plots.size() == Grows3D.MOST and g._leaves.size() == Grows3D.MOST_BITS, "a field of %d ripens at once: %d spring, %d throw leaves" % [
+		all, g.plots.size(), g._leaves.size()])
+	for i: int in 60:
+		view.debris._frame = -1  # as another frame
+		g.follow(view, 0.02)
+	var thrown: int = _bursts(view) - before
+	check(g.plots.is_empty() and thrown == Grows3D.MOST_BITS, "each once (%d)" % thrown)
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(veg, c, kept[c.y * w.data.size.x + c.x]))
+	g.plots.clear()
+	await await_frames(1)
+
+
 ## A wall that breaks, comes down or goes up throws stone or dust; a door that opens does not.
 func _check_debris(view: View3D) -> void:
 	var rock: int = Walls.KIND_ROCK
@@ -903,6 +1011,7 @@ func _check_game() -> void:
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
 	_check_rite(view)
 	_check_debris(view)
+	await _check_grows(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
 		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
@@ -1594,6 +1703,18 @@ func _check_casts(main: Main, view: View3D) -> void:
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
 		a.heretics.erase(struck)
 	p.skills.choice = &""
+	# the miner's rocks stand as long as they give cover, flash before it ends, and sink with it
+	p.action_target = p.sim_position + Vector2(96, 0)
+	var rocks: ChoiceCasts.Cast = a.casts.begin(Skills.UPHEAVAL, p, 1)
+	var seen: Array[int] = [0, 0, 0]  # ticks they stood dark, stood lit, stood though they stop nothing
+	while not a.casts.list.is_empty():
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		if rocks.done == rocks.spots.size() and view.casts._shows.has(rocks.id) and not view.casts._shows[rocks.id].rocks.is_empty():
+			var rim: Variant = view.casts._shows[rocks.id].rocks[0].get_instance_shader_parameter(&"rim")
+			seen[2 if rocks.cover_left() == 0 else 0 if rim == null or rim == Vector3.ZERO else 1] += 1
+	check(seen[0] + seen[1] == 2 * 60 and seen[1] > 14 and seen[1] < 28 and seen[2] == 0, "the rocks stand two seconds and flash at the end: %s" % [seen])
+	check(view.casts._shows.is_empty(), "and nothing of them stays")
 	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
 	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
 	p.action_target = held.pos
@@ -1615,6 +1736,21 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
+	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
+		var drawn: Array[int] = []
+		for low: bool in [false, true] as Array[bool]:
+			View3D.low = low
+			p.skills.choice = id
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			view.casts.follow(a, true, 0.01)
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+			drawn.append(view.casts._shows[c.id].root.find_children("*", "MeshInstance3D", true, false).size())
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+		View3D.low = false
+		check_eq(drawn[0] - drawn[1], 14, "%s: the cheap picture has half its flowers or stones: %s" % [id, drawn])
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
@@ -1757,7 +1893,22 @@ func _check_glints(main: Main, view: View3D) -> void:
 		var small: float = Glints3D.share(kind, ThirdHit.num(item, "show_px"), true)
 		check_eq(Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false), 1.0, "%s lights as before" % skill)
 		check(small > 0.0 and small <= Glints3D.BLOW_MOST, "the %s's third blow, with its picture, less (%s)" % [item, small])
+		check(small < Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false) / 2.0, "less than half of it")
 	check(is_equal_approx(Glints3D.share(Arena.BurstKind.SLAM, 14.0, true), 0.35), "by how wide it is")
+	check_eq(Glints3D.share(Arena.BurstKind.CAPTURE, 16.0, false), 1.0, "one with no strip of its own: as it is")
+	view.glints.follow(1.0)
+	var cv: CombatView = main._combat_view_of(main.current_map)
+	if check(cv != null and Feel.shown(cv.entities), "setup: the map's fights are shown"):
+		var lights: PackedFloat32Array = []
+		for blow: bool in [false, true]:
+			var at: int = view.glints._next
+			var b: Arena.Burst = cv.arena.add_burst(Arena.BurstKind.HOLY, feet, 24.0)
+			b.blow = blow
+			cv.sync([] as Array[Player])
+			lights.append(view.glints._most[at])
+			cv.arena.bursts.erase(b)
+		cv.sync([] as Array[Player])
+		check(lights[0] > 0.0 and is_equal_approx(lights[1], lights[0] * Glints3D.BLOW_MOST), "a basic blow's burst lights the ground less (%s)" % lights)
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")

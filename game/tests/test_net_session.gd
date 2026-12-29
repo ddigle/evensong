@@ -206,6 +206,8 @@ class Instance:
 
 
 var _exe: String = ""
+## What every child is started with: no village (a session of tests/test_net_life.gd has one).
+var _world_flags: Array = ["--no-village", "--lines"]
 var _use_path: bool = true
 var _keep: bool = false
 var _run_dir: String = ""
@@ -1411,7 +1413,7 @@ func _launch_plain(dir: String, name: String, engine_args: Array, flags: Array) 
 	args.append_array(["--log-file", inst.log_path])
 	for a: Variant in engine_args:
 		args.append(str(a))
-	args.append_array(["--", "--no-village", "--lines"])
+	args.append_array(["--"] + _world_flags)
 	for f: Variant in flags:
 		args.append(str(f))
 	inst.pid = OS.create_process(_exe, args, false)

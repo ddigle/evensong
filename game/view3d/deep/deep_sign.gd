@@ -48,8 +48,9 @@ static func link(from: Vector2, to: DeepSign) -> DeepSign:
 	return _of(Shape.LINK, from, from.direction_to(to.at), l, 0.0, to.fill) if l > Config.TILE / 2.0 else null
 
 
-static func ring(p_at: Vector2, radius: float) -> DeepSign:
-	return _of(Shape.RING, p_at, Vector2.RIGHT, 0.0, radius, 0.0)
+## Nothing that hurts: the player's own, or (`prayer`) the gold one of heretics at prayer.
+static func ring(p_at: Vector2, radius: float, prayer: bool = false) -> DeepSign:
+	return _of(Shape.RING, p_at, Vector2.RIGHT, 0.0, radius, 1.0 if prayer else 0.0)
 
 
 static func flash(p_at: Vector2, p_up: float, size: float) -> DeepSign:

@@ -19,6 +19,8 @@ extends "res://tests/test_net_fields.gd"
 ##     tier-1 sword at the host's anvil, it wears on attacks and on the client's death, and the client's inventory holds
 ##     the host's durability throughout; a client chops a tree to a stump both see, a late joiner gets the stump, the
 ##     walls, the doors and the chest; four players with a delay build, chop and use the chest and agree
+##   - two clients craft at one anvil out of the chest beside it: what left it is a chest slot edit on every machine; both after the last of it
+##     in one tick, the second is refused with nothing taken; a potion of the fine grade takes no common herb out of a chest
 ##   - traffic: building, a door, a chest session (README "측정")
 ##   - M7-rf (protocol v9, the human's decision: floor pieces on the floor side): a floor piece is an ordinary cell edit on
 ##     layer 6 (11 B); the bot's waitfloor; a client lays floor pieces, the host builds a wall and a door on them, a late
@@ -66,6 +68,8 @@ func run() -> Array[String]:
 	await _check_door_opens_on_pusher()
 	await _check_clearance_needed()
 	await _check_chest_flow()
+	await _check_craft_from_chest()
+	await _check_craft_from_two()
 	await _check_gear_flow()
 	await _check_worn_flow()  # format-29
 	await _check_chop_flow()
@@ -1469,6 +1473,148 @@ func _check_worn_flow() -> void:
 	info.state.pos = feet_in(Vector2i(66, 52))
 	c.s.client.on_joined(NetProtocol.encode_info(info))
 	check(c.s.members.has(info.state.slot) and c.s.members[info.state.slot].worn_look == 0xC0DE, "a joined's info brings the look it names")
+	_free_rig(r)
+
+
+static func craft_click(id: StringName) -> NetBot.Action:
+	var a: NetBot.Action = NetBot.Action.new()
+	a.op = Main.craft_request(Crafting.index_of(id))
+	return a
+
+
+static func _fill(r: Rig, key: Vector2i, stacks: Array[ItemStack]) -> void:
+	for i: int in Config.CHEST_SLOTS:
+		r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(key, i, stacks[i] if i < stacks.size() else null))
+
+
+## Two clients at one anvil, the chest beside it: SessionHost._craft takes what the bag lacks out of the chest.
+func _check_craft_from_chest() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var key: Vector2i = Vector2i(65, 51)
+	data.put_placeable(Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	data.put_placeable(Rect2i(Vector2i(60, 54), Config.ALCHEMY_FOOTPRINT), WorldData.PLACEABLE_ALCHEMY)
+	data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(Vector2i(62, 52)), false)
+	var b: Client = _join(r, 102, "herbalist", feet_in(Vector2i(63, 52)), false)
+	var ma: NetMember = hm(r, a)
+	var mb: NetMember = hm(r, b)
+	check(ma.slot < mb.slot, "the miner has the lower slot")
+	var sword: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	var iron: int = sword.inputs[0].count
+	var planks: int = sword.inputs[1].count
+	for m: NetMember in [ma, mb] as Array[NetMember]:
+		m.player.inventory.clear()
+		for i: Crafting.Ingredient in sword.inputs:
+			m.player.inventory.seen[i.item] = true
+		m.inventory_dirty = true
+	# One each, a third of the iron in the miner's bag: his first, and only the rest from the chest.
+	give(ma, &"ingot_iron", 1)
+	_fill(r, key, [ItemStack.new(&"ingot_iron", 2 * iron, ItemDB.Grade.NONE), ItemStack.new(&"planks", 2 * planks, ItemDB.Grade.NONE)] as Array[ItemStack])
+	_tick(r, 3)
+	var drawn: Array[int] = [r.surface.chest_edits, a.surface.chest_edits, b.surface.chest_edits]
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check(ma.player.inventory.count_of(&"sword_t1") == 1 and ma.player.inventory.count_of(&"ingot_iron") == 0, "the miner made one, his own iron first (%s)" % ma.ops_refused)
+	check_eq(_chest_text(data, key).contains("ingot_iron x%d" % (iron + 1)), true, "the rest came from the chest (%s)" % _chest_text(data, key))
+	check(r.surface.chest_edits > drawn[0] and a.surface.chest_edits > drawn[1] and b.surface.chest_edits > drawn[2],
+		"an open panel draws again on every machine, the host's too (Main._redraw_chest)")
+	check(worlds_agree(r), "every chest = the host's (%s)" % _chest_text(b.surface.data, key))
+	press(r, null, b, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check_eq(mb.player.inventory.count_of(&"sword_t1"), 1, "the herbalist made one of the chest's alone (%s)" % mb.ops_refused)
+	check(worlds_agree(r), "and the chests agree")
+	# One sword's worth left, both ask in one tick (the herbalist's packet comes first: the host runs slot order).
+	_fill(r, key, [ItemStack.new(&"ingot_iron", iron, ItemDB.Grade.NONE), ItemStack.new(&"planks", 2 * planks, ItemDB.Grade.NONE)] as Array[ItemStack])
+	give(mb, &"stone_a", 7)
+	_tick(r, 3)
+	var before: String = mb.player.inventory.describe()
+	a.action = craft_click(&"sword_t1")
+	b.action = craft_click(&"sword_t1")
+	r.clients.reverse()
+	_tick(r)
+	r.clients.reverse()
+	a.action = null
+	b.action = null
+	_tick(r, 3)
+	check_eq(ma.player.inventory.count_of(&"sword_t1"), 2, "the miner has the last of the iron")
+	check_eq(mb.refused(Crafting.WHY_MISSING), 1, "the herbalist, in the same tick, is refused: missing (%s)" % mb.ops_refused)
+	check_eq(mb.player.inventory.describe(), before, "with nothing taken from the bag")
+	check_eq(_chest_text(data, key).contains("planks x%d" % planks), true, "nor from the chest: planks for one are left (%s)" % _chest_text(data, key))
+	check(not _chest_text(data, key).contains("ingot_iron"), "and no iron")
+	check(worlds_agree(r), "the chests agree")
+	check(a.s.local.player.inventory.describe() == ma.player.inventory.describe()
+		and b.s.local.player.inventory.describe() == mb.player.inventory.describe(), "each client's inventory = the host's copy")
+	# Grades: a fine potion takes no common herb.
+	var herbs: Crafting.Ingredient = Crafting.recipe(&"potion_healing_fine").inputs[0]
+	mb.player.inventory.seen[herbs.item] = true
+	mb.player.teleport(feet_in(Vector2i(61, 55)))
+	_fill(r, key, [ItemStack.new(herbs.item, 9, ItemDB.Grade.COMMON)] as Array[ItemStack])
+	refill(mb)
+	run_one(r, mb, craft_click(&"potion_healing_fine").op)
+	check(mb.refused(Crafting.WHY_MISSING) == 2 and data.chest_at(key).slots[0].count == 9, "common herbs in the chest: no fine potion (%s)" % mb.ops_refused)
+	_fill(r, key, [ItemStack.new(herbs.item, 9, ItemDB.Grade.COMMON), ItemStack.new(herbs.item, 9, ItemDB.Grade.FINE)] as Array[ItemStack])
+	refill(mb)
+	run_one(r, mb, craft_click(&"potion_healing_fine").op)
+	check(mb.player.inventory.count_of(&"potion_healing") == 1 and data.chest_at(key).slots[0].count == 9
+		and data.chest_at(key).slots[1].count == 9 - herbs.count, "fine ones: made of those alone (%s, %s)" % [_chest_text(data, key), mb.ops_refused])
+	_tick(r, 3)
+	check(worlds_agree(r), "the chests agree at the end")
+	_free_rig(r)
+
+
+## Two chests with the same in them, neither enough alone, and a third past Config.CRAFT_CHEST_TILES with plenty: one craft empties the nearer of
+## its iron and takes the rest from the other, each chest's edits its own on every machine; the third is never touched.
+func _check_craft_from_two() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var near: Vector2i = Vector2i(65, 51)
+	var other: Vector2i = Vector2i(66, 53)
+	var far: Vector2i = Vector2i(62, 46)
+	var anvil: Rect2i = Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT)
+	data.put_placeable(anvil, WorldData.PLACEABLE_ANVIL)
+	for key: Vector2i in [near, other, far] as Array[Vector2i]:
+		data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(Vector2i(62, 52)), false)
+	var ma: NetMember = hm(r, a)
+	var sword: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	var iron: int = sword.inputs[0].count
+	var planks: int = sword.inputs[1].count
+	ma.player.inventory.clear()
+	for i: Crafting.Ingredient in sword.inputs:
+		ma.player.inventory.seen[i.item] = true
+	ma.inventory_dirty = true
+	var some: Array[ItemStack] = [ItemStack.new(&"ingot_iron", iron - 1, ItemDB.Grade.NONE), ItemStack.new(&"planks", planks, ItemDB.Grade.NONE)]
+	_fill(r, near, some)
+	_fill(r, other, some)
+	_fill(r, far, [ItemStack.new(&"ingot_iron", 9 * iron, ItemDB.Grade.NONE), ItemStack.new(&"planks", 9 * planks, ItemDB.Grade.NONE)] as Array[ItemStack])
+	_tick(r, 3)
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(data, ma.player.sim_position, Crafting.ANVIL)
+	var reached: Array[WorldData.Chest] = Crafting.chests_near(data, at)
+	if not check(iron > 1 and iron <= 2 * (iron - 1) and Crafting.tiles_to(far, anvil) == Config.CRAFT_CHEST_TILES + 1 and reached.size() == 2
+			and _chest_text(data, far).contains("ingot_iron x%d" % (9 * iron)) and reached[0] == data.chests[near] and reached[1] == data.chests[other], "setup: two in reach, the third a tile too far (%d)" % reached.size()):
+		_free_rig(r)
+		return
+	var plenty: String = _chest_text(data, far)
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check_eq(ma.player.inventory.count_of(&"sword_t1"), 1, "made of the two chests' iron (%s)" % ma.ops_refused)
+	for w: WorldData in [data, a.surface.data] as Array[WorldData]:
+		var who: String = "the host" if w == data else "the client"
+		check(w.chests[near].slots[0] == null and w.chests[near].slots[1] == null, "%s: the nearer has none left (%s)" % [who, _chest_text(w, near)])
+		var rest: ItemStack = w.chests[other].slots[0]
+		check((rest.count if rest != null else 0) == 2 * (iron - 1) - iron and w.chests[other].slots[1] != null
+			and w.chests[other].slots[1].count == planks, "%s: the other gave the rest of the iron and no planks (%s)" % [who, _chest_text(w, other)])
+	check(worlds_agree(r), "the worlds agree")
+	# Now only the far one has enough: the host says so.
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check(ma.player.inventory.count_of(&"sword_t1") == 1 and ma.refused(Crafting.WHY_MISSING) == 1, "a tile too far: missing (%s)" % ma.ops_refused)
+	check(_chest_text(data, far) == plenty and worlds_agree(r), "and nothing taken from it")
 	_free_rig(r)
 
 
