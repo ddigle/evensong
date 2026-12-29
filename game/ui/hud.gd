@@ -1139,7 +1139,7 @@ func card_now() -> InfoCard.Content:
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
 		return InfoCard.of_armor(inventory.armor, from)
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who()), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
+		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)

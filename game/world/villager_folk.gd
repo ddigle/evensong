@@ -169,10 +169,10 @@ func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 
 
 ## Who can be talked to from feet `player_feet` (world px): the nearest one shown within Config.VILLAGER_TALK_PX, &"" = nobody. `toward`: only those in
-## the half that way (ZERO: all round). `dancers`: those in the ring too.
-func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO, dancers: bool = true) -> StringName:
+## the half that way (ZERO: all round). `dancers`: those in the ring too. `within`: how far (px).
+func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO, dancers: bool = true, within: float = Config.VILLAGER_TALK_PX) -> StringName:
 	var best: StringName = &""
-	var least: float = Config.VILLAGER_TALK_PX
+	var least: float = within
 	for i: int in views.size():
 		var v: VillagerView = views[i]
 		if not dancers and _last[i] != null and _last[i].dances:

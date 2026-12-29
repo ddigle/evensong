@@ -43,7 +43,10 @@ func _turn(name: String) -> void:
 	var first: float = 60.0 if far else 16.0
 	p.test_aim = Vector2(first, -8.0)
 	var foes: Array[HereticSim] = []
-	for off: Vector2 in [Vector2(first, 0), Vector2(first + 18.0, 5), Vector2(first + 4.0, -14)] as Array[Vector2]:
+	var offs: Array[Vector2] = [Vector2(first, 0), Vector2(first + 18.0, 5), Vector2(first + 4.0, -14)]
+	if weapon == &"holy_light":  # one just inside the ring of its spread, one just outside
+		offs = [Vector2(first, 0), Vector2(first + 22.0, 0), Vector2(first, -27)]
+	for off: Vector2 in offs:
 		var h: HereticSim = a.spawn_heretic(p.sim_position + off)
 		h.hp = 400
 		foes.append(h)
@@ -63,6 +66,7 @@ func _turn(name: String) -> void:
 		var from: int = Engine.get_physics_frames()
 		if blow == 3:
 			Input.action_release(&"use_item")
+		var left: String = ""
 		for age: int in AGES:
 			while Engine.get_physics_frames() < from + age:
 				if blow < 3:
@@ -71,8 +75,10 @@ func _turn(name: String) -> void:
 			if View3D.live != null:
 				await RenderingServer.frame_post_draw
 				shots["%s/third_%s_%s_%d_%02d.png" % [OS.get_environment("OUT"), p.class_id(), name, blow, age]] = root.get_texture().get_image()
-		print("FILM third %s %s blow=%d thirds=%d %s" % [p.class_id(), name, blow, a.stat("third_hits"), foes.map(func(h: HereticSim) -> String:
-			return "hp=%d at=%.0f stun=%d slow=%d" % [h.hp, h.pos.x - p.sim_position.x, h.stun_ticks, h.slow_pct])])
+			if age == AGES[1]:  # while a daze still runs
+				left = str(foes.map(func(h: HereticSim) -> String:
+					return "hp=%d at=%.0f stun=%d slow=%d" % [h.hp, h.pos.x - p.sim_position.x, h.stun_ticks, h.slow_pct]))
+		print("FILM third %s %s blow=%d thirds=%d %s" % [p.class_id(), name, blow, a.stat("third_hits"), left])
 	for path: String in shots:
 		shots[path].save_png(path)
 	a.heretics.clear()
