@@ -117,6 +117,7 @@ func _send(a: Arena, players: Array[Player]) -> void:
 	var end: Vector2i = _place_of(a, room, came.size())
 	h.march = Movement.way_to(a.data, at, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
 	h.march_by = middle
+	h.post = end
 	h.alert_by = after
 	h.alert_ticks = Config.HERETIC_ALERT_TICKS
 	came.append(h)
