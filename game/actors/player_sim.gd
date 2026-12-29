@@ -147,6 +147,8 @@ const CHANNEL_DONE: int = 4096
 const CHANNEL_BROKEN: int = 8192
 ## 2-1b: a dash cut the playing action off this frame (Config.DASH_CANCEL_FROM_TICK; with DASHED).
 const CUT: int = 16384
+## Player.take_hit: a thief's husk took the blow (Thief.sheds): it met him and did nothing.
+const SHED: int = 32768
 
 ## M5b: `channel` (the frame starts the purification channel: the caller checked the class and the ground,
 ## Purify.channel_refusal; M5c: the host decides it for every member, SessionHost._channel). It starts only standing free (no move, dash, use, action, stagger) and

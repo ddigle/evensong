@@ -951,7 +951,7 @@ func _bind(p: Player) -> void:
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
 			vow = character.vow.copy()
-			hud.deed = vow.shown()
+		hud.vow = vow
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -2906,6 +2906,12 @@ var _favour_unsaved: bool = false
 var _served_saved: int = 0
 
 
+## The player's silver weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
+func turn_name() -> void:
+	vow.turn()
+	print("EVENSONG_VOW named %s of %d" % [vow.shown(), vow.known().size()])
+
+
 ## The vows that may be taken with a call here: offline, those not yet done.
 func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
@@ -2968,7 +2974,6 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 		return
 	print("EVENSONG_VOW kept %s" % vow.taken)
 	vow.keep()
-	hud.deed = vow.shown()
 	hud.vow_line = ""
 	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 
@@ -3426,8 +3431,9 @@ func keep_choice(p: Player, id: StringName) -> bool:
 		return false
 	var was: StringName = p.skills.choice
 	var col: Collection = world_collection()
-	var kept: bool = col != null and col.choose(Config.CLASSES.find(p.class_id()), Skills.num_i(id, "number"))
-	p.skills.choice = id if col == null else &""  # a map with no collection has nowhere to keep it
+	var cell: int = Config.CLASSES.find(p.class_id())
+	var kept: bool = col != null and col.choose(cell, Skills.num_i(id, "number"))
+	p.skills.choice = id if col == null or cell < 0 else &""  # a map with no collection has nowhere to keep it, nor has the thief a cell
 	_fill_choice(p)
 	return kept or p.skills.choice != was
 
@@ -5375,6 +5381,7 @@ func _connect_gear(p: Player) -> void:
 		hud.armor_clicked.connect(unequip_armor)
 		hud.slot_clicked.connect(click_slot)
 		hud.wear_clicked.connect(wear_slot)
+		hud.name_clicked.connect(turn_name)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -5783,8 +5790,8 @@ func skill_impact(p: Player, id: StringName) -> void:
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
 		if r.why == Skills.WHY_NO_MARK:
 			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
-		elif id == Thief.FINISHER:
-			p._refuse_skill(Skills.Slot.SIGNATURE, id, r.why)
+		elif Config.THIEF_SKILLS.has(id):
+			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		current_world().apply_edit(e)

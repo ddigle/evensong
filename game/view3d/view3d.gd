@@ -1234,6 +1234,7 @@ func _follow(delta: float) -> void:
 	glints.follow(delta)
 	var fight: Arena = main.arena_here()
 	casts.follow(fight, main.choice_plays(), delta)
+	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
