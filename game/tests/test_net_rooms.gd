@@ -227,6 +227,7 @@ func _check_runner() -> void:
 	marked.assign(seen.keys())
 	check(him.errand and not him.taunted() and marked == [him.id], "the mark over him alone on the guest's machine (%s, he is %d)" % [marked, him.id])
 	a.hit_heretic(him, 9999, hm(r, guest).player.get_instance_id())
+	check(him.errand and NetProtocol.enemy_of(him, r.s.tick).marks() == 0, "killed after the runner's step: no mark over a dead one (a guest refuses such a batch whole)")
 	_tick(r, 8)
 	check(_told[421] == [runs, [NetProtocol.Note.RUNNER_CAUGHT, runs[1], 0, Config.MAP_DUNGEON]], "caught: told (%s)" % [_told])
 	_free_rig(r)

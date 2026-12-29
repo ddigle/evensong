@@ -2736,7 +2736,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.poisoned = h.alive() and h.poisoned()
 	e.stunned = h.stunned()  # M9c: the skill marks (alive only)
 	e.slowed = h.slowed()
-	e.taunted = h.taunted() or h.errand  # both are drawn as the "!" over it (Heretic.show_sim)
+	e.taunted = h.taunted() or h.alive() and h.errand  # both are drawn as the "!" over it (Heretic.show_sim)
 	e.kind = h.kind  # 2-4a
 	e.elite = h.elite
 	e.shielded = h.shielded()
