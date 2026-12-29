@@ -14,9 +14,9 @@ extends "res://tests/test_net_session.gd"
 const SEED: int = 342
 const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
 const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
-## The day stands still so long before its end till both are there, and the bots wait so long from then on (ticks).
+## The day stands still so long before its end till both are there, and from then on the bots go a few steps and wait (ticks).
 const BEFORE_DAWN: int = 180
-const DAWN_BOT: String = "wait:480"
+const DAWN_BOTS: PackedStringArray = ["walkto:69,49;wait:420", "walkto:58,49;walkto:60,49;wait:420"]
 const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80
@@ -95,11 +95,11 @@ func _session_dawn() -> void:
 	if not check(port > 0, "dawn: free port"):
 		return
 	var host: Instance = _start(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--class=paladin", "--seed=%d" % SEED,
-		"--time=%d" % (DayClock.cycle() - BEFORE_DAWN), "--bot=" + DAWN_BOT], "dawn")
+		"--time=%d" % (DayClock.cycle() - BEFORE_DAWN), "--bot=" + DAWN_BOTS[0]], "dawn")
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "dawn: host listens"):
 		await _reap()
 		return
-	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + DAWN_BOT], "dawn")
+	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + DAWN_BOTS[1]], "dawn")
 	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], WAIT_SEC), "dawn: both wrote their results")
 	await _reap()
 	if not _load_results(dir, [host, guest]):
