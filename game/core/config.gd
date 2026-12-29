@@ -2221,6 +2221,9 @@ const HAMMER_UNTIL_TICKS: int = 56
 const HAMMER_TICKS: int = 72
 ## How long the end of it shows; presses on the row do nothing meanwhile (the next worn piece is not repaired by a press too many).
 const HAMMER_REST_TICKS: int = 24
+## PROVISIONAL (Hammer.allows): how far a blow's ticks at the host may be from the moment. Over a link of 50 or 100 ms each way,
+## +-30 ms of jitter and 5 % loss they were within 4 of the sender's, once 8 (4992 blows, tests/test_net_potions.gd's rig).
+const HAMMER_LAG_TICKS: int = 12
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

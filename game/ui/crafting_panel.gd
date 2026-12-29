@@ -79,8 +79,8 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
-## Whether a repair here has that blow, and a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
-var hammers: bool = false
+## Whether a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
+var many: bool = false
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -230,9 +230,9 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
-	var b: Crafting.Batch = batch_now() if hammers and not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
-	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers, b, not Pad.on)
-	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
+	var b: Crafting.Batch = batch_now() if many and not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, many, b, not Pad.on)
+	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
 	return c

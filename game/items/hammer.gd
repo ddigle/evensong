@@ -2,10 +2,15 @@ class_name Hammer
 extends RefCounted
 ## The one more blow after a repair at the anvil (docs/design/gear.md "망치질", ○): the metal brightens, and a second press while it is brightest
 ## keeps the piece from wearing for its next Config.HAMMER_KEEPS uses (ItemStack.tempered). Missed or left alone the repair is what it was.
-## Counted in physics ticks, no clock and no picture, so that a host can judge the same blow by the ticks between two requests (not built:
-## offline only, Main.craft_row).
+## Counted in physics ticks, no clock and no picture. In a session the metal is hot from the request on (Main.craft_row) and the machine that shows
+## it judges the press, as a prayer's window is the one its machine shows (● R45): only a hit is sent, and the host, which counts the ticks between
+## the two requests as they come, takes it within what a link can move them by (allows, SessionHost._strike).
 
 enum Blow { NONE, EARLY, HIT, LATE }
+
+## Why a host takes no blow (its log's words: the sender is told nothing, no uses come).
+const LOG_COLD: String = "nothing hot"
+const LOG_MISSED: String = "not in its moment"
 
 var recipe: Crafting.Recipe
 var piece: ItemStack
@@ -38,6 +43,12 @@ static func judge(t: int) -> Blow:
 	if t < Config.HAMMER_FROM_TICKS:
 		return Blow.EARLY
 	return Blow.HIT if t < Config.HAMMER_UNTIL_TICKS else Blow.LATE
+
+
+## Whether a host takes a blow that came `t` of its ticks after it did the repair. The way there is as long for both requests, so only what
+## differs between the two (a link's jitter, a packet sent again) moves `t` from the ticks the sender counted.
+static func allows(t: int) -> bool:
+	return t >= Config.HAMMER_FROM_TICKS - Config.HAMMER_LAG_TICKS and t < Config.HAMMER_UNTIL_TICKS + Config.HAMMER_LAG_TICKS
 
 
 ## A press now. NONE: it does nothing (too soon, or the blow is done).
