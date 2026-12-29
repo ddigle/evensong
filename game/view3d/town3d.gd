@@ -189,6 +189,7 @@ func setup(data: WorldData) -> void:
 			var by: Dictionary = m.get_meta(&"hours")
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
+	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
 	_unveiled = pieces.size()
 	if not _counts_frames():
 		_unveiled = 0

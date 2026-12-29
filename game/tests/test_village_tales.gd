@@ -147,6 +147,7 @@ func _check_words() -> void:
 
 ## Town3D knows the old scarecrow in its scene from the wheat round it, and leaves it out while the new one stands.
 func _check_scene() -> void:
+	check_eq(Village.layout(Village.Kind.RIVER).cam.depth, 1.0, "RIVER_AT is in tiles and in the scene's units alike")
 	var t: Town3D = Town3D.new()
 	var nodes: Array[Node3D] = [OmniLight3D.new(), MeshInstance3D.new(), MeshInstance3D.new(), MeshInstance3D.new()]
 	for i: int in nodes.size():
