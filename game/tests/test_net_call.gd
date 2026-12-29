@@ -18,12 +18,65 @@ func run() -> Array[String]:
 	_check_refused()
 	_check_gone()
 	_check_away()
+	_check_relic_away()
 	_check_twice()
 	_check_saint()
 	_check_reopened()
 	for been_below: bool in [false, true]:
 		await _check_host_lost(been_below)
 	return failures
+
+
+## A first kill's relics (Config.BOSS_RELIC, or the saint's), which nobody can have again: the leaver's and the dead line's lie where the boss stood, and
+## it is said; one who had his and left takes it with him.
+func _check_relic_away() -> void:
+	for id: StringName in [LEADER, Config.CALL_SAINT] as Array[StringName]:
+		_heard.clear()
+		rig_dungeon2 = id != LEADER
+		var map: int = Config.MAP_DUNGEON if id == LEADER else Config.MAP_DUNGEON2
+		var r: Rig = _rig(MINER)
+		rig_dungeon2 = false
+		_listen(0, r.s)
+		for class_id: String in [PALADIN, ARCHER, CLERIC] as Array[String]:
+			_join(r, 101 + r.clients.size(), class_id)
+		var f: BossFight = r.host.boss_fight(map)
+		f.frozen = true
+		for slot: int in r.s.slots():
+			r.host.move_to_map(r.s.members[slot], map)
+			r.s.members[slot].player.teleport(DungeonGen.arrival_point(f.data))
+		_tick(r, 10 + 2 * r.delay)
+		r.clients[1].ticking = false  # the dead line
+		r.host._leave(hm(r, r.clients[2]))
+		_heard[0].clear()
+		f.wake(r.host.players_on(map))
+		f.hit(f.sim.hp, r.s.local.player.get_instance_id())
+		_tick(r, 2)
+		var held: Array = r.s.slots().map(func(slot: int) -> int: return r.s.members[slot].player.inventory.count_of(f.relic()))
+		check_eq([held, _lying(f, f.relic())], [[1, 1, 1, 0], 1], "%s: a relic each, the leaver's where it stood" % id)
+		check_eq(_heard[0], [[NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, Config.CLASSES.find(CLERIC), map]], "%s: said, and whose" % id)
+		check_eq(host_lines(r, "relic slot=").size(), 4, "%s: a line for each" % id)
+		check_eq(hm(r, r.clients[0]).combat.get("call_rewards", 0), 0, "%s: no reward of a call" % id)
+		_tick(r, 300)
+		r.host.on_peer_disconnected(r.clients[2].peer)
+		check_eq(_lying(f, f.relic()), 1, "%s: the leaver gone: no second one" % id)
+		_heard[0].clear()
+		r.host.on_peer_disconnected(r.clients[1].peer)
+		check_eq(_lying(f, f.relic()), 2, "%s: the dead line's lies there too" % id)
+		check_eq(_heard[0], [[NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, Config.CLASSES.find(ARCHER), map]], "%s: and it is said" % id)
+		check_eq(r.clients[0].s.local.player.inventory.count_of(f.relic()), 1, "%s: the one who stayed has his on his own machine" % id)
+		r.host._leave(hm(r, r.clients[0]))
+		r.host.on_peer_disconnected(r.clients[0].peer)
+		check_eq(_lying(f, f.relic()), 2, "%s: he takes it with him" % id)
+		_free_rig(r)
+
+
+## How many of `item` lie on the boss's tile or right by it.
+static func _lying(f: BossFight, item: StringName) -> int:
+	var n: int = 0
+	for d: WorldData.Drop in f.data.drops.values():
+		if d.item == item and Vector2(d.pos).distance_to(f.sim.home) <= 3 * Config.TILE:
+			n += d.count
+	return n
 
 
 ## The host (a miner) and a client of each of `classes` by a relic bench up on the surface with money for a call each, the boss of call `id` dead below.

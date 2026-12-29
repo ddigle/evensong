@@ -255,8 +255,8 @@ var away: Callable = Callable()
 var test_hp: int = 0
 ## Dead before, called back at the relic bench (call_back) and not killed since.
 var called: bool = false
-## The last kill's: whether it was a called one's; who got a share of its reward (instance ids), and the classes that paid and were not there (indices
-## in Config.CLASSES): theirs lie where it stood.
+## The last kill's: whether it was a called one's; what it put into whose bag (instance ids; a called one's reward, a first kill's relic), and the classes
+## whose share lies where it stood (indices in Config.CLASSES): they paid and were not there, or were on their way out (`away`) as it fell for the first time.
 var call_won: bool = false
 var rewarded: Dictionary[int, Array] = {}
 var shares_left: Array[int] = []
@@ -1647,17 +1647,23 @@ func relic() -> StringName:
 ## the inventory; what does not fit lies on that player's feet tile as one drop (the ground-item path: a drop edit; audit 2: or the nearest free
 ## one by the death bag's rule, WorldItems.bag_cell: F on an open door or its doorway works the door, a bag hides it). M12c-fix (review): when
 ## the map already holds Config.MAX_DROPS (the snapshot's cap: never more), the oldest drop that is no relic goes (a drop-remove edit first,
-## PROVISIONAL Config.RELIC_DISPLACES_DROP) so the relic still lies down: the boss never comes back, so a lost relic could never be had again.
+## PROVISIONAL Config.RELIC_DISPLACES_DROP) so the relic still lies down: a called boss leaves none, so a lost relic could never be had again. One who
+## is on his way out (`away`) has his where the boss stood: his bag is with him already.
 func _give_relics(players: Array[Player]) -> void:
 	for p: Player in players:
 		var want: int = Config.BOSS_RELICS_PER_PLAYER
-		var left: int = p.inventory.add(relic(), want)
+		var gone: bool = away.is_valid() and away.call(p)
+		var left: int = want if gone else p.inventory.add(relic(), want)
 		var pid: int = p.get_instance_id()
 		relics_given[pid] = want - left
 		relics_dropped[pid] = 0
 		if left > 0 and _room_on_ground("relic"):
-			_lay_down(p.sim_position, relic(), left)
+			_lay_down(sim.home if gone else p.sim_position, relic(), left)
 			relics_dropped[pid] = left
+		if gone:
+			shares_left.append(Config.CLASSES.find(p.class_id()))
+		elif left < want:
+			rewarded[pid] = [[relic(), want - left]]
 		count("relics", want - left)
 		count("relics_dropped", relics_dropped[pid])
 		note("relic who=%s given=%d dropped=%d" % [p.class_id(), want - left, relics_dropped[pid]])
@@ -1718,7 +1724,7 @@ func lay_share(got: Array) -> Array[EditLog.WorldEdit]:
 	for row: Array in got:
 		var item: StringName = row[0]
 		var n: int = row[1]
-		if _room_on_ground("call reward"):
+		if _room_on_ground("share"):
 			_lay_down(sim.home, item, n)
 	return take_edits()
 
