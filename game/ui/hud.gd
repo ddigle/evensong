@@ -263,7 +263,7 @@ var _shown: String = ""
 var _r_ready_was: int = -1
 var _r_flash_until: int = 0
 ## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
-var _run_was: int = 0
+var _run_breaks: int = 0
 var _run_broke: int = 0
 var _run_broke_until: int = 0
 ## The words that stand in the bottom left all the while (NamesKo.TRIAL; "": none).
@@ -1699,10 +1699,10 @@ func skills_key() -> String:
 	if ready == 1 and _r_ready_was == 0:
 		_r_flash_until = now + SKILL_READY_FLASH_MS
 	_r_ready_was = ready
-	if player.class_id() == Thief.ID and _run_was - player.skills.resource >= Config.THIEF_RUN_TOLD:
-		_run_broke = _run_was
-		_run_broke_until = now + RUN_BROKE_MS
-	_run_was = player.skills.resource
+	if player.skills.breaks != _run_breaks:
+		_run_breaks = player.skills.breaks
+		_run_broke = player.skills.broke
+		_run_broke_until = now + RUN_BROKE_MS if _run_broke >= Config.THIEF_RUN_TOLD else 0
 	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))

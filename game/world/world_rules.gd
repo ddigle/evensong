@@ -32,7 +32,7 @@ static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) 
 
 
 ## Puts the sealed tomb (Tomb) down in the second dungeon's world `w` if it has none yet (a new world, a file from before it), off whoever the file
-## opened has there. Offline only so far. Returns the log's line ("": it was there).
+## opened has there. Alone and on a host (a guest gets the host's map). Returns the log's line ("": it was there).
 static func place_tomb(w: GameWorld, saved: WorldSave.Saved) -> String:
 	if Tomb.on(w.data).has_area():
 		return ""
@@ -107,6 +107,9 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	if QuietRooms.AMBUSHES.has(a.map_id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))
+	if Tomb.on(a.data).has_area():
+		a.tomb = Tomb.new()
+		a.tomb.setup(Tomb.on(a.data), QuietRooms.tombs(a.data.world_seed, a.data.size, a.map_id))
 
 
 ## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.
