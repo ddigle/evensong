@@ -264,8 +264,8 @@ func _check_table() -> void:
 
 
 ## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md on the branch docs/design-gear; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
-## fable-icons/, a line one dot thick in UiText.DIM alone, the outermost dots empty. They are no items: WornPanel reads them (ItemIcons.outline_of;
-## tests/test_slots.gd).
+## fable-icons/, a line one dot thick in UiText.DIM alone, the outermost dots empty. They are no items: ItemIcons does not read them (the PR that
+## gives the parts their slots does).
 func _check_slot_outlines() -> void:
 	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
 	for part: String in ["hat", "armor", "gloves", "bottom", "shoes", "cloak"]:
