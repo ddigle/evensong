@@ -220,6 +220,8 @@ var loaded: WorldSave.Saved = null
 ## 2-4a (Main sets it before start: its own, the one clock this machine's light, HUD and arenas read): the surface's clock. A host steps it and
 ## sends it (the world message), a client sets it from there. null: a test's session without one.
 var day: DayClock = null
+## The surface's pilgrim (Pilgrim), set by Main as the clock is: the host walks him (SessionHost._step_day), and each machine draws its own.
+var pilgrim: Pilgrim = Pilgrim.new()
 ## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
 ## sign message, a client from the roster messages.
 var names: Dictionary[int, String] = {}
