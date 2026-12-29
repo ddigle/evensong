@@ -1007,11 +1007,11 @@ func _check_main() -> void:
 		check_eq(main.hud._note_texts[0], NamesKo.sells_how(&""), "and, an empty bag, what brings some")
 		check(Shop.pays_for(&"log") == Shop.pays_for(&"wild_healing") and Shop.pays_for(&"log") == Shop.pays_for(&"wild_buff"), "one price for all it names")
 		p.inventory.clear()
-		for of: Array in [[&"stone_a", 9], [&"mushroom_a", 3], [&"wild_healing", 2], [&"ore_iron", 3], [&"potion_healing", 3], [&"sword_t1", 1]]:
+		for of: Array in [[&"stone_a", 9], [&"mushroom_a", 3], [&"wild_healing", 2], [&"ore_iron", 3], [&"potion_healing", 3], [&"sword_t1", 1], [&"rare_essence", 2], [&"ingot_iron", 4]]:
 			var id: StringName = of[0]
 			var n: int = of[1]
 			p.inventory.add(id, n)
-		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things nor his gear")
+		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
 		p.inventory.clear()
 		main.hud._note_texts.clear()
 		main.hud._note_until.clear()

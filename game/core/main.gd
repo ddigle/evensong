@@ -4280,14 +4280,14 @@ func _say_what_sells(why: String) -> void:
 	hud.note(NamesKo.sells_how(best_to_sell(player.inventory)), Config.NOTE_GOAL_MS)
 
 
-## What in bag `inv` the merchant pays the most for, all of it together, that he is not told to keep (&"": nothing): no gear or potion, no stone
-## (the anvil's), nothing the merchant himself sells dearer.
+## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
+## (&"": none): never what is hard to come by.
 static func best_to_sell(inv: Inventory) -> StringName:
 	var out: StringName = &""
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s == null or s.max_durability() > 0 or Config.STONES.has(s.id) or Shop.price_of(s.id) >= 0 or ItemDB.get_def(s.id).kind == ItemDB.Kind.POTION:
+		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
 			continue
 		var brings: int = Shop.pays_for(s.id) * inv.count_of(s.id)
 		if brings > most:
