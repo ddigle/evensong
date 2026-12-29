@@ -430,6 +430,8 @@ func _check_view() -> void:
 	check_eq(SpeechBubble.aside(said_at, Rect2i(200, 0, 500, 400), him), 360 - 266, "to the side with room")
 	check_eq(SpeechBubble.aside(said_at, Rect2i(230, 0, 250, 400), him), 474 - 414, "with room on neither side as far as it goes, to the wider")
 	check_eq(SpeechBubble.aside(said_at, screen, Rect2i(330, 210, 30, 40)), 0, "someone it does not cover: where it was")
+	check_eq(SpeechBubble.point_of(Rect2i(-74, -48, 148, 44)), Vector2i.ZERO, "over the speaker: the point straight down")
+	check(SpeechBubble.point_of(Rect2i(34, -48, 148, 44)) == Vector2i(40, 28) and SpeechBubble.point_of(Rect2i(-4, -48, 148, 44)) == Vector2i(2, 0), "beside him: it leans to him, not past")
 	check(SpeechBubble.seconds_for("네.") < SpeechBubble.seconds_for("먼 길 가시기 전에 고기라도 챙기세요."), "a longer line stays longer")
 
 

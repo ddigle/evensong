@@ -138,6 +138,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
@@ -332,6 +333,9 @@ var test_collection_kills: int = 0
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
+var test_bits_light: float = -1.0
+var test_bits_size: float = 1.0
 ## --test-hero-light (below 0: View3D.HERO_MOST).
 var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
@@ -839,6 +843,14 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-bits":
+				var how: PackedStringArray = value.split(":")
+				if how.size() > 2 or not how[0].is_valid_float() or how[0].to_float() < 0.0 or how[0].to_float() > 1.0 \
+						or how.size() == 2 and (not how[1].is_valid_float() or how[1].to_float() < 0.1 or how[1].to_float() > 4.0):
+					o.errors.append("%s: expected --test-bits=<0..1>[:<0.1..4>]" % raw)
+				else:
+					o.test_bits_light = how[0].to_float()
+					o.test_bits_size = how[1].to_float() if how.size() == 2 else 1.0
 			"test-hero-light":
 				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
 					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)

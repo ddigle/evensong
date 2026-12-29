@@ -266,8 +266,8 @@ func _check_table() -> void:
 
 
 ## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md on the branch docs/design-gear; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
-## fable-icons/, a line one dot thick in UiText.DIM alone, the outermost dots empty. They are no items: ItemIcons does not read them (the PR that
-## gives the parts their slots does).
+## fable-icons/, a line one dot thick in UiText.DIM alone, the two outermost dots empty. They are no items: WornPanel reads them (ItemIcons.outline_of;
+## tests/test_slots.gd).
 func _check_slot_outlines() -> void:
 	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
 	for part: String in ["hat", "armor", "gloves", "bottom", "shoes", "cloak"]:
@@ -291,10 +291,10 @@ func _check_slot_outlines() -> void:
 					continue
 				dots += 1
 				odd += int(c.a8 != 255 or c.to_html(false) != UiText.DIM.to_html(false))
-				edge += int(x == 0 or y == 0 or x == 15 or y == 15)
+				edge += int(x < 2 or y < 2 or x > 13 or y > 13)
 				blocks += int(x < 15 and y < 15 and img.get_pixel(x + 1, y).a8 > 0 and img.get_pixel(x, y + 1).a8 > 0 and img.get_pixel(x + 1, y + 1).a8 > 0)
 		check(dots >= 30, "%s: a drawing (%d dots)" % [part, dots])
-		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, the edge empty, a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
+		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, two dots of edge empty (the slot's inner frame runs over the outer one), a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
 
 
 ## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
