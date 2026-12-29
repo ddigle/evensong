@@ -909,12 +909,13 @@ func _check_title() -> void:
 		var river: bool = kind == Village.Kind.RIVER and ResourceLoader.exists(TitleBack.RIVER)
 		check_eq(back.picture.resource_path, TitleBack.RIVER if river else TitleBack.PICTURE.resource_path, "kind %d: its picture lies behind the menu" % kind)
 		check_eq(back.lights, TitleBack.RIVER_LIGHTS if river else TitleBack.LIGHTS, "kind %d: with its lights" % kind)
-		check(back.lights.all(func(l: Vector4) -> bool: return Rect2(0, 0, 1, 1).has_point(Vector2(l.x, l.y))), "kind %d: they are in it" % kind)
 		for view: Vector2 in [Vector2(1920, 1080), Vector2(1280, 960), Vector2(3440, 1440)] as Array[Vector2]:
 			for t: float in [0.0, TitleBack.DRIFT_SEC * 0.25, TitleBack.DRIFT_SEC * 0.75] as Array[float]:
 				check(TitleBack.picture_rect(back.picture.get_size(), view, t).encloses(Rect2(Vector2.ZERO, view)), "kind %d: it fills %s at second %.0f" % [kind, view, t])
 		back.free()
 	Village.new_kind = was
+	for l: Vector4 in TitleBack.LIGHTS + TitleBack.RIVER_LIGHTS:
+		check(Rect2(0, 0, 1, 1).has_point(Vector2(l.x, l.y)) and l.z > 0.0 and l.w > 0.0, "the light %s is in its picture" % l)
 
 
 func _check_game() -> void:

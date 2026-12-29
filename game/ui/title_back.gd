@@ -34,8 +34,10 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
 	if Village.new_kind == Village.Kind.RIVER and ResourceLoader.exists(RIVER):
-		picture = load(RIVER) as Texture2D
-		lights = RIVER_LIGHTS
+		var river: Texture2D = load(RIVER) as Texture2D
+		if river != null:  # its .import alone is not enough
+			picture = river
+			lights = RIVER_LIGHTS
 	_glow = _round(Color(1.0, 0.72, 0.36, 0.34), Color(1.0, 0.55, 0.2, 0.0))
 	_shade = GradientTexture2D.new()
 	_shade.gradient = Gradient.new()
