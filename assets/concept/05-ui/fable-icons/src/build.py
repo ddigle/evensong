@@ -191,9 +191,10 @@ def tier1(base_id, base):
 # Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
 # brightest metal (cool blue-white against tier 1's warm ivory-grey and iron's neutral grey), a blade's middle line darker (FULLER),
 # the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, holy light's rays silver round its gold heart, a few gold
-# fittings (GOLD2); and its own mark: two pale silver stars one over the other at the top left, where tier 1 has one gold one.
+# fittings (GOLD2); and its own mark: two of tier 1's gold stars, one over the other at the top left. (They were silver: a gold one over
+# two silver ones is how medals go, and silver on silver could not be counted.)
 MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
-MARK2_COLOURS = {"k": SILVER[0], "S": SILVER[6], "W": (255, 255, 255)}
+MARK2_COLOURS = {"k": SILVER[0], "S": TIER_COLOURS["g"], "W": TIER_COLOURS["G"]}
 GRIP = [(31, 36, 50), (45, 54, 84), (64, 82, 128), (92, 114, 162), (135, 158, 200)]
 FULLER = {(207, 227, 187): SILVER[4]}
 GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)},
