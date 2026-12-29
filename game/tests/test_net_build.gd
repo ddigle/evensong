@@ -1509,8 +1509,8 @@ static func _swap_req(bag: int, hand: int) -> NetProtocol.InputFrame:
 
 ## format-29 (docs/design/format.md, the row of commit 3): a client wears armour out of the bag's last slot (the ARMOR request names any
 ## slot of the bag), hides and shows its hat (ARMOR_HAT) and wears a hat on its own part and takes it off by that part: at each
-## step the client's inventory is the host's. Then the worn look. Nothing in play changes one (Gear.look_of is 0), so looks are put on the members by hand: the host tells everyone what it reckons (0)
-## with the worn message, and a joined's info brings the look it names.
+## step the client's inventory is the host's. Then the worn look. Nothing in play changes one (Gear.look_of is 0), so looks are
+## put on the members by hand: the host tells everyone what it reckons (0) with the worn message, and a joined's info brings the look it names.
 func _check_worn_flow() -> void:
 	var r: Rig = _rig("paladin")
 	await await_frames(1)
