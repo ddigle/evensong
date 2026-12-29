@@ -311,6 +311,7 @@ var _spawn_cells_due: bool = false
 ## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
 var _grounds: Array[Dictionary] = []
 var _grounds_ways: int = 0
+var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
 ## Counters for logs and tests.
@@ -458,6 +459,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	next_id = 1
 	spawn_timer = 0
 	elite_rest = 0
+	grounds_walked = 0
 	occupied = false
 	stats.clear()
 	_shrine_data = null
@@ -2989,7 +2991,7 @@ func _ground_of(at: Vector2i) -> Dictionary:
 	var seen: Dictionary[Vector2i, bool] = {}
 	Building.reaches(data, at, {}, seen, data.size.x + data.size.y, {}, true)
 	_grounds.append(seen)
-	count("grounds_walked")
+	grounds_walked += 1
 	return seen
 
 

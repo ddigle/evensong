@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## every dungeon, and it is walked again when a way opens or shuts, somebody is where none was walked to, or the world is another.
 
 const K := preload("res://tests/test_kinds.gd")
+const Saves := preload("res://tests/test_save_world.gd")
 
 var _nodes: Array[Node] = []
 
@@ -94,7 +95,7 @@ func _check_same(map: int, size: Vector2i) -> void:
 	var now: Array = _come(kept, map, size)
 	var was: Array = _come(Walker.new(), map, size)
 	check(now.size() > 40 and now == was, "map %d %s: the same comes up at the same tick (%d and %d, %s misses)" % [map, size, now.size() - 1, was.size() - 1, now[-1]])
-	check(kept.stat("grounds_walked") > 5, "map %d %s: with ways opened and shut meanwhile (%d walks)" % [map, size, kept.stat("grounds_walked")])
+	check(kept.grounds_walked > 5, "map %d %s: with ways opened and shut meanwhile (%d walks)" % [map, size, kept.grounds_walked])
 
 
 func _tries(a: Arena, ps: Array[Player], n: int = 6) -> Array[Vector2i]:
@@ -114,7 +115,7 @@ func _check_again(map: int, size: Vector2i) -> void:
 	var p: Player = _player(d, DungeonGen.arrival_point(d))
 	var ps: Array[Player] = [p]
 	_tries(a, ps)
-	check_eq(a.stat("grounds_walked"), 1, "%s: walked once for all the tries" % where)
+	check_eq(a.grounds_walked, 1, "%s: walked once for all the tries" % where)
 	# a tile in the open, all round it free: what stands there cuts nothing off
 	var open: Vector2i = Vector2i(-1, -1)
 	var rock: Vector2i = Vector2i(-1, -1)
@@ -131,7 +132,7 @@ func _check_again(map: int, size: Vector2i) -> void:
 		return
 	d.set_value(WorldData.Layer.WALL, rock, Walls.pack(Walls.KIND_ROCK, 1))
 	_tries(a, ps)
-	check_eq(a.stat("grounds_walked"), 1, "%s: a rock only cracked: not again" % where)
+	check_eq(a.grounds_walked, 1, "%s: a rock only cracked: not again" % where)
 	var walks: int = 1
 	for row: Array in [["a rock broken", rock, 0], ["a wall built", open, Walls.pack(Walls.KIND_STONE, 0)], ["a wall gone", open, 0], ["a door put up", open, Walls.pack(Walls.KIND_DOOR, 0)],
 			["a door opened", open, Walls.pack(Walls.KIND_DOOR_OPEN, 0)], ["a door shut", open, Walls.pack(Walls.KIND_DOOR, 0)], ["a door gone", open, 0]]:
@@ -140,14 +141,14 @@ func _check_again(map: int, size: Vector2i) -> void:
 		d.set_value(WorldData.Layer.WALL, c, v)
 		_tries(a, ps)
 		walks += 1
-		check_eq(a.stat("grounds_walked"), walks, "%s: %s: walked again, once" % [where, row[0]])
+		check_eq(a.grounds_walked, walks, "%s: %s: walked again, once" % [where, row[0]])
 	d.blockers[open] = true  # a boss's pillar
 	_tries(a, ps)
-	check_eq(a.stat("grounds_walked"), walks + 1, "%s: a pillar: again" % where)
+	check_eq(a.grounds_walked, walks + 1, "%s: a pillar: again" % where)
 	d.blockers.erase(open)
 	_tries(a, ps)
 	walks += 2
-	check_eq(a.stat("grounds_walked"), walks, "%s: it fell: again" % where)
+	check_eq(a.grounds_walked, walks, "%s: it fell: again" % where)
 	# a wing shut off: nobody comes up in it, till somebody is in it
 	var cut: Array[Vector2i] = _shut_off(d, a)
 	if not check(cut.size() > 0, "%s: setup: a part of the dungeon that can be shut off" % where):
@@ -157,23 +158,23 @@ func _check_again(map: int, size: Vector2i) -> void:
 	for c: Vector2i in cut:
 		in_cut[c] = true
 	check(_tries(a, ps, 200).all(func(c: Vector2i) -> bool: return not in_cut.has(c)), "%s: nobody comes up where nobody gets to" % where)
-	check_eq(a.stat("grounds_walked"), walks + 1, "%s: a wing shut off: again" % where)
+	check_eq(a.grounds_walked, walks + 1, "%s: a wing shut off: again" % where)
 	p.sim_position = Arena.spawn_feet(cut[cut.size() / 2])
 	var there: Array[Vector2i] = _tries(a, ps, 200)
 	check(there.any(func(c: Vector2i) -> bool: return in_cut.has(c)), "%s: he is in it: there too" % where)
-	check_eq(a.stat("grounds_walked"), walks + 2, "%s: he is where none was walked to: that one too" % where)
+	check_eq(a.grounds_walked, walks + 2, "%s: he is where none was walked to: that one too" % where)
 	p.sim_position = DungeonGen.arrival_point(d)
 	check(_tries(a, ps, 200).all(func(c: Vector2i) -> bool: return not in_cut.has(c)), "%s: he left it: nobody there again" % where)
 	p.sim_position = Arena.spawn_feet(cut[cut.size() / 2])
 	_tries(a, ps)
-	check_eq(a.stat("grounds_walked"), walks + 2, "%s: to and fro: both are kept" % where)
+	check_eq(a.grounds_walked, walks + 2, "%s: to and fro: both are kept" % where)
 	# another world in the same arena
 	var other: WorldData = DungeonGen.build(3, size, map)[0]
 	a.setup(other, 3)
 	a.kinds_on = true
 	a.day = K.pinned("day")
 	p.sim_position = DungeonGen.arrival_point(other)
-	check(not _tries(a, ps).is_empty() and a.stat("grounds_walked") == 1, "%s: another world: its own ground" % where)
+	check(not _tries(a, ps).is_empty() and a.grounds_walked == 1, "%s: another world: its own ground" % where)
 
 
 ## Walls the deepest spawn tile's room off by one tile of the way to it: the tiles behind (none: no such tile).
@@ -213,6 +214,7 @@ func _shut_off(d: WorldData, a: Arena) -> Array[Vector2i]:
 func _check_main() -> void:
 	var dir: String = OS.get_user_data_dir().path_join("test_spawn_walk")
 	var built: PackedByteArray = []
+	Saves._remove_dir(dir)
 	for again: bool in [false, true]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--world=Walk", "--seed=1", "--save-dir=" + dir]))
@@ -223,20 +225,21 @@ func _check_main() -> void:
 		main.travel(Config.MAP_DUNGEON)
 		var a: Arena = main.arenas[Config.MAP_DUNGEON]
 		var ps: Array[Player] = [main.player]
-		check(a.stat("grounds_walked") == 0 and not _tries(a, ps).is_empty() and a.stat("grounds_walked") == 1, "%s: walked at the first try" % ("read from its file" if again else "new"))
+		check(a.grounds_walked == 0 and not _tries(a, ps).is_empty() and a.grounds_walked == 1, "%s: walked at the first try" % ("read from its file" if again else "new"))
 		if not again:
 			main.travel(Config.MAP_SURFACE)
 			main.travel(Config.MAP_DUNGEON)
 			_tries(a, ps)
-			check_eq(a.stat("grounds_walked"), 1, "up and down, nothing changed: kept")
+			check_eq(a.grounds_walked, 1, "up and down, nothing changed: kept")
 			main.travel(Config.MAP_SURFACE)
 			check(a.data.set_value(WorldData.Layer.WALL, a.spawn_cells[a.spawn_cells.size() / 2], Walls.pack(Walls.KIND_STONE, 0)), "setup: a wall")
 			main.travel(Config.MAP_DUNGEON)
 			_tries(a, ps)
-			check_eq(a.stat("grounds_walked"), 2, "a wall put up while he was away: again")
+			check_eq(a.grounds_walked, 2, "a wall put up while he was away: again")
 			check(main.save_now("test"), "saved")
 			built = a.data.layers[WorldData.Layer.WALL].duplicate()
 		else:
 			check(a.data.layers[WorldData.Layer.WALL] == built, "with the wall put up")
 		main.get_parent().remove_child(main)
 		main.free()
+	Saves._remove_dir(dir)
