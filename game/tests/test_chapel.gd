@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_done(deep)
 	_check_wakes(deep)
 	_check_unseen(deep)
+	_check_read_back(deep)
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -200,6 +201,30 @@ func _check_unseen(s: int) -> void:
 		a.elite_rest = 0
 		K.ticks(a, ps, 1)
 	check(a.chapel.gathered(), "out of sight: they do")
+
+
+## A world saved with them at prayer and read back has them as ordinary heretics and a chapel that knows nothing of them: no second flock comes while
+## one of them is left in the room.
+func _check_read_back(s: int) -> void:
+	var g: Array = _gathered(s)
+	var a: Arena = g[0]
+	var ps: Array[Player] = g[2]
+	var floor: Rect2i = a.chapel.floor
+	var n: int = a.heretics.size()
+	a.chapel = Chapel.new()
+	a.chapel.floor = floor
+	for h: HereticSim in a.heretics:
+		h.praying = false
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(not a.chapel.gathered() and n > 0, "the old flock of %d still there: no other" % n)
+	for h: HereticSim in a.heretics.duplicate():
+		a.hit_heretic(h, 100000)
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(a.chapel.gathered(), "they are gone: they gather")
 
 
 func _check_main() -> void:

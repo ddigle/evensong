@@ -90,8 +90,11 @@ func _wake() -> void:
 		h.look_now = true
 
 
-## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.spawn_ok) and out of every player's sight.
+## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.spawn_ok) and out of every player's sight; and no
+## heretic left in the room, so that those a saved world was read with are not joined by as many again.
 func _gather(a: Arena, players: Array[Player]) -> void:
+	if a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and floor.has_point(Aim.feet_cell(h.pos))):
+		return
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
 	var kinds: Array[StringName] = Config.CHAPEL_FLOCK.duplicate()
 	for i: int in (mini(a.people, Config.HERETIC_PLAYERS_MAX) - 1) / 2:
