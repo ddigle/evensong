@@ -10,7 +10,9 @@ instance uniform float grow = 1.0;     // 0..1
 instance uniform float there = 1.0;
 instance uniform float turn = 0.0;
 instance uniform float points = 9.0;   // of the star
-instance uniform int kind = 0;         // 0 a magic circle, 1 a shock ring, 2 cracks, 3 a pool of light, 4 a sun wheel
+instance uniform int kind = 0;         // 0 a magic circle, 1 a shock ring, 2 cracks, 3 a pool of light, 4 a sun wheel, 5 the place a skill is aimed at
+instance uniform vec2 along = vec2(0.0);    // from its one end to the other (units of the flat map): a strip as wide as its reach, round `mid`
+instance uniform float cut = 1000.0;    // of a strip: how far past `mid` it goes, along that
 varying vec3 at;
 
 float bayer_of(ivec2 b) {
@@ -44,7 +46,9 @@ float star(vec2 p, float n, float skip, float r, float w) {
 void fragment() {
 	vec2 px = floor(flat_px(at)) + 0.5;
 	vec2 p = (px - flat_px(mid)) / 16.0;
-	float r = length(p) / reach;
+	float len = length(along);
+	float ahead = len > 0.0 ? dot(p, along) / len : 0.0;
+	float r = length(p - (len > 0.0 ? along / len * clamp(ahead, -len * 0.5, len * 0.5) : vec2(0.0))) / reach;
 	float ang = atan(p.y, p.x);
 	float one = 0.045 / reach;
 	float a = 0.0;
@@ -87,6 +91,9 @@ void fragment() {
 		float far = grow * (0.55 + 0.45 * rough);
 		a = step(f2 - f1, 0.085 * (1.15 - r)) * step(r, far) * (1.25 - r);
 		a += 0.10 * smoothstep(far, 0.0, r);
+	} else if (kind == 5) {
+		a = max(line(r - 0.97, one * 1.3), 0.7 * line(ahead - cut + 0.04, 0.045) * step(r, 0.97));
+		a = max(a, 0.2 * step(r, 0.97)) * step(ahead, cut);
 	} else {
 		a = pow(max(1.0 - r, 0.0), 1.6) * grow;
 	}
