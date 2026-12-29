@@ -43,7 +43,7 @@ func _turn(name: String) -> void:
 	var first: float = 60.0 if far else 16.0
 	p.test_aim = Vector2(first, -8.0)
 	var foes: Array[HereticSim] = []
-	var offs: Array[Vector2] = [Vector2(first, 0), Vector2(first + 18.0, 5), Vector2(first + 4.0, -14)]
+	var offs: Array[Vector2] = [Vector2(first, 0), Vector2(first + 18.0, 5), Vector2(first + 4.0, -14) if far else Vector2(first - 2.0, 13)]  # a swing meets the last too
 	if weapon == &"holy_light":  # one just inside the ring of its spread, one just outside
 		offs = [Vector2(first, 0), Vector2(first + 22.0, 0), Vector2(first, -27)]
 	for off: Vector2 in offs:
