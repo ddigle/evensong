@@ -1767,7 +1767,22 @@ func _check_glints(main: Main, view: View3D) -> void:
 		var small: float = Glints3D.share(kind, ThirdHit.num(item, "show_px"), true)
 		check_eq(Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false), 1.0, "%s lights as before" % skill)
 		check(small > 0.0 and small <= Glints3D.BLOW_MOST, "the %s's third blow, with its picture, less (%s)" % [item, small])
+		check(small < Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false) / 2.0, "less than half of it")
 	check(is_equal_approx(Glints3D.share(Arena.BurstKind.SLAM, 14.0, true), 0.35), "by how wide it is")
+	check_eq(Glints3D.share(Arena.BurstKind.CAPTURE, 16.0, false), 1.0, "one with no strip of its own: as it is")
+	view.glints.follow(1.0)
+	var cv: CombatView = main._combat_view_of(main.current_map)
+	if check(cv != null and Feel.shown(cv.entities), "setup: the map's fights are shown"):
+		var lights: PackedFloat32Array = []
+		for blow: bool in [false, true]:
+			var at: int = view.glints._next
+			var b: Arena.Burst = cv.arena.add_burst(Arena.BurstKind.HOLY, feet, 24.0)
+			b.blow = blow
+			cv.sync([] as Array[Player])
+			lights.append(view.glints._most[at])
+			cv.arena.bursts.erase(b)
+		cv.sync([] as Array[Player])
+		check(lights[0] > 0.0 and is_equal_approx(lights[1], lights[0] * Glints3D.BLOW_MOST), "a basic blow's burst lights the ground less (%s)" % lights)
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
