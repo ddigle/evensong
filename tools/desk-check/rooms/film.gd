@@ -6,8 +6,6 @@ extends SceneTree
 ## Both go down to the first dungeon's ambush room, the guest steps on its middle, and they stand there (whole again each tick) till the wave has come
 ## and fallen.
 ## Pictures, OUT/<host | client>_<sprung | beaten>_<ticks since it was told here>.png: the words on both screens, the same foes at the same places.
-const AT: Dictionary[int, Array] = {NetProtocol.Note.AMBUSHED: [6, 150, 330, 480, 640], NetProtocol.Note.AMBUSH_BEATEN: [6]}
-const NAMES: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: "sprung", NetProtocol.Note.AMBUSH_BEATEN: "beaten"}
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -32,18 +30,22 @@ func _go() -> void:
 	while _main.net.slots().size() < 2 or _main.net.bots.bot == null:
 		await physics_frame
 	await _wait(120)
-	if _who == "host":
-		_go_down()
-	await _film(NetProtocol.Note.AMBUSHED)
-	if _who == "host":
-		await _wait(60)  # the guest was told a little later
-		_fell()
-	await _film(NetProtocol.Note.AMBUSH_BEATEN)
+	await _play()
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM %s done, told %s" % [_who, _told])
 	await _wait(60)
 	quit()
+
+
+func _play() -> void:
+	if _who == "host":
+		_go_down()
+	await _film(NetProtocol.Note.AMBUSHED, "sprung", [6, 150, 330, 480, 640])
+	if _who == "host":
+		await _wait(60)  # the guest was told a little later
+		_fell(_main.arena_here().ambush.came)
+	await _film(NetProtocol.Note.AMBUSH_BEATEN, "beaten", [6])
 
 
 ## The host beside the middle of the room, the guest on it.
@@ -58,26 +60,26 @@ func _go_down() -> void:
 		m.player.teleport(Arena.spawn_feet(middle + (Vector2i(-2, 1) if m == _main.net.local else Vector2i.ZERO)))
 
 
-func _film(note: int) -> void:
+## Pictures <name>_<ticks> since `note` was told here (its last time).
+func _film(note: int, name: String, at_ticks: Array[int]) -> void:
 	for i: int in 1200:
 		if not _told.has(note):
 			await _turn()
 	if not _told.has(note):
-		print("FILM %s: never told %s" % [_who, NAMES[note]])
+		print("FILM %s: never told %s" % [_who, name])
 		return
 	var age: int = 0
-	for at: int in AT[note]:
+	for at: int in at_ticks:
 		while age < at:
 			age += 1
 			await _turn()
-		await _shot("%s_%s_%d" % [_who, NAMES[note], at])
+		await _shot("%s_%s_%d" % [_who, name, at])
 
 
-func _fell() -> void:
-	var a: Arena = _main.arena_here()
-	for h: HereticSim in a.ambush.came:
-		if h.alive():
-			a.hit_heretic(h, 9999, _main.player.get_instance_id())
+func _fell(those: Array[HereticSim]) -> void:
+	for h: HereticSim in those:
+		if h != null and h.alive():
+			_main.arena_here().hit_heretic(h, 9999, _main.player.get_instance_id())
 
 
 func _wait(ticks: int) -> void:

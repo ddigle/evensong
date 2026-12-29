@@ -525,9 +525,6 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	_add_dungeon2()
-	var tomb_line: String = WorldRules.place_tomb(worlds[Config.MAP_DUNGEON2], loaded)
-	if not tomb_line.is_empty():
-		print(tomb_line)
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
@@ -559,6 +556,9 @@ func _add_dungeon2() -> void:
 		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
 	else:
 		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
+	var tomb_line: String = WorldRules.place_tomb(worlds[Config.MAP_DUNGEON2], loaded)
+	if not tomb_line.is_empty():
+		print(tomb_line)
 
 
 ## M3a: the dungeon's world (a second world.tscn, hidden until the local player goes down).
@@ -1082,7 +1082,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
 		return
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
-		var here: String = nothing_here(player, f.cell, true)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
+		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
 		if not here.is_empty():
 			hud.refuse(here)
 			return
@@ -1312,11 +1312,11 @@ func pick_up() -> bool:
 
 
 func _press_tomb() -> void:
-	if _in_session() or not ensure_combat(current_map) or arenas[current_map].tomb == null:
-		say_refused_text(NamesKo.TOMB_SESSION)
-		return
-	for e: EditLog.WorldEdit in arenas[current_map].tomb.press():
-		current_world().apply_edit(e)
+	if _in_session():
+		net.queue_op(request(NetProtocol.Op.PICKUP))
+	elif ensure_combat(current_map) and arenas[current_map].tomb != null:
+		for e: EditLog.WorldEdit in arenas[current_map].tomb.press(arenas[current_map], player):
+			current_world().apply_edit(e)
 
 
 ## What F by player `p` on tile `cell` does with this machine's people, creatures and villagers' things (FKey.press).
@@ -1354,7 +1354,7 @@ func read_pinwheel() -> void:
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
 ## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
 ## the trees and stones are outside), ash for a class that cannot channel, an ore. Words only: what F does is FKey.press's.
-static func nothing_here(p: Player, c: Vector2i, session: bool = false) -> String:
+static func nothing_here(p: Player, c: Vector2i) -> String:
 	var d: WorldData = p.data
 	if d == null:
 		return ""
@@ -1368,7 +1368,7 @@ static func nothing_here(p: Player, c: Vector2i, session: bool = false) -> Strin
 		WorldData.PLACEABLE_VILLAGE:
 			return NamesKo.F_VILLAGE
 		WorldData.PLACEABLE_TOMB_OPEN:
-			return NamesKo.TOMB_SESSION if session else NamesKo.TOMB_OPEN
+			return NamesKo.TOMB_OPEN
 		WorldData.PLACEABLE_TOMB_EMPTY:
 			return NamesKo.TOMB_EMPTY
 	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
@@ -1471,8 +1471,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.STATION:
 			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
 		FKey.Does.TOMB:
-			var tomb: Tomb = arenas[d.map_id].tomb if not _in_session() and arenas.has(d.map_id) else null
-			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if tomb != null and tomb.sure > 0 else 0]])
+			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
@@ -1795,9 +1794,6 @@ func ensure_combat(id: int) -> bool:
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
 			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
-	if Tomb.on(w.data).has_area():
-		a.tomb = Tomb.new()
-		a.tomb.setup(Tomb.on(w.data), QuietRooms.tombs(w.data.world_seed, w.data.size, id))
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
 	if id == Config.MAP_DUNGEON:
@@ -3410,25 +3406,26 @@ func _note_chapel() -> void:
 		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
 
 
-## The tomb pressed, opened and empty: said.
-func _note_tomb() -> void:
-	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
-	if a == null or a.tomb == null:
-		return
-	for e: StringName in a.tomb.take_events():
-		hud.note(NamesKo.TOMB[e], Config.NOTE_GOAL_MS)
-		if e == &"warned":
-			Sfx.play(&"knife_ready", player.sim_position)
-
-
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
 ## (Arena.told), the host's in a session (NetSession.told).
-func _on_told(note: int, _cell: Vector2i, _n: int, _map: int) -> void:
+func _on_told(note: int, _cell: Vector2i, n: int, _map: int) -> void:
 	if hud == null or player == null:
 		return
-	hud.note(NamesKo.TOLD[note], Config.NOTE_GOAL_MS)
-	if note == NetProtocol.Note.AMBUSHED:
+	var words: String = NamesKo.TOLD[note]
+	if note == NetProtocol.Note.TOMB_WARNED:
+		_tomb_sure = Config.TOMB_SURE_TICKS
+		if _in_session() and net.members.has(n) and net.members[n] != net.local:
+			var who: String = net.names.get(n, "")
+			words = NamesKo.tomb_friend(who, net.members[n].class_id)
+	elif note == NetProtocol.Note.TOMB_OPENED:
+		_tomb_sure = 0
+	hud.note(words, Config.NOTE_GOAL_MS)
+	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
+
+
+## Ticks left in which one more F opens the tomb, as this machine was told (Tomb.sure): the prompt's words.
+var _tomb_sure: int = 0
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -3467,7 +3464,7 @@ func _guide_tick() -> void:
 		return
 	_note_chapel()
 	_note_runner()
-	_note_tomb()
+	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_note_procession()
 	_note_loaded_bag()
 	_note_lantern_how()
