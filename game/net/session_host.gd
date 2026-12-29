@@ -3222,7 +3222,7 @@ func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, why)
 		return
 	collection().choose(Config.CLASSES.find(m.class_id), frame.slot)
-	m.count_done(_action_op_name(frame))
+	m.count_done("choose")
 	s.log_event("choice", "slot=%d class=%s skill=%s" % [m.slot, m.class_id, id])
 	_fill_choice(m)
 

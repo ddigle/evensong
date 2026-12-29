@@ -1353,6 +1353,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_takes(main, view)
 	_check_calm(main, view)
 	_check_shade(main, view, map)
+	_check_mirrored(main, view)  # after the two that weigh the lamps near him: its own go at the frame's end
 	_check_wall_shade(view)
 	await _check_crowd(main, view)
 	_check_grouped(view)
@@ -1665,6 +1666,42 @@ func _check_takes(main: Main, view: View3D) -> void:
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
 ## A choice skill's picture begins with its cast, comes down with its blow and leaves nothing behind it; the light it took comes back.
+## A session client's picture of all ten, from its mirror (NetCombat): from the word that comes of each, for one there from the start, and for one
+## who comes when the first blows are long past.
+func _check_mirrored(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var p: Player = main.player
+	var m: Arena = Arena.mirror(a.data)
+	for id: StringName in Config.CHOICE_ROWS:
+		p.action_target = p.sim_position + Vector2(48, 0)
+		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		p.skills.choice = id
+		var struck: HereticSim = a.spawn_heretic(p.action_target)
+		m.heretics.assign([struck])
+		a.casts.note(p.get_instance_id(), struck)
+		var word: NetProtocol.ShotEvent = ChoiceCasts.event(a.casts.begin(id, p, 1), 0, 100)
+		for late: bool in [false, true]:
+			var c: ChoiceCasts.Cast = ChoiceCasts.shown(word)
+			c.owner_id = p.get_instance_id()
+			var first: int = c.lands_at(0) + ChoiceCasts.LATE_TICKS + 1 if late else 0
+			var left: bool = ChoiceCasts.begun(c, first)
+			check(left == (not late or c.spots.size() > 1 and c.missed < c.spots.size() or c.cover > 0) and c.missed >= int(late), "%s: %s, %d missed" % [id, "late" if late else "in time", c.missed])
+			if not left:
+				continue
+			for age: int in range(first, c.over_at()):
+				m.casts.show_at(c, age)
+				m.casts.list.assign([c])
+				view.casts.follow(m, true, 0.016)
+			check(view.casts._shows.has(c.id) and view.casts._shows[c.id].done == c.spots.size(), "%s: a mirror's, every blow of it was shown" % id)
+			m.casts.list.clear()
+			view.casts.follow(m, true, 0.016)
+			check(view.casts._shows.is_empty(), "%s: over" % id)
+		a.casts.clear()
+		a.heretics.erase(struck)
+	p.skills.choice = &""
+	view.casts.follow(a, true, 0.016)
+
+
 func _check_casts(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var p: Player = main.player

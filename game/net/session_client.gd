@@ -1017,12 +1017,13 @@ func _draw_combat(t_fresh: float) -> void:
 		return
 	var players: Array[Player] = []
 	var positions: Dictionary[int, Vector2] = {}  # M9c: a burst or zone that follows a player is drawn around it
+	combat.bodies.clear()
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.map_id == s.local.map_id and m.player.visible:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
-		combat.bodies[slot] = m.player.get_instance_id()
+			combat.bodies[slot] = m.player.get_instance_id()
 	combat.sample(t_fresh, interp_delay_ticks(), positions)
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():

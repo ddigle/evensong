@@ -5,6 +5,7 @@ extends "res://tests/test_net_skills.gd"
 
 func run() -> Array[String]:
 	rig_choice = true
+	_check_ways()
 	await _check_chosen()
 	await _check_choose()
 	await _check_sword()
@@ -28,6 +29,18 @@ func watch(r: Rig, n: int) -> void:
 	for i: int in n:
 		_tick(r)
 		draw_all(r)
+
+
+## A cast goes the same way on the client whichever way that is.
+func _check_ways() -> void:
+	for i: int in 16:
+		var c: ChoiceCasts.Cast = ChoiceCasts.Cast.new()
+		c.skill = Skills.SPIRIT_HERD
+		c.dir = Vector2.from_angle(TAU * i / 16.0 + 0.1)
+		c.spots = [Vector2(100, 100)]
+		var sent: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [ChoiceCasts.event(c, 0, 50)] as Array[NetProtocol.ShotEvent])
+		var back: ChoiceCasts.Cast = ChoiceCasts.shown(NetProtocol.decode_shots(sent).events[0])
+		check(back.dir.distance_to(c.dir) < 0.001, "way %d of 16: %s, there %s" % [i, c.dir, back.dir])
 
 
 ## The welcome says the choice skills play, and everyone's key 3 is what his class chose in the host's world, or else the class's first.
@@ -68,6 +81,7 @@ func _check_choose() -> void:
 	_tick(r, r.delay + 1)
 	check_eq([choice_of(m.player), choice_of(c.s.local.player)], [Skills.JUDGEMENT, Skills.BULWARK], "the host took it; the client waits for its word")
 	_tick(r, r.delay + 2)
+	check_eq(m.ops_done.get("choose", 0), 1, "counted as what it is")
 	check(choice_of(c.s.local.player) == Skills.JUDGEMENT and filled == [Skills.JUDGEMENT], "there it is, said once (%s)" % [filled])
 	check_eq([col.chosen_at(Config.CLASSES.find(PALADIN)), c.s.client.collection.chosen_at(Config.CLASSES.find(PALADIN)), col.chosen_at(Config.CLASSES.find(MINER))],
 		[2, 2, 0], "kept in the world for his class alone")
@@ -183,6 +197,12 @@ func _check_late() -> void:
 		draw_all(r)
 		return not mirrored(early).is_empty(), 20)
 	check(not mirrored(early).is_empty() and mirrored(early)[0].done == 0 and mirrored(early)[0].missed == 0, "and sees it hang")
+	var fell: int = -1
+	tick_until(r, func() -> bool:
+		draw_all(r)
+		return mirrored(early)[0].done == 1, 60)
+	fell = r.s.tick
+	check_eq(fell - (cast.lands_at(0) + r.s.tick - cast.age), ceili(SessionClient.interp_delay_ticks()), "and fall when it does, a buffer later as all of the host's")
 	tick_until(r, func() -> bool: return cast.age > cast.lands_at(0) + ChoiceCasts.LATE_TICKS + 12, 90)
 	var late: Client = _join(r, 102, ARCHER, lit + Vector2(30, 0))
 	watch(r, 1)

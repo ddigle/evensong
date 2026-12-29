@@ -850,6 +850,18 @@ func _check_choice_kept() -> void:
 	check(b2.net.local_ops.size() == 1 and b2.net.local_ops[0].op == NetProtocol.Op.CHOOSE and b2.net.local_ops[0].slot == 1
 		and b2.player.skills.choice == Skills.JUDGEMENT, "the other: the host is asked, and key 3 waits for its word")
 	b2.close_collection()
+	# The fight shown is the host's here, a client's its mirror's, and only the map on the screen.
+	check(b2.arena_here() == b2.net.host.arenas[b2.current_map], "a host's is its session's")
+	b2.net.role = NetSession.Role.CLIENT
+	b2.net.client = SessionClient.new(b2.net)
+	check(b2.arena_here() == null, "a client's: none before the host's word")
+	b2.net.client.combat = NetCombat.new()
+	b2.net.client.combat.reset(b2.current_map, b2.current_world().data)
+	check(b2.arena_here() == b2.net.client.combat.arena and b2.arena_here().casts.mirror, "then its mirror")
+	b2.net.client.combat.map = Config.MAP_DUNGEON
+	check(b2.arena_here() == null, "not another map's")
+	b2.net.client = null
+	b2.net.role = NetSession.Role.HOST
 	b2.net.host = null
 	b2.net.options = null
 	b2.net.choice_on = false
