@@ -41,8 +41,8 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | armor_t2 (R79) | f22 | 8064aa2f-393b-4407-aedd-574ed9252b98 | a silver breastplate armour wi… (이름이 잘려 남음. 기존 아이콘 없음) |
 | armor_rare | a53 | daa1945e-15ec-45fc-ad3b-fdd428a091d8 | a leather jerkin armour with gold buckles and gold shoulder pieces, front view |
 | stone_block | b56 | 0d2c38c7-fdcb-4ec8-a681-f6f7e204fcac | a cut grey stone block, outlined |
-| ore_copper | a11 | d1955a5c-227a-4770-97f8-5bf833df6b2e | a raw chunk of rock with bright orange copper ore nuggets in it |
-| ore_iron | b34 | 1a0318e4-961e-4b33-be6e-97913ccc2bb9 | a raw grey rock chunk with rusty brown iron ore patches, outlined |
+| ore_copper (지금은 안 씀, 아래) | a11 | d1955a5c-227a-4770-97f8-5bf833df6b2e | a raw chunk of rock with bright orange copper ore nuggets in it |
+| ore_iron (지금은 안 씀, 아래) | b34 | 1a0318e4-961e-4b33-be6e-97913ccc2bb9 | a raw grey rock chunk with rusty brown iron ore patches, outlined |
 | ore_silver (R75) | d0 | 3812fc88-ad53-4e4a-92b9-ea4dc62a568c | a chunk of silver ore: dark warm brown rock, three large gleaming silver nuggets, outlined (생성 기록은 fable-dungeon2 prompts.md §2. 기존 아이콘 없음) |
 | saint_relic (R77) | e0 | 70cce42e-0b9b-462b-9d1c-2fde72df2390 | a broken piece of a golden halo: a thick curved half ring of bright gold, snapped ends, tied with a violet cloth strip, outlined (묶음 8cd72e8c-6a11-407a-bf58-a91292951c59, 10회, 스타일 그림 ore_silver·lantern·ingot_copper의 f01, 공통 설명은 b·c와 같되 색 이름 없이. 보라를 지키려고 팔레트에 맞추지 않음. 기존 아이콘 없음) |
 | ingot_copper | b58 | c4c2a65a-cad6-45c5-8190-3ac3fc8246d4 | a copper ingot, outlined |
@@ -68,19 +68,19 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | alchemy_table | a32 | 1b4fd271-a4a4-40d1-a666-d48043302c6f | a small wooden table with three potion bottles on top: red, orange and yellow |
 | workbench | b22 | 00de8e47-6de0-4fc9-8016-48f455673cdd | a small wooden carpenter's workbench with a saw on top, four legs, outlined |
 | anvil | b24 | 0b5bbc72-4340-41f5-a8f0-80ecab52ee21 | a grey iron blacksmith's anvil on a wooden block, outlined |
-| relic_bench | c18 | c4bf333f-0ff5-4bef-b0a4-5b9fa30fe320 | a small dark wooden bench covered with an ivory cloth, a gold reliquary box and a lit candle on it, outlined |
+| relic_bench (지금은 안 씀, 아래) | c18 | c4bf333f-0ff5-4bef-b0a4-5b9fa30fe320 | a small dark wooden bench covered with an ivory cloth, a gold reliquary box and a lit candle on it, outlined |
 | storage_chest | b53 | 9fc85a20-e5d6-425c-b543-462af1fde150 | a wooden storage chest with iron bands and a gold lock, front view, outlined |
 | stone_wall (지금은 안 씀, 아래) | b55 | e4c3d17f-eacf-4891-ac85-99a8a5943de1 | a short section of grey stone brick wall, outlined |
 | door (지금은 안 씀, 아래) | a38 | 080313c0-4b00-489e-babd-38febbd2d668 | a wooden arched door with iron hinges set in a grey stone frame |
 | stone_floor (지금은 안 씀, 아래) | b41 | 0a9cee19-14ab-4e76-9c6c-68db7456daa6 | a square of grey flagstone floor seen from above, four slabs, outlined |
 | lantern (등불 기둥) (지금은 안 씀, 아래) | c26 | 5687428f-0dd1-4c6d-91a2-d05ef7a300ac | a street lantern on a wooden post with a bracket, warm light, outlined |
-| money | a41 | 1f324602-d5b8-4cc0-a813-282a87b43525 | a silver coin with a small gold flame stamped on it |
+| money (지금은 안 씀, 아래) | a41 | 1f324602-d5b8-4cc0-a813-282a87b43525 | a silver coin with a small gold flame stamped on it |
 | meat | b46 | f8020613-ced3-4ad1-918f-6d14ad9f79ad | a raw meat haunch on a bone, outlined |
 | snare | c16 | 686ddb45-a469-4bba-94a7-2366b7319345 | a hunter's snare: a ring of twisted rope and a wooden toggle, outlined |
 | boss_relic | a44 | c0068804-95d7-444f-88e7-d8d1d35c55c2 | a sinister dark stone reliquary box bound with blood-red bands, a demon-orange flame burning inside, grim |
 
 생성하지 않은 21종:
-- 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 덩이버섯만은 2026-12-30부터 손그림이다(아래). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
+- 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 덩이버섯은 2026-12-30부터 손그림이고(아래), 납작한 돌과 곰팡이 돌은 바닥 그림까지 함께 손그림이 됐다(맨 아래 절). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
 - 1단계 무기 5종(`*_t1`): 기본 무기 아이콘에서 build.py `tier1()`이 만든다. 쇠와 나무를 철 갑옷의 회색(IRON)으로, 금 장식 몇 픽셀(GOLD1), 왼쪽 위에 금 마름모 표식(5x5, 기존 세트의 금 표식 자리). 성광은 햇살만 회색으로, 가운데 금빛은 그대로
 - 은 무기 5종(`*_t2`, R79): 기본 무기 아이콘에서 build.py `tier2()`가 만든다. 쇠를 차가운 은 8단(SILVER, f 묶음의 색)으로, 나무 자루를 청회색 감개로, 활대는 은으로, 성광은 금 심지 둘레의 빛살만 은으로, 금 장식 몇 픽셀(GOLD2), 왼쪽 위에 금 별 둘을 위아래로(1단계는 금 별 하나. 2026-12-29까지 은 별이었다: 금 하나가 은 둘보다 위로 읽힐 수 있고 은 장비에 묻혀 바꿈)
 
@@ -93,7 +93,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 - 은 주괴·은 갑옷은 팔레트에 SILVER 8단을 더해 맞춘다(북극성의 회색은 따뜻해서 은이 쇠로 보인다)
 - 외곽선: 곡괭이 머리만 외곽선이 없어 투명 쪽에 1px(#33211c, 채집물 stone_c의 짙은 갈색)를 둘렀다. 다른 도구는 b·c에서 외곽선이 같이 나왔다(가장자리의 어두운 픽셀 74~98%)
 - 손으로 찍은 픽셀은 1단계·은 무기의 표식, 철과 은 곡괭이·활의 금 장식(GOLD1, GOLD2), 기본 쇠의 빛나는 점(GLEAMS)뿐이다
-- 품질 점검 1211(그림 점검 10번, 생성 0회): 1배 핫바 칸(#2e2a26)에서 묻히던 셋. 괭이 자루 오른쪽 줄 8px을 곡괭이 자루의 밝은 나무색 셋으로(`hoe_handle`), 철광석의 갈색 점(덩이 안쪽만)을 녹빛 셋 #78341b #af5921 #d7804e로(`iron_rust`), 재 버섯은 바닥 그림(fable-surface `ash_caps_lit`)의 갓 윗 가장자리를 밝혀 그대로 복사(R70). 아이콘 70개를 모두 칸 위 1배로 보고(칸과 밝기 차 24 이상인 픽셀 비율, 그리고 눈으로) 나머지는 읽혀서 두었다(가장 약한 것: 작은 돌 b, 낡은 가죽, 낫 자루). 전후 화면: 저장소 밖 `quality2-1211/objects/icons_{1,2}_{before,after}.png`
+- 품질 점검 1211(그림 점검 10번, 생성 0회): 1배 핫바 칸(#2e2a26)에서 묻히던 셋. 괭이 자루 오른쪽 줄 8px을 곡괭이 자루의 밝은 나무색 셋으로(`hoe_handle`), 철광석의 갈색 점을 녹빛으로(`iron_rust`, 2026-12-30에 손그림으로 바뀌며 지움), 재 버섯은 바닥 그림(fable-surface `ash_caps_lit`)의 갓 윗 가장자리를 밝혀 그대로 복사(R70). 아이콘 70개를 모두 칸 위 1배로 보고(칸과 밝기 차 24 이상인 픽셀 비율, 그리고 눈으로) 나머지는 읽혀서 두었다(가장 약한 것: 작은 돌 b, 낡은 가죽, 낫 자루). 전후 화면: 저장소 밖 `quality2-1211/objects/icons_{1,2}_{before,after}.png`
 
 ## 4. 남은 흠
 
@@ -186,3 +186,22 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 - 한계: 평가자에게 프로젝트의 지침과 성수의 커밋 제목이 딸려 갔다. 이 두 차례의 성수 답은 세지 않았다
 - 버린 판: 병 밖의 녹색 연기(십자 둘로 보여 회복 같다), 가는 병(칸에서 막대로 보인다), 쌓은 동전(통이나 빵으로 보인다), 과녁 무늬 동전(두루마리나 바퀴로 보인다)
 - 다시 만들기: `python3 assets/concept/05-ui/fable-icons/src/redrawn.py --copy` → Godot `--import`
+
+## 첫날에 보이는 여덟 (2026-12-30, 생성 0회)
+
+첫날에 만나는 아이콘 54개를 섞어 이름 없이 두 명에게 물어, 못 읽은 것을 `src/redrawn.py`에 손으로 다시 찍었다. 모두 안쪽 14도트 안이다.
+
+| 아이콘 | 전에 보인 것 | 새 그림 |
+|---|---|---|
+| altar_upgrade, altar_upgrade2 | 계산대, 종 | 등불이 놓인 제단과 굵은 금 화살표(둘째는 둘). 코드 그림(`ItemIcons.MAPS`)에서 파일로 옮겼다(`ItemIcons.ROWS`) |
+| money | 물방울 무늬 원반, 자루 | 테두리가 밝은 은화 두 닢 |
+| relic_bench | 무엇인지 모름 | 천을 덮은 상 위에 촛불과 금 그릇 |
+| stone_c | 쇠 주괴, 판석 | 윗면이 밝은 둥글고 납작한 돌 |
+| stone_mould | 이끼 뭉치, 수정 | 잿빛 돌 위에 옅은 녹색 반점 |
+| ore_copper, ore_iron | 둘을 서로 헷갈림 | 구리는 주황 덩이가 박힌 검은 돌, 철은 은회색 덩이가 붙은 돌(던전 벽의 철맥과 같은 색) |
+
+- 납작한 돌과 곰팡이 돌은 바닥에 놓인 그림도 같은 파일이라 `--copy`가 `item_<이름>_f01.png`까지 함께 쓴다(04-env/fable-surface와 game/art/fable)
+- 눈가림(차례마다 새로 두 명, 확신 1~5): @@BLIND@@
+- 버린 판: 쌓은 동전과 세 닢 더미(통이나 해골로 보임), 가는 화살표(제단 위의 십자가로 보임), 16도트를 꽉 채운 판(칸의 안쪽 틀이 가장자리를 덮음)
+- 그대로 둔 것: 성광과 괭이(확신 2~3. 전에 만든 새 안이 이기지 못했다), 수집 창의 화살 표식(코드 그림)
+- 다시 만들기: `python src/redrawn.py --copy` (pillow)

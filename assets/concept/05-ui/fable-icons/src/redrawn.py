@@ -1,14 +1,27 @@
 #!/usr/bin/env python3
 """Icons that people who did not know them could not name, drawn anew by hand: no generation. armor_t1 (a face, a bug), wild_healing (a face), snare (the letter Q),
 hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore),
-holy_water (a dagger, point down), money (a camp fire, a brazier); potion_buff and potion_poison had the bottle of potion_healing, and only their colours to tell them by.
+holy_water (a dagger, point down), money (a camp fire, a brazier; then a drop, a sack), relic_bench (somebody at a desk), altar_upgrade and altar_upgrade2 (a till, a bell on
+a box: the rows of the relic bench that raise the altar, no items), stone_c (an iron ingot), stone_mould (a crystal, cotton); potion_buff and potion_poison had the bottle of
+potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock.
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
 snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
 hide_fine's, with a bite out of one side and no hole (with one it is a stump); the holy water has square shoulders and blue water, as no potion has, and the four-pointed
 star of the holy light (no cross: an upside down one is the saint's); the potions keep their herbs' colours, and each has a bottle and a stopper
-of its own: round, tall, three-cornered with a froth; the money is two coins with the altar's flame, in plain grey, for the silver ingot is blue."""
+of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
+has the ivory cloth, the cup, the casket and the candle of the bench that stands in the world; the altar has its rows of lamps, with the candles or the halo it gets, and an
+arrow; the flat stone is a round pebble. The two stones lie on the ground with the same picture (GROUND), as every stone does."""
+import shutil
+import sys
+from pathlib import Path
+
 from hats import draw
+from slots import OUT
+
+ROOT = Path(__file__).resolve().parents[5]
+GROUND = {"stone_c", "stone_mould"}
+GROUND_DIRS = ("assets/concept/04-env/fable-surface", "game/art/fable")
 
 REDRAWN = {
     "armor_t1": ({"k": "1a1319", "n": "322d2d", "N": "6f7171", "i": "989a96", "I": "b7b9ba", "J": "e6e5e0", "y": "a87a08", "Y": "d09902", "W": "f6bd13", "b": "514d49"}, """
@@ -182,24 +195,147 @@ REDRAWN = {
 ..kgyyyyuuuunk..
 ...kkkkkkkkkk...
 ................"""),
-    "money": ({"k": "322d2d", "U": "ffffff", "T": "cdd3d8", "S": "989a96", "s": "787980", "M": "4d5051", "I": "b7b9ba", "i": "8c8b8f", "d": "5e5d5b"}, """
+    "money": ({"u": "787980", "k": "322d2d", "n": "5e5d5b", "m": "8c8b8f", "s": "989a96", "h": "b7b9ba", "H": "cdd3d8", "W": "ffffff"}, """
 ................
 .......kkkkk....
-......kIIIIik...
-.....kIIiiiidk..
-....kkkkkdiiidk.
-...kUUUUTkiiidk.
-..kUUTTTTSkiidk.
-.kUUTTMTTTSkddk.
-.kUTTMMTTTSkdMk.
-.kUTTMUMTTSkMk..
-.kUTMUUMTSSkk...
-.kTTMUUMTSsk....
-..kTTMMTSsk.....
-...kSSSssk......
+.....kkhhhsmkk..
+.....khsuuuumk..
+....kkkkkhumumk.
+..kkWWWHhkkmmuk.
+..kWHmmmmhkmmuk.
+.kWHmhWnhmhkmuk.
+.kWmhhWnhhmkumk.
+.kWmhhWnhhmkmk..
+.kHmhhWnhhmkkk..
+.kHhmhWnhmsk....
+..khhmmmmsk.....
+..kkshhsskk.....
 ....kkkkk.......
+................"""),
+    "relic_bench": ({"k": "2c1404", "o": "7f3907", "O": "a05f22", "g": "d09902", "G": "f6bd13", "Y": "ffdd9f", "c": "9b663a", "d": "c7a482", "D": "e2c594", "I": "f1ddb3", "w": "ffffff", "f": "f8a102"}, """
+................
+.............f..
+.............w..
+.kGGGkkkkkkk.I..
+.kYGgkkOgOOkkIk.
+..kGkkOGGGOkkIk.
+..kGkkoOgOokGGG.
+.kkkkkkkkkkkkkk.
+.kIIIIIIIIIIIDk.
+.kDIDDIDDIDDIDk.
+.kDDdDDdDDdDDck.
+.kYdYdYdYdYdYdk.
+.kkkkkkkkkkkkkk.
+..kok......kok..
+..kkk......kkk..
+................"""),
+    "altar_upgrade": ({"k": "1a1319", "q": "7d6a59", "Q": "a08973", "P": "c7a482", "Y": "f6bd13", "W": "fff0b0", "r": "b54c0b", "R": "f8a102", "I": "f1ddb3", "i": "c7a482"}, """
+................
+..W........W....
+..R........R....
+.kIkkkkkkkkIk...
+.kIPWPPWPPWIk...
+.kIQRQQRQQRkk...
+.kIqrqqrqqkYk...
+.kIQWQQWQkYYYk..
+.kiQRQQRkYYYYYk.
+.kiqrqqrkkYYYkk.
+.kiQWQQWQkYYYk..
+.kiQRQQRQkYYYk..
+.kYqrqqrqkYYYk..
+.kPPPPPPPkYYYk..
+.kkkkkkkkkkkkk..
+................"""),
+    "altar_upgrade2": ({"k": "1a1319", "q": "7d6a59", "Q": "a08973", "P": "c7a482", "Y": "f6bd13", "W": "fff0b0", "r": "b54c0b", "R": "f8a102", "I": "f1ddb3", "i": "c7a482", "b": "70889a"}, """
+................
+...bYYYYYYb.....
+..Y........Y....
+.WY........YW...
+.IkkkkkkkkkkI...
+.IPWPPWPPWPkI...
+.iQRQQRQQRkYk...
+.iqrqqrqqkYYYk..
+.YQWQQWQkYYYYYk.
+.kQRQQRQkkYYYkk.
+.kqrqqrqqkYYYk..
+.kPPPPPPPkYYYk..
+.kIiIiIiIkYYYk..
+.kPPPPPPPkYYYk..
+.kkkkkkkkkkkkk..
+................"""),
+    "stone_c": ({"k": "221e1c", "x": "33302f", "a": "474341", "b": "625c58", "c": "7f7871", "d": "a29a90", "e": "c4bcb0"}, """
+................
+................
+................
+................
+.....kkkkkk.....
+...kkddeeddkk...
+..kcdeedddddck..
+.kcddddcdddccbk.
+.kbccddddcccbbk.
+.kabbccccccbbak.
+..kaabbbbbbaak..
+...kkxaaaaxkk...
+.....kkkkkk.....
+................
+................
+................"""),
+    "stone_mould": ({"k": "26241f", "a": "3d3931", "b": "5e5d5b", "c": "7f7f7a", "d": "a1a0a0", "g": "5c7a4c", "l": "a9c795", "L": "d9f0c4"}, """
+................
+................
+......kkkkk.....
+....kkdLldckk...
+...kdLLLLlccgk..
+..kdlLLlLLlgcbk.
+..kdglLLLlcccbk.
+.kclcgllgcccLck.
+.kdLlccgccclLlk.
+.kLLLgccccgLLlk.
+.klLlcbcbccllgk.
+.kbcgbbbbbbcgbk.
+..kabbbabbbbak..
+...kkaaaaaakk...
+.....kkkkkk.....
+................"""),
+    "ore_copper": ({"k": "221c1c", "a": "3a3634", "b": "5e5d5b", "c": "7f7f7a", "r": "8b2804", "o": "dd7017", "O": "ff8f0d", "y": "ffc83a", "Y": "fff0b0"}, """
+................
+.....kkkkkk.....
+...kkccbkokkk...
+..kcccbkyYookk..
+..kccbkyYOOrcbk.
+.kkkkbkOOorkcbk.
+.kyYokbkorkbcbk.
+.kYOOrkbkkbbbak.
+.koOorkccbkkkbk.
+..krrkccbkyYokk.
+.kakkcccbkYOOrk.
+.kabccbbbkoOork.
+..kabbbbabkrrk..
+...kkaabaakkk...
+.....kkkkkk.....
+................"""),
+    "ore_iron": ({"k": "1c1a1e", "a": "34343c", "b": "54565e", "c": "7c8088", "d": "a5adb2", "e": "d8dee0", "r": "6a2d18", "R": "a8502a"}, """
+................
+.......kkkk.....
+...kkkkdeedkk...
+..kdeekdccbkdk..
+.kdeedckcbkdeek.
+.kedccbkkkdeddk.
+.kdccbakRkdccbk.
+.kcbbakRrkcbbak.
+.kkkkkkrkkkkkkk.
+.kdeedkkdeedkRk.
+.kedccbkedccbkk.
+.kdccbakdccbbak.
+.kcbbakkcbbbak..
+..kaakRrkkaakk..
+...kkkkkk.kk....
 ................"""),
 }
 
 if __name__ == "__main__":
     draw(REDRAWN)
+    if "--copy" in sys.argv:
+        for name in sorted(GROUND):
+            for folder in GROUND_DIRS:
+                shutil.copyfile(OUT / f"{name}_f01.png", ROOT / folder / f"item_{name}_f01.png")
