@@ -1,0 +1,4 @@
+script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn --apart
+script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=scatter --apart
+script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=cross --apart
+script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=slam --apart

@@ -7,6 +7,9 @@ extends SceneTree
 ## Pictures: OUT/<class>_<fight>_<quiet|one|two>_<up|down>_<ticks since the danger began>.png: quiet is the fight with no skill at all; one and two are the
 ## classes' signatures (R) and then their first (second) choice skills (3); in down one of the allies is.
 ## Words: OUT/crowd_<class>_<fight>.txt, for each picture where on it everything is, in its own pixels: me, each ally (down or not), and what is about to hit.
+## With --apart (apart.txt): the most crowded moment of `one` stands still and is taken again and again with one thing of it gone each time (only_: with nothing
+## else of the skills), to see what a white
+## spot or a wrong colour is made of. OUT/apart_<class>_<fight>_<what is gone>.png; the words say what there was.
 
 const ROUNDS: PackedStringArray = ["quiet", "one", "two"]
 ## Each round has two halves of these ticks: R, then 3, the ally that goes down (the second half), the danger, the pictures (ticks since the danger).
@@ -64,7 +67,7 @@ func _go() -> void:
 	for i: int in 200:
 		_keep()
 		await process_frame
-	for round: String in ROUNDS:
+	for round: String in ROUNDS if not _apart() else PackedStringArray(["one"]):
 		await _round(round, middle)
 		for path: String in _shots:
 			_shots[path].save_png(path)
@@ -138,6 +141,9 @@ func _round(round: String, middle: Vector2) -> void:
 				_danger(a)
 			for p: Player in _all:
 				_press(p, age, a, middle)
+			if _apart() and half == 1 and age == DANGER_AT + SHOTS[-1]:
+				await _take_apart()
+				return
 			if SHOTS.has(age - DANGER_AT):
 				await _shot("%s_%s_%s_%s_%d" % [_all[0].class_id(), _fight, round, ["up", "down"][half], age - DANGER_AT], a)
 		_say("CROWD %s %s %d not used: %s %s" % [_fight, round, half, _due.values(), _no])
@@ -252,6 +258,85 @@ func _shot(name: String, a: Arena) -> void:
 		for m: BossFight.Beam in f.beams:
 			line += " beam!=%s-%s" % [_at(m.from), _at(m.from + m.dir * m.length)]
 	_say(line)
+
+
+static func _apart() -> bool:
+	return OS.get_cmdline_user_args().has("--apart")
+
+
+## What stands still is taken whole, then without one kind of thing, without one skill's picture, and with a lower ceiling.
+func _take_apart() -> void:
+	paused = true
+	var v: View3D = View3D.live
+	if v == null:
+		return
+	var kinds: Dictionary[String, Array] = {}
+	for n: Node in v.casts.find_children("*", "Node3D", true, false):
+		var g: GeometryInstance3D = n as GeometryInstance3D
+		var kind: String = "lamps" if n is OmniLight3D else "bits" if n is GPUParticles3D else ""
+		if kind.is_empty() and g != null and g.material_override is ShaderMaterial:
+			kind = (g.material_override as ShaderMaterial).shader.resource_path.get_file().get_basename()
+		elif kind.is_empty() and g != null:
+			kind = "others"
+		if not kind.is_empty():
+			var those: Array = kinds.get_or_add(kind, [])
+			those.append(n)
+	for n: Node in v.glints.get_children():
+		var sparks: Array = kinds.get_or_add("sparks", [])
+		sparks.append(n)
+	for kind: String in kinds:
+		_say("APART %s %d" % [kind, kinds[kind].size()])
+		for n: Node3D in kinds[kind]:
+			if n is OmniLight3D:
+				_say("APART   %s %.1f of %.1f at %s" % [n.get_class(), (n as OmniLight3D).light_energy, (n as OmniLight3D).omni_range, _at(v.ground_under(v.cam.unproject_position(n.global_position)))])
+			elif n is GPUParticles3D:
+				_say("APART   bits %s" % ((n as GPUParticles3D).process_material as ParticleProcessMaterial).color)
+	await _again("whole")
+	for kind: String in kinds:
+		await _without(kinds[kind], kind)
+		var others: Array = []
+		for o: String in kinds:
+			others.append_array(kinds[o] if o != kind else [])
+		await _without(others, "only_" + kind)
+	await _without([v.cards], "people")
+	for id: int in v.casts._shows:
+		await _without([v.casts._shows[id].root], "show_%d_%s" % [id, _skill_of(id)])
+	for w: Node in v.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = (w as WorldEnvironment).environment
+		_say("APART glow %s intensity %.2f strength %.2f bloom %.2f from %.2f tonemap %d white %.1f" % [env.glow_enabled, env.glow_intensity, env.glow_strength, env.glow_bloom,
+			env.glow_hdr_threshold, env.tonemap_mode, env.tonemap_white])
+		env.glow_enabled = false
+		await _again("glow")
+		env.glow_enabled = true
+	for most: float in [0.8, 0.5]:
+		for path: String in [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR]:
+			v.casts.shader(path).set_shader_parameter(&"ceiling", most)
+		await _again("ceiling_%d" % roundi(most * 10.0))
+
+
+func _skill_of(id: int) -> String:
+	for c: ChoiceCasts.Cast in _main.arenas[_main.current_map].casts.list:
+		if c.id == id:
+			return c.skill
+	return "gone"
+
+
+func _without(gone: Array, what: String) -> void:
+	var were: Array[Node3D] = []
+	for n: Node3D in gone:
+		if n.visible:
+			were.append(n)
+			n.visible = false
+	await _again(what)
+	for n: Node3D in were:
+		n.visible = true
+
+
+func _again(what: String) -> void:
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/apart_%s_%s_%s.png" % [OS.get_environment("OUT"), _all[0].class_id(), _fight, what])
 
 
 func _say(line: String) -> void:
