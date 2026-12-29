@@ -320,7 +320,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `combat/` | 아레나(이단·생물·보스·날아가는 것), 스킬, 보스 시뮬레이션과 그림 |
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
-| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 가방 옆 "내 장비"(`worn_panel.gd`: 지금 무기와 갑옷, 실제로 막는 수. 부위가 여럿이면 여섯 칸: 아직 `--test-gear=slots...` 장면에서만), 설명 카드(`info_card.gd`. 재료는 만드는 것의 아이콘까지: `Crafting.makes`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
+| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 가방 옆 "내 장비"(`worn_panel.gd`: 지금 무기와 갑옷, 실제로 막는 수. 부위가 여럿이면 여섯 칸: 아직 `--test-gear=slots...` 장면에서만), 설명 카드(`info_card.gd`. 재료는 만드는 것의 아이콘까지: `Crafting.makes`. 닳은 장비는 고치는 재료와 가진 수까지), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |

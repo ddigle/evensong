@@ -29,10 +29,11 @@ extends Node
 ##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
+##   cost     a worn sword's card with what mends it, one ingot of two in the bag; _worn the armour's, on
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two",
-	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own"]
+	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -98,6 +99,15 @@ func set_up() -> void:
 			p.test_aim = Vector2(0, -16)
 		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two":
 			_six_parts()
+		"cost", "cost_worn":
+			for worn_out: ItemStack in [p.inventory.stack_at(p.inventory.selected), p.inventory.armor] as Array[ItemStack]:
+				worn_out.durability = worn_out.max_durability() / 2
+				var by: Crafting.Ingredient = Crafting.recipe(StringName("repair_%s" % worn_out.id)).inputs[0]
+				for slot: int in p.inventory.size():
+					if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == by.item:
+						p.inventory.slots[slot] = null
+				p.inventory.add(by.item, 1)
+			main.hud.set_open(true)
 		"makes", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own":
 			_silver_for_a_blade()
 			if what == "makes_named":
@@ -305,6 +315,10 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what == "cost":
+		_hover(main.player.inventory.stack_at(main.player.inventory.selected).id)
+	elif what == "cost_worn":
+		main.hud.hover_at(Vector2(Hud.armor_slot_origin(main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
 	elif what.begins_with("makes"):
 		if what == "makes_pad":
 			Pad.on = true

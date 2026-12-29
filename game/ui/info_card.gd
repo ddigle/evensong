@@ -329,7 +329,7 @@ static func _damage(s: ItemStack, who: Player) -> int:
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
 ## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: the
 ## third blow goes first (third_line), then who uses it, then the item's own words. A material: what it makes (Crafting.makes, `chests` those beside
-## the open station), the first of all to go.
+## the open station), the first of all to go; a worn piece: what repairs it (note_of).
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
 	var c: Content = of_stack(s, who)
 	if inv != null:
@@ -337,6 +337,8 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		if test_own and who != null:
 			made = made.filter(func(row: Array) -> bool: return Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.output == row[0] and r.allows(who.class_id())))
 		c.icons(made)  # under the stations it goes to
+	var note: String = note_of(s, inv, chests)
+	c.reword(NamesKo.item_note(s.id), note)
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
@@ -348,9 +350,15 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 			c.leave_out([_left_line(s)])
 		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
 		c.blocks.append(bare if bare.size() > 1 else rows)
-		spare.append_array([NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		spare.append_array([note, NamesKo.item_does(s.id, s.grade)])
 	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
 	return c
+
+
+## The item's note, for a worn piece of gear with what repairs it and how much of that `inv` has (`chests`: beside the open anvil): no line more.
+static func note_of(s: ItemStack, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
+	var r: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % Element.plain(s.id))) if inv != null and s.worn() and Gear.repair_on else null
+	return NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests)) if r != null else NamesKo.item_note(s.id)
 
 
 static func _against(inv: Inventory, mine: ItemStack) -> String:
@@ -377,7 +385,7 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 
 
 ## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
-static func of_armor(worn: ItemStack, from: String = "") -> Content:
+static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, chests: Array[WorldData.Chest] = []) -> Content:
 	if worn == null:
 		var c: Content = Content.new("갑옷 칸")
 		c.line("입은 갑옷이 없습니다.")
@@ -386,6 +394,7 @@ static func of_armor(worn: ItemStack, from: String = "") -> Content:
 			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
+	c2.reword(NamesKo.item_note(worn.id), note_of(worn, inv, chests))
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
 	return c2
 
@@ -576,14 +585,14 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> 
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
-	_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 
