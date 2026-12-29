@@ -1,5 +1,5 @@
-"""The sealed tomb of the second dungeon, before it is opened and after: a stone chest on two steps. Shut: chains run over its lid to the sun's seal
-(the second entrance's: ways.py), its four candles burn low. Open: the lid is thrust off to the back, the chains lie torn, half a seal is left,
+"""The sealed tomb of the second dungeon, before it is opened and after: a stone chest on two steps. Shut: chains run from its lid to the sun's seal
+(the second entrance's: ways.py), its four candles burn low. Open: the lid is thrust off to the back, the chains lie torn, the seal is broken in two,
 the candles are out, and what came up through it has left its roots.
 
 As fine as tales.py: 32 dots to a tile (FINE; bake.py halves them). X right, Y toward the viewer, Z up, in dots; the lowest step's front at Y = 0."""
@@ -52,11 +52,11 @@ def skull(s, x, y, z, r=1., tilt=0, d=0):
 def link(s, c, d, k, pal=IRON, r=1.):
     """a link of a chain at c along d, flat or on edge by turns"""
     d = np.array(d, float); d /= np.linalg.norm(d); up = np.array((0, 0, 1.)) if abs(d[2]) < .8 else np.array((0, 1., 0)); q = np.cross(d, up); q /= np.linalg.norm(q); n = np.cross(q, d); c = np.array(c, float); R = np.stack([q, n, d], 1)
-    if k % 2: s.box(c, (.7 * r, 1.3 * r, 1.7 * r), pal, base=3.2, R=R, g=7100); return
+    if k % 2: s.box(c, (.5 * r, 1.1 * r, 1.5 * r), pal, base=3.6, R=R, g=7100); return
     for a in (-1, 1): s.box(c + q * a * 1.35 * r, (.6 * r, .6 * r, 2.3 * r), pal, base=.6 + (a > 0) * 1.2, R=R, g=7100); s.box(c + d * a * 2.1 * r, (1.6 * r, .6 * r, .6 * r), pal, base=1, R=R, g=7100)
 
 
-def chain(s, pts, step=3.3, pal=IRON, r=1.3):
+def chain(s, pts, step=3.3, pal=IRON, r=1.5):
     pts = [np.array(q, float) for q in pts]; L = [np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])]; t = step / 2; i = k = 0
     while i < len(L):
         if t > L[i]: t -= L[i]; i += 1; continue
@@ -97,7 +97,7 @@ def chest(s, open_):
 
 
 def lid(s):
-    """about 0, 0, 0 = the middle of its underside: a slab, a second, a sword and a sun carved along it"""
+    """about 0, 0, 0 = the middle of its underside: three slabs, each smaller than the last, a sword carved along the top one"""
     bx(s, -X - 3.4, X + 3.4, -16.6, 16.6, 0, 3.4, STONE, base=1.2, mat=hewn(20, crack=True), g=7400); bx(s, -X - .4, X + .4, -13.4, 13.4, 3.4, 6, STONE, base=1, mat=hewn(21, crack=True), g=7401); bx(s, -X + 3.4, X - 3.4, -10, 10, 6, 7, STONE, base=1.9, mat=hewn(22), g=7402)
     bx(s, -12, 21, -1.2, 1.2, 7, 8.8, STONE, base=.4, g=7403); bx(s, -15, -12.4, -6, 6, 7, 8.8, STONE, base=.4, g=7403); bx(s, -21.6, -15, -.9, .9, 7, 8.6, STONE, base=.8, g=7403); s.cyl((-23, 0, 7.8), 2, .9, STONE, base=.4, g=7403); s.box((22, 0, 7.8), (1.4, 1.4, .8), STONE, base=.6, R=Rz(45), g=7403)
 
@@ -129,9 +129,9 @@ def tomb_sealed(s):
     chest(s, False); M = (Y0 + Y1) / 2
     with at(s, 0, M, Z1): lid(s)
     c = np.array((0, Y1 + 4.4, Z1 - 1.6)); top = Z1 + 8; f = Y1 + 5.2
-    for a in (-1, 1):      # over the lid from the back, down its front edge to the seal; and from the seal to the rings at the foot
-        chain(s, [(a * 24, M - 17.6, Z1 + 3), (a * 23, M - 14, top - 3), (a * 20, M - 10.6, top + .2), (a * 15, M + 10.6, top + .2), (a * 13.6, M + 14, top - 2.6), (a * 12, f - .4, Z1 + 4), (a * 5, f, Z1)], 3.4); chain(s, [(a * 5, f, Z1 - 4), (a * 17, f - 1, Z0 + 8.6), (a * 30.4, f - 1.4, Z0 + 2.6)], 3.4)
-        s.cyl((a * 31.6, Y1 + 2.8, Z0 + 2), 2.2, .7, IRON, base=1.4, R=Rx(90), mat=lambda fa, p, h: np.where(np.hypot(p[:, 0], p[:, 1]) < 1, 4, 0), g=7610)
+    for a in (-1, 1):      # from the bolts on the lid down its front edge to the seal; and from the seal to the rings at the foot
+        chain(s, [(a * 20.4, M - 6.4, top + .2), (a * 15, M + 10.6, top + .2), (a * 13.6, M + 14, top - 2.6), (a * 12, f - .4, Z1 + 4), (a * 5, f, Z1)], 3.4); chain(s, [(a * 5, f, Z1 - 4), (a * 17, f - 1, Z0 + 8.6), (a * 30.4, f - 1.4, Z0 + 2.6)], 3.4)
+        s.cyl((a * 31.6, Y1 + 2.8, Z0 + 2), 2.2, .7, IRON, base=1.4, R=Rx(90), mat=lambda fa, p, h: np.where(np.hypot(p[:, 0], p[:, 1]) < 1, 4, 0), g=7610); s.cyl((a * 20.8, M - 7.6, top - .4), 3.2, .7, IRON, base=2.4, g=7610); s.ball((a * 20.8, M - 7.6, top + .6), (1.6, 1.6, 1.2), IRON, base=.6, g=7611)
     sun(s, c, Rx(-90) @ Rz(22.5), SEAL, True); [candle(s, x, y, z, h, True, i) for i, (x, y, z, h) in enumerate(CANDLES)]
     moss(s, ((-30, -2.6, 5.2, 4, 2), (-26, -.6, 2.8, 3, 1.4), (33, -40, 5.2, 4, 2.4), (-34, M - 10, Z1 + 3.6, 3, 3.4)))
 
@@ -149,10 +149,10 @@ def tomb_open(s):
             (((15, M, 14), (18, Y1 - 6, 25), (20, Y1 - .4, Z1 + 1.7), (21.6, Y1 + 3.2, 19), (18.6, Y1 + 4.6, 10), (23, -2.4, 6), (32, -.4, 3.4)), 2.4, .8), (((-22, M - 2, 14), (-29, M, 25), (-X - .4, M + 1, Z1 + 1.6), (-X - 4, M + 2, 17), (-X - 4.6, M + 5, 6)), 2.1, .9), (((2, M - 4, 13), (6, M - 6, 23), (3, M - 3, 31), (8, M - 1, 36)), 2, .6), (((-9, M - 3, 13), (-11, M - 5, 27), (-7, M - 4, 33)), 1.6, .6))): root(s, q, a, b, i)
     chain(s, [(-40, -9, 5.8), (-35.4, -4.4, 5.8), (-30, -5, 5.8)], 3.3); chain(s, [(27, 3, 1), (33, 3.6, 1), (40, 2, 1.2)], 3.3); chain(s, [(31, Y1 + 4, Z0 + 1.4), (33.4, -3.6, 5.8), (38, -5.4, 5.8)], 3.3); chain(s, [(-24, Y1 + 1.8, Z1 - .4), (-24.6, Y1 + 3.4, 19), (-23.8, Y1 + 3.6, 13)], 3.3)
     for a in (-1, 1): s.cyl((a * 31.6, Y1 + 2.8, Z0 + 2), 2.2, .7, IRON, base=1.4, R=Rx(90), mat=lambda fa, p, h: np.where(np.hypot(p[:, 0], p[:, 1]) < 1, 4, 0), g=7610)
-    half_sun(s, (-3.4, 1.4, 1.4), Rx(-62) @ Rz(-9), -1, DULL); half_sun(s, (16.6, 5, 1.2), Rx(-8) @ Rz(38), 1, DULL); [candle(s, x, y, z, max(2., h - 2.6), False, i) for i, (x, y, z, h) in enumerate(CANDLES)]
+    half_sun(s, (-3.4, 1.4, 1.4), Rx(-62) @ Rz(-9), -1, DULL); half_sun(s, (16.6, 5, 1.2), Rx(-8) @ Rz(38), 1, DULL); [candle(s, x, y, z, h - 1.4, False, i) for i, (x, y, z, h) in enumerate(CANDLES)]
     for i, (x, y, z, w, d) in enumerate(((-9, .8, 1.2, 2, 20), (-34, 2, 1, 1.6, 50), (36, -1, 3.6, 1.8, 10), (13, -3.4, 5.6, 1.3, 35))): s.box((x, y, z), (w, w * .8, w * .6), STONE, base=1.6, mat=hewn(30 + i), R=Rz(d) @ Ry(9), g=7800 + i)
     moss(s, ((33, -40, 5.2, 4, 2.4), (28, -1.6, 2.8, 3, 1.4)))
 
 
-ORIGIN = dict(tomb_sealed=(32, 45), tomb_open=(32, 45))
+ORIGIN = dict(tomb_sealed=(32, 40), tomb_open=(32, 40))
 ALL = {"tomb_sealed": tomb_sealed, "tomb_open": tomb_open}

@@ -1,7 +1,7 @@
 """What the four villagers' stories bring to the village: the farmer's scarecrow, the innkeeper's long table, the smith's grindstone, the miller's pinwheel.
 
 Carved twice as fine as the other props: 32 dots to a tile (FINE; bake.py halves them). X right, Y toward the viewer, Z up, in dots; the front of each
-stands at Y = 0. The pinwheel's sails are a model of their own round their hub (HUB of the pole's), for the game to turn."""
+stands at Y = 0 or a little behind it. The pinwheel's sails are a model of their own round their hub (HUB of the pole's), for the game to turn."""
 import sys
 from pathlib import Path
 sys.dont_write_bytecode = True; sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "oak-village/src"))
@@ -10,6 +10,7 @@ from kit import Ramp, angle, fl, hsh  # noqa: E402
 
 FINE = 2
 HUB = (0, -5.2, 50)
+WHEELS = "pinwheel_sails",
 WOOD = Ramp("c08a56", "a8744c", "8a5a3a", "734430", "582e26", "3f221f")
 DEAL = Ramp("dfa565", "c98a50", "ae7344", "915c3e", "734430", "582e26", "3f221f")
 HAY = Ramp("fbe08a", "f0c45c", "d8a943", "b6803a", "8c521d", "5e3820")
@@ -147,7 +148,7 @@ def long_table(s):
         [bx(s, min(a * 46.1, a * 46.9), max(a * 46.1, a * 46.9), y, y + 1, T - 9.2, T - 7.4, REDS, base=1.3, g=434) for y in (-33.6, -31, -28.4, -25.8)]
     # a plaited mat in the middle, where the evening's pot goes
     s.cyl((0, -29, T + 1), 5.8, .6, HAY, base=1, mat=lambda fa, p, h: np.where(fa == 2, (fl(np.hypot(p[:, 0], p[:, 1]) + .4) % 2) * 1.5 + (fl(angle(p) * 5 + 40) % 2) * .5, 1.6), g=440)
-    # bread on its board, a knife, bowls, mugs, a candle in a dish, and the day's askings, held down by a stone
+    # bread on its board, bowls, mugs, a candle in a dish, and the day's askings, held down by a stone
     with at(s, 17.6, -28.4, T + .5, -9):
         bx(s, -7.6, 7.6, -3.8, 3.8, 0, 1.2, WOOD, base=1.1, mat=grain(31), g=441); s.ball((-1.4, 0, 2.6), (5.2, 3.1, 2.9), LOAF, base=.9, mat=lambda fa, p, h: np.where((fl(p[:, 0] - p[:, 1] * .5 + 40.5) % 3 == 0) & (p[:, 2] > .6), -1, (p[:, 2] < -.4) * .9), g=442)
         s.cyl((5.2, .4, 1.6), 2.2, .5, LOAF, base=0, mat=lambda fa, p, h: np.where(np.hypot(p[:, 0], p[:, 1]) > 1.4, 2, 0), g=443)
@@ -161,13 +162,13 @@ def long_table(s):
 
 # ---- the smith: a grindstone in its frame, the last blade beside it
 def grindstone(s):
-    y, z = -17., 19.4; d = 24
+    y, z = -17., 23.4; d = 24
     with at(s, -3, y, 0, d):
         # the frame: two rails either side of the wheel on splayed legs
         for a in (-1, 1):
             bx(s, -17.4, 17.4, a * 5.6 - 1.4, a * 5.6 + 1.4, 16.4, 19.6, WOOD, base=1.3, mat=grain(3 + a), g=500 + a)
             for x in (-13.4, 13.4): s.beam((x, a * 5.6, 17), (x * 1.18, a * 8.6, 0), 3, WOOD, base=1.7, mat=grain(9 + a, 7, up=True), g=503 + a)
-            bx(s, -14, 14, a * 7.4 - .9, a * 7.4 + .9, 5.2, 7.2, WOOD, base=2.3, g=506 + a); s.box((0, a * 5.6, 20.3), (2.2, 1.7, 1.1), IRON, base=1.4, g=508 + a)
+            bx(s, -14, 14, a * 7.4 - .9, a * 7.4 + .9, 5.2, 7.2, WOOD, base=2.3, g=506 + a); s.box((0, a * 5.6, 21.6), (2.8, 1.5, 2.4), WOOD, base=2.4, g=508 + a)
         for x in (-15.6, 15.6): bx(s, x - 1.2, x + 1.2, -7, 7, 16.8, 19, WOOD, base=2, g=510)
         # the trough under it, water in it
         bx(s, -10.6, 10.6, -4, 4, 5.4, 6.4, WOOD, base=3, g=512)
@@ -176,9 +177,9 @@ def grindstone(s):
         def stone(fa, p, h):
             r = np.hypot(p[:, 0], p[:, 1]); n = hsh(fl(p[:, 0] + 60), fl(p[:, 1] + 60), fl(p[:, 2] + 60)); t = np.where(n < .14, .9, np.where(n > .9, -.8, 0)); q = fl(angle(p) * 7 + 60)
             side = np.where(r > h[0] - 1.2, -.9, np.where(np.abs(r - 8.4) < .5, .9, 0)) + np.where(r < 3.4, 1.6, 0); return np.where(fa == 2, side + t, .5 + (hsh(q, 3) < .25) * .8 + t * .6)
-        s.cyl((0, 0, z), 13, 3, ROCK, base=1.2, mat=stone, R=Rx(90), g=520); s.cyl((0, 0, z), 2, 8.6, IRON, base=1.6, R=Rx(90), g=521); s.box((0, 0, z), (1.6, 3.4, 1.6), WOOD, base=3, g=522)
+        s.cyl((0, 0, z), 13, 3, ROCK, base=1.2, mat=stone, R=Rx(90), g=520); s.cyl((0, 0, z), 2.6, 8.2, IRON, base=.8, R=Rx(90), g=521); s.box((0, 0, z), (1.6, 3.4, 1.6), WOOD, base=3, g=522)
         # the crank toward the viewer
-        with at(s, 0, 8.4, z, R=Ry(-38)): s.box((0, .4, 3.8), (1.1, .7, 5), IRON, base=1.8, g=523); s.cyl((0, 3, 8), 1.6, 2.8, REDS, base=1, R=Rx(90), g=524)
+        with at(s, 0, 8.4, z, R=Ry(-52)): s.box((0, .4, 4), (.9, .7, 5), IRON, base=2.2, g=523); s.cyl((0, 3, 8.6), 1.4, 2.8, DEAL, base=.2, R=Rx(90), g=524)
     # the last blade he forged, leaning on the frame
     a, b = np.array((17.4, -.4, .6)), np.array((8., -5.2, 31)); u = (b - a) / np.linalg.norm(b - a); P = lambda t: tuple(a + u * t)
     s.beam(P(0), P(21.4), 3, STEEL, base=1.1, mat=lambda fa, p, h: np.where(np.abs(p[:, 0]) < .55, 1.5, np.where(p[:, 0] < 0, -1, .3)), g=530); s.beam(P(-1.6), P(.2), 1.6, STEEL, base=1.4, g=530); s.beam(P(23), P(28), 1.8, WOOD, base=3, mat=lambda fa, p, h: (fl(p[:, 2] + 40) % 2) * 1.2, g=531); s.ball(P(29), (1.5, 1.4, 1.5), GOLD, base=1, g=532)
@@ -194,7 +195,7 @@ def pinwheel(s):
     def cut(fa, p, h):
         r = grain(4, 8, .8, up=True)(fa, p, h); t = fl(p[:, 2] + h[2]); front = (fa == 1) & (p[:, 1] > 0); u = fl(p[:, 0] + h[0]); days = front & (t > 11) & (t < 34) & (t % 9 < 6) & (t % 2 == 0) & (u > 1); return np.where(days, 3.4, r)
     s.box((0, y, z / 2 - .5), (2, 1.9, z / 2 - .5), WOOD, base=2, mat=cut, g=610); s.box((0, y, z - .4), (2.6, 2.5, 1.2), WOOD, base=1.3, g=611)
-    s.rod((0, y + 1, z - 3), (0, HUB[1], z - 3), .8, STEEL, base=3, g=613)
+    s.rod((0, y + 1, z), (0, HUB[1], z), .8, STEEL, base=3, g=613)
 
 
 def pinwheel_sails(s):
