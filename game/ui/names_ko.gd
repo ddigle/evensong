@@ -769,6 +769,12 @@ static func way_prompt(to: int, repairs: int = 0) -> String:
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
+## The note of gear `id` with what the anvil takes for it (held / needed, as its row's materials read) in place of "모루에서 고칩니다.", its last words.
+## The rare armour's either hide is a hide, as those words have it: with both named it is a row longer.
+static func mend_note(id: StringName, i: Crafting.Ingredient, have: int) -> String:
+	return "%s모루 수리: %s %d/%d" % [item_note(id).get_slice("모루에서 ", 0), ingredient(i) if i.others.is_empty() else "가죽", have, i.count]
+
+
 static func to_mend(repairs: int) -> String:
 	return " · 고칠 것 %d" % repairs if repairs > 0 else ""
 

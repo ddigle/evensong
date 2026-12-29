@@ -26,9 +26,18 @@ extends Node
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
 ##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone; _pad_empty, _named_empty, _named_pad none worn, the controller on the cloak's empty slot
+##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
+##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
+##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
+##   cost     a worn sword's card with what mends it, one ingot of two in the bag; _worn the armour's, on
+##   better   the first gear on and better in the bag (an element's, a worn one, one of another class): the merchant's arrow on them; _chest and in
+##            an open chest, _pad the controller on one, _sell at the merchant's, over what a sale fetches
+##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
+##            iron armour kept, at the merchant's: the ore of both its bars
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
-	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad"]
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
+	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "find", "find_chest", "find_shop"]
 ## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
 const PADS: PackedStringArray = ["slots_pad", "slots_pad_empty", "slots_named_pad"]
 ## IMPL: frames before the picture (--frames) the moment comes.
@@ -57,7 +66,7 @@ static func start(p_main: Main, p_what: String, p_frames: int) -> void:
 
 func set_up() -> void:
 	var p: Player = main.player
-	if what == "shop" or what == "sell":
+	if what == "shop" or what == "sell" or what == "makes_sell" or what == "better_sell" or what == "find_shop":
 		_at_the_merchant.call_deferred()  # he stands only once the start is over
 		return
 	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
@@ -83,6 +92,24 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"find", "find_chest":
+			var by_it: Array[Rect2i] = _chests_by_the_anvil()
+			if by_it.is_empty():
+				return
+			_better_gear()
+			_no_metal()
+			var mixed: WorldData.Chest = main.world.data.chest_at(by_it[0].position)
+			mixed.slots.fill(null)
+			for s: ItemStack in [ItemStack.new(&"stone_a", 40, 0), ItemStack.new(&"planks", 30, 0), ItemStack.new(&"sword_t2", 1, 0), ItemStack.new(&"hide_fine", 20, 0),
+					ItemStack.new(&"ore_silver", 3, 0),
+					ItemStack.new(&"ingot_silver", 2, 0)] as Array[ItemStack]:
+				Storage.put_in(mixed.slots, s, s.count)
+			main.hud._pin(Crafting.recipe(&"armor_t2"))
+			p.teleport(Arena.spawn_feet(Vector2i(by_it[0].get_center().x, by_it[0].end.y)))
+			main.camera.follow()
+			p.test_aim = Vector2(0, -16)
+			if what == "find_chest":
+				main.open_chest(by_it[0])
 		"peek":
 			var by: Array[Rect2i] = _chests_by_the_anvil()
 			if by.is_empty():
@@ -96,6 +123,46 @@ func set_up() -> void:
 			p.test_aim = Vector2(0, -16)
 		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad":
 			_six_parts()
+		"cost", "cost_worn":
+			for worn_out: ItemStack in [p.inventory.stack_at(p.inventory.selected), p.inventory.armor] as Array[ItemStack]:
+				worn_out.durability = worn_out.max_durability() / 2
+				var by: Crafting.Ingredient = Crafting.recipe(StringName("repair_%s" % worn_out.id)).inputs[0]
+				for slot: int in p.inventory.size():
+					if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == by.item:
+						p.inventory.slots[slot] = null
+				p.inventory.add(by.item, 1)
+			main.hud.set_open(true)
+		"makes", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own":
+			_silver_for_a_blade()
+			if what == "makes_named":
+				InfoCard.test_label = "만드는 것"
+			InfoCard.test_own = what == "makes_log_own"
+			if what.begins_with("makes_log"):
+				p.inventory.add(&"log", 2)
+				p.inventory.add(&"hide_worn", 1)
+			main.hud.set_open(true)
+		"better", "better_pad":
+			_better_gear()
+			main.hud.set_open(true)
+		"better_chest":
+			var here: Array[Rect2i] = _chests_by_the_anvil()
+			if here.is_empty():
+				return
+			_better_gear()
+			var box: WorldData.Chest = main.world.data.chest_at(here[0].position)
+			for item: StringName in [&"planks", &"sword_t2", &"bow_t2", &"armor_t2_fire", &"sword"] as Array[StringName]:
+				Storage.put_in(box.slots, ItemStack.new(item, 1, 0), 1)
+			p.teleport(_under(here[0]))
+			main.camera.follow()
+			main.open_chest(here[0])
+		"makes_chest":
+			var beside: Array[Rect2i] = _chests_by_the_anvil()
+			if beside.is_empty():
+				return
+			_silver_for_a_blade()
+			p.teleport(_under(beside[0]))
+			main.camera.follow()
+			main.open_chest(beside[0])
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
 			for slot: int in p.inventory.size():
@@ -241,6 +308,14 @@ func _at_the_merchant() -> void:
 	var better: StringName = StringName(String(first) + "_t1")
 	if what == "sell":
 		inv.add(better, 1)
+	elif what == "makes_sell":
+		_silver_for_a_blade()
+	elif what == "better_sell":
+		_better_gear()
+	elif what == "find_shop":
+		_better_gear()
+		_no_metal()
+		main.hud._pin(Crafting.recipe(&"armor_t1"))
 	main.open_shop(tile)
 	main.hud.shop.selected = maxi(Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == better), 0)
 
@@ -284,6 +359,26 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what == "cost":
+		_hover(main.player.inventory.stack_at(main.player.inventory.selected).id)
+	elif what == "cost_worn":
+		main.hud.hover_at(Vector2(Hud.armor_slot_origin(main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+	elif what.begins_with("makes"):
+		if what == "makes_pad":
+			Pad.on = true
+			main.hud.relabel()
+		_hover(&"planks" if what == "makes_many" else &"log" if what.begins_with("makes_log") else &"ingot_silver")
+		if what == "makes_pad":
+			main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), main.hud.hover_point))
+			main.hud.pad_enter()
+		if what == "makes_chest" and main.chest_open():
+			main.hud.hover_at(Vector2(main.hud.chest.slot_origin(0)) + Vector2(5, 5))
+	elif what == "better_pad":
+		Pad.on = true
+		main.hud.relabel()
+		_hover(&"sword_t2_fire")
+		main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), main.hud.hover_point))
+		main.hud.pad_enter()
 	elif what in PADS and not main.hud.worn.slots().is_empty():
 		Pad.on = true
 		main.hud.relabel()
@@ -310,6 +405,41 @@ func _moment() -> void:
 			main.craft_row(panel.selected)
 
 
+## Silver and planks for one weapon and not for the armour: a card with both kinds on it (InfoCard.icons).
+func _silver_for_a_blade() -> void:
+	var inv: Inventory = main.player.inventory
+	for slot: int in inv.size():
+		if inv.stack_at(slot) != null and inv.stack_at(slot).id in [&"ingot_silver", &"planks"]:
+			inv.slots[slot] = null
+	for i: Crafting.Ingredient in Crafting.recipe(&"sword_t2").inputs:
+		inv.add(i.item, i.count)
+
+
+## No bar and no ore in the bag.
+func _no_metal() -> void:
+	var inv: Inventory = main.player.inventory
+	for slot: int in inv.size():
+		if inv.stack_at(slot) != null and (str(inv.stack_at(slot).id).begins_with("ingot_") or str(inv.stack_at(slot).id).begins_with("ore_")):
+			inv.slots[slot] = null
+
+
+## The first sword in hand and the first armour's iron on, better gear in the bag.
+func _better_gear() -> void:
+	var inv: Inventory = main.player.inventory
+	for slot: int in inv.size():
+		if inv.stack_at(slot) != null and inv.stack_at(slot).max_durability() > 0:
+			inv.slots[slot] = null
+	var first: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"sword")
+	if first < 0:
+		inv.slots[0] = ItemStack.new(&"sword", 1, 0)
+		first = 0
+	inv.select(first)
+	inv.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
+	for s: ItemStack in [ItemStack.new(&"sword_t1", 1, 0, 30), ItemStack.new(&"sword_t2_fire", 1, 0), ItemStack.new(&"bow_t2", 1, 0),
+			ItemStack.new(&"armor_t2", 1, 0, 70), ItemStack.new(&"armor_t1", 1, 0)] as Array[ItemStack]:
+		inv.slots[inv.slots.rfind(null)] = s
+
+
 ## The parts' slots before there are any: the defence is what the design splits today's armour into, so the sum and the blows are the rules' own.
 func _six_parts() -> void:
 	var inv: Inventory = main.player.inventory
@@ -331,7 +461,9 @@ func _six_parts() -> void:
 
 
 func _exit_tree() -> void:
-	if what in PADS:
+	InfoCard.test_label = ""
+	InfoCard.test_own = false
+	if what in PADS or what == "makes_pad" or what == "better_pad":
 		Pad.on = false
 
 

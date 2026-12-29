@@ -1329,15 +1329,15 @@ func _show_prompt() -> void:
 		hud.show_prompt(k[0], k[1])
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
-		hud.peek = peek_for(player)
+		hud.peek = peek_for(player, hud.pin_needs())
 
 
-## What the chest player `p` aims at holds most of (Hud._draw_peek). In a session too: a client's world has every chest's contents, those of the
+## What the chest player `p` aims at holds most of (Hud._draw_peek), what the kept recipe still `needs` first. In a session too: a client's world has every chest's contents, those of the
 ## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
-static func peek_for(p: Player) -> Dictionary[StringName, int]:
+static func peek_for(p: Player, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
 	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
 	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
-	return Storage.most_of(there, Hud.PEEKS)
+	return Storage.most_of(there, Hud.PEEKS, needs)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -4656,6 +4656,7 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.stows = not _in_session()
+	hud.chest.class_id = player.class_id()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
