@@ -1210,12 +1210,15 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if lost and (h.seeking or not h.march.is_empty()):
-			h.losses += 1
+		if lost and (h.seeking or not h.march.is_empty() or h.post.x >= 0):
+			if not h.stirred or h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
+				h.lost_at = h.clock
+				h.losses += 1
 			if h.losses >= 2 * Config.AMBUSH_LOSSES:
 				h.march.clear()
 				h.seeking = false
 				h.home = h.pos
+				h.post = Vector2i(-1, -1)
 			elif h.losses >= Config.AMBUSH_LOSSES:
 				_seek(h)
 			else:
@@ -1230,7 +1233,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
 			_set_state(h, HereticSim.State.IDLE)
 			_wander(h)  # R83: round its home at night
-		elif h.state == HereticSim.State.CHASE and h.pos.distance_to(h.home) <= Config.HERETIC_HOME_NEAR_PX:
+		elif h.state == HereticSim.State.CHASE and h.post.x < 0 and h.pos.distance_to(h.home) <= Config.HERETIC_HOME_NEAR_PX:
 			h.home = h.pos
 			_set_state(h, HereticSim.State.IDLE)
 		elif h.pos.distance_to(h.home) > Config.HERETIC_HOME_IDLE_PX:
@@ -1241,6 +1244,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	if not lost:
+		h.stirred = h.blind_ticks > 0 and not h.march.is_empty()
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position
@@ -1420,6 +1425,15 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
+## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
+## fight is (offline, the host), by the same ticks that let the blow pass.
+func near_miss(p: Player) -> bool:
+	if not p.near_miss():
+		return false
+	count("near_misses")
+	return true
+
+
 ## The knife lands (the hit tick): every player up within the hit reach and arc along the attack's
 ## direction, no wall between, and (unless Config.HERETIC_ENTERS_LIGHT) not in the light.
 func _knife(h: HereticSim, players: Array[Player]) -> void:
@@ -1435,6 +1449,8 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("player_hits")
 			else:
 				count("player_hits_dodged")
+				if near_miss(p) and stun_heretic(h, Config.NEAR_MISS_STUN_TICKS):
+					add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, p.get_instance_id())
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 
@@ -1535,7 +1551,8 @@ func _go_home(h: HereticSim) -> void:
 	else:
 		h.stuck += 1
 	if h.pos.distance_to(h.home) <= Config.HERETIC_HOME_ARRIVE_PX or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
-		h.home = h.pos
+		if h.post.x < 0 or h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
+			h.home = h.pos  # its place in a room stays where it is, unless there is no way back
 		_set_state(h, HereticSim.State.IDLE)
 		h.walking = false
 
@@ -3987,6 +4004,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				_end_charge(h, true, players)
 				return
 			count("player_hits_dodged")
+			near_miss(p)
 			h.charge_passed[pid] = true
 		if h.charge_px >= h.num("charge_px"):
 			_end_charge(h, true, players)
@@ -4299,6 +4317,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 				_stop_bolt(b, "player")
 				return
 			count("player_hits_dodged")
+			near_miss(p)
 			b.dodged[pid] = true
 	b.left -= 1
 	if b.left <= 0:

@@ -274,6 +274,11 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
+## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
+## (a leader and one that charges or shoots do not).
+const NEAR_MISS_STAMINA: int = 20
+const NEAR_MISS_STUN_TICKS: int = 40
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
@@ -1826,11 +1831,12 @@ const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
 ## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
 const AMBUSH_SHUT_OUT: int = 3
-## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
-## hid and showed him by turns it stood for good.
+## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
+## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
 const AMBUSH_BLIND_TICKS: int = 60
-## Having lost it so many times without a blow between, it goes to where it last saw it instead, with eyes for nobody farther off for so long; after
-## twice as many it goes no farther and is as any other from there on.
+## Having lost it so many times without a blow of its own between, on its march or at rest in the room, it goes to where it last saw it instead, with eyes for nobody farther off for so
+## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any
+## march. After twice as many it goes no farther and is as any other from there on.
 const AMBUSH_LOSSES: int = 3
 const AMBUSH_SEEK_TICKS: int = 180
 ## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
