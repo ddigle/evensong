@@ -258,6 +258,16 @@ func better(i: int) -> bool:
 	return shop.left_of(o.item) > 0 and Gear.betters(inventory, ItemStack.new(o.item, 1, o.grade), class_id)
 
 
+## The arrow in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): top left, clear of the durability (bottom), an element's stone and
+## a count (bottom right) and what a sale fetches (top right).
+static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in BETTER.size():
+		var row: String = BETTER[y]
+		for x: int in row.length():
+			if BETTER_COLORS.has(row[x]):
+				ci.draw_rect(Rect2(Vector2(o + Vector2i(2 + x, 2 + y)), Vector2.ONE), BETTER_COLORS[row[x]])
+
+
 ## Entry `i` (offer `o`), for a player holding `money`.
 func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var r: Rect2i = entry_rect(i)
@@ -274,7 +284,7 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	if left <= 0:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
 	if better(i):
-		_map(BETTER, o_slot + Vector2i(2, 2), BETTER_COLORS)
+		draw_better(self, o_slot)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
 	_map(COIN, coin, COIN_COLORS)
