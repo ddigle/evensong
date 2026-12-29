@@ -649,8 +649,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		embers.end()
 
 
-## card.gdshader that marks its px in the stencil, for card_behind.gdshader. The folk's own cards alone have it: what writes there is drawn without the
-## depth pass before it, and a village of leaves would pay for that.
+## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
+## the leaves that hide him instead cost a sixth more of a frame in a new village (measured).
 static func _marking() -> Shader:
 	if _marks == null:
 		_marks = Shader.new()

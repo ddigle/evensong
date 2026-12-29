@@ -38,9 +38,9 @@ func _check_ground() -> void:
 
 
 ## Every instance uniform of a shader, its includes' too, has a place (instance_index) of its own, and what one mesh is drawn with (a card and
-## its half-clear px) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
+## its half-clear px, a heretic where he is hidden) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
 func _check_places() -> void:
-	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader"])]
+	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader", "res://view3d/card_behind.gdshader"])]
 	for dir: String in ["res://view3d", "res://view3d/town", "res://view3d/deep", "res://view3d/casts"]:
 		for f: String in DirAccess.get_files_at(dir):
 			if f.ends_with(".gdshader"):
@@ -240,8 +240,10 @@ func _check_coal(main: Main, view: View3D) -> void:
 			"who throws fire has a coal only while his torch is not drawn (%s)" % side)
 		one.anim = HereticSim.Anim.DEATH
 		check_eq(Embers3D.on(one), 0.0, "the dead have none")
-		check(view.cards._of[one].mesh.material_overlay == view.cards._behind and view.cards._of[main.player].mesh.material_overlay == null
-			and not view.cards._sheet_mat.shader.code.contains("#include \"zone"), "where he is hidden his shape shows, over nobody's card")
+		check(view.cards._of[one].mesh.material_overlay == view.cards._behind and view.cards._of[main.player].mesh.material_overlay == null, "his shape shows where he is hidden")
+		var marks: String = view.cards._sheet_mat.shader.code
+		check(marks.contains("stencil_mode write") and marks.count("#include") == marks.count("#include \"res://view3d/") and not marks.contains("view3d/res:"),
+			"and over nobody's card: the sheet's shader marks them")
 	a.heretics.assign(had)
 
 
