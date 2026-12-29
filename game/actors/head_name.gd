@@ -67,4 +67,7 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 
 
 func _draw() -> void:
+	if _ink != UiText.INK:  # a word of the game's own lies on the notes' plate: whoever stands behind him is as bright as it
+		var w: int = UiText.width(text) + 2 * Hud.NOTE_PAD
+		draw_rect(Rect2(-w / 2, TOP_Y - 1, w, UiText.LINE + 1), Color(Hud.FILL, Hud.REFUSED_PLATE))
 	UiText.draw(self, Vector2i(0, TOP_Y), text, _ink, 1)
