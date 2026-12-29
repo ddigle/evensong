@@ -751,13 +751,15 @@ func _pin_look() -> Vector2i:
 
 
 ## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
-## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
-func pin_needs() -> Array[Crafting.Ingredient]:
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for). Nothing in chest `at` beside its station: that line has counted it.
+func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
+	if at != null and pin_chests.has(at):
+		return []
 	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the triangle of better gear (bottom left) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
@@ -1611,12 +1613,12 @@ func _draw_hud() -> void:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's arrow). None while it is shut: the hotbar is
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green triangle). None while it is shut: the hotbar is
 ## looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id(), Main.weapon_slot(inventory, player.class_id()))
+	return Gear.bettering(inventory, player.class_id())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
