@@ -476,6 +476,7 @@ func _ready() -> void:
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
+		net.fight_won.connect(_on_fight_won)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -674,7 +675,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
-	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
+	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -2637,9 +2638,8 @@ func _log_boss(a: Arena) -> void:
 			continue
 		if e.begins_with("killed"):
 			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
-			if a.boss.record != null and player != null and not _in_session():
-				hud.show_record(NamesKo.fight_record(a.boss.record, a.boss.saint(), player.get_instance_id(), player.class_id(),
-					a.boss.record.remember(a.boss.saint(), player.class_id())))
+			if a.boss.record != null:
+				_on_fight_won(a.boss.record, a.boss.saint())
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2652,6 +2652,12 @@ func _log_boss(a: Arena) -> void:
 		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
+
+
+## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
+func _on_fight_won(r: FightRecord, saint: bool) -> void:
+	if player != null and hud != null:
+		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
 
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight

@@ -190,8 +190,10 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
-	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	## View only, in no rule: a basic blow's (ThirdHit), not a skill's: its light is smaller (Glints3D.burst); what a skill threw against a wall
+	## (_show_walled). Neither is a skill cast there (NetCombat.casts).
 	var blow: bool = false
+	var walled: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -1502,6 +1504,13 @@ func near_miss(p: Player) -> bool:
 		return false
 	count("near_misses")
 	_did(p.get_instance_id(), FightRecord.Did.NEAR)
+	var slot: int = slot_of(p.get_instance_id())
+	if logging and slot != NetProtocol.NO_SLOT:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+		e.owner = slot
+		e.tick = now
+		shot_events.append(e)
 	return true
 
 
@@ -2377,7 +2386,9 @@ static func _wall_blow(blow: int) -> int:
 
 ## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over one that lives.
 func _show_walled(at: Vector2, dir: Vector2, by: int, lives: bool) -> void:
-	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
+	var crack: Burst = add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by)
+	crack.aim = Combat.aim_code(dir)
+	crack.walled = true
 	if lives:
 		add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
 	count("walled")
@@ -2693,6 +2704,7 @@ func burst_event(b: Burst) -> NetProtocol.ShotEvent:
 	e.kind = NetProtocol.ShotEvent.Kind.BURST
 	e.id = b.id
 	e.sub = b.kind
+	e.flags = NetProtocol.BURST_BLOW if b.blow else NetProtocol.BURST_WALLED if b.walled else 0
 	e.owner = slot_of(b.owner_id)
 	e.follow = slot_of(b.follow_id) if b.follow_id != 0 else NetProtocol.NO_SLOT
 	e.tick = now - b.age

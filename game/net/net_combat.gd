@@ -63,6 +63,8 @@ class BurstTrack:
 	var arc_deg: float = 360.0
 	## A standing zone's heal (_on_beat), told when it comes: the zone's track is gone before its last one is.
 	var pulse: bool = false
+	## What it is of when it is no skill cast there (NetProtocol.BURST_BLOW, BURST_WALLED).
+	var after: int = 0
 
 
 ## M9c: a strike on its way (Arena.Strike: it lands at tick + delay).
@@ -551,6 +553,11 @@ var casts_on: Dictionary[int, CastTrack] = {}
 var marks: Dictionary[Vector2i, int] = {}
 ## The players on this map by slot as this machine has them (node instance ids; SessionClient, every frame).
 var bodies: Dictionary[int, int] = {}
+## The slots of those who are seen dashing through a blow now (sample; SessionClient shows it and clears them), and [slot, tick] of the ones told.
+var passed: Array[int] = []
+var _near: Array[Vector2i] = []
+## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
+var won: NetProtocol.ShotEvent = null
 var _t_fresh: float = 0.0
 var _t_draw: float = 0.0
 ## 2-4a: the tick of the first batch since this client came to the map (-1 = none yet).
@@ -598,6 +605,9 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	zones.clear()
 	casts_on.clear()
 	marks.clear()
+	passed.clear()
+	_near.clear()
+	won = null
 	wards.clear()
 	shrine.clear()
 	shrine_hit_tick = -1000000
@@ -866,6 +876,7 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			b.radius = e.radius
 			b.aim = e.aim
 			b.arc_deg = e.arc_deg
+			b.after = e.flags
 			b.pulse = b.kind == Arena.BurstKind.HEAL and _on_beat(b)
 			bursts[e.id] = b
 			var name: String = Arena.BurstKind.keys()[e.sub]
@@ -913,6 +924,13 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_count_skill_event("cast_mark")
 			if e.owner == local_slot:
 				marks[Vector2i(e.sub, e.id)] = e.tick
+		NetProtocol.ShotEvent.Kind.NEAR_MISS:
+			_count_skill_event("near_miss")
+			_near.append(Vector2i(e.owner, e.tick))
+		NetProtocol.ShotEvent.Kind.FIGHT:
+			_count_skill_event("fight")
+			if e.owner == local_slot:
+				won = e
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")
 			for slot: int in Config.MAX_PLAYERS:
@@ -1033,6 +1051,10 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 	_t_fresh = t_fresh
 	_t_draw = t_draw
 	arena.now = maxi(floori(t_fresh), 0)  # 2-4a: what the kinds' things are aged by (HereticKindsView)
+	for i: int in range(_near.size() - 1, -1, -1):
+		if _near[i].y <= (t_fresh if _near[i].x == local_slot else t_draw):
+			passed.append(_near[i].x)
+			_near.remove_at(i)
 	_sample_creatures(t_draw, positions)  # M11c
 	arena.heretics.clear()
 	for id: int in foes.keys():
@@ -1245,7 +1267,7 @@ func casts(slot: int, from: float, to: float) -> bool:
 		if ct.owner == slot and ct.tick >= from and ct.tick <= to:
 			return true
 	for b: BurstTrack in bursts.values():
-		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse:
+		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse and b.after == 0:
 			return true
 	return false
 
@@ -1300,6 +1322,8 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		ab.age = age
 		ab.aim = b.aim
 		ab.arc_deg = b.arc_deg
+		ab.blow = b.after == NetProtocol.BURST_BLOW
+		ab.walled = b.after == NetProtocol.BURST_WALLED
 		arena.bursts.append(ab)
 	arena.strikes.clear()
 	for id: int in strikes.keys():

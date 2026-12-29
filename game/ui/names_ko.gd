@@ -512,11 +512,11 @@ static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
 
 
-## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it: how long (`before`: the best time's ticks
 ## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
 ## 기록"): what each class's own line tells, and its words.
 static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
-	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+	var first: String = "%s%s%s · %s" % ["%d명이 함께 · " % r.people if r.people > 1 else "", "다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
 	if before > 0:
 		first += " (가장 빨랐을 때 %s)" % span(before)
 	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),

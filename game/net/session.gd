@@ -150,6 +150,8 @@ signal collection_grew(id: StringName, at: int)
 ## The local player's key 3 holds choice skill `id` from now on, for its class chose it (the host's own as it is taken, a client's from the
 ## collection message).
 signal choice_filled(id: StringName)
+## A leader fell where this machine's player is: what they did in the fight (FightRecord).
+signal fight_won(record: FightRecord, saint: bool)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]

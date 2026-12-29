@@ -1933,6 +1933,7 @@ func _setup_combat() -> void:
 		var a: Arena = Arena.new()
 		a.setup(w.data, w.data.world_seed)
 		a.logging = true
+		a.third.on = true
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
@@ -3795,6 +3796,8 @@ func _step_boss() -> void:
 		if killed <= _boss_kills_seen.get(map, 0):
 			continue
 		_boss_kills_seen[map] = killed
+		if f.record != null and s.local != null and s.local.map_id == map:
+			s.fight_won.emit(f.record, f.saint())
 		if f.saint() and spread != null:
 			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():
