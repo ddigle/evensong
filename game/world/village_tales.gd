@@ -2,7 +2,7 @@ class_name VillageTales
 extends RefCounted
 ## A villager's tale (docs/design/life.md "이야기줄", ○): so many favours (WorldProgress.tales, saved and sent already) and it begins, so many more and
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
-## far the farmer's: his new scarecrow, a seed before it each morning, and seeds as it ends. The words: NamesKo.VILLAGER_TALES.
+## far the farmer's: his new scarecrow, a seed by it each morning, and seeds as it ends. The words: NamesKo.VILLAGER_TALES.
 ## Played alone only, as the requests are; in a session the scarecrow is to be seen and the rest waits for the session's days.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
@@ -13,12 +13,14 @@ const ENDS: int = 12
 const GIFTS: Dictionary[StringName, Array] = {
 	&"farmer": [[&"seed_healing", 3], [&"seed_buff", 3]],
 }
-## What lies before the scarecrow of a morning, day about (the poison herb's seed is the herbalist's, ● R37).
+## What lies by the scarecrow of a morning, day about (the poison herb's seed is the herbalist's, ● R37).
 const SEEDS: Array[StringName] = [&"seed_healing", &"seed_buff"]
 ## The old scarecrow's model in the villages that have it among their pieces, and where it stands in the river village's scene (tiles from the middle).
 const OLD_MODEL: String = "scare"
 const RIVER_AT: Vector2 = Vector2(-25.6, 9.3)
-## A seed lies on one of the nearest free tiles to the ground a tile before it: so many of them count, no further than so many tiles.
+## PROVISIONAL (by eye): a seed lies on one of the nearest free tiles to its foot, one before it (south) taken for so much nearer: so many of them count, no
+## further than so many tiles.
+const BEFORE: float = 0.5
 const SPOTS: int = 4
 const REACH: int = 5
 
@@ -54,26 +56,27 @@ static func scarecrow_foot(data: WorldData) -> Vector2:
 	return Vector2.INF
 
 
-## The tiles its seed may lie on, the best first: open by the village's own plan and no plot of its garden.
+## The tiles its seed may lie on, the best first: open by the village's own plan, no plot of its garden and not the one it stands on.
 static func spots(data: WorldData) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var foot: Vector2 = scarecrow_foot(data)
 	if not foot.is_finite():
 		return out
 	var l: Village.Layout = Village.layout_of(data)
-	var before: Vector2 = foot / Config.TILE + Vector2.DOWN
-	var from: Vector2i = Vector2i(before.floor())
+	foot /= Config.TILE
+	var from: Vector2i = Vector2i(foot.floor())
 	for y: int in range(from.y - REACH, from.y + REACH + 1):
 		for x: int in range(from.x - REACH, from.x + REACH + 1):
 			var v: Vector2i = Vector2i(x, y) - Village.origin_of(data)
-			if data.in_bounds(Vector2i(x, y)) and not l.solid_at.has(v) and not l.soil.has(v):
+			if Vector2i(x, y) != from and data.in_bounds(Vector2i(x, y)) and not l.solid_at.has(v) and not l.soil.has(v):
 				out.append(Vector2i(x, y))
-	var far: Callable = func(c: Vector2i) -> float: return (Vector2(c) + Vector2(0.5, 0.5)).distance_squared_to(before)
+	var far: Callable = func(c: Vector2i) -> float:
+		return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(foot) - (BEFORE if c.y > from.y else 0.0)
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return far.call(a) < far.call(b))
 	return out.slice(0, SPOTS)
 
 
-## The morning of day `day`: one seed before the scarecrow. None while one lies there still, or while its tiles are all built on.
+## The morning of day `day`: one seed by the scarecrow. None while one lies there still, or while its tiles are all built on.
 static func morning(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or not stands(data.progress, &"farmer") or data.drops.size() >= Config.MAX_DROPS:

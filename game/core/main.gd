@@ -1826,7 +1826,7 @@ func step_day() -> void:
 	_show_daylight()
 
 
-## The morning of day `day`: the farmer's seed before his scarecrow (VillageTales); `stood`: that one stood the day before.
+## The morning of day `day`: the farmer's seed by his scarecrow (VillageTales); `stood`: that one stood the day before.
 func _seed_morning(day: int, stood: bool) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data == null:

@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## The farmer's tale (VillageTales): what the number of his favours brings, his new scarecrow with a seed before it each morning, and its end.
+## The farmer's tale (VillageTales): what the number of his favours brings, his new scarecrow with a seed by it each morning, and its end.
 
 const KINDS: Array[int] = [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]
 
@@ -44,7 +44,7 @@ func _check_numbers() -> void:
 	check(not VillageTales.stands(null, &"farmer") and VillageTales.chapter(null, &"farmer") == 0, "no progress: nothing")
 
 
-## One seed before the scarecrow, on a tile that can be walked to, and never two.
+## One seed by the scarecrow, on a tile that can be walked to, and never two.
 func _check_mornings(kind: int) -> void:
 	var name: String = Village.Kind.keys()[kind]
 	var d: WorldData = _village(kind)
@@ -55,7 +55,9 @@ func _check_mornings(kind: int) -> void:
 	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
 	for c: Vector2i in spots:
 		check(walk.has(c) and not VillageFavour._garden(d).has(c), "%s: %s can be walked to and is no plot" % [name, c])
-	check_between(((Vector2(spots[0]) + Vector2(0.5, 0.5)) * Config.TILE - foot).length() / Config.TILE, 0.0, 4.0, "%s: near it" % name)
+	# where it is to be seen: before it, but in the river village on the path north of the wheat (south of it bushes and firs hide it)
+	check_eq(spots[0] - Village.origin_of(d), Vector2i(3, 28) if kind == Village.Kind.RIVER else Vector2i(22, 26), "%s: the seed's tile" % name)
+	check(not spots.has(Vector2i((foot / Config.TILE).floor())), "%s: never under it" % name)
 	check(VillageTales.morning(d, 5).is_empty(), "%s: no favours, no seed" % name)
 	d.progress = _with(7, true)
 	check(VillageTales.morning(d, 5).is_empty(), "%s: not on the day itself" % name)

@@ -1590,7 +1590,7 @@ const VILLAGER_BAG_FULL_GIFT: String = "오늘은 따로 드릴 것도 있는데
 const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 	&"farmer": {
 		VillageTales.BEGINS: "재가 밭을 덮던 해에 고향을 떠났습니다. 손에 쥔 건 씨앗 한 줌뿐이었지요.",
-		VillageTales.GIVES: "낡은 허수아비를 새로 세웠습니다. 아침마다 그 앞에 씨앗 하나를 놓아둘게요.",
+		VillageTales.GIVES: "낡은 허수아비를 새로 세웠습니다. 아침마다 그 곁에 씨앗 하나를 놓아둘게요.",
 		VillageTales.ENDS: "고향에서 가져온 흙을 오늘 여기 밭에 섞었습니다. 이제 여기가 제 밭이에요. 이 씨앗도 받아 주세요.",
 	},
 }
