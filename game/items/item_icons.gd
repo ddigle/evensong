@@ -214,6 +214,8 @@ static func texture_for(id: StringName) -> Texture2D:
 			tex = load(path) as Texture2D if ResourceLoader.exists(path) else null
 		elif MAPS.has(id):
 			tex = ImageTexture.create_from_image(image_from_map(id))
+		if tex == null:
+			return null  # not kept: an item of a trial (ItemDB.set_trial) may come into the table later
 		_cache[id] = tex
 	return _cache[id]
 
