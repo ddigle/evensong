@@ -12,6 +12,7 @@ const ROOM: float = 1.6  ## IMPL: what the glow round a shape needs (units)
 ## PROVISIONAL (by eye): the player's ring (px) and how strong it is.
 const OWN_RING: float = 0.62 / PX
 const OWN_STRENGTH: float = 0.62
+const PRAYER_STRENGTH: float = 1.0  ## the gold ring's (Chapel.ring_px)
 const LINK_STRENGTH: float = 0.75
 const NOTCHES: float = 14.0  ## round a boss's circles
 ## PROVISIONAL (by eye): a short flash at the head of who begins to threaten, and again just before it lands: how high (px, a boss's), its size (units).
@@ -87,8 +88,8 @@ static func signs(a: Arena) -> Array[DeepSign]:
 			_heretic(out, a, h)
 	if a.boss != null and a.boss.sim != null:
 		_boss(out, a.boss)
-	if a.chapel != null and a.chapel.fill() > 0.0:  # no blow: a thin gold ring that closes on the priest as his prayer nears its end
-		out.append(DeepSign.ring(a.chapel.priest.pos, lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, a.chapel.fill()), true))
+	if a.chapel != null and a.chapel.ring_px() > 0.0:
+		out.append(DeepSign.ring(a.chapel.priest.pos, a.chapel.ring_px(), true))
 	return out
 
 
@@ -191,7 +192,7 @@ func _lay(i: int, s: DeepSign) -> void:
 		DeepSign.Shape.CIRCLE:
 			second = NOTCHES if s.great else 0.0
 		DeepSign.Shape.RING:
-			strength = OWN_STRENGTH
+			strength = PRAYER_STRENGTH if s.fill > 0.5 else OWN_STRENGTH
 		DeepSign.Shape.FLASH:  # upright, before the figure
 			wide = s.wide * (1.5 if s.great else 1.0)
 			size = Vector2.ONE * 1.2

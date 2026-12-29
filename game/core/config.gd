@@ -1853,8 +1853,8 @@ const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
 ## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
-## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 22 of 40 with the basic (the cleric none, the archer 2 of 8);
-## the prayer was done in 11 of the 80, else the priest was dead after 3 to 11 seconds.
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 29 of 40 with the basic (the cleric 2 of 8, the archer 5);
+## the prayer was done in 2 of the 80, else the priest was dead after 3 to 11 seconds.
 const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
 const CHAPEL_RING_PX: float = 26.0
 const CHAPEL_WAKE_PX: float = 3.0 * TILE
@@ -1907,6 +1907,10 @@ const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
 const HERETIC_NIGHT_WANDER_WALK_TICKS: int = 3 * 60
 const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
+## ● R116 (사람이 정함): from when the second entrance opens until the corrupted saint is dead a pack of hounds is among the surface's night. PROVISIONAL
+## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
+## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
+const NIGHT_PACK_ONE_IN: int = 11
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2605,6 +2609,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
+const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

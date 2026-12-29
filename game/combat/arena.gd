@@ -282,6 +282,8 @@ var flasks: Array[Flask] = []
 var splashes: Array[Splash] = []
 var next_id: int = 1
 var spawn_timer: int = 0
+## Spawn tries still left out for the pack that came last (_night_pack).
+var _pack_tries: int = 0
 ## The players on this map at the last step (at least 1), up or not: cap and spawn_interval count them.
 var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
@@ -469,6 +471,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_sync_pools()
 	next_id = 1
 	spawn_timer = 0
+	_pack_tries = 0
 	elite_rest = 0
 	grounds_walked = 0
 	occupied = false
@@ -734,13 +737,13 @@ static func edge_wait_ticks() -> int:
 
 ## R83 (the human picked the 12-11 report's "새벽에 이단 물러남": the night's extra heretics and elites stayed all day): by day on the surface,
 ## while more than the day's cap are up, those with no target farther than HERETIC_DAY_LEAVE_PX from every player leave (removed: out of
-## sight), the elites first, then the farthest, down to the cap. Arena.step runs it once a spawn interval. Returns how many left.
+## sight), the elites first, then the farthest, down to the cap; the night's hounds (R116) all of them. Arena.step runs it once a spawn interval.
+## Returns how many left.
 func leave_by_day(players: Array[Player]) -> int:
 	if map_id != Config.MAP_SURFACE or day == null or night_now() or players.is_empty():
 		return 0
 	var over: int = alive_heretics() - cap()
-	if over <= 0:
-		return 0
+	var ids: Array[int] = []
 	var away: Array[Array] = []  # [rank, id]: the elites first, then the farthest
 	for h: HereticSim in heretics:
 		if not h.alive() or h.has_target or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
@@ -748,11 +751,12 @@ func leave_by_day(players: Array[Player]) -> int:
 		var near: float = INF
 		for p: Player in players:
 			near = minf(near, p.sim_position.distance_to(h.pos))
-		if near > Config.HERETIC_DAY_LEAVE_PX:
+		if near > Config.HERETIC_DAY_LEAVE_PX and h.kind == HereticSim.HOUND:
+			ids.append(h.id)
+		elif near > Config.HERETIC_DAY_LEAVE_PX:
 			away.append([near + (100000.0 if h.elite else 0.0), h.id])
 	away.sort_custom(_ranked_first)
-	var ids: Array[int] = []
-	for row: Array in away.slice(0, over):
+	for row: Array in away.slice(0, maxi(over - ids.size(), 0)):
 		var id: int = row[1]
 		ids.append(id)
 	var gone: int = remove_heretics(ids)
@@ -851,10 +855,10 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
 			ambush.step(self, players)
-		if chapel != null:
-			chapel.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
+	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
+		chapel.step(self, players)
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
@@ -1403,6 +1407,7 @@ func _forget_threat(h: HereticSim) -> void:
 ## heretic engaged with (has a target) a player among `players` within Config.THREAT_HEAL_REACH_PX of the healed ally gets
 ## Config.THREAT_HEAL_PCT percent of it (at least 1) as threat for the healer. Returns how many got some.
 func heal_threat(healer_id: int, healed: Player, amount: int, players: Array[Player]) -> int:
+	_did(healer_id, FightRecord.Did.HEALED, amount)
 	if not threat_on or healer_id == 0 or amount <= 0 or healed == null:
 		return 0
 	var add: int = maxi(amount * Config.THREAT_HEAL_PCT / 100, 1)
@@ -1440,12 +1445,19 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
+## For the record of the fight with a leader that is on here (BossFight.record).
+func _did(by: int, what: FightRecord.Did, n: int = 1) -> void:
+	if boss != null and boss.sim != null and boss.sim.awake():
+		boss._did(by, what, n)
+
+
 ## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
 ## fight is (offline, the host), by the same ticks that let the blow pass.
 func near_miss(p: Player) -> bool:
 	if not p.near_miss():
 		return false
 	count("near_misses")
+	_did(p.get_instance_id(), FightRecord.Did.NEAR)
 	return true
 
 
@@ -2427,7 +2439,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		if boss.melee(p, dir, reach, arc_deg, damage, BossFight.miner_blow(p, &"")) > 0:
 			n += 1  # M12a: its stun and slow shortened (BossFight.stun, slow)
 			foes_met += 1
-			boss.stun(stun)
+			boss.stun(stun, p.get_instance_id())
 			boss.slow(slow_pct, slow_ticks)
 		edits.append_array(boss.take_edits())
 	var rect: Rect2i = shrine_rect()
@@ -2546,7 +2558,7 @@ func _land_strike(s: Strike) -> void:
 		if boss.in_circle(s.pos, s.radius):
 			boss.hit(s.damage, s.owner_id)  # M12a: and the rocks' stun, shortened
 			s.hits += 1
-			boss.stun(s.stun_ticks)
+			boss.stun(s.stun_ticks, s.owner_id)
 		if s.kind == StrikeKind.ROCKS:
 			for i: int in boss.pillars_in_circle(s.pos, s.radius):
 				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures._player_of(s.owner_id), &""))
@@ -3020,6 +3032,10 @@ func people_pct() -> int:
 ## 2-3: at night HERETIC_NIGHT_FREE_PCT percent of the tries (and all of them with no ash zone left) look away from the ash zones
 ## (_try_spawn_free); with kinds on the heretic's kind and elite are rolled (_spawn_rolled).
 func try_spawn(players: Array[Player]) -> HereticSim:
+	if _pack_tries > 0:
+		_pack_tries -= 1
+		if night_now():
+			return null
 	if alive_heretics() >= cap() or not spawns_now():
 		return null
 	if night_now() and not players.is_empty() \
@@ -3032,7 +3048,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
 		if stands_ok(feet, players) and _leads_away(c, players, within) and not kept_quiet(feet):  # the dear one last: it fills a room
-			return _spawn_corrupted(feet, c, players, within) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
+			return _spawn_corrupted(feet, c, players, within) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c, players)
 	count("spawn_misses")
 	return null
 
@@ -3095,7 +3111,7 @@ func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within
 
 
 ## R75: the other hounds of `first`'s pack (Config.HERETIC_KINDS hound `pack`, none of them an elite) on the nearest free spawn tiles round
-## it (so never in boss 2's room: dungeon_spawn_cells). Returns how many came.
+## it (so never in boss 2's room: dungeon_spawn_cells); on the surface (R116) any free ground does. Returns how many came.
 func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
@@ -3106,7 +3122,11 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 			for x: int in range(-r, r + 1):
 				var c: Vector2i = at + Vector2i(x, y)
 				var feet: Vector2 = spawn_feet(c)
-				if n >= left or maxi(absi(x), absi(y)) != r or cells.bsearch(c) >= cells.size() or cells[cells.bsearch(c)] != c or not spawn_ok(feet, players) \
+				if n >= left or maxi(absi(x), absi(y)) != r:
+					continue
+				if not terrain_can_stand(data, feet) if map_id == Config.MAP_SURFACE else cells.bsearch(c) >= cells.size() or cells[cells.bsearch(c)] != c:
+					continue
+				if not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
 				spawn_heretic(feet, HereticSim.HOUND)
@@ -3150,16 +3170,31 @@ func _try_spawn_free(players: Array[Player]) -> HereticSim:
 		if terrain_can_stand(data, feet) and stands_ok(feet, players) and Building.reaches(data, c, none, {}, -1, {}, true) \
 				and not kept_quiet(feet):
 			count("night_free_spawns")
-			return _spawn_rolled(feet, c)
+			return _spawn_rolled(feet, c, players)
 	count("spawn_misses")
 	return null
 
 
 ## 2-3: a spawned heretic at `feet` (tile `c`): kinds off, the knife (as before); on, its kind and elite rolled for its id.
-func _spawn_rolled(feet: Vector2, c: Vector2i) -> HereticSim:
+func _spawn_rolled(feet: Vector2, c: Vector2i, players: Array[Player]) -> HereticSim:
 	if not kinds_on:
 		return spawn_heretic(feet)
+	if _night_pack():
+		var first: HereticSim = spawn_heretic(feet, HereticSim.HOUND)
+		_pack_tries = spawn_pack(first, players)
+		return first
 	return spawn_heretic(feet, roll_kind(next_id), take_elite(next_id, c))
+
+
+## ● R116: the corrupted come up on the surface at night too: from when the second entrance opens until its saint is dead.
+func hounds_by_night() -> bool:
+	return night_now() and data.entrance2_open() and not WorldProgress.boss2_dead(data)
+
+
+## Whether the next one to spawn is a pack (Config.NIGHT_PACK_ONE_IN, from its id like its kind) and there is room for all of it.
+func _night_pack() -> bool:
+	return hounds_by_night() and posmod(hash([kind_seed, next_id, 5]), Config.NIGHT_PACK_ONE_IN) == 0 \
+		and alive_heretics() + roundi(HereticSim.kind_num(HereticSim.HOUND, "pack")) <= cap()
 
 
 ## 2-3: which Config.HERETIC_MIX row spawns here now.
@@ -3246,8 +3281,13 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
 ## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
-## there: only the altar's light keeps them out.)
+## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away.
 func kept_quiet(feet: Vector2) -> bool:
+	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or lamps_hold(feet)
+
+
+## The part of kept_quiet that the players' lamps do.
+func lamps_hold(feet: Vector2) -> bool:
 	if road_on and map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
 		var c: Vector2i = Aim.feet_cell(feet)
 		return not _ways_down().any(func(way: Rect2i) -> bool: return way.has_area() and way.grow(Config.SHELTER_KEEP_SURFACE_TILES).has_point(c))
@@ -3917,6 +3957,7 @@ func _clear_pools(gone: Callable, owner: int) -> int:
 		pools = left
 		_sync_pools()
 		count("pools_cleansed", n)
+		_did(owner, FightRecord.Did.POOLS, n)
 	return n
 
 
