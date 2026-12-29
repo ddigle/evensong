@@ -3,7 +3,7 @@ extends "film.gd"
 ## dungeon's ambush by themselves (its own wave, which strikes by its own rules; a skill whenever it is ready and paid for), and every EVERY ticks the fight
 ## stands still, whatever is in the picture then, and is drawn again: without anything thrown over it (clean), and with one part of that alone (PARTS).
 ## For each foe near the player the pixels that are his in the clean picture are compared (_alike, _over).
-## Words: OUT/often_<--tag>.txt, a line for each foe of each moment: how alike his pixels are, 1 (the same but for the light on him) to 0 and less (nothing of him
+## Words: OUT/often_<--tag>.txt, a line for each foe of each moment ("!": he is about to strike): how alike his pixels are, 1 (the same but for the light on him) to 0 and less (nothing of him
 ## left), and how much of him is another colour, in the whole picture and with each part alone. Pictures: OUT/often_<tag>_<n>_<whole|clean>.png of every KEEPs moment.
 ## The allies stand where film.gd puts them, for they have nobody to walk them: a fight of people is looser. The lines are in often.txt.
 
@@ -156,7 +156,7 @@ func _look(n: int, a: Arena, blind: bool) -> void:
 					his.append(at)
 		if his.size() < FEWEST:
 			continue
-		var line: String = "FOE %s %d %s at=%d,%d px=%d" % [_tag, n, h.kind, feet.x, feet.y, his.size()]
+		var line: String = "FOE %s %d %s%s at=%d,%d away=%d px=%d" % [_tag, n, h.kind, "!" if h.telegraphing() else "", feet.x, feet.y, h.pos.distance_to(_all[0].sim_position), his.size()]
 		for what: String in ["whole"] + Array(PARTS):
 			line += " %s=%s" % [what, "%.2f/%.2f" % [_alike(bytes["clean"], bytes[what], his), _over(bytes["clean"], bytes[what], his)] if bytes.has(what) else "1.00/0.00"]
 		_say(line)
