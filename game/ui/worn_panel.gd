@@ -75,7 +75,11 @@ func hide_panel() -> void:
 
 ## What is worn, by part (null: nothing there).
 static func worn_of(p: Player) -> Dictionary[StringName, ItemStack]:
-	return {&"armor": p.inventory.armor}
+	var out: Dictionary[StringName, ItemStack] = {&"armor": p.inventory.armor}
+	for part: int in range(Gear.PART_HAT, Gear.PARTS.size()):
+		if p.inventory.piece(part) != null:
+			out[Gear.PARTS[part]] = p.inventory.piece(part)
+	return out
 
 
 ## Whether the parts are slots here, not the one row.

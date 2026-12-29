@@ -19,6 +19,12 @@ const NAME: String = "corpus"
 ## The world format that brought the second dungeon (world_save.gd, R75): a file before it gets the second entrance, one more spread
 ## source, when it opens.
 const DUNGEON2_FORMAT: int = 4
+## format-29: the world format that brought the wider cells (docs/design/format.md): a file before it opens with none of them set
+## (NO_WIDER_CELLS: what save_corpus_state.gd says of a game without them).
+const WIDER_FORMAT: int = 7
+const NO_WIDER_CELLS: Dictionary = {"marked": [], "hide_hat": false, "worn": [], "pinned": "", "gifts": [], "kept": {}, "boss3_defeated": false,
+	"paid": [0, 0, 0], "bought": [], "tales": [], "marks": 0, "road": 0, "served_unknown": "[]", "counts": [],
+	"chosen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "boss3": [], "procession": []}
 
 var _dir: String = ""
 
@@ -109,6 +115,9 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 		out.append("this build does not open the world and the character")
 		return out
 	var first: Dictionary = State.describe(a, cells)
+	if version < WIDER_FORMAT:
+		for line0: String in State.differences(NO_WIDER_CELLS, first):
+			out.append("a file from before the wider cells (format-29) opens with none set: " + line0)
 	var grow: Dictionary = {"/spread/sources": 1} if version < DUNGEON2_FORMAT else {}
 	for line: String in State.differences(want, first, "", PackedStringArray(["/made", "/fitted"]), grow):
 		out.append("keeps " + line)
@@ -125,9 +134,17 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 	if again.decode_u16(4) != WorldSave.FORMAT_VERSION or not s2.ok() or not s2.fitted.is_empty():
 		out.append("saved again it is this build's format %d, read with nothing fitted: format %d %s %s"
 			% [WorldSave.FORMAT_VERSION, again.decode_u16(4), s2.error, " ".join(s2.fitted)])
-	var c2: CharacterSave.Result = CharacterSave.read(FileAccess.get_file_as_bytes(store.character_path(NAME)))
+	var character_again: PackedByteArray = FileAccess.get_file_as_bytes(store.character_path(NAME))
+	var c2: CharacterSave.Result = CharacterSave.read(character_again)
 	if not c2.ok() or not c2.fitted.is_empty():
 		out.append("the character saved again reads with nothing fitted: %s %s" % [c2.error, " ".join(c2.fitted)])
+	var sheet_again: Dictionary = {}
+	var parsed: Variant = JSON.parse_string(character_again.get_string_from_utf8())
+	if typeof(parsed) == TYPE_DICTIONARY:
+		sheet_again = parsed
+	var sheet_version: float = sheet_again.get("version", 0.0)
+	if roundi(sheet_version) != CharacterSave.VERSION:
+		out.append("the character saved again is this build's version %d: version %d" % [CharacterSave.VERSION, roundi(sheet_version)])
 	# Saved by this build and opened again: the same.
 	var b: Main = await _open(dir)
 	if b.loaded == null or b.player == null:
@@ -143,6 +160,14 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 	if states2 != states:
 		out.append("the spread's random states after saving again: %s, was %s" % [states2, states])
 	_quit(b)
+	# format-29: this build's second save of it is its first, byte for byte (the world's sections, but for the time it was saved; the character's
+	# text, but for that line).
+	var third: PackedByteArray = FileAccess.get_file_as_bytes(store.world_path(NAME))
+	var changed: PackedStringArray = SaveWorldTest.differing(third, again)
+	if not changed.is_empty():
+		out.append("saved a second time by this build the world file differs in %s" % ", ".join(changed))
+	if SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(store.character_path(NAME))) != SaveWorldTest.unsaved(character_again):
+		out.append("saved a second time by this build the character file differs")
 	return out
 
 

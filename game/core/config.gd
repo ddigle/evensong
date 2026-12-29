@@ -973,7 +973,9 @@ const MERCHANT_BLOCKS: bool = true
 ## raises the altar at (● game-concept §9.3 R49 "아처가 없는 파티의 진행이 막힌다"; ● gameplay-design §3.0 R11 "어떤 클래스가 비어도 진행은 되지만",
 ## the miner's 대체 수단 "상점의 저급 광석 소량"). M8a's "the lower of the slice's two ores" reading is superseded for iron: its stock (3) is exactly
 ## the anvil's 2 and the relic bench's 1 per restock; its price above what he pays (4) and low enough that the tier-1 gear stays dearer
-## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45).
+## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
+## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
+## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -989,6 +991,9 @@ const SHOP_SELLS: Array = [
 	[&"hide_worn", 10, 3],
 	[&"meat", 6, 4],
 	[&"ore_iron", 10, 3],
+	[&"crystal_fire", 20, 1],
+	[&"crystal_ice", 20, 1],
+	[&"crystal_earth", 20, 1],
 ]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
@@ -1893,10 +1898,10 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
 ## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
-## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
-## HERETIC_DAY_LEAVE_PX.
+## leaves all the same. None leaves in anybody's picture: HOUND_PICTURE about the feet, to the sides the slanted camera's far corners (346 px off, 201 to
+## the north: MapCam) and a little more, to the north HERETIC_DAY_LEAVE_PX.
 const HOUND_OFF_TICKS: int = 30 * 60
-const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
+const HOUND_PICTURE: Rect2 = Rect2(-376.0, -HERETIC_DAY_LEAVE_PX, 752.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2338,6 +2343,9 @@ const NET_OP_BURST: int = 4
 ## IMPL (M2b): local requests (keys, --give) waiting for a frame (NetSession.queue_op); one beyond
 ## this is dropped and logged. A client's --give list of the debug kit's items fits.
 const NET_LOCAL_OPS_MAX: int = 64
+## PROVISIONAL (not in the docs): how long a client takes no second click on the bag slot it asked to change with its hand (2 s, as
+## NET_LEAVE_WAIT_TICKS): the answer comes within a round trip, and a request lost for good must not close the slot.
+const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## IMPL (M2b): the host logs a member's refused requests per reason: the first this many, then every
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
@@ -2572,10 +2580,12 @@ const CHARACTER_FILE_MAX_BYTES: int = 64 * 1024
 ## IMPL (M13a): the exit code of a start whose world or character file does not load (every candidate refused: the file, its .tmp, its .bak).
 ## Bad flags stay 2 (core/cli.gd), and so does a --class or --seed that conflicts with the file.
 const EXIT_SAVE_REFUSED: int = 3
-## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most about
-## 175 B (24 slots of 5 B, the armour, the seen bits, the name; R83: a Hangul name up to 64 B more). The host refuses a bigger one as
+## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most
+## 310 B (format-29: 24 slots and the armour of 7 B each when every one is a piece that wears, the five other parts empty (3 B each) and
+## the worn flags, the seen bits, a Hangul name of 32 syllables, R83; 246 B with a 32-letter one). With a piece that wears on every part it
+## is 330 B, and 347 B with 254 items (tests/test_net.gd prints them): past the 320 this was, so 512. The host refuses a bigger one as
 ## "character" without reading it.
-const NET_SHEET_MAX_BYTES: int = 320
+const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
 

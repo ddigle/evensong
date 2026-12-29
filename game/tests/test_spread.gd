@@ -601,7 +601,7 @@ func _check_save() -> void:
 	# a format 2 file (before SPRD) and the format 1 fixture: no spread kept (fresh sources, nothing spread)
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
-	var v2: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V2, 2))
+	var v2: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 2), WorldSave.TAGS_V2, 2))  # format-29: this build's sections in format 2's shape
 	check(v2.ok() and v2.fitted.is_empty() and v2.spread == null, "a format 2 file reads, with no spread: %s" % v2.error)
 	var v1: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
 	check(v1.ok() and v1.spread == null, "the format 1 fixture reads, with no spread")

@@ -33,6 +33,14 @@ var seen: Dictionary[StringName, bool] = {}
 var gained: Dictionary[StringName, bool] = {}
 ## M7a: the armour worn (null = none).
 var armor: ItemStack = null
+## format-29 (docs/design/format.md): what is worn on the five other parts (Gear.PARTS from PART_HAT on: hat, gloves, bottom, shoes, cloak;
+## null = nothing there; piece, put_on). No item of this build is of one of them, so nothing gets there in play and no rule reads them
+## yet (defence, wear, repair, what a death wears: gear's to write with its pieces). They have their places: the character's file, a
+## joiner's sheet and the inventory message carry them.
+var worn: Array[ItemStack] = [null, null, null, null, null]
+## format-29: the hat is worn but not shown (the character's file "hide_hat", the sheet's and the inventory message's flags; set_hide_hat).
+## Nothing draws a hat yet.
+var hide_hat: bool = false
 
 
 func _init(size: int = Config.INVENTORY_SLOTS, hotbar: int = Config.HOTBAR_SLOTS) -> void:
@@ -108,8 +116,8 @@ func add(id: StringName, count: int, grade: int = -1) -> int:
 	return left
 
 
-## M7a: adds a copy of `stack` keeping its durability (and grade): onto stacks of the same item and grade first (items
-## with durability never stack), then the first empty slots. Returns how many did not fit.
+## M7a: adds a copy of `stack` keeping its durability (and grade; format-29: all that is a piece's own, ItemStack.part): onto stacks of the
+## same item and grade first (items with durability never stack), then the first empty slots. Returns how many did not fit.
 func add_stack(stack: ItemStack) -> int:
 	if stack == null or stack.def() == null or stack.count <= 0:
 		return 0 if stack == null else maxi(stack.count, 0)
@@ -127,7 +135,7 @@ func add_stack(stack: ItemStack) -> int:
 			break
 		if slots[i] == null:
 			var n2: int = mini(left, stack.max_count())
-			slots[i] = ItemStack.new(stack.id, n2, stack.grade, stack.durability)
+			slots[i] = stack.part(n2)
 			left -= n2
 	if left != stack.count:
 		seen[stack.id] = true
@@ -147,8 +155,26 @@ func room_for_stack(stack: ItemStack) -> int:
 
 ## M7a: puts `stack` in the armour slot (the one there, if any, is returned; null = none). Emits changed.
 func wear(stack: ItemStack) -> ItemStack:
-	var old: ItemStack = armor
-	armor = stack
+	return put_on(Gear.PART_TOP, stack)
+
+
+## format-29: what is worn on part `part` (Gear.PARTS' place; null: nothing, or no such part).
+func piece(part: int) -> ItemStack:
+	if part == Gear.PART_TOP:
+		return armor
+	return worn[part - 1] if part >= 1 and part <= worn.size() else null
+
+
+## format-29: puts `stack` on part `part` (the one there, if any, is returned; null = none; no such part: nothing happens, null). Whether
+## it is a piece of that part is the caller's to know (Gear.worn_refusal). Emits changed.
+func put_on(part: int, stack: ItemStack) -> ItemStack:
+	if part < 0 or part > worn.size():
+		return null
+	var old: ItemStack = piece(part)
+	if part == Gear.PART_TOP:
+		armor = stack
+	else:
+		worn[part - 1] = stack
 	if stack != null:
 		seen[stack.id] = true
 	changed.emit()
@@ -189,7 +215,7 @@ func split(slot: int, amount: int) -> int:
 	if to < 0:
 		return -1
 	s.count -= amount
-	slots[to] = ItemStack.new(s.id, amount, s.grade)
+	slots[to] = s.part(amount)  # all that is the stack's own (durability, inscription, tempered uses), not a new one's
 	changed.emit()
 	return to
 
@@ -226,15 +252,17 @@ func move(from: int, to: int) -> bool:
 
 ## A click on bag slot `slot` (Main.click_slot): its stack and the one in hand change places. The same item first fills up the stack in hand
 ## (move); when that has no room they change places too (a new pickaxe for the broken one in hand). False if nothing changed.
-func swap_with_hand(slot: int) -> bool:
+## `hand` = the hotbar slot in hand when it was clicked (-1 = the one in hand now): a session's host runs it later (the SWAP request).
+func swap_with_hand(slot: int, hand: int = -1) -> bool:
+	hand = selected if hand < 0 else hand
 	var there: ItemStack = stack_at(slot)
 	if there == null:
-		return move(selected, slot)
-	if slot == selected:
+		return move(hand, slot)
+	if slot == hand:
 		return false
-	if not move(slot, selected):
-		slots[slot] = slots[selected]
-		slots[selected] = there
+	if not move(slot, hand):
+		slots[slot] = slots[hand]
+		slots[hand] = there
 		changed.emit()
 	return true
 
@@ -248,10 +276,17 @@ func count_of(id: StringName, grade: int = -1) -> int:
 	return n
 
 
+## format-29: the hat shown or not (nothing else of it changes). Emits changed.
+func set_hide_hat(hide: bool) -> void:
+	hide_hat = hide
+	changed.emit()
+
+
 func clear() -> void:
 	for i: int in slots.size():
 		slots[i] = null
 	armor = null
+	worn.fill(null)
 	changed.emit()
 
 

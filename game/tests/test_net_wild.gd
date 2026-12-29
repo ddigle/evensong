@@ -17,6 +17,7 @@ extends "res://tests/test_net_combat.gd"
 
 ## perf [10]: its field-by-field check of the client's reused sims.
 const NetKinds = preload("res://tests/test_net_kinds.gd")
+const CollectionTest = preload("res://tests/test_collection.gd")
 
 const ARCHER: String = "archer"
 const PALADIN: String = "paladin"
@@ -35,6 +36,7 @@ func run() -> Array[String]:
 	_check_capture_codec()
 	_check_creature_codec()
 	_check_collection_codec()
+	_check_rows_codec()
 	_check_snapshot()
 	_check_ids()
 	await _check_host_herd()
@@ -304,33 +306,188 @@ func _check_creature_codec() -> void:
 	check(NetProtocol.decode_creatures(gone).ok, "whatever a corpse's timers say, it goes out clean")
 
 
+## format-29: `bytes` with a chosen skill no class may have in each of the ways there are, as [bytes, what]: `chosen_at` is where the sixteen
+## chosen skills start in them.
+static func bad_choices(bytes: PackedByteArray, chosen_at: int) -> Array[Array]:
+	var out: Array[Array] = []
+	var w: PackedByteArray = bytes.duplicate()
+	w[chosen_at + Config.CLASSES.size()] = 1
+	out.append([w, "a chosen skill of a class that is not there"])
+	w = bytes.duplicate()
+	w[chosen_at + Collection.CLASSES - 1] = 1
+	out.append([w, "a chosen skill of the sixteenth class"])
+	var has: Array[int] = CollectionTest.choice_of(true)
+	var has_not: Array[int] = CollectionTest.choice_of(false)
+	if has.size() == 2:
+		w = bytes.duplicate()
+		w[chosen_at + has[0]] = Collection.CHOICE_MAX + 1
+		out.append([w, "a chosen skill 4"])
+		w = bytes.duplicate()
+		w[chosen_at + has[0]] = 255
+		out.append([w, "a chosen skill 255"])
+	if has_not.size() == 2:
+		w = bytes.duplicate()
+		w[chosen_at + has_not[0]] = has_not[1]
+		out.append([w, "a chosen skill its class has not (%s %d)" % [Config.CLASSES[has_not[0]], has_not[1]]])
+	return out
+
+
+## The collection's block in a snapshot (format-29: 292 B whatever the table holds; a world file's map holds the same bytes).
 func _check_collection_codec() -> void:
-	check_eq(NetProtocol.COLLECTION_SIZE, 6, "the collection message: 6 B")
-	check(Collection.total() <= 16, "the table fits the u16")
+	check_eq(NetProtocol.COLLECTION_SIZE, 292, "format-29: the collection's block in a snapshot: 292 B")
+	check_eq(NetProtocol.COLLECTION_SIZE, 16 + 2 * 128 + 4 + 16, "16 B the rows registered, 128 counts, the kills, 16 chosen skills")
+	check_eq([NetProtocol.COLLECTION_COUNTS_AT, NetProtocol.COLLECTION_KILLS_AT, NetProtocol.COLLECTION_CHOSEN_AT], [16, 272, 276], "in that order")
+	check_eq(NetProtocol.COLLECTION_SIZE_V6, 6, "it was 6 B (u16 the entries, u32 kills): a world file of format 1 to 6 holds those")
+	check(Collection.total() <= Collection.ROWS, "the table fits the 128 rows")
+	var none: PackedByteArray = PackedByteArray()
+	none.resize(NetProtocol.COLLECTION_SIZE)
+	none.fill(0)
 	var col: Collection = Collection.new()
-	check_eq(col.bits(), 0, "an empty one")
+	check_eq(col.bits(), Collection.no_bits(), "an empty one")
+	check_eq(NetProtocol.encode_collection(col), none, "is all zero: every new cell's neutral value")
 	col.put_test(5, 321)
 	var bytes: PackedByteArray = NetProtocol.encode_collection(col)
 	check_eq(bytes.size(), NetProtocol.COLLECTION_SIZE, "its size")
+	var old: PackedByteArray = PackedByteArray([0, 0, 0, 0, 0, 0])
+	old.encode_u16(0, 0b11111)
+	old.encode_u32(2, 321)
+	check(bytes.slice(0, 2) == old.slice(0, 2) and bytes.slice(NetProtocol.COLLECTION_KILLS_AT, NetProtocol.COLLECTION_KILLS_AT + 4) == old.slice(2)
+		and bytes.count(0) == NetProtocol.COLLECTION_SIZE - 3, "the entries and the kills as v28 wrote them, every other byte 0")
 	var c: NetProtocol.CollectionState = NetProtocol.decode_collection(bytes)
-	check(c.ok and c.bits == 0b11111 and c.kills == 321, "round trip")
+	check(c.ok and c.bits == Collection.bits_from(0b11111) and c.kills == 321, "round trip")
+	check(c.counts == Collection.new().counts() and c.chosen == Collection.new().chosen(), "no count, no chosen skill")
+	var cut_read: PackedInt32Array = []
 	for n: int in bytes.size():
-		check(not NetProtocol.decode_collection(bytes.slice(0, n)).ok, "cut at %d is refused" % n)
+		if NetProtocol.decode_collection(bytes.slice(0, n)).ok:
+			cut_read.append(n)
+	check_eq(cut_read, PackedInt32Array(), "cut anywhere it is refused")
+	check(not NetProtocol.decode_collection(bytes.slice(0, NetProtocol.COLLECTION_SIZE_V6)).ok, "v28's six bytes are refused")
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_collection(more).ok, "a byte more is refused")
+	var room: bool = Collection.total() < Collection.ROWS  # review: a full table has no row past it, and nothing below may write there
 	var far: PackedByteArray = bytes.duplicate()
-	far.encode_u16(0, 1 << Collection.total())
-	check(not NetProtocol.decode_collection(far).ok, "an entry the table does not have is refused")
+	if room:
+		far[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
+		check(not NetProtocol.decode_collection(far).ok, "an entry the table does not have is refused")
+		far = bytes.duplicate()
+		far[Collection.BITS_BYTES - 1] |= 0x80
+		check(not NetProtocol.decode_collection(far).ok, "the 128th row too")
+	# format-29: the new cells with something in them: 65535 in the table's last row, a class's chosen skill.
+	var last: int = Collection.total() - 1
+	var has: Array[int] = CollectionTest.choice_of(true)
+	check(col.put_count(last, Collection.COUNT_MAX) and col.put_count(0, 258), "counts in")
+	check(has.size() == 2 and col.choose(has[0], has[1]), "a chosen skill in (%s)" % [has])
+	bytes = NetProtocol.encode_collection(col)
+	c = NetProtocol.decode_collection(bytes)
+	check(c.ok and c.counts[last] == Collection.COUNT_MAX and c.counts[0] == 258 and c.counts.size() == Collection.ROWS, "65535 in the table's last row comes across")
+	check(c.ok and has.size() == 2 and c.chosen[has[0]] == has[1] and c.chosen.count(0) == Collection.CLASSES - 1, "and the chosen skill")
+	check(bytes.decode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * last) == 0xFFFF and bytes.decode_u16(NetProtocol.COLLECTION_COUNTS_AT) == 258,
+		"a row's count is a u16 at its row's place")
+	var bad: Array[Array] = bad_choices(bytes, NetProtocol.COLLECTION_CHOSEN_AT)
+	var w: PackedByteArray = bytes.duplicate()
+	if room:
+		w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 1)
+		bad.append([w, "a count on the first row past the table"])
+		w = bytes.duplicate()
+		w.encode_u16(NetProtocol.COLLECTION_COUNTS_AT + 2 * (Collection.ROWS - 1), 0xFFFF)
+		bad.append([w, "a count on the 128th row"])
+	for row: Array in bad:
+		var bb: PackedByteArray = row[0]
+		check(not NetProtocol.decode_collection(bb).ok, "%s is refused" % str(row[1]))
 	# take_state: absolute, and what is new is news.
 	var copy: Collection = Collection.new()
 	var seen: int = copy.revision
-	check(copy.take_state(c.bits, c.kills), "something changed")
+	check(copy.take_state(c.bits, c.kills, c.counts, c.chosen), "something changed")
 	check(copy.revision != seen and copy.bits() == col.bits() and copy.kills == 321, "the same state")
+	check(copy.counts() == col.counts() and copy.chosen() == col.chosen(), "format-29: its counts and chosen skills too")
 	check_eq(copy.take_fresh().size(), 5, "five new entries")
-	check(not copy.take_state(c.bits, c.kills), "the same again changes nothing")
-	check(copy.take_state(0b1, 2) and copy.count() == 1 and copy.kills == 2, "absolute: what the host does not have goes")
+	check(not copy.take_state(c.bits, c.kills, c.counts, c.chosen), "the same again changes nothing")
+	var blank: Collection = Collection.new()
+	check(copy.take_state(Collection.bits_from(0b1), 2, blank.counts(), blank.chosen()) and copy.count() == 1 and copy.kills == 2, "absolute: what the host does not have goes")
+	check(copy.count_at(last) == 0 and copy.chosen() == blank.chosen(), "format-29: its counts and chosen skills with it")
 	check(copy.benefit(&"class") == false, "and its benefit with it")
+
+
+## format-29 (protocol v29): the collection message (`_rpc_world_rows`): u32 kills, 16 x u8 a class's chosen skill, u8 k, k x (u8 the row with
+## bit 7 = registered, u16 its count), the rows ascending. Every row of the table for someone who just arrived, after that the rows that changed.
+func _check_rows_codec() -> void:
+	check_eq([NetProtocol.ROWS_HEADER_SIZE, NetProtocol.ROWS_ROW_SIZE, NetProtocol.ROW_REGISTERED], [21, 3, 0x80], "the collection message: 21 B + 3 B a row")
+	var col: Collection = Collection.new()
+	var whole: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
+	check_eq(whole.size(), NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.total(), "every row of the table")
+	check_eq(whole.size(), 45, "45 B with today's eight rows")
+	check_eq(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.ROWS, 405, "405 B when the table is full")
+	check(Collection.ROWS - 1 < NetProtocol.ROW_REGISTERED and Collection.ROWS <= 255, "a row's number fits beside its registered bit, the rows a byte's count")
+	var blank: NetProtocol.RowsState = NetProtocol.decode_rows(whole)
+	check(blank.ok and blank.kills == 0 and blank.chosen == col.chosen() and blank.rows == Collection.all_rows()
+		and blank.registered.count(0) == Collection.total() and blank.counts.count(0) == Collection.total(), "an empty one: every row, nothing in it")
+	var last: int = Collection.total() - 1
+	var has: Array[int] = CollectionTest.choice_of(true)
+	col.put_test(5, 3)
+	check(col.put_count(last, Collection.COUNT_MAX) and has.size() == 2 and col.choose(has[0], has[1]), "65535 in the table's last row, a chosen skill")
+	var bytes: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
+	var c: NetProtocol.RowsState = NetProtocol.decode_rows(bytes)
+	check(c.ok and c.kills == 3 and c.chosen == col.chosen() and c.rows == Collection.all_rows(), "round trip: the kills, the chosen skills, the rows")
+	check(c.ok and c.registered == PackedByteArray([1, 1, 1, 1, 1, 0, 0, 0]) and c.counts[last] == Collection.COUNT_MAX and c.counts.count(0) == Collection.total() - 1,
+		"five registered, 65535 in the last row")
+	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE], NetProtocol.ROW_REGISTERED, "row 0, registered: its number with bit 7")
+	check_eq(bytes[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * last], last, "the last row, not registered: its number alone")
+	var copy: Collection = Collection.new()
+	check(copy.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts) and copy.bits() == col.bits() and copy.kills == 3 and copy.counts() == col.counts()
+		and copy.chosen() == col.chosen(), "taken: the same collection")
+	check_eq(copy.take_fresh().size(), 5, "five new entries")
+	# After a change: only the rows that are not what the others were told.
+	var told: Collection = Collection.new()
+	told.take_from(col)
+	check_eq(NetProtocol.encode_rows(col, col.rows_differing(told)).size(), NetProtocol.ROWS_HEADER_SIZE, "nothing changed: no row (21 B)")
+	col.note_kill(&"hare")
+	var kill: NetProtocol.RowsState = NetProtocol.decode_rows(NetProtocol.encode_rows(col, col.rows_differing(told)))
+	check(kill.ok and kill.kills == 4 and kill.rows.is_empty(), "a kill of a kind already registered: the kills, no row")
+	col.register(&"first_hide_fine")
+	col.put_count(1, 7)
+	var delta: PackedByteArray = NetProtocol.encode_rows(col, col.rows_differing(told))
+	var d: NetProtocol.RowsState = NetProtocol.decode_rows(delta)
+	check_eq(delta.size(), NetProtocol.ROWS_HEADER_SIZE + 2 * NetProtocol.ROWS_ROW_SIZE, "a new entry and a count: two rows (27 B)")
+	check(d.ok and d.rows == PackedInt32Array([1, 5]) and d.registered == PackedByteArray([1, 1]) and d.counts == PackedInt32Array([7, 0]), "those two")
+	check(copy.take_rows(d.kills, d.chosen, d.rows, d.registered, d.counts) and copy.bits() == col.bits() and copy.counts() == col.counts() and copy.kills == 4,
+		"taken on top of what it had: the same collection again")
+	check_eq(copy.take_fresh(), [&"first_hide_fine"] as Array[StringName], "one new entry")
+	# Every way it can be wrong.
+	for n: int in bytes.size():
+		check(not NetProtocol.decode_rows(bytes.slice(0, n)).ok, "cut at %d is refused" % n)
+	var bad: Array[Array] = bad_choices(bytes, NetProtocol.ROWS_CHOSEN_AT)
+	var w: PackedByteArray = bytes.duplicate()
+	w.append(0)
+	bad.append([w, "a byte more"])
+	w = bytes.duplicate()
+	w[NetProtocol.ROWS_COUNT_AT] += 1
+	bad.append([w, "a row count one more than the rows"])
+	w = bytes.duplicate()
+	w[NetProtocol.ROWS_COUNT_AT] -= 1
+	bad.append([w, "a row count one fewer"])
+	w = delta.duplicate()
+	w[NetProtocol.ROWS_HEADER_SIZE] = Collection.total()
+	bad.append([w, "a row the table does not have"])
+	w = delta.duplicate()
+	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = Collection.total() | NetProtocol.ROW_REGISTERED
+	bad.append([w, "a registered row the table does not have"])
+	w = delta.duplicate()
+	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = Collection.ROWS - 1
+	w.encode_u16(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE + 1, 9)
+	bad.append([w, "a count on the 128th row"])
+	w = delta.duplicate()
+	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = 1 | NetProtocol.ROW_REGISTERED
+	bad.append([w, "a row named twice"])
+	w = delta.duplicate()
+	w[NetProtocol.ROWS_HEADER_SIZE] = 5 | NetProtocol.ROW_REGISTERED
+	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = 1 | NetProtocol.ROW_REGISTERED
+	bad.append([w, "rows that do not ascend"])
+	for row: Array in bad:
+		var bb: PackedByteArray = row[0]
+		check(not NetProtocol.decode_rows(bb).ok, "%s is refused" % str(row[1]))
+	check(not NetProtocol.decode_rows(NetProtocol.encode_world(null, 0, DayClock.new(), 0)).ok and not NetProtocol.decode_world(delta).ok,
+		"a world message is no collection message, nor the other way")
 
 
 ## M12c: the bytes after the collection's block in a snapshot of a world without progress and boss site (a 0 each).
@@ -360,12 +517,40 @@ func _check_snapshot() -> void:
 	var filled: String = data.content_hash()
 	check(filled != entries_only, "and its kills")
 	var raw: PackedByteArray = WorldSnapshot.raw_bytes(data)
-	check_eq(raw.size(), bare.size() + WorldSnapshot.ZONE_BYTES + WorldSnapshot.COLLECTION_BYTES, "5 + 6 B more")
+	check_eq(raw.size(), bare.size() + WorldSnapshot.ZONE_BYTES + WorldSnapshot.COLLECTION_BYTES, "5 + 292 B more")
+	check_eq(raw.size(), bare.size() + 297, "format-29: that is 297")
 	var back: WorldData = WorldSnapshot.decode_raw(raw)
 	check(back != null and back.rare_zone != null and back.rare_zone.center == data.rare_zone.center
 		and back.rare_zone.radius == data.rare_zone.radius, "the zone comes across")
-	check(back != null and back.collection != null and back.collection.bits() == 0b111 and back.collection.kills == 12, "the collection too")
+	check(back != null and back.collection != null and back.collection.bits() == Collection.bits_from(0b111) and back.collection.kills == 12, "the collection too")
 	check(back != null and back.content_hash() == filled, "the same hash on the other side")
+	# format-29: the new cells. A row's count and a class's chosen skill travel with the snapshot and are not in the hash; the rows past the
+	# 64th are, after a tag of their own, once one of them is registered (none can be on this table: the rule is fed its bits here).
+	var last: int = Collection.total() - 1
+	var has: Array[int] = CollectionTest.choice_of(true)
+	check(data.collection.put_count(last, Collection.COUNT_MAX) and data.collection.put_count(1, 300), "counts in")
+	check_eq(data.content_hash(), filled, "format-29: a row's count is not in the content hash")
+	check(has.size() == 2 and data.collection.choose(has[0], has[1]), "a chosen skill in")
+	check_eq(data.content_hash(), filled, "format-29: nor a class's chosen skill")
+	var with_cells: PackedByteArray = WorldSnapshot.raw_bytes(data)
+	check_eq(with_cells.size(), raw.size(), "the snapshot is the same size with them")
+	var back2: WorldData = WorldSnapshot.decode_raw(with_cells)
+	check(back2 != null and back2.collection.count_at(last) == Collection.COUNT_MAX and back2.collection.count_at(1) == 300
+		and back2.collection.chosen() == data.collection.chosen() and back2.collection.bits() == data.collection.bits() and back2.collection.kills == 12,
+		"format-29: 65535 in the table's last row and the chosen skill come across in the snapshot")
+	check(back2 != null and back2.content_hash() == filled, "and the hash is the same there")
+	var p2: WorldSnapshot.Packed = WorldSnapshot.encode(data)
+	var unpacked: WorldData = WorldSnapshot.unpack(p2.bytes, p2.raw_size)
+	check(unpacked != null and unpacked.collection.counts() == data.collection.counts() and unpacked.collection.chosen() == data.collection.chosen(), "packed and unpacked too")
+	check_eq(WorldData.COLLECTION_ROWS_HASH_TAG, 105, "format-29: the tag of the rows past the 64th")
+	check_eq(WorldData.collection_rows_hash_bytes(data.collection.bits()), PackedByteArray(), "this table's rows add nothing to the hash")
+	check_eq(WorldData.collection_rows_hash_bytes(Collection.bits_from(-1)), PackedByteArray(), "nor would 64 rows, all registered")
+	var row64: PackedByteArray = Collection.no_bits()
+	row64[8] = 1
+	check_eq(WorldData.collection_rows_hash_bytes(row64), PackedInt64Array([105, 1]).to_byte_array(), "the 65th row registered: the tag and the rows 64 to 127 as one integer")
+	var row127: PackedByteArray = Collection.bits_from(0b111)
+	row127[15] = 0x80
+	check(WorldData.collection_rows_hash_bytes(row127) == PackedInt64Array([105, 1 << 63]).to_byte_array(), "the 128th: its top bit, whatever the first 64 are")
 	check(raw.size() < WorldSnapshot.MAX_RAW, "within the limit")
 	var p: WorldSnapshot.Packed = WorldSnapshot.encode(data)
 	check(WorldSnapshot.unpack(p.bytes, p.raw_size) != null, "packed and unpacked")
@@ -390,9 +575,15 @@ func _check_snapshot() -> void:
 	w = raw.duplicate()
 	w.encode_u16(zone_at + 3, Config.MAP_SIZE.y - 2)
 	bad.append([w, "a zone hanging off the south edge"])
-	w = raw.duplicate()
-	w.encode_u16(col_at + 1, 1 << Collection.total())
-	bad.append([w, "an entry the table does not have"])
+	if Collection.total() < Collection.ROWS:  # review: a full table has no row past it
+		w = raw.duplicate()
+		w[col_at + 1 + (Collection.total() >> 3)] |= 1 << (Collection.total() & 7)
+		bad.append([w, "an entry the table does not have"])
+		w = raw.duplicate()
+		w.encode_u16(col_at + 1 + NetProtocol.COLLECTION_COUNTS_AT + 2 * Collection.total(), 3)
+		bad.append([w, "format-29: a count on a row the table does not have"])
+	for row: Array in bad_choices(raw, col_at + 1 + NetProtocol.COLLECTION_CHOSEN_AT):
+		bad.append([row[0], "format-29: %s" % str(row[1])])
 	w = raw.duplicate()
 	w.append(0)
 	bad.append([w, "a byte after it"])
@@ -661,16 +852,55 @@ func _check_capture_landing() -> void:
 	for peer: Client in [c, p2]:
 		check_eq(peer.s.client.collection.bits(), r.host.collection().bits(), "client %d has the entries" % peer.peer)
 		check_eq(peer.s.client.collection.describe(), r.host.collection().describe(), "client %d: the same words" % peer.peer)
-	check_eq(p2.s.client.tally_msgs, 2, "the late one's welcome message and one change of two entries in a tick")
+	check_eq(p2.s.client.rows_msgs, 2, "the late one's welcome message and one change of two entries in a tick")
+	check_eq(p2.s.client.tally_msgs, 1, "format-29: the world message came with the welcome only (the collection has its own)")
 	var host_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("host"))
 	var guest_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("guest"))
 	check(host_said.size() == 2 and guest_said.size() == 2 and guest_said[0].ends_with("1") and guest_said[1].ends_with("2"), "each says the two once: %s" % [said])
-	# A map entry's snapshot from before them, then the next message: they are back, and not said again.
-	p2.s.client.collection.take_state(0, 0)
-	p2.s.client.on_tally(NetProtocol.encode_world(r.host.collection(), r.host.world_progress(), r.host.s.tick, r.host.day))
-	check(p2.s.client.collection.count() == 2 and said.size() == 4, "an older snapshot in between: not said twice (%s)" % [said])
+	# format-29: a row's count and a class's chosen skill reach every client the same way (nothing in the game sets one yet), and are no news.
+	var has: Array[int] = CollectionTest.choice_of(true)
+	check(r.host.collection().put_count(Collection.total() - 1, Collection.COUNT_MAX) and has.size() == 2 and r.host.collection().choose(has[0], has[1]),
+		"format-29: 65535 in the table's last row and a chosen skill on the host")
+	_tick(r, 2 + r.delay)
+	for peer: Client in [c, p2]:
+		check(peer.s.client.collection.count_at(Collection.total() - 1) == Collection.COUNT_MAX and peer.s.client.collection.counts() == r.host.collection().counts()
+			and peer.s.client.collection.chosen() == r.host.collection().chosen(), "format-29: client %d has the count and the chosen skill" % peer.peer)
+		check_eq(peer.surface.data.content_hash(), r.surface.data.content_hash(), "format-29: client %d: and the same world hash as the host" % peer.peer)
+		# review: and a session's report says them, the same words on the host and on a client (what _check_agreement compares).
+		var host_counts: String = r.host.hunt_result()["counts"]
+		var host_chosen: String = r.host.hunt_result()["chosen"]
+		var counts_here: String = peer.s.client.hunt_result()["counts"]
+		var chosen_here: String = peer.s.client.hunt_result()["chosen"]
+		check(host_counts == "%d:%d" % [Collection.total() - 1, Collection.COUNT_MAX] and host_chosen == "%d:%d" % [has[0], has[1]]
+			and counts_here == host_counts and chosen_here == host_chosen, "review: client %d's report has the count and the chosen skill as the host's (%s | %s)" % [
+			peer.peer, counts_here, chosen_here])
+	check(p2.s.client.rows_msgs == 3 and p2.s.client.tally_msgs == 1 and said.size() == 4, "format-29: in one more collection message, nothing said (%s)" % [said])
+	# review: a map entry's snapshot from before them is not taken (the copy is never older than it: SessionClient._keep_collection), and its
+	# data gets the session's one collection.
+	var older: WorldData = WorldData.new(Vector2i(4, 3))
+	older.collection = Collection.new()
+	p2.s.client._keep_collection(older)
+	check(p2.s.client.collection.count() == 2 and p2.s.client.collection.chosen() == r.host.collection().chosen()
+		and p2.s.client.collection.counts() == r.host.collection().counts() and older.collection == p2.s.client.collection,
+		"review: an older snapshot at a map entry sets nothing back (%s)" % p2.s.client.collection.describe())
+	# Whatever the copy was, the message that names every row (it follows every entry) sets it to the host's, and nothing is said again.
+	p2.s.client.collection.take_from(Collection.new())
+	p2.s.client.on_world_rows(NetProtocol.encode_rows(r.host.collection(), Collection.all_rows()))
+	check(p2.s.client.collection.count() == 2 and p2.s.client.collection.chosen() == r.host.collection().chosen() and said.size() == 4,
+		"a copy set back, then that message: the host's again, not said twice (%s)" % [said])
 	var seen: Dictionary = p2.s.client.combat.bursts_seen
 	check_eq(seen.get("CAPTURE", 0), 1, "the catch shows on the others' machines")
+	# review: one more client joins after the two entries. What its welcome's message names the world had already: it says nothing (its
+	# session listens from its first message on: CaptureSession.grew), and nobody else does. What comes after that it says like the others.
+	check(p2.s.grew.size() == 2 and c.s.grew.size() == 2, "each client's own list has the two (%s)" % [p2.s.grew])
+	var p3: Client = await _join_quiet(r, 103, PALADIN, f + Vector2(-64, 0))
+	check(p3.s.active and p3.s.client.rows_msgs == 1 and p3.s.client.collection.describe() == r.host.collection().describe()
+		and p3.s.client.collection.chosen() == r.host.collection().chosen(), "review: a client joining after them has what the host has, in one message")
+	check(p3.s.grew.is_empty() and said.size() == 4 and p2.s.grew.size() == 2, "review: and is told of neither entry, nor is anyone else again (%s; %s)" % [p3.s.grew, said])
+	r.host.collection().register(&"take_ash_owl")
+	_tick(r, 2 + r.delay)
+	check(p3.s.client.rows_msgs == 2 and p3.s.grew == PackedStringArray(["take_ash_owl 3"]) and p2.s.grew.size() == 3 and said.size() == 6,
+		"review: the next entry it says once, as the third, like the others (%s; %s)" % [p3.s.grew, said])
 	_free_rig(r)
 
 
@@ -1138,6 +1368,7 @@ func _check_late_join() -> void:
 	_tick(r, 2)
 	check_eq(late.s.client.collection.describe(), r.host.collection().describe(), "the late joiner has the whole collection")
 	check_eq(_logged(late, "collection"), 0, "what its snapshot held is no news for its log")
+	check(late.s.grew.is_empty() and first.s.grew.size() == 4, "review: nor for its player (the first client said the four: %s)" % [first.s.grew])
 	if check(not late.wild_keys.is_empty(), "a keyframe on joining"):
 		var first_key: Array[NetProtocol.CreatureState] = late.wild_keys[0].creatures
 		check(first_key.size() == 1 and first_key[0].id == fox.id, "of what it sees, not the whole herd (%d, the deer %d is far off)" % [first_key.size(), far_off.id])
@@ -1150,20 +1381,24 @@ func _check_late_join() -> void:
 	check(drawn.has(fox.id), "its keyframe brought the fox")
 	check(drawn[fox.id].can_be_taken(), "hurt enough: the glow shows on its machine")
 	check_eq(drawn[fox.id].hp, fox.hp, "with the host's HP")
-	check_eq(late.s.client.tally_msgs, 1, "one message after the welcome")
+	check_eq(late.s.client.rows_msgs, 1, "one message after the welcome")
+	check_eq(late.s.client.tally_msgs, 1, "format-29: and one world message")
 	# Malformed messages are counted and dropped.
 	var bad_before: int = late.s.bad_messages
 	var kept: String = late.s.client.collection.describe()
-	late.s.client.on_tally(PackedByteArray([1, 2, 3]))
-	check_eq(late.s.client.bad_tally, 1, "a short collection message is counted")
+	late.s.client.on_world_rows(PackedByteArray([1, 2, 3]))
+	check_eq(late.s.client.bad_rows, 1, "a short collection message is counted")
 	check_eq(late.s.bad_messages, bad_before + 1, "as a bad message")
 	check_eq(late.s.client.collection.describe(), kept, "and changes nothing")
 	late.s.client._apply_wild(PackedByteArray([1, 2]), false)
 	check_eq(late.s.bad_messages, bad_before + 2, "a short creature batch too")
+	late.s.client.on_tally(NetProtocol.encode_rows(r.host.collection(), Collection.all_rows()))
+	check(late.s.client.bad_tally == 1 and late.s.bad_messages == bad_before + 3 and late.s.client.rows_msgs == 1, "format-29: a collection message is no world message")
 	late.s.bad_messages = bad_before
 	r.host.collection().register(&"take_ash_owl")
 	_tick(r, 3)
 	check_eq(_logged(late, "collection"), 1, "what is new is news")
+	check_eq(late.s.grew, PackedStringArray(["take_ash_owl 5"]), "review: and said once, as the fifth")
 	_free_rig(r)
 
 

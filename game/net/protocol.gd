@@ -28,7 +28,7 @@ extends RefCounted
 ##                 THROW   u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing), u8 aim, s16 x,
 ##                         s16 y (M6b: the point the bottle is thrown at, world px; the host clamps it to
 ##                         Config.THROW_RANGE_PX from where it has the thrower)   the skill key 1
-##                 CRAFT   u8 map, u8 recipe (index in Crafting.recipes())     M6b: the crafting panel
+##                 CRAFT   u8 map, u16 recipe (index in Crafting.recipes())    M6b: the crafting panel (v29: a u16, it was one byte)
 ##                 CHANNEL u8 map                                              M5c: F with nothing to pick up next to
 ##                         corruption (the paladin's purification channel; the host checks it, PlayerSim runs it)
 ##                 ALTAR_LIFT  u8 map, s16 x, s16 y (an altar tile)            M5c: F held Config.ALTAR_PICKUP_HOLD_TICKS
@@ -39,6 +39,9 @@ extends RefCounted
 ##                         host takes it down only while it is still the top piece (else `the top piece changed`)
 ##                 DOOR    u8 map, s16 x, s16 y (a door or its face tile)      M7c: F on a door (open / close it)
 ##                 ARMOR   u8 hotbar slot (put on the armour there) or 255 (ARMOR_OFF: take it off)   M7c: the armour click
+##                         v29: u8 what, u8 value: what 0..23 a slot of the bag, the hotbar's or not (put on what is there; value 0),
+##                         255 take off (value: the part, 0..5 in Gear.PARTS' order), 254 the hat (ARMOR_HAT; value 0 show it, 1 hide it)
+##                 SWAP    u8 bag slot past the hotbar, u8 the hotbar slot in hand: they change places   v29: the click on the open bag
 ##                 CHEST   u8 map, s16 x, s16 y (a tile of the chest), u8 move (0 = store, 1 = take), u8 slot (store:
 ##                         the inventory slot, take: the chest slot)                M7c: a click in the open chest panel
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
@@ -61,6 +64,11 @@ extends RefCounted
 ##                         once)                                                    M10b: a participant's W A S D on its turn
 ##                 CAPTURE u8 map, u8 hotbar slot, s16 x, s16 y (target tile: the facing, like a USE's), u8 aim, u16 creature id
 ##                                                                                  M11c: a click with the snare at a creature
+##                 CHOOSE  u8 map, u8 choice (0 none, 1..3: the number of one of the sender's class's choice skills)
+##                                                                                  v29: the skill of key 3 (refused by this build's host)
+##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
+##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (refused by this
+##                                                                                  build's host: a session's villagers ask for nothing)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
 ##               healing or buff potion, throws at the ally nearest the cursor (● gameplay-design §2.1 R42, Skills.pick_ally).
@@ -97,12 +105,18 @@ extends RefCounted
 ##               with a body action); the action-frames byte then holds the channel's ticks (1..PURIFY_CHANNEL_TICKS - 1)
 ##               and the tile it purifies around is the feet tile (a channel never moves). The held-item byte's bit 7
 ##               (CARRYING_FLAG) = this player carries the altar. Still 17, 33 or 40 B.
-## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets) + state (19, 35 or 42 B), in
-##               welcome and joined
+##               v29: the held-item byte is the item's index + 1 in the whole byte (0 = empty hand, 1..ITEMS_MAX; HELD_NEVER 255 is
+##               refused) and the carrier's flag is bit 7 of the map byte: bits 0-3 the map (STATE_MAP_MASK), bits 4-6 zero or the
+##               state is refused (STATE_MAP_SPARE: bits 4-5 are kept for the held item's first element), bit 7 CARRYING_FLAG.
+## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets), v29: u16 the worn look (what
+##               the others see of what it wears, Gear.look_of: any value) + state (21, 37 or 44 B), in welcome and joined
+## Worn          host -> clients (v29, reliable, new RPC `_rpc_worn`): u8 slot, u16 that player's worn look, to everyone when it changes
+##               (WORN_SIZE 3 B). The bits' meaning is gear's to give: any value is taken, and nothing changes it yet
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
-##               per slot the inventory message's slot form (below), the armour slot in that form, u8 seen bytes (seen_bytes()) + the seen
+##               per slot the inventory message's slot form (below), the armour slot in that form (v29: the six worn slots and the flags,
+##               as the inventory message has them), u8 seen bytes (seen_bytes()) + the seen
 ##               bits (bit i of byte i / 8 = ItemDB index i: Inventory.seen), u8 name length (0..Config.SAVE_NAME_MAX) + the name (a-z
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
@@ -123,7 +137,9 @@ extends RefCounted
 ##               u32 edit position (edits already in the world snapshot; later ones follow as edits),
 ##               snapshot: u32 raw size, u32 packed size, u32 chunk count, 16 B packed md5,
 ##               16 B world md5, diagnostic: 16 B generator md5 (the host's generator's world for
-##               the seed in the snapshot header, before any edit), u8 player count + player infos
+##               the seed in the snapshot header, before any edit), format-29: u8 the dungeons' generator
+##               (the world file's DGEN, WorldSave.DUNGEON_GEN: one this build has not refuses the
+##               welcome), u8 player count + player infos. WELCOME_FIXED 74 B before the count
 ## Refused       u8 reason (Refusal). M13b (v15): CLASS_TAKEN + u16 the classes connected players hold now (bit i = Config.CLASSES[i]),
 ##               CHARACTER + u8 length + the reason (ASCII, at most Config.NET_REFUSAL_WHY_MAX); every other reason stays 1 B (a VERSION
 ##               refusal is what an older or newer build must still read)
@@ -131,7 +147,10 @@ extends RefCounted
 ##               sent this), u8 selected hotbar slot, u8 slot count, per slot u8 item (0 = empty, else
 ##               index + 1), u8 count, u8 grade
 ##               M7c: an item with durability (ItemDB.ItemDef.durability > 0: the tier-1 gear) adds u16 durability left
-##               after its grade; after the slots the armour slot in the same form (u8 item 0 = none worn; armour only)
+##               after its grade (v29: then u8 inscription, u8 tempered uses); after the slots the armour slot in the same form (u8 item 0 =
+##               none worn; armour only)
+##               v29: six worn slots where the one was, in Gear.PARTS' order (the top, which is that armour slot, then hat, gloves, bottom,
+##               shoes, cloak: each a piece of its part or none), then u8 flags (bit 0 the hat is not shown; bits 1-7 zero)
 ##               M13b (v15): after the armour slot u8 seen bytes + the seen bits (the sheet's form): what the player has ever held as the
 ##               host has it, so the character a client writes is the host's (Inventory.seen unlocks recipes)
 ## Map entry     host -> the player who went to another map (M3b), after that map's world chunks:
@@ -168,9 +187,9 @@ extends RefCounted
 ## Enemy batch, M9c (v11): an 18th byte per heretic, its skill marks: bit 0 stunned, bit 1 slowed, bit 2 taunted (drawn over its
 ##               head; a stunned one holds its hurt pose). The stun, slow and taunt times are the host's.
 ## Skills        host -> its owner only (M9c, reliable): u32 host tick, u8 the class meter (the herbalist's herbs come with the
-##               inventory, 0 here), u16 cooldown ticks left at that tick for the slots 0, 1 and 3 (the choice slot 2 is
-##               locked, never cooling), u16 the paladin's ticks since he was hurt, u8 his fade rhythm, u8 the archer's focus
-##               rhythm, u8 flags (bit 0 the archer moved on his last tick, bit 1 the player moves now, bit 2 it is up): 16 B.
+##               inventory, 0 here), u16 cooldown ticks left at that tick for each of the four slots (v29: the choice slot 2
+##               too, 0 while no session plays one), u16 the paladin's ticks since he was hurt, u8 his fade rhythm, u8 the archer's
+##               focus rhythm, u8 flags (bit 0 the archer moved on his last tick, bit 1 the player moves now, bit 2 it is up): 18 B.
 ##               The client runs its copy on SkillState's own rule from there (SkillState.tick with "moves now" and "up"
 ##               held), so the cooldowns count down and an archer standing still gains focus with no message; the host runs
 ##               the same copy and sends again only when the real state left it (a cooldown started, a hit, a heal, a mined
@@ -184,7 +203,8 @@ extends RefCounted
 ##               lit, u8 participants, u8 zeal %, u8 faith spent; 0 % and 0 faith = it gave nothing: 9 B), 7 MEDITATE (u8 slot, u8
 ##               facing: 7 B), 8 MEDITATED (u8 slot: 6 B), 9 BROKEN (u8 slot, u8 why: Prayer.LEAVE_WHYS: 7 B), 10 ZEAL (u8 slot, u8
 ##               zeal %, u16 ticks left at that tick, u8 1 = a prayer's / 0 = only a meditation's (M10-fix: only a prayer's
-##               blocks a new prayer); 0 / 0 = it ended early (a death): 10 B). The prayer's kinds go to the clients
+##               blocks a new prayer); 0 / 0 = it ended early (a death): 10 B), format-29: 11 FOOD (u8 slot, u8 the food, u16 ticks left
+##               at that tick; 0 / 0 = its effect ended: 9 B; nothing sends it yet). The prayer's kinds go to the clients
 ##               on the surface (the altar's map), ZEAL to every client; a welcome and an entry to the surface are followed by the
 ##               prayer under way (or still shown) as its events since its START with their own ticks, the meditations under way
 ##               and every player's zeal (SessionHost.send_prayer_snapshot).
@@ -196,9 +216,12 @@ extends RefCounted
 ##               ticks left (bits 0-3) + who holds it with a snare (bits 4-7: slot + 1, 0 = nobody). Only the creatures within
 ##               Config.NET_CREATURE_VIEW_PX of that client's player; one missing from a batch is gone (or out of its view).
 ## Collection    host -> every client (M11c, reliable): u16 the entries registered (bit i = Config.COLLECTION_ENTRIES row i), u32 kills
-##               (COLLECTION_SIZE: 6 B), absolute, on every change and right after a welcome or a map entry.
+##               (6 B), absolute, on every change and right after a welcome or a map entry.
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
+##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
+##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 29 B and what its
+##               two lists hold): the history list below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
 ##               home, or lying dead, as the last block or the snapshot's progress said, so a heretic fight beside a resting boss sends v13's
@@ -220,9 +243,10 @@ extends RefCounted
 ##               (the flash), bit 3 its debris landed, bit 4 the debris hit the boss, bits 5-7 the players it hit (at most 7): 9 B).
 ##               SHOT_STOPS gains "pillar" and "boss" (a shot stopped by a pillar or the boss, M12a: sent as "spent" in v13).
 ## Enemy batch, 2-4a (v18): a heretic's kind and what it is aiming at. The marks byte is full: bits 0-2 as in v11, bits 3-5 the kind (its index
-##               in HereticSim.KINDS), bit 6 elite, bit 7 a priest's shield. Flags bit 7: alive = a priest's heal shows on it, dead = its body
+##               in HereticSim.KINDS; v29: zero, the kind is the byte after the marks and the record 19 B), bit 6 elite, bit 7 a priest's
+##               shield. Flags bit 7: alive = a priest's heal shows on it, dead = its body
 ##               is swelling and will burst (the bloated one's only). Its HP goes up to its own kind's (HereticSim.max_hp_of). While it attacks
-##               a tail follows its 18 B (enemy_tail): the crossbow, the flagellant, the hound and the root u16 the angle it aims along (1/65536
+##               a tail follows its 18 B (v29: 19; enemy_tail): the crossbow, the flagellant, the hound and the root u16 the angle it aims along (1/65536
 ##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
 ## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
 ##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
@@ -327,7 +351,67 @@ extends RefCounted
 ## peer would walk another way than its host. No message changed.
 ## 28 (R106, the near village): a new world may hold a third village (Village.Kind.NEAR), whose half-filled cells a version 27 peer knows nothing of.
 ## No message changed.
-const VERSION: int = 28
+## 29 (the wider formats, docs/design/format.md; one number for all of them): room for the tables to come, before they
+## grow. An item's number: a state's held-item byte is the item's index + 1 in the whole byte (it shared the byte with the altar carrier's flag,
+## which left 127 items; now ITEMS_MAX 254, and 255 is refused), the carrier's flag is bit 7 of the state's map byte (bits 0-3 the map, bits
+## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). A version 28 peer on either
+## side hears `refused: version` (the one new RPC, the collection message's below, sorts after every older one).
+## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
+## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
+## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
+## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
+## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in
+## byte i / 8 at bit i % 8), 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (Collection). It left the world message
+## (`_rpc_tally`: then 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock; "The day" below) for a message of its own, the
+## collection message (new RPC `_rpc_world_rows`, reliable): u32 kills, 16 x u8 a class's chosen skill, u8 k, k x (u8 the row in bits 0-6 with
+## bit 7 = registered, u16 its count): ROWS_HEADER_SIZE 21 B + ROWS_ROW_SIZE 3 B a row, the rows ascending. Right after a welcome or a map
+## entry it names every row of the table (45 B with today's eight), after that only the rows that changed (a kill alone: none). A row or a
+## bit past the table, a count on such a row, a chosen skill the class has not (Collection.choice_known) refuse the message and the
+## snapshot. The new RPC sorts after `_rpc_world`, the last name before it, so every older RPC keeps its number (tests/test_net.gd RPC_V28).
+## Nothing raises a count yet.
+## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
+## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
+## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
+## its own: the collection message carries every class's chosen skill. This build's host refuses every CHOOSE as it refuses key 3
+## (Skills.WHY_LOCKED) and no skill is in that slot in a session (Skills.slot_skill), so the cooldown it sends there is always 0: the casts
+## of the choice skills are not on the wire, and the session's part comes with them and the next version.
+## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
+## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
+## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
+## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits): WORLD_SIZE_MIN 30 B + 2 n + m (nine of
+## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
+## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
+## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
+## refuse it. No lane has a number yet, so this build sends n = 0 (a message that names some is walked and taken as its numbers). A new
+## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte), which this build's host refuses every time
+## (VillagerTalk.WHY_SESSION: a session's villagers ask for nothing). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
+## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. Nothing a session shows or decides reads any of
+## these: no host passes a day, and a client keeps the day, its tier and who was served beside its clock (SessionClient.hour), not in its
+## progress (only the favours and the road go there, which nothing reads: SessionClient._keep_tales).
+## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
+## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch) and the marks' bits 3-5, where the kind was, are
+## spare (MARKS_SPARE: 0, one set refuses the batch), so a kind table may grow past eight. The world message has a cell for each of three
+## bosses before its clock (WORLD_BOSSES_AT 2, WORLD_BOSS_SIZE 3 B each, in WorldProgress's order: the leader, the saint, a third that no
+## map has yet): u8 whether its fight was called back (BossFight.called: 0 / 1, anything else refuses the message), u16 the classes that
+## paid for that call (bit i = Config.CLASSES[i]; a bit that is no class's refuses it). Bit 2 of the defeated byte is the third boss
+## (DEFEATED_THIRD; bits 3-7 refuse). The clock and all after it are those nine bytes further on (WORLD_TICK_AT 11). The host sends the
+## message when a fight's call changes too (SessionHost.called_bits: no revision counts it); a client puts the bit on the fight it mirrors
+## (SessionClient._keep_calls: on the message, and when it makes the mirror), which is what its preview of a torch on a called boss's
+## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. Which generator made the dungeons (the
+## file's DGEN) is a byte of the welcome, after the generator md5 (WELCOME_DUNGEON_GEN_AT 73; the welcome's fixed part is 74 B): a
+## welcome that names another than this build's (WorldSave.DUNGEON_GEN, 0) is refused, and the client ends as on any bad welcome. It is
+## not in a snapshot: a snapshot's bytes are the file's map bytes and are hashed, and the seed they begin with is every dungeon's alike.
+## The pilgrim road is a u16 (four roads of four bits) in the world message as in the file's LIFE.
+## What is worn (the format's row 3). Six parts where one armour slot was (Gear.PARTS: the top, hat, gloves, bottom, shoes, cloak): the
+## inventory message and the sheet have six slots there and a byte of flags after them (WORN_HIDE_HAT; write_worn, read_worn: a piece that
+## is not of its part, a flag this build has not refuse the message). The largest sheet is past the old 320 B, so
+## Config.NET_SHEET_MAX_BYTES is 512. An ARMOR request is 2 B (what, value: above) and names any slot of the bag, a part to take off, or
+## the hat to show or hide. A player info is 21 B (INFO_SIZE): a u16 worn look after the look (INFO_WORN_AT), and a new message tells
+## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). No item of this build is of a part other than the
+## top and Gear.look_of is 0, so the five slots are empty, the worn look 0 and the worn message never sent; the hat's flag travels.
+## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
+## owner's inventory message, done or refused (SessionHost._swap).
+const VERSION: int = 29
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -346,40 +430,64 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame). HAND (a villager's
+## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
+## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
-	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave"]
+	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
+	"hand", "swap"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
-## M13 review: LEAVE 0.
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 2, 1, 5, 5, 6, 5, 1, 7, 6, 9, 13, 1, 4, 9, 0]
+## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
+## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
+## (InputFrame.count) that change places (Inventory.swap_with_hand).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
 ## M8 review: a SELL's item byte when its sender showed nothing in the slot (Main never sends one; tests and old frames may).
 const SELL_SEEN_NONE: int = 255
 ## M7c: an ARMOR request's slot that takes the worn armour off (any other is the hotbar slot whose armour goes on).
+## v29: InputFrame.slot is what it asks (a slot of the bag below Config.INVENTORY_SLOTS, ARMOR_OFF or ARMOR_HAT) and InputFrame.count its
+## value: for a slot 0, for ARMOR_OFF the part to take off (Gear.PARTS' place), for ARMOR_HAT whether the hat is hidden (0 shown, 1 hidden).
 const ARMOR_OFF: int = 255
+const ARMOR_HAT: int = 254
+## v29: the flags after the six worn slots of a sheet and an inventory message: bit 0 the hat is not shown; the others zero.
+const WORN_HIDE_HAT: int = 0x01
+## v29: the worn message (u8 slot, u16 worn look).
+const WORN_SIZE: int = 3
 ## M7c: a CHEST request's move byte.
 const CHEST_STORE: int = 0
 const CHEST_TAKE: int = 1
 ## R83: the same moves, half the stack (InputFrame.chest_half).
 const CHEST_STORE_HALF: int = 2
 const CHEST_TAKE_HALF: int = 3
-## M5c: a state's action bits while the purification channel runs (no RigData action is 15), and the held-item byte's
-## flag of the altar carrier (item indices stay far below 128).
+## M5c: a state's action bits while the purification channel runs (no RigData action is 15), and the flag of the altar carrier. v29: the
+## flag is bit 7 of the state's map byte (it was the held-item byte's, which left 7 bits for an item). The map is that byte's bits 0-3
+## (Config.MAP_COUNT is far below 16) and its bits 4-6 are spare: a state with one set is refused (bits 4-5 are kept for the held item's
+## first element, docs/design/format.md "고른 것" 2).
 const CHANNEL_ACTION: int = 15
 const CARRYING_FLAG: int = 0x80
+const STATE_MAP_MASK: int = 0x0F
+const STATE_MAP_SPARE: int = 0x70
+## v29 (● spine "형식": 아이템 254종): the most items ItemDB may hold. An item's index + 1 is one byte wherever a message or a file writes it
+## (0 = nothing: a state's held item, a stack, a chest slot), and 255 is never an item: a state's held-item byte with it is refused
+## (HELD_NEVER), as it is "none" where an index stands alone (SELL_SEEN_NONE, WorldItems.GIVE_KIT).
+const ITEMS_MAX: int = 254
+const HELD_NEVER: int = 255
 
 const INPUT_HEADER: int = 5
 const STATE_HEADER: int = 5
 ## A state without its vitals block (and with it: STATE_SIZE + VITALS_SIZE, M4b).
 const STATE_SIZE: int = 17
-const INFO_SIZE: int = 19
-## 2-4a: where a player info's state starts (after the class and the look), and the style message.
-const INFO_STATE_AT: int = 2
+## v29: 21 B (the worn look).
+const INFO_SIZE: int = 21
+## 2-4a: where a player info's state starts (after the class and the look; v29: and the worn look, a u16 at INFO_WORN_AT), and the style message.
+const INFO_STATE_AT: int = 4
+const INFO_WORN_AT: int = 2
 const STYLE_SIZE: int = 1
 ## v21: the stash message's size, and its map byte when no bag fell.
 const STASH_SIZE: int = 5
@@ -396,10 +504,12 @@ const MARK_STUNNED: int = 0x01
 const MARK_SLOWED: int = 0x02
 const MARK_TAUNTED: int = 0x04
 const MARKS_SKILL: int = MARK_STUNNED | MARK_SLOWED | MARK_TAUNTED
-## 2-4a (v18): the rest of the marks byte (the kind's index in HereticSim.KINDS: at most 8; a ninth needs a longer record), the flags' last bit
-## (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes (enemy_tail) with the spot's units per px.
-const MARK_KIND_SHIFT: int = 3
-const MARK_KIND_MASK: int = 0x07
+## 2-4a (v18): the rest of the marks byte, the flags' last bit (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes
+## (enemy_tail) with the spot's units per px. format-29: the kind left the marks byte's bits 3-5 for a byte of its own, the record's 19th
+## (ENEMY_KIND_AT: its index in HereticSim.KINDS, a u8: the kinds to come fit); the three bits are MARKS_SPARE, the place of marks to come,
+## and a record with one of them set is refused.
+const MARKS_SPARE: int = 0x38
+const ENEMY_KIND_AT: int = 18
 const MARK_ELITE: int = 0x40
 const MARK_SHIELDED: int = 0x80
 const ENEMY_HEAL_OR_BURST: int = 0x80
@@ -407,8 +517,9 @@ const ENEMY_TAIL_ANGLE: int = 2
 const ENEMY_TAIL_SPOT: int = 4
 const SPOT_UNITS: float = 16.0
 ## M4b: enemy batches and shot events. M9c: 18 B a heretic (the marks byte). 2-4a: ENEMY_SIZE is the record without its tail (enemy_tail).
+## format-29: 19 B (the kind's byte).
 const ENEMY_HEADER: int = 4 + 1 + 2 + 1
-const ENEMY_SIZE: int = 18
+const ENEMY_SIZE: int = 19
 ## Most enemies one batch carries (lowest ids first; at most 18 are alive, Arena.cap with five players or more and
 ## the rest of the last pack of hounds, plus corpses and what is called).
 const ENEMY_BATCH_MAX: int = 64
@@ -424,16 +535,26 @@ const STRIKE_SIZE: int = 21
 const ZONE_SIZE: int = 23
 const ZONE_END_SIZE: int = 9
 const WARD_SIZE: int = 10
-const SKILLS_SIZE: int = 16
+## v29: the skills message's cells: u32 host tick, u8 the class meter, SkillState.SLOT_COUNT x u16 a slot's cooldown (the choice slot's
+## too: 0, 1 and 3 only before, and the message 16 B), u16 since_hurt, u8 decay_tick, u8 focus_tick, u8 flags.
+const SKILLS_TICK_AT: int = 0
+const SKILLS_RESOURCE_AT: int = 4
+const SKILLS_COOLDOWNS_AT: int = 5
+const SKILLS_SINCE_HURT_AT: int = SKILLS_COOLDOWNS_AT + 2 * SkillState.SLOT_COUNT
+const SKILLS_DECAY_AT: int = SKILLS_SINCE_HURT_AT + 2
+const SKILLS_FOCUS_AT: int = SKILLS_DECAY_AT + 1
+const SKILLS_FLAGS_AT: int = SKILLS_FOCUS_AT + 1
+const SKILLS_SIZE: int = SKILLS_FLAGS_AT + 1
 ## M10b: the prayer message's events by PrayerEvent.Kind (the kind byte and the tick included), and the most one message carries.
-const PRAYER_EVENT_SIZES: PackedInt32Array = [8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10]
+## format-29: FOOD, 9 B.
+const PRAYER_EVENT_SIZES: PackedInt32Array = [8, 7, 7, 6, 8, 7, 9, 7, 6, 7, 10, 9]
 const PRAYER_EVENTS_MAX: int = 255
+## format-29: the longest a FOOD event's effect has left (18 minutes; its cell is a u16).
+const FOOD_TICKS_MAX: int = 18 * 60 * 60  # PROVISIONAL: docs/design/format.md "음식" (18분까지); life's foods set their own times under it
 ## M9c: a skills message's flags.
 const SKILLS_WAS_MOVING: int = 0x01
 const SKILLS_MOVING: int = 0x02
 const SKILLS_ALIVE: int = 0x04
-## M9c: the slots a skills message carries the cooldowns of (the choice slot 2 is locked, never cooling).
-const SKILLS_COOLDOWN_SLOTS: PackedInt32Array = [0, 1, 3]
 ## M9c: a slot byte that names no player (a burst that follows nobody, an offline owner).
 const NO_SLOT: int = 255
 ## M11c: a creature batch: the header, a creature, the most one carries (the caps add up to 13 alive; a test flag may pass that), the px a
@@ -449,16 +570,55 @@ const CREATURE_STUNNED: int = 0x10
 const CREATURE_SLOWED: int = 0x20
 const CREATURE_REFUSED: int = 0x80
 const CREATURE_MARKS: int = CREATURE_POISONED | CREATURE_STUNNED | CREATURE_SLOWED | CREATURE_REFUSED
-## M11c: a collection message.
-const COLLECTION_SIZE: int = 6
-## M12c: the world message (the collection + the altar's tier and the boss defeated), the enemy batch's boss block, the boss events (each with
+## M11c: the collection's block in a snapshot (WorldSnapshot.COLLECTION_BYTES; a world file's map holds the same bytes). format-29 (v29, world
+## format 7): its size does not follow the table: the registered bits, every row's count (u16), the kills (u32), every class's chosen skill,
+## at these offsets. COLLECTION_SIZE_V6: the block before (u16 the registered bits, u32 kills), which a world file of format 1 to 6 holds
+## (WorldSave.lift_raw).
+const COLLECTION_COUNTS_AT: int = Collection.BITS_BYTES
+const COLLECTION_KILLS_AT: int = COLLECTION_COUNTS_AT + 2 * Collection.ROWS
+const COLLECTION_CHOSEN_AT: int = COLLECTION_KILLS_AT + 4
+const COLLECTION_SIZE: int = COLLECTION_CHOSEN_AT + Collection.CLASSES
+const COLLECTION_SIZE_V6: int = 6
+## format-29: the collection message (encode_rows): its bytes before the rows (u32 kills, every class's chosen skill, u8 how many rows), a
+## row's bytes (u8 the row + ROW_REGISTERED, u16 its count), the registered bit of a row's first byte.
+const ROWS_CHOSEN_AT: int = 4
+const ROWS_COUNT_AT: int = ROWS_CHOSEN_AT + Collection.CLASSES
+const ROWS_HEADER_SIZE: int = ROWS_COUNT_AT + 1
+const ROWS_ROW_SIZE: int = 3
+const ROW_REGISTERED: int = 0x80
+## M12c: the world message (the altar's tier and the boss defeated; format-29: the collection left it for its own message), the enemy batch's
+## boss block, the boss events (each with
 ## its kind byte), why a fire bolt stopped, the boss stop event's bits, the pillar event's flags, the most pillars a site or an event names, a
 ## pillar not breaking, an angle's units (a whole turn), the boss block's phase bit and marks.
 ## 2-4a: the world message + the host tick and the surface's clock at it, the clock's "stands still" bit, the defeated byte's bits.
-const WORLD_SIZE: int = COLLECTION_SIZE + 2 + 8
+## format-29: + the day's cells after the clock, each named from the one before it (a cell put in front of the tick moves WORLD_TICK_AT and
+## nothing else): the day, the altar's tier at its start, the villagers served on it, then the two lists and the road, whose places move
+## with the lists (the count of the first is at WORLD_LANES_AT; decode_world walks from there). WORLD_SIZE_MIN: a message with nothing in
+## either list (world_size: with n lanes and m villagers).
+## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
+## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: in a session it lies dead and
+## waits; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
+const WORLD_TIER_AT: int = 0
+const WORLD_DEFEATED_AT: int = 1
+const WORLD_BOSSES_AT: int = 2
+const WORLD_BOSS_SIZE: int = 3
+const WORLD_TICK_AT: int = WORLD_BOSSES_AT + WorldProgress.BOSSES * WORLD_BOSS_SIZE
+const WORLD_CLOCK_AT: int = WORLD_TICK_AT + 4
+const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
+const WORLD_DAY_TIER_AT: int = WORLD_DAY_AT + 4
+const WORLD_SERVED_AT: int = WORLD_DAY_TIER_AT + 1
+const WORLD_LANES_AT: int = WORLD_SERVED_AT + 2
+## format-29: the road's bytes at the message's end (a u16: WorldProgress.ROADS roads of four bits), and the least message: the two
+## counts and the road after WORLD_LANES_AT.
+const WORLD_ROAD_SIZE: int = 2
+const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_ROAD_SIZE
+## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
+const WORLD_DAY_MAX: int = WorldProgress.DAY_MAX
 const CLOCK_PINNED: int = 0x80000000
 const DEFEATED_LEADER: int = 0x01
 const DEFEATED_SAINT: int = 0x02
+## format-29: the third dungeon's boss (no such boss yet: this build's host never sets it).
+const DEFEATED_THIRD: int = 0x04
 const BOSS_SIZE: int = 17
 const BOSS_ATTACK_SIZE: int = 18
 const BOSS_STOP_SIZE: int = 6
@@ -512,7 +672,9 @@ const SHOT_STOPS: PackedStringArray = ["spent", "wall", "heretic", "shrine", "pl
 ## M6b: why a thrown potion broke (Arena.Flask.stopped_by), by wire index.
 const FLASK_STOPS: PackedStringArray = ["landed", "wall"]
 const HELLO_SIZE: int = 3
-const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16
+const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1
+## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
+const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 1
 const INVENTORY_HEADER: int = 6
 ## The map entry with an at-rest state (+ VITALS_SIZE with a vitals block, M4b).
 const MAP_ENTRY_SIZE: int = 1 + 4 + 4 + 4 + 4 + 16 + 16 + STATE_SIZE
@@ -521,6 +683,10 @@ const MAP_ENTRY_STATE_AT: int = MAP_ENTRY_SIZE - STATE_SIZE
 const INVENTORY_SLOT_BYTES: int = 3
 ## M7c: the durability an item that has it adds to its slot (u16).
 const DURABILITY_BYTES: int = 2
+## v29: what such an item adds after its durability: u8 inscription, u8 tempered uses (ItemStack.marks_refusal says what they may be).
+const MARKS_BYTES: int = 2
+## v29: the slot of an item with durability.
+const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYTES
 ## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
 const CODE_COUNT: int = 180
 const DIR_CODES: int = 9
@@ -539,8 +705,12 @@ class InputFrame:
 	var dir: Vector2i = Vector2i.ZERO
 	var look: int = -1
 	var op: int = Op.NONE
+	## The hotbar or bag slot a request names; a BUY's offer; v29: a CHOOSE's choice (0 = none, 1..Collection.CHOICE_MAX), a HAND's villager
+	## (its place in VillagerTalk.IDS).
 	var slot: int = 0
 	var cell: Vector2i = Vector2i.ZERO
+	## How many a request names; v29: a HAND's day (the low byte of the day its sender asked on), an ARMOR's value (the part to take off, the
+	## hat hidden or not).
 	var count: int = 0
 	var item_index: int = 0
 	var grade: int = 0
@@ -650,6 +820,10 @@ class InputFrame:
 				return "capture map=%d slot=%d at=%d,%d creature=%d" % [map, slot, cell.x, cell.y, capture_id]
 			Op.LEAVE:
 				return "leave"
+			Op.CHOOSE:
+				return "choose map=%d choice=%d" % [map, slot]
+			Op.HAND:
+				return "hand map=%d villager=%d day=%d" % [map, slot, count]
 			Op.CHANNEL:
 				return "channel map=%d" % map
 			Op.ALTAR_LIFT:
@@ -662,7 +836,11 @@ class InputFrame:
 			Op.DOOR:
 				return "door map=%d at=%d,%d" % [map, cell.x, cell.y]
 			Op.ARMOR:
-				return "armor off" if slot == ARMOR_OFF else "armor slot=%d" % slot
+				if slot == ARMOR_HAT:
+					return "armor hat %s" % ("hidden" if count != 0 else "shown")
+				return "armor off part=%d" % count if slot == ARMOR_OFF else "armor slot=%d" % slot
+			Op.SWAP:
+				return "swap slot=%d hand=%d" % [slot, count]
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -714,6 +892,8 @@ class PlayerInfo:
 	var class_index: int = 0
 	## 2-4a: the body's colours (NetProtocol.look_code; 0 = the drawn ones).
 	var look: int = 0
+	## v29: what the others see of what it wears (Gear.look_of: sixteen bits, any value).
+	var worn: int = 0
 	var state: PlayerState = PlayerState.new()
 
 
@@ -757,6 +937,9 @@ class Welcome:
 	## Diagnostic only: hash of the world the host's generator makes from the seed (no edits). The
 	## seed itself is in the snapshot header (WorldData.world_seed).
 	var generator_md5: PackedByteArray = PackedByteArray()
+	## format-29: the generator the host's dungeons were made by (the world file's DGEN). Not a diagnostic: a client that has not that
+	## generator takes no welcome (decode_welcome), so that nothing it makes from the seed can differ from the host's.
+	var dungeon_gen: int = WorldSave.DUNGEON_GEN
 	var players: Array[PlayerInfo] = []
 
 
@@ -785,6 +968,9 @@ class InventoryState:
 	var stacks: Array[ItemStack] = []
 	## M7c: the armour worn (null = none). Every stack keeps its durability.
 	var armor: ItemStack = null
+	## v29: what is worn on the five other parts (Inventory.worn) and whether the hat is hidden.
+	var worn: Array[ItemStack] = [null, null, null, null, null]
+	var hide_hat: bool = false
 	## M13b: every item the player has ever held, as the host has it (Inventory.seen), in ItemDB order.
 	var seen: Array[StringName] = []
 
@@ -800,6 +986,9 @@ class SheetMsg:
 	var selected: int = 0
 	var stacks: Array[ItemStack] = []
 	var armor: ItemStack = null
+	## v29: what is worn on the five other parts (CharacterSave.Sheet.worn) and whether the hat is hidden.
+	var worn: Array[ItemStack] = [null, null, null, null, null]
+	var hide_hat: bool = false
 	var seen: Array[StringName] = []
 	var name: String = ""
 	## R82 (p2-base-q2): the HP it was saved with.
@@ -818,6 +1007,9 @@ class SheetMsg:
 			c.stacks[i] = stacks[i].copy() if stacks[i] != null else null
 		c.selected = selected
 		c.armor = armor.copy() if armor != null else null
+		for i: int in c.worn.size():
+			c.worn[i] = worn[i].copy() if worn[i] != null else null  # v29
+		c.hide_hat = hide_hat
 		c.seen = seen.duplicate()
 		c.hp = hp
 		return c
@@ -879,17 +1071,21 @@ class EnemyState:
 	func same_as(o: EnemyState) -> bool:
 		return o != null and id == o.id and pos == o.pos and facing == o.facing and walking == o.walking \
 			and state == o.state and since == o.since and hp == o.hp and flash == o.flash and poisoned == o.poisoned \
-			and marks() == o.marks() and healed == o.healed and bursting == o.bursting \
+			and marks() == o.marks() and kind == o.kind and healed == o.healed and bursting == o.bursting \
 			and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.spot_code(spot) == NetProtocol.spot_code(o.spot)
 
-	## M9c: the marks byte. 2-4a: with the kind, the elite and the shield.
+	## M9c: the marks byte. 2-4a: with the elite and the shield (format-29: the kind is not in it any more: kind_index).
 	func marks() -> int:
 		return (NetProtocol.MARK_STUNNED if stunned else 0) | (NetProtocol.MARK_SLOWED if slowed else 0) \
-			| (NetProtocol.MARK_TAUNTED if taunted else 0) | (maxi(HereticSim.KINDS.find(kind), 0) << NetProtocol.MARK_KIND_SHIFT) \
+			| (NetProtocol.MARK_TAUNTED if taunted else 0) \
 			| (NetProtocol.MARK_ELITE if elite else 0) | (NetProtocol.MARK_SHIELDED if shielded else 0)
 
-	## 2-4a: bytes after its 18.
+	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first).
+	func kind_index() -> int:
+		return maxi(HereticSim.KINDS.find(kind), 0)
+
+	## 2-4a: bytes after its record (ENEMY_SIZE).
 	func tail() -> int:
 		return NetProtocol.enemy_tail(kind, state)
 
@@ -943,20 +1139,40 @@ class BossState:
 			hp, hp_max, phase, pos.x, pos.y]
 
 
-## M12c: the world message (the collection and the world's progress, absolute).
+## M12c: the world message (the world's progress, absolute; format-29: the collection has its own, RowsState).
 class WorldState:
 	extends RefCounted
 	var ok: bool = false
-	var bits: int = 0
-	var kills: int = 0
 	var tier: int = 0
 	## The leader. 2-4a: and the saint.
 	var defeated: bool = false
 	var saint_defeated: bool = false
+	## format-29: the third dungeon's boss; which bosses were called back and are not killed since (bit i: WorldProgress.BOSS_LEADER,
+	## BOSS_SAINT, BOSS_THIRD), and the classes that paid for each one's call (WorldProgress.paid).
+	var third_defeated: bool = false
+	var called: int = 0
+	var paid: PackedInt32Array = [0, 0, 0]
 	## 2-4a: the surface's clock (DayClock.ticks) at host tick `tick`; pinned: it stands still there (--time).
 	var tick: int = 0
 	var clock: int = 0
 	var pinned: bool = false
+	## format-29 (WorldProgress): the day it is, the altar's tier at its start, the villagers served on it (bit i = VillagerTalk.IDS[i]).
+	var day: int = 1
+	var day_tier: int = 0
+	var served: int = 0
+	## format-29: the money the merchant bought today, a number a lane (no lane has a number yet: empty from this build's host), the
+	## favours each villager has had (VillagerTalk.IDS' order; whoever is past its end has had none), the pilgrim road (WorldProgress.road).
+	var bought: PackedInt32Array = PackedInt32Array()
+	var tales: PackedByteArray = PackedByteArray()
+	var road: int = 0
+
+	## How many favours villager `i` of VillagerTalk.IDS has had.
+	func tale_at(i: int) -> int:
+		return tales[i] if i >= 0 and i < tales.size() else 0
+
+	## format-29: whether boss `boss` (WorldProgress.BOSS_*) lies called back.
+	func called_at(boss: int) -> bool:
+		return boss >= 0 and boss < WorldProgress.BOSSES and (called & (1 << boss)) != 0
 
 
 ## M4b: a shot let go (SPAWN) or stopped (END). M6b: a potion thrown (THROW) or broken (SPLASH). M9c: the skills' events (a skill's
@@ -1029,7 +1245,7 @@ class ShotEvents:
 ## M10b: one event of the prayer message (see the class comment; the fields a kind does not carry stay as they are).
 class PrayerEvent:
 	extends RefCounted
-	enum Kind { START, JOIN, LEAVE, STOP, TURN, RESULT, END, MEDITATE, MEDITATED, BROKEN, ZEAL }
+	enum Kind { START, JOIN, LEAVE, STOP, TURN, RESULT, END, MEDITATE, MEDITATED, BROKEN, ZEAL, FOOD }
 	var kind: int = Kind.START
 	## The host's prayer clock it happened at.
 	var tick: int = 0
@@ -1051,14 +1267,19 @@ class PrayerEvent:
 	var faith: int = 0
 	## ZEAL: the zeal % (pct) and its ticks left at `tick` (0 / 0: it ended early); M10-fix: a prayer's zeal (true) or only a
 	## meditation's (SkillState.zeal_from_prayer: whose zeal blocks a new prayer, kept should a client go on alone).
+	## format-29: FOOD: its ticks left at `tick` too (FOOD_TICKS_MAX the most).
 	var ticks: int = 0
 	var prayer_zeal: bool = false
+	## format-29: FOOD: the food `slot` has eaten, its number in the foods' table (life's to make: any 1..255 is carried as it is); 0 = its
+	## effect ended (then `ticks` is 0 too). Nothing sends or plays the event yet.
+	var food: int = 0
 
 	func describe() -> String:
-		return "%s tick=%d slot=%d n=%d face=%d why=%d turn=%d dir=%d lit=%d par=%d pct=%d faith=%d ticks=%d%s" % [
+		return "%s tick=%d slot=%d n=%d face=%d why=%d turn=%d dir=%d lit=%d par=%d pct=%d faith=%d ticks=%d%s%s" % [
 			NetProtocol.PRAYER_KIND_NAMES[kind] if kind >= 0 and kind < NetProtocol.PRAYER_KIND_NAMES.size() else "?", tick, slot,
 			number, face, why, turn, dir, lit, participants, pct, faith, ticks,
-			(" from=%s" % ("prayer" if prayer_zeal else "meditation")) if kind == Kind.ZEAL and pct > 0 else ""]
+			(" from=%s" % ("prayer" if prayer_zeal else "meditation")) if kind == Kind.ZEAL and pct > 0 else "",
+			(" food=%d" % food) if kind == Kind.FOOD else ""]
 
 
 ## M10b: a decoded prayer message (ok = false when malformed).
@@ -1100,17 +1321,32 @@ class CreatureBatch:
 	var creatures: Array[CreatureState] = []
 
 
-## M11c: the world's collection as the host has it (a collection message).
+## M11c: the world's collection as the host has it (a snapshot's block). format-29: the registered rows as Collection.bits() gives them, every
+## row's count (Collection.ROWS of them), every class's chosen skill (Collection.CLASSES of them).
 class CollectionState:
 	extends RefCounted
 	var ok: bool = false
-	var bits: int = 0
+	var bits: PackedByteArray = Collection.no_bits()
 	var kills: int = 0
+	var counts: PackedInt32Array = []
+	var chosen: PackedByteArray = []
+
+
+## format-29: a collection message: the kills and every class's chosen skill, and the rows it names (`rows[k]` the row's number, `registered[k]`
+## 1 / 0, `counts[k]` its count), which Collection.take_rows takes.
+class RowsState:
+	extends RefCounted
+	var ok: bool = false
+	var kills: int = 0
+	var chosen: PackedByteArray = []
+	var rows: PackedInt32Array = []
+	var registered: PackedByteArray = []
+	var counts: PackedInt32Array = []
 
 
 ## M10b: PrayerEvent.Kind's names (logs, results).
 const PRAYER_KIND_NAMES: PackedStringArray = ["start", "join", "leave", "stop", "turn", "result", "end", "meditate", "meditated",
-	"broken", "zeal"]
+	"broken", "zeal", "food"]
 
 
 ## M9c: a player's own skill state as the host sends it to that player (the skills message): the host tick, its SkillState then
@@ -1159,7 +1395,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE
+		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND
 
 
 static func valid_map(map: int) -> bool:
@@ -1245,6 +1481,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_u8(at, f.slot)
 		Op.ARMOR:
 			out.encode_u8(at, clampi(f.slot, 0, 255))
+			out.encode_u8(at + 1, clampi(f.count, 0, 255))  # v29: its value
 		Op.CHEST:
 			out.encode_s16(at, f.cell.x)
 			out.encode_s16(at + 2, f.cell.y)
@@ -1291,7 +1528,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 9, sp.y)
 			out.encode_u8(at + 11, clampi(f.pick, 0, 255))  # M9 review: the ally the sender picked
 		Op.CRAFT:
-			out.encode_u8(at, clampi(f.recipe, 0, 255))
+			out.encode_u16(at, clampi(f.recipe, 0, 65535))  # v29: a u16
 		Op.ANSWER:
 			out.encode_u8(at, f.prayer_no & 0xFF)  # M10b
 			out.encode_u8(at + 1, clampi(f.turn, 0, 255))
@@ -1302,6 +1539,14 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at + 3, f.cell.y)
 			out.encode_u8(at + 5, clampi(f.aim, 0, Combat.AIM_STEPS - 1))
 			out.encode_u16(at + 6, f.capture_id & 0xFFFF)
+		Op.CHOOSE:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the choice
+		Op.HAND:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the villager
+			out.encode_u8(at + 1, f.count & 0xFF)  # the day's low byte
+		Op.SWAP:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the bag's slot, then the hand's
+			out.encode_u8(at + 1, clampi(f.count, 0, 255))
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1327,7 +1572,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			return f.piece < Building.PIECE_CODES.size()
 		Op.ARMOR:
 			f.slot = bytes.decode_u8(at)
-			return f.slot < Config.HOTBAR_SLOTS or f.slot == ARMOR_OFF
+			f.count = bytes.decode_u8(at + 1)  # v29: any slot of the bag with value 0, a part to take off, the hat shown or hidden
+			if f.slot == ARMOR_OFF:
+				return f.count < Gear.PARTS.size()
+			return f.count <= 1 if f.slot == ARMOR_HAT else f.slot < Config.INVENTORY_SLOTS and f.count == 0
 		Op.CHEST:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			var move: int = bytes.decode_u8(at + 4)
@@ -1384,7 +1632,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.pick = bytes.decode_u8(at + 11)
 			return f.skill_slot < SkillState.SLOT_COUNT and f.slot < Config.HOTBAR_SLOTS and slot_or_none(f.pick)
 		Op.CRAFT:
-			f.recipe = bytes.decode_u8(at)
+			f.recipe = bytes.decode_u16(at)
 			return f.recipe < Crafting.recipe_count()
 		Op.PRAY:
 			return true  # M10b: the map only (the host runs the tap rule on its own state)
@@ -1401,6 +1649,17 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			return f.slot < Config.HOTBAR_SLOTS and f.capture_id != 0  # ids count from 1; a stale one is the host's to refuse
 		Op.LEAVE:
 			return true  # M13 review: no fields
+		Op.CHOOSE:
+			f.slot = bytes.decode_u8(at)  # v29: whether the sender's class has that choice is the host's to say
+			return f.slot <= Collection.CHOICE_MAX
+		Op.HAND:
+			f.slot = bytes.decode_u8(at)  # v29: whether it is still that day is the host's to say
+			f.count = bytes.decode_u8(at + 1)
+			return f.slot < VillagerTalk.IDS.size()
+		Op.SWAP:
+			f.slot = bytes.decode_u8(at)  # v29: a slot of the bag past the hotbar, and one of the hotbar
+			f.count = bytes.decode_u8(at + 1)
+			return f.slot >= Config.HOTBAR_SLOTS and f.slot < Config.INVENTORY_SLOTS and f.count < Config.HOTBAR_SLOTS
 	return false
 
 
@@ -1523,8 +1782,8 @@ static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 	out.encode_u8(at + 9, (s.facing & 3) | (4 if s.walking else 0) | (action << 3) | (VITALS_FLAG if with_vitals else 0))
 	out.encode_u32(at + 10, s.ack)
 	out.encode_u8(at + 14, tick)
-	out.encode_u8(at + 15, (ItemDB.index_of(s.held) + 1 if not s.held.is_empty() else 0) | (CARRYING_FLAG if s.carrying else 0))
-	out.encode_u8(at + 16, s.map)
+	out.encode_u8(at + 15, ItemDB.index_of(s.held) + 1 if not s.held.is_empty() else 0)
+	out.encode_u8(at + 16, clampi(s.map, 0, STATE_MAP_MASK) | (CARRYING_FLAG if s.carrying else 0))  # v29: the carrier's flag rides here
 	if with_vitals:
 		put_vitals(out, at + STATE_SIZE, s.vitals)
 
@@ -1541,17 +1800,19 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 	s.ack = bytes.decode_u32(at + 10)
 	var tick: int = bytes.decode_u8(at + 14)
 	var held: int = bytes.decode_u8(at + 15)
-	s.map = bytes.decode_u8(at + 16)
+	var map_byte: int = bytes.decode_u8(at + 16)
+	s.map = map_byte & STATE_MAP_MASK
 	if s.slot >= Config.MAX_PLAYERS or not (is_finite(s.pos.x) and is_finite(s.pos.y)) or not valid_map(s.map):
 		return null
+	if (map_byte & STATE_MAP_SPARE) != 0:
+		return null  # v29: a spare bit is never set (nothing is dropped unread)
 	if (flags & VITALS_FLAG) != 0:
 		if state_size_at(bytes, at) < 0:
 			return null
 		s.vitals = get_vitals(bytes, at + STATE_SIZE)
 		if s.vitals == null or s.vitals.at_rest():
 			return null  # an at-rest block is never sent: one is malformed
-	s.carrying = (held & CARRYING_FLAG) != 0
-	held &= ~CARRYING_FLAG
+	s.carrying = (map_byte & CARRYING_FLAG) != 0
 	if action == CHANNEL_ACTION:
 		# M5c: the purification channel (ticks 1 .. PURIFY_CHANNEL_TICKS - 1: it ends on the tick it reaches the time).
 		if tick < 1 or tick >= Config.PURIFY_CHANNEL_TICKS:
@@ -1564,8 +1825,8 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 			return null
 	elif not RigData.is_action(action) or tick >= PlayerSim.action_ticks(action):
 		return null
-	if held > ItemDB.count():
-		return null
+	if held == HELD_NEVER or held > ItemDB.count():
+		return null  # v29: 255 is no item whatever the table holds
 	s.action = action if action != 0 else -1
 	s.action_tick = tick
 	s.held = ItemDB.id_at(held - 1) if held > 0 else &""
@@ -1579,6 +1840,7 @@ static func encode_info(info: PlayerInfo) -> PackedByteArray:
 	out.resize(INFO_STATE_AT + state_size(info.state))
 	out.encode_u8(0, info.class_index)
 	out.encode_u8(1, info.look & 0xFF)  # 2-4a
+	out.encode_u16(INFO_WORN_AT, info.worn & 0xFFFF)  # v29
 	_put_state(out, INFO_STATE_AT, info.state)
 	return out
 
@@ -1590,6 +1852,7 @@ static func decode_info(bytes: PackedByteArray, at: int = 0) -> PlayerInfo:
 	var info: PlayerInfo = PlayerInfo.new()
 	info.class_index = bytes.decode_u8(at)
 	info.look = bytes.decode_u8(at + 1)
+	info.worn = bytes.decode_u16(at + INFO_WORN_AT)  # v29: any value (its bits are gear's to name)
 	if class_name_of(info.class_index).is_empty() or not valid_look(info.look):
 		return null
 	var s: PlayerState = _get_state(bytes, at + INFO_STATE_AT)
@@ -1599,7 +1862,7 @@ static func decode_info(bytes: PackedByteArray, at: int = 0) -> PlayerInfo:
 	return info
 
 
-## M4b: the size of the info at `at` (19, 35 or 42 B), or -1.
+## M4b: the size of the info at `at` (v29: 21, 37 or 44 B), or -1.
 static func info_size_at(bytes: PackedByteArray, at: int) -> int:
 	var n: int = state_size_at(bytes, at + INFO_STATE_AT)
 	return INFO_STATE_AT + n if n > 0 else -1
@@ -1894,7 +2157,7 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	out.encode_u8(4, Config.INVENTORY_SLOTS)
 	for i: int in Config.INVENTORY_SLOTS:
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
-	write_slot(out, c.armor)
+	write_worn(out, c.armor, c.worn, c.hide_hat)  # v29: six parts and the flags where the armour slot was
 	write_seen(out, c.seen)
 	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
@@ -1935,22 +2198,25 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 		m.why = "%d slots, not %d" % [slots, Config.INVENTORY_SLOTS]
 		return m
 	var at: int = 5
-	for i: int in slots + 1:
-		var where: String = "slot %d" % (i + 1) if i < slots else "armour"
+	for i: int in slots:
 		var got: Array = read_slot(bytes, at)
 		var n: int = got[1]
 		if n < 0:
-			m.why = "%s: %s" % [where, slot_refusal(bytes, at)]
+			m.why = "slot %d: %s" % [i + 1, slot_refusal(bytes, at)]
 			return m
 		var st: ItemStack = got[0]
 		at += n
-		if i < slots:
-			m.stacks.append(st)
-		elif st != null and (not Gear.is_armor(st.id) or st.count != 1):
-			m.why = "armour holds %s, which is no armour" % st.id
-			return m
-		else:
-			m.armor = st
+		m.stacks.append(st)
+	var worn_got: Array = read_worn(bytes, at)  # v29
+	var worn_n: int = worn_got[2]
+	if worn_n < 0:
+		m.why = worn_got[3]
+		return m
+	var pieces: Array[ItemStack] = worn_got[0]
+	m.armor = pieces[0]
+	m.worn = pieces.slice(1)
+	m.hide_hat = worn_got[1]
+	at += worn_n
 	var seen_got: Array = read_seen(bytes, at)
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2002,11 +2268,15 @@ static func slot_refusal(bytes: PackedByteArray, at: int) -> String:
 	if not ItemDB.valid_grade(id, grade):
 		return "%s cannot have grade %d" % [id, grade]
 	if def.durability > 0:
-		if bytes.size() < at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES:
+		if bytes.size() < at + GEAR_SLOT_BYTES:
 			return "cut short"
 		var left: int = bytes.decode_u16(at + INVENTORY_SLOT_BYTES)
 		if left > def.durability:
 			return "%s durability %d, at most %d" % [id, left, def.durability]
+		var marks: String = ItemStack.marks_refusal(def, bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES),
+			bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1))
+		if not marks.is_empty():
+			return marks
 	return "malformed"
 
 
@@ -2027,6 +2297,7 @@ static func encode_welcome(w: Welcome) -> PackedByteArray:
 	_put_md5(out, 25, w.packed_md5)
 	_put_md5(out, 41, w.world_md5)
 	_put_md5(out, 57, w.generator_md5)
+	out.encode_u8(WELCOME_DUNGEON_GEN_AT, w.dungeon_gen)
 	out.append(w.players.size())
 	for info: PlayerInfo in w.players:
 		out.append_array(encode_info(info))
@@ -2049,6 +2320,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	w.packed_md5 = bytes.slice(25, 41)
 	w.world_md5 = bytes.slice(41, 57)
 	w.generator_md5 = bytes.slice(57, 73)
+	w.dungeon_gen = bytes.decode_u8(WELCOME_DUNGEON_GEN_AT)
 	var at: int = WELCOME_FIXED
 	var count: int = bytes.decode_u8(at)
 	at += 1
@@ -2066,7 +2338,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	# Chunk size is the host's (WorldSnapshot.chunk_bytes): the receiver checks the exact count.
 	w.ok = w.slot < Config.MAX_PLAYERS and w.max_players >= 1 and w.max_players <= Config.MAX_PLAYERS \
 		and w.packed_size > 0 and w.chunk_count >= WorldSnapshot.chunks_for(w.packed_size, Config.NET_SNAPSHOT_CHUNK_BYTES) \
-		and w.chunk_count <= w.packed_size
+		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN
 	return w
 
 
@@ -2122,18 +2394,69 @@ static func encode_inventory(inv: Inventory, ack: int) -> PackedByteArray:
 	out.encode_u8(5, inv.size())
 	for i: int in inv.size():
 		write_slot(out, inv.stack_at(i))
-	write_slot(out, inv.armor)  # M7c: the armour slot after the slots
+	write_worn(out, inv.armor, inv.worn, inv.hide_hat)  # M7c: the armour slot after the slots; v29: the six parts and the flags
 	var seen: Array[StringName] = []
 	seen.assign(inv.seen.keys())
 	write_seen(out, seen)  # M13b: what it has ever held (the character a client writes is the host's)
 	return out
 
 
-## M7c: one slot (u8 item + 1 or 0, u8 count, u8 grade; u16 durability for an item that has it) at the end of `out`.
+## v29: what is worn, after the slots of a sheet and of an inventory message, at the end of `out`: six slots in Gear.PARTS' order (the
+## top `top`, then `worn`: hat, gloves, bottom, shoes, cloak; each in write_slot's form) and u8 flags (WORN_HIDE_HAT).
+static func write_worn(out: PackedByteArray, top: ItemStack, worn: Array[ItemStack], hide_hat: bool) -> void:
+	write_slot(out, top)
+	for i: int in Gear.PARTS.size() - 1:
+		write_slot(out, worn[i] if i < worn.size() else null)
+	out.append(WORN_HIDE_HAT if hide_hat else 0)
+
+
+## v29: what is worn at `at`: [the six pieces (Array[ItemStack] in Gear.PARTS' order, null = none), whether the hat is hidden, the size in
+## bytes, ""], or [.., .., -1, why] for a malformed one: a slot that does not read, a piece that is not of its part (Gear.worn_refusal:
+## one piece of armour of that part), a flag this build has not, too few bytes.
+static func read_worn(bytes: PackedByteArray, at: int) -> Array:
+	var pieces: Array[ItemStack] = []
+	var from: int = at
+	for part: int in Gear.PARTS.size():
+		var got: Array = read_slot(bytes, at)
+		var n: int = got[1]
+		if n < 0:
+			return [pieces, false, -1, "%s: %s" % [Gear.PARTS[part], slot_refusal(bytes, at)]]
+		var st: ItemStack = got[0]
+		var why: String = Gear.worn_refusal(st, part)
+		if not why.is_empty():
+			return [pieces, false, -1, why]
+		pieces.append(st)
+		at += n
+	if bytes.size() < at + 1:
+		return [pieces, false, -1, "the worn flags are cut short"]
+	if bytes[at] & ~WORN_HIDE_HAT:
+		return [pieces, false, -1, "worn flags %d: only %d is this game's" % [bytes[at], WORN_HIDE_HAT]]
+	return [pieces, bytes[at] == WORN_HIDE_HAT, at + 1 - from, ""]
+
+
+## v29: the worn message: player `slot`'s worn look.
+static func encode_worn(slot: int, look: int) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(WORN_SIZE)
+	out.encode_u8(0, clampi(slot, 0, 255))
+	out.encode_u16(1, look & 0xFFFF)
+	return out
+
+
+## v29: the worn message in `bytes`: Vector2i(slot, worn look), or (-1, 0) for one of another size or a slot there is none of (any look
+## is taken: its bits are gear's to name).
+static func decode_worn(bytes: PackedByteArray) -> Vector2i:
+	if bytes.size() != WORN_SIZE or bytes.decode_u8(0) >= Config.MAX_PLAYERS:
+		return Vector2i(-1, 0)
+	return Vector2i(bytes.decode_u8(0), bytes.decode_u16(1))
+
+
+## M7c: one slot (u8 item + 1 or 0, u8 count, u8 grade; for an item with durability u16 durability, v29: u8 inscription, u8 tempered uses) at
+## the end of `out`: INVENTORY_SLOT_BYTES or GEAR_SLOT_BYTES.
 static func write_slot(out: PackedByteArray, st: ItemStack) -> void:
 	var at: int = out.size()
 	var with_durability: bool = st != null and st.max_durability() > 0
-	out.resize(at + INVENTORY_SLOT_BYTES + (DURABILITY_BYTES if with_durability else 0))
+	out.resize(at + (GEAR_SLOT_BYTES if with_durability else INVENTORY_SLOT_BYTES))
 	if st == null:
 		return
 	out.encode_u8(at, ItemDB.index_of(st.id) + 1)
@@ -2141,10 +2464,13 @@ static func write_slot(out: PackedByteArray, st: ItemStack) -> void:
 	out.encode_u8(at + 2, st.grade)
 	if with_durability:
 		out.encode_u16(at + INVENTORY_SLOT_BYTES, clampi(st.durability, 0, st.max_durability()))
+		out.encode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES, st.inscription())
+		out.encode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1, st.tempered_byte())
 
 
 ## M7c: the slot at `at`: [the stack (null = empty), its size in bytes], or [null, -1] for a malformed one (the item, a
-## count within its stack size, a grade the item can have, an empty slot with fields, durability above its full value).
+## count within its stack size, a grade the item can have, an empty slot with fields, durability above its full value; v29: an inscription
+## with bit 6 or 7 set, more tempered uses than Config.HAMMER_KEEPS).
 static func read_slot(bytes: PackedByteArray, at: int) -> Array:
 	if at < 0 or bytes.size() < at + INVENTORY_SLOT_BYTES:
 		return [null, -1]
@@ -2159,41 +2485,50 @@ static func read_slot(bytes: PackedByteArray, at: int) -> Array:
 		return [null, -1]
 	if def.durability <= 0:
 		return [ItemStack.new(id, count, grade), INVENTORY_SLOT_BYTES]
-	if bytes.size() < at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES:
+	if bytes.size() < at + GEAR_SLOT_BYTES:
 		return [null, -1]
 	var left: int = bytes.decode_u16(at + INVENTORY_SLOT_BYTES)
-	if left > def.durability:
+	var inscription: int = bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES)
+	var tempered: int = bytes.decode_u8(at + INVENTORY_SLOT_BYTES + DURABILITY_BYTES + 1)
+	if left > def.durability or not ItemStack.marks_refusal(def, inscription, tempered).is_empty():
 		return [null, -1]
-	return [ItemStack.new(id, count, grade, left), INVENTORY_SLOT_BYTES + DURABILITY_BYTES]
+	var st: ItemStack = ItemStack.new(id, count, grade, left)
+	st.inscribe(inscription)
+	st.tempered = tempered
+	return [st, GEAR_SLOT_BYTES]
 
 
 ## The inventory, or ok = false for a malformed one (slot count, selection, a malformed slot; M7c: an armour slot holding
-## something that is no armour, bytes left over).
+## something that is no armour, bytes left over; v29: read_worn's reasons).
 static func decode_inventory(bytes: PackedByteArray) -> InventoryState:
 	var inv: InventoryState = InventoryState.new()
 	if bytes.size() < INVENTORY_HEADER:
 		return inv
 	var slots: int = bytes.decode_u8(5)
-	if slots != Config.INVENTORY_SLOTS or bytes.size() < INVENTORY_HEADER + INVENTORY_SLOT_BYTES * (slots + 1):
+	if slots != Config.INVENTORY_SLOTS or bytes.size() < INVENTORY_HEADER + INVENTORY_SLOT_BYTES * (slots + Gear.PARTS.size()) + 1:
 		return inv
 	inv.ack = bytes.decode_u32(0)
 	inv.selected = bytes.decode_u8(4)
 	if inv.selected >= Config.HOTBAR_SLOTS:
 		return inv
 	var at: int = INVENTORY_HEADER
-	for i: int in slots + 1:
+	for i: int in slots:
 		var got: Array = read_slot(bytes, at)
 		var n: int = got[1]
 		if n < 0:
 			return inv
 		var st: ItemStack = got[0]
 		at += n
-		if i < slots:
-			inv.stacks.append(st)
-		elif st != null and not Gear.is_armor(st.id):
-			return inv
-		else:
-			inv.armor = st
+		inv.stacks.append(st)
+	var worn_got: Array = read_worn(bytes, at)  # v29: six parts and the flags where the armour slot was
+	var worn_n: int = worn_got[2]
+	if worn_n < 0:
+		return inv
+	var pieces: Array[ItemStack] = worn_got[0]
+	inv.armor = pieces[0]
+	inv.worn = pieces.slice(1)
+	inv.hide_hat = worn_got[1]
+	at += worn_n
 	var seen_got: Array = read_seen(bytes, at)  # M13b
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2387,6 +2722,7 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 		out.encode_u8(at + 15, clampi(e.hp, 0, 255))
 		out.encode_u8(at + 16, clampi(e.flash, 0, 255))
 		out.encode_u8(at + 17, e.marks())  # M9c
+		out.encode_u8(at + ENEMY_KIND_AT, e.kind_index())  # format-29
 		match e.tail():  # 2-4a
 			ENEMY_TAIL_ANGLE:
 				out.encode_u16(at + ENEMY_SIZE, angle_code(e.angle))
@@ -2402,7 +2738,7 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 
 ## The batch, or ok = false (size, map, count, a state or field out of range, a NaN, ids twice; M12c: a boss block off the boss's map or
 ## out of range (2-4c: on a map without a boss, BossSim.who_on); 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a
-## dead one that will burst and is not bloated).
+## dead one that will burst and is not bloated; format-29: a kind the table has not, a spare bit of the marks byte).
 static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	var b: EnemyBatch = EnemyBatch.new()
 	if bytes.size() < ENEMY_HEADER:
@@ -2435,8 +2771,8 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 		e.stunned = (marks & MARK_STUNNED) != 0
 		e.slowed = (marks & MARK_SLOWED) != 0
 		e.taunted = (marks & MARK_TAUNTED) != 0
-		var kind_index: int = (marks >> MARK_KIND_SHIFT) & MARK_KIND_MASK  # 2-4a
-		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size():
+		var kind_index: int = bytes.decode_u8(at + ENEMY_KIND_AT)  # 2-4a; format-29: a byte of its own
+		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size() or (marks & MARKS_SPARE) != 0:
 			return b
 		var dead: bool = e.state == HereticSim.State.DEAD
 		e.kind = HereticSim.KINDS[kind_index]
@@ -3136,42 +3472,42 @@ static func slot_or_none(slot: int) -> bool:
 # --- the owner's skills (M9c) --------------------------------------------------------------------------
 
 ## The skills message for a player whose skill state is `st` at host tick `tick` (SKILLS_SIZE B), moving and up as given: the
-## class meter (the herbalist's herbs come with his inventory: his meter is 0), the cooldowns of SKILLS_COOLDOWN_SLOTS, the
+## class meter (the herbalist's herbs come with his inventory: his meter is 0), every slot's cooldown (v29: the choice slot's too), the
 ## meter's rhythms (SkillState: since_hurt, decay_tick, focus_tick, was_moving).
 static func encode_skills(tick: int, st: SkillState, moving: bool, alive: bool) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(SKILLS_SIZE)
-	out.encode_u32(0, tick)
-	out.encode_u8(4, clampi(st.resource, 0, 255))
-	for i: int in SKILLS_COOLDOWN_SLOTS.size():
-		out.encode_u16(5 + 2 * i, clampi(st.cooldown(SKILLS_COOLDOWN_SLOTS[i]), 0, 65535))
-	out.encode_u16(11, clampi(st.since_hurt, 0, 65535))
-	out.encode_u8(13, clampi(st.decay_tick, 0, 255))
-	out.encode_u8(14, clampi(st.focus_tick, 0, 255))
-	out.encode_u8(15, (SKILLS_WAS_MOVING if st.was_moving else 0) | (SKILLS_MOVING if moving else 0) | (SKILLS_ALIVE if alive else 0))
+	out.encode_u32(SKILLS_TICK_AT, tick)
+	out.encode_u8(SKILLS_RESOURCE_AT, clampi(st.resource, 0, 255))
+	for slot: int in SkillState.SLOT_COUNT:
+		out.encode_u16(SKILLS_COOLDOWNS_AT + 2 * slot, clampi(st.cooldown(slot), 0, 65535))
+	out.encode_u16(SKILLS_SINCE_HURT_AT, clampi(st.since_hurt, 0, 65535))
+	out.encode_u8(SKILLS_DECAY_AT, clampi(st.decay_tick, 0, 255))
+	out.encode_u8(SKILLS_FOCUS_AT, clampi(st.focus_tick, 0, 255))
+	out.encode_u8(SKILLS_FLAGS_AT, (SKILLS_WAS_MOVING if st.was_moving else 0) | (SKILLS_MOVING if moving else 0) | (SKILLS_ALIVE if alive else 0))
 	return out
 
 
-## The skills message, or ok = false (its size, a meter past the largest cap, a cooldown past the longest skill's, a rhythm past
-## its rule's, an unknown flag).
+## The skills message, or ok = false (its size, a meter past the largest cap, a cooldown past the longest skill's (Skills.max_cooldown:
+## the choice skills' too), a rhythm past its rule's, an unknown flag).
 static func decode_skills(bytes: PackedByteArray) -> SkillsState:
 	var k: SkillsState = SkillsState.new()
 	if bytes.size() != SKILLS_SIZE:
 		return k
-	k.tick = bytes.decode_u32(0)
+	k.tick = bytes.decode_u32(SKILLS_TICK_AT)
 	var st: SkillState = k.state
-	st.resource = bytes.decode_u8(4)
+	st.resource = bytes.decode_u8(SKILLS_RESOURCE_AT)
 	if st.resource > Skills.max_resource():
 		return k
-	for i: int in SKILLS_COOLDOWN_SLOTS.size():
-		var cd: int = bytes.decode_u16(5 + 2 * i)
+	for slot: int in SkillState.SLOT_COUNT:
+		var cd: int = bytes.decode_u16(SKILLS_COOLDOWNS_AT + 2 * slot)
 		if cd > Skills.max_cooldown():
 			return k
-		st.cooldowns[SKILLS_COOLDOWN_SLOTS[i]] = cd
-	st.since_hurt = bytes.decode_u16(11)
-	st.decay_tick = bytes.decode_u8(13)
-	st.focus_tick = bytes.decode_u8(14)
-	var flags: int = bytes.decode_u8(15)
+		st.cooldowns[slot] = cd
+	st.since_hurt = bytes.decode_u16(SKILLS_SINCE_HURT_AT)
+	st.decay_tick = bytes.decode_u8(SKILLS_DECAY_AT)
+	st.focus_tick = bytes.decode_u8(SKILLS_FOCUS_AT)
+	var flags: int = bytes.decode_u8(SKILLS_FLAGS_AT)
 	if st.since_hurt > Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS or st.decay_tick >= maxi(Config.PALADIN_CONVICTION_DECAY_TICKS, 1) \
 			or st.focus_tick > maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) \
 			or (flags & ~(SKILLS_WAS_MOVING | SKILLS_MOVING | SKILLS_ALIVE)) != 0:
@@ -3231,11 +3567,16 @@ static func encode_prayer(events: Array[PrayerEvent]) -> PackedByteArray:
 				out.encode_u8(at + 1, clampi(e.pct, 0, 255))
 				out.encode_u16(at + 2, clampi(e.ticks, 0, 65535))
 				out.encode_u8(at + 4, 1 if e.prayer_zeal and e.pct > 0 else 0)
+			PrayerEvent.Kind.FOOD:
+				out.encode_u8(at, clampi(e.slot, 0, 255))
+				out.encode_u8(at + 1, clampi(e.food, 0, 255))
+				out.encode_u16(at + 2, clampi(e.ticks, 0, 65535))
 	return out
 
 
 ## The prayer message, or ok = false (its size, a kind, a slot that is no player's, a facing, a why, a turn or direction out of
-## range, an end past its rule's numbers, a zeal past the longest or with only one of its % and its time).
+## range, an end past its rule's numbers, a zeal past the longest or with only one of its % and its time; format-29: a food's time past
+## FOOD_TICKS_MAX, or only one of its food and its time).
 static func decode_prayer(bytes: PackedByteArray) -> PrayerEvents:
 	var r: PrayerEvents = PrayerEvents.new()
 	if bytes.is_empty():
@@ -3297,6 +3638,11 @@ static func decode_prayer(bytes: PackedByteArray) -> PrayerEvents:
 				e.prayer_zeal = from == 1
 				good = e.slot < Config.MAX_PLAYERS and e.pct <= 100 and e.ticks <= max_zeal and (e.pct == 0) == (e.ticks == 0) \
 					and from <= 1 and (from == 0 or e.pct > 0)
+			PrayerEvent.Kind.FOOD:
+				e.slot = bytes.decode_u8(f)
+				e.food = bytes.decode_u8(f + 1)
+				e.ticks = bytes.decode_u16(f + 2)
+				good = e.slot < Config.MAX_PLAYERS and e.ticks <= FOOD_TICKS_MAX and (e.food == 0) == (e.ticks == 0)
 		if not good:
 			return r
 		r.events.append(e)
@@ -3403,59 +3749,195 @@ static func decode_creatures(bytes: PackedByteArray) -> CreatureBatch:
 	return b
 
 
-## The collection message for `col`.
+## The collection's block of a snapshot for `col` (COLLECTION_SIZE).
 static func encode_collection(col: Collection) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(COLLECTION_SIZE)
-	out.encode_u16(0, col.bits())
-	out.encode_u32(2, col.kills)
+	out.fill(0)
+	var registered: PackedByteArray = col.bits()
+	for i: int in registered.size():
+		out[i] = registered[i]
+	for i: int in Collection.ROWS:
+		out.encode_u16(COLLECTION_COUNTS_AT + 2 * i, col.count_at(i))
+	out.encode_u32(COLLECTION_KILLS_AT, col.kills)
+	for i: int in Collection.CLASSES:
+		out[COLLECTION_CHOSEN_AT + i] = col.chosen_at(i)
 	return out
 
 
-## The collection message, or ok = false (its size, an entry the table does not have).
+## The collection's block, or ok = false (its size, an entry the table does not have; format-29: a count on a row the table does not have, a
+## chosen skill its class has not, Collection.choice_known).
 static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 	var c: CollectionState = CollectionState.new()
 	if bytes.size() != COLLECTION_SIZE:
 		return c
-	c.bits = bytes.decode_u16(0)
-	c.kills = bytes.decode_u32(2)
-	c.ok = c.bits < (1 << Collection.total())
+	c.bits = bytes.slice(0, COLLECTION_COUNTS_AT)
+	c.kills = bytes.decode_u32(COLLECTION_KILLS_AT)
+	c.chosen = bytes.slice(COLLECTION_CHOSEN_AT, COLLECTION_SIZE)
+	c.ok = Collection.bits_known(c.bits)
+	c.counts.resize(Collection.ROWS)
+	for i: int in Collection.ROWS:
+		c.counts[i] = bytes.decode_u16(COLLECTION_COUNTS_AT + 2 * i)
+		if i >= Collection.total() and c.counts[i] != 0:
+			c.ok = false
+	for i: int in Collection.CLASSES:
+		if not Collection.choice_known(i, c.chosen[i]):
+			c.ok = false
 	return c
 
 
-## M12c: the world message: collection `col` (null = none: nothing registered) and progress `progress` (null = tier 0, nothing defeated).
-## 2-4a: the surface's clock `day` as it stands after host tick `tick`.
-static func encode_world(col: Collection, progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
+## format-29: the collection message for `col` naming `rows` (row numbers of its table, ascending: Collection.all_rows for someone who just
+## arrived, Collection.rows_differing after a change).
+static func encode_rows(col: Collection, rows: PackedInt32Array) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(WORLD_SIZE)
-	out.encode_u16(0, col.bits() if col != null else 0)
-	out.encode_u32(2, col.kills if col != null else 0)
-	out.encode_u8(COLLECTION_SIZE, progress.altar_tier if progress != null else 0)
-	out.encode_u8(COLLECTION_SIZE + 1, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
-		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
-	out.encode_u32(COLLECTION_SIZE + 2, tick)
-	out.encode_u32(COLLECTION_SIZE + 6, day.ticks | (CLOCK_PINNED if day.pinned else 0))
+	out.resize(ROWS_HEADER_SIZE + ROWS_ROW_SIZE * rows.size())
+	out.fill(0)
+	out.encode_u32(0, col.kills)
+	for i: int in Collection.CLASSES:
+		out[ROWS_CHOSEN_AT + i] = col.chosen_at(i)
+	out[ROWS_COUNT_AT] = rows.size()
+	var registered: PackedByteArray = col.bits()
+	for k: int in rows.size():
+		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
+		out[at] = rows[k] | (ROW_REGISTERED if Collection.bit_of(registered, rows[k]) else 0)
+		out.encode_u16(at + 1, col.count_at(rows[k]))
 	return out
 
 
-## M12c: the world message, or ok = false (its size, an entry the table does not have, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is
-## no boss's; 2-4a: an hour past the day's end).
+## format-29: the collection message, or ok = false (its size, a row the table does not have, rows that do not ascend (so none twice), a
+## chosen skill its class has not).
+static func decode_rows(bytes: PackedByteArray) -> RowsState:
+	var c: RowsState = RowsState.new()
+	if bytes.size() < ROWS_HEADER_SIZE or bytes.size() != ROWS_HEADER_SIZE + ROWS_ROW_SIZE * bytes.decode_u8(ROWS_COUNT_AT):
+		return c
+	c.kills = bytes.decode_u32(0)
+	c.chosen = bytes.slice(ROWS_CHOSEN_AT, ROWS_COUNT_AT)
+	for i: int in Collection.CLASSES:
+		if not Collection.choice_known(i, c.chosen[i]):
+			return c
+	var last: int = -1
+	for k: int in bytes.decode_u8(ROWS_COUNT_AT):
+		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
+		var row: int = bytes.decode_u8(at) & ~ROW_REGISTERED
+		if row <= last or row >= Collection.total():
+			return c
+		last = row
+		c.rows.append(row)
+		c.registered.append(1 if (bytes.decode_u8(at) & ROW_REGISTERED) != 0 else 0)
+		c.counts.append(bytes.decode_u16(at + 1))
+	c.ok = true
+	return c
+
+
+## format-29: a world message's size with `lanes` lanes' money and `villagers` villagers' favours in it.
+static func world_size(lanes: int, villagers: int) -> int:
+	return WORLD_SIZE_MIN + 2 * lanes + villagers
+
+
+## format-29: the villagers served on `progress`'s day as the world message's bits (bit i = VillagerTalk.IDS[i]; someone the table has
+## not has no bit).
+static func served_bits(progress: WorldProgress) -> int:
+	var bits: int = 0
+	if progress == null:
+		return bits
+	for i: int in VillagerTalk.IDS.size():
+		if progress.served.has(VillagerTalk.IDS[i]):
+			bits |= 1 << i
+	return bits
+
+
+## format-29: the favours the villagers have had as the world message's list: one of VillagerTalk.IDS a byte, in its order, up to the last
+## who has had any (nobody: empty).
+static func tale_list(progress: WorldProgress) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	if progress == null:
+		return out
+	for i: int in VillagerTalk.IDS.size():
+		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX)
+		if n > 0:
+			out.resize(i + 1)
+			out[i] = n
+	return out
+
+
+## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
+## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
+## no favours, no road); no lane's money (n = 0: no lane has a number yet). format-29: `called` the bosses that lie called back (bit i:
+## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int) -> PackedByteArray:
+	var tales: PackedByteArray = tale_list(progress)
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(world_size(0, tales.size()))
+	out.encode_u8(WORLD_TIER_AT, progress.altar_tier if progress != null else 0)
+	out.encode_u8(WORLD_DEFEATED_AT, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
+		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0)
+		| (DEFEATED_THIRD if progress != null and progress.boss3_defeated else 0))
+	for i: int in WorldProgress.BOSSES:
+		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, 1 if (called & (1 << i)) != 0 else 0)
+		out.encode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1, progress.paid_by(i) if progress != null else 0)
+	out.encode_u32(WORLD_TICK_AT, tick)
+	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
+	out.encode_u32(WORLD_DAY_AT, progress.day if progress != null else 1)
+	out.encode_u8(WORLD_DAY_TIER_AT, progress.day_tier if progress != null else 0)
+	out.encode_u16(WORLD_SERVED_AT, served_bits(progress))
+	var at: int = WORLD_LANES_AT
+	out.encode_u8(at, 0)
+	at += 1
+	out.encode_u8(at, tales.size())
+	for i: int in tales.size():
+		out.encode_u8(at + 1 + i, tales[i])
+	at += 1 + tales.size()
+	out.encode_u16(at, progress.road if progress != null else 0)
+	return out
+
+
+## M12c: the world message, or ok = false (its size, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is no boss's; 2-4a: an hour past
+## the day's end). format-29: its size is walked by its two counts (too short for its fixed cells, for the lanes it counts or for the
+## villagers it counts, or a byte after its road: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
+## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any).
+## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
-	if bytes.size() != WORLD_SIZE:
+	if bytes.size() < WORLD_SIZE_MIN:
 		return w
-	var c: CollectionState = decode_collection(bytes.slice(0, COLLECTION_SIZE))
-	w.bits = c.bits
-	w.kills = c.kills
-	w.tier = bytes.decode_u8(COLLECTION_SIZE)
-	var bosses: int = bytes.decode_u8(COLLECTION_SIZE + 1)
+	w.tier = bytes.decode_u8(WORLD_TIER_AT)
+	var bosses: int = bytes.decode_u8(WORLD_DEFEATED_AT)
 	w.defeated = (bosses & DEFEATED_LEADER) != 0
 	w.saint_defeated = (bosses & DEFEATED_SAINT) != 0
-	w.tick = bytes.decode_u32(COLLECTION_SIZE + 2)
-	var clock: int = bytes.decode_u32(COLLECTION_SIZE + 6)
+	w.third_defeated = (bosses & DEFEATED_THIRD) != 0
+	var cells: bool = true
+	for i: int in WorldProgress.BOSSES:
+		var call: int = bytes.decode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE)
+		w.paid[i] = bytes.decode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1)
+		if call == 1:
+			w.called |= 1 << i
+		cells = cells and call <= 1 and (w.paid[i] & ~WorldProgress.class_bits()) == 0
+	w.tick = bytes.decode_u32(WORLD_TICK_AT)
+	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0
 	w.clock = clock & ~CLOCK_PINNED
-	w.ok = c.ok and w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle()
+	w.day = bytes.decode_u32(WORLD_DAY_AT)
+	w.day_tier = bytes.decode_u8(WORLD_DAY_TIER_AT)
+	w.served = bytes.decode_u16(WORLD_SERVED_AT)
+	var at: int = WORLD_LANES_AT
+	var lanes: int = bytes.decode_u8(at)
+	at += 1
+	if at + 2 * lanes + 1 + WORLD_ROAD_SIZE > bytes.size():
+		return w  # not the lanes it counts, the villagers' count and the road
+	for i: int in lanes:
+		w.bought.append(bytes.decode_u16(at + 2 * i))
+	at += 2 * lanes
+	var villagers: int = bytes.decode_u8(at)
+	at += 1
+	if at + villagers + WORLD_ROAD_SIZE != bytes.size():
+		return w  # not the villagers it counts and the road, or a byte after it
+	w.tales = bytes.slice(at, at + villagers)
+	w.road = bytes.decode_u16(at + villagers)
+	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
+		and w.clock < DayClock.cycle() \
+		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
+		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
+		and (villagers == 0 or w.tales[villagers - 1] != 0)
 	return w
 
 
