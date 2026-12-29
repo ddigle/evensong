@@ -1512,7 +1512,7 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 5, &"armor_t2": 5}  # ● R79 the silver 5, ● R116 the rare 5
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -2072,6 +2072,8 @@ const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
 ## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
 ## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
 const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
+const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
 ## whole set of one class (a weapon and the armour) takes 10 ore.
 const SILVER_RECIPES: Array = [

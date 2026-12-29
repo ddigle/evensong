@@ -65,7 +65,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
+	&"armor_rare": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 대시에 스태미나가 {dash_light}만 듭니다.", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
@@ -239,7 +239,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
-		"poison_time": span(Config.POISON_TICKS[g]), "poison_boss": span(Config.POISON_BOSS_TICKS[g]), "meat": Config.MEAT_HEAL_HP, "t1": Config.GEAR_T1_DAMAGE_PCT, "defence": defence,
+		"poison_time": span(Config.POISON_TICKS[g]), "poison_boss": span(Config.POISON_BOSS_TICKS[g]), "meat": Config.MEAT_HEAL_HP, "t1": Config.GEAR_T1_DAMAGE_PCT, "dash_light": Config.DASH_ARMOR.get(Element.plain(id), Config.DASH_STAMINA), "defence": defence,
 		"base": item(StringName(String(id).get_slice("_t", 0))), "cost": Config.BUILD_COST_OUTSIDE_LIGHT, "chest": Config.CHEST_SLOTS,
 		"water": span(Config.WATER_TICKS), "holy": "%d×%d" % [holy, holy], "cap": Config.CAPTURE_HP_PCT, "faith": Config.PRAYER_FAITH_COST,
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
@@ -866,6 +866,11 @@ static func altar_cleansed(cells: int) -> String:
 ## 2-3 (● R79): what the silver armour does, said when it is first put on.
 const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
 
+
+## ● R116: what an armour of Config.DASH_ARMOR does, said when it is first put on.
+static func dash_armor_note(id: StringName) -> String:
+	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
+
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
 ## would run over the effects' words at the left).
@@ -1257,6 +1262,7 @@ const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
 const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
+const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
 
@@ -1284,7 +1290,7 @@ static func hammered(id: StringName) -> String:
 
 
 static func tempered(left: int) -> String:
-	return "앞으로 %d번은 안 닳음" % left
+	return "%d번은 안 닳음" % left
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.

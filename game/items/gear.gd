@@ -94,6 +94,14 @@ static func steady_piece(worn: ItemStack) -> bool:
 	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
 
 
+## The stamina a dash takes with `worn` on (● R116, Config.DASH_ARMOR; Config.DASH_STAMINA with none, another or a broken one).
+static func dash_cost(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
+		return Config.DASH_STAMINA
+	var cost: int = Config.DASH_ARMOR.get(Element.plain(worn.id), Config.DASH_STAMINA)
+	return cost
+
+
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
 ## (an unarmoured hit is unchanged). M11b: `extra` = defence the world adds (Collection.defence_bonus), with or without armour.
 static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:

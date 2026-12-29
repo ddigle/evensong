@@ -10,6 +10,7 @@ extends Node
 ##   hammer   the sword just mended, its metal at its brightest (Hammer)
 ##   hammered the second press, in time
 ##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
+##   light    the same with silver on and the rare armour in the bag (● R116); _on it just put on: the note, and 30 stamina enough for a dash
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
@@ -36,7 +37,7 @@ extends Node
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
 ## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
@@ -89,6 +90,10 @@ func set_up() -> void:
 		"wear":
 			p.inventory.add(&"armor_t2", 1)
 			main.hud.set_open(true)
+		"light", "light_on":
+			p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+			p.inventory.add(&"armor_rare", 1)
+			main.hud.set_open(what == "light")
 		"worn":
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
@@ -368,6 +373,11 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what == "light":
+		_hover(&"armor_rare")
+	elif what == "light_on":
+		main.player.inventory.wear(ItemStack.new(&"armor_rare", 1, 0))
+		main.player.vitals.stamina = 30
 	elif what == "cost":
 		_hover(main.player.inventory.stack_at(main.player.inventory.selected).id)
 	elif what == "cost_worn":
