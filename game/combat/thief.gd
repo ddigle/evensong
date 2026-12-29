@@ -56,17 +56,17 @@ static func second(s: SkillState) -> bool:
 	return s.blade == 1
 
 
-## A blade was swung; `met`: it cut somebody.
-static func swung(s: SkillState, met: bool) -> void:
-	s.blade = 1 - s.blade
+## A blade of `p` was swung; `met`: it cut somebody.
+static func swung(p: Player, met: bool) -> void:
+	p.skills.blade = 1 - p.skills.blade
 	if met:
-		fed(s)
+		fed(p)
 
 
-## A blade of his met somebody.
-static func fed(s: SkillState) -> void:
-	grow(s, next_adds(s))
-	s.dashed = 0
+## A blade of `p` met somebody.
+static func fed(p: Player) -> void:
+	grow(p, next_adds(p.skills))
+	p.skills.dashed = 0
 
 
 ## What the next blade that meets somebody adds to the run.
@@ -74,11 +74,17 @@ static func next_adds(s: SkillState) -> int:
 	return Config.THIEF_DASH_RUN if s.dashed > 0 else Config.THIEF_RUN_PER_BLADE
 
 
-## The run is `points` more (0: a blow landed that adds none), and its fading waits again.
-static func grow(s: SkillState, points: int) -> void:
+## The run of `p` is `points` more (0: a blow landed that adds none), and its fading waits again. Filled from nothing it is a deed of his
+## (Config.COLLECTION_TEST_ENTRIES), once till it is gone; with what FINISHER gives `back` nobody fills it.
+static func grow(p: Player, points: int, back: bool = false) -> void:
+	var s: SkillState = p.skills
+	s.filled = s.filled and (back or s.resource > 0)
 	s.since_hurt = 0
 	s.decay_tick = 0
 	s.gain(ID, points)
+	if s.resource >= Config.THIEF_RUN_MOST and not s.filled and not back:
+		s.filled = true
+		Collection.deed(p, &"run")
 
 
 ## A dash of `p` began (Player.step_frame): the next can come as soon as it is over.
@@ -305,7 +311,9 @@ static func land(p: Player, id: StringName, a: Arena, r: Skills.Landed) -> bool:
 				p.action_aim = Combat.aim_code(_feet(foe) - p.sim_position)
 				r.damage = Prayer.zeal_damage(skill_damage(p, SLIP), p)
 				_strike(a, p, foe, r)
-				fed(p.skills)
+				fed(p)
+				if not foe is CreatureSim:
+					Collection.deed(p, &"behind", 1, foe)
 			r.wore = Skills.wear_class_weapon(p)
 			return true
 		FLURRY:
@@ -313,7 +321,7 @@ static func land(p: Player, id: StringName, a: Arena, r: Skills.Landed) -> bool:
 			r.damage = Prayer.zeal_damage(skill_damage(p, FLURRY, 0, Skills.weapon_stack(p)), p)
 			r.hits = a.melee_skill(p, p.action_aim, r.damage, Skills.num_f(FLURRY, "reach_px"), Skills.num_f(FLURRY, "arc_deg"), 0, 0, 0, -1, r.edits, cut % 2 == 1)
 			if r.hits > 0:
-				fed(p.skills)
+				fed(p)
 			if cut == 0:
 				r.wore = Skills.wear_weapon(p)
 			return cut == 0
@@ -332,7 +340,10 @@ static func land(p: Player, id: StringName, a: Arena, r: Skills.Landed) -> bool:
 			if foe is HereticSim:
 				var h: HereticSim = foe
 				a.knock_heretic(h, h.pos - p.sim_position, Combat.aim_vector(p.action_aim))
-			grow(p.skills, r.spent * Skills.num_i(FINISHER, "back_pct") / 100 if _live(foe.get_instance_id()) == null else 0)
+			var felled: bool = _live(foe.get_instance_id()) == null
+			grow(p, r.spent * Skills.num_i(FINISHER, "back_pct") / 100 if felled else 0, true)
+			if felled and not foe is CreatureSim:
+				Collection.deed(p, &"finish", 1, foe)
 			r.wore = Skills.wear_class_weapon(p)
 			return true
 		CHAIN:

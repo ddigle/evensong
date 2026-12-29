@@ -2161,7 +2161,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 			edits.append_array(boss.take_edits())
 		var met: bool = foes_met > 0 or not beasts.is_empty()
 		if thief:
-			Thief.swung(p.skills, met)
+			Thief.swung(p, met)
 		elif met and third.landed(p.get_instance_id()):
 			third.swing(p, item, dir, struck, beasts)
 		if Gear.base(item) == Mining.PICKAXE:

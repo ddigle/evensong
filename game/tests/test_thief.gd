@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_slip_places()
 	_check_flurry()
 	_check_finisher()
+	_check_deeds()
 	_check_leader()
 	_check_dashes()
 	_check_words()
@@ -109,7 +110,7 @@ func _check_drawn() -> void:
 		p.action_impact.connect(func(_i: StringName, _a: int, _c: Vector2i) -> void:
 			lands.append([p.character.frame, p.character.body.texture == ThiefArt.sheet_up()])
 			if who == Thief.ID:
-				Thief.swung(p.skills, false))
+				Thief.swung(p, false))
 		while seen.size() < 5:
 			p.begin_tick()
 			p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(40, 0), true, false, true, TICK)
@@ -545,6 +546,55 @@ func _check_finisher() -> void:
 
 
 ## A leader can be got behind and finished, a rare beast is the archer's.
+## The three of his collection page count where he does them, and nothing but those.
+func _check_deeds() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	d.collection = Collection.new()
+	var a: Arena = _arena(d)
+	var landed: Array[Skills.Landed] = []
+	var p: Player = _ready_one(a, Vector2(200, 160), landed)
+	var h: HereticSim = _foe(a, p.sim_position + Vector2(8, 0))
+	for i: int in 30:
+		h.pos = p.sim_position + Vector2(8, 0)
+		_cut(a, p)
+	check_eq(d.collection.progress_of(&"thief_run"), 1, "all of the run: once, however long it stays")
+	for t: int in Config.THIEF_RUN_KEPT_TICKS + Config.THIEF_RUN_FADE_TICKS * 10:
+		p.skills.tick(Thief.ID, true, true)
+	Thief.fed(p)
+	Thief.fed(p)
+	Thief.fed(p)
+	check(p.skills.resource == Config.THIEF_RUN_MOST and d.collection.progress_of(&"thief_run") == 1, "nor when it had only faded a little")
+	h.hp = 1
+	_strike_down(p, h)
+	check(not h.alive() and p.skills.resource == Config.THIEF_RUN_MOST, "he fells one and has it back")
+	Thief.fed(p)
+	check_eq([d.collection.progress_of(&"thief_run"), d.collection.progress_of(&"thief_finish")], [1, 1], "which fills nothing, but it is one felled")
+	p.take_hit(10)
+	for i: int in 30:
+		Thief.fed(p)
+	check_eq(d.collection.progress_of(&"thief_run"), 2, "broken and filled again: the second")
+	h = _foe(a, p.sim_position + Vector2(14, 0))
+	_strike_down(p, h)
+	check(h.alive() and d.collection.progress_of(&"thief_finish") == 1, "one that stands after it is none")
+	for i: int in 2:
+		p.vitals = Vitals.new()
+		p.skills.cooldowns.fill(0)
+		h.pos = p.sim_position + Vector2(60, 0)
+		_tick(p, _over(h), Skills.Slot.IDENTITY)
+		for t: int in 40:
+			_tick(p, _over(h))
+	check_eq([landed[-1].id, landed[-1].hits, d.collection.progress_of(&"thief_behind")], [Thief.SLIP, 1, 1], "behind the same one twice is one")
+	check(Collection.page_rows(Thief.ID).size() == 3 and Collection.total() == Config.COLLECTION_ENTRIES.size(), "three of his own, in no count")
+
+
+func _strike_down(p: Player, h: HereticSim) -> void:
+	p.skills.cooldowns.fill(0)
+	h.pos = p.sim_position + Vector2(14, 0)
+	_tick(p, _over(h), Skills.Slot.SIGNATURE)
+	for i: int in 48:
+		_tick(p, _over(h))
+
+
 func _check_leader() -> void:
 	var d: WorldData = B.open_dungeon()
 	var a: Arena = B.fight_on(d, B.test_room())
