@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## docs/design/gear-late.md "나", the first piece (Vow): the bench's rows (the plain call first, a vow's under it, none in a session or once done), a CRAFT index
+## docs/design/gear-late.md "나", the first piece (Vow): the bench's rows (the plain call first, a vow's under it, in a session the leader's alone (tests/test_vow_session.gd), none once done), a CRAFT index
 ## that means what it did, what breaks a vow and when, the name it leaves on the silver weapon, and the character's file.
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -393,7 +393,7 @@ func _check_played() -> void:
 	main.close_crafting()
 	var role: NetSession.Role = main.net.role
 	main.net.role = NetSession.Role.CLIENT
-	check(main._vows_open().is_empty(), "none in a session")
+	check_eq(main._vows_open(), Config.VOWS_IN_SESSION, "in a session the leader's too")
 	main.net.role = role
 	_call(main, Config.CALL_LEADER)
 	check(f.called and main.vow.taken.is_empty(), "called without one")
@@ -477,9 +477,13 @@ func _check_played() -> void:
 	main._physics_process(TICK)
 	check(main.vow.taken == FEW and main.vow.names.is_empty(), "taken in another world: it is still that one's")
 
-	# Kept: the name, at once and in the file; its row is gone.
+	# Kept: the name, at once and in the file; its row is gone. Another class called him: the second to pay takes a vow as the first would.
 	p.teleport(f.sim.home + Vector2(0, 2000))
+	var progress: WorldProgress = main.world_progress()
+	check(progress.pay_call(Config.CALL_LEADER, "archer") and f.called, "an archer called him")
 	_call(main, FEW)
+	check_eq([progress.call_refusal(Config.CALL_LEADER, "paladin"), main.vow.taken], [Crafting.WHY_CALL_PAID, FEW], "the second pays, with a vow")
+	check(_said(main, NamesKo.vow_asks(FEW, "paladin")), "what it asks is said to him too")
 	p.teleport(f.sim.home + Vector2(0, 60))
 	_wake(main, f)
 	f.record.add(id, FightRecord.Did.BLOWS, most)

@@ -676,13 +676,10 @@ func _check_bonuses() -> void:
 	check(want > base, "zeal raises it")
 	a.player_attack(p, &"sword", aim_at_boss(p, a), [p] as Array[Player])
 	check_eq(boss_lost(a), want, "a swing: zeal on the boss")
-	# The archer's collection benefit (3 entries registered).
+	# The archer's collection benefit (its page registered).
 	var d2: WorldData = open_dungeon()
 	d2.collection = Collection.new()
-	for i: int in Config.COLLECTION_BENEFITS[&"class"]:
-		var entry: Dictionary = Config.COLLECTION_ENTRIES[i]
-		var entry_id: StringName = entry["id"]
-		d2.collection.register(entry_id)
+	d2.collection.put_test_page(Config.COLLECTION_CLASS)
 	var a2: Arena = fight_on(d2, test_room())
 	var r: Player = player(d2, "archer", near_home(a2, Vector2(-70, 0)))
 	wake_frozen(a2, [r] as Array[Player])
@@ -942,6 +939,7 @@ func _check_death() -> void:
 		check_eq(at[0].item, Config.BOSS_RELIC, "the relic")
 		check_eq(at[0].count, 1, "one")
 	check_eq(a2.boss.relics_dropped[full.get_instance_id()], 1, "counted as dropped")
+	check(not a2.boss.rewarded.has(full.get_instance_id()), "and nothing of it is in his bag to come back when his line is dead")
 	# No respawn: dead for good, also in a new fight on the same world.
 	run_world(a2, two, 600)
 	check(not a2.boss.sim.alive(), "it stays dead")

@@ -284,7 +284,7 @@ func _check_host_opens_world() -> void:
 	var first: PackedByteArray = WorldSave.capture(r.host.live_world("rig", saved.ticks))
 	var a: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(file)
 	var b: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(first)
-	# format-29: what the host has no sim for it hands back as the file had it (the third boss's record, the procession), and what its
+	# format-29: what the host has no sim for it hands back as the file had it (the third boss's record; a procession nobody is there to meet), and what its
 	# arenas and its progress took it writes from them (the elites' rest, the heretics' marks, who paid for a call).
 	var none: Dictionary[String, PackedByteArray] = SaveWorldTest.foes_none()
 	var marks: PackedByteArray = []
@@ -348,13 +348,14 @@ func _check_host_opens_world() -> void:
 	check(drift.is_empty(), "the host's file opened by a host again writes the same file (drift: %s)" % ", ".join(drift))
 	note("a host opening the rich world: %d B in, %d B out" % [file.size(), first.size()])
 	# format-29 (review 6): the file's procession is its night's, for a host as alone: through the dusk, the night and the dawn the host
-	# writes it as the file had it, and when its clock is past its end (WorldProgress.day_began: its clock goes
+	# writes it as the file had it while nobody is on the surface to go on with it (a file has one from dusk on: the dusk itself calls its own,
+	# test_net_march), and when its clock is past its end (WorldProgress.day_began: its clock goes
 	# round all the same) it writes none. An edge of the clock, never the hour it is.
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var cycle: int = DayClock.cycle()
 	var host_file: Callable = func() -> Dictionary[String, PackedByteArray]:
 		return SaveWorldTest.sections_of(WorldSave.capture(r2.host.live_world("rig", again.ticks)))
-	for row: Array in [[dusk - 1, "the dusk begins"], [dusk + 5, "on in the dusk"], [Config.DAY_TICKS - 1, "the night falls"],
+	for row: Array in [[dusk + 5, "on in the dusk"], [Config.DAY_TICKS - 1, "the night falls"],
 			[cycle - Config.DAWN_TICKS - 1, "the dawn comes"], [cycle - 2, "the dawn's last tick"]]:
 		var from: int = row[0]
 		r2.host.day.set_ticks(from)

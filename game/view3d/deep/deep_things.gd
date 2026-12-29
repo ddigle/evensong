@@ -21,7 +21,9 @@ const STAIR_LIGHT: Color = Color("#ffdca0")
 const STAIR: Vector2 = Vector2(4.6, 0.45)
 const SHRINE_LIGHT: Color = Color("#ff6a34")
 const SHRINE: Vector2 = Vector2(5.4, 2.0)
-const SPORES: Array[Color] = [Color(0.35, 0.5, 0.08), Color(0.36, 0.16, 0.42)]
+## Over ground that is only sick: dust and the colour of its veins. The bright olive is what hurts (fable-corrupted/prompts.md), so none of it
+## drifts here. (The pods' own light is still green: DeepAir.SICK_LIGHT.)
+const SPORES: Array[Color] = [Color(0.36, 0.29, 0.36), Color(0.36, 0.16, 0.42)]
 ## The room one comes into, by how far (tiles) from the stairs' first one.
 const WELCOME: Array[Dictionary] = [
 	{-5: [&"keg"], -4: [&"niche1"], -3: [&"pots1"], -1: [&"cloth1", &"pots0"], 2: [&"cloth1", &"candles1"], 4: [&"niche0"], 5: [&"niche2", &"candles0"]},
@@ -67,6 +69,9 @@ func tile(x: int, y: int) -> void:
 				lot.put(StringName("grave%d" % grave), Vector3(x + 0.5, 0, y))
 			if plan.second and sick_before(x, y) > 0.0:
 				roots.along_side(x, y)
+			var spot: DeepSpots.Spot = plan.spots.by_tile.get(c)
+			if spot != null and spot.what == DeepSpots.What.ROOTS and plan.sick(x, y):
+				roots.creep(spot, x, y)
 		DeepPlan.Kind.ROCK:
 			if plan.second:
 				roots.over(x, y)

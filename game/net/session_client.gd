@@ -1245,6 +1245,7 @@ func _keep_collection(data: WorldData) -> void:
 	if collection == null:
 		collection = data.collection if data.collection != null else Collection.new()
 		collection.take_fresh()  # what came with the welcome's snapshot is no news; the message after it tells what is
+		collection.counts_here = false
 	data.collection = collection
 
 
@@ -1263,7 +1264,8 @@ func _keep_progress(data: WorldData) -> void:
 ## (WorldProgress.tales, road). The day and what goes with it: _run_day.
 func _keep_tales(c: NetProtocol.WorldState) -> void:
 	progress.road = c.road
-	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call (nothing reads them yet either)
+	progress.paid = c.paid.duplicate()  # format-29: the classes that paid for each boss's call, and which stand called back (the relic bench); _run_day moves
+	progress.heard_calls = c.called  # the revision for every message
 	for i: int in VillagerTalk.IDS.size():
 		if c.tale_at(i) > 0:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
@@ -1271,27 +1273,26 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales.erase(VillagerTalk.IDS[i])
 
 
-## format-29: the mirror fight of the map this client is on lies called back or not as the host's last world message says (`hour`): a
-## called boss's rubble takes nothing, not even a torch (BossFight.awaited_ground), and this client's preview asks its mirror. After a
+## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a
 ## world message and after the mirror is made (_combat_on), whichever comes last.
 func _keep_calls() -> void:
-	if hour == null or combat == null or combat.arena == null or combat.arena.boss == null:
+	if hour == null or combat == null or combat.boss == null:
 		return
-	combat.arena.boss.called = hour.called_at(WorldProgress.boss_on(combat.map))
+	combat.boss.on_called(hour.called_at(WorldProgress.boss_on(combat.map)))
 
 
 ## loop 12-24: says each entry this machine has not told of yet, once (the message after a map entry names every row again: none of them is
 ## said twice). What the first message after the welcome brings, the world had already.
 func _tell_collection() -> void:
 	var news: Array[StringName] = []
-	for row: Dictionary in Config.COLLECTION_ENTRIES:
-		var id: StringName = row["id"]
+	for row: int in Collection.all_rows():
+		var id: StringName = Collection.row_at(row)["id"]
 		if collection.has(id) and not _told.has(id):
 			_told[id] = true
 			news.append(id)
 	if rows_msgs > 1:
 		for i: int in news.size():
-			s.collection_grew.emit(news[i], collection.count() - news.size() + 1 + i)
+			s.collection_grew.emit(news[i], collection.count_with(news, i))
 
 
 ## format-29: the collection message: the world's collection as the host has it now (its kills and chosen skills, and the rows the message

@@ -117,7 +117,7 @@ func _session_hunt() -> void:
 	check(_line_with(lines, "hunt hit slot=0 kind=deer id=2 ").length() > 0 and _line_with(lines, "hunt hit slot=1 kind=deer id=2 ").length() > 0, "hunt: the same deer, the second")
 	var hh: Dictionary = host.result.get("hunt", {})
 	check_eq(_num(hh, "kills"), 3.0, "hunt: three kills in the results")
-	check_eq(str(hh.get("collection", "")), "2/8 kills=3 hunt_deer,first_hide_fine", "hunt: the entries")
+	check_eq(str(hh.get("collection", "")), "2/%d kills=3 hunt_deer,first_hide_fine" % Collection.total(), "hunt: the entries")
 	# What c1 did with it, by the existing paths.
 	check_eq(_count_lines(lines, "host pickup slot=1 item=hide_fine count=2"), 1, "hunt: c1 picked up the whole hides")
 	check_eq(_count_lines(lines, "host pickup slot=1 item=meat count=2"), 1, "hunt: and the meat")
@@ -172,11 +172,9 @@ func _session_snare() -> void:
 	check_eq(_count_lines(lines, "host capture slot=1 caught kind=lamp_fox"), 1, "snare: c1's snare took it, once")
 	check(_line_with(lines, "action slot=1 item=snare action=throw").length() > 0 or _line_with(lines, "slot=1 item=snare").length() > 0, "snare: the throw played on the host")
 	check_eq(_count_lines(lines, "host hunt killed"), 0, "snare: a capture is no kill (nor did c1's arrow kill)")
-	check(_line_with(lines, "host collection entry=take_lamp_fox unit=creature count=3/8").length() > 0, "snare: the entry, third")
-	check(_line_with(lines, "host collection benefit=class at=3").length() > 0, "snare: the class benefit lit at three")
-	check(_line_with(lines, "host collection entry=first_rare_essence unit=resource count=4/8").length() > 0, "snare: the first material, fourth")
-	check(_line_with(lines, "hunt hit slot=1 kind=deer id=2 amount=13 hp=17").length() > 0, "snare: c1's next arrow: 13 with the class benefit, on the host's number")
-	var want: String = "4/8 kills=0 hunt_hare,hunt_deer,take_lamp_fox,first_rare_essence"
+	check(_line_with(lines, "host collection entry=take_lamp_fox unit=creature count=3/%d" % Collection.total()).length() > 0, "snare: the entry, third")
+	check(_line_with(lines, "hunt hit slot=1 kind=deer id=2 amount=12 hp=18").length() > 0, "snare: c1's next arrow, on the host's number")
+	var want: String = "3/%d kills=0 hunt_hare,hunt_deer,take_lamp_fox" % Collection.total()
 	for inst: Instance in [host, c1, c2, c3]:
 		var hunt: Dictionary = inst.result.get("hunt", {})
 		check_eq(hunt.get("collection", ""), want, "snare/%s: the same collection" % inst.name)
@@ -194,7 +192,7 @@ func _session_snare() -> void:
 		var bursts: Dictionary = seen.get("bursts_seen", {})
 		check_eq(_num(bursts, "CAPTURE"), 1.0, "snare/%s: the catch's burst" % inst.name)
 	var panel: String = _line_with(_log_lines(c2), "EVENSONG_COLLECTION open")
-	check(panel.contains("3/8") or panel.contains("4/8"), "snare: K opened c2's panel on its copy (%s)" % panel)
+	check(panel.contains("3/%d" % Collection.total()), "snare: K opened c2's panel on its copy (%s)" % panel)
 	var late: Dictionary = c3.result.get("combat", {})
 	var kinds: Array = late.get("creature_kinds", [])
 	check(kinds.has("deer"), "snare: the late joiner drew the deer in its view (%s)" % str(kinds))

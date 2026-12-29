@@ -224,6 +224,8 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		o.count = 1
 		o.grade = grade
 		o.gathered = true
+		if data.collection != null and Farming.herb_kind(plant) != Farming.KIND_NONE:
+			data.collection.did(class_id, &"gather")
 		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 		return o
 	var d: WorldData.Drop = drop_to_take(data, inv, c)
@@ -639,10 +641,6 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 			if not tile_why.is_empty():
 				# A chest told to go outside the village would only be refused there: its place is the grass in between.
 				return Storage.WHY_PAVED if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
-	for y5: int in range(rect.position.y, rect.end.y):
-		for x5: int in range(rect.position.x, rect.end.x):
-			if BossFight.awaited_ground(data, Vector2i(x5, y5)):
-				return WHY_BOSS_HOME
 	if WorldData.placeable_blocks(value):
 		for y2: int in range(rect.position.y, rect.end.y):
 			for x2: int in range(rect.position.x, rect.end.x):

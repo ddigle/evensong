@@ -175,6 +175,7 @@ func end_of_fight_for_test(a: Arena) -> Vector2:
 	h.kind = HereticSim.KNIFE
 	h.elite = false
 	h.hp = h.max_hp()
+	a.heretics.assign(a.heretics.filter(func(o: HereticSim) -> bool: return o == h or o.pos.distance_to(h.pos) > Config.RUNNER_NEAR_PX))  # nobody to join his fight
 	_fallen = {-1: [_now, h.pos], -2: [_now, h.pos]}
 	for i: int in 16:
 		var at: Vector2 = h.pos + Vector2(2.0 * Config.TILE, 0.0).rotated(TAU * i / 16.0)

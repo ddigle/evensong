@@ -223,12 +223,36 @@ func on_body(tick: int, e: NetProtocol.BossState) -> void:
 
 
 ## A batch at host tick `tick` without the boss block: it rests (NetProtocol.boss_at_rest). After an awake body: asleep at home (its reset; full
-## HP); after a dead one: lying there. Before any body nothing changes (the snapshot's mirror is the resting boss).
+## HP); after a dead one: lying there, or asleep if it was called back meanwhile. Before any body nothing changes (the snapshot's mirror is the
+## resting boss).
 func on_rest(tick: int) -> void:
-	if last == null or (last.state == BossSim.State.SLEEP) or (last.state == BossSim.State.DEAD and last.since == 0):
+	if last == null or (last.state == BossSim.State.SLEEP) or (last.state == BossSim.State.DEAD and last.since == 0 and not fight.called):
+		return
+	_rests(tick, last.state == BossSim.State.DEAD and not fight.called)
+
+
+## The host's word whether the boss is called back (the world message; also of a mirror just made): one lying dead stands asleep in its room again,
+## whole (its pillars' events say themselves); one that slept so and is called no more was killed.
+func on_called(now: bool) -> void:
+	if fight.called == now:
+		return
+	fight.called = now
+	var dead: bool = last.state == BossSim.State.DEAD if last != null else fight.sim.state == BossSim.State.DEAD
+	var asleep: bool = last.state == BossSim.State.SLEEP if last != null else fight.sim.state == BossSim.State.SLEEP
+	if now and dead or not now and asleep:
+		_rests(last_tick, not now)
+
+
+func _rests(tick: int, dead: bool) -> void:
+	var whole: int = fight.sim.own_hp_for(1) if fight.called or last == null else last.hp_max
+	if last == null:
+		fight.sim.state = BossSim.State.DEAD if dead else BossSim.State.SLEEP
+		fight.sim.state_ticks = NetProtocol.boss_death_ticks() if dead else 0
+		fight.sim.hp_max = whole
+		fight.sim.hp = 0 if dead else whole
 		return
 	var e: NetProtocol.BossState = NetProtocol.BossState.new()
-	if last.state == BossSim.State.DEAD:
+	if dead:
 		e.state = BossSim.State.DEAD
 		e.pos = last.pos
 		e.facing = last.facing
@@ -237,8 +261,8 @@ func on_rest(tick: int) -> void:
 	else:
 		e.state = BossSim.State.SLEEP
 		e.pos = fight.sim.home
-		e.hp = last.hp_max
-		e.hp_max = last.hp_max
+		e.hp = whole
+		e.hp_max = whole
 	on_body(tick, e)
 
 

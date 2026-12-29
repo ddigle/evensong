@@ -115,6 +115,22 @@ def png(rgb, w, h):
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")
 
 
+WATER = (
+    ('c = vec3(0.012, 0.011, 0.016);',
+     'c = mix(c * vec3(0.24, 0.31, 0.36), vec3(0.010, 0.013, 0.019), 0.25 + 0.65 * smoothstep(0.66, 0.92, p));    // shallow at its edge: the stones are seen through it'),
+    ('EMISSION = mix(vec3(0.0030, 0.0026, 0.0038), vec3(0.0125, 0.0108, 0.0140), smoothstep(0.40, 0.75, band) * smoothstep(0.80, 0.68, p));    // black, with a breath of the walls on it',
+     'EMISSION = mix(vec3(0.0022, 0.0030, 0.0042), vec3(0.0085, 0.0115, 0.0150), smoothstep(0.45, 0.80, band) * smoothstep(0.85, 0.68, p));    // a breath of the walls on it'),
+    ("if (p < 0.675 && n.r > 0.40) { c = vec3(0.14, 0.13, 0.15); EMISSION = vec3(0.010, 0.009, 0.012); }    // the water's skin at its rim",
+     "if (p < 0.675 && n.r > 0.40) { c = vec3(0.12, 0.14, 0.16); EMISSION = vec3(0.007, 0.009, 0.012); }    // the water's skin at its rim"),
+    ("if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // black water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned",
+     "if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // the water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned"),
+    ('float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(q.y * 0.9 + TIME * 0.8) * 3.0) / 2.5), q.y * 11.0), 512.0)), 0).r;',
+     'float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(floor(q.y / 2.0) * 1.7 + TIME * 0.8) * 3.0) / 3.5), floor(q.y / 2.0) * 11.0), 512.0)), 0).r;'),
+    ('DIFFUSE_LIGHT += (0.10 * exp(-side * side * 2.2 - up * up * 1.2) + on * (0.08 + 0.26 * near)) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;',
+     'DIFFUSE_LIGHT += (0.07 * exp(-side * side * 2.2 - up * up * 1.2) + on * 0.16 * near) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;'),
+)
+
+
 def shader(text, says, name):
     text = re.sub(r"^global uniform float bench_time;.*\n", "", text, flags=re.M)
     text = text.replace("bench_time", "TIME")
@@ -137,6 +153,10 @@ def shader(text, says, name):
                          ("(step(abs(u - L), 1.0))", "step(abs(u - L), 1.0) * (1.0 - round_)")):
             assert sum(old in l for l in out) == 1, old
             out = [l.replace(old, new) for l in out]
+    if name == "ground.gdshader":  # shallower water, through which the stones are seen: black, it looked like a hole
+        for old, new in WATER:
+            assert sum(l.strip() == old for l in out) == 1, old
+            out = [l.replace(old, new) if l.strip() == old else l for l in out]
     if not says: out = [f"// Shared by the wide dungeons' shaders ({name})."] + out
     text = "\n".join(out)
     if name == "fire.gdshaderinc": text = re.sub(r"\btint\b", "warmth", text)  # things.gdshader's is another one
