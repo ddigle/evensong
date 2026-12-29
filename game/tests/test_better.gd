@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 ## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the icon's px (the slot's less one).
-const TIER_STARS: Array[String] = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]  # build.py's MARK2, both tiers' place
+const TIER_STARS: Array[String] = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]  # build.py's MARK2, both tiers' place and gold
 const ARROW: Array[String] = ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kkgggkk", ".kgggk.", ".kkkkk."]  # as it was chosen
 const CLASSES: Array[String] = ["paladin", "archer", "cleric", "miner", "herbalist"]
 
@@ -209,7 +209,9 @@ func _check_corner() -> void:
 			for y: int in TIER_STARS.size() if String(Gear.base(id)) + "_t2" == String(id) else 4:
 				for x: int in TIER_STARS[y].length():
 					var there: Color = img.get_pixel(x, y)
-					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > (0.95 if TIER_STARS[y][x] == "W" and id.ends_with("_t2") else 0.6), "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
+					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > 0.6, "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
+			var first: Image = ItemIcons.texture_for(StringName(String(Gear.base(id)) + "_t1")).get_image()
+			check_eq(img.get_pixel(2, 2), first.get_pixel(2, 2), "%s: a star is the same gold in every tier, so only their number tells" % id)
 	check(starred >= 10, "setup: %d with stars" % starred)
 	var stone: Rect2i = Rect2i(Vector2i.ONE + ItemIcons.ELEMENT_AT, Vector2i(str(ItemIcons.ELEMENT_MARK[0]).length(), ItemIcons.ELEMENT_MARK.size()))
 	check(_clear(arrow, stone), "clear of an element's stone")
