@@ -889,6 +889,7 @@ func _check_main() -> void:
 	main.pick_up()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOTHING, "pickup"), "F with nothing there")
 	_check_f_words(main, p, d)
+	_check_ore_words(main)
 	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
 	p.aim_sector = Aim.Sector.SOUTH
 	main.demolish()
@@ -952,6 +953,19 @@ func _check_main() -> void:
 		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
 		main.shop_buy(0)
 		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		check_eq(main.hud._note_texts[0], NamesKo.sells_how(&""), "and, an empty bag, what brings some")
+		check(Shop.pays_for(&"log") == Shop.pays_for(&"wild_healing") and Shop.pays_for(&"log") == Shop.pays_for(&"wild_buff"), "one price for all it names")
+		p.inventory.clear()
+		for of: Array in [[&"stone_a", 9], [&"mushroom_a", 3], [&"wild_healing", 2], [&"ore_iron", 3], [&"potion_healing", 3], [&"sword_t1", 1]]:
+			var id: StringName = of[0]
+			var n: int = of[1]
+			p.inventory.add(id, n)
+		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things nor his gear")
+		p.inventory.clear()
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.shop_buy(0)
+		check(main.hud._note_texts.is_empty(), "once a sitting")
 		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
 		p._press_taken = false
 		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
@@ -1007,6 +1021,46 @@ func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
 		e.position = at
 		e.global_position = at
 		main.get_viewport().push_input(e, true)
+
+
+## An ore met without a pickaxe: F and a blow say what digs it and who sells one, a blow not again at once nor with a foe beside.
+func _check_ore_words(main: Main) -> void:
+	var cave: WorldData = M._cave(Vector2i(10, 10), [Rect2i(3, 3, 4, 4)])
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 4), Walls.ORE_COPPER)
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 5), Walls.ORE_IRON)
+	var who: Player = Player.new()
+	who.setup(cave, "paladin", M._feet(Vector2i(3, 4)))
+	add_node(who)
+	who.inventory.clear()
+	var keep: Player = main.player
+	main.player = who
+	var struck: Callable = func(item: StringName, at: Vector2i) -> String:
+		main.hud._refused_until = 0
+		main._say_ore(item, at)
+		return main.hud.refused_now()
+	var none: String = NamesKo.refusal(Mining.WHY_NO_PICK)
+	check(none.contains("상인") and Shop.price_of(&"pickaxe_t1") > 0, "who sells one")
+	check_eq(_request_words(main, who, Vector2i(2, 4)), none, "F on copper")
+	check_eq(_request_words(main, who, Vector2i(2, 5)), NamesKo.refusal(Mining.WHY_IRON), "F on iron: a pickaxe would not help")
+	check_eq(Main.nothing_here(who, Vector2i(2, 3)), "", "F on bare rock: the plain words")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"sword", Vector2i(2, 3)), "", "a sword on bare rock: nothing")
+	check_eq(struck.call(&"torch", Vector2i(2, 4)), "", "nor with what is no weapon")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), none, "a sword on copper")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "the next blow: not again")
+	main._ore_quiet_until = 0
+	who.inventory.add(&"pickaxe_t1", 1)
+	check_eq(struck.call(&"axe", Vector2i(2, 4)), NamesKo.refusal(Mining.WHY_PICK), "the axe, a pickaxe in the bag")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"pickaxe_t1", Vector2i(2, 4)), "", "the pickaxe itself")
+	var arena: Arena = main.arenas[main.current_map]
+	var before: Array[HereticSim] = arena.heretics.duplicate()
+	arena.heretics.clear()
+	var foe: HereticSim = arena.spawn_heretic(who.sim_position + Vector2(30, 0))
+	check(foe != null, "setup: a foe")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "a foe beside him: the blow was his")
+	arena.heretics.assign(before)
+	main.player = keep
 
 
 ## playtest (interact): what F says where "주울 것이 없습니다" misled, and a pick up done clearing an older refusal; a ripe crop's F and prompt.
