@@ -1657,6 +1657,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	if QuietRooms.AMBUSHES.has(id):
+		a.ambush = Ambush.new()
+		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	a.tricks_on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
@@ -2579,6 +2582,25 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
+## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+func put_test_room(options: CliOptions) -> void:
+	if options.test_room.is_empty() or _in_session():
+		return
+	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	if current_map != map:
+		travel(map)
+	if not ensure_combat(map):
+		return
+	var a: Arena = arenas[map]
+	if a.ambush == null or a.ambush.places.is_empty():
+		push_warning("--test-room: this world's dungeon has no such room")
+		return
+	ready_kit(player)
+	a.elite_rest = 0
+	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	camera.follow()
+
+
 ## 2-3: --boss2: the altar at the tier that opens the second entrance, then down there with the class's tier-1 weapon in hand, the iron armour
 ## on and some healing potions and holy water.
 func _ready_for_saint(options: CliOptions) -> void:
@@ -2915,6 +2937,9 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
+## The ambushes sprung (x) and beaten (y) on arena `_ambush_seen_on` at the last look (_note_ambush).
+var _ambushes_seen: Vector2i = Vector2i.ZERO
+var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 
@@ -2932,6 +2957,20 @@ func _update_head_names() -> void:
 		var near: bool = m.map_id == net.local.map_id and m.player.vitals.life != Vitals.Life.DEAD and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
 		var name_text: String = net.names.get(slot, "")
 		m.player.show_head_name(name_text, near)
+
+
+## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
+func _note_ambush() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	var n: Vector2i = Vector2i(a.ambush.sprung, a.ambush.beaten) if a != null and a.ambush != null else Vector2i.ZERO
+	if a != _ambush_seen_on:
+		_ambush_seen_on = a
+	elif n.y > _ambushes_seen.y:
+		hud.note(NamesKo.AMBUSH_BEATEN, Config.NOTE_GOAL_MS)
+	elif n.x > _ambushes_seen.x:
+		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
+		Sfx.play(&"knife_ready", player.sim_position)
+	_ambushes_seen = n
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -2968,6 +3007,7 @@ func _update_trick_names() -> void:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_ambush()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -5830,6 +5870,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
 	put_test_boss(options)  # M12a
+	put_test_room(options)
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
