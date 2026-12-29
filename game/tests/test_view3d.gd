@@ -1318,16 +1318,40 @@ func _check_kept(main: Main, view: View3D) -> void:
 			break
 	var ground_was: int = top.data.get_value(WorldData.Layer.FLOOR, c)
 	top.data.set_value(WorldData.Layer.FLOOR, c, Terrain.ASH)
+	top.data.set_value(WorldData.Layer.CORRUPTION, c, 1)
 	top.decor.update_around(c)
 	check(not top.decor.sprites.has(c), "nothing grows there now")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(view.decor == meadow, "the same meadow")
 	_check_meadow(view)
+	check(not meadow._born.has(c), "what changed while he was away stands as it is: it does not come up before his eyes")
 	top.data.set_value(WorldData.Layer.FLOOR, c, ground_was)
+	top.data.set_value(WorldData.Layer.CORRUPTION, c, 0)
 	top.decor.update_around(c)
 	await await_frames(2)
 	_check_meadow(view)
+	# he leaves while the square he stands on is half built, and it changes again before he is back
+	var here: Vector2 = main.player.position / Config.TILE
+	for at: Vector2i in top.decor.sprites:
+		if Decor3D._kinds.has(top.decor.sprites[at].texture) and here.distance_to(at) < here.distance_to(c):
+			c = at
+	ground_was = top.data.get_value(WorldData.Layer.FLOOR, c)
+	var k: Vector2i = Vector2i((Vector2(c) / DecorView.SQUARE).floor())
+	meadow._job = meadow._begin(k)
+	while meadow._job.y <= c.y and not meadow._row(meadow._job):
+		pass
+	main.travel(id)
+	await await_frames(3)
+	top.data.set_value(WorldData.Layer.FLOOR, c, Terrain.ASH)
+	top.decor.update_around(c)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(view.decor == meadow and here.distance_to(c) < 10.0, "a square in the picture (%.1f tiles away)" % here.distance_to(c))
+	_check_meadow(view)
+	top.data.set_value(WorldData.Layer.FLOOR, c, ground_was)
+	top.decor.update_around(c)
+	await await_frames(2)
 	# another world was loaded: nothing of the old one stays
 	rock.data = top.data
 	view._forget(false)

@@ -113,6 +113,10 @@ func come(p_ground: Ground3D) -> void:
 	ground = p_ground
 	_came = true
 	_behind = true
+	if _job != null:  # half built when he left: from its first row again, for its square may have changed since
+		if not _due.has(_job.k):
+			_due.append(_job.k)
+		_job = null
 	for s: Sprite2D in view.sprites.values():
 		if _kinds.has(s.texture):
 			s.visibility_layer = Flat3D.NOWHERE
@@ -210,7 +214,7 @@ func _begin(k: Vector2i) -> Job:
 	j.y = k.y * DecorView.SQUARE
 	j.near = _growing(k)
 	j.bed = _bed(k)
-	j.first = not _all.has(k)
+	j.first = _behind or not _all.has(k)  # nobody saw it change
 	return j
 
 
@@ -260,7 +264,7 @@ func _row(j: Job) -> bool:
 	return true
 
 
-## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before.
+## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before, or changed unseen.
 func _birth(c: Vector2i, first: bool) -> float:
 	var clean: bool = not Purify.is_corrupted(view.data, c)
 	var was: bool = _clean.get(c, clean)
