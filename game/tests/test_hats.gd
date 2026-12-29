@@ -300,7 +300,7 @@ func _check_rows() -> void:
 	var all: Array[StringName] = []
 	for r: Crafting.Recipe in Crafting.recipes():
 		all.append(r.id)
-	check_eq(all.slice(97), [&"hat_t1", &"hat_t2", &"repair_hat_t1", &"repair_hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
+	check_eq(all.slice(97, 107), [&"hat_t1", &"hat_t2", &"repair_hat_t1", &"repair_hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "ten rows after the 97 there were")
 	var shown: Array[StringName] = []
 	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):

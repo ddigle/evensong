@@ -145,6 +145,14 @@ func _check_heals() -> void:
 	for t: int in Config.ALTAR_REGEN_DELAY_TICKS:
 		a.step(all)
 	check_eq(p.vitals.hp, 50, "a hit starts the wait over")
+	p.meal.fill()
+	for t: int in Config.SHELTER_REGEN_TICKS * 10:
+		a.step(all)
+	check_eq(p.vitals.hp, 70, "with a soup eaten a point every second")
+	p.meal.soup = 0
+	p.vitals.hp = 50
+	for t: int in Config.ALTAR_REGEN_DELAY_TICKS:
+		a.step(all)
 	d.set_value(WorldData.Layer.WALL, DOOR_AT, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
 	for t: int in Config.SHELTER_REGEN_TICKS * 3 + Config.ALTAR_REGEN_DELAY_TICKS:
 		a.step(all)

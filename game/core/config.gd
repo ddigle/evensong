@@ -1461,6 +1461,24 @@ const CREATURE_SPAWN_MIN_PLAYER_PX: float = 160.0
 ## Config.DRINK_ANIM, DRINK_EFFECT_FRAME; refused at full HP like a healing potion, Config.DRINK_AT_FULL_HP). Well below the common
 ## healing potion (Config.POTION_HEAL_HP).
 const MEAT_HEAL_HP: int = 12
+## PROVISIONAL (docs/design/life.md "요리와 사육", ○; items/meal.gd): the three dishes, made at the workbench by anyone (STATION_RECIPES' form; the herb
+## of any grade, a common one first). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a loss of HP, and the soup rests
+## for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
+const FOOD_RECIPES: Array = [
+	["workbench", &"roast_meat", 1, [[&"meat", 1], [&"wild_healing", 1]]],
+	["workbench", &"mushroom_soup", 1, [[MUSHROOMS, 2], [&"meat", 1]]],
+	["workbench", &"pot_stew", 1, [[MUSHROOMS, 4], [&"meat", 2], [&"wild_healing", 2]]],
+]
+## Any of them does; the corrupted land's is taken last.
+const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"]
+const MEAL_WAIT_TICKS: int = 5 * 60
+const ROAST_HEAL_HP: int = 20
+const ROAST_TICKS: int = 10 * 60
+const SOUP_TICKS: int = 10 * 60 * 60
+const SOUP_EVERY_TICKS: int = 4 * 60
+const SOUP_AGAIN_TICKS: int = 5 * 60 * 60
+const STEW_RADIUS_TILES: int = 6
+const STEW_RADIUS_PX: float = STEW_RADIUS_TILES * TILE
 ## PROVISIONAL (M11 creature art, not in the docs; README "M11 생물 그림 달아날 때 걸음"): a fleeing creature steps its six walk frames this
 ## many ticks each (wandering: CreatureSim.WALK_FRAME_TICKS 7, the heretic's). It runs about four times its walking speed (112 px/s against
 ## 28 for the hare), so at 7 ticks a frame its legs would slide; at 4 one cycle is 0.4 s, about a body length a stride for the deer.

@@ -171,7 +171,7 @@ func _check_items() -> void:
 		check(not hunted.any(func(row: Array) -> bool: return row[0] == &"hide_worn"), "no archer's %s gives the worn hide, as its card says" % kind)
 	check(NamesKo.item_note(&"hide_worn").begins_with(NamesKo.class_name_of(Config.HUNTER_CLASS) + " 말고"), "the worn hide names who does not get it")
 	check_eq(NamesKo.used_at(&"log"), "손 제작 · 작업대", "the stations that take a log")
-	check_eq(NamesKo.used_at(&"mushroom_a"), "", "a mushroom is no material")
+	check_eq([NamesKo.used_at(&"mushroom_a"), NamesKo.used_at(&"herb_clump")], ["작업대", ""], "a mushroom goes into the soup, a clump of grass into nothing")
 	check_eq(NamesKo.used_at(ItemDB.MONEY), "", "nor is money: that a boss is called with it is not told before")
 	check_eq(NamesKo.item(&"no_such_item"), "no_such_item", "an unknown id shows as itself")
 

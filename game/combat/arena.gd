@@ -923,16 +923,21 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 ## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
 ## Config.ALTAR_REGEN_HP every Config.ALTAR_REGEN_TICKS (Player.heal_hp: never past the maximum), once Config.ALTAR_REGEN_DELAY_TICKS
 ## passed since it last lost HP (any loss: a hit, poison, a fall). A player down, dead or outside the light starts the wait over.
-## Outside the light a closed shelter (_rests) does it too, a point every Config.SHELTER_REGEN_TICKS.
+## Outside the light a closed shelter (_rests) does it too, a point every Config.SHELTER_REGEN_TICKS. What each has eaten works beside it (Meal).
 func _altar_regen(players: Array[Player]) -> void:
 	if not regen_on:
 		return
+	Meal.shared(players)
 	for p: Player in players:
 		var pid: int = p.get_instance_id()
 		var hp: int = p.vitals.hp
 		var wait: int = _regen_wait.get(pid, Config.ALTAR_REGEN_DELAY_TICKS)
 		var lit: bool = safe != null and safe.is_in_safe_zone(p.sim_position)
-		if not p.vitals.alive() or hp < _regen_hp.get(pid, hp) or not lit and not _rests(pid, p):
+		var rests: bool = not lit and p.vitals.alive() and _rests(pid, p)
+		var fed: int = p.meal.step(p, rests)
+		if fed > 0:
+			count("meal_regen", fed)
+		if not p.vitals.alive() or hp < _regen_hp.get(pid, hp) or not lit and not rests:
 			wait = Config.ALTAR_REGEN_DELAY_TICKS
 		elif wait > 0:
 			wait -= 1
