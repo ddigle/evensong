@@ -226,7 +226,7 @@ static func shed(p: Player) -> void:
 	if not shown(p):
 		return
 	_live._count(&"shed")
-	_live._number(p.sim_position, HEAD_UP, NamesKo.THIEF_SHED, Tone.FOE)
+	_live._word(p.sim_position, HEAD_UP, NamesKo.THIEF_SHED, Tone.FOE)
 
 
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
