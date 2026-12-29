@@ -342,6 +342,12 @@ const PROMPT_SHRINE_ARM: String = "무기로 이단의 제단 부수기"
 const PROMPT_ASH_SHRINE_ARM: String = "무기로 이단 사당 부수기"
 const PROMPT_HARVEST: String = "낫으로 거두기"
 const PROMPT_DRY: String = "물뿌리개로 물 주기"
+## A wet crop that grows (crop_grows; no key does anything there): how long it still needs, and the water's time where that is shorter.
+## PROVISIONAL words.
+const CROP_RIPE_IN: String = "익기까지 {time}"
+const CROP_WATER_FOR: String = " · 물은 {time}"
+## PROVISIONAL (not in the docs): both times are told in steps of this many seconds, rounded up.
+const CROP_STEP_SEC: int = 10
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
 const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -1674,6 +1680,13 @@ static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day
 
 static func villager(id: StringName) -> String:
 	return VILLAGERS.get(id, "")
+
+
+## A crop that is ripe in `ripe` ticks on earth that stays wet for `wet` (-1: as long as it needs).
+static func crop_grows(ripe: int, wet: int) -> String:
+	var step: int = CROP_STEP_SEC * Config.NET_TICK_RATE
+	var up: Callable = func(ticks: int) -> String: return span(ceili(float(ticks) / step) * step)
+	return CROP_RIPE_IN.format({"time": up.call(ripe)}) + (CROP_WATER_FOR.format({"time": up.call(wet)}) if wet >= 0 and wet < ripe else "")
 
 
 ## A remark's words with their numbers and names.

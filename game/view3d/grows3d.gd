@@ -16,8 +16,8 @@ const MOST: int = 40
 const MOST_BITS: int = 12
 const RIPE_BITS: int = 7
 const SOWN_BITS: int = 5
-## IMPL: a world shown for less than this (ms) is being taken over: what was on its way as it was sent comes in at once and did not grow just now. How far
-## out of the window a plot still counts as shown (px).
+## IMPL: nothing springs or is sown to see in the first of this (ms) that a world is shown. A world opened again, come back to or joined needs it not: it
+## comes whole, no edits. All it does is hide what truly grows and is sown in that time. How far out of the window a plot still counts as shown (px).
 const FRESH_MSEC: int = 1000
 const RIM: float = 24.0
 
@@ -92,7 +92,7 @@ func follow(view: View3D, delta: float) -> void:
 			continue
 		plots[c] = left
 		view.cards.stretch(crop, height(maxf(-left, 0.0) / SEC))
-		if left <= 0.0 and before >= 0.0 and _leaves.has(c):
+		if left < 0.0 and before >= 0.0 and _leaves.has(c):
 			view.debris.burst(_at(c), RIPE_BITS, Debris3D.lit(Debris3D.LEAF), false, Debris3D.TAKEN_UP, true)
 
 
