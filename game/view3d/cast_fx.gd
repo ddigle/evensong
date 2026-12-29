@@ -17,11 +17,6 @@ const CROWD_PX: float = 240.0
 const CROWD_BITS: float = 0.42
 const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
-## crowded: as a skill lands among others', this share of what is held down is let go, back within FLASH_SEC: the blow is felt, and what it lit is read
-## again at once. The next does so FLASH_APART_SEC after it at the soonest: two a second at the most. PROVISIONAL (by eye).
-const FLASH: float = 0.7
-const FLASH_SEC: float = 0.15
-const FLASH_APART_SEC: float = 0.5
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
@@ -61,9 +56,6 @@ var _glows: Array[Glow] = []  # those that are lit
 ## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
 var crowd: float = 0.0
 var lit: float = 0.0
-## How far all of it is held down now: `crowd` but for a landing's flash. And how long ago (sec) that was.
-var held: float = 0.0
-var _flashed: float = INF
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
@@ -139,11 +131,12 @@ func share_light() -> void:
 			var its: float = o.bright * smoothstep(reach, reach * NEAR, l.position.distance_to(o.position))
 			sum += its
 			most = maxf(most, its)
-		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, held)
+		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd)
 	for l: Glow in _glows:
 		l.bright = l.bright
 
 
+## Light on the ground round world px `at`.
 ## `sheets`: the shaders that know of it; `list`: the skills that go on.
 func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float) -> void:
 	var most: int = 0
@@ -155,23 +148,12 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 		most = maxi(most, who.size())
 	crowd = move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
 	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
-	_flashed += delta
-	if _flashed >= FLASH_APART_SEC and list.any(func(c: ChoiceCasts.Cast) -> bool: return struck(c)):
-		_flashed = 0.0
-	held = crowd * (1.0 - FLASH * maxf(1.0 - _flashed / FLASH_SEC, 0.0))
 	for path: String in sheets:
-		shader(path).set_shader_parameter(&"crowd", held)
-	var left: float = lerpf(1.0, CROWD_BITS, held)
+		shader(path).set_shader_parameter(&"crowd", crowd)
+	var left: float = lerpf(1.0, CROWD_BITS, crowd)
 	_bit_mat(false).albedo_color = Color(left, left, left)
 
 
-## Whether the first of cast `c` has just come down.
-static func struck(c: ChoiceCasts.Cast) -> bool:
-	var ago: int = c.age - c.lands_at(0)
-	return ago >= 0 and ago < FLASH_SEC * Config.NET_TICK_RATE
-
-
-## Light on the ground round world px `at`.
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = _sheet("ground")

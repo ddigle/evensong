@@ -15,7 +15,7 @@
 - 금(도발·치유·성광·기절): #5c3d1e #9c6a1f #c9932b #f4c95d #fbe179 #fff4d6 (치유·기절은 #7a5a20부터)
 - 구리(땅 울리기. 내리찍기는 #613b18 #b54c0b #f8a102 #fbe179 #f9edd5, 쇠 #787980 #b7b9ba #e6e5f4): #4a2a1c #8c4a22 #c06a2e #df903f #efc58a / 돌 #2a2420 #4a423a #6b5e4f #a39d92 #d2cbb8 / 흙먼지 #4a3a2e #6b5e4f #9a8670 #c8b48f #e6d6b0
 - 상아-금(수호의 맹세·축복): #7a5a20 #c9932b #f4d27a #efe3c6 #ffffff
-- 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 흙(낙석): #1a1510 #4a3a2e #6b5e4f #9a8670 #c8b48f (레시피는 녹 #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a 그대로이고 `src/build.py`의 EARTH가 옮긴다. 녹 고리를 적의 불로 잘못 읽었다)
+- 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 흙(낙석): #1a1510 #6b5e4f #9a8670 #c8b48f #e6d6b0 #fff4d6 (레시피는 녹 #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a 그대로이고 `src/build.py`의 EARTH가 옮긴다. 녹 고리를 적의 불로 잘못 읽었다)
 - 풀-상아(휩쓸기): #4a5a2e #8fae4a #c8d890 #efe3c6 #ffffff, 잎 #2f4a22 #5a7a2e #8fae4a #c8e07a
 - 치유 빨강(회복 안개): #6e1c16 #b82e24 #d86a54 #f0a890 #f6d8c8
 - 보라(보호막 깨짐, 이단 사제의 fx_shield 색): #3b1f4d #8a5fb0 #b493cf #efe8d6 #ffffff
@@ -43,7 +43,7 @@
 | daze | DAZE(고행자 머리 위로 튀는 별) | f6b37a93-35e8-409d-8ea2-996ec049377e | 0dfaafa2-2caf-44fe-88b1-aa9ab3362b74 | 6 × 36x32, 20fps | 꽝 빛살 8, 위로 튀는 금 별 셋(custom star) |
 | stun_stars | 기절한 이단 머리 둘레(반복) | e635b163-12d8-4756-8e72-2b2cdf5a5781 | 1c31f2fa-f1fe-4ed3-9a63-666e2c09d313 | 8 × 28x16, 10fps | 금 별 셋이 납작한 원(r9, 0.3)을 한 바퀴 |
 | rain_warn | ARROWS 예고 r32(지연 동안 8칸) | c134afc6-d410-4648-a7e3-1eba2975c056 | 0ba0a51f-2461-4583-b28d-88b41db7449d | 8 × 84, 12fps | 호박 테두리 32(점점 밝게), 3→30으로 차오르는 안쪽 고리, 도는 눈금 4, 가운데 표시 |
-| rocks_warn | ROCKS 예고 r28 | 2a8c5935-f4a4-42ea-b593-da1f2f177331 | 8acb7903-9f01-43cd-a9b4-9d6b12df24a4 | 8 × 76, 12fps | rain_warn을 녹 램프로(띠는 흙 램프), 테두리 28, 안쪽 3→26 |
+| rocks_warn | ROCKS 예고 r28 | 2a8c5935-f4a4-42ea-b593-da1f2f177331 | 8acb7903-9f01-43cd-a9b4-9d6b12df24a4 | 8 × 76, 12fps | rain_warn을 녹 램프로(띠는 흙 램프, 테두리 안쪽에 어두운 줄: 낮의 돌바닥에서 보이게), 테두리 28, 안쪽 3→26 |
 | blessing | BLESSING r64(반복) | 04026905-f05a-4be7-bd35-810384ffe78b | fdb0eaf6-c1a7-42a4-9706-1634e3524012 | 8 × 140, 10fps | 상아 테두리 64(숨쉼), 도는 눈금 8, 오르는 빛 점 |
 | mist | MIST r32(반복) | f266eab1-e528-4ed7-865f-aced214749b9 | 976d9264-7309-43e8-a6ea-62c5d0e08bc4 | 8 × 76, 10fps | 치유 빨강 테두리 32, 깜박이는 분홍 방울, 십자 |
 

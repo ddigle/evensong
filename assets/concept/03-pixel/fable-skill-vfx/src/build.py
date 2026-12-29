@@ -41,8 +41,10 @@ CRACK_HEAT = ["#3a2d24", "#613b18", "#b54c0b", "#f8a102", "#fbe179", "#f9edd5"]
 CRACK_FRAMES = [None, (9.0, 6.4), (99.0, 6.4), (99.0, 5.2), (99.0, 3.9), (99.0, 2.4)]     # (open to, the heat in the middle); frame 0: the swing
 HEAT_PX = 5.0
 # The rockfall's rust ramp was the foes' own fire (five in the crowd read its thick ring as a danger): its px go over to the dust's ramp of the same
-# recipe, a step darker. The blow's ring lies on the ground under everybody, drawn here as the recipe has it (24 to 29 px, 2 px wide, then 1).
-EARTH = {"#8f3a22": "#4a3a2e", "#b8432f": "#6b5e4f", "#df7a4a": "#9a8670", "#f4b07a": "#c8b48f", "#1a0b09": "#1a1510"}
+# recipe. The warning's rim is that ramp's palest with a dark line inside it, or it was lost on the village's stones by day. The blow's ring lies on the
+# ground under everybody, drawn here as the recipe has it (24 to 29 px, 2 px wide, then 1).
+EARTH = {"#8f3a22": "#6b5e4f", "#b8432f": "#9a8670", "#df7a4a": "#e6d6b0", "#f4b07a": "#fff4d6", "#1a0b09": "#1a1510"}
+RIM_LINE = (24.6, 26.6)                                         # px from the middle, where nothing else is drawn
 ROCK_RING = [(25, 2, "#c8b48f"), (27, 2, "#c8b48f"), (28, 1, "#9a8670"), (29, 1, "#9a8670"), (29, 1, "#6b5e4f"), None]
 DARK = (26, 23, 20, 255)
 GRASS = (92, 122, 54, 255)
@@ -107,7 +109,8 @@ def ring_frames():
 
 
 def earthen(im, ringless):
-    """`im` in EARTH's colours; `ringless`: without its ring, which is the px of the rust ramp and the dark ones that only edge them."""
+    """`im` in EARTH's colours, the warning's with RIM_LINE; `ringless`: the blow's without its ring, which is the px of the rust ramp and the dark ones
+    that only edge them."""
     w, h = im.size
     px = im.load()
     rust = {rgba(c): rgba(e) for c, e in EARTH.items()}
@@ -122,6 +125,11 @@ def earthen(im, ringless):
             if ringless and px[x, y] == edge and not any(px[q][3] and px[q] != edge and q not in ring for q in near):
                 continue
             out.putpixel((x, y), rust.get(px[x, y], px[x, y]))
+    if not ringless:
+        for x in range(w):
+            for y in range(h):
+                if RIM_LINE[0] <= math.hypot(x - (w - 1) / 2, y - (h - 1) / 2) < RIM_LINE[1] and px[x, y][3] == 0:
+                    out.putpixel((x, y), rgba(EARTH["#1a0b09"]))
     return out
 
 

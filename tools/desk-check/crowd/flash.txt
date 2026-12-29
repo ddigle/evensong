@@ -1,2 +1,0 @@
-script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush --ticks=13,16,18,20,23,26,42,44,46,48,51,54
-script|film.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn --ticks=13,16,18,20,23,26,42,44,46,48,51,54
