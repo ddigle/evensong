@@ -119,6 +119,11 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.tier1_stage(inv, progress), Main.Tier1.ANVIL, "the anvil's stage (the surface's)")
 	# loop 12-23: the anvil's other inputs one by one, then its bench, then put down; the miner digs its own iron.
 	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], true)[1], NamesKo.next_anvil(1, iron_need, true), "the miner: from the wall")
+	var alone: Callable = func(miner: bool) -> String:
+		return Main.next_step(inv, true, progress, [] as Array[StringName], miner, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], false, false)[1]
+	check_eq(alone.call(false), NamesKo.next_anvil(1, iron_need, false, false), "no miner about: the merchant alone")
+	check(NamesKo.next_anvil(1, iron_need, false, false).contains("%d닢" % Shop.price_of(&"ore_iron")) and not NamesKo.next_anvil(1, iron_need, false, false).contains("광부"), "and his price")
+	check_eq(alone.call(true), NamesKo.next_anvil(1, iron_need, true), "who is the miner needs none about")
 	check(NamesKo.next_anvil(1, iron_need, true).contains("던전") and not NamesKo.next_anvil(1, iron_need, true).contains("광부"), "and nobody else named")
 	inv.add(&"ore_iron", 1)
 	var stones: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, Config.MINED_ROCK_ITEM)
@@ -154,7 +159,10 @@ func _check_tier1_steps() -> void:
 	# loop 12-23: the bench takes ingots its anvil lists no row for before the ore was once held, so the line names them.
 	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 0, copper,
-		NamesKo.ORE_ANYONE), "the relic in the bag: the bench's copper")
+		NamesKo.ore_bought(&"ore_copper")), "the relic in the bag: the bench's copper, bought by who has no pickaxe")
+	var digs: Inventory = Crafting.copy_of(inv)
+	digs.add(&"pickaxe_t1", 1)
+	check(Main.next_step(digs, true, progress)[1].ends_with(NamesKo.ORE_ANYONE), "with one: from the wall too")
 	inv.add(&"ore_copper", copper)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 0, copper),
 		"the ore there: smelt it")
@@ -340,6 +348,9 @@ func _check_words_fit() -> void:
 			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ORE_IRON),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ore_bought(&"ore_copper")),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ore_bought(&"ore_iron")),
+			NamesKo.next_anvil(10, 10, false, false),
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
@@ -438,7 +449,7 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 1)
 	# playtest2 dungeon1-2: put down, the line goes on to the tier-1 raise (it ended here before).
 	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron, false, false)]),
 		"put down: the anvil next")
 	# Iron in a chest beside that bench counts, in the dungeon too; not in a session, where the bench takes from the bag alone.
 	var bag: Inventory = main.player.inventory
@@ -447,7 +458,7 @@ func _check_next_step_line(main: Main) -> void:
 	bag.seen[&"ore_iron"] = true
 	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
 	ground.chests[beside] = box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])
-	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron)
+	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron, false, false)
 	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	check_eq(hud.next_step[1], counted, "iron in the chest beside the bench: counted")
 	main.travel(Config.MAP_DUNGEON)
@@ -468,6 +479,12 @@ func _check_next_step_line(main: Main) -> void:
 	main._station_chests = {}
 	main._stations_gone()
 	check(not main._station_chests.is_empty(), "in a session: the chest too")
+	check(not main._digger_about(), "nobody there who digs iron")
+	var other: NetMember = NetMember.new()
+	other.class_id = Mining.MINER_CLASS
+	main.net.members[7] = other
+	check(main._digger_about(), "one who does")
+	main.net.members.erase(7)
 	main.net.role = NetSession.Role.OFFLINE
 	ground.chests.erase(beside)
 	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
@@ -475,7 +492,7 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	main.travel(Config.MAP_DUNGEON)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron, false, false)]),
 		"R84: in the dungeon the anvil's step too (its iron is mined there)")
 	main.player.inventory.add(Crafting.ANVIL, 1)
 	PM.step_main(main, 1)

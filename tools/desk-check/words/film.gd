@@ -1,0 +1,88 @@
+extends SceneTree
+## Films the first hour's words: the anvil's line with the merchant's price, what sells when his silver is first short, where a lamp is made, and in the
+## first dungeon an ore wall met without a pickaxe (a blow, F). For list.txt:
+##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures
+## Pictures: OUT/words_<village>_<iron | short | lamp | blow | f>.png
+const Soak := preload("res://tools/soak.gd")
+var _out: String = ""
+var _blind: bool = false
+var _main: Main
+
+
+func _initialize() -> void:
+	change_scene_to_file("res://scenes/main.tscn")
+	_go()
+
+
+func _go() -> void:
+	_out = OS.get_environment("OUT")
+	_blind = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
+	while not current_scene is Main or (current_scene as Main).bot == null or View3D.live == null and not _blind:
+		await process_frame
+	_main = current_scene
+	await _wait(90)
+	var inv: Inventory = _main.player.inventory
+	inv.seen[Crafting.WORKBENCH] = true
+	var ground: WorldData = _main.world.data
+	var shop: Vector2i = Merchant.tile_of(ground)
+	_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, shop + Vector2i(3, 2), WorldData.PLACEABLE_WORKBENCH))
+	_main.player.teleport(Arena.spawn_feet(shop + Vector2i(0, 1)))
+	_main.camera.follow()
+	await _wait(Main.STATIONS_LOOK_TICKS + 30)
+	await _shot("iron")
+	_main.open_shop(shop)
+	await _wait(20)
+	for i: int in Shop.offers().size():
+		if Shop.offers()[i].item == &"ore_iron":
+			_main.shop_buy(i)
+	await _wait(20)
+	await _shot("short")
+	_main.close_shop()
+	_main.hud._note_until.fill(1)
+	_main._lantern_how_at = 1
+	await _wait(30)
+	await _shot("lamp")
+	_main.travel(Config.MAP_DUNGEON)
+	await _wait(60)
+	var d: WorldData = _main.player.data
+	var ores: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if Walls.ore_at(d, Vector2i(x, y)) == Walls.ORE_COPPER:
+				ores.append(Vector2i(x, y))
+	var eyes: Soak.Director = Soak.Director.new(_main, "surface", 1)
+	var plan: Array[Array] = eyes.hits(ores, 1, eyes.reachable(400))
+	if plan.is_empty():
+		print("FILM no copper to be walked to")
+		quit(1)
+		return
+	var stand: Vector2i = plan[0][0]
+	var wall: Vector2i = plan[0][1]
+	_main.player.teleport(eyes.feet_at(stand))
+	_main.camera.follow()
+	await _wait(60)
+	_main.bot.parse("select:%d;aimat:%d,%d;use:40" % [Config.START_WEAPON_SLOT + 1, wall.x, wall.y])  # blows at the wall
+	for i: int in 200:
+		if _main.hud.refused_now().is_empty():
+			await physics_frame
+	await _wait(6)
+	await _shot("blow")
+	_main.hud._refused_until = 0
+	await _wait(30)
+	_main.bot.parse("aimat:%d,%d;pick" % [wall.x, wall.y])
+	await _wait(20)
+	await _shot("f")
+	quit()
+
+
+func _wait(ticks: int) -> void:
+	for i: int in ticks:
+		await physics_frame
+
+
+func _shot(what: String) -> void:
+	var name: String = "words_%s_%s" % [str(Village.Kind.keys()[Village.kind_of(_main.world.data)]).to_lower(), what]
+	print("FILM %s: goal=%s | refused=%s | notes=%s" % [name, " ".join(_main.hud.next_step), _main.hud.refused_now(), " | ".join(_main.hud._note_texts)])
+	if not _blind:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
