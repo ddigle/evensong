@@ -121,6 +121,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			on[c.id] = true
 			_go(c, a)
 	_hold_on()
+	share_light()
 	for id: int in _shows.keys():
 		if not on.has(id):
 			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
@@ -224,7 +225,7 @@ func _hang(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.blade.set_instance_shader_parameter(&"grain", 0.08)
 	run(s.blade, &"gone", 1.0, 0.0, sec * 0.55)
 	s.glow = lamp(over(at, 4.0), Color(1.0, 0.8, 0.45), 0.0, 10.0)
-	ease_to(s.glow, ^"light_energy", 3.0, sec * 0.8)
+	ease_to(s.glow, ^"bright", 3.0, sec * 0.8)
 	bits(over(at, 4.0), 40, Color(2.4, 1.7, 0.7), sec, {"box": Vector3(1.2, 2.8, 0.5), "g": 0.0, "radial": -7.0, "slow": 0.0, "fast": 0.4, "spread": 180.0, "burst": 0.2})
 
 
@@ -235,7 +236,7 @@ func _fall(c: ChoiceCasts.Cast, s: Show) -> void:
 	_dark_to = 0.0
 	_shake(at, SHAKE_SWORD)
 	s.blade.position.y = over(at, -DEEP).y
-	s.glow.light_energy = 13.0
+	s.glow.bright = 13.0
 	s.glow.position = over(at, 2.2)
 	shock(at, wide * 1.12, GOLD * 1.5, 0.45)
 	shock(at, wide * 0.65, Vector3(1.8, 1.6, 1.2), 0.3)
@@ -251,7 +252,7 @@ func _fall(c: ChoiceCasts.Cast, s: Show) -> void:
 	bits(over(at, 0.3), 80, Color(3.0, 2.0, 0.7), 0.9, {"box": Vector3(0.6, 0.2, 0.6), "slow": 2.0, "fast": 7.5, "spread": 72.0})
 	bits(over(at, 0.2), 36, Color(0.4, 0.34, 0.26), 0.8, {"box": Vector3(0.8, 0.2, 0.8), "slow": 2.0, "fast": 5.5, "g": -14.0, "size": 2.4, "solid": true})
 	dust(over(at, 0.2), 26, Vector3(1.2, 0.1, 1.0))
-	ease_to(s.glow, ^"light_energy", 0.0, 1.0, Tween.TRANS_QUAD)
+	ease_to(s.glow, ^"bright", 0.0, 1.0, Tween.TRANS_QUAD)
 	drop(s.glow, 1.05)
 	melt(s.blade, 0.45, 0.4)
 
@@ -289,7 +290,7 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 	if not last:
 		return
 	shock(at, wide * 2.0, AMBER * 1.1, 0.4)
-	ease_to(s.glow, ^"light_energy", 0.0, 0.8, Tween.TRANS_QUAD)
+	ease_to(s.glow, ^"bright", 0.0, 0.8, Tween.TRANS_QUAD)
 	drop(s.glow, 0.85)
 
 
@@ -338,7 +339,7 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 	n.set_instance_shader_parameter(&"flip", 1.0 if RigData.is_mirrored(look_) else 0.0)
 	var trail: GPUParticles3D = bits(over(c.from, 0.5), int(26 * big), Color(0.7, 1.9, 1.5), 0.5, {"stay": true, "burst": 0.0, "g": 0.4, "slow": 0.0, "fast": 0.7,
 		"box": Vector3(0.5, 0.4, 0.1) * big})
-	var glow: OmniLight3D = lamp(over(c.from, 1.2), Color(0.55, 1.0, 0.82), 2.6, 4.5) if off == 0.0 else null
+	var glow: Glow = lamp(over(c.from, 1.2), Color(0.55, 1.0, 0.82), 2.6, 4.5) if off == 0.0 else null
 	var far: float = c.from.distance_to(c.spots[c.spots.size() - 1])
 	var fast: float = Skills.num_f(c.skill, "step_px") * Config.NET_TICK_RATE / c.every  # px a second, the blow's own
 	var start: float = c.from.distance_to(c.spots[0]) - fast * c.delay / Config.NET_TICK_RATE  # so that it is on the first spot in time
@@ -427,8 +428,8 @@ func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	shrink.tween_interval(TREE_STAYS)
 	shrink.tween_property(tree, ^"scale", Vector3.ONE * 0.02, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	shrink.tween_callback(tree.queue_free)
-	var glow: OmniLight3D = lamp(over(at, 2.0) + Vector3(0, 0, 1.2), Color(0.7, 1.0, 0.5), 6.0, 7.0)
-	ease_to(glow, ^"light_energy", 0.0, 1.2, Tween.TRANS_QUAD)
+	var glow: Glow = lamp(over(at, 2.0) + Vector3(0, 0, 1.2), Color(0.7, 1.0, 0.5), 6.0, 7.0)
+	ease_to(glow, ^"bright", 0.0, 1.2, Tween.TRANS_QUAD)
 	drop(glow, 1.25)
 	for i: int in 3:
 		var many: int = 5 + i * 4

@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+#include "res://view3d/casts/ceiling.gdshaderinc"
 // CastScenes: a dome of light with a honeycomb; `hit` (xyz a direction from its middle, w how fresh): a blow it took.
 instance uniform vec3 hue = vec3(1.0);
 instance uniform float there = 1.0;
@@ -28,6 +29,6 @@ void fragment() {
 		wave = smoothstep(0.25, 0.0, abs(far - (1.0 - hit.w) * 1.4)) * hit.w * 2.0;
 	}
 	float a = floor((edge * 0.9 + comb * (0.14 + edge * 0.5 + wave)+ wave * 0.4) * 5.0 + 0.4) / 5.0;
-	ALBEDO = hue * a * there;
-	ALPHA = step(0.0, dir.y);
+	ALBEDO = hue * a * there * step(0.0, dir.y);
+	ALPHA = gives_way(ALBEDO);
 }

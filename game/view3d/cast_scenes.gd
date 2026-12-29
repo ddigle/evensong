@@ -145,7 +145,7 @@ func bulwark_up(c: ChoiceCasts.Cast, s: Show) -> void:
 	run(s.ring, &"grow", 0.0, 1.0, 0.3)
 	run(s.ring, &"turn", 0.0, 1.6, seconds(c.delay))
 	s.glow = lamp(over(at, 2.0), Color(1.0, 0.84, 0.5), 0.0, 8.0)
-	ease_to(s.glow, ^"light_energy", 2.4, 0.4)
+	ease_to(s.glow, ^"bright", 2.4, 0.4)
 	for i: int in SHIELDS:
 		var a: float = TAU * i / SHIELDS
 		var foot: Vector3 = over(beside(at, Vector2(cos(a), sin(a) / Ground3D.A) * wide * 0.93))
@@ -196,8 +196,8 @@ func bulwark_flung(c: ChoiceCasts.Cast, s: Show) -> void:
 		melt(n, 0.3, 0.15)
 	run(s.ring, &"there", 1.0, 0.0, 0.3)
 	drop(s.ring, 0.35)
-	s.glow.light_energy = 8.0
-	ease_to(s.glow, ^"light_energy", 0.0, 0.7)
+	s.glow.bright = 8.0
+	ease_to(s.glow, ^"bright", 0.0, 0.7)
 	drop(s.glow, 0.75)
 
 
@@ -241,10 +241,10 @@ func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
 	if s.glow == null:
 		s.glow = lamp(over(at, 1.0), Color(0.6, 1.0, 0.85), 0.0, 4.5)
 	s.glow.position = over(at, 1.0)  # one light that goes from star to star
-	s.glow.light_energy = 6.0
+	s.glow.bright = 6.0
 	_shake(at, SHAKE_SMALL)
 	if s.done == c.spots.size():
-		ease_to(s.glow, ^"light_energy", 0.0, 0.4)
+		ease_to(s.glow, ^"bright", 0.0, 0.4)
 		drop(s.glow, 0.45)
 
 
@@ -259,7 +259,7 @@ func bell_down(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.sky = beam(Beam.SHAFTS, over(at) + Vector3(0, 0, -1.6), Vector2(8.0, 13.0), GOLD * 0.3)
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
 	s.glow = lamp(over(at, 3.4), Color(1.0, 0.8, 0.46), 0.0, 10.0)
-	ease_to(s.glow, ^"light_energy", 2.4, 0.5)
+	ease_to(s.glow, ^"bright", 2.4, 0.5)
 	s.yoke = Node3D.new()
 	put(s.yoke)
 	s.yoke.position = over(at, BELL_HIGH + 5.0) + Vector3(0, 0, -1.3)
@@ -287,8 +287,8 @@ func bell_tolls(c: ChoiceCasts.Cast, s: Show) -> void:
 	var air: MeshInstance3D = beam(Beam.GLOW, s.yoke.position + Vector3(0.0, -2.2, 1.2), Vector2(6.0, 6.0), GOLD * 0.45)
 	run(air, &"there", 1.0, 0.0, 0.5)
 	drop(air, 0.55)
-	s.glow.light_energy = 10.0 if last else 6.5
-	ease_to(s.glow, ^"light_energy", 0.0 if last else 2.4, 0.6)
+	s.glow.bright = 10.0 if last else 6.5
+	ease_to(s.glow, ^"bright", 0.0 if last else 2.4, 0.6)
 	bits(s.yoke.position + Vector3(0.0, -2.4, 0.4), 24, Color(2.6, 1.8, 0.7), 1.0, {"box": Vector3(0.7, 0.1, 0.5), "dir": Vector3.DOWN, "slow": 0.5, "fast": 4.0,
 		"spread": 80.0, "g": -2.0})
 	_flowers_of_light(at, wide * (0.35 + 0.27 * i), (6 + i * 3) / (2 if View3D.cheap() else 1))
@@ -358,7 +358,7 @@ func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 	along(s.sky, WINDOW_AT.normalized())
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
 	s.glow = lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)
-	ease_to(s.glow, ^"light_energy", 3.0, 0.5)
+	ease_to(s.glow, ^"bright", 3.0, 0.5)
 	bits(over(c.from, 1.4), 20, Color(2.4, 1.8, 0.8), 0.7, {"slow": 1.0, "fast": 5.0, "spread": 40.0, "g": 0.0})
 
 
@@ -378,8 +378,8 @@ func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	for n: MeshInstance3D in [s.ring, s.sky] as Array[MeshInstance3D]:
 		run(n, &"there", 1.0, 0.0, 0.6)
 		drop(n, 0.65)
-	s.glow.light_energy = 9.0
-	ease_to(s.glow, ^"light_energy", 0.0, 0.7)
+	s.glow.bright = 9.0
+	ease_to(s.glow, ^"bright", 0.0, 0.7)
 	drop(s.glow, 0.75)
 
 
@@ -391,7 +391,7 @@ func vein_runs(c: ChoiceCasts.Cast, s: Show) -> void:
 	run(s.ring, &"grow", 0.0, 1.0, seconds(c.delay))
 	shock(c.spots[0], 1.6, AMBER, 0.3)
 	s.glow = lamp(over(c.spots[0], 1.2), Color(0.8, 0.95, 1.0), 0.0, 8.0)
-	ease_to(s.glow, ^"light_energy", 3.0, seconds(c.delay))
+	ease_to(s.glow, ^"bright", 3.0, seconds(c.delay))
 
 
 ## Crystals break out all round him, and a light comes to him out of each foe it met: his endurance.
@@ -414,8 +414,8 @@ func vein_breaks(c: ChoiceCasts.Cast, s: Show, a_: Arena) -> void:
 		if i % 2 == 0 and not View3D.cheap():
 			var hue: Color = STONES[i % STONES.size()]
 			bits(foot + Vector3(0.0, 0.3, 0.0), 8, Color(hue.r, hue.g, hue.b) * 2.4, 0.6, {"slow": 1.5, "fast": 5.0, "spread": 45.0})
-	s.glow.light_energy = 9.0
-	ease_to(s.glow, ^"light_energy", 0.0, 0.8)
+	s.glow.bright = 9.0
+	ease_to(s.glow, ^"bright", 0.0, 0.8)
 	drop(s.glow, 0.85)
 	run(s.ring, &"there", 1.0, 0.0, 0.6, 0.2)
 	drop(s.ring, 0.85)
@@ -488,7 +488,7 @@ func caps_up(c: ChoiceCasts.Cast, s: Show) -> void:
 	bits(over(at, 1.2), 70, Color(1.6, 0.8, 2.6), 1.4, {"box": Vector3(wide * 0.6, 0.3, wide * 0.6), "g": 0.3, "slow": 0.4, "fast": 2.6, "spread": 80.0, "damp": 1.2, "vary": 0.05})
 	dust(over(at, 0.1), 16, Vector3(wide * 0.6, 0.05, wide * 0.6))
 	s.glow = lamp(over(at, 2.0), Color(0.5, 0.95, 1.0), 6.0, 7.0)
-	ease_to(s.glow, ^"light_energy", 0.0, 1.1)
+	ease_to(s.glow, ^"bright", 0.0, 1.1)
 	drop(s.glow, 1.15)
 	for n: MeshInstance3D in [s.ring, s.sky] as Array[MeshInstance3D]:
 		run(n, &"there", 1.0, 0.0, 0.6)
