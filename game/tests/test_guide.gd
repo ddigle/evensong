@@ -393,6 +393,23 @@ func _check_next_step_line(main: Main) -> void:
 	hud.show_boss(0.5, 0, false)
 	check(not hud.next_step_shown(), "nor with a boss bar up")
 	hud.show_boss(-1.0, 0, false)
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	check(hud.record_now().size() == 3 and not hud.next_step_shown(), "nor with a won fight's record there")
+	hud.prayer_sent = 0
+	check(hud.record_now().is_empty(), "a prayer has the place before the record")
+	hud.prayer_sent = -1
+	hud._record_until = 1
+	check(hud.next_step_shown(), "back when its time is over")
+	# Won lying down: its time starts once the player is up to read it.
+	main.player.vitals.life = Vitals.Life.DOWN
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	hud._text_key()
+	check(hud.record_now().is_empty() and hud._record_until == 0, "down: the record waits")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	hud._text_key()
+	var left: int = hud._record_until - Time.get_ticks_msec()
+	check(hud.record_now().size() == 3 and left > Config.RECORD_MS - 1000 and left <= Config.RECORD_MS, "up again: all its time from now (%d)" % left)
+	hud._record_until = 1
 	# A note that reaches the middle pushes the line under it; a short one does not.
 	clear_notes(main)
 	var w: int = 120

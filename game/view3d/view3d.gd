@@ -156,6 +156,7 @@ var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var takes: Takes3D
+var grows: Grows3D
 var casts: Casts3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
 var town: Town3D  # null but in the river village
@@ -383,6 +384,7 @@ func _start() -> void:
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
+	grows = Grows3D.new()
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
@@ -586,6 +588,7 @@ func _stop(for_good: bool = false) -> void:
 	fall = null
 	glints = null
 	takes = null
+	grows = null
 	casts = null
 	cards = null
 	walls = null
@@ -1169,6 +1172,7 @@ func _follow(delta: float) -> void:
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
+	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
