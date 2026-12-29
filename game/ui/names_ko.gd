@@ -894,6 +894,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## The chapel (Chapel; 임시 글).
+const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
+	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"

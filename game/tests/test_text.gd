@@ -500,6 +500,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.CHAPEL.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	for who: StringName in Config.VILLAGER_REQUESTS:

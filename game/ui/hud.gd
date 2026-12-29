@@ -300,6 +300,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
+## What is worn off all the gear of that bag.
+var _snd_gone: int = 0
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
@@ -1037,6 +1039,9 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var gone: int = 0
+	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
 		_relic_told.clear()
@@ -1048,11 +1053,14 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
+	_snd_gone = gone
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
