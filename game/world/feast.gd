@@ -51,6 +51,11 @@ static func turns() -> int:
 	return (UNTIL - TURNS_FROM - 6 * 60) / TURN_TICKS
 
 
+## How long a turn's round is, before its rest (ticks).
+static func round_ticks() -> int:
+	return ceili(TAU * RADIUS / (Config.VILLAGER_SPEED * PACE / Config.NET_TICK_RATE))
+
+
 ## The last one's end.
 static func end() -> int:
 	return TURNS_FROM + turns() * TURN_TICKS

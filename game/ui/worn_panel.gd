@@ -1,6 +1,6 @@
 class_name WornPanel
 extends Node2D
-## "입은 것" (docs/design/gear.md): beside the open bag, over the skill row, what the player fights with and wears, and what it comes to: the damage
+## "내 장비" (docs/design/gear.md): beside the open bag, over the skill row, what the player fights with and wears, and what it comes to: the damage
 ## and the defence with everything that adds to them, one real blow before and after, what a death would wear. Read only, every number from the
 ## rules' own functions (Gear, Collection, Element). View only: nothing is saved or sent. The six parts (○) do not fit as rows: with the hat they
 ## become one line of icons (docs/design/gear.md).
@@ -80,6 +80,8 @@ static func rows(p: Player) -> Array[Array]:
 	if shared > 0:
 		out.append([NamesKo.worn_defence(Gear.defence(inv), shared), UiText.INK])
 	out.append([_hit(NamesKo.WORN_KNIFE, &"knife", inv, shared, Element.Hit.BLOW), UiText.INK])
+	if UiText.width(NamesKo.WORN_STRUCK + str(out[-1][0])) <= WIDTH - 2 * PAD - InfoCard.RIM:
+		out[-1][0] = NamesKo.WORN_STRUCK + str(out[-1][0])
 	if Element.guard(inv, Element.Hit.SHOT) != Element.guard(inv, Element.Hit.BLOW):
 		out.append([_hit(NamesKo.WORN_SHOT, &"crossbow", inv, shared, Element.Hit.SHOT), UiText.INK])
 	return out

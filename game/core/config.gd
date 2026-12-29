@@ -296,6 +296,8 @@ const HIT_PUSH_PX: float = 4.0
 ## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
 ## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
 const THIRD_GAP_TICKS: int = 150
+## PROVISIONAL: how many the third bolt spreads to, the nearest first (with no end to it five in a heap gave the cleric two thirds more).
+const THIRD_SPREAD_MOST: int = 2
 const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
 	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
