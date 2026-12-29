@@ -33,6 +33,8 @@ var wait: int = 0
 var foes: bool = false
 ## He has just eaten a stew: the arena gives those about him theirs (shared).
 var pot: bool = false
+## The day of the last evening's pot he had a soup from (EveningPot; 0: none).
+var potted: int = 0
 ## On a guest's machine: the host's ticks they end at (told).
 var _roast_to: int = 0
 var _soup_to: int = 0
