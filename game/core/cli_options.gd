@@ -93,6 +93,8 @@ extends RefCounted
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
+##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
+##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest)
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
@@ -307,6 +309,8 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
 var test_sown: bool = false
+var test_dance: bool = false
+var test_dance_px: float = 0.0
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
 var test_favour: StringName = &""
@@ -739,6 +743,9 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_ring = true
 			"test-sown":
 				o.test_sown = true
+			"test-dance":
+				o.test_dance = true
+				o.test_dance_px = value.to_float()
 			"test-tracks":
 				o.test_tracks = true
 				o.test_tracks_of = StringName(value)

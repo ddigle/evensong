@@ -136,6 +136,10 @@ func set_up() -> void:
 		"hint", "door":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
+			if what == "hint":
+				var anvil: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.ANVIL)
+				if anvil != null:
+					p.test_aim = Vector2(anvil.rect.get_center() * Config.TILE) - p.sim_position  # else the mouse's place on the screen says which bench
 			if what == "door":
 				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
 				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
@@ -162,7 +166,11 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 	for c: Vector2i in spots:
 		var hand: Inventory = Inventory.new()
 		hand.add(&"storage_chest", 1)
-		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, Arena.spawn_feet(c + Vector2i(0, 1)), hand, 0, c).edits
+		var feet: Vector2 = Arena.spawn_feet(c + Vector2i(0, 1))
+		var rect: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_CHEST, c, feet)
+		if not Movement.can_stand(d, Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y))):
+			continue  # the scenes stand him under its middle: not in a village's hedge (the river one's green is ragged)
+		var edits: Array[EditLog.WorldEdit] = WorldItems.place(d, feet, hand, 0, c).edits
 		if edits.is_empty():
 			continue
 		for e: EditLog.WorldEdit in edits:

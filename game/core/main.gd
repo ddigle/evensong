@@ -366,6 +366,9 @@ var _beasts_met: bool = false  # they were stepped once: whoever comes from then
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
+## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
+var along: DanceAlong = DanceAlong.new()
+var _along_said: int = -1
 var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
 var star: FallingStar = FallingStar.new()
@@ -658,6 +661,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	step_dance()
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
@@ -685,6 +689,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if bot != null:
 		_bot_tick(delta)
+	if CliOptions.current().test_dance:
+		var way: Vector2i = DanceAlong.steer(day_clock.ticks, player.sim_position, world.data.altar_center_px()) if feast else Vector2i.ZERO
+		player.tick_controls(way, player.sim_position, false, false, false, delta)
 	_track_f_tap()  # M10a: an F press let go soon enough that nothing took is the prayer's tap
 	for map: int in worlds:
 		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map (offline: the dummies never count), a shorter wait down
@@ -1924,6 +1931,24 @@ func step_folk() -> void:
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## One tick of the local player in the village's dance (DanceAlong), on this machine only: his figure's hop, and a word from the nearest dancer the first
+## time in a day that he went round with them. Nothing while he is hit or fights, is down, carries, prays or has a panel open.
+func step_dance() -> void:
+	var there: bool = feast and world.visible and player.data == world.data
+	if not there:
+		along.rest()
+	else:
+		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
+		var fights: bool = player.vitals.hurt_ticks > 0 or player.vitals.flash_ticks > 0 or player.vitals.dash_ticks > 0 or player.action_anim >= 0
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, fights) and _along_said != sky_day():
+			_along_said = sky_day()
+			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
+			var word: String = NamesKo.FEAST_ALONG.get(who, "")
+			folk.say(who, word)
+			print("EVENSONG_DANCE day=%d who=%s" % [_along_said, who])
+	player.character.rig.position.y = -roundf(along.hop)
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
@@ -5924,6 +5949,11 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_ring()
 	if options.test_sown:
 		put_test_sown()
+	if options.test_dance:
+		player.local_input = false
+		if options.test_dance_px > 0.0:
+			along.high = Vector2(1.0, 1.5) * options.test_dance_px
+		player.teleport(Feast.point(world.data.altar_center_px(), 0.4))
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
