@@ -83,7 +83,7 @@ func _say(name: String) -> void:
 	for c: Cards3D.Card in View3D.live.cards._alive:
 		if c.node is Player or c.node is Heretic:
 			print("TORCHES %s: %s gets %.2f of the lamps, takes %s of it" % [name, c.node.name, View3D.live.light_on(c.at).x,
-				c.mesh.get_instance_shader_parameter(&"calm")])
+				1.0 if c.mesh.get_instance_shader_parameter(&"calm") == null else c.mesh.get_instance_shader_parameter(&"calm")])
 
 
 ## The nearest place to `p` with room about it.

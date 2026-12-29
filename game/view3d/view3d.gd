@@ -57,6 +57,7 @@ const CHEST: float = 0.8  ## where it is measured, over his feet
 ## he takes changes by more than 3% in 6 of them, by 4.9% at most (28.9% when a shrine's own stand hid its fire); standing, nowhere over HERO_MOST by 7%.
 const SHADE_AT: Array[float] = [-5.0, 0.0, 5.0]
 const SHADE_SEC: float = 0.15
+const FOE_LOOKS: int = 6  # as many heretics a frame, in turn (with 25 lamps on the map a look takes 18 us)
 const SHADE_LOOKS: int = 3  # as many players are looked at a frame, in turn (a look takes 57 us)
 ## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
@@ -1410,7 +1411,7 @@ func _light(_delta: float) -> void:
 			_dimmed[flat_lamp.get_instance_id()] = flat_lamp.range_item_cull_mask
 			flat_lamp.range_item_cull_mask = 0
 		var holder: Node2D = carried[flat_lamp].node
-		if not (holder is Player or holder.has_meta(&"shrine_rect") or holder is Heretic and (holder as Heretic).torch == flat_lamp):
+		if not (holder is Player or holder.has_meta(&"shrine_rect") or holder is Heretic and cave == null):
 			_deeds[flat_lamp.get_instance_id()] = true
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
@@ -1495,9 +1496,11 @@ func _calm_folk(delta: float = INF) -> void:
 		_calm_foes(deeds, most)
 
 
-## The heretics' cards above ground: no more than `most` of the lamps for them either. By day no lamp shines.
+## The heretics' cards above ground: no more than `most` of the lamps for them either.
 func _calm_foes(deeds: Array[Node], most: float) -> void:
-	for c: Cards3D.Card in cards.foes():
+	var foes: Array[Cards3D.Card] = cards.foes()
+	for i: int in mini(foes.size(), FOE_LOOKS):
+		var c: Cards3D.Card = foes[(Engine.get_process_frames() * FOE_LOOKS + i) % foes.size()]
 		var light: Vector2 = light_on(c.at, deeds) if _hour > 0.0 else Vector2.ZERO
 		var much: float = calm(light.x, light.y, most)
 		if much != c.calm:

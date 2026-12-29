@@ -323,11 +323,17 @@ func _check_torches(main: Main, view: View3D) -> void:
 			if is_instance_valid(c.node) and c.node is Heretic and (c.node as Heretic).torch != null:
 				var gets: Vector2 = view.light_on(c.at)
 				bearers += 1
-				check(gets.y == 0.0 and (hour == 0.0 or gets.x > View3D.HERO_MOST + 0.3) and absf(gets.x * _calm_of(c) * view.lift - minf(gets.x * view.lift, View3D.HERO_MOST)) < 0.01,
+				check(gets.y == 0.0 and (hour == 0.0 or gets.x > View3D.HERO_MOST + 0.3) and absf(gets.x * _calm_of(c) * view.lift - minf(gets.x * view.lift, View3D.HERO_MOST)) < 0.01 and (hour > 0.0 or _calm_of(c) == 1.0),
 					"at %.0f his own torch gives him no more than HERO_MOST (%s, %.2f of it)" % [hour, gets, _calm_of(c)])
 		check_eq(bearers, 3, "setup: three bear torches")
 		var mine: Vector2 = view.light_on(view.cards._of[main.player].at)
-		check(mine.y == 0.0 and mine.x * _calm_of(view.cards._of[main.player]) * view.lift <= View3D.HERO_MOST + 0.01, "nor the player more than HERO_MOST (%s)" % mine)
+		check(mine.y == 0.0 and (hour == 0.0 or mine.x > View3D.HERO_MOST) and mine.x * _calm_of(view.cards._of[main.player]) * view.lift <= View3D.HERO_MOST + 0.01, "nor the player more than HERO_MOST (%s)" % mine)
+	sky.show_daylight(1.0)
+	for c: Cards3D.Card in view.cards._alive:
+		if is_instance_valid(c.node) and c.node is Heretic:
+			(c.node as Heretic)._show_torch(false)  # he falls: a guest draws once more before his light is freed
+	view._light(0.0)
+	check_eq(view.light_on(view.cards._of[main.player].at).y, 0.0, "a torch that goes out is still a lamp")
 	sky.show_daylight(was)
 	view._light(0.0)
 	a.heretics.assign(had)
