@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	await _check_poison_kill()
 	await _check_heal_and_buff()
 	await _check_drink_under_a_hat()
+	await _check_guest_eats()
 	await _check_client_crafts()
 	await _check_late_join_effects()
 	await _check_four_potions()
@@ -928,6 +929,25 @@ func _check_drink_under_a_hat() -> void:
 		check(mine.inventory.count_of(ItemDB.MONEY) == 1, "'%s': setup: the bag has come again" % hat)
 		check_eq([m.player.bottles_used, mine.bottles_used], [0, 0] if hat.is_empty() else [1, 1], "'%s': and the bottles each has counted: one broken off is none" % hat)
 		_free_rig(r)
+
+
+## A dish is counted as a bottle is, a second one he may not eat yet is not.
+func _check_guest_eats() -> void:
+	var r: Rig = _rig(HERB, false, {"paladin": 40})
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+	var m: NetMember = hm(r, c)
+	give(m, Meal.SOUP, 2)
+	_tick(r, 8)
+	var mine: Player = c.s.local.player
+	var slot: int = slot_of(mine.inventory, Meal.SOUP)
+	m.player.inventory.select(slot)
+	mine.inventory.select(slot)
+	for left: int in [1, 1] as Array[int]:
+		press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+		_tick(r, PlayerSim.action_ticks(Config.DRINK_ANIM) + 12)
+		check_eq([mine.inventory.count_of(Meal.SOUP), m.player.bottles_used, mine.bottles_used], [left, 1, 1], "one soup eaten, by both counts")
+	_free_rig(r)
 
 
 ## The host places the table before a client joins (the welcome's snapshot has it); a herbalist client crafts there

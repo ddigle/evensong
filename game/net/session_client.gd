@@ -804,14 +804,15 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
 
 
-## The bottle or dish the own player last began to drink, throw or pour (&"": none, or it is counted), and the tick he did.
+## The bottle or dish the own player last began to drink, throw or pour (&"": none, or it is counted), and the tick till when
+## the host's bag may still say so.
 var _bottle: StringName = &""
-var _bottle_tick: int = 0
+var _bottle_till: int = 0
 
 
 ## He held `had` of it before this message: one fewer, and he has used it (Player.bottles_used, what a vow asks). A use the host refused takes none.
 func _count_bottle(had: int) -> void:
-	if not _bottle.is_empty() and s.tick - _bottle_tick <= Config.NET_SWAP_WAIT_TICKS and s.local.player.inventory.count_of(_bottle) < had:
+	if not _bottle.is_empty() and s.tick <= _bottle_till and s.local.player.inventory.count_of(_bottle) < had:
 		s.local.player.bottles_used += 1
 		_bottle = &""
 
@@ -998,7 +999,7 @@ func tick(action: NetBot.Action) -> void:
 		me.action_item = f.item
 		if Potions.is_drink(f.item) or Purify.is_holy_water(f.item):
 			_bottle = f.item
-			_bottle_tick = s.tick
+			_bottle_till = s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS
 		_cut_skill = f.skill if frame != null else &""
 		_cut_slot = f.skill_slot
 		_cut_anim = f.anim

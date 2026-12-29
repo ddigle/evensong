@@ -373,3 +373,36 @@ func _check_host() -> void:
 	_f.record.add(_p.get_instance_id(), Did.BLOWS, most + 1)
 	_main._watch_vow_in_session(_f)
 	check(_main.vow.taken.is_empty() and _main.hud.vow_line.is_empty(), "a blow too many")
+	# None taken, in a world that is not saved (it has no name either): nothing breaks when the boss falls.
+	var named: String = _main.world_name
+	_main.world_name = ""
+	_main.hud._note_texts.clear()
+	_main._vow_unfought(DOWN_THERE)
+	check(_main.hud._note_texts.is_empty(), "no vow, no word of one: %s" % str(_main.hud._note_texts))
+	_main.world_name = named
+	# The saint's: his own bottle breaks it, one a friend throws at him does not, silver does.
+	var saint: BossFight = _main.arenas[Config.MAP_DUNGEON2].boss
+	saint.called = true
+	for row: Array in [[DRY, "bottle", "drank"], [DRY, "mate", ""], [IRON, "silver", "held"]]:
+		var id: StringName = row[0]
+		var how: String = row[1]
+		_main.vow = Vow.new()
+		_main.vow.take(id, _main._vow_world())
+		_main._show_map(Config.MAP_DUNGEON2)
+		_f = saint
+		_looks(BossSim.State.SLEEP)
+		saint.wake([_p, friend] as Array[Player])
+		saint.record.step([_p, friend] as Array[Player])
+		_main._watch_vow_in_session(saint)
+		check(_main.vow.begun and _main.hud.vow_line.contains("0/%d" % Vow.number(id, "blows", _p.class_id())), "host, %s: his line: %s" % [how, _main.hud.vow_line])
+		_p.bottles_used += int(how == "bottle")
+		_p.vitals.buff_ticks = 120 if how == "mate" else 0
+		_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if how == "silver" else null
+		_main.hud._note_texts.clear()
+		_main._watch_vow_in_session(saint)
+		var why: String = row[2]
+		check_eq(_main.vow.taken.is_empty(), not why.is_empty(), "host, %s: %s" % [how, str(_main.hud._note_texts)])
+		if not why.is_empty():
+			check(_said(NamesKo.VOW_WHY[why].format({"held": NamesKo.held([&"armor_t2", 0])})), "host, %s: said" % how)
+		_p.vitals.buff_ticks = 0
+		_p.inventory.slots[9] = null
