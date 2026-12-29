@@ -5,6 +5,7 @@ extends SceneTree
 ##   script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
 ## Pictures: OUT/light_<surface_day | dungeon | ...>_<place>_<before | after>.png; and it prints what the lamps give on each of them.
 const FOLK: PackedStringArray = ["cleric", "herbalist"]
+const ASIDE: Array[float] = [0.0, -28.0, 28.0]
 const PLACES: Array[Vector2] = [Vector2(0, 26), Vector2(-70, 60), Vector2(60, 90)]  # from where one starts (px)
 var _out: String = ""
 var _blind: bool = false
@@ -43,7 +44,7 @@ func _go() -> void:
 	Engine.time_scale = 0.0
 	for i: int in PLACES.size():
 		for k: int in all.size():
-			all[k].sim_position = home + PLACES[i] + Vector2([0, -28, 28][k], 0)
+			all[k].sim_position = home + PLACES[i] + Vector2(ASIDE[k], 0.0)
 			all[k].position = all[k].sim_position.round()
 			all[k].character.direction = RigData.Dir.SOUTH
 		main.camera.position = main.player.position
@@ -56,9 +57,11 @@ func _go() -> void:
 			await _wait(12)
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/light_%s_%d_%s.png" % [_out, name, i, "after" if after else "before"])
-			print("FILM light_%s_%d after=%s: the lamps give %s, they take %s" % [name, i, after,
-				" ".join(all.map(func(p: Player) -> String: return "%.2f" % view.light_on(p.position).x)),
-				" ".join(all.map(func(p: Player) -> String: return "%.2f" % float(view.cards._of[p].mesh.get_instance_shader_parameter(&"calm"))))])
+			var said: PackedStringArray = []
+			for p: Player in all:
+				var calm: float = view.cards._of[p].mesh.get_instance_shader_parameter(&"calm")
+				said.append("%.2f x %.2f" % [view.light_on(p.position).x, calm])
+			print("FILM light_%s_%d after=%s: the lamps give, and he takes of it: %s" % [name, i, after, ", ".join(said)])
 	CliOptions.current().test_hero_light = -1.0
 	quit()
 
