@@ -7,8 +7,8 @@ extends SceneTree
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
-## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --minds: the share of the blows an ordinary hand
-## could see coming that he does anything about, --soup: he has just eaten one, --zeal: percent more on what he lands (the altar's), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --minds: between a novice (0) and an ordinary hand
+## (1), the share of the attacks he minds, --soup: he has just eaten one, --zeal: percent more on what he lands (the altar's), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 
@@ -107,6 +107,9 @@ func _initialize() -> void:
 				cancels = true
 			"--minds":
 				minds = value.to_float()
+				if not value.is_valid_float() or minds < 0.0 or minds > 1.0:
+					_wrong("--minds=%s: from 0 to 1" % value)
+					return
 			"--soup":
 				soup = true
 			"--zeal":
@@ -156,7 +159,7 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, %d potions, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, potions, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, react %d, minds %s, %d potions, soup %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, potions, soup, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 
