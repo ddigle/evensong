@@ -136,6 +136,8 @@ func _check_main() -> void:
 	main._look_for_pot()
 	var item: StringName = EveningPot.crystal(d.world_seed, p.day)
 	check(main.hud._note_texts[0] == NamesKo.pot_hangs(item) and is_instance_valid(main.evening_pot.view) and main.evening_pot.view.get_parent() == main.world.entities, "dusk: it hangs there, and a note says so")
+	var pot: Sprite2D = main.evening_pot.view.get_child(0)
+	check(Cards3D.bodies().has(pot.texture), "a solid in the 3D picture")
 	check(d.drops.size() == before + 1 and main.player.meal.soup > 0, "the crystal by it, a soup for the player")
 	var notes: int = main.hud._note_texts.size()
 	main.step_day()

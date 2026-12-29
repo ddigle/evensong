@@ -11,8 +11,14 @@ const LEAST: int = 2
 ## Its tile and the crystal's, from the altar's middle one: before it, inside the dancers' ring (Feast.RADIUS). The first that are open.
 const TILES: Array[Vector2i] = [Vector2i(0, 2), Vector2i(1, 2), Vector2i(-1, 2), Vector2i(2, 1), Vector2i(-2, 1), Vector2i(2, 0), Vector2i(-2, 0)]
 const NOWHERE: Vector2i = Vector2i(-1, -1)
+## Its picture (Cards3D.EVENING_POT, a solid in the 3D one) and its fire's, FRAMES in a row, the last the embers; the fire's place on the pot's.
+const FIRE: String = "res://art/env/evening_pot_fire_f01.png"
+const FRAMES: int = 5
+const FOOT: Vector2 = Vector2(24, 45)
+const FIRE_AT: Vector2 = Vector2(18, 34)
 
 var view: Node2D = null
+var _flame: Sprite2D = null
 
 
 ## Whether everybody who lives in the village of surface `data` was served today.
@@ -77,7 +83,7 @@ static func feed(data: WorldData, ticks: int, players: Array[Player]) -> Array[P
 	return out
 
 
-## The pot is seen on the surface shown, whose standing things are children of `parent`, or is not (`on`).
+## The pot is seen on the surface shown, whose standing things are children of `parent`, or is not (`on`). Called again and again: its fire goes on by a frame.
 func show(on: bool, parent: Node2D, data: WorldData) -> void:
 	var c: Vector2i = places(data)[0] if on else NOWHERE
 	if c == NOWHERE:
@@ -87,14 +93,24 @@ func show(on: bool, parent: Node2D, data: WorldData) -> void:
 		hide()
 		view = Node2D.new()
 		view.name = "EveningPot"
-		var sp: Sprite2D = Sprite2D.new()
-		sp.texture = ItemIcons.texture_for(Meal.STEW)  # till it has a picture of its own
-		sp.centered = false
-		sp.position = Vector2(-Config.TILE / 2.0, -Config.TILE)
-		sp.light_mask = Config.LIGHT_LAYER_ACTORS
-		view.add_child(sp)
+		view.add_child(_sprite(&"Sprite", Cards3D.EVENING_POT, -FOOT))
+		_flame = _sprite(&"Flame", FIRE, FIRE_AT - FOOT)
+		_flame.hframes = FRAMES
+		_flame.material = FixtureView.unshaded_material()
+		view.add_child(_flame)
 		parent.add_child(view)
 	view.position = Villagers.feet(c)
+	_flame.frame = (_flame.frame + 1) % (FRAMES - 1)
+
+
+static func _sprite(called: StringName, path: String, at: Vector2) -> Sprite2D:
+	var s: Sprite2D = Sprite2D.new()
+	s.name = called
+	s.texture = load(path) as Texture2D
+	s.centered = false
+	s.position = at
+	s.light_mask = Config.LIGHT_LAYER_ACTORS
+	return s
 
 
 func hide() -> void:
