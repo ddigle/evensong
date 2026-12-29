@@ -4551,6 +4551,7 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
+	hud.chest.stows = not _in_session()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
@@ -4638,10 +4639,29 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 func _chest_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
+		chest_stow()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
+## one slot a request.
+func chest_stow() -> void:
+	if not chest_open() or _in_session():
+		return
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	if m.items.is_empty():
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		if hud.card_now() != null:
+			say_refused(why)
+		else:
+			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+		return
+	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
+	hud.note(NamesKo.stowed(m))
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -5880,7 +5900,11 @@ func _apply_test_options(options: CliOptions) -> void:
 
 
 ## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player, and its morning's note.
+## Nothing for one who is not on the surface, here and in put_test_sown.
 func put_test_ring() -> void:
+	if player.data != world.data:
+		print("EVENSONG_TEST_RING surface only")
+		return
 	var d: WorldData = world.data
 	var from: Vector2i = Aim.feet_cell(player.sim_position)
 	var zone: SafeZone = SafeZone.for_world(d)
@@ -5906,6 +5930,9 @@ func put_test_ring() -> void:
 
 ## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
 func put_test_sown() -> void:
+	if player.data != world.data or world_progress() == null:
+		print("EVENSONG_TEST_SOWN surface only")
+		return
 	var day: int = world_progress().day + 1
 	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
 		day += 1
