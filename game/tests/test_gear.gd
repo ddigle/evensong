@@ -1130,6 +1130,13 @@ func _check_shows() -> void:
 				var bag: Inventory = main.player.inventory
 				var from: int = bag.hotbar_size
 				check(main.chest_open() and bag.slots[from] == null and bag.slots[from + 1].count == 7 and bag.slots[from + 2].count == 7, "stow: the silver in, the hide and the planks not")
+			"beside":
+				var past: int = main.player.inventory.hotbar_size
+				check(main.chest_open() and main.player.inventory.slots[past] == null and main.player.inventory.slots[past + 1].count == 7 and main.player.inventory.slots[past + 2] == null
+					and " / ".join(main.hud._note_texts).contains(" · 곁 창고"), "beside: the silver in, the planks into the other: %s" % main.hud._note_texts)
+			"mend":
+				var mend: Crafting.Recipe = Crafting.recipe(&"repair_sword_t1")
+				check(main.crafting_open() and main.hud.crafting.selected_recipe() == mend and main.hud.crafting.mends_from_chest(mend, mend.inputs[0].item), "mend: the row, its iron the chest's")
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
