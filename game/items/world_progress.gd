@@ -33,6 +33,10 @@ var paid: PackedInt32Array = [0, 0, 0]
 var day: int = 1
 var day_tier: int = 0
 var served: Array[StringName] = []
+## format-29 (FOLK): who else the file says was served today: villagers this build does not know, by the names and in the order the file
+## has them. Kept apart from `served` (nothing that asks who was served, counts them or tells a client sees one of them), written back
+## after the known ones and gone with the day like them (pass_time). Nothing here adds one: only a file of a build that knows more.
+var served_unknown: Array[StringName] = []
 ## format-29 (docs/design/format.md, the world file's SOLD): the money the merchant bought today, by the name of its lane, in the order the
 ## lanes came (0..SOLD_MAX each). Emptied at dawn (pass_time). Nothing fills it yet: the lanes are life's to make (a name is kept as the file
 ## has it, whatever this build knows).
@@ -41,7 +45,8 @@ var bought: Dictionary[StringName, int] = {}
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
 ## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, and six bits that mean nothing yet and
-## are kept as they are read (the one place a bit with no meaning is not refused: a day's mark is gone by the next dawn). The host's alone:
+## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
+## is gone by the next dawn). The host's alone:
 ## never sent, so marking moves no `revision`.
 var marks: int = 0
 ## What `marks` was before the last dawn cleared it. This run's memory only (not saved, not sent; 0 in a world just opened): Main.step_day
@@ -169,16 +174,24 @@ func defeat_boss2() -> bool:
 	return true
 
 
+## The surface's clock went from tick `was` to `now` in one tick of play and is past its end: the night is over, a day begins. The one
+## edge a day is counted on (pass_time) and the night's procession is let go on (Main.step_day; a session's host, which counts no day:
+## SessionHost._step_day). An edge of the clock, never the hour it is: a clock that stands still or was set is no day gone by.
+static func day_began(was: int, now: int) -> bool:
+	return now < was
+
+
 ## R92: the clock went from tick `was` to `now` in one tick of play: past its end a new day begins (true), nobody served on it yet.
 ## format-29: and the day's own cells go with the day: its marks are cleared, all of them (what they were stays in `marks_yesterday` until
 ## the next dawn), and the merchant has bought nothing yet. The villagers' favours (`tales`) and the pilgrim road stay. The day's number
 ## stops at DAY_MAX (a later one no file and no message could name: this world's own save would be refused); the dawn is a dawn all the same.
 func pass_time(was: int, now: int) -> bool:
-	if now >= was:
+	if not day_began(was, now):
 		return false
 	day = mini(day + 1, DAY_MAX)
 	day_tier = altar_tier
 	served.clear()
+	served_unknown.clear()
 	marks_yesterday = marks
 	marks = 0
 	bought.clear()

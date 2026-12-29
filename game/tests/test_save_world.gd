@@ -1520,7 +1520,8 @@ static func collection_at(raw: PackedByteArray) -> int:
 ## So far: MAP0..MAP2 (lower_raw: a chest's slots back to five bytes, the collection back to six; the content hash in the section stays,
 ## WorldData.content_hash did not change). A map that is not there (one byte) and every other section go as they are: good for the versions
 ## 2 to 6 (a version 1 file's
-## heretic record is older than this build's ARNn, and nothing here lowers that). Empty (rebuilt, it reads as no file) when the old shape
+## heretic record is older than this build's ARNn, and nothing here lowers that; FOLK goes without the villagers this build only keeps:
+## lower_folk). Empty (rebuilt, it reads as no file) when the old shape
 ## cannot hold what a section has. A section the version has not at all is left out, whatever it holds (SOLD, TALE and LIFE before 7, FOLK
 ## before 6, ...: a world of then had no such thing to lose, and a file of then with a favour done is this one without its TALE).
 ## Commit 6: ARNn loses each heretic's marks byte and the elites' rest at its end (lower_arena), whatever they hold: a build of then had the
@@ -1544,8 +1545,32 @@ static func as_old(sections: Dictionary[String, PackedByteArray], version: int) 
 			payload = lower_arena(payload)
 			if payload.is_empty():
 				return {}
+		if tag == "FOLK" and payload.size() > 1:
+			payload = lower_folk(payload)
+			if payload.is_empty():
+				return {}
 		out[tag] = payload
 	return out
+
+
+## format-29: a FOLK section of this build (one with a day in it) as a build of format 6 wrote it: without the villagers this build only
+## keeps (WorldProgress.served_unknown). A build of then left such a name out with a note, so its own file of this world never had one.
+## Empty when it cannot be walked.
+static func lower_folk(now: PackedByteArray) -> PackedByteArray:
+	var r: WorldSave.Reader = WorldSave.Reader.new(now)
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(r.u8())
+	w.u32(r.u32())
+	w.u8(r.u8())
+	var known: PackedStringArray = []
+	for i: int in r.u8():
+		var id: String = r.text()
+		if VillagerTalk.knows(StringName(id)):
+			known.append(id)
+	w.u8(known.size())
+	for id: String in known:
+		w.text(id)
+	return w.bytes if r.done() else PackedByteArray()
 
 
 ## format-29: an ARNn section of this build (one with an arena in it) as a file of version 2 to 6 holds it: every heretic without its marks
@@ -1618,6 +1643,8 @@ static func summary(s: WorldSave.Saved, saint: bool = true) -> String:
 	if surface != null and surface.progress != null:
 		lines.append("progress %s day=%d/%d served=%s paid=%s" % [surface.progress.describe(), surface.progress.day, surface.progress.day_tier,
 			surface.progress.served, surface.progress.paid])
+		if not surface.progress.served_unknown.is_empty():
+			lines.append("served, whom this game has not: %s" % [surface.progress.served_unknown])  # format-29: a kept name lost is another world
 	if surface != null and surface.collection != null:
 		var cells: PackedStringArray = []  # format-29: every count and chosen skill that is not 0
 		for i: int in Collection.ROWS:
@@ -1864,7 +1891,14 @@ func _check_foes_cells(bytes: PackedByteArray) -> void:
 		["more ticks prayed than the most", "PROC", PackedByteArray([1, 1, pid & 0xFF, pid >> 8, 0, 0, 0x61, 0x09, 20, 0]), "procession: 2401 ticks prayed cut to 2400"],
 		["more escorts gone than the most", "PROC", PackedByteArray([1, 1, pid & 0xFF, pid >> 8, 0, 0, 0x60, 0x09, 21, 0]), "procession: 21 escorts gone cut to 20"],
 		["no procession, yet numbers", "PROC", PackedByteArray([1, 255, pid & 0xFF, pid >> 8, 0, 0, 1, 0, 2, 0]),
-			"procession: none tonight, yet priest %d, 1 ticks prayed, 2 escorts gone: left out" % pid]]
+			"procession: none tonight, yet priest %d, 1 ticks prayed, 2 escorts gone: left out" % pid],
+		# review 6: each of the three alone is enough for the note
+		["no procession, yet a priest", "PROC", PackedByteArray([1, 255, pid & 0xFF, pid >> 8, 0, 0, 0, 0, 0, 0]),
+			"procession: none tonight, yet priest %d, 0 ticks prayed, 0 escorts gone: left out" % pid],
+		["no procession, yet ticks prayed", "PROC", PackedByteArray([1, 255, 0, 0, 0, 0, 1, 0, 0, 0]),
+			"procession: none tonight, yet priest 0, 1 ticks prayed, 0 escorts gone: left out"],
+		["no procession, yet escorts gone", "PROC", PackedByteArray([1, 255, 0, 0, 0, 0, 0, 0, 1, 0]),
+			"procession: none tonight, yet priest 0, 0 ticks prayed, 1 escorts gone: left out"]]
 	for bit: int in [0x20, 0x40, 0x80, 0xE0]:
 		var spare: PackedByteArray = arn.duplicate()
 		spare[places[5]] |= bit

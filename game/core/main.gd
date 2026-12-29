@@ -1753,6 +1753,8 @@ func sky_day() -> int:
 func step_day() -> void:
 	var was: int = day_clock.ticks
 	day_clock.step()
+	if loaded != null and WorldProgress.day_began(was, day_clock.ticks):
+		loaded.procession = null  # format-29: the file's procession was that night's (set at dusk, alive until the dawn is over): none from here
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
@@ -6629,7 +6631,7 @@ func capture_world() -> PackedByteArray:
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
 	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss or a procession: the file's as they were
-	live.procession = loaded.procession if loaded != null else null
+	live.procession = loaded.procession if loaded != null else null  # (the procession until that night is over: step_day)
 	return WorldSave.capture(live)
 
 

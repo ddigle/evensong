@@ -1091,8 +1091,76 @@ func _check_save() -> void:
 	sections["FOLK"] = w.bytes
 	var fitted: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order))
 	var f: WorldProgress = fitted.maps[Config.MAP_SURFACE].progress if fitted.ok() else null
-	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX and fitted.fitted.size() == 2,
-		"a villager and a tier this game has not are fitted: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX
+		and fitted.fitted == PackedStringArray(["FOLK: the day's altar tier 9 cut to %d" % Config.ALTAR_TIER_MAX]),
+		"a tier this game has not is fitted, with its note alone: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served_unknown == ([&"baker"] as Array[StringName]), "format-29: and the villager this game has not is kept, with no note")
+	_check_folk_strangers(sections)
+
+
+## A FOLK section of day 3 (the altar at tier 1 that morning) with `names` served on it.
+static func _folk_of(names: PackedStringArray) -> PackedByteArray:
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(1)
+	w.u32(3)
+	w.u8(1)
+	w.u8(names.size())
+	for id: String in names:
+		w.text(id)
+	return w.bytes
+
+
+## format-29 (review 6): FOLK names a villager this build does not know (a later build's): the name is kept without a note, apart from the
+## served this build knows, written back after them, and gone at the same dawn. Nothing that asks who was served sees it.
+func _check_folk_strangers(sections: Dictionary[String, PackedByteArray]) -> void:
+	var mixed: PackedByteArray = _folk_of(PackedStringArray(["baker", "farmer", "", "cook", "smith"]))
+	var s: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", mixed))
+	if not check(s.ok() and s.fitted.is_empty(), "a day with three villagers this game has not opens with nothing fitted: %s %s" % [s.error, "; ".join(s.fitted)]):
+		return
+	var p: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check_eq([p.served, p.served_unknown], [[&"farmer", &"smith"] as Array[StringName], [&"baker", &"", &"cook"] as Array[StringName]],
+		"the ones it knows and the ones it only keeps, each in the file's order (a name of no letters is a name it does not know)")
+	# Who was served, for every rule that asks: the known alone.
+	var plain: WorldProgress = WorldProgress.new()
+	plain.day = 3
+	plain.day_tier = 1
+	plain.serve(&"farmer")
+	plain.serve(&"smith")
+	plain.altar_tier = p.altar_tier
+	plain.tales = p.tales.duplicate()
+	var clock: DayClock = DayClock.new()
+	check_eq(NetProtocol.encode_world(p, 7, clock, 0), NetProtocol.encode_world(plain, 7, clock, 0), "the world message is the one without them")
+	check(not p.served.has(&"baker") and not p.serve(&"farmer") and p.serve(&"miller") and p.served_unknown.size() == 3,
+		"asked, the baker was not served; the farmer was; the miller is now, and the kept names stay")
+	# Written back: the known first, then the kept, and that file is stable.
+	var again: PackedByteArray = SaveWorldTest.Rig.loaded(s).capture()
+	check_eq(SaveWorldTest.sections_of(again)["FOLK"], _folk_of(PackedStringArray(["farmer", "smith", "miller", "baker", "", "cook"])),
+		"written: the served it knows, then the names it keeps")
+	var back: WorldSave.Saved = WorldSave.read(again)
+	check(back.ok() and back.fitted.is_empty() and SaveWorldTest.Rig.loaded(back).capture() == again and SaveWorldTest.summary(back).contains("baker"),
+		"that file reads with nothing fitted and is written again as it is (the save's guard lets it through)")
+	# A format 6 file of this world never had them: a build of then left such a name out with a note.
+	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(SaveWorldTest.sections_of(again), 6)
+	check_eq(old6.get("FOLK"), _folk_of(PackedStringArray(["farmer", "smith", "miller"])), "as a format 6 file: the villagers of then alone")
+	# The same name twice is no FOLK, whoever it is.
+	for twice: PackedStringArray in [PackedStringArray(["baker", "baker"]), PackedStringArray(["baker", "farmer", "baker"]), PackedStringArray(["farmer", "farmer"]),
+			PackedStringArray(["", ""])]:
+		var bad: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", _folk_of(twice)))
+		check(not bad.ok() and bad.error.contains("FOLK is not one"), "a name twice is refused (%s): %s" % [twice, bad.error])
+	# The dawn takes them with the day's served.
+	check(p.pass_time(DayClock.cycle() - 1, 0) and p.served.is_empty() and p.served_unknown.is_empty(), "a new day: nobody served, known or not")
+	# The count is a byte: the known and then as many of the kept as it has room for.
+	var crowd: SaveWorldTest.Rig = SaveWorldTest.Rig.loaded(s)
+	var cp: WorldProgress = crowd.maps[Config.MAP_SURFACE].progress
+	cp.served = [&"farmer", &"smith"] as Array[StringName]
+	cp.served_unknown.clear()
+	for i: int in WorldSave.NAMED_MAX:
+		cp.served_unknown.append(StringName("guest%d" % i))
+	var full: WorldSave.Saved = WorldSave.read(crowd.capture())
+	var fp: WorldProgress = full.maps[Config.MAP_SURFACE].progress if full.ok() else null
+	check(fp != null and full.fitted.is_empty() and fp.served == cp.served and fp.served_unknown.size() == WorldSave.NAMED_MAX - 2
+		and fp.served_unknown[0] == &"guest0" and fp.served_unknown[-1] == StringName("guest%d" % (WorldSave.NAMED_MAX - 3)),
+		"two known and %d kept: written as %d names, the known all, and read as that: %s" % [WorldSave.NAMED_MAX, WorldSave.NAMED_MAX, full.error])
 
 
 ## format-29 (docs/design/format.md): the cells of a day and of the village that the progress keeps: the favours each villager has had,

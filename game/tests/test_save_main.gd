@@ -987,6 +987,60 @@ func _check_foes_carried() -> void:
 		kept, arn.decode_u32(arn.size() - 4) if arn.size() > 4 else -1])
 	var back: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
 	check(back.ok() and back.fitted.is_empty() and back.ticks == 3, "and that file reads exactly, three ticks on")
+	await _check_procession_night(walk, pid)
+
+
+## format-29 (review 6): the file's procession is its night's. Set at dusk, it is alive through that dusk, the night and the dawn, and the
+## world written then has it as the file had it; the moment the clock is past its end (a day begins: WorldProgress.day_began, the edge a
+## day is counted on) there is none any more, whatever stands on the surface. An edge of the clock, never the hour it is: the dusk is no
+## night yet (DayClock.night), and a clock that stands still ends nothing. `walk`: the PROC of the world "foes", `pid` its priest.
+func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
+	var order: PackedStringArray = []
+	var hand: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")), order)
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	var cycle: int = DayClock.cycle()
+	var time: PackedByteArray = [0, 0, 0, 0]
+	time.encode_u32(0, dusk + 5)
+	hand["TIME"] = time
+	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
+	var m: Main = await _open(["--world=foes", "--character=warden"])
+	if not check(m.loaded != null and m.loaded.ok() and m.loaded.fitted.is_empty() and m.loaded.procession != null and m.day_clock.ticks == dusk + 5
+			and m.day_clock.phase() == DayClock.Phase.DUSK and not m.day_clock.night(), "a world with a procession opens at dusk (no night yet)"):
+		_quit(m)
+		return
+	var none: PackedByteArray = SaveWorldTest.foes_none()["PROC"]
+	var proc: Callable = func() -> PackedByteArray: return SaveWorldTest.sections_of(m.capture_world()).get("PROC", PackedByteArray())
+	check_eq(proc.call(), walk, "written at once: the procession as the file had it")
+	# Every edge of the clock but the last: on in the dusk, the night falls, the dawn comes, the dawn's last tick.
+	for row: Array in [[dusk + 5, "on in the dusk"], [Config.DAY_TICKS - 1, "the night falls"], [cycle - Config.DAWN_TICKS - 1, "the dawn comes"],
+			[cycle - 2, "the dawn's last tick"]]:
+		var from: int = row[0]
+		m.day_clock.set_ticks(from)
+		_step(m, 1)
+		check_eq([m.day_clock.ticks, proc.call()], [from + 1, walk], "%s (tick %d, %s): written, it is the file's procession still" % [row[1],
+			m.day_clock.ticks, DayClock.PHASE_NAMES[m.day_clock.phase()]])
+	m.day_clock.pinned = true
+	_step(m, 2)
+	check_eq([m.day_clock.ticks, proc.call()], [cycle - 1, walk], "a clock that stands still on its last tick: nothing ends")
+	m.day_clock.pinned = false
+	var day: int = m.world_progress().day
+	_step(m, 1)
+	var arena: Arena = m.arenas[Config.MAP_SURFACE]
+	check(m.day_clock.ticks == 0 and m.world_progress().day == day + 1 and arena.heretics.any(func(h: HereticSim) -> bool: return h.id == pid),
+		"the clock is past its end: a day begins, and the priest still stands on the surface")
+	check_eq(proc.call(), none, "the procession was that night's: none is written from here")
+	check(m.loaded.procession == null and arena.heretics.any(func(h: HereticSim) -> bool: return h.torch), "(the torch a heretic carries stays its own)")
+	_step(m, 2)
+	_quit(m)
+	var after: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")))
+	var kept: PackedByteArray = []
+	var arn: PackedByteArray = after.get("ARN0", PackedByteArray())
+	for place: int in SaveWorldTest.arena_marks_at(arn):
+		kept.append(arn[place])
+	var read: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
+	check_eq(after.get("PROC"), none, "quitting wrote no procession")
+	check(kept.has(0x18) and read.ok() and read.fitted.is_empty() and read.procession == null,
+		"the torch's mark still on its heretic (%s), and that file reads exactly" % kept)
 
 
 ## M13 review: a crash in the very first write of a name leaves only its .tmp (no file, no backup): the name is new again (the .tmp set aside

@@ -59,7 +59,9 @@ extends RefCounted
 ## it: not defeated, asleep, its pillars whole. 2-4c: a session's host writes its live fight (the second dungeon's arena), as offline.
 ## R92 (version 6): FOLK  the villagers' requests (WorldProgress day, day_tier, served): u8 1 (0 = none: a world without progress), u32 the day, u8 the
 ## altar tier at its start, u8 n + n x (u8 len + the id of a villager served that day). A file of version 1 to 5 (TAGS_V1 .. TAGS_V5) reads
-## without it: the first day, its tier the altar's, nobody served.
+## without it: the first day, its tier the altar's, nobody served. format-29: a villager this build does not know is kept without a note
+## (WorldProgress.served_unknown: apart from the ones it knows, gone at the same dawn) and written back after the known ones, NAMED_MAX
+## names in all; the same name twice refuses the file, known or not.
 ## format-29 (version 7, docs/design/format.md; made piece by piece on one branch, so "7" is whole only at its last commit): the maps' snapshot
 ## bytes are the wider ones. So far: a chest's slot is EditLog.STACK_BYTES (7: the inscription and the tempered uses of an item that wears at its
 ## end; 5 before), and the surface's collection is WorldSnapshot.COLLECTION_BYTES (292 whatever the table holds: the rows registered, every
@@ -96,7 +98,9 @@ extends RefCounted
 ##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
 ##         paid for that boss's call (WorldProgress.paid: bit i = Config.CLASSES[i]; a bit of a class this game has not is left out with
 ##         a note). Whether a boss is called is not here: BOSS, BOS2 and BOS3 say it (killed, and its record not dead: apply_boss).
-##   PROC  the night's procession (ProcessionRecord; nothing steps one yet, so a file's rides to the next save: Live.procession): u8 1,
+##   PROC  the night's procession (ProcessionRecord; nothing steps one yet, so a file's rides to the next save, Live.procession, until
+##         that night is over: it is set at dusk and alive to the dawn's end, and when the clock is past its end Main and a session's
+##         host let it go, WorldProgress.day_began; the day it was of is not written): u8 1,
 ##         u8 the shrine it leaves from (its place in SPRD's sources; NO_PROCESSION 255: none tonight, and then the rest 0), u32 its
 ##         priest's heretic id on the surface (0: it has not left yet), u16 the ticks prayed (PROCESSION_PRAYED_MAX the most: cut with a
 ##         note), u8 the escorts that have left (PROCESSION_LEFT_MAX the most: cut with a note), u8 0. A shrine SPRD has not, a priest
@@ -145,7 +149,7 @@ const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1",
 	"MAP3", "ARN3", "FRM3", "FOR3", "MAP4", "ARN4", "FRM4", "FOR4", "BOS3", "CALL", "PROC", "DGEN"]
 ## format-29: the first version with SOLD, TALE and LIFE.
 const FORMAT_LIFE: int = 7
-## format-29: the most names a SOLD or a TALE section holds (its count is a u8).
+## format-29: the most names a SOLD, a TALE or a FOLK section holds (its count is a u8).
 const NAMED_MAX: int = 255
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
@@ -200,7 +204,7 @@ class Live:
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
 	## format-29: the third boss's fight and the night's procession as the file that was opened had them (Saved.boss3, Saved.procession;
-	## null: none): nothing here runs either yet, so Main and a session's host hand them back.
+	## null: none): nothing here runs either yet, so Main and a session's host hand them back (the procession until its night is over).
 	var boss3: BossRecord = null
 	var procession: ProcessionRecord = null
 
@@ -853,8 +857,11 @@ static func _folk_bytes(p: WorldProgress) -> PackedByteArray:
 	w.u8(1)
 	w.u32(p.day)
 	w.u8(p.day_tier)
-	w.u8(p.served.size())
-	for id: StringName in p.served:
+	var names: Array[StringName] = p.served.duplicate()
+	names.append_array(p.served_unknown)  # format-29: after the ones this build knows, those it only keeps
+	names = names.slice(0, NAMED_MAX)
+	w.u8(names.size())
+	for id: StringName in names:
 		w.text(String(id))
 	return w.bytes
 
@@ -1033,7 +1040,9 @@ static func _refit_village(s: Saved) -> void:
 			c.home = out.call(c.home)
 
 
-## R92: the day and who was served on it, into the surface's progress. A villager this build does not know is left out.
+## R92: the day and who was served on it, into the surface's progress. format-29: a villager this build does not know is kept as the file
+## names it, apart from the known ones and with no note (a note would keep this world from being saved: Main._world_part); the same name
+## twice is no FOLK, whoever it is.
 static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
 	var r: Reader = Reader.new(bytes)
 	var has: int = r.u8()
@@ -1046,14 +1055,15 @@ static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
 	var tier: int = r.u8()
 	var n: int = r.u8()
 	var served: Array[StringName] = []
+	var unknown: Array[StringName] = []
 	for i: int in n:
 		var id: StringName = StringName(r.text())
-		if not r.ok or served.has(id):
+		if not r.ok or served.has(id) or unknown.has(id):
 			return "FOLK is not one"
 		if VillagerTalk.knows(id):
 			served.append(id)
 		else:
-			s.fitted.append("FOLK: villager '%s', whom this game has not, left out" % id)
+			unknown.append(id)
 	if has != 1 or not r.done() or day < 1 or day > WorldProgress.DAY_MAX:
 		return "FOLK is not one"
 	if tier > Config.ALTAR_TIER_MAX:
@@ -1065,6 +1075,7 @@ static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
 		surface.progress.day = day
 		surface.progress.day_tier = tier
 		surface.progress.served = served
+		surface.progress.served_unknown = unknown
 	return ""
 
 
@@ -1161,8 +1172,9 @@ static func _read_procession(bytes: PackedByteArray, s: Saved) -> String:
 
 
 ## format-29: DGEN: the dungeons' generator's number, which must be this game's (a session's welcome names the same number and is
-## refused the same way: NetProtocol.decode_welcome). The named exception to "a value past this build's table is fitted with a note":
-## fitting it would have this build's generator make the dungeons of a world that says another made them.
+## refused the same way: NetProtocol.decode_welcome). Not fitted with a note as a value past this build's table is (docs/design/format.md,
+## principle 3, rule 1: a shape or a state's number is refused): fitting it would have this build's generator make the dungeons of a
+## world that says another made them.
 static func _read_dungeon_gen(bytes: PackedByteArray) -> String:
 	if bytes.size() != 2 or bytes[0] != 1:
 		return "DGEN is not one"

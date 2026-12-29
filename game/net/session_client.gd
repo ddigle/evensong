@@ -111,6 +111,9 @@ extends RefCounted
 ## IMPL (the log only): so many edits between two ticks get a line each (a paladin's whole channel: 29 tiles, two edits each); the rest, the
 ## altar's raise to tier 2 with its hundreds, share one (_log_unlisted): a line hashes the map, and all of them would stop the screen.
 const EDIT_LINES_PER_TICK: int = 60
+## Why a session ends on a welcome this build does not read (its size, its version, a dungeon generator this game has not): what the log
+## says, and what RoomText tells the reason by.
+const BAD_WELCOME: String = "failed: bad welcome"
 
 var s: NetSession
 var prediction: Prediction
@@ -304,7 +307,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 		return
 	var w: NetProtocol.Welcome = NetProtocol.decode_welcome(payload)
 	if not w.ok or w.version != NetProtocol.VERSION:
-		s.end_session("failed: bad welcome", NetSession.EXIT_FAILED)
+		s.end_session(BAD_WELCOME, NetSession.EXIT_FAILED)
 		return
 	others_on_welcome = 0
 	for info: NetProtocol.PlayerInfo in w.players:

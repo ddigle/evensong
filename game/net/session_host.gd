@@ -2195,10 +2195,14 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world).
+## (_send_world). format-29: no day is counted here, but the night the file's procession was of ends here as it does alone (the same edge
+## of the clock: WorldProgress.day_began), and from then on the host writes none.
 func _step_day() -> void:
 	var was: int = day.phase()
+	var before: int = day.ticks
 	day.step()
+	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
+		s.loaded.procession = null
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
@@ -3662,7 +3666,7 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
 	if s.loaded != null:
 		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss or a procession: the file's as they were
-		live.procession = s.loaded.procession
+		live.procession = s.loaded.procession  # (the procession until that night is over: _step_day)
 	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
 
 
