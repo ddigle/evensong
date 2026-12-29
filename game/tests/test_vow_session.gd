@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## docs/design/gear-late.md "나" in a session: the leader's two vows (Config.VOWS_IN_SESSION). The host is asked for the plain call and his word that it was
+## docs/design/gear-late.md "나" in a session. The host is asked for the plain call and his word that it was
 ## paid takes the vow; a guest, whose boss is a shadow without a record, sees what is asked and hears with the win whether it was kept; he is to be there
 ## from the boss's waking on, and to give half of his part. As tests/test_session_notes.gd: main.tscn offline, made a client with nothing on the wire.
 
@@ -7,6 +7,9 @@ const FEW: StringName = &"few_wounds"
 const ASIDE: StringName = &"stepped_aside"
 const ME: int = 1
 const DOWN_THERE: int = Config.MAP_DUNGEON
+const NIGHT: StringName = &"short_night"
+const DRY: StringName = &"dry_flask"
+const IRON: StringName = &"remembers_iron"
 const Did := FightRecord.Did
 
 var _main: Main = null
@@ -23,6 +26,7 @@ func run() -> Array[String]:
 	_p = _main.player
 	_p.local_input = false
 	_main.ensure_combat(DOWN_THERE)
+	_main.ensure_combat(Config.MAP_DUNGEON2)
 	var role: NetSession.Role = _main.net.role
 	var fights: Dictionary = _main.world_progress().fights.duplicate()
 	_main.net.role = NetSession.Role.CLIENT
@@ -40,6 +44,7 @@ func run() -> Array[String]:
 	_check_asked()
 	_check_fought()
 	_check_absent()
+	_check_saint()
 	_check_file()
 	_check_stale()
 	_main.net.client = null
@@ -73,11 +78,11 @@ func _check_share() -> void:
 
 
 ## The record of a win by two, `who` having healed so much, taken `blows` and dashed through five.
-func _record(given: int, who: int = ME, blows: int = 0) -> FightRecord:
+func _record(given: int, who: int = ME, blows: int = 0, ticks: int = 60 * 60) -> FightRecord:
 	var r: FightRecord = FightRecord.new()
 	r.called = true
 	r.people = 2
-	r.ticks = 60 * 60
+	r.ticks = ticks
 	r.add(who, Did.HEALED, given)
 	r.add(who, Did.BLOWS, blows)
 	r.add(who, Did.NEAR, 5)
@@ -90,6 +95,7 @@ func _said(text: String) -> bool:
 
 ## Asks for the bench's row `id`, and what the host was asked for.
 func _asks(id: StringName) -> StringName:
+	_main._ticks_run += Config.NET_SWAP_WAIT_TICKS + 1  # an unanswered one is given up by then
 	_main.net.local_ops.clear()
 	_main.open_crafting(_bench())
 	var row: int = _main.hud.crafting.recipes.find(Crafting.recipe(id))
@@ -111,17 +117,9 @@ func _told(note: int, n: int = 0, map: int = DOWN_THERE) -> void:
 
 
 func _check_asked() -> void:
-	check_eq(_main._vows_open(), [FEW, ASIDE] as Array[StringName], "the leader's two, the saint's none")
-	_main.open_crafting(_bench())
-	var panel: CraftingPanel = _main.hud.crafting
-	panel.selected = panel.recipes.find(Crafting.recipe(FEW))
-	var card: InfoCard.Content = panel.card(_p)
-	var said: String = str(card.blocks)
-	check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "and it is no taller than the others (%d)" % InfoCard.height_of(card, InfoCard.rows_of(card).size()))
-	for line: String in [NamesKo.VOW_SHARE, NamesKo.vow_held(FEW, _p.class_id()), NamesKo.vow_held(ASIDE, _p.class_id())] as Array[String]:
-		check(UiText.width(line) <= 480 - 12, "on one line: %s" % line)
-	check(said.contains(NamesKo.VOW_SHARE) and said.contains(NamesKo.vow_asks(FEW, _p.class_id())), "its card says what more it asks: %s" % said)
-	_main.close_crafting()
+	check_eq(_main._vows_open(), [FEW, ASIDE, NIGHT, DRY, IRON] as Array[StringName], "the leader's two and the saint's three")
+	check(UiText.width(NamesKo.VOW_SHARE) <= 480 - 12, "on one line: %s" % NamesKo.VOW_SHARE)
+	_check_cards()
 	check_eq(_asks(FEW), Config.CALL_LEADER, "the host is asked for the plain call")
 	check(_main.vow.taken.is_empty(), "and nothing is taken before his word")
 	_told(NetProtocol.Note.CALL_STANDS, ME + 1)
@@ -138,6 +136,50 @@ func _check_asked() -> void:
 	_main.vow.drop()
 	_told(NetProtocol.Note.CALL_STANDS, ME)
 	check(_main.vow.taken.is_empty(), "one ask, one answer: the next word takes none")
+	# A second call before the first is answered is not sent: it would be paid for too, and its answer be taken for the first's.
+	_asks(FEW)
+	var sent: int = _main.net.local_ops.size()
+	_main.open_crafting(_bench())
+	_main.craft_row(_main.hud.crafting.recipes.find(Crafting.recipe(NIGHT)))
+	check_eq([_main.net.local_ops.size(), _main._call_asked.vow], [sent, FEW], "one call at a time")
+	_told(NetProtocol.Note.CALL_REFUSED, ME)
+	_main.craft_row(_main.hud.crafting.recipes.find(Crafting.recipe(NIGHT)))
+	check_eq([_main.net.local_ops.size(), _main._call_asked.vow], [sent + 1, NIGHT], "answered: the next")
+	_main._call_asked = null
+	_main.close_crafting()
+
+
+## Every vow's card to every class, with the money and without it, and with what breaks it now: no taller than the others, and never silent on the half
+## a part but where that last line takes its room.
+func _check_cards() -> void:
+	_main.open_crafting(_bench())
+	var panel: CraftingPanel = _main.hud.crafting
+	var was: String = panel.class_id
+	var full: int = 0
+	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
+		panel.class_id = class_id
+		for id: StringName in Config.VOWS:
+			check(UiText.width(NamesKo.vow_held(id, class_id)) <= 480 - 12, "%s, %s: on one line" % [id, class_id])
+			for i: int in 4:
+				_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if i & 1 else null
+				_p.inventory.slots[8] = ItemStack.new(ItemDB.MONEY, 99, 0) if i & 2 else null
+				panel.selected = panel.recipes.find(Crafting.recipe(id))
+				var card: InfoCard.Content = panel.card(_p)
+				var said: String = str(card.blocks)
+				var what: String = "%s, %s, %d" % [id, class_id, i]
+				var tall: int = InfoCard.height_of(card, InfoCard.rows_of(card).size())
+				check(tall <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others (%d)" % [what, tall])
+				var holds: bool = said.contains(NamesKo.VOW_HOLDS.format({"held": NamesKo.held([&"armor_t2", 0])}))
+				check_eq(holds, id == IRON and i == 3, "%s: what he breaks it with now" % what)
+				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT)),
+					"%s: its card says what it asks: %s" % [what, said])
+				full += int(said.contains(NamesKo.VOW_SHARE))
+	check(full > 0, "the whole of it where there is room (%d)" % full)
+	note("the whole sentence on %d cards" % full)
+	panel.class_id = was
+	_main.close_crafting()
+	_p.inventory.slots[8] = null
+	_p.inventory.slots[9] = null
 
 
 func _takes(id: StringName, note: int = NetProtocol.Note.CALL_STANDS) -> void:
@@ -146,16 +188,16 @@ func _takes(id: StringName, note: int = NetProtocol.Note.CALL_STANDS) -> void:
 	check_eq([_main.vow.taken, _main.vow.begun], [id, false], "taken with the host's word")
 
 
-## The guest stands on the leader's map; the boss there is `state`. `heard`: the host's first word of that map has come.
-func _goes(state: BossSim.State, heard: bool = true) -> void:
+## The guest stands on `map`, a boss's; he is `state`. `heard`: the host's first word of that map has come.
+func _goes(state: BossSim.State, heard: bool = true, map: int = DOWN_THERE) -> void:
 	var combat: NetCombat = NetCombat.new()
-	combat.map = DOWN_THERE
-	combat.arena = Arena.mirror(_main.worlds[DOWN_THERE].data)
-	combat.arena.boss = BossFight.mirror(combat.arena, _main.arenas[DOWN_THERE].boss.site(), false)
+	combat.map = map
+	combat.arena = Arena.mirror(_main.worlds[map].data)
+	combat.arena.boss = BossFight.mirror(combat.arena, _main.arenas[map].boss.site(), false, _main.arenas[map].boss.id)
 	combat.last_tick = 0 if heard else -1
 	_main.net.client.combat = combat
-	_main.net.local.map_id = DOWN_THERE
-	_main._show_map(DOWN_THERE)
+	_main.net.local.map_id = map
+	_main._show_map(map)
 	_f = combat.arena.boss
 	_looks(state)
 
@@ -238,6 +280,53 @@ func _check_absent() -> void:
 	_main.vow = Vow.new()
 
 
+## The saint's three, a guest's: what works on him or lies in his bag breaks it from the waking on, and is told him on the way; a bottle used in the fight
+## too, one used before it does not, nor what another throws at him; the time is the host's word.
+func _check_saint() -> void:
+	var share: int = Vow.share(NIGHT, 2)
+	check(share == BossSim.hp_of(BossSim.SAINT, 2) / 4 and share != Vow.share(FEW, 2), "a part of the saint")
+	var told: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	for row: Array in [[NIGHT, "", ""], [NIGHT, "late", "ticks"], [DRY, "", ""], [DRY, "bottle", "drank"], [DRY, "before", ""], [DRY, "buff", "held"], [DRY, "mate", ""], [IRON, "", ""],
+			[IRON, "silver", "held"], [IRON, "put away", ""], [IRON, "bottle", ""], [IRON, "picked up", "held"]]:
+		var id: StringName = row[0]
+		var how: String = row[1]
+		var what: String = "%s %s" % row.slice(0, 2)
+		_main.vow = Vow.new()
+		_asks(id)
+		_told(NetProtocol.Note.CALL_STANDS, ME)
+		check(_main.vow.taken.is_empty(), "%s: the leader's call is another" % what)
+		_asks(id)
+		_told(NetProtocol.Note.CALL_STANDS, ME, Config.MAP_DUNGEON2)
+		check_eq(_main.vow.taken, id, "%s: taken" % what)
+		if how in ["silver", "put away"]:
+			_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0)
+		_main.hud._note_texts.clear()
+		_goes(BossSim.State.SLEEP, true, Config.MAP_DUNGEON2)
+		check_eq(_said(told), how in ["silver", "put away"], "%s: told on the way" % what)
+		if how == "put away":
+			_p.inventory.slots[9] = null
+		_p.bottles_used += int(how == "before")
+		if how == "buff":
+			_p.vitals.buff_ticks = 120
+		_looks(BossSim.State.CHASE)
+		_p.bottles_used += int(how == "bottle")
+		if how == "mate":  # another's flask broke on him
+			_p.vitals.buff_ticks = 120
+		if how == "picked up":
+			_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0)
+		_looks(BossSim.State.CHASE)
+		var why: String = row[2]
+		check_eq(_main.vow.taken.is_empty(), why in ["drank", "held"], "%s: while they fight" % what)
+		_main._on_fight_won(_record(share, _p.get_instance_id(), 0, Vow.number(NIGHT, "ticks", _p.class_id()) + int(how == "late")), true)
+		_told(NetProtocol.Note.CALL_WON, 0, Config.MAP_DUNGEON2)
+		check_eq([_main.vow.names.has(id), _main.vow.taken], [why.is_empty(), &""], "%s: %s" % [what, str(_main.hud._note_texts)])
+		if not why.is_empty() and why != "held":
+			check(_said(NamesKo.VOW_WHY[why].format({"seconds": Vow.number(id, "ticks", _p.class_id()) / Config.NET_TICK_RATE})), "%s: said: %s" % [what, str(_main.hud._note_texts)])
+		_p.inventory.slots[9] = null
+		_p.vitals.buff_ticks = 0
+	_main.vow = Vow.new()
+
+
 ## A guest's vow and its world's mark go through his file.
 func _check_file() -> void:
 	_takes(FEW)
@@ -296,3 +385,42 @@ func _check_host() -> void:
 	_f.record.add(_p.get_instance_id(), Did.BLOWS, most + 1)
 	_main._watch_vow_in_session(_f)
 	check(_main.vow.taken.is_empty() and _main.hud.vow_line.is_empty(), "a blow too many")
+	# None taken, in a world that is not saved (it has no name either): nothing breaks when the boss falls.
+	var named: String = _main.world_name
+	_main.world_name = ""
+	_main.hud._note_texts.clear()
+	_main._vow_unfought(DOWN_THERE)
+	check(_main.hud._note_texts.is_empty(), "no vow, no word of one: %s" % str(_main.hud._note_texts))
+	_main.world_name = named
+	# One of a later build: this one knows neither its boss nor its fight, and keeps it.
+	_main.vow.take(&"of_a_later_build", _main._vow_world())
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		_main._vow_unfought(map)
+	check(_main.vow.taken == &"of_a_later_build" and _main.hud._note_texts.is_empty(), "a vow it does not know stays")
+	_main.vow.drop()
+	# The saint's: his own bottle breaks it, one a friend throws at him does not, silver does.
+	var saint: BossFight = _main.arenas[Config.MAP_DUNGEON2].boss
+	saint.called = true
+	for row: Array in [[DRY, "bottle", "drank"], [DRY, "mate", ""], [IRON, "silver", "held"]]:
+		var id: StringName = row[0]
+		var how: String = row[1]
+		_main.vow = Vow.new()
+		_main.vow.take(id, _main._vow_world())
+		_main._show_map(Config.MAP_DUNGEON2)
+		_f = saint
+		_looks(BossSim.State.SLEEP)
+		saint.wake([_p, friend] as Array[Player])
+		saint.record.step([_p, friend] as Array[Player])
+		_main._watch_vow_in_session(saint)
+		check(_main.vow.begun and _main.hud.vow_line.contains("0/%d" % Vow.number(id, "blows", _p.class_id())), "host, %s: his line: %s" % [how, _main.hud.vow_line])
+		_p.bottles_used += int(how == "bottle")
+		_p.vitals.buff_ticks = 120 if how == "mate" else 0
+		_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if how == "silver" else null
+		_main.hud._note_texts.clear()
+		_main._watch_vow_in_session(saint)
+		var why: String = row[2]
+		check_eq(_main.vow.taken.is_empty(), not why.is_empty(), "host, %s: %s" % [how, str(_main.hud._note_texts)])
+		if not why.is_empty():
+			check(_said(NamesKo.VOW_WHY[why].format({"held": NamesKo.held([&"armor_t2", 0])})), "host, %s: said" % how)
+		_p.vitals.buff_ticks = 0
+		_p.inventory.slots[9] = null

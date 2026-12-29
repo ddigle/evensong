@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## docs/design/gear-late.md "나", the first piece (Vow): the bench's rows (the plain call first, a vow's under it, in a session the leader's alone (tests/test_vow_session.gd), none once done), a CRAFT index
+## docs/design/gear-late.md "나", the first piece (Vow): the bench's rows (the plain call first, a vow's under it, in a session too (tests/test_vow_session.gd), none once done), a CRAFT index
 ## that means what it did, what breaks a vow and when, the name it leaves on the silver weapon, and the character's file.
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -393,7 +393,7 @@ func _check_played() -> void:
 	main.close_crafting()
 	var role: NetSession.Role = main.net.role
 	main.net.role = NetSession.Role.CLIENT
-	check_eq(main._vows_open(), Config.VOWS_IN_SESSION, "in a session the leader's too")
+	check_eq(main._vows_open(), Config.VOWS.keys(), "in a session too")
 	main.net.role = role
 	_call(main, Config.CALL_LEADER)
 	check(f.called and main.vow.taken.is_empty(), "called without one")
