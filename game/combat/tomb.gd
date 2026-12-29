@@ -70,7 +70,7 @@ static func spot(d: WorldData, rooms: Array[Rect2i], bodies: Array[Vector2]) -> 
 		for y: int in range(at.position.y - 1, at.end.y + 1):
 			for x: int in range(at.position.x - 1, at.end.x + 1):
 				var c: Vector2i = Vector2i(x, y)
-				if Movement.is_blocked(d, c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or (at.has_point(c) and keep.has(c)):
+				if Movement.is_blocked(d, c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or d.has_floor_piece(c) or (at.has_point(c) and keep.has(c)):
 					free = false
 		if free:
 			return at
@@ -154,7 +154,7 @@ func _drive(a: Arena, here: Array[Player]) -> void:
 			h.home = h.pos  # nowhere to turn back to
 		if h.has_target:
 			h.march.clear()
-		elif h.march.is_empty() and h.clock % DRIVE_TICKS == 0:
+		elif h.march.is_empty() and (h.clock + h.id) % DRIVE_TICKS == 0:  # not a whole pack in one tick: with him walled in each looks through the room
 			var to: Player = here[0]
 			for p: Player in here:
 				if p.sim_position.distance_to(h.pos) < to.sim_position.distance_to(h.pos):
@@ -168,7 +168,7 @@ func _here(players: Array[Player]) -> Array[Player]:
 
 
 ## The root and the hounds an earlier look at this fight left in the room (a dead root still lying there: it was killed, and the file written before
-## the tomb knew).
+## the tomb knew). An elite root that had come up there by itself before it was opened is taken for it: rare, and the reward comes once all the same.
 func _left_here(a: Arena) -> void:
 	_looked = true
 	for h: HereticSim in a.heretics:

@@ -169,7 +169,7 @@ func _check_spot() -> void:
 	var rooms: Array[Rect2i] = QuietRooms.tombs(1, size, Config.MAP_DUNGEON2)
 	var first: Rect2i = Tomb.rect_in(rooms[0])
 	var next: Rect2i = Tomb.rect_in(rooms[1])
-	for what: String in ["torch beside it", "wall beside it", "somebody there", "a drop there"]:
+	for what: String in ["torch beside it", "wall beside it", "somebody there", "a drop there", "a floor laid there"]:
 		var d: WorldData = DungeonGen.build(1, size, Config.MAP_DUNGEON2)[0]
 		check_eq(Tomb.spot(d, rooms, []), first, "in the first room")
 		var bodies: Array[Vector2] = []
@@ -182,6 +182,8 @@ func _check_spot() -> void:
 				bodies.append(Arena.spawn_feet(first.position))
 			"a drop there":
 				EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"log", 1, 0, (first.end - Vector2i.ONE) * Config.TILE + Vector2i(8, 8))))
+			"a floor laid there":
+				d.set_value(WorldData.Layer.FLOOR_PIECE, first.position + Vector2i.ONE, WorldData.FLOOR_PIECE_STONE)
 		check_eq(Tomb.spot(d, rooms, bodies), next, "%s: in the next" % what)
 		check(not Tomb.spot(d, rooms.slice(0, 1), bodies).has_area(), "%s: no room left, none" % what)
 
@@ -327,6 +329,18 @@ func _check_round() -> void:
 	h = made.a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1)), HereticSim.HOUND)
 	_run(made.a, made.ps, 5 * 60)
 	check(not h.has_target and h.march.is_empty(), "the tomb shut: it stays where it is")
+	# two that came up together do not look for their way in one tick
+	made = _made(1)
+	_open(made.a, made.ps)
+	made.a.tomb._packs = 0
+	var two: Array[HereticSim] = []
+	for x: int in [0, 2]:
+		two.append(made.a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + x, at.position.y - 1)), HereticSim.HOUND))
+	n = 0
+	while n < 60 and two[0].march.is_empty() and two[1].march.is_empty():
+		_run(made.a, made.ps, 1)
+		n += 1
+	check(two[0].march.is_empty() != two[1].march.is_empty(), "one after the other")
 
 
 func _check_won() -> void:
@@ -562,6 +576,7 @@ func _check_main() -> void:
 	check(main.hud._note_texts.has(NamesKo.TOMB[&"opened"]), "said")
 	check(fixtures.nodes[t.rect.position].name == &"TombOpen" and not fixtures.light_nodes.has(t.rect.position) and fixtures.verify()["mismatches"] == 0, "drawn open, its candles out")
 	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)), NamesKo.TOMB_OPEN, "F on it now")
+	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1), true), NamesKo.TOMB_SESSION, "in a session it does not end: said so")
 	_step(main, Config.TOMB_RISE_TICKS + LATE)
 	while t.root == null and not t.pack.is_empty():
 		_kill(main.arenas[Config.MAP_DUNGEON2], t.pack)
@@ -658,6 +673,7 @@ func _check_saved() -> void:
 	t = _stand_at(main)
 	_step(main, 2 * Config.TOMB_RISE_TICKS + LATE)
 	check(Tomb.on(d) == moved and _value(d, moved) == WorldData.PLACEABLE_TOMB_EMPTY and _tombs(a) == 0 and _on_ground(d, &"ore_silver") == ore, "opened again: empty for good, the reward once")
+	check_eq(d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_SEALED), 0, "and no other in another room")
 	_quit(main)
 
 

@@ -1070,7 +1070,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
 		return
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
-		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
+		var here: String = nothing_here(player, f.cell, true)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
 		if not here.is_empty():
 			hud.refuse(here)
 			return
@@ -1342,7 +1342,7 @@ func read_pinwheel() -> void:
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
 ## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
 ## the trees and stones are outside), ash for a class that cannot channel, an ore. Words only: what F does is FKey.press's.
-static func nothing_here(p: Player, c: Vector2i) -> String:
+static func nothing_here(p: Player, c: Vector2i, session: bool = false) -> String:
 	var d: WorldData = p.data
 	if d == null:
 		return ""
@@ -1356,7 +1356,7 @@ static func nothing_here(p: Player, c: Vector2i) -> String:
 		WorldData.PLACEABLE_VILLAGE:
 			return NamesKo.F_VILLAGE
 		WorldData.PLACEABLE_TOMB_OPEN:
-			return NamesKo.TOMB_OPEN
+			return NamesKo.TOMB_SESSION if session else NamesKo.TOMB_OPEN
 		WorldData.PLACEABLE_TOMB_EMPTY:
 			return NamesKo.TOMB_EMPTY
 	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
