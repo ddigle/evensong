@@ -30,6 +30,16 @@ const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.
 const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
+const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
+const HAMMER_SPARKS: int = 4
+## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
+## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its
+## feet: the body stays bare) and how much farther they fly (FIRST_FLY). FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
+const FIRST_ORDER: Array[int] = [2, 0, 4, 1, 5, 3]
+const FIRST_GAP_SEC: float = 0.05
+const FIRST_FROM: Vector2 = Vector2(26, 18)
+const FIRST_FLY: Vector2 = Vector2(26, 20)
+const FIRST_UP: int = 8
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -116,6 +126,44 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	return Config.HITSTOP_TICKS
 
 
+## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
+static func gear_broke(p: Player) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p) or p != local_player():
+		return
+	_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_FOE, 1.0, p.sim_position)
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
+
+
+## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them.
+static func hammered(p: Player, at: Vector2) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p):
+		return
+	for i: int in HAMMER_SPARKS:
+		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
+
+
+## The first silver gear of player `p` made at `at` (the station's feet, world px): sparks fly off it to both sides.
+static func first_silver(p: Player, at: Vector2) -> void:
+	if p == null or not is_instance_valid(p) or not shown(p):
+		return
+	for i: int in FIRST_ORDER.size():
+		if i == 0 or not _live.is_inside_tree():
+			_live._first_pair(i, at)
+		else:
+			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._first_pair.bind(i, at))
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
+
+
+func _first_pair(i: int, at: Vector2) -> void:
+	var up: float = PI / 2.0 * (FIRST_ORDER[i] + 0.5) / FIRST_ORDER.size()
+	for side: float in [-1.0, 1.0]:
+		var way: Vector2 = Vector2(side * cos(up), -sin(up))
+		var s: Spark = _spark(at - Vector2(0, FIRST_UP) + way * FIRST_FROM, SPARK_BURN if i % 2 == 1 else SPARK_FOE, BURN_SCALE, at)
+		if s != null:
+			s.fly = way * FIRST_FLY
+
+
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
 static func spark_of(item: StringName, stack: ItemStack, foe: Element.Foe) -> Color:
 	var element: StringName = Element.working(stack) if stack != null and stack.id == item else &""
@@ -151,6 +199,15 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE, p.sim_position)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
+
+
+## Player `p` dashed through a blow (Player.near_miss): a pale spark where they were, and a word.
+static func near_miss(p: Player) -> void:
+	if not shown(p):
+		return
+	_live._count(&"near_miss")
+	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_NEAR_MISS, 1.0, p.sim_position)
+	_live._number(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
@@ -243,10 +300,10 @@ func raised(feet: Vector2, high: float = 0.0) -> Vector2:
 	return up
 
 
-## `feet`: of the figure it is at (none: `at` itself).
-func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2.INF) -> void:
+## `feet`: of the figure it is at (none: `at` itself). Returns the spark (null: enough this frame).
+func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2.INF) -> Spark:
 	if not _room():
-		return
+		return null
 	var s: Spark = Spark.new()
 	s.feet = feet if feet != Vector2.INF else at
 	s.start = (at + (_scatter() * size).round()).round()
@@ -256,6 +313,7 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	add_child(s)
 	if glow.is_valid():
 		glow.call(s.feet, s.feet.y - at.y, tint, size)
+	return s
 
 
 func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
@@ -277,6 +335,8 @@ class Spark:
 
 	var start: Vector2 = Vector2.ZERO
 	var feet: Vector2 = Vector2.ZERO
+	## How far it flies while it plays (px), fast at first.
+	var fly: Vector2 = Vector2.ZERO
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
@@ -288,12 +348,14 @@ class Spark:
 		use_parent_material = true
 
 	func _process(_delta: float) -> void:
-		var f: int = (Time.get_ticks_msec() - _born) / Feel.SPARK_FRAME_MS
+		var age: int = Time.get_ticks_msec() - _born
+		var f: int = age / Feel.SPARK_FRAME_MS
 		if f >= Feel.SPARK_FRAMES:
 			queue_free()
 		else:
 			frame = f
-			position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
+			var left: float = 1.0 - float(age) / (Feel.SPARK_FRAMES * Feel.SPARK_FRAME_MS)
+			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
 ## One damage number (Galmuri9, UiText): rises easing out, fades at the end, goes.

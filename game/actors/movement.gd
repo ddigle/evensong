@@ -107,6 +107,12 @@ static func _in_fine(mask: int, cx: int, cy: int, box: Rect2) -> bool:
 	return false
 
 
+## Whether what blocks tile `c` (a blocked one: blocked_cells) is in `box`: a fine one may be free just there.
+static func stands_in(data: WorldData, c: Vector2i, box: Rect2) -> bool:
+	var mask: int = _fine_of(data, c)
+	return mask < 0 or _in_fine(mask, c.x, c.y, box)
+
+
 ## The altar's side bands in px (empty without an altar): beside the footprint's west and east
 ## faces, Config.ALTAR_SIDE_CLEARANCE wide, from its top edge down to FEET_HEIGHT above its bottom
 ## edge. A feet box overlaps a band exactly while the feet are strictly between the footprint's top
@@ -194,29 +200,76 @@ static func passes(data: WorldData, c: Vector2i, n: Vector2i, first: bool = fals
 ## The middles of the tiles on the shortest 4-way walk from the feet at `pos` to the nearest tile where `goal` (a Callable of the feet) says yes,
 ## over tiles where `through` does ("no Callable": any), among the nearest `most` tiles. Empty: none. A search, not for every tick.
 static func way_to(data: WorldData, pos: Vector2, goal: Callable, most: int, through: Callable = Callable()) -> PackedVector2Array:
-	var from: Vector2i = Vector2i((pos / Config.TILE).floor())
-	var parent: Dictionary[Vector2i, Vector2i] = {from: from}
-	var queue: Array[Vector2i] = [from]
-	var i: int = 0
-	var out: PackedVector2Array = []
-	while i < queue.size() and i < most:
-		var c: Vector2i = queue[i]
-		i += 1
-		if c != from and goal.call((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE):
-			while c != from:
-				out.append((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
-				c = parent[c]
-			out.reverse()
-			return out
-		for d: Vector2i in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT] as Array[Vector2i]:
-			var n: Vector2i = c + d
-			if parent.has(n) or not data.in_bounds(n) or not passes(data, c, n, c == from):
-				continue
-			if through.is_valid() and not through.call((Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE):
-				continue
-			parent[n] = c
-			queue.append(n)
-	return out
+	var s: Search = Search.new(pos, goal, most, through)
+	s.grow(data, most)
+	return s.way
+
+
+## way_to a part at a time: grow() each tick till it says it is done, `way` is what it found. `by_feet`: the first step is taken from where the feet
+## stand, not from the middle of their tile (across a fence from it a hound walked at the fence for good); with no such way, as without it.
+class Search:
+	extends RefCounted
+	var way: PackedVector2Array = []
+	var _pos: Vector2
+	var _from: Vector2i
+	var _goal: Callable
+	var _most: int
+	var _through: Callable
+	var _by_feet: bool
+	var _parent: Dictionary[Vector2i, Vector2i] = {}
+	var _queue: Array[Vector2i] = []
+	var _i: int = 0
+
+	func _init(pos: Vector2, goal: Callable, most: int, through: Callable = Callable(), by_feet: bool = false) -> void:
+		_pos = pos
+		_from = Vector2i((pos / Config.TILE).floor())
+		_goal = goal
+		_most = most
+		_through = through
+		_by_feet = by_feet
+		_begin()
+
+	func _begin() -> void:
+		_i = 0
+		_parent = {_from: _from}
+		_queue = [_from]
+
+	## `tiles` more. True: done.
+	func grow(data: WorldData, tiles: int) -> bool:
+		var parent: Dictionary[Vector2i, Vector2i] = _parent
+		var queue: Array[Vector2i] = _queue
+		var end: int = mini(_i + tiles, _most)
+		while _i < queue.size() and _i < end:
+			var c: Vector2i = queue[_i]
+			_i += 1
+			if c != _from and _goal.call((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE):
+				while c != _from:
+					way.append((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+					c = parent[c]
+				way.reverse()
+				return true
+			for d: Vector2i in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT] as Array[Vector2i]:
+				var n: Vector2i = c + d
+				if parent.has(n) or not data.in_bounds(n) or not (_straight_to(data, n) if _by_feet and c == _from else Movement.passes(data, c, n, c == _from)):
+					continue
+				if _through.is_valid() and not _through.call((Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE):
+					continue
+				parent[n] = c
+				queue.append(n)
+		if _i < queue.size() and _i < _most:
+			return false
+		if not _by_feet:
+			return true
+		_by_feet = false
+		_begin()
+		return false
+
+	## Whether the feet get straight to the middle of tile `n` beside theirs.
+	func _straight_to(data: WorldData, n: Vector2i) -> bool:
+		for part: float in [0.25, 0.5, 0.75, 1.0]:
+			if not Movement.can_stand(data, _pos.lerp((Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE, part)):
+				return false
+		return true
 
 
 ## The step (-1, 0, 1 an axis) from `pos` toward the first place of `way`, places within a pixel taken off it; ZERO: the way is walked.

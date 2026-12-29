@@ -23,7 +23,7 @@ extends RefCounted
 ##   0x40   drop put: u32 id, u8 item index, u8 count, u8 grade, u16 x, u16 y (px)   (17 B)
 ##   0x41   drop removed: u32 id                                                     (10 B)
 ##   0x42   chest slot (M7c): u16 x, u16 y (the chest's top-left tile), u8 slot, u8 item index + 1 (0 = empty), u8 count,
-##          u8 grade, u16 durability left                                            (16 B)
+##          u8 grade, u16 durability left, (v29) u8 inscription, u8 tempered uses    (18 B)
 ##   0x43   shop stock (M8b, protocol v10): u8 offer (its index in Config.SHOP_SELLS), u8 count left   (8 B)
 ## M8b: the merchant's shop is world state of the surface (WorldData.shop): a buy or a restock on the host sets one offer's
 ## count left ("shop potion_healing=2", absolute like the rest); the merchant's own tile is a PLACEABLE cell edit (value 17).
@@ -34,8 +34,8 @@ const CODE_DROP_PUT: int = 0x40
 const CODE_DROP_REMOVE: int = 0x41
 const CODE_CHEST: int = 0x42
 const CODE_SHOP: int = 0x43
-## M7c: a chest slot edit's bytes after its code.
-const CHEST_EDIT_SIZE: int = 10
+## M7c: a chest slot edit's bytes after its code (u16 x, u16 y, u8 slot, then the stack: STACK_BYTES).
+const CHEST_EDIT_SIZE: int = 5 + STACK_BYTES
 ## M8b: a shop stock edit's bytes after its code.
 const SHOP_EDIT_SIZE: int = 2
 ## Floor terrains the debug edit may write (no ash: corruption zones are fixed in M1, §12).
@@ -279,11 +279,17 @@ static func decode_one(bytes: PackedByteArray) -> Array:
 	return [bytes.decode_u32(0), _read_edit(bytes, HEADER_SIZE), map]
 
 
-## M7c: the bytes of one chest slot (also the snapshot's, net/world_snapshot.gd).
-const STACK_BYTES: int = 5
+## M7c: the bytes of one chest slot (also the snapshot's, net/world_snapshot.gd, and so a world file's). format-29 (v29, world format 7):
+## 7, the two bytes of an item that wears at the end; before that STACK_BYTES_V6.
+const STACK_BYTES: int = 7
+## The chest slot of protocol 28 and the world formats 1 to 6: without the last two bytes (WorldSave.lift_raw reads it; WorldData.content_hash
+## still hashes this shape).
+const STACK_BYTES_V6: int = 5
 
 
-## M7c: a chest slot's stack at `at` (STACK_BYTES): u8 item index + 1 (0 = empty), u8 count, u8 grade, u16 durability left.
+## M7c: a chest slot's stack at `at` (STACK_BYTES): u8 item index + 1 (0 = empty), u8 count, u8 grade, u16 durability left, (v29) u8
+## inscription (ItemStack.inscription: bits 0-3 the rune, 4-5 the second element, 6-7 zero), u8 tempered uses (0..Config.HAMMER_KEEPS); both 0
+## for an item that does not wear.
 static func write_stack(out: PackedByteArray, at: int, st: ItemStack) -> void:
 	if st == null:
 		for i: int in STACK_BYTES:
@@ -293,6 +299,8 @@ static func write_stack(out: PackedByteArray, at: int, st: ItemStack) -> void:
 	out.encode_u8(at + 1, st.count)
 	out.encode_u8(at + 2, st.grade)
 	out.encode_u16(at + 3, maxi(st.durability, 0))
+	out.encode_u8(at + 5, st.inscription())
+	out.encode_u8(at + 6, st.tempered_byte())
 
 
 ## M7c: [the stack at `at` (null = empty), whether it is a valid one] (write_stack's form; valid_stack's rules).
@@ -303,24 +311,30 @@ static func read_stack(bytes: PackedByteArray, at: int) -> Array:
 	var count: int = bytes.decode_u8(at + 1)
 	var grade: int = bytes.decode_u8(at + 2)
 	var left: int = bytes.decode_u16(at + 3)
+	var inscription: int = bytes.decode_u8(at + 5)
+	var tempered: int = bytes.decode_u8(at + 6)
 	if item == 0:
-		return [null, count == 0 and grade == 0 and left == 0]
+		return [null, count == 0 and grade == 0 and left == 0 and inscription == 0 and tempered == 0]
 	var id: StringName = ItemDB.id_at(item - 1)
 	var def: ItemDB.ItemDef = ItemDB.get_def(id)
-	if def == null or left > def.durability:
+	if def == null or left > def.durability or not ItemStack.marks_refusal(def, inscription, tempered).is_empty():
 		return [null, false]
 	var st: ItemStack = ItemStack.new(id, count, grade, left)
+	st.inscribe(inscription)
+	st.tempered = tempered
 	return [st, valid_stack(st)]
 
 
 ## M7c: whether `st` may lie in a chest slot (null = an empty slot): a known item, a count within its stack size, a grade
-## it can have, durability within its full value.
+## it can have, durability within its full value; format-29: a rune and a second element within their bits, tempered uses up to the most,
+## none of the three on an item that does not wear (ItemStack.marks_refusal).
 static func valid_stack(st: ItemStack) -> bool:
 	if st == null:
 		return true
 	var def: ItemDB.ItemDef = ItemDB.get_def(st.id)
 	return def != null and st.count >= 1 and st.count <= def.stack_max and ItemDB.valid_grade(st.id, st.grade) \
-		and st.durability >= 0 and st.durability <= def.durability
+		and st.durability >= 0 and st.durability <= def.durability and st.rune >= 0 and st.rune <= ItemStack.RUNE_MAX \
+		and st.element2 >= 0 and st.element2 <= ItemStack.ELEMENT2_MAX and ItemStack.marks_refusal(def, st.inscription(), st.tempered).is_empty()
 
 
 static func _write_edit(out: PackedByteArray, at: int, edit: WorldEdit) -> void:

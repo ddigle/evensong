@@ -63,10 +63,13 @@ const R79_WEAPONS: Dictionary[StringName, StringName] = {&"sword_t2": &"sword", 
 func run() -> Array[String]:
 	_check_table()
 	_check_icons()
+	_check_slot_outlines()
 	_check_add_and_stack()
 	_check_grades()
 	_check_full()
 	_check_remove_split_move()
+	_check_same_stack()
+	_check_stack_fields()
 	_check_hotbar()
 	_check_swap()
 	_check_hud_layout()
@@ -262,6 +265,38 @@ func _check_table() -> void:
 	check_eq(ItemDB.normalize_grade(&"nothing"), -1, "unknown item has no grade")
 
 
+## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md on the branch docs/design-gear; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
+## fable-icons/, a line one dot thick in UiText.DIM alone, the two outermost dots empty. They are no items: WornPanel reads them (ItemIcons.outline_of;
+## tests/test_slots.gd).
+func _check_slot_outlines() -> void:
+	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
+	for part: String in ["hat", "armor", "gloves", "bottom", "shoes", "cloak"]:
+		var path: String = ItemIcons.FABLE_DIR + "slot_%s_f01.png" % part
+		var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+		if not check(tex != null, "the %s slot has its outline" % part):
+			continue
+		var src: String = src_dir.path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src), "%s: a byte copy of fable-icons/%s" % [part, path.get_file()])
+		var img: Image = tex.get_image()
+		if not check_eq(img.get_size(), Vector2i(16, 16), "%s: 16x16" % part):
+			continue
+		var dots: int = 0
+		var odd: int = 0
+		var edge: int = 0
+		var blocks: int = 0
+		for y: int in 16:
+			for x: int in 16:
+				var c: Color = img.get_pixel(x, y)
+				if c.a8 == 0:
+					continue
+				dots += 1
+				odd += int(c.a8 != 255 or c.to_html(false) != UiText.DIM.to_html(false))
+				edge += int(x < 2 or y < 2 or x > 13 or y > 13)
+				blocks += int(x < 15 and y < 15 and img.get_pixel(x + 1, y).a8 > 0 and img.get_pixel(x, y + 1).a8 > 0 and img.get_pixel(x + 1, y + 1).a8 > 0)
+		check(dots >= 30, "%s: a drawing (%d dots)" % [part, dots])
+		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, two dots of edge empty (the slot's inner frame runs over the outer one), a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
+
+
 ## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
 ## their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
 ## cool grey (B > R) anywhere.
@@ -287,7 +322,7 @@ func _check_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id):  # the herbs are carried as a picked sprig
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
-	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]:
+	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.CALL_LEADER, Config.CALL_SAINT]:
 		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a code picture that is no item" % row_id)
 	for code: StringName in ItemIcons.MAPS:
 		var rows: Array = ItemIcons.MAPS[code]
@@ -402,6 +437,17 @@ func _check_remove_split_move() -> void:
 	inv.add(&"pickaxe", 1)
 	check_eq(inv.stack_at(3).id, &"pickaxe", "pickaxe in slot 3")
 	check_eq(inv.split_half(3), -1, "a single item does not split")
+	# format-29 (review): what splits off is part of the stack it came from, not a new stack of that item (a piece that wears lies one to a
+	# slot, so no game move splits one: two forced into a slot show the rule).
+	var worn: Inventory = Inventory.new(3, 1)
+	worn.slots[0] = ItemStack.new(&"sword_t1", 2, ItemDB.Grade.NONE, 17)
+	worn.slots[0].rune = 9
+	worn.slots[0].element2 = 2
+	worn.slots[0].tempered = 3
+	var half: int = worn.split(0, 1)
+	check(half == 1 and worn.stack_at(0).count == 1 and Storage.same_stack(worn.stack_at(1), worn.stack_at(0)) and worn.stack_at(1) != worn.stack_at(0)
+		and worn.stack_at(1).durability == 17 and worn.stack_at(1).rune == 9 and worn.stack_at(1).element2 == 2 and worn.stack_at(1).tempered == 3,
+		"format-29: what a split takes off keeps the stack's durability, inscription and tempered uses (%s | %s)" % [worn.stack_at(0), worn.stack_at(1)])
 	# Merge, partial merge, move to empty, swap, no-ops.
 	check(inv.move(2, 1), "merge 6 onto 7")
 	check(inv.is_empty_slot(2) and inv.stack_at(1).count == 13, "merged into 13, source emptied")
@@ -425,6 +471,110 @@ func _check_remove_split_move() -> void:
 
 ## 2-1b: X (Main.swap_slot): from anything else to the class weapon (any tier); from the weapon back to the slot X remembered, if it
 ## still holds something; no weapon: nothing.
+## format-29 (review): Storage.same_stack is what most checks of a piece's cells ask (the wire, the files, a chest): it tells two stacks apart by
+## every field, the three cells too.
+func _check_same_stack() -> void:
+	var a: ItemStack = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 17)
+	a.rune = 9
+	a.element2 = 2
+	a.tempered = 7
+	check(Storage.same_stack(null, null) and not Storage.same_stack(a, null) and not Storage.same_stack(null, a), "same_stack: two empty slots are the same, one is not")
+	check(Storage.same_stack(a, a.copy()) and Storage.same_stack(a.copy(), a), "same_stack: a stack and its copy")
+	var others: Dictionary[String, ItemStack] = {}
+	for what: String in ["item", "count", "grade", "durability", "rune", "second element", "tempered uses"]:
+		others[what] = a.copy()
+	others["item"].id = &"bow_t1"
+	others["count"].count = 2
+	others["grade"].grade = ItemDB.Grade.FINE
+	others["durability"].durability = 16
+	others["rune"].rune = 8
+	others["second element"].element2 = 0
+	others["tempered uses"].tempered = 6
+	for what: String in others:
+		check(not Storage.same_stack(a, others[what]) and not Storage.same_stack(others[what], a), "same_stack: another %s is another stack" % what)
+
+
+## format-29 (review): the fields of a stack, each with a value it can hold other than a new stack's and the stack that can carry it through
+## every codec ("piece": one that wears, one to a slot, without a grade; "pile": some of a graded item). ItemStack's fields are listed by hand
+## wherever a stack is copied, compared, written or read (STACK_PLACES): a field it gains fails _check_stack_fields until it is here, and
+## that check then says which of the places drops it.
+const STACK_FIELDS: Dictionary[String, Array] = {
+	"id": ["piece", &"bow_t1"], "count": ["pile", 7], "grade": ["pile", ItemDB.Grade.FINE], "durability": ["piece", 17],
+	"tempered": ["piece", 7], "rune": ["piece", 9], "element2": ["piece", 2]}
+const STACK_PLACES: String = "ItemStack.copy (part() goes through it), Storage.same_stack, EditLog.write_stack, read_stack and valid_stack (a chest's cell), " \
+	+ "NetProtocol.write_slot and read_slot (the bag's slot on the wire), CharacterSave._stack_json and _read_stack (the character file)"
+
+
+static func _fields_base(kind: String) -> ItemStack:
+	return ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 5) if kind == "piece" else ItemStack.new(&"wild_healing", 3, ItemDB.Grade.COMMON)
+
+
+## Whether `st` is a stack whose `field` holds `value`.
+static func _field_is(st: ItemStack, field: String, value: Variant) -> bool:
+	if st == null:
+		return false
+	var got: Variant = st.get(field)
+	var same: bool = got == value
+	return same
+
+
+## format-29 (review): every script variable of ItemStack, set to a value of its own, survives copy() and part(), tells in Storage.same_stack,
+## and comes back from a chest's cell, the bag's slot on the wire and the character file.
+func _check_stack_fields() -> void:
+	var script: Script = _fields_base("piece").get_script()
+	var found: PackedStringArray = []
+	for prop: Dictionary in script.get_script_property_list():
+		var usage: int = prop["usage"]
+		if (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+			continue
+		var field: String = prop["name"]
+		found.append(field)
+		if not check(STACK_FIELDS.has(field), ("ItemStack has a field `%s` this test does not know. Add it to STACK_FIELDS (tests/test_items.gd) with a value, "
+				+ "and carry it in every place that lists a stack's fields by hand: %s") % [field, STACK_PLACES]):
+			continue
+		var kind: String = STACK_FIELDS[field][0]
+		var value: Variant = STACK_FIELDS[field][1]
+		var base: ItemStack = _fields_base(kind)
+		var st: ItemStack = _fields_base(kind)
+		st.set(field, value)
+		if not check(_field_is(st, field, value) and not _field_is(base, field, value) and EditLog.valid_stack(st),
+				"stack field %s: %s is a value a %s can hold, and not a new one's (%s)" % [field, value, kind, st]):
+			continue
+		check(not Storage.same_stack(st, base) and not Storage.same_stack(base, st), "stack field %s: Storage.same_stack tells the two apart" % field)
+		var copied: ItemStack = st.copy()
+		check(copied != st and _field_is(copied, field, value) and Storage.same_stack(copied, st), "stack field %s: copy() keeps it (%s)" % [field, copied])
+		var whole: ItemStack = st.part(st.count)
+		check(whole != st and _field_is(whole, field, value) and Storage.same_stack(whole, st), "stack field %s: part() keeps it (%s)" % [field, whole])
+		var cell: PackedByteArray = PackedByteArray()
+		cell.resize(EditLog.STACK_BYTES)
+		EditLog.write_stack(cell, 0, st)
+		var cell_read: Array = EditLog.read_stack(cell, 0)
+		var from_cell: ItemStack = cell_read[0]
+		var cell_valid: bool = cell_read[1]
+		check(cell_valid and from_cell != null and _field_is(from_cell, field, value) and Storage.same_stack(from_cell, st),
+			"stack field %s: a chest's cell carries it (EditLog.write_stack / read_stack: %s)" % [field, from_cell])
+		var slot: PackedByteArray = PackedByteArray()
+		NetProtocol.write_slot(slot, st)
+		var slot_read: Array = NetProtocol.read_slot(slot, 0)
+		var from_slot: ItemStack = slot_read[0]
+		var slot_size: int = slot_read[1]
+		check(slot_size == slot.size() and from_slot != null and _field_is(from_slot, field, value) and Storage.same_stack(from_slot, st),
+			"stack field %s: the bag's slot on the wire carries it (NetProtocol.write_slot / read_slot: %s)" % [field, from_slot])
+		var sheet: CharacterSave.Sheet = CharacterSave.Sheet.new()
+		sheet.name = "fields"
+		sheet.class_id = "paladin"
+		sheet.stacks[0] = st
+		var file: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(sheet))
+		var from_file: ItemStack = file.character.stacks[0] if file.ok() else null
+		check(file.ok() and file.fitted.is_empty() and from_file != null and _field_is(from_file, field, value) and Storage.same_stack(from_file, st),
+			"stack field %s: the character file carries it (CharacterSave: %s %s)" % [field, from_file, file.error])
+	var known: PackedStringArray = PackedStringArray(STACK_FIELDS.keys())
+	found.sort()
+	known.sort()
+	check_eq(found, known, "ItemStack's fields are the ones this test walks (one that left it goes out of STACK_FIELDS)")
+	note("format-29: %d fields of a stack through copy, part, same_stack, a chest's cell, the bag's slot and the character file" % found.size())
+
+
 func _check_swap() -> void:
 	var inv: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
 	check_eq(Main.swap_slot(inv, "paladin", -1), -1, "X with no weapon: nothing")

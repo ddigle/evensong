@@ -33,6 +33,9 @@ func run() -> Array[String]:
 	await _check_guard()
 	await _check_pair()
 	await _check_collection_carry()
+	await _check_choice_kept()
+	await _check_foes_carried()
+	await _check_character_kept()
 	await _check_cut_write()
 	await _check_down_quit()
 	await _check_processes()
@@ -167,6 +170,10 @@ func _check_restart() -> void:
 	a.prayer.prayers = 3  # prayers made (the next one's directions)
 	a.world_progress().pass_time(1, 0)  # R92: the second morning, the farmer served on it
 	a.world_progress().serve(&"farmer")
+	a.world_progress().bought[&"stone"] = 60  # format-29: the day's cells (the merchant's by sales; the favour's count is the farmer's, above)
+	a.world_progress().mark(WorldProgress.MARK_LAMPS | 0x80)
+	a.world_progress().set_road_place(1, 3)
+	a.world_progress().set_road_place(3, 5)  # the fourth road: the cell's high byte
 	a.note_collection()
 	var spot: Vector2i = a.world.data.altar_rect.position + Vector2i(-6, 6)
 	a.world.apply_edit(Building.edit_for(&"stone_wall", spot))
@@ -196,6 +203,10 @@ func _check_restart() -> void:
 	var on_disk: WorldSave.Saved = WorldSave.load_from(_world_file("keep"))
 	check(on_disk.ok() and on_disk.hashes[Config.MAP_SURFACE] == saved_hash, "quitting wrote the world as it was")
 	check_eq(on_disk.ticks, 32, "with its 32 ticks of play")
+	var first_file: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("keep")))
+	check_eq(first_file.get("TALE"), PackedByteArray([1, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 1]), "format-29: the favour done is in the file: TALE, 'farmer' 1")
+	check_eq([first_file.get("SOLD"), first_file.get("LIFE")], [PackedByteArray([1, 1, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 60, 0]), PackedByteArray([1, 0x82, 0xC0, 0xA0])],
+		"format-29: with the money bought today (SOLD) and the day's marks and the pilgrim roads (LIFE: the second's place 3, the fourth's 5)")
 	var b: Main = await _open(["--world=keep", "--character=hero"])
 	if not check(b.loaded != null and b.player != null, "the world and the character open again"):
 		_quit(b)
@@ -208,6 +219,12 @@ func _check_restart() -> void:
 	check(b.world_progress().day == 2 and b.world_progress().day_tier == 1 and b.world_progress().served == ([&"farmer"] as Array[StringName]),
 		"R92: the villagers' day and whom it served, no day gone by on loading")
 	check(b.world_progress() == b.worlds[Config.MAP_DUNGEON].data.progress, "one progress on both maps again")
+	var wp: WorldProgress = b.world_progress()
+	check(wp.tales == ({&"farmer": 1} as Dictionary[StringName, int]) and wp.bought == ({&"stone": 60} as Dictionary[StringName, int])
+		and wp.marks == (WorldProgress.MARK_LAMPS | 0x80) and wp.road_place(1) == 3 and wp.road_place(0) == -1 and wp.road_place(3) == 5 and wp.road_place(2) == -1
+		and wp.road == 0xA0C0,
+		"format-29: the farmer's one favour, the money bought today, the day's marks and the pilgrim road survived the restart (%s %s %d %d)" % [
+		wp.tales, wp.bought, wp.marks, wp.road])
 	var fb: BossFight = b.boss_fight()
 	check(b.world_progress().boss_defeated and fb != null and fb.sim.state == BossSim.State.DEAD, "the boss stays dead")
 	var pillars_after: Array = []
@@ -242,6 +259,9 @@ func _check_restart() -> void:
 		var shown: Dictionary[String, int] = b.worlds[m].view_check()
 		check(shown["mismatches"] == 0 and shown["missing"] == 0 and shown["cells"] > 0, "map %d: the loaded world is drawn as its data (%s)" % [m, str(shown)])
 	_quit(b)
+	var second_file: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("keep")))
+	check_eq([second_file.get("SOLD"), second_file.get("TALE"), second_file.get("LIFE")], [first_file.get("SOLD"), first_file.get("TALE"), first_file.get("LIFE")],
+		"format-29: quitting again wrote the three sections as they were")
 
 
 ## A character carried from world A into world B: its inventory comes along, A's chest does not.
@@ -738,8 +758,368 @@ func _check_collection_carry() -> void:
 	check(fresh.ok() and fresh.maps[Config.MAP_SURFACE].collection.count() == 1, "the world file holds that one entry")
 
 
+## format-29: the skill a class chose for key 3 is the world's (its collection's cell, Main.keep_choice), and it plays only in a run with
+## --test-choice. Chosen, saved and opened again with the flag it is in the slot; opened without the flag the slot is empty, key 3 locked,
+## nothing can be chosen and the cell stays in the file as it was. Each class of a world has its own; none chosen is 0 in the file; what the
+## flag puts in by itself is in the slot only and the world's bytes stay what they were; a cell whose number the class has not opens as
+## none, with the file's note; in a session nothing is filled or kept.
+func _check_choice_kept() -> void:
+	var paladin: int = Config.CLASSES.find("paladin")
+	var miner: int = Config.CLASSES.find("miner")
+	var flag: CliOptions = CliOptions.parse(PackedStringArray(["--test-choice"]))
+	var a: Main = await _open(["--world=chosen", "--character=pal", "--class=paladin"])
+	_step(a, 1)
+	check(a.player.skills.choice == &"" and a.world_collection().chosen() == Collection.new().chosen(), "a new world: nothing chosen, nothing in the slot")
+	check(not a.keep_choice(a.player, Skills.JUDGEMENT) and a.player.skills.choice == &"" and a.world_collection().chosen_at(paladin) == 0,
+		"without --test-choice nothing is chosen: the slot and the world's cell as they were")
+	var plain: PackedByteArray = a.capture_world()
+	check_eq(SaveWorldTest.differing(a.capture_world(), plain), PackedStringArray(), "setup: the world's bytes do not move by themselves")
+	a._apply_test_options(flag)
+	check_eq([a.choice_on, a.player.skills.choice, Skills.slot_skill(a.player, Skills.Slot.CHOICE)], [true, Skills.BULWARK, Skills.BULWARK],
+		"--test-choice: the first skill of the class goes into the slot by itself")
+	check_eq(SaveWorldTest.differing(a.capture_world(), plain), PackedStringArray(), "and the world's bytes are what they were: the flag leaves nothing in a file")
+	check_eq(a.world_collection().chosen_at(paladin), 0, "the paladin's cell with them")
+	check(a.save_now("test") and WorldSave.load_from(_world_file("chosen")).maps[Config.MAP_SURFACE].collection.chosen() == Collection.new().chosen(),
+		"saved so: every cell 0")
+	# Chosen in the panel: the cell, then the slot from it.
+	var revision: int = a.world_collection().revision
+	a.toggle_collection()
+	check(a.hud.choice.visible and a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position), "setup: the panel is open, in the altar's light")
+	a.choose_skill(Skills.JUDGEMENT)
+	check_eq([a.world_collection().chosen_at(paladin), a.player.skills.choice, a.world_collection().revision], [2, Skills.JUDGEMENT, revision + 1],
+		"the judgement chosen: the world's cell holds its number, the slot the skill")
+	a.choose_skill(Skills.JUDGEMENT)
+	check_eq(a.world_collection().revision, revision + 1, "the same again changes nothing")
+	a.close_collection()
+	_quit(a)
+	var kept: WorldSave.Saved = WorldSave.load_from(_world_file("chosen"))
+	check(kept.ok() and kept.fitted.is_empty() and kept.maps[Config.MAP_SURFACE].collection.chosen_at(paladin) == 2
+		and kept.maps[Config.MAP_SURFACE].collection.chosen().count(0) == Collection.CLASSES - 1, "quitting wrote it: the paladin's cell 2, every other 0")
+	var cells: PackedByteArray = kept.maps[Config.MAP_SURFACE].collection.chosen()
+	# Opened again without the flag: the choice skills are not in this run. The slot is empty all the while, key 3 locked, the panel has no
+	# choice, nothing can be chosen, and the world's cell goes through the play, a save and the quit as the file had it.
+	var b: Main = await _open(["--world=chosen", "--character=pal"])
+	var slots: Array = [b.player.skills.choice]
+	check_eq([b.choice_on, b.player.skills.choice, Skills.slot_skill(b.player, Skills.Slot.CHOICE), Skills.refusal(b.player, Skills.Slot.CHOICE)],
+		[false, &"", &"", Skills.WHY_LOCKED], "opened again without --test-choice: nothing in the slot, key 3 locked")
+	check_eq(b.world_collection().chosen(), cells, "the world still has the paladin's judgement")
+	b.toggle_collection()
+	check(b.hud.collection.is_open() and not b.hud.choice.visible, "the collection opens without the choice panel")
+	b.close_collection()
+	revision = b.world_collection().revision
+	for id: StringName in [Skills.BULWARK, Skills.JUDGEMENT, &""]:
+		check(not b.keep_choice(b.player, id), "without the flag '%s' is not chosen" % id)
+	_step(b, 30)
+	slots.append(b.player.skills.choice)
+	check(b.world_collection().chosen() == cells and b.world_collection().revision == revision, "the cell and the collection's revision as they were")
+	check(b.save_now("test") and WorldSave.load_from(_world_file("chosen")).maps[Config.MAP_SURFACE].collection.chosen() == cells,
+		"saved from that run: the paladin's cell is still 2")
+	slots.append(b.player.skills.choice)
+	_quit(b)
+	check_eq(slots, [&"", &"", &""], "and the slot was empty all the while")
+	check_eq(WorldSave.load_from(_world_file("chosen")).maps[Config.MAP_SURFACE].collection.chosen(), cells, "after the quit too")
+	# With the flag again: the saved choice, not the first of the class.
+	var b2: Main = await _open(["--world=chosen", "--character=pal"])
+	b2._apply_test_options(flag)
+	check_eq([b2.player.skills.choice, Skills.slot_skill(b2.player, Skills.Slot.CHOICE), Skills.refusal(b2.player, Skills.Slot.CHOICE)],
+		[Skills.JUDGEMENT, Skills.JUDGEMENT, ""], "opened again with --test-choice: the judgement is in the slot and key 3 plays it")
+	# In a session nothing is read or kept, flag or not (no session plays a choice skill yet).
+	b2.net.role = NetSession.Role.HOST
+	b2.player.skills.choice = &""
+	b2._fill_choice(b2.player)
+	check(b2.player.skills.choice == &"" and not b2.keep_choice(b2.player, Skills.BULWARK) and b2.world_collection().chosen_at(paladin) == 2
+		and b2.player.skills.choice == &"", "in a session the slot is not filled from the world and nothing is kept")
+	# review: nor does K open the choice panel there, though the flag is on (set by hand: no session's start reads it).
+	b2.toggle_collection()
+	check(b2.choice_on and b2.hud.collection.is_open() and not b2.hud.choice.visible, "in a session K opens the collection without the choice panel")
+	b2.close_collection()
+	# review: what Main asks the host for is a choice the wire has (0 to Collection.CHOICE_MAX). Another number is not sent: past the most
+	# it would not decode and the packet it rides in would be refused whole, a negative one would go out as 0.
+	b2.net.local_ops.clear()
+	for n: int in [-1, Collection.CHOICE_MAX + 1, 255, 256]:
+		b2.ask_choice(n)
+	check(b2.net.local_ops.is_empty(), "a choice of -1, %d, 255 or 256 is not asked for (%d requests waiting)" % [Collection.CHOICE_MAX + 1, b2.net.local_ops.size()])
+	b2.ask_choice(0)
+	b2.ask_choice(Collection.CHOICE_MAX)
+	var asked: Array[int] = []
+	for f: NetProtocol.InputFrame in b2.net.local_ops:
+		asked.append(f.slot if f.op == NetProtocol.Op.CHOOSE else -1)
+	check_eq(asked, [0, Collection.CHOICE_MAX] as Array[int], "none (0) and the last choice are: a CHOOSE each, the choice in its cell")
+	b2.net.local_ops.clear()
+	b2.net.role = NetSession.Role.OFFLINE
+	b2._fill_choice(b2.player)
+	check_eq(b2.player.skills.choice, Skills.JUDGEMENT, "(alone again: from the world)")
+	check(not b2.keep_choice(b2.player, Skills.UPHEAVAL) and b2.world_collection().chosen_at(paladin) == 2 and b2.player.skills.choice == Skills.JUDGEMENT,
+		"another class's skill is not kept")
+	_quit(b2)
+	# Another class in the same world: its own cell. One that is the first of its class, chosen in the panel, is kept too.
+	var c: Main = await _open(["--world=chosen", "--character=dig", "--class=miner"])
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner), c.world_collection().chosen_at(paladin)], [&"", 0, 2],
+		"a miner comes to that world: nothing chosen for his class, the paladin's as it was")
+	c._apply_test_options(flag)
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner)], [Skills.UPHEAVAL, 0], "the flag: the upheaval by itself, his cell still 0")
+	c.toggle_collection()
+	c.choose_skill(Skills.UPHEAVAL)
+	check_eq([c.player.skills.choice, c.world_collection().chosen_at(miner)], [Skills.UPHEAVAL, 1], "chosen in the panel, the same skill is the world's now")
+	c.close_collection()
+	_quit(c)
+	var d: Main = await _open(["--world=chosen", "--character=dig"])
+	check_eq([d.player.skills.choice, d.world_collection().chosen_at(miner), d.world_collection().chosen_at(paladin)], [&"", 1, 2],
+		"opened again without the flag: nothing in the miner's slot, each class its own cell in the world")
+	d._apply_test_options(flag)
+	check_eq(d.player.skills.choice, Skills.UPHEAVAL, "with the flag: the miner's upheaval")
+	check(d.keep_choice(d.player, Skills.BRIGHT_VEIN) and d.player.skills.choice == Skills.BRIGHT_VEIN and d.world_collection().chosen_at(miner) == 2,
+		"the bright vein chosen instead")
+	# Back to none, with the flag on: 0 in the world, and the flag puts the first skill of the class into the slot again, in memory only.
+	check(d.keep_choice(d.player, &""), "none chosen again")
+	check_eq([d.world_collection().chosen_at(miner), d.player.skills.choice, Skills.refusal(d.player, Skills.Slot.CHOICE)], [0, Skills.UPHEAVAL, ""],
+		"the world's cell is 0, and with the flag on the first skill of the class is in the slot by itself")
+	_quit(d)
+	var none: WorldSave.Saved = WorldSave.load_from(_world_file("chosen"))
+	check(none.ok() and none.maps[Config.MAP_SURFACE].collection.chosen_at(miner) == 0 and none.maps[Config.MAP_SURFACE].collection.chosen_at(paladin) == 2,
+		"saved: the miner's cell 0, the paladin's still 2")
+	var e: Main = await _open(["--world=chosen", "--character=pal"])
+	e._apply_test_options(flag)
+	check_eq(e.player.skills.choice, Skills.JUDGEMENT, "and the paladin, with the flag, finds his judgement there")
+	_quit(e)
+	# A cell with a number the class has not (a file of a build to come, a hand edit): the file's rule, 0 with its note; with the flag the
+	# slot is filled as with none chosen.
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("chosen")), order)
+	var raw: PackedByteArray = SaveWorldTest.map_parts(sections["MAP0"])["raw"]
+	var cell: int = SaveWorldTest.collection_at(raw) + 1 + NetProtocol.COLLECTION_CHOSEN_AT + paladin
+	check_eq(raw[cell], 2, "setup: the paladin's cell in the file")
+	SaveWorldTest._write(_world_file("chosen"), SaveWorldTest._surface_patched(sections, order, cell, Collection.CHOICE_MAX))
+	var f: Main = await _open(["--world=chosen", "--character=pal"])
+	if check(f.loaded != null and f.player != null, "a world whose paladin chose a third skill, which no class has, opens"):
+		check_eq(f.loaded.fitted, PackedStringArray(["surface: 1 chosen skills this game's classes do not have left out"]), "with the file's note")
+		check_eq([f.player.skills.choice, f.world_collection().chosen_at(paladin)], [&"", 0], "none chosen: the slot empty, the cell 0")
+		f._apply_test_options(flag)
+		check_eq([f.player.skills.choice, f.world_collection().chosen_at(paladin)], [Skills.BULWARK, 0], "with the flag: the first of the class, as with none chosen")
+	_quit(f)
+	# A world older than the cells (a format 6 file has no room for a chosen skill): none chosen, the flag's fill as in a new world, and
+	# saved again it is this build's file with every cell 0.
+	_quit(await _open(["--world=olden", "--character=pal"]))
+	var old_sections: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(
+		SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("olden"))), 6)
+	if not check(not old_sections.is_empty(), "setup: the world as a format 6 file held it"):
+		return
+	SaveWorldTest._write(_world_file("olden"), SaveWorldTest.rebuild(old_sections, WorldSave.TAGS_V6, 6))
+	check_eq(FileAccess.get_file_as_bytes(_world_file("olden")).decode_u16(4), 6, "setup: a format 6 file")
+	var g: Main = await _open(["--world=olden", "--character=pal"])
+	if check(g.loaded != null and g.loaded.ok() and g.player != null, "a format 6 world opens"):
+		check(g.player.skills.choice == &"" and g.world_collection().chosen() == Collection.new().chosen()
+			and Skills.refusal(g.player, Skills.Slot.CHOICE) == Skills.WHY_LOCKED, "with nothing chosen: key 3 locked")
+		g._apply_test_options(flag)
+		check_eq([g.player.skills.choice, g.world_collection().chosen_at(paladin)], [Skills.BULWARK, 0], "the flag fills the slot as in a new world")
+	_quit(g)
+	var lifted: PackedByteArray = FileAccess.get_file_as_bytes(_world_file("olden"))
+	var relit: WorldSave.Saved = WorldSave.load_from(_world_file("olden"))
+	check(lifted.decode_u16(4) == WorldSave.FORMAT_VERSION and relit.ok() and relit.fitted.is_empty()
+		and relit.maps[Config.MAP_SURFACE].collection.chosen() == Collection.new().chosen(), "saved again as this build's file: every cell 0")
+
+
+## format-29, commit 6: the foes' cells of the world file over a restart of the offline game. What its arenas and its progress hold (the
+## elites' rest, a heretic's marks, the third boss's flag, who paid for a call) is written from them and taken back; what nothing here runs
+## (the third boss's fight: only a file has it) is handed back as the file had it, and the procession goes on from it. The save's guard (_world_part: never a
+## file its own reader would fit) lets every one of them through.
+func _check_foes_carried() -> void:
+	var a: Main = await _open(["--world=foes", "--character=warden", "--class=paladin"])
+	var arena: Arena = a.arenas[Config.MAP_SURFACE]
+	var at: Vector2i = a.world.data.altar_rect.position + Vector2i(-9, -9)
+	var kinds: Array[StringName] = [HereticSim.PRIEST, HereticSim.ROOT, HereticSim.KNIFE]
+	for i: int in kinds.size():
+		arena.spawn_heretic(Arena.spawn_feet(at + Vector2i(2 * i, 0)), kinds[i], i < 2)
+	var marks: PackedByteArray = [0x01, 0x04, 0x18]  # the priest raised one, the root sank twice, a knife bears a crystal and the torch
+	if not check(arena.kinds_on and arena.heretics.size() == 3, "setup: three heretics of the kinds stand on the surface"):
+		_quit(a)
+		return
+	arena.heretics[0].spent = true
+	arena.heretics[1].sinks = 2
+	arena.heretics[2].bearer = true
+	arena.heretics[2].torch = true
+	arena.elite_rest = 1234
+	var pid: int = arena.heretics[0].id
+	var shrines: Array[int] = a.spread.standing_shrines()
+	a.world_progress().boss3_defeated = true
+	check(a.world_progress().set_paid(WorldProgress.BOSS_SAINT, 0x12) and a.world_progress().set_paid(WorldProgress.BOSS_THIRD, 0x01), "setup: two calls paid for")
+	_quit(a)
+	var order: PackedStringArray = []
+	var first: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")), order)
+	var none: Dictionary[String, PackedByteArray] = SaveWorldTest.foes_none()
+	if not check(first.has("ARN0") and first.has("PROC") and order == WorldSave.TAGS, "the world was written (the guard let the cells through)"):
+		return
+	var written: PackedByteArray = []
+	for place: int in SaveWorldTest.arena_marks_at(first["ARN0"]):
+		written.append(first["ARN0"][place])
+	check(written == marks and first["ARN0"].decode_u32(first["ARN0"].size() - 4) == 1234, "the file has the heretics' marks and the elites' rest (%s)" % written)
+	check_eq(first["CALL"], PackedByteArray([3, 0, 0, 0x12, 0, 0x01, 0]), "who paid for each call")
+	check_eq([first["BOS3"], first["PROC"], first["DGEN"]], [PackedByteArray([1, 0]), none["PROC"], none["DGEN"]],
+		"the third boss killed (no fight of its own here), no procession, this game's generator")
+	# Only a file has a third boss's fight and a procession: put there by hand, they come back as they were.
+	var shrine: int = shrines[0]
+	var third: PackedByteArray = [1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 2, 77, 0, 0, 0, 5, 0, 0, 0, 2, 3, 0, 1, 0, 0, 0]
+	var walk: PackedByteArray = [1, shrine, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x60, 0x01, 3, 0]
+	var on: PackedByteArray = [1, shrine, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x63, 0x01, 3, 0]
+	var hand: Dictionary[String, PackedByteArray] = first.duplicate()
+	hand["BOS3"] = third
+	hand["PROC"] = walk
+	var night: PackedByteArray = [0, 0, 0, 0]
+	night.encode_u32(0, Config.DAY_TICKS + 5)
+	hand["TIME"] = night
+	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
+	var b: Main = await _open(["--world=foes", "--character=warden"])
+	if not check(b.loaded != null and b.loaded.ok() and b.player != null, "the world with a third boss's fight and a procession opens"):
+		_quit(b)
+		return
+	check_eq(b.loaded.fitted, PackedStringArray(), "with nothing to fit (the spread has the shrine, the surface the priest)")
+	check(b.loaded.boss3 != null and b.loaded.boss3.clock == 77 and b.loaded.procession != null and b.loaded.procession.priest == pid
+		and b.loaded.procession.prayed == 0x160, "the file's third boss and procession are kept as read")
+	var again: Arena = b.arenas[Config.MAP_SURFACE]
+	var live: PackedByteArray = []
+	for h: HereticSim in again.heretics:
+		live.append(WorldSave.heretic_marks(h))
+	check(live == marks and again.elite_rest == 1234, "the arena goes on with the marks and the rest (%s, %d)" % [live, again.elite_rest])
+	check(b.world_progress().boss3_defeated and b.world_progress().paid == PackedInt32Array([0, 0x12, 0x01]), "the progress with the third boss and the calls")
+	_step(b, 3)
+	_quit(b)
+	var second: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")))
+	check_eq([second.get("BOS3"), second.get("PROC"), second.get("CALL"), second.get("DGEN")], [third, on, first["CALL"], none["DGEN"]],
+		"quitting wrote the third boss's fight and the calls as the file had them, and the procession three ticks of prayer on")
+	var kept: PackedByteArray = []
+	var arn: PackedByteArray = second.get("ARN0", PackedByteArray())
+	for place: int in SaveWorldTest.arena_marks_at(arn):
+		kept.append(arn[place])
+	check(kept == marks and arn.size() > 4 and arn.decode_u32(arn.size() - 4) == 1231, "with the marks, and the rest three ticks shorter (%s, %d)" % [
+		kept, arn.decode_u32(arn.size() - 4) if arn.size() > 4 else -1])
+	var back: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
+	check(back.ok() and back.fitted.is_empty() and back.ticks == 3, "and that file reads exactly, three ticks on")
+	await _check_procession_night(PackedByteArray([1, shrine, 0, 0, 0, 0, 0, 0, 0, 0]), pid)
+
+
+## format-29 (review 6): the file's procession is its night's. Set at dusk, it is alive through that dusk, the night and the dawn, and the
+## world written then has it as the file had it; the moment the clock is past its end (a day begins: WorldProgress.day_began, the edge a
+## day is counted on) there is none any more, whatever stands on the surface. An edge of the clock, never the hour it is: the dusk is no
+## night yet (DayClock.night), and a clock that stands still ends nothing. `walk`: one that has not set out (the elites' rest keeps it), put into
+## the world "foes", `pid` a priest there.
+func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
+	var order: PackedStringArray = []
+	var hand: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")), order)
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	var cycle: int = DayClock.cycle()
+	var time: PackedByteArray = [0, 0, 0, 0]
+	time.encode_u32(0, dusk + 5)
+	hand["TIME"] = time
+	hand["PROC"] = walk
+	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
+	var m: Main = await _open(["--world=foes", "--character=warden"])
+	if not check(m.loaded != null and m.loaded.ok() and m.loaded.fitted.is_empty() and m.loaded.procession != null and m.day_clock.ticks == dusk + 5
+			and m.day_clock.phase() == DayClock.Phase.DUSK and not m.day_clock.night(), "a world with a procession opens at dusk (no night yet)"):
+		_quit(m)
+		return
+	var none: PackedByteArray = SaveWorldTest.foes_none()["PROC"]
+	var proc: Callable = func() -> PackedByteArray: return SaveWorldTest.sections_of(m.capture_world()).get("PROC", PackedByteArray())
+	check_eq(proc.call(), walk, "written at once: the procession as the file had it")
+	# Every edge of the clock but the last: on in the dusk, the night falls, the dawn comes, the dawn's last tick.
+	for row: Array in [[dusk + 5, "on in the dusk"], [Config.DAY_TICKS - 1, "the night falls"], [cycle - Config.DAWN_TICKS - 1, "the dawn comes"],
+			[cycle - 2, "the dawn's last tick"]]:
+		var from: int = row[0]
+		m.day_clock.set_ticks(from)
+		_step(m, 1)
+		check_eq([m.day_clock.ticks, proc.call()], [from + 1, walk], "%s (tick %d, %s): written, it is the file's procession still" % [row[1],
+			m.day_clock.ticks, DayClock.PHASE_NAMES[m.day_clock.phase()]])
+	m.day_clock.pinned = true
+	_step(m, 2)
+	check_eq([m.day_clock.ticks, proc.call()], [cycle - 1, walk], "a clock that stands still on its last tick: nothing ends")
+	m.day_clock.pinned = false
+	var day: int = m.world_progress().day
+	_step(m, 1)
+	var arena: Arena = m.arenas[Config.MAP_SURFACE]
+	check(m.day_clock.ticks == 0 and m.world_progress().day == day + 1 and arena.heretics.any(func(h: HereticSim) -> bool: return h.id == pid),
+		"the clock is past its end: a day begins, and the priest still stands on the surface")
+	check_eq(proc.call(), none, "the procession was that night's: none is written from here")
+	check(m.loaded.procession == null and arena.heretics.any(func(h: HereticSim) -> bool: return h.torch), "(the torch a heretic carries stays its own)")
+	_step(m, 2)
+	_quit(m)
+	var after: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")))
+	var kept: PackedByteArray = []
+	var arn: PackedByteArray = after.get("ARN0", PackedByteArray())
+	for place: int in SaveWorldTest.arena_marks_at(arn):
+		kept.append(arn[place])
+	var read: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
+	check_eq(after.get("PROC"), none, "quitting wrote no procession")
+	check(kept.has(0x18) and read.ok() and read.fitted.is_empty() and read.procession == null,
+		"the torch's mark still on its heretic (%s), and that file reads exactly" % kept)
+
+
 ## M13 review: a crash in the very first write of a name leaves only its .tmp (no file, no backup): the name is new again (the .tmp set aside
 ## as .tmp.broken), not refused for good.
+## format-29 (docs/design/format.md "캐릭터 저장 2", the row of commit 3): what a character's file holds beside its bag goes through a run
+## and its saves. The recipe kept on the screen ("pinned") is the screen's; the gifts it has had and a later build's keys are the file's
+## (nothing in this build reads or changes them: Main carries them from save to save); the hidden hat and a worn piece of another part are
+## the inventory's. No item of this build is a hat and no key hides one, so the file is written by hand and one piece called a hat for
+## the length of the test (ItemDB's def, put back at the end).
+func _check_character_kept() -> void:
+	var a: Main = await _open(["--world=kept", "--character=keeper", "--class=paladin"])
+	_step(a, 1)
+	_quit(a)
+	var path: String = _character_file("keeper")
+	var fresh: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check_eq([JSON.stringify(fresh.get("worn")), fresh.get("hide_hat"), fresh.get("gifts"), fresh.has("pinned")],
+		[JSON.stringify({"hat": null, "gloves": null, "bottom": null, "shoes": null, "cloak": null}), false, [], false],
+		"a new character's file: five parts with nothing on them, the hat shown, no gifts, nothing kept on the screen")
+	var pin: Crafting.Recipe = null
+	for r: Crafting.Recipe in Crafting.recipes():
+		if pin == null and Crafting.pinnable(r, "paladin") and not r.is_upgrade():
+			pin = r
+	if not check(pin != null, "setup: a recipe a paladin may keep on the screen"):
+		return
+	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
+	def.part = Gear.PART_HAT
+	var later: Dictionary = {"records": {"leader": [1200, 4294967295]}, "keep": [3, 17]}
+	fresh["worn"] = {"hat": {"item": "armor_t2", "count": 1, "durability": 31, "rune": 7}}
+	fresh["hide_hat"] = true
+	fresh["pinned"] = String(pin.id)
+	fresh["gifts"] = ["hat", "spring_2"]
+	for key: Variant in later:
+		fresh[key] = later[key]
+	var by_hand: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	by_hand.store_string(JSON.stringify(fresh, "\t", false))
+	by_hand.close()
+	var b: Main = await _open(["--world=kept", "--character=keeper"])
+	_step(b, 1)
+	var inv: Inventory = b.player.inventory
+	check_eq([b.hud.pinned.id if b.hud.pinned != null else &"", inv.hide_hat, inv.piece(Gear.PART_HAT).durability if inv.piece(Gear.PART_HAT) != null else -1,
+		inv.piece(Gear.PART_HAT).rune if inv.piece(Gear.PART_HAT) != null else -1],
+		[pin.id, true, 31, 7], "opened: the recipe is on the screen again, the hat hidden, the piece on its part")
+	check(b.hud.pin_station == null and b.hud.pin_chests.is_empty() and not b.crafting_open(), "(no panel opened for it: its station is found when one is)")
+	check(b.save_now("test"), "a save in play")
+	_step(b, 3)
+	var mid: CharacterSave.Result = CharacterSave.load_from(path)
+	if check(mid.ok() and mid.fitted.is_empty(), "the file it wrote reads with nothing fitted: %s %s" % [mid.error, mid.fitted]):
+		check_eq([mid.character.pinned, mid.character.hide_hat, mid.character.gifts, mid.character.kept, mid.character.worn[0].durability if mid.character.worn[0] != null else -1],
+			[pin.id, true, PackedStringArray(["hat", "spring_2"]), later, 31], "and holds all of it: the recipe, the hidden hat, the gifts, the later build's keys, the worn hat")
+	# The screen lets the recipe go, the hat is shown and taken off: the next file says so, and still carries what is not this build's to change.
+	b.hud.pin_saved(null)
+	inv.set_hide_hat(false)
+	check_eq(Gear.unequip(inv, Gear.PART_HAT), "", "the hat taken off")
+	_quit(b)
+	var end: CharacterSave.Result = CharacterSave.load_from(path)
+	var end_text: String = FileAccess.get_file_as_string(path)
+	if check(end.ok() and end.fitted.is_empty(), "quitting wrote a file that reads with nothing fitted: %s %s" % [end.error, end.fitted]):
+		check_eq([end.character.pinned, end_text.contains("\"pinned\""), end.character.hide_hat, end.character.worn[0] == null, _held(path, &"armor_t2")],
+			[&"", false, false, true, 1], "no recipe kept (no \"pinned\" in the file), the hat shown, nothing on the head, the piece in the bag")
+		check_eq([end.character.gifts, end.character.kept], [PackedStringArray(["hat", "spring_2"]), later], "the gifts and the later build's keys as they were")
+		check(end_text.contains("4294967295") and not end_text.contains("4294967295."), "its whole number still whole")
+	# A third run that touches nothing: the file's own text again (but its time).
+	var c: Main = await _open(["--world=kept", "--character=keeper"])
+	_step(c, 1)
+	check(c.hud.pinned == null and c.character != null and c.character.gifts.size() == 2, "opened again: nothing on the screen, the gifts known")
+	_quit(c)
+	check_eq(SaveWorldTest.unsaved(FileAccess.get_file_as_bytes(path)), SaveWorldTest.unsaved(end_text.to_ascii_buffer()), "a run that changes nothing writes the same file")
+	def.part = Gear.PART_TOP
+
+
 func _check_cut_write() -> void:
 	var path: String = _world_file("cutw")
 	SaveWorldTest._write(path + SaveStore.TMP_EXT, "EVSW cut off".to_ascii_buffer())
@@ -776,7 +1156,8 @@ func _check_down_quit() -> void:
 	var p: Player = m.player
 	p.inventory.add(&"stone_a", 10)
 	var weapon_slot: int = Config.START_WEAPON_SLOT
-	var full: int = p.inventory.stack_at(weapon_slot).durability if p.inventory.stack_at(weapon_slot) != null else 0
+	p.inventory.slots[weapon_slot] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)  # the basic sword it starts with cannot wear
+	p.inventory.select(weapon_slot)
 	p.sim_position = m.world.spawn_point(0) + Vector2(0, 90)
 	check(not m.die_if_down(), "up: nothing happens")
 	p.take_hit(Config.PLAYER_HP_MAX * 4)
@@ -791,7 +1172,7 @@ func _check_down_quit() -> void:
 	var bag_at: Vector2i = m._bag_cell
 	check(p.inventory.count_of(&"stone_a") < 10 and m.deaths == 1, "the bag took part of what it held")
 	var worn: ItemStack = p.inventory.stack_at(weapon_slot)
-	check(worn == null or worn.max_durability() == 0 or worn.durability < full, "its gear wore")
+	check_eq(Gear.describe(worn), "sword_t1 96/120", "its gear wore")
 	var held: int = p.inventory.count_of(&"stone_a")
 	_quit(m)
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))

@@ -64,6 +64,43 @@ const MAPS: Dictionary[StringName, Array] = {
 		".kkkkkkkkkkkkkk.",
 		"................",
 	],
+	# The relic bench's rows that call a dead boss back (no item; PLACEHOLDER: the leader's hood with two burning eyes, the saint's broken halo).
+	&"call_leader": [
+		"................",
+		".......kk.......",
+		"......kBBk......",
+		".....kBBBBk.....",
+		"....kBBffBBk....",
+		"....kBfDDfBk....",
+		"...kBBDDDDBBk...",
+		"...kBDFDDFDBk...",
+		"...kBDFDDFDBk...",
+		"...kBDDDDDDBk...",
+		"...kBBDDDDBBk...",
+		"..kBBkBDDBkBBk..",
+		"..kBBkBBBBkBBk..",
+		".kBBBfBBBBfBBBk.",
+		".kkkkkkkkkkkkkk.",
+		"................",
+	],
+	&"call_saint": [
+		"................",
+		"....ggg..g......",
+		"...g......gg....",
+		"...g........g...",
+		"....gg....gg....",
+		"......kkkk......",
+		".....khhhhk.....",
+		"....khhhhhhk....",
+		"....khYhhYhk....",
+		"....khYhhYhk....",
+		"....kmhhhhmk....",
+		".....kmhhmk.....",
+		"....kssmmssk....",
+		"...kssYssYssk...",
+		"...kkkkkkkkkk...",
+		"................",
+	],
 	# 2-3: the second upgrade's row (PLACEHOLDER: the altar with two gold arrows up).
 	&"altar_upgrade2": [
 		"...gg......gg...",
@@ -181,8 +218,19 @@ static func texture_for(id: StringName) -> Texture2D:
 	return _cache[id]
 
 
-## R89: a piece of gear with an element on it: its plain item's icon with the element's small stone at the bottom right.
+## The outline an empty slot of worn part `part` (WornPanel.PARTS) shows: no item's icon (fable-icons/src/slots.py). Null for no such part.
+static func outline_of(part: StringName) -> Texture2D:
+	var id: StringName = StringName("slot_%s" % part)
+	if not _cache.has(id):  # kept: what is drawn holds no texture
+		_cache[id] = load(fable_path(id)) as Texture2D if ResourceLoader.exists(fable_path(id)) else null
+	return _cache[id]
+
+
+## R89: a piece of gear with an element on it: its plain item's icon with the element's small stone at the right, just over the durability
+## bar (Hud.DUR_AT), which hid all of it but its top while it lay in the corner.
 const ELEMENT_MARK: Array = [".kk.", "k21k", "k11k", "k10k", ".kk."]
+## PROVISIONAL (by eye): in the icon.
+const ELEMENT_AT: Vector2i = Vector2i(12, 8)
 const ELEMENT_COLORS: Dictionary[StringName, Array] = {
 	Element.FIRE: [Color8(0xc4, 0x3a, 0x2c), Color8(0xe0, 0x86, 0x1a), Color8(0xf5, 0xd9, 0x72)],
 	Element.ICE: [Color8(0x5d, 0x7b, 0x82), Color8(0x8f, 0xb0, 0xb4), Color8(0xd6, 0xe4, 0xe0)],
@@ -196,15 +244,14 @@ static func _element_texture(id: StringName) -> Texture2D:
 		var under: Texture2D = texture_for(Element.plain(id))
 		var img: Image = LightGen.to_rgba8(under.get_image())
 		var ramp: Array = ELEMENT_COLORS[Element.of(id)]
-		var at: Vector2i = Vector2i(SIZE - 4, SIZE - ELEMENT_MARK.size())
 		for y: int in ELEMENT_MARK.size():
 			var row: String = ELEMENT_MARK[y]
 			for x: int in row.length():
 				if row[x] == "k":
-					img.set_pixel(at.x + x, at.y + y, PALETTE["k"])
+					img.set_pixel(ELEMENT_AT.x + x, ELEMENT_AT.y + y, PALETTE["k"])
 				elif row[x] != ".":
 					var c: Color = ramp[int(row[x])]
-					img.set_pixel(at.x + x, at.y + y, c)
+					img.set_pixel(ELEMENT_AT.x + x, ELEMENT_AT.y + y, c)
 		_element_cache[id] = ImageTexture.create_from_image(img)
 	return _element_cache[id]
 

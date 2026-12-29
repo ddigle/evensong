@@ -21,7 +21,7 @@ var _dir: String = ""
 const GOLDEN_SURFACES: PackedStringArray = ["9c63523ade5a2d314fcb5083003532a3", "683d5997f287bf611db9a3ed5d8e4356"]
 const GOLDEN_ITEMS: String = "4e00c4067e2e237163367180e123e7fb"
 const ITEMS_BEFORE: int = 63
-const GOLDEN_RECIPES: String = "8b97b9b9e4446aaefd2a2d557baea05f"
+const GOLDEN_RECIPES: String = "a34e69a03f7c25796daf539ca881ec7d"
 const RECIPES_BEFORE: int = 35
 
 
@@ -344,7 +344,7 @@ func _check_old_world() -> void:
 	SaveWorldTest._write(store.world_path("Old"), FileAccess.get_file_as_bytes(FIXTURE_WORLD))
 	SaveWorldTest._write(store.character_path("r79"), FileAccess.get_file_as_bytes(FIXTURE_CHARACTER))
 	var saved: WorldSave.Saved = WorldSave.load_from(store.world_path("Old"))
-	if not check(saved.ok() and saved.fitted.is_empty(), "it loads: %s" % saved.error):
+	if not check(saved.ok() and SaveWorldTest.only_his_goods(saved), "it loads: %s" % saved.error):
 		return
 	var before: String = saved.maps[Config.MAP_SURFACE].content_hash()
 	var flags: Array = ["--world=Old", "--character=r79", "--test-no-spawns"]

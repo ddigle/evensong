@@ -34,7 +34,7 @@ const ROOT: StringName = &"root"
 ## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol, three bits: at most 8).
 const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT]
 ## The priest's cast: a heal or a shield (cast_kind).
-enum Cast { HEAL, SHIELD }
+enum Cast { HEAL, SHIELD, RAISE }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
@@ -57,6 +57,9 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
+## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved), and its search for the way.
+var off_ticks: int = 0
+var way_off: Movement.Search = null
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE
@@ -100,16 +103,54 @@ var look_now: bool = true
 var stun_ticks: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0
+## The weaker one that waits for that to end (Slow): not sent, and not in a save.
+var slow_next: Vector2i = Vector2i.ZERO
 ## M12b (PROVISIONAL "M12b 넓어진 빛 안의 이단", the host's AI only, not sent): the altar's light (its tier went up, Arena.sync_world; or the altar
 ## was carried when the world was saved and the file has it back, WorldSave.apply_arena)
 ## reached it where it stood; it walks straight out (Arena._walk_out_of_light) and this goes off once its box is outside.
 var lit_out: bool = false
+## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
+var march: PackedVector2Array = []
+## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
+var praying: bool = false
+## It minds nobody and goes its march (Procession's priest; not saved).
+var devout: bool = false
+## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
+var march_by: Vector2i = Vector2i(-1, -1)
+var astray: bool = false
+## Its own place in the wave's room ((-1, -1): none, or it gave up), which stays its home however often it is drawn off a little; and whether it is
+## off its march to look where it last saw its prey (Arena._seek): then back there.
+var post: Vector2i = Vector2i(-1, -1)
+var seeking: bool = false
+## How often it lost sight of its prey, on its march or from its place in the room, since it last struck, and where it last saw it. When, by its clock,
+## that last counted, and whether it looked up from its blind walk before that was over (a blow, poison, a taunt: look_now): then no loss counts
+## within Config.AMBUSH_BLIND_TICKS of the one before.
+var losses: int = 0
+var lost_at: int = 0
+var stirred: bool = false
+var seen_at: Vector2 = Vector2.ZERO
+## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
+var blind_ticks: int = 0
+## An ordinary one that leaves Config.BEARER_DROPS (Ambush). format-29: saved (the world file's ARNn, a heretic's marks byte).
+var bearer: bool = false
+## It carries a torch, as those of a procession do, and keeps it when that is over. format-29: saved (the world file's ARNn, the marks byte).
+var torch: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
+## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
+## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
+## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands). format-29: spent and sinks are saved
+## (the world file's ARNn, a heretic's marks byte: sinks 0..WorldSave.SINKS_MAX).
+var trick: bool = false
+var oath: bool = false
+var ring: bool = false
+var spent: bool = false
+var sinks: int = 0
+var sink_in: int = 0
 ## 2-3 (the host's AI only, not sent; cleared when its map empties): what an attack locked when it started: the firebomb's landing spot,
 ## the priest's cast (on whom, a heal or a shield), the elite's extra blows left (the crossbow's bolts, the firebomb's flask, the
 ## flagellant's charge), how far a charge has gone (px) and the players it passed while they dodged (node instance ids).
@@ -121,6 +162,8 @@ var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
 ## R75 (not saved, gone when its map empties): the ticks before a killed bloated one's body bursts (0: it will not).
 var burst_in: int = 0
+## Who killed it (a player's node instance id; 0: nobody, it burst by itself): the burst of its body is theirs.
+var killer: int = 0
 ## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
 ## and landing show (HereticArt.pose).
 var lunged: bool = false
@@ -146,6 +189,40 @@ func num_i(key: String) -> int:
 	return roundi(kind_num(kind, key))
 
 
+## Named elites: its trick's number `key` (Config.HERETIC_TRICKS).
+func trick_num(key: String) -> float:
+	var row_of: Dictionary = Config.HERETIC_TRICKS.get(kind, {})
+	var v: float = row_of.get(key, 0.0)
+	return v
+
+
+## An elite with its kind's first trick (HERETIC_KINDS elite_*).
+func again() -> bool:
+	return elite and not trick
+
+
+## Where the trick's fires (firebomb) or pools (bloated) come to lie round it.
+func ring_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var n: int = roundi(trick_num("spots"))
+	for i: int in n:
+		out.append(pos + Vector2(trick_num("ring_px"), 0.0).rotated(TAU * (float(i) / n + posmod(id, 5) / 5.0)))
+	return out
+
+
+## How far what its trick is about to do has come (0..1; 0: nothing under way): the firebomb's ring, the priest's raising, the bloated one's
+## swelling, the root on its way up (Arena.trick_marks).
+func trick_fill() -> float:
+	if not trick:
+		return 0.0
+	if sink_in > 0 and alive():
+		return 1.0 - float(sink_in) / maxf(trick_num("sink"), 1.0)
+	if kind == BLOATED:
+		return swell()
+	var shows: bool = kind == FIREBOMB and ring or kind == PRIEST and cast_kind == Cast.RAISE
+	return clampf(float(state_ticks) / maxi(telegraph(), 1), 0.0, 1.0) if shows and telegraphing() else 0.0
+
+
 ## 2-3: its full HP (the kind's; an elite's Config.HERETIC_ELITE_HP_PCT percent of it). The knife's = Config.HERETIC_HP.
 func max_hp() -> int:
 	return max_hp_of(kind, elite)
@@ -164,6 +241,20 @@ func make(k: StringName, is_elite: bool) -> void:
 	hp = max_hp()
 
 
+## Named elites: how near a player is when it first strikes (px): its trick's name shows a little before (Main).
+func first_strike_px() -> float:
+	match kind:
+		CROSSBOW, FIREBOMB:
+			return num("keep_max_px")
+		FLAGELLANT, HOUND:
+			return num("charge_range_px")
+		PRIEST:
+			return num("cast_range_px")
+		ROOT:
+			return num("bolt_range_px")
+	return 0.0
+
+
 ## 2-3: its walking speed unslowed (the knife's = Config.HERETIC_SPEED), its sight (Config.HERETIC_SIGHT_PX), its telegraph and its
 ## cooldown after an attack (Config.HERETIC_TELEGRAPH_TICKS, HERETIC_ATTACK_COOLDOWN_TICKS).
 func base_speed() -> float:
@@ -175,7 +266,7 @@ func sight() -> float:
 
 
 func telegraph() -> int:
-	return num_i("telegraph")
+	return roundi(trick_num("telegraph")) if oath else num_i("telegraph")
 
 
 func cooldown_ticks() -> int:
@@ -188,11 +279,13 @@ func cooldown_ticks() -> int:
 func attack_len() -> int:
 	match kind:
 		KNIFE:
+			if trick:
+				return maxi(attack_ticks(row()), telegraph() + roundi(trick_num("leap")))
 			return attack_ticks(row()) + (num_i("elite_gap") if elite else 0)
 		CROSSBOW:
-			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if elite else 0) + num_i("recover")
+			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if again() else 0) + num_i("recover")
 		FIREBOMB:
-			return telegraph() + (num_i("elite_gap") if elite else 0) + num_i("recover")
+			return telegraph() + (num_i("elite_gap") if again() else 0) + num_i("recover")
 	return telegraph() + num_i("recover")
 
 
@@ -301,7 +394,7 @@ func frame() -> int:
 
 ## 2-3: the blows one attack lands: one; an elite knife's two, an elite crossbow's elite_shots bolts, an elite firebomb's two flasks.
 func blows() -> int:
-	if not elite:
+	if not again():
 		return 1
 	match kind:
 		KNIFE, FIREBOMB:
@@ -364,6 +457,22 @@ func stunned() -> bool:
 ## M9b: slowed now (alive only).
 func slowed() -> bool:
 	return alive() and slow_ticks > 0 and slow_pct > 0
+
+
+## One more slow on it, and a tick of what it has (Slow).
+func slow_more(pct: int, ticks: int) -> void:
+	_slowed_by(Slow.add(Vector2i(slow_pct, slow_ticks), slow_next, Vector2i(pct, ticks)))
+
+
+func slow_tick() -> void:
+	if slow_ticks > 0:
+		_slowed_by(Slow.tick(Vector2i(slow_pct, slow_ticks), slow_next))
+
+
+func _slowed_by(both: Array[Vector2i]) -> void:
+	slow_pct = both[0].x
+	slow_ticks = both[0].y
+	slow_next = both[1]
 
 
 ## M9b: no stun, no slow (a death, the map emptying). 2-3: and no priest's shield.

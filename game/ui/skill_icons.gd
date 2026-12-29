@@ -1,6 +1,6 @@
 class_name SkillIcons
 extends RefCounted
-## M9a, 2-3 (● R73): the HUD's skill icons: every skill and the lock (the choice slot: not in the slice) have a picture, FABLE_DIR +
+## M9a, 2-3 (● R73): the HUD's skill icons: every skill, the choice skills (key 3) and the lock have a picture, FABLE_DIR +
 ## "<id>_f01.png" (16x16 like the item icons, drawn at the slot's (1, 1); assets/concept/05-ui/fable-skills, src/build.py --copy). The 3x5
 ## "R" glyph is for the signature key (the HUD's digits draw 1 2 3). Layout values are IMPL.
 

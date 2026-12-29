@@ -209,6 +209,20 @@ func _check_settings() -> void:
 	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
+	for on_row: Button in [panel._low, panel._screen] as Array[Button]:
+		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._aim, "down from %s: the row under it" % on_row.name)
+	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._aim, "and on, and back")
+	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
+	check(panel._aim.text == "끔" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
+	(panel.find_child("Aim", true, false) as Button).pressed.emit()
+	check(panel._aim.text == "켬" and SkillAim.on and GameSettings.load_from(path).aim_skills, "a press: aimed while the key is down, at once and written")
+	(panel.find_child("Aim", true, false) as Button).pressed.emit()
+	check(not SkillAim.on and not GameSettings.load_from(path).aim_skills, "again: as it was")
+	for said: Variant in ["yes", 1, "TRUE", "", true] as Array[Variant]:
+		var by_hand: ConfigFile = ConfigFile.new()
+		by_hand.set_value("play", "aim_skills", said)
+		by_hand.save(path)
+		check_eq(GameSettings.load_from(path).aim_skills, said is bool, "written by hand as %s (%s)" % [said, type_string(typeof(said))])
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 
@@ -832,6 +846,23 @@ func _check_reasons() -> void:
 	check(RoomText.ended(late, "lost the host", NetSession.EXIT_FAILED).contains("끊겼습니다"), "the host went while joining")
 	check(RoomText.ended(late, "world mismatch: x", NetSession.EXIT_WORLD_MISMATCH).contains("같은 빌드"), "another world")
 	check_eq(RoomText.ended(late, "left", NetSession.EXIT_OK), "", "left or cancelled: nothing to say")
+	# format-29 (review 6): a welcome this build does not read: another build's words, here one that names a dungeon generator this game has
+	# not. On a real join the world's chunks came before it, so the count of them must not make it "the world did not come whole".
+	var w: NetProtocol.Welcome = NetProtocol.Welcome.new()
+	w.packed_size = 1
+	w.chunk_count = 1
+	var ours: PackedByteArray = NetProtocol.encode_welcome(w)
+	w.dungeon_gen = WorldSave.DUNGEON_GEN + 1
+	var theirs: PackedByteArray = NetProtocol.encode_welcome(w)
+	check(NetProtocol.decode_welcome(ours).ok and not NetProtocol.decode_welcome(theirs).ok, "setup: a welcome that reads, and the same of another generator")
+	for payload: PackedByteArray in [theirs, PackedByteArray([1, 2, 3])]:
+		var other: NetSession = _client_session()
+		other.client.receiver.chunks = 3
+		other.client.on_welcome(payload)
+		var said: String = RoomText.ended(other, other.end_reason, NetSession.EXIT_FAILED)
+		check(other.over and other.end_reason == SessionClient.BAD_WELCOME and said == "방과 말이 통하지 않습니다. " + RoomText.SAME_BUILD,
+			"a welcome that is none (%d B), its chunks here: the room speaks another build's words (%s: %s)" % [payload.size(), other.end_reason, said])
+		check(not said.contains("월드를 다 받지") and not said.contains("bad welcome"), "not the slow line's words, and no English log line")
 
 
 ## The room and the address screens: their flags (the ones the command line has), the notes, and coming back to them.

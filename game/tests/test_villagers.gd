@@ -26,20 +26,27 @@ func run() -> Array[String]:
 		_layout = JSON.parse_string(FileAccess.get_file_as_string(OTHERS[kind]))
 		_check_day()
 		_check_away()
+		_check_rain()
 	_kind = Village.Kind.OAK
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_away()
+	_check_rain()
+	_check_rain_shown()
 	_check_hold()
 	_check_pictures()
 	await _check_view()
 	_check_eased()
 	_check_lines()
 	_check_true_lines()
+	_check_deeds()
+	_check_notices()
 	_check_requests()
 	_check_no_profit()
 	_check_hand_over()
 	_check_visit()
 	_check_save()
+	_check_life_cells()
+	_check_life_save()
 	await _check_main()
 	return failures
 
@@ -123,6 +130,122 @@ func _check_day() -> void:
 	var one: Dictionary = _layout["villagers"][0]
 	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
 	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")
+
+
+## In the rain each runs to its door and waits there out of doors, in sight, then goes back into its day, never with a jump, on its own ways.
+func _check_rain() -> void:
+	var doors: Dictionary[Vector2i, bool] = {}
+	var d: WorldData = _oak(2)
+	var ran: Array[int] = []
+	var left: Array[int] = []
+	for e: Variant in _layout["villagers"]:
+		var entry: Dictionary = e
+		var door: Vector2i = Villagers._cell(entry["door"])
+		doors[door] = true
+		check(not Village.layout(_kind).covered.has(door), "%s's door is in sight" % entry["id"])
+		check(Movement.can_stand(d, Villagers.feet(door) + Vector2(Village.origin_for(d.size, _kind) * Config.TILE)), "%s's door is open ground" % entry["id"])
+		var ground: Dictionary[Vector2i, bool] = {}
+		for way: Variant in entry["day"] + [entry["evening"], entry["home"]]:
+			for c: Variant in way:
+				ground[Villagers._cell(c)] = true
+		for rain: Vector2i in [Vector2i(200, 6000), Vector2i(15000, 23000), Vector2i(32500, 39000), Vector2i(36500, 41000), Vector2i(41000, 48000)] as Array[Vector2i]:
+			var dry: Villagers.Plan = Villagers.plan(entry, _altar())
+			var p: Villagers.Plan = Villagers.plan(entry, _altar())
+			Villagers.keep_dry(p, entry, [rain], doors.size())
+			var on: String = "%s, rain from %d" % [p.id, rain.x]
+			var most: float = 0.0
+			var off: int = 0
+			var wet: int = 0
+			var last: Villagers.Spot = p.at(0)
+			for t: int in DayClock.cycle():
+				var s: Villagers.Spot = p.at(t)
+				most = maxf(most, last.pos.distance_to(s.pos))
+				last = s
+				off += 0 if ground.has(Vector2i((s.pos + Vector2(0, Config.ARRIVAL_FEET_INSET_PX - 0.01)) / Config.TILE)) else 1
+				if t >= rain.x + Villagers.LOOK_UP_TICKS + 900 and t < rain.y and s.outdoors and (s.walking or s.pos != Villagers.feet(door)):
+					wet += 1
+			check(most <= p.speed * Villagers.RUN_PACE + 0.001 and off == 0, "%s: no jump (%.2f px a tick), on its ways (%d off)" % [on, most, off])
+			check(wet == 0 or rain.x > dry.home_at - Villagers.LOOK_UP_TICKS, "%s: at its door while it rains (%d ticks not)" % [on, wet])
+			for t: int in [rain.x - 1, mini(rain.y + 3000, DayClock.cycle() - 1), DayClock.cycle() - 1] as Array[int]:
+				check(p.at(t).pos == dry.at(t).pos and p.at(t).outdoors == dry.at(t).outdoors, "%s: as on a dry day at %d" % [on, t])
+		# by day: it runs there within the time they look up, stands till the rain is over, and walks back
+		var q: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(q, entry, [Vector2i(15000, 23000)], doors.size())
+		var at_door: Vector2 = Villagers.feet(door)
+		var runs: int = 0
+		var early: int = 0
+		var fast: int = 0
+		var goes: int = -1
+		for t: int in range(15000, 26000):
+			var s: Villagers.Spot = q.at(t)
+			if s.walking and s.pace == Villagers.RUN_PACE:
+				runs += 1
+				if runs == 1:
+					ran.append(t)
+			early += 1 if t >= 17000 and t < 23000 and s.pos != at_door else 0
+			fast += 1 if t >= 23000 and s.pace != 1.0 else 0
+			if t >= 23000 and goes < 0 and s.pos != at_door:
+				goes = t
+				left.append(t)
+		check(early == 0 and fast == 0, "%s: at the door to the last drop, back at a walk (%d, %d)" % [q.id, early, fast])
+		check(goes < 0 or goes >= 23000 and goes <= 23001 + Villagers.LOOK_UP_TICKS, "%s: off within the time they look up: %d" % [q.id, goes])
+		# somebody stands before the door: it runs in all the same
+		if runs > 0:
+			var hold: Villagers.Hold = Villagers.Hold.new()
+			for t: int in range(14990, 17000):
+				hold.step(q, t, at_door + Vector2(0, 10))
+			check(q.at(17000).pos == at_door and hold.step(q, 17000, at_door + Vector2(0, 10)).pos == at_door, "%s: nobody is held up in the rain" % q.id)
+		# rain as it would come out, and all day
+		var m: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(m, entry, [Vector2i(0, 6000)], doors.size())
+		var out: int = 0
+		for t: int in 6000:
+			out += 1 if m.at(t).outdoors else 0
+		check(out == 0 and m.at(9000).pos == Villagers.plan(entry, _altar()).at(9000).pos and m.at(9000).shown == 1.0, "%s: in till the morning's rain is over (%d ticks out)" % [m.id, out])
+		var n: Villagers.Plan = Villagers.plan(entry, _altar())
+		Villagers.keep_dry(n, entry, [Vector2i(0, DayClock.cycle())], doors.size())
+		check(range(0, DayClock.cycle(), 50).all(func(t: int) -> bool: return not n.at(t).outdoors), "%s: rain all day: it stays in" % n.id)
+	check_eq(doors.size(), 4, "each at a door of its own")
+	for times: Array[int] in [ran, left] as Array[Array]:
+		times.sort()
+		for i: int in range(1, times.size()):
+			check(times[i] - times[i - 1] >= Villagers.LOOK_UP_TICKS / 8 - 1, "one after the other, not together: %s" % [times])
+	check(ran.size() >= 2 and left.size() >= 2, "some run and some go back: %s, %s" % [ran, left])
+
+
+## The people of a village are told of the rain, and it is that of the sky.
+func _check_rain_shown() -> void:
+	var days: int = 0
+	for day: int in range(1, 30):
+		var rains: Array[Vector2i] = Weather.rains(3, day)
+		days += 1 if not rains.is_empty() else 0
+		for t: int in range(0, DayClock.cycle(), 97):
+			var rain: float = Weather.at(3, day, t).rain
+			var told: bool = rains.any(func(r: Vector2i) -> bool: return t >= r.x and t < r.y)
+			if told != (rain >= 0.2) and absf(rain - 0.2) > 0.01:
+				check(false, "day %d tick %d: rain %.2f, told %s" % [day, t, rain, told])
+	check(days > 5, "it rains now and then (%d of 29 days)" % days)
+	var parent: Node2D = Node2D.new()
+	add_node(parent)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var people: Array = _layout["villagers"]
+	folk.setup(parent, people, Vector2i.ZERO, _altar())
+	folk.rain_at([Vector2i(10000, 18000)])
+	for i: int in folk.plans.size():
+		var by_number: Villagers.Plan = Villagers.plan(folk._entries[i], folk._home.position)
+		Villagers.keep_dry(by_number, folk._entries[i], [Vector2i(10000, 18000)], i)
+		check(range(10000, 10600, 5).all(func(t: int) -> bool: return folk.plans[i].at(t).pos == by_number.at(t).pos), "%s looks up in its turn" % folk.plans[i].id)
+	for i: int in folk.plans.size():
+		var door: Vector2 = Villagers.feet(Villagers._cell(folk._entries[i]["door"]))
+		check(folk.plans[i].at(15000).pos == door and folk.plans[i].at(15000).outdoors, "%s knows of the rain" % folk.plans[i].id)
+	folk.altar_at(Rect2i())
+	for i: int in folk.plans.size():
+		var door: Vector2 = Villagers.feet(Villagers._cell(folk._entries[i]["door"]))
+		check(folk.plans[i].at(15000).pos == door and folk.plans[i].at(17000).pos == door, "%s: with the altar carried too" % folk.plans[i].id)
+	folk.rain_at([])
+	check(folk.plans.any(func(p: Villagers.Plan) -> bool: return p.at(15000).pos != Villagers.feet(Villagers._cell(folk._entries[folk.plans.find(p)]["door"]))), "and that it is over")
+	folk.clear()
+	parent.queue_free()
 
 
 func _oak(tier: int = 0) -> WorldData:
@@ -282,7 +405,42 @@ func _check_view() -> void:
 	check(farmer.bubble.visible and farmer.bubble.lines.size() >= 2 and not farmer.tag.visible, "it speaks over its head, the name away")
 	await tree.process_frame
 	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요."))
-	check(not farmer.bubble.visible, "the bubble goes by itself")
+	check(not farmer.bubble.visible and farmer.bubble.told, "the bubble goes by itself, all of it told")
+	folk.say(&"farmer", "하나.")
+	check(not farmer.bubble.told, "a new line is not, yet")
+	folk.say(&"miller", "둘.")
+	check(folk.views[3].bubble.talking() and not farmer.bubble.talking(), "another speaks: the one before is silent at once")
+	folk.views[3].bubble.hush()
+	check(not SpeechBubble.anyone(farmer.get_parent()), "nobody speaks")
+	folk.say(&"farmer", "셋.")
+	folk.say(&"farmer", "넷.")
+	check(farmer.bubble.talking() and SpeechBubble.anyone(farmer.get_parent()) and not SpeechBubble.anyone(self.tree.root), "twice the same one: it speaks on")
+	var elsewhere: Node2D = add_node(Node2D.new()) as Node2D
+	var other: VillagerView = VillagerView.new()
+	elsewhere.add_child(other)
+	other.say("다섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "in another place another may speak")
+	folk.say(&"farmer", "여섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "and he here: that one speaks on")
+	elsewhere.queue_free()
+	farmer.bubble.hush()
+	# of all the names one
+	var tags: Array[HeadName] = []
+	for i: int in 3:
+		var bearer: Node2D = add_node(Node2D.new()) as Node2D
+		bearer.position = Vector2(20 * i, 0)
+		tags.append(HeadName.new())
+		bearer.add_child(tags[i])
+	var one: Callable = func(x: float, was: HeadName) -> int:
+		for t: HeadName in tags:
+			t.show_name("...", t != tags[2])
+		var it: int = tags.find(HeadName.only_nearest(tags, Vector2(x, 0), was, 6.0))
+		check(tags.all(func(t: HeadName) -> bool: return t.visible == (t == tags[it])), "one name")
+		return it
+	check_eq(one.call(4.0, null), 0, "the nearest's")
+	check_eq([one.call(11.0, tags[0]), one.call(11.0, null)], [0, 1], "the one that shows keeps it a little")
+	check_eq(one.call(14.0, tags[0]), 1, "then the other")
+	check_eq(one.call(40.0, null), 1, "one that does not show counts for nothing")
 	farmer.frame = 2
 	farmer.facing = RigData.Dir.WEST
 	farmer.walking = true
@@ -298,6 +456,17 @@ func _check_view() -> void:
 		var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen)
 		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
+	# beside the local player's figure: the shorter way, the other at the screen's edge, and no change of sides for a step past the middle
+	var said_at: Rect2i = Rect2i(266, 152, 148, 44)
+	var him: Rect2i = Rect2i(330, 160, 30, 40)
+	check_eq(SpeechBubble.aside(said_at, screen, him), 330 - 414, "to the west, the shorter way")
+	check_eq(SpeechBubble.aside(said_at, screen, him, 1), 360 - 266, "but not from the east, where it stands")
+	check_eq(SpeechBubble.aside(said_at, screen, Rect2i(390, 160, 30, 40), 1), 390 - 414, "unless that is much the longer")
+	check_eq(SpeechBubble.aside(said_at, Rect2i(200, 0, 500, 400), him), 360 - 266, "to the side with room")
+	check_eq(SpeechBubble.aside(said_at, Rect2i(230, 0, 250, 400), him), 474 - 414, "with room on neither side as far as it goes, to the wider")
+	check_eq(SpeechBubble.aside(said_at, screen, Rect2i(330, 210, 30, 40)), 0, "someone it does not cover: where it was")
+	check_eq(SpeechBubble.point_of(Rect2i(-74, -48, 148, 44)), Vector2i.ZERO, "over the speaker: the point straight down")
+	check(SpeechBubble.point_of(Rect2i(34, -48, 148, 44)) == Vector2i(40, 28) and SpeechBubble.point_of(Rect2i(-4, -48, 148, 44)) == Vector2i(2, 0), "beside him: it leans to him, not past")
 	check(SpeechBubble.seconds_for("네.") < SpeechBubble.seconds_for("먼 길 가시기 전에 고기라도 챙기세요."), "a longer line stays longer")
 
 
@@ -376,6 +545,300 @@ func _check_true_lines() -> void:
 		check(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DUSK, _progress(1), d).size() >= 4, "and always has something to say")
 
 
+## What the people can see of the players' deeds, each by itself, and gone again.
+func _check_deeds() -> void:
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	check(VillageDeeds.seen(d, true).is_empty(), "a new world: nothing yet: %s" % [VillageDeeds.seen(d, true)])
+	d.collection.register(&"take_ash_owl")
+	check_eq(VillageDeeds.seen(d, true), [&"ash_owl"] as Array[StringName], "a creature lives here")
+	d.collection = Collection.new()
+	for i: int in 3:
+		d.set_value(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.wanted(PilgrimRoad.posts(d))[0]), WorldData.PLACEABLE_LANTERN)
+		check_eq(VillageDeeds.seen(d, true).has(VillageDeeds.ROAD), i == 2, "%d lamps of a stretch" % (i + 1))
+	check(not VillageDeeds.seen(d, false).has(VillageDeeds.ROAD), "in a session no pilgrim comes: no word of the road")
+	d = _oak(0)
+	d.progress = _progress()
+	var at: Vector2i = Vector2i((SafeZone.for_world(d).center + Vector2(SafeZone.for_world(d).radius, 0.0)) / Config.TILE) + Vector2i(10, 0)
+	for y: int in range(-1, 4):
+		for x: int in range(-1, 5):
+			var c: Vector2i = at + Vector2i(x, y)
+			d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if c == at else WorldData.PLACEABLE_NONE)
+			if x < 0 or y < 0 or x == 4 or y == 3:
+				d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	check(VillageDeeds.seen(d, true).is_empty(), "no door: a pocket")
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(2, 3), Walls.pack(Walls.KIND_DOOR, 0))
+	check(Shelter.holds(d, at + Vector2i(2, 1)) and VillageDeeds.seen(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "a closed, lit room out there: %s" % [VillageDeeds.seen(d, true)])
+	var altar: Rect2i = d.altar_rect
+	d.altar_rect = Rect2i(at + Vector2i(6, 0), altar.size)
+	check(not VillageDeeds.has_shelter(d), "in the altar's light it is nothing to speak of")
+	d.altar_rect = altar
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(1, -1), 0)
+	check(VillageDeeds.seen(d, true).is_empty(), "a gap in its wall: none")
+	var value: int = WorldItems.value_of(WildGrowth.RING_OF[1])
+	for off: Vector2i in WildGrowth.RING:
+		check(not VillageDeeds.has_ring(d), "not yet a ring")
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, value)
+	check(VillageDeeds.has_ring(d), "a ring of mushrooms")
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + WildGrowth.RING[3], 0)
+	check(not VillageDeeds.has_ring(d), "one picked: no more")
+	for i: int in 4:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(30 + i, 80), Farming.Field.new(1, Farming.RIPE_STAGE, i == 1, false, i == 0).value())
+	check(VillageDeeds.ripe(d) == 3 and VillageDeeds.seen(d, true).has(VillageDeeds.RIPE), "three ripe plots; the withered one does not count: %d" % VillageDeeds.ripe(d))
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(33, 80), 0)
+	check(not VillageDeeds.seen(d, true).has(VillageDeeds.RIPE), "two are not worth a word")
+	# kept till something changes, and only so many doors looked at, the near ones
+	d = _oak(0)
+	d.progress = _progress()
+	d.collection = Collection.new()
+	var eyes: VillageDeeds = VillageDeeds.new()
+	var mid: Vector2i = Vector2i(SafeZone.for_world(d).center) / Config.TILE
+	var r: int = int(SafeZone.for_world(d).radius) / Config.TILE
+	eyes.mind(d)
+	check(eyes.knows(d) and eyes.look(d, true).is_empty(), "nothing")
+	_room(d, mid + Vector2i(r + 6, 0))
+	for i: int in 3:
+		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i * 3, r + 1), Walls.pack(Walls.KIND_DOOR, 0))
+	check(not eyes.knows(d) and eyes.look(d, true).is_empty() and not eyes.knows(d), "a room built since: not known of, and asking does not go round")
+	eyes.mind(d)
+	check_eq(eyes._doors.size(), 4, "four doors to try")
+	for i: int in 3:
+		eyes.step(d)
+		eyes.mind(d)  # nothing changed: it goes on where it was
+		check(not eyes.knows(d) and eyes.look(d, true).is_empty(), "a door a tick: %d" % i)
+	eyes.step(d)
+	check(eyes.knows(d) and eyes.look(d, true) == ([VillageDeeds.SHELTER] as Array[StringName]), "the fourth leads into it")
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(3, 3), 1 - mini(d.get_value(WorldData.Layer.VEGETATION, Vector2i(3, 3)), 1))
+	eyes.mind(d)
+	check(eyes.knows(d), "a plant more: the rooms are as they were")
+	d.collection.register(&"take_ash_owl")
+	check_eq(eyes.look(d, true), [&"ash_owl", VillageDeeds.SHELTER] as Array[StringName], "a creature more: seen at once")
+	d.altar_rect.position.x += 1
+	check(not eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "the altar moved: not known")
+	eyes.mind(d)
+	check(not eyes._doors.is_empty(), "all are tried anew")
+	_try_all(eyes, d)
+	check(eyes.look(d, true).has(VillageDeeds.SHELTER), "and it is found again")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_NONE)
+	eyes.mind(d)
+	_try_all(eyes, d)
+	check(eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "its lamp taken: no more")
+	d.set_value(WorldData.Layer.PLACEABLE, mid + Vector2i(r + 6, 0), WorldData.PLACEABLE_LANTERN)
+	for i: int in 24:
+		d.set_value(WorldData.Layer.WALL, mid + Vector2i(-6 + i % 12, r + 1 + i / 12), Walls.pack(Walls.KIND_DOOR, 0))
+	eyes.mind(d)
+	check(eyes._doors.size() >= 20 and VillageDeeds.has_shelter(d), "%d doors nearer by: the room beyond them is seen all the same" % (eyes._doors.size() - 1))
+	_try_all(eyes, d)
+	check(eyes.look(d, true).has(VillageDeeds.SHELTER), "gone round to as well")
+	_check_changed_meanwhile()
+	d = _oak(0)
+	d.progress = _progress()
+	_room(d, mid - Vector2i(r + VillageDeeds.NEAR_TILES + 6, 0))
+	check(not VillageDeeds.has_shelter(d), "far out nobody comes by")
+
+
+## What was so only for the tick a door is tried in is no answer.
+func _check_changed_meanwhile() -> void:
+	var d: WorldData = _oak(0)
+	d.progress = _progress()
+	var at: Vector2i = Vector2i(SafeZone.for_world(d).center) / Config.TILE + Vector2i(int(SafeZone.for_world(d).radius) / Config.TILE + 6, 0)
+	_room(d, at)
+	var door: Vector2i = at + Vector2i(2, 3)
+	var shut: int = d.get_value(WorldData.Layer.WALL, door)
+	var eyes: VillageDeeds = VillageDeeds.new()
+	eyes.mind(d)
+	d.set_value(WorldData.Layer.WALL, door, 0)
+	eyes.step(d)
+	d.set_value(WorldData.Layer.WALL, door, shut)
+	eyes.mind(d)
+	_try_all(eyes, d)
+	check(eyes.look(d, true).has(VillageDeeds.SHELTER), "its door away in that tick: found all the same")
+	d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_NONE)
+	eyes = VillageDeeds.new()
+	eyes.mind(d)
+	d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_LANTERN)
+	eyes.step(d)
+	d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_NONE)
+	eyes.mind(d)
+	_try_all(eyes, d)
+	check(eyes.knows(d) and not eyes.look(d, true).has(VillageDeeds.SHELTER), "lit in that tick only: no shelter")
+
+
+func _try_all(eyes: VillageDeeds, d: WorldData) -> void:
+	for i: int in 200:
+		eyes.step(d)
+	check(eyes._doors.is_empty(), "all doors tried")
+
+
+## What Main does over the ticks: `v`'s people have gone round all there is.
+func _go_round(v: VillagerTalk.Visit, p: WorldProgress) -> void:
+	v.mind(p)
+	_try_all(v._eyes, v.data)
+	v.mind(p)
+
+
+## A closed, lit room of 4 x 3 tiles, its upper left floor tile `at`.
+func _room(d: WorldData, at: Vector2i) -> void:
+	for y: int in range(-1, 4):
+		for x: int in range(-1, 5):
+			var c: Vector2i = at + Vector2i(x, y)
+			d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if c == at else WorldData.PLACEABLE_NONE)
+			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0) if x < 0 or y < 0 or x == 4 or y == 3 else 0)
+	d.set_value(WorldData.Layer.WALL, at + Vector2i(2, 3), Walls.pack(Walls.KIND_DOOR, 0))
+
+
+## They speak of the new at once, of the old once a day, never the same twice a day; requests and remarks go on as they were.
+func _check_notices() -> void:
+	var deeds: Array[StringName] = VillageBeasts.KINDS + ([VillageDeeds.ROAD, VillageDeeds.SHELTER, VillageDeeds.RING, VillageDeeds.RIPE] as Array[StringName])
+	var spoken: Dictionary[StringName, bool] = {}
+	var texts: Dictionary[String, StringName] = {}
+	for id: StringName in VillagerTalk.IDS:
+		for row: Array in NamesKo.VILLAGER_NOTICES[id]:
+			var text: String = row[0]
+			var deed: StringName = row[1]
+			_finished(text, String(id))
+			check(deeds.has(deed) and not texts.has(text), "a deed there is, a line of its own: %s" % text)
+			texts[text] = deed
+			spoken[deed] = true
+	check_eq(spoken.size(), deeds.size(), "somebody speaks of each")
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	d.collection.register(&"take_lamp_fox")
+	d.collection.register(&"take_silver_stag")
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	var p: WorldProgress = d.progress
+	var talks: Callable = func(n: int) -> Array[StringName]:
+		var out: Array[StringName] = []
+		for i: int in n:
+			var text: String = v.talk(&"farmer", p, null, DayClock.Phase.DAY).text
+			check(not text.is_empty(), "he says something")
+			if texts.has(text):
+				out.append(texts[text])
+		return out
+	var first: Array[StringName] = talks.call(12)
+	check(first.is_empty(), "what was there before is no news: %s" % [first])
+	p.day = 3
+	first = talks.call(12)
+	check(first.size() == 1, "of what was there before, one: %s" % [first])
+	p.day = 4
+	check_eq(talks.call(12), [] as Array[StringName], "and no more of it on the next day")
+	p.day = 6
+	var second: Array[StringName] = talks.call(12)
+	check(second.size() == 1 and second != first, "the other, three days on: %s" % [second])
+	p.day = 9
+	check_eq(talks.call(12), first, "and the first again")
+	d.collection.register(&"take_ash_owl")
+	for off: Vector2i in WildGrowth.RING:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 80) + off, WorldItems.value_of(WildGrowth.RING_OF[0]))
+	check_eq(talks.call(1), [VillageDeeds.RING] as Array[StringName], "news at once")
+	check_eq(talks.call(12), [] as Array[StringName], "and once")
+	var one: Vector2i = Vector2i(20, 80) + WildGrowth.RING[0]
+	var grew: int = d.get_value(WorldData.Layer.VEGETATION, one)
+	d.set_value(WorldData.Layer.VEGETATION, one, 0)
+	talks.call(1)
+	d.set_value(WorldData.Layer.VEGETATION, one, grew)
+	check_eq(talks.call(12), [] as Array[StringName], "gone and there again on the same day: not the same words")
+	var hers: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+	check(not texts.has(hers), "the owl was taken only today: %s" % hers)
+	p.day = 10
+	hers = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+	check(texts.has(hers) and texts[hers] == &"ash_owl", "the day after each tells of the news it has a word for")
+	check_eq(talks.call(12), [VillageDeeds.RING] as Array[StringName], "the ring that came again is news of its own")
+	p.day = 11
+	check_eq(talks.call(12), [] as Array[StringName], "news no longer")
+	# four rings one after the other, and nobody asked: one word, on one day; who has none for it keeps none
+	for i: int in 4:
+		d.set_value(WorldData.Layer.VEGETATION, one, 0)
+		v.talk(&"smith", p, null, DayClock.Phase.DAY)
+		d.set_value(WorldData.Layer.VEGETATION, one, grew)
+		v.talk(&"smith", p, null, DayClock.Phase.DAY)
+	p.day = 13
+	check_eq(talks.call(12), [VillageDeeds.RING] as Array[StringName], "of all four once")
+	p.day = 14
+	check_eq(talks.call(12), [] as Array[StringName], "and not again the next day")
+	var kept: Array = v._news.get(&"smith", [])
+	check(not kept.has(VillageDeeds.RING), "the smith has no word for a ring: %s" % [kept])
+	# carried: no word of what lives by its light; set down again: no news
+	var stood: Rect2i = d.altar_rect
+	p.day = 15
+	d.altar_rect = Rect2i()
+	check_eq(talks.call(12), [] as Array[StringName], "the altar carried: nothing")
+	check(VillageDeeds.seen(d, true).is_empty(), "nor is there anything to see")
+	d.altar_rect = stood
+	p.day = 16
+	check_eq(talks.call(12), [] as Array[StringName], "set down again: all as it was")
+	# a room of theirs goes into the altar's light and out of it: news once
+	var rooms: Array[StringName] = []
+	var out_at: Vector2i = Vector2i((SafeZone.for_world(d).center + Vector2(SafeZone.for_world(d).radius, 0.0)) / Config.TILE) + Vector2i(8, 0)
+	for i: int in 2:
+		if i == 0:
+			_room(d, out_at)
+			check_ne(texts.get(v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text, &""), VillageDeeds.SHELTER, "nobody went round yet")
+		else:
+			d.altar_rect = stood
+		_go_round(v, p)
+		var says: String = v.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text
+		rooms.append(texts.get(says, &""))
+		d.altar_rect = Rect2i(out_at + Vector2i(6, 0), stood.size)
+		check(not VillageDeeds.seen(d, false).has(VillageDeeds.SHELTER), "in the light")
+		v.talk(&"innkeeper", p, null, DayClock.Phase.DAY)
+		p.day = 19
+	check(rooms[0] == VillageDeeds.SHELTER and rooms[1] != VillageDeeds.SHELTER, "a room is news once: %s" % [rooms])
+	# a world opened with the altar carried: what is there as it is set down is no news
+	d.altar_rect = Rect2i()
+	var opened: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	d.altar_rect = stood
+	p.day = 18  # no day of hers for the old
+	check(not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened while it was carried: no news either")
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "nor the room, once gone round")
+	opened = VillagerTalk.Visit.new(1, false, d)
+	_go_round(opened, p)
+	check(opened._eyes._shelter and not texts.has(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text), "opened with the room there: no news")
+	# what is built after the first look round, before anybody was asked, is news
+	d.set_value(WorldData.Layer.VEGETATION, one, 0)
+	opened = VillagerTalk.Visit.new(1, false, d)
+	check(not opened._looked and not opened._eyes._doors.is_empty(), "a world opened: its doors are left to the ticks")
+	_go_round(opened, p)
+	d.set_value(WorldData.Layer.VEGETATION, one, grew)
+	check_eq(texts.get(opened.talk(&"farmer", p, null, DayClock.Phase.DAY).text, &""), VillageDeeds.RING, "a ring since: news at the first talk")
+	# a creature that came before they had gone round all doors: news the day after, as any
+	d.collection = Collection.new()
+	opened = VillagerTalk.Visit.new(1, false, d)
+	d.collection.register(&"take_ash_owl")
+	_go_round(opened, p)
+	check(opened._looked and not opened._seen.has(&"ash_owl"), "the first look is had on a day: who came today is not seen yet")
+	p.day = 19
+	check_eq(texts.get(opened.talk(&"innkeeper", p, null, DayClock.Phase.DAY).text, &""), &"ash_owl", "and is news tomorrow")
+	p.day = 18
+	# in a session the progress's day stands still: the sky's counts
+	v.today = 18
+	var his: Array[StringName] = talks.call(12)
+	check_eq(his.size(), 1, "the sky's day")
+	v.today = 21
+	his = talks.call(12)
+	check_eq(his.size(), 1, "and the next that is his")
+	v.today = -1
+	p.day = 24
+	v.feast = true
+	check_eq(talks.call(6), [] as Array[StringName], "an evening to dance: of that")
+	v.feast = false
+	p.day = 27
+	# beside a request: asked first, then the notice, then a remark, then the request again
+	var solo: VillagerTalk.Visit = VillagerTalk.Visit.new(1, true, d)
+	_go_round(solo, p)
+	var said: PackedStringArray = []
+	for i: int in 4:
+		said.append(solo.talk(&"farmer", p, Inventory.new(), DayClock.Phase.DAY).text)
+	check(said[0] == said[3] and texts.has(said[1]) and not texts.has(said[2]) and said[2] != said[0], "asked, noticed, remarked, asked: %s" % [said])
+	# the rain's own line still comes first of the remarks
+	check_eq(solo.talk(&"smith", null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text.is_empty(), false, "without progress too")
+
+
 func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: int = 1) -> WorldProgress:
 	var p: WorldProgress = WorldProgress.new()
 	p.altar_tier = tier
@@ -435,8 +898,30 @@ func _check_lines() -> void:
 					first = said
 			check_eq(first, VillagerTalk.remark(id, DayClock.Phase.DAY, p2, 0, null, Weather.Kind.RAIN), "%s, rain on day %d after many talks" % [id, day])
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
+	# the farmer's two hints of what a morning brings: each under its own sky, and never in a session (nothing grows there)
+	for hint: Array in [["하루 그냥 둬 보세요", Weather.Kind.FOG], ["심지도 않은 싹", Weather.Kind.WIND]] as Array[Array]:
+		var part: String = hint[0]
+		var of_it: Callable = func(text: String) -> bool: return text.contains(part)
+		for sky: int in Weather.Kind.values():
+			var alone: int = Array(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DAY, null, null, sky)).filter(of_it).size()
+			check_eq(alone, 1 if sky == hint[1] else 0, "'%s' under a sky of %s" % [part, Weather.NAMES[sky]])
+			for requests: bool in [true, false] as Array[bool]:
+				var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, requests)
+				var said: Array[String] = []
+				for talks: int in 20:
+					said.append(visit.talk(&"farmer", null, null, DayClock.Phase.DAY, sky).text.replace("\n", " "))
+				check_eq(said.any(of_it), requests and sky == hint[1], "'%s' said, %s, %s" % [part, Weather.NAMES[sky], "alone" if requests else "in a session"])
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
 	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])
+	var by_altar: int = 0
+	for id: StringName in VillagerTalk.IDS:
+		for row: Array in NamesKo.VILLAGER_LINES[id]:
+			var when: Dictionary = row[1]
+			if when.has("home"):
+				var text: String = row[0]
+				by_altar += 1 if VillagerTalk.lines_for(id, DayClock.Phase.NIGHT, _progress(3)).has(text) else 0
+				check(not VillagerTalk.lines_for(id, DayClock.Phase.NIGHT, _progress(3), null, Weather.Kind.RAIN).has(text), "%s: at its door in the rain, no word of the altar's light" % id)
+	check(by_altar > 0, "under a clear sky it has one")
 	for text: String in VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, _progress(1)):
 		check(not text.contains("해 지면") and not text.contains("쓰러뜨린"), "by day, the saint alive: no line of the night or its fall")
 
@@ -466,6 +951,15 @@ func _check_requests() -> void:
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
+		NamesKo.FAVOUR_NO_ORE]
+	favours.append_array(NamesKo.FAVOUR_WEATHER)
+	for i: int in 8:
+		for text: String in [NamesKo.FAVOUR_SHRINE, NamesKo.FAVOUR_IRON, NamesKo.FAVOUR_COPPER] as Array[String]:
+			favours.append(NamesKo.favour_side(text, Vector2.RIGHT.rotated(i * PI / 4.0)))
+	for text: String in favours:
+		_finished(text, "a favour")
+		check(not text.contains("—") and not text.contains("–") and not text.contains(" - "), "no dash: %s" % text)
 	var counts: Dictionary[int, bool] = {}
 	var firsts: Dictionary[StringName, bool] = {}
 	for seed: int in 40:
@@ -615,7 +1109,7 @@ func _check_save() -> void:
 	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
-	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V5, 5))
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 5), WorldSave.TAGS_V5, 5))  # format-29: this build's sections in format 5's shape
 	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
 	check(o != null and o.day == 1 and o.day_tier == 2 and o.served.is_empty(), "a format 5 file: the first day, its altar's tier, nobody served: %s" % old.error)
 	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2]), PackedByteArray([0, 1]), PackedByteArray([1, 0, 0, 0, 0, 0, 0]),
@@ -632,8 +1126,305 @@ func _check_save() -> void:
 	sections["FOLK"] = w.bytes
 	var fitted: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order))
 	var f: WorldProgress = fitted.maps[Config.MAP_SURFACE].progress if fitted.ok() else null
-	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX and fitted.fitted.size() == 2,
-		"a villager and a tier this game has not are fitted: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX
+		and fitted.fitted == PackedStringArray(["FOLK: the day's altar tier 9 cut to %d" % Config.ALTAR_TIER_MAX]),
+		"a tier this game has not is fitted, with its note alone: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served_unknown == ([&"baker"] as Array[StringName]), "format-29: and the villager this game has not is kept, with no note")
+	_check_folk_strangers(sections)
+
+
+## A FOLK section of day 3 (the altar at tier 1 that morning) with `names` served on it.
+static func _folk_of(names: PackedStringArray) -> PackedByteArray:
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(1)
+	w.u32(3)
+	w.u8(1)
+	w.u8(names.size())
+	for id: String in names:
+		w.text(id)
+	return w.bytes
+
+
+## format-29 (review 6): FOLK names a villager this build does not know (a later build's): the name is kept without a note, apart from the
+## served this build knows, written back after them, and gone at the same dawn. Nothing that asks who was served sees it.
+func _check_folk_strangers(sections: Dictionary[String, PackedByteArray]) -> void:
+	var mixed: PackedByteArray = _folk_of(PackedStringArray(["baker", "farmer", "", "cook", "smith"]))
+	var s: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", mixed))
+	if not check(s.ok() and s.fitted.is_empty(), "a day with three villagers this game has not opens with nothing fitted: %s %s" % [s.error, "; ".join(s.fitted)]):
+		return
+	var p: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check_eq([p.served, p.served_unknown], [[&"farmer", &"smith"] as Array[StringName], [&"baker", &"", &"cook"] as Array[StringName]],
+		"the ones it knows and the ones it only keeps, each in the file's order (a name of no letters is a name it does not know)")
+	# Who was served, for every rule that asks: the known alone.
+	var plain: WorldProgress = WorldProgress.new()
+	plain.day = 3
+	plain.day_tier = 1
+	plain.serve(&"farmer")
+	plain.serve(&"smith")
+	plain.altar_tier = p.altar_tier
+	plain.tales = p.tales.duplicate()
+	var clock: DayClock = DayClock.new()
+	check_eq(NetProtocol.encode_world(p, 7, clock, 0), NetProtocol.encode_world(plain, 7, clock, 0), "the world message is the one without them")
+	check(not p.served.has(&"baker") and not p.serve(&"farmer") and p.serve(&"miller") and p.served_unknown.size() == 3,
+		"asked, the baker was not served; the farmer was; the miller is now, and the kept names stay")
+	# Written back: the known first, then the kept, and that file is stable.
+	var again: PackedByteArray = SaveWorldTest.Rig.loaded(s).capture()
+	check_eq(SaveWorldTest.sections_of(again)["FOLK"], _folk_of(PackedStringArray(["farmer", "smith", "miller", "baker", "", "cook"])),
+		"written: the served it knows, then the names it keeps")
+	var back: WorldSave.Saved = WorldSave.read(again)
+	check(back.ok() and back.fitted.is_empty() and SaveWorldTest.Rig.loaded(back).capture() == again and SaveWorldTest.summary(back).contains("baker"),
+		"that file reads with nothing fitted and is written again as it is (the save's guard lets it through)")
+	# A format 6 file of this world never had them: a build of then left such a name out with a note.
+	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(SaveWorldTest.sections_of(again), 6)
+	check_eq(old6.get("FOLK"), _folk_of(PackedStringArray(["farmer", "smith", "miller"])), "as a format 6 file: the villagers of then alone")
+	# The same name twice is no FOLK, whoever it is.
+	for twice: PackedStringArray in [PackedStringArray(["baker", "baker"]), PackedStringArray(["baker", "farmer", "baker"]), PackedStringArray(["farmer", "farmer"]),
+			PackedStringArray(["", ""])]:
+		var bad: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", _folk_of(twice)))
+		check(not bad.ok() and bad.error.contains("FOLK is not one"), "a name twice is refused (%s): %s" % [twice, bad.error])
+	# The dawn takes them with the day's served.
+	check(p.pass_time(DayClock.cycle() - 1, 0) and p.served.is_empty() and p.served_unknown.is_empty(), "a new day: nobody served, known or not")
+	# The count is a byte: the known and then as many of the kept as it has room for.
+	var crowd: SaveWorldTest.Rig = SaveWorldTest.Rig.loaded(s)
+	var cp: WorldProgress = crowd.maps[Config.MAP_SURFACE].progress
+	cp.served = [&"farmer", &"smith"] as Array[StringName]
+	cp.served_unknown.clear()
+	for i: int in WorldSave.NAMED_MAX:
+		cp.served_unknown.append(StringName("guest%d" % i))
+	var full: WorldSave.Saved = WorldSave.read(crowd.capture())
+	var fp: WorldProgress = full.maps[Config.MAP_SURFACE].progress if full.ok() else null
+	check(fp != null and full.fitted.is_empty() and fp.served == cp.served and fp.served_unknown.size() == WorldSave.NAMED_MAX - 2
+		and fp.served_unknown[0] == &"guest0" and fp.served_unknown[-1] == StringName("guest%d" % (WorldSave.NAMED_MAX - 3)),
+		"two known and %d kept: written as %d names, the known all, and read as that: %s" % [WorldSave.NAMED_MAX, WorldSave.NAMED_MAX, full.error])
+
+
+## format-29 (docs/design/format.md): the cells of a day and of the village that the progress keeps: the favours each villager has had,
+## the money bought today, the day's marks, the pilgrim road; what a dawn does to each.
+func _check_life_cells() -> void:
+	# A villager is its number on the wire (the served bits and the favours' list of the world message, a HAND request): the names in
+	# their order, a new one at the end only.
+	check_eq(VillagerTalk.IDS, [&"farmer", &"innkeeper", &"smith", &"miller"] as Array[StringName],
+		"format-29: the villagers in the order of their numbers (the farmer 0, the innkeeper 1, the smith 2, the miller 3)")
+	var p: WorldProgress = WorldProgress.new()
+	check(p.tales.is_empty() and p.bought.is_empty() and p.marks == 0 and p.marks_yesterday == 0 and p.road == 0 and p.tale(&"farmer") == 0,
+		"a new world: no favours, nothing bought, no marks, no road")
+	# A favour more each time a villager is served, once a day, and no more past 255.
+	check(p.serve(&"farmer") and p.tale(&"farmer") == 1 and p.tale(&"smith") == 0, "served: one favour the farmer has had, the smith none")
+	check(not p.serve(&"farmer") and p.tale(&"farmer") == 1, "served already today: no favour more")
+	check(p.pass_time(1, 0) and p.tale(&"farmer") == 1 and p.serve(&"farmer") and p.tale(&"farmer") == 2, "the next day: kept over the dawn, and one more")
+	check(p.serve(&"smith") and p.tales == ({&"farmer": 2, &"smith": 1} as Dictionary[StringName, int]), "each villager its own, in the order they came")
+	p.tales[&"farmer"] = WorldProgress.TALE_MAX - 1
+	check(p.pass_time(1, 0) and p.serve(&"farmer") and p.tale(&"farmer") == 255, "the 255th favour")
+	check(p.pass_time(1, 0) and p.serve(&"farmer") and p.tale(&"farmer") == 255 and p.served.has(&"farmer"), "served once more: it stays at 255")
+	# The day's marks: set until dawn, no client is told; cleared wholly at dawn, what they were kept until the next.
+	var revision: int = p.revision
+	p.mark(WorldProgress.MARK_LED | 0x40)
+	check(p.marks == 0x41 and p.marked(WorldProgress.MARK_LED) and not p.marked(WorldProgress.MARK_LAMPS)
+		and not p.marked(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS) and not p.marked(0) and p.revision == revision,
+		"marked: the leader's prayer and a bit without a meaning; no revision (the host's alone)")
+	check(not p.marked_yesterday(WorldProgress.MARK_LED) and p.marks_yesterday == 0, "nothing of yesterday yet")
+	p.bought[&"stone"] = 120
+	p.bought[&"herb"] = 7
+	check(p.set_road_place(0, 3), "setup: the first road repaid to its place 3")
+	var tales: Dictionary[StringName, int] = p.tales.duplicate()
+	var road: int = p.road
+	check(not p.pass_time(100, 101) and p.marks == 0x41 and p.marks_yesterday == 0 and p.bought.size() == 2, "an hour gone by is no dawn: all as it was")
+	check(p.pass_time(DayClock.cycle() - 1, 0), "past the clock's end: the dawn")
+	check_eq([p.marks, p.marks_yesterday], [0, 0x41], "the day's marks are cleared, all of them, and yesterday's are what they were")
+	check(p.marked_yesterday(WorldProgress.MARK_LED) and not p.marked_yesterday(WorldProgress.MARK_LAMPS) and not p.marked(WorldProgress.MARK_LED),
+		"yesterday the leader's prayer was counted, today not yet")
+	check(p.bought.is_empty(), "the merchant has bought nothing yet today")
+	check(p.tales == tales and p.road == road and p.road_place(0) == 3, "the favours and the pilgrim road stay")
+	p.mark(WorldProgress.MARK_LAMPS)
+	check(p.pass_time(1, 0) and p.marks == 0 and p.marks_yesterday == WorldProgress.MARK_LAMPS and p.marked_yesterday(WorldProgress.MARK_LAMPS)
+		and not p.marked_yesterday(WorldProgress.MARK_LED), "the next dawn: yesterday's are that day's, not the one before's")
+	check(p.pass_time(1, 0) and p.marks_yesterday == 0, "and after a day with none, none")
+	p.mark(0x1FF)
+	check_eq(p.marks, 0xFF, "a mark is one of the byte's eight")
+	# review 5 (N1): a mark is put beside those the day has, not in their place.
+	var both: WorldProgress = WorldProgress.new()
+	both.mark(WorldProgress.MARK_LED)
+	both.mark(WorldProgress.MARK_LAMPS)
+	check(both.marks == 3 and both.marked(WorldProgress.MARK_LED) and both.marked(WorldProgress.MARK_LAMPS) and both.marked(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS),
+		"the leader's prayer counted, then the lamps lit: both marks, 3 (%d)" % both.marks)
+	# review 5 (N4): the day's number stops at the last one a file and a message can name; its dawn is a dawn all the same.
+	check_eq([WorldProgress.DAY_MAX, NetProtocol.WORLD_DAY_MAX], [0x7FFFFFFF, 0x7FFFFFFF], "the last day there is, the file's and the wire's the same")
+	var late: WorldProgress = WorldProgress.new()
+	late.day = WorldProgress.DAY_MAX - 1
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "the day before the last: the dawn brings the last (%d)" % late.day)
+	late.raise_altar()
+	late.serve(&"smith")
+	late.mark(WorldProgress.MARK_LAMPS)
+	late.bought[&"stone"] = 5
+	var late_revision: int = late.revision
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "a dawn on the last day: its number stays (%d)" % late.day)
+	check(late.served.is_empty() and late.day_tier == late.altar_tier and late.marks == 0 and late.marks_yesterday == WorldProgress.MARK_LAMPS
+		and late.bought.is_empty() and late.revision == late_revision + 1 and late.tale(&"smith") == 1,
+		"and it is a dawn all the same: nobody served yet, the day's tier the altar's, the marks yesterday's, nothing bought, the clients told")
+	check(late.pass_time(1, 0) and late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "and so every dawn after it")
+	var late_said: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(late, 0, DayClock.new(), 0))
+	check(late_said.ok and late_said.day == WorldProgress.DAY_MAX, "the world message of that day is one a client takes")
+	# The pilgrim road: four roads, four bits each; a place counted from the dungeon's entrance, 0 first, kept as 15 less it; 0 = none yet.
+	var q: WorldProgress = WorldProgress.new()
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3), q.road_place(4), q.road_place(-1)], [-1, -1, -1, -1, -1, -1],
+		"a new world: no road repaid anywhere")
+	check_eq([WorldProgress.ROADS, WorldProgress.ROAD_PLACE_MAX, WorldProgress.ROAD_NONE_AFTER], [4, 14, 15], "four roads, places 0 to 14")
+	for row: Array in [[0, 0xF], [1, 0xE], [7, 0x8], [13, 0x2], [14, 0x1], [15, 0x1], [16, 0x1], [1000, 0x1]]:
+		var place: int = row[0]
+		var cell: int = row[1]
+		for which: int in WorldProgress.ROADS:
+			var one: WorldProgress = WorldProgress.new()
+			var others: Array[int] = []
+			check(one.set_road_place(which, place) and one.road == cell << (4 * which) and one.road_place(which) == mini(place, 14) and one.revision == 1,
+				"road %d's place %d: its cell %d in its four bits, read as %d (a place past 14 counts as 14: 15 would be none)" % [which, place, cell, mini(place, 14)])
+			for o: int in WorldProgress.ROADS:
+				if o != which:
+					others.append(one.road_place(o))
+			check_eq(others, [-1, -1, -1] as Array[int], "road %d's place %d: the other three have none" % [which, place])
+	check(q.set_road_place(0, 14) and q.set_road_place(1, 0) and q.set_road_place(2, 9) and q.set_road_place(3, 3) and q.road == 0xC6F1,
+		"the first to its place 14, the second to the entrance, the third to its place 9, the fourth to its place 3: 0xC6F1 (%x)" % q.road)
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3)], [14, 0, 9, 3], "each read back")
+	var moved: int = q.revision
+	check(not q.set_road_place(0, 14) and not q.set_road_place(0, 99) and q.revision == moved and q.road == 0xC6F1, "the same place again (or one past it) changes nothing")
+	check(not q.set_road_place(4, 3) and not q.set_road_place(16, 3) and not q.set_road_place(-1, 3) and q.road == 0xC6F1 and q.revision == moved
+		and q.road_place(4) == -1, "a fifth road is none")
+	check(q.set_road_place(0, -1) and q.road == 0xC6F0 and q.road_place(0) == -1 and q.road_place(1) == 0 and q.revision == moved + 1,
+		"none yet again on the first: its cell 0, the others as they were")
+	check(q.set_road_place(1, -5) and q.road == 0xC600, "and on the second")
+	check(q.set_road_place(3, -1) and q.road == 0x0600 and q.set_road_place(2, -1) and q.road == 0, "and on the fourth and the third")
+
+
+## format-29: the world file's SOLD, TALE and LIFE (WorldSave's class comment): written, read back, written again the same; what a file
+## before them gets; what refuses one.
+func _check_life_save() -> void:
+	check(WorldSave.TAGS.slice(0, WorldSave.TAGS_V6.size()) == WorldSave.TAGS_V6
+		and WorldSave.TAGS.slice(WorldSave.TAGS_V6.size(), WorldSave.TAGS_V6.size() + 3) == PackedStringArray(["SOLD", "TALE", "LIFE"])
+		and WorldSave.FORMAT_LIFE == 7, "format 7's sections: 6's, then SOLD, TALE, LIFE (the foes' after them: tests/test_save_world.gd)")
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var plain_order: PackedStringArray = []
+	var plain: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(rig.capture(), plain_order)
+	check_eq([plain.get("SOLD"), plain.get("TALE"), plain.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+		"a new world's: nothing bought, no favours, no marks and no road (LIFE: 1, u8 the marks, u16 the roads)")
+	var p: WorldProgress = rig.maps[Config.MAP_SURFACE].progress
+	p.day = 12
+	p.serve(&"smith")
+	p.tales[&"farmer"] = 255
+	p.tales[&"baker"] = 3  # nobody this build knows
+	p.bought[&"stone"] = 300  # no lane has a name in this build
+	p.bought[&"herb"] = 7
+	p.mark(WorldProgress.MARK_LED | 0xC0)  # and two bits without a meaning
+	check(p.set_road_place(0, 14) and p.set_road_place(1, 0) and p.set_road_place(2, 9) and p.set_road_place(3, 3), "setup: all four roads repaid")
+	var bytes: PackedByteArray = rig.capture()
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
+	check_eq(order, WorldSave.TAGS, "the file's sections in their order")
+	check_eq(sections["SOLD"], PackedByteArray([1, 2, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 0x2C, 0x01, 4, 0x68, 0x65, 0x72, 0x62, 7, 0]),
+		"SOLD: 1, two lanes, 'stone' 300, 'herb' 7")
+	check_eq(sections["TALE"], PackedByteArray([1, 3, 5, 0x73, 0x6D, 0x69, 0x74, 0x68, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 255, 5, 0x62, 0x61, 0x6B, 0x65, 0x72, 3]),
+		"TALE: 1, three villagers, 'smith' 1, 'farmer' 255, 'baker' 3")
+	check_eq(sections["LIFE"], PackedByteArray([1, 0xC1, 0xF1, 0xC6]), "LIFE: 1, the marks 0xC1, the roads 0xC6F1 (the first two in the low byte)")
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(s.ok() and s.fitted.is_empty(), "the world reads with nothing fitted: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	var q: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check(q != p and q.bought == ({&"stone": 300, &"herb": 7} as Dictionary[StringName, int]) and q.bought.keys() == [&"stone", &"herb"],
+		"the money bought today comes back, two lanes by their names, in their order (%s)" % [q.bought])
+	check(q.tales == ({&"smith": 1, &"farmer": 255, &"baker": 3} as Dictionary[StringName, int]) and q.tales.keys() == [&"smith", &"farmer", &"baker"]
+		and q.tale(&"baker") == 3, "the favours come back: 255 kept, and those of a villager this build does not know (%s)" % [q.tales])
+	check(q.marks == 0xC1 and q.marked(WorldProgress.MARK_LED) and q.marks_yesterday == 0, "the day's marks come back, the bits without a meaning too; yesterday's are not kept")
+	check(q.road == 0xC6F1 and q.road_place(0) == 14 and q.road_place(1) == 0 and q.road_place(2) == 9 and q.road_place(3) == 3, "all four roads come back (%x)" % q.road)
+	check(q.day == 12 and q.served == ([&"smith"] as Array[StringName]), "(with the day and who was served)")
+	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
+	# A file from before them: no such sections, and what it had (a favour done on its day) opens with no favours counted.
+	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(sections, 6)
+	var keys: PackedStringArray = PackedStringArray(old6.keys())
+	check(keys == WorldSave.TAGS_V6 and not old6.has("SOLD") and not old6.has("TALE") and not old6.has("LIFE") and old6["FOLK"] == sections["FOLK"],
+		"as a format 6 file it has format 6's sections and no more (%s)" % [keys])
+	check(PackedStringArray(SaveWorldTest.as_old(sections, 5).keys()) == WorldSave.TAGS_V5 and PackedStringArray(SaveWorldTest.as_old(sections, 7).keys()) == WorldSave.TAGS,
+		"as a format 5 file format 5's, as a format 7 file all of them")
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(old6, WorldSave.TAGS_V6, 6))
+	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
+	check(o != null and old.fitted.is_empty() and o.day == 12 and o.served == ([&"smith"] as Array[StringName]),
+		"a format 6 world with the smith served on its day 12 opens: %s" % old.error)
+	check(o != null and o.tales.is_empty() and o.tale(&"smith") == 0 and o.bought.is_empty() and o.marks == 0 and o.road == 0,
+		"with no favours counted (that one was before the count), nothing bought, no marks, no road")
+	if o != null:
+		var again: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(old).capture())
+		check_eq([again.get("SOLD"), again.get("TALE"), again.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+			"and is written again as format 7 with the three sections of nothing")
+	var kept: WorldSave.Saved = WorldSave.load_from(SaveWorldTest.FIXTURES.path_join("r114_world.evw"))
+	var k: WorldProgress = kept.maps[Config.MAP_SURFACE].progress if kept.ok() else null
+	check(k != null and k.served == ([&"miller", &"farmer"] as Array[StringName]) and k.tales.is_empty() and k.bought.is_empty() and k.marks == 0 and k.road == 0,
+		"the kept format 6 world (r114: the miller and the farmer served on its day 3) opens with no favours counted: %s" % kept.error)
+	check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS, 6)).ok() and not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V6, 7)).ok(),
+		"a format 6 file with the three sections and a format 7 file without them are refused")
+	# What refuses a section: a first byte other than 1, a name twice, no name, a name that is no text, cut short, bytes after it.
+	var a: int = 0x61
+	var broken: Dictionary[String, Array] = {
+		"SOLD": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([0, 0]), PackedByteArray([2, 0]), PackedByteArray([1, 1]), PackedByteArray([1, 1, 1, a]),
+			PackedByteArray([1, 1, 1, a, 5]), PackedByteArray([1, 0, 0]), PackedByteArray([1, 1, 1, a, 5, 0, 0]), PackedByteArray([1, 2, 1, a, 1, 0, 1, a, 2, 0]),
+			PackedByteArray([1, 1, 0, 1, 0]), PackedByteArray([1, 1, 1, 7, 1, 0]), PackedByteArray([1, 2, 1, a, 1, 0])],
+		"TALE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([0, 0]), PackedByteArray([2, 0]), PackedByteArray([1, 1]), PackedByteArray([1, 1, 1, a]),
+			PackedByteArray([1, 0, 0]), PackedByteArray([1, 1, 1, a, 5, 0]), PackedByteArray([1, 2, 1, a, 1, 1, a, 2]), PackedByteArray([1, 1, 0, 1]),
+			PackedByteArray([1, 1, 1, 7, 1]), PackedByteArray([1, 2, 1, a, 1])],
+		"LIFE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0]), PackedByteArray([1, 0xC1, 0xF1]),
+			PackedByteArray([0, 0, 0, 0]), PackedByteArray([2, 0, 0, 0]), PackedByteArray([0, 0xC1, 0xF1, 0xC6]), PackedByteArray([1, 0, 0, 0, 0])]}
+	for tag: String in broken:
+		for bad: PackedByteArray in broken[tag]:
+			var spoiled: Dictionary[String, PackedByteArray] = sections.duplicate()
+			spoiled[tag] = bad
+			var got: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(spoiled, order))
+			check(not got.ok() and got.error == "%s is not one" % tag, "a broken %s is refused: %s (%s)" % [tag, str(bad), got.error])
+	# What does not: a number of 0 beside a name, every bit of the marks and of the roads. Each is read as it is and written back the same.
+	var odd: Dictionary[String, PackedByteArray] = sections.duplicate()
+	odd["SOLD"] = PackedByteArray([1, 2, 1, a, 0, 0, 1, 0x62, 0xFF, 0xFF])
+	odd["TALE"] = PackedByteArray([1, 2, 1, a, 0, 1, 0x62, 9])
+	odd["LIFE"] = PackedByteArray([1, 0xFF, 0xFF, 0xFF])
+	var odd_bytes: PackedByteArray = SaveWorldTest.rebuild(odd, order)
+	var read: WorldSave.Saved = WorldSave.read(odd_bytes)
+	var w: WorldProgress = read.maps[Config.MAP_SURFACE].progress if read.ok() else null
+	check(w != null and read.fitted.is_empty() and w.bought == ({&"a": 0, &"b": 65535} as Dictionary[StringName, int])
+		and w.tales == ({&"a": 0, &"b": 9} as Dictionary[StringName, int]) and w.marks == 0xFF and w.road == 0xFFFF and w.road_place(0) == 0 and w.road_place(1) == 0
+		and w.road_place(2) == 0 and w.road_place(3) == 0,
+		"0 and 65535 of money, 0 favours, every mark, all four roads at the entrance: read as they are, nothing fitted: %s" % read.error)
+	if w != null:
+		var back: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(read).capture())
+		check_eq([back.get("SOLD"), back.get("TALE"), back.get("LIFE")], [odd["SOLD"], odd["TALE"], odd["LIFE"]], "and written back as they are")
+	# review 5 (M1): a LIFE with one of its two cells only (the marks and no road; a road and no marks, in its low byte, in its high one):
+	# each is read as it is, into a progress, and written back the same.
+	for row: Array in [[PackedByteArray([1, 0x02, 0, 0]), 0x02, 0, "the lamps' mark and no road"], [PackedByteArray([1, 0x80, 0, 0]), 0x80, 0, "a mark without a meaning and no road"],
+			[PackedByteArray([1, 0, 0x30, 0]), 0, 0x0030, "the second road and no mark"], [PackedByteArray([1, 0, 0, 0x40]), 0, 0x4000, "the fourth road and no mark"]]:
+		var life: PackedByteArray = row[0]
+		var life_marks: int = row[1]
+		var life_road: int = row[2]
+		var what: String = row[3]
+		var half: Dictionary[String, PackedByteArray] = plain.duplicate()
+		half["LIFE"] = life
+		var half_read: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(half, plain_order))
+		var hp: WorldProgress = half_read.maps[Config.MAP_SURFACE].progress if half_read.ok() else null
+		check(hp != null and half_read.fitted.is_empty() and hp.marks == life_marks and hp.road == life_road,
+			"a LIFE of %s reads as that (%s: marks %d, road %d)" % [what, half_read.error, hp.marks if hp != null else -1, hp.road if hp != null else -1])
+		if hp != null:
+			check_eq(SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(half_read).capture()).get("LIFE"), life, "a LIFE of %s is written back as it is" % what)
+	# review 5 (N4): a world on its last day, after a dawn there, is a file this build reads (a day past it would be refused: FOLK).
+	var last: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var lp: WorldProgress = last.maps[Config.MAP_SURFACE].progress
+	lp.day = WorldProgress.DAY_MAX
+	check(lp.pass_time(1, 0), "setup: a dawn on the last day")
+	var last_read: WorldSave.Saved = WorldSave.read(last.capture())
+	check(last_read.ok() and last_read.fitted.is_empty() and last_read.maps[Config.MAP_SURFACE].progress.day == WorldProgress.DAY_MAX,
+		"the world on its last day, a dawn later, saves and reads: %s" % last_read.error)
+	lp.day = WorldProgress.DAY_MAX + 1
+	check(not WorldSave.read(last.capture()).ok() and WorldSave.read(last.capture()).error == "FOLK is not one", "(a day past the last would be a file refused)")
+	# A world without progress writes the three sections of nothing and stays without when it is read.
+	var bare: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	bare.maps[Config.MAP_SURFACE].progress = null
+	var bare_file: PackedByteArray = bare.capture()
+	var bare_sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bare_file)
+	var bare_read: WorldSave.Saved = WorldSave.read(bare_file)
+	check_eq([bare_sections.get("SOLD"), bare_sections.get("TALE"), bare_sections.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+		"a world without progress: the three sections of nothing")
+	check(bare_read.ok() and bare_read.maps[Config.MAP_SURFACE].progress == null, "and it reads, still without one: %s" % bare_read.error)
 
 
 # --- main.tscn --------------------------------------------------------------------------------------------------------------------------
@@ -675,6 +1466,31 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(9000)
 	main.step_folk()
 	check(_view(main, &"farmer").visible and not _view(main, &"smith").visible, "tier 0: the farmer alone")
+	CliOptions.current().weather = Weather.Kind.RAIN
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.folk.plans[0].at(9000).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])) and main.folk.plans[0].at(9000).outdoors, "in the rain he is at his door, in sight")
+	CliOptions.current().weather = -1
+	# the world's own rain
+	var was_day: int = main.world_progress().day
+	var wet: Vector2i = Vector2i.ZERO
+	while wet == Vector2i.ZERO and main.world_progress().day < 200:
+		main.world_progress().day += 1
+		for rain: Vector2i in Weather.rains(data.world_seed, main.world_progress().day):
+			wet = rain if rain.x > 6000 and rain.y < 30000 and rain.y - rain.x > 2000 else wet
+	main._feast_wait = 0
+	main.step_folk()
+	check(wet != Vector2i.ZERO and main.folk.plans[0].at(wet.y - 1).pos == Villagers.feet(Villagers._cell(main.folk._entries[0]["door"])), "a day it rains by itself: at his door then")
+	main.world_progress().day = was_day
+	while not Weather.rains(data.world_seed, main.world_progress().day).is_empty():
+		main.world_progress().day += 1
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.folk.plans[0].at(9000).pos == Villagers.plan(main.folk._entries[0], main.folk._home.position).at(9000).pos, "and about his day under a clear sky")
+	main.day_clock.set_ticks(8000)
+	main.step_folk()  # a jump of the clock: nobody is halfway faded over
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
 	var east: int = Aim.Sector.EAST
 	var west: int = Aim.Sector.WEST
 	_stand_by(main, &"farmer", Vector2(-20, 0), east)
@@ -718,14 +1534,51 @@ func _check_main() -> void:
 	var ally: Player = main.add_ally("cleric", true)
 	ally.teleport(p.sim_position + Vector2(-6, 0))
 	check(main.revive_wins(p, FKey.Does.VILLAGER) and main.prompt_for(p)[1] == "소생", "beside a downed player F revives")
+	check(main.revive_wins(p, FKey.Does.BEAST), "beside a beast too")
 	main.allies.erase(ally)
 	ally.get_parent().remove_child(ally)
 	ally.free()
+	# a creature taken: F on him speaks of it, from the next day on
+	var word: String = NamesKo.villager_line(NamesKo.VILLAGER_NOTICES[&"farmer"][1][0])
+	data.collection.register(VillageBeasts.ENTRIES[&"silver_stag"])
+	main._feast_wait = 0
+	main.step_folk()
+	progress.day = 2
+	main._feast_wait = 0
+	main.step_folk()
+	_tap(main)
+	check_eq(said.bubble.lines, SpeechBubble.lines_of(word), "the day after F has him speak of the stag, though nobody was asked on the day itself")
+	progress.day = 1
+	data.collection = Collection.new()
+	# a door set up out there: gone round to by the ticks, not by F
+	var out_there: Vector2i = Vector2i((SafeZone.for_world(data).center + Vector2(0.0, SafeZone.for_world(data).radius)) / Config.TILE) + Vector2i(0, 4)
+	var walls: Array[int] = []
+	for i: int in 5:
+		walls.append(data.get_value(WorldData.Layer.WALL, out_there + Vector2i(i, 0)))
+		data.set_value(WorldData.Layer.WALL, out_there + Vector2i(i, 0), Walls.pack(Walls.KIND_DOOR, 0))
+	_tap(main)
+	check(not main.visit._eyes.knows(data), "F does not go round")
+	main._feast_wait = 0
+	for i: int in 5:
+		check(not main.visit._eyes.knows(data), "not all at once")
+		main.step_folk()
+	check(main.visit._eyes.knows(data), "five doors, five ticks: they have been round")
+	check(main.sky_day() >= 0 and main.visit.today == main.sky_day(), "the day they go by is the sky's: %d, %d" % [main.visit.today, main.sky_day()])
+	for i: int in 5:
+		data.set_value(WorldData.Layer.WALL, out_there + Vector2i(i, 0), walls[i])
 	# a day goes by only as the clock runs over its end
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	check(progress.day == 1, "a set clock is no day gone by")
+	main._show_daylight()  # the dawn was seen
+	for wild: Vector2i in WorldItems.gatherable_cells(data):
+		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, wild, 0))
 	main.step_day()
 	check(progress.day == 2 and progress.served.is_empty(), "the next morning a new day: asked again")
+	# WildGrowth: and what was picked grows again, a part of it, and the morning's note says so
+	var ring: int = WildGrowth.RING.size() if "\n".join(main.hud._note_texts).contains("둥글게") else 0
+	check_eq(ring > 0, Weather.kind_of(data.world_seed, 2, 0) == Weather.Kind.FOG, "a morning in fog: a ring of mushrooms, and a note of it")
+	check_between(WorldItems.gatherable_cells(data).size() - ring, 15, 25, "the morning's herbs, mushrooms and stones")
+	check("\n".join(main.hud._note_texts).contains(NamesKo.DAWN + " · "), "told of: %s" % [main.hud._note_texts])
 	# the houses' people come with the houses
 	progress.altar_tier = 2
 	main.raise_village(true)
@@ -751,6 +1604,10 @@ func _check_main() -> void:
 	main._folk_data = null
 	main.step_folk()
 	check(main.folk.views.size() == 4 and not main.visit.requests, "a session: the same people, no requests")
+	main.visit = null
+	main._folk_data = null
+	main.step_folk()
+	check(main.visit != null and not main.visit.requests, "nor for one who meets them in the session first")
 	_stand_by(main, &"farmer", Vector2(-20, 0), east)
 	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "the HUD: talk")
 	main.net.local_ops.clear()
@@ -772,7 +1629,16 @@ func _check_main() -> void:
 		var sig: Signal = pair[0]
 		var to: Callable = pair[1]
 		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	# He was down as the host went (what he had on is not known from a mirror's copies): dying of it wears it.
+	var bag: Array[ItemStack] = p.inventory.slots.duplicate()
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	p.inventory.select(0)
+	p.down_gear = []
+	p.vitals.life = Vitals.Life.DOWN
 	main._go_offline_combat()  # the host went and he plays on alone
+	check_eq(p.down_gear, [p.inventory.stack_at(0)] as Array[ItemStack], "down as the host went: the sword in hand is what a death wears")
+	p.vitals.life = Vitals.Life.ALIVE
+	p.inventory.slots.assign(bag)
 	check(main.visit.requests, "alone again they ask as in any solo game")
 	# The same surface received anew (a guest comes up from a dungeon): what was told stays told, the talk goes on.
 	var talk: VillagerTalk.Visit = main.visit

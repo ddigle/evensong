@@ -6,6 +6,9 @@ extends "res://tests/base_test.gd"
 ## the flag M12 reads); that it stays with the world (death, the maps, the respawn) and that two worlds are two collections; the recipes
 ## (the archer's snare with any of its inputs, the first-acquire unlock, the rare armour, its defence, durability, wear and repair); the
 ## panel (open and close, the input gate, a prayer, another panel, going down, no pause, the layout); the whole loop in main.tscn.
+## format-29 (docs/design/format.md): the room a world file and the wire keep for it (128 rows, 16 classes) whatever the table holds, today's
+## rows and classes by name and order (they are written as numbers), the registered rows as sixteen bytes, a row's count and a class's chosen
+## skill (cells only: nothing a player sees reads them), a whole state and a few rows taken from the host.
 
 const TICK: float = 1.0 / 60.0
 
@@ -14,6 +17,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_table()
+	_check_cells()
 	_check_triggers()
 	_check_thresholds()
 	_check_arrows()
@@ -101,6 +105,126 @@ func _check_table() -> void:
 	check_eq(Config.COLLECTION_BENEFITS[&"world"], rows.size(), "the world's benefit takes every entry")
 	check_eq(Config.COLLECTION_CLASS, Config.HUNTER_CLASS, "the class benefit is the archer's")
 	check_eq(Collection.row_of(&"nothing"), {}, "no such entry")
+
+
+## format-29: a class (its place in Config.CLASSES) and a chosen skill's number from 1 to Collection.CHOICE_MAX that this build's class has
+## (`known`) or has not, as [class, number]; [] when there is none.
+static func choice_of(known: bool) -> Array[int]:
+	for i: int in Config.CLASSES.size():
+		for n: int in range(1, Collection.CHOICE_MAX + 1):
+			if Collection.choice_known(i, n) == known:
+				return [i, n]
+	return []
+
+
+func _check_cells() -> void:
+	# The room, and what is written as a number: today's names in today's order (docs/design/format.md principle 4: such a table grows at its
+	# end only).
+	check_eq([Collection.ROWS, Collection.BITS_BYTES, Collection.COUNT_MAX, Collection.CLASSES, Collection.CHOICE_MAX], [128, 16, 65535, 16, 3],
+		"format-29: room for 128 rows (a bit and a u16 each) and 16 classes (a chosen skill of 1 to 3 each)")
+	check(Collection.total() <= Collection.ROWS and Config.CLASSES.size() <= Collection.CLASSES, "the table and the classes fit their room")
+	var first: Array[StringName] = []
+	for i: int in mini(8, Config.COLLECTION_ENTRIES.size()):
+		var row: Dictionary = Config.COLLECTION_ENTRIES[i]
+		var id: StringName = row["id"]
+		first.append(id)
+	check_eq(first, [&"hunt_hare", &"hunt_deer", &"take_lamp_fox", &"take_silver_stag", &"take_ash_owl", &"first_hide_fine", &"first_rare_essence",
+		&"hunted_ten"] as Array[StringName], "format-29: the rows 0 to 7 keep their numbers (a file and the wire name a row by its number)")
+	check_eq(Config.CLASSES.slice(0, 5), PackedStringArray(["paladin", "miner", "archer", "cleric", "herbalist"]),
+		"format-29: the classes 0 to 4 keep theirs (a chosen skill is written at its class's number)")
+	check_eq(Collection.all_rows(), PackedInt32Array(range(Collection.total())), "every row of the table, by number")
+	# The registered rows: sixteen bytes, row i at bit i, so the first eight bytes are the integer bits() was.
+	var c: Collection = Collection.new()
+	check(c.bits() == Collection.no_bits() and c.bits().size() == 16 and c.bits().count(0) == 16, "an empty one: sixteen zero bytes")
+	fill(c, 3)
+	c.register(&"hunted_ten")
+	check_eq(Collection.low_bits(c.bits()), 0b10000111, "row i is bit i: the integer of the first 64 rows")
+	check_eq(c.bits(), Collection.bits_from(0b10000111), "and back from it")
+	check(Collection.bits_known(c.bits()) and Collection.high_bits(c.bits()) == 0, "all of them rows of the table, none past the 64th")
+	var far: PackedByteArray = Collection.no_bits()
+	far[15] = 0x80
+	check(Collection.bit_of(far, 127) and not Collection.bit_of(far, 126) and Collection.low_bits(far) == 0 and Collection.high_bits(far) != 0,
+		"the last row is the last byte's top bit")
+	if Collection.total() < Collection.ROWS:  # review: a full table has no row past it (its bit would be the first count's byte)
+		check(not Collection.bits_known(far), "a row the table has not is known as such")
+		var edge: PackedByteArray = Collection.no_bits()
+		edge[Collection.total() >> 3] |= 1 << (Collection.total() & 7)
+		check(not Collection.bits_known(edge), "so is the first row past the table")
+	check_eq(Collection.low_bits(Collection.bits_from(-1)), -1, "64 rows fill the integer (its sign bit is row 63)")
+	# A row's count: a cell. It registers nothing, lights nothing, and no row's progress reads it.
+	var words: String = c.describe()
+	var rev: int = c.revision
+	var last: int = Collection.total() - 1
+	check(c.put_count(last, Collection.COUNT_MAX) and c.count_at(last) == Collection.COUNT_MAX and c.revision == rev + 1, "the table's last row counts to 65535")
+	check(not c.put_count(last, Collection.COUNT_MAX) and c.revision == rev + 1, "the same again changes nothing")
+	check(not c.put_count(last, Collection.COUNT_MAX + 1) and not c.put_count(last, -1) and c.count_at(last) == Collection.COUNT_MAX, "nor a count a u16 does not hold")
+	check(not c.put_count(Collection.total(), 1) and (Collection.total() == Collection.ROWS or not c.put_count(Collection.ROWS - 1, 1)) and not c.put_count(-1, 1)
+		and not c.put_count(Collection.ROWS, 1), "nor a row the table has not")
+	check(c.count_at(Collection.total()) == 0 and c.count_at(Collection.ROWS) == 0 and c.count_at(-1) == 0, "which counts nothing")
+	check(c.put_count(3, 9) and not c.has(&"take_silver_stag") and c.count() == 4 and c.progress_of(&"take_silver_stag") == 0, "a count registers nothing")
+	check_eq(c.describe(), words, "and the collection's words are as they were")
+	check(c.counts().size() == Collection.ROWS and c.counts()[3] == 9 and c.counts()[last] == Collection.COUNT_MAX, "every row's count, 128 of them")
+	# A class's chosen skill: the number of one of its choice skills (Skills.choice_numbered), 0 for none.
+	for i: int in Collection.CLASSES:
+		check(Collection.choice_known(i, 0), "class %d: none is always a choice" % i)
+		for n: int in range(1, 6):
+			var want: bool = i < Config.CLASSES.size() and n <= Collection.CHOICE_MAX and not Skills.choice_numbered(Config.CLASSES[i], n).is_empty()
+			check_eq(Collection.choice_known(i, n), want, "class %d, chosen skill %d: known when the class has that number" % [i, n])
+	check(not Collection.choice_known(-1, 1) and not Collection.choice_known(Collection.CLASSES, 1) and not Collection.choice_known(0, -1), "no class, no number")
+	var has: Array[int] = choice_of(true)
+	var has_not: Array[int] = choice_of(false)
+	if check(has.size() == 2 and has_not.size() == 2, "this build has a choice skill, and a number no class has yet (%s, %s)" % [has, has_not]):
+		rev = c.revision
+		check(c.choose(has[0], has[1]) and c.chosen_at(has[0]) == has[1] and c.revision == rev + 1, "a class's chosen skill is kept")
+		check(not c.choose(has[0], has[1]) and c.revision == rev + 1, "the same again changes nothing")
+		check(not c.choose(has_not[0], has_not[1]) and c.chosen_at(has_not[0]) == (has[1] if has_not[0] == has[0] else 0), "a number the class has not is not taken")
+		check(not c.choose(has[0], Collection.CHOICE_MAX + 1) and not c.choose(Config.CLASSES.size(), 1) and not c.choose(Collection.CLASSES, 0) and not c.choose(-1, 0),
+			"nor a fourth, nor one for a class that is not there")
+		check(c.chosen().size() == Collection.CLASSES and c.chosen()[has[0]] == has[1] and c.chosen().count(0) == Collection.CLASSES - 1, "every class's, 16 of them")
+		check_eq(c.describe(), words, "the words still as they were")
+	# The whole state from another one (a snapshot's), absolute; then only the rows a message names.
+	c.kills = 77
+	c.take_fresh()
+	var copy: Collection = Collection.new()
+	rev = copy.revision
+	check(copy.take_from(c) and copy.revision == rev + 1, "a whole state taken: something changed")
+	check(copy.bits() == c.bits() and copy.kills == 77 and copy.counts() == c.counts() and copy.chosen() == c.chosen(), "the same rows, kills, counts and chosen skills")
+	check_eq(copy.take_fresh().size(), 4, "its four rows are news to it")
+	check(not copy.take_from(c) and copy.revision == rev + 1, "the same again changes nothing")
+	check_eq(c.rows_differing(copy), PackedInt32Array(), "no row differs")
+	c.put_count(0, 3)
+	c.register(&"take_ash_owl")
+	c.put_count(3, 0)
+	check_eq(c.rows_differing(copy), PackedInt32Array([0, 3, 4]), "a count, a count gone and a new row: three rows differ")
+	check(copy.take_rows(c.kills, c.chosen(), PackedInt32Array([0, 4]), PackedByteArray([1, 1]), PackedInt32Array([3, 0])), "two of them taken")
+	check(copy.has(&"take_ash_owl") and copy.count_at(0) == 3 and copy.count_at(3) == 9 and copy.take_fresh() == ([&"take_ash_owl"] as Array[StringName]),
+		"those two are the host's, the third is as it was, the new row is news")
+	check_eq(c.rows_differing(copy), PackedInt32Array([3]), "one row still differs")
+	check(copy.take_rows(5, Collection.new().chosen(), PackedInt32Array([0, last]), PackedByteArray([0, 0]), PackedInt32Array([0, 1])), "a row named as not registered")
+	check(not copy.has(&"hunt_hare") and not copy.has(&"hunted_ten") and copy.count_at(last) == 1 and copy.has(&"hunt_deer") and copy.kills == 5
+		and copy.chosen() == Collection.new().chosen(), "goes, its count the host's; the kills and the chosen skills are the message's; the rows not named stay")
+	check(copy.take_from(Collection.new()) and copy.count() == 0 and copy.counts() == Collection.new().counts() and copy.kills == 0, "absolute: an empty state empties it")
+	# review: what a session's report says of the counts and the chosen skills (hunt_result compares the host's and every client's by these
+	# words): "row:count" and "class:number", in the rows' and the classes' order, nothing for a 0. Before, only a session's test read them.
+	var told: Collection = Collection.new()
+	check_eq([told.describe_counts(), told.describe_chosen()], ["", ""], "a new collection: no count and no chosen skill to tell")
+	check(told.put_count(4, 65535) and told.put_count(0, 3) and told.put_count(1, 7) and told.put_count(1, 0), "setup: counts on rows 4 and 0, one put and taken back on row 1")
+	check_eq(told.describe_counts(), "0:3,4:65535", "its counts, by row")
+	var want: PackedStringArray = []
+	for i: int in Config.CLASSES.size():
+		for n: int in range(Collection.CHOICE_MAX, 0, -1):  # the class's last skill: a number past 1 where it has one
+			if want.size() < 2 and Collection.choice_known(i, n):
+				check(told.choose(i, n), "setup: class %d chooses its skill %d" % [i, n])
+				want.append("%d:%d" % [i, n])
+				break
+	if check(not want.is_empty(), "setup: a class of this build has a choice skill"):
+		check_eq(told.describe_chosen(), ",".join(want), "its chosen skills, by class (%d of them)" % want.size())
+		check_eq(told.describe_counts(), "0:3,4:65535", "the counts' words do not tell of the chosen skills")
+		var other: Collection = Collection.new()
+		check(other.take_from(told) and other.describe_counts() == told.describe_counts() and other.describe_chosen() == told.describe_chosen(),
+			"a copy that took the state says the same of both")
+		check(other.put_count(4, 65534) and other.describe_counts() != told.describe_counts() and other.describe() == told.describe(),
+			"and one count apart tells in these words, not in the entries' (describe)")
 
 
 func _check_triggers() -> void:
@@ -288,9 +412,9 @@ func _landed_skill(a: Arena, p: Player, id: StringName) -> Skills.Landed:
 
 
 func _check_arrow_skills() -> void:
-	# [skill, entries, zeal, tier-1, want]: base 16, 8; the rain's own table.
+	# [skill, entries, zeal, tier-1, want]: base 14, 8; the rain's own table.
 	var rain: int = Skills.num_i(Skills.ARROW_RAIN, "damage") + 40 * Skills.num_i(Skills.ARROW_RAIN, "damage_per_focus_pct") / 100
-	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 16], [Skills.PIERCING_ARROW, 3, 0, false, 18], [Skills.PIERCING_ARROW, 3, 20, false, 22],
+	for row: Array in [[Skills.PIERCING_ARROW, 0, 0, false, 13], [Skills.PIERCING_ARROW, 3, 0, false, 14], [Skills.PIERCING_ARROW, 3, 20, false, 17],
 			[Skills.FAN_SHOT, 0, 0, false, 8], [Skills.FAN_SHOT, 3, 0, false, 9], [Skills.FAN_SHOT, 0, 0, true, 12], [Skills.FAN_SHOT, 3, 0, true, 13],
 			[Skills.FAN_SHOT, 3, 20, true, 16], [Skills.ARROW_RAIN, 0, 0, false, rain], [Skills.ARROW_RAIN, 3, 0, false, Collection.arrow_hit(rain)]]:
 		var id: StringName = row[0]
@@ -348,12 +472,12 @@ func _check_defence() -> void:
 		check_eq(_knife(class_id, 5, &""), 11, "%s, 5 entries, no armour: 1 off" % class_id)
 		check_eq(_knife(class_id, 5, &"armor_t1"), 7, "%s, 5 entries, tier-1: 4 + 1" % class_id)
 	check_eq(_knife("archer", 4, &"armor_t1"), 8, "4 entries, tier-1: 4")
-	check_eq(_knife("archer", 4, &"armor_rare"), 6, "4 entries, rare: 6")
-	check_eq(_knife("archer", 5, &"armor_rare"), 5, "5 entries, rare: 6 + 1")
-	check_eq(_knife("archer", 8, &"armor_rare"), 5, "8 entries: the same")
+	check_eq(_knife("archer", 4, &"armor_rare"), 7, "4 entries, rare: 5")
+	check_eq(_knife("archer", 5, &"armor_rare"), 6, "5 entries, rare: 5 + 1, half of it")
+	check_eq(_knife("archer", 8, &"armor_rare"), 6, "8 entries: the same")
 	check_eq(_knife("paladin", 5, &"armor_t1", 0), 11, "broken armour: only the world's")
-	check_eq(Gear.after_armor(2, null, 1), 1, "the minimum: Config.ARMOR_MIN_DAMAGE")
-	check_eq(Gear.after_armor(1, null, 1), 1, "the minimum holds")
+	check_eq(Gear.after_armor(2, null, 1), 1, "half of 2")
+	check_eq(Gear.after_armor(1, null, 1), 1, "a hit of 1 lands")
 	check_eq(Gear.after_armor(0, null, 1), 0, "nothing stays nothing")
 	check_eq(Gear.after_armor(12, null), 12, "no extra: as before")
 	# Not a knife (armored false: poison, the fall): nothing off, as the armour's.
@@ -541,7 +665,7 @@ func _check_recipes() -> void:
 
 
 func _check_rare_armour() -> void:
-	check_eq(Config.ARMOR_DEFENCE[&"armor_rare"], 6, "defence 6")
+	check_eq(Config.ARMOR_DEFENCE[&"armor_rare"], 5, "● R116: defence 5, the silver's")
 	check_eq(Config.ARMOR_DEFENCE[&"armor_t1"], Config.ARMOR_T1_DEFENCE, "the tier-1's stays")
 	check(Config.GEAR_DURABILITY[&"armor_rare"] >= Config.GEAR_DURABILITY[&"armor_t1"], "at least the tier-1's durability")
 	check_eq(Config.GEAR_DURABILITY[&"armor_rare"], 140, "140")
@@ -551,27 +675,38 @@ func _check_rare_armour() -> void:
 	inv.select(0)
 	check_eq(Gear.equip_refusal(inv, 0), "", "it can be put on")
 	check_eq(Gear.equip(inv, 0), "", "put on")
-	check_eq(Gear.defence(inv), 6, "its defence")
+	check_eq(Gear.defence(inv), 5, "its defence")
 	# Wear: a knife, a death.
 	check(Gear.wear_armor(inv), "a knife wears it")
 	check_eq(inv.armor.durability, 139, "by the rule's point")
-	check_eq(Gear.wear_on_death(inv), 1, "a death wears it")
+	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 1, "a death wears it")
 	check_eq(inv.armor.durability, 139 - ceili(140.0 * Config.GEAR_DEATH_WEAR_PCT / 100.0), "by the rule's share")
-	# Broken: no defence, repaired with whole hides at the anvil.
+	# Broken: no defence, repaired with any hides at the anvil, the worn ones first.
 	inv.armor.durability = 0
 	check_eq(Gear.defence(inv), 0, "broken: none")
 	var repair: Crafting.Recipe = Crafting.recipe(&"repair_armor_rare")
 	if not check(repair != null, "it has a repair"):
 		return
 	check(repair.is_repair() and repair.repair == &"armor_rare" and repair.station == Crafting.ANVIL, "at the anvil")
-	check_eq(repair.inputs[0].item, Config.GEAR_REPAIR_RARE[&"armor_rare"], "its material")
+	check_eq(repair.inputs[0].items(), [&"hide_worn", &"hide_fine"] as Array[StringName], "its materials")
 	check_eq(repair.inputs[0].count, Config.GEAR_REPAIR_COST_ANYONE, "anyone's cost")
 	inv.add(&"hide_fine", 2)
+	check_eq(Crafting.shown_input(inv, repair.inputs[0]), &"hide_fine", "the panel shows the hides it holds")
+	inv.add(&"hide_worn", 1)
 	inv.seen[&"armor_rare"] = true
+	check_eq(Crafting.parts(inv, repair.inputs[0]), [[&"hide_worn", 1], [&"hide_fine", 1]] as Array[Array], "the row shows one of each")
 	var o: Crafting.Outcome = Crafting.craft(repair, "miner", inv)
 	check(o.ok(), "repaired: %s" % o.why)
+	var poor: Inventory = Inventory.new()  # never had a whole hide
+	poor.wear(ItemStack.new(&"armor_rare", 1, 0, 5))
+	poor.add(&"hide_worn", 1)
+	check_eq(Crafting.parts(poor, repair.inputs[0]), [[&"hide_worn", 2]] as Array[Array], "one worn hide: the row asks for two of them")
+	check_eq(Crafting.refusal(repair, "miner", poor), Crafting.WHY_MISSING, "one is not enough")
+	poor.add(&"hide_worn", 1)
+	check(Crafting.shown_recipes(Crafting.ANVIL, poor).has(repair) and Crafting.craft(repair, "miner", poor).ok(), "two worn hides alone do it")
+	check(poor.armor.durability == 140 and poor.count_of(&"hide_worn") == 0, "whole, both gone")
 	check_eq(inv.armor.durability, 140, "full again")
-	check_eq(inv.count_of(&"hide_fine"), 0, "the hides went")
+	check_eq([inv.count_of(&"hide_worn"), inv.count_of(&"hide_fine")], [0, 1], "the worn hide went first, then a whole one")
 	# The shop neither sells it nor buys it, and the wire's slot carries it.
 	check_eq(Shop.pays_for(&"armor_rare"), 0, "he does not buy it")
 	check_eq(Shop.price_of(&"armor_rare"), -1, "he does not sell it")
@@ -943,6 +1078,10 @@ func _check_loop() -> void:
 	p.vitals.invuln_ticks = 0
 	var hp2: int = p.vitals.hp
 	p.take_hit(Config.HERETIC_DAMAGE, true)
-	check_eq(hp2 - p.vitals.hp, Config.HERETIC_DAMAGE - 7, "loop: the knife, 6 + 1 off")
+	check_eq(hp2 - p.vitals.hp, 6, "loop: the knife, 5 + 1 off, half of it")
+	p.vitals.invuln_ticks = 0
+	hp2 = p.vitals.hp
+	p.take_hit(16, true)
+	check_eq(hp2 - p.vitals.hp, 10, "loop: of a blow of 16 all of the 5 + 1")
 	check_eq(col.restock_ticks(Config.SHOP_RESTOCK_TICKS), Config.COLLECTION_RESTOCK_TICKS, "loop: the merchant's 7 minutes")
 	note("loop: %s" % col.describe())

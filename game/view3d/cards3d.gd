@@ -21,6 +21,9 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
+## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
+## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
+const OWN_LIGHT: float = 1.0
 const PLANT_SWAY: float = 0.05
 ## How a solid stands: on the ground, on the ground against a wall's face (a way out), or up on the face (a wall torch).
 enum {ON_GROUND, ON_FOOT_OF_WALL, ON_WALL}
@@ -81,6 +84,9 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
+	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
+	var shares: Dictionary[int, Vector2] = {}
+	var shared_at: Vector2 = Vector2.INF
 
 
 var ground: Ground3D
@@ -276,6 +282,8 @@ func _dress(n: Node2D) -> void:
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:
 		c.mesh.set_instance_shader_parameter(&"rim", RIM)
+	if n is Heretic:
+		c.mesh.set_instance_shader_parameter(&"own", own_light(deep != null))
 	_give_body(c)
 	_alive.append(c)
 
@@ -501,6 +509,17 @@ func _show_plain(c: Card) -> void:
 	_lay(c, s.position, s.get_rect(), src, s.flip_h)
 
 
+## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.
+func stretch(n: Sprite2D, much: float) -> void:
+	var c: Card = _of.get(n) if n != null else null
+	if c == null or not c.plain or c.mesh == null:
+		return
+	_show_plain(c)
+	if not c.mesh.visible:
+		return  # not laid out anew: it would add up
+	c.mesh.scale *= Vector3(1.0 + (1.0 - much) * 0.35, much, 1.0)
+
+
 ## A stone or a mushroom to be picked up: a solid by itself, no picture.
 func _show_found(c: Card, s: Sprite2D) -> void:
 	if c.tex != s.texture:
@@ -655,7 +674,7 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
-	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
+	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
 
 
 func _new_loft() -> RID:
@@ -664,6 +683,13 @@ func _new_loft() -> RID:
 	RenderingServer.canvas_item_set_visibility_layer(r, Flat3D.ABOVE)
 	RenderingServer.canvas_item_set_default_texture_filter(r, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	return r
+
+
+## card.gdshader's `own` of a heretic. A dungeon's `shine` (DeepLook.SHINE) is no night's: there it is the same whatever the hour.
+static func own_light(below: bool) -> Vector2:
+	var asked: float = CliOptions.current().test_night_glow
+	var much: float = asked if asked >= 0.0 else OWN_LIGHT
+	return Vector2(0.0, much) if below else Vector2(much, 0.0)
 
 
 ## The px of the upper picture over which point `w` of its plane lies. Its px are as high as the camera sees them on every map, or on a deeper

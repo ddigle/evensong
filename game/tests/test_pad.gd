@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_settings_file()
 	await _check_main()
+	await _check_call_card()
 	await _check_title()
 	await _check_settings_panel()
 	Pad.on = false  # no node hears the mouse here any more
@@ -238,6 +239,48 @@ func _check_main() -> void:
 				check_eq(Capture.target_along(herd, p.sim_position, p.mouse_world()), fox, "the snare: %s, %d px off, tilt %.1f" % [way2, px, tilt])
 	herd.list.erase(fox)
 	stick(true, Vector2.ZERO)
+	# A skill held back (SkillAim): its button keeps it, the right stick moves its place, and it goes there when the button comes up.
+	SkillAim.on = true
+	p.local_input = true
+	p.skills.choice = Skills.JUDGEMENT
+	button(JOY_BUTTON_LEFT_SHOULDER, true)
+	for i: int in 6:
+		await tree.physics_frame
+	check(p.aim.skill(p) == Skills.JUDGEMENT and not Skills.busy(p), "held: aimed, nothing cast")
+	stick(true, Vector2(0.5, 0.0))
+	await tree.physics_frame
+	var place: Vector2 = Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world())
+	button(JOY_BUTTON_LEFT_SHOULDER, false)
+	for i: int in 3:
+		await tree.physics_frame
+	check(Skills.busy(p) and p.action_target == place and place.x > p.sim_position.x, "let go: cast where the stick had it (%s, %s)" % [p.action_target, place])
+	while p.action_anim >= 0:
+		await tree.physics_frame
+	stick(true, Vector2.ZERO)
+	# The keys: each its own slot; a dash with one down, and what is held shows one light at its place.
+	p.skills.cooldowns.fill(0)
+	p.skills.resource = Skills.signature_cost("paladin")
+	for key: Array in [[&"skill_3", Skills.Slot.CHOICE], [&"skill_signature", Skills.Slot.SIGNATURE]]:
+		var name_: StringName = key[0]
+		Input.action_press(name_)
+		for i: int in 3:
+			await tree.physics_frame
+		check_eq([p.aim.slot, Skills.busy(p)], [key[1], false], "%s down: its slot is held" % name_)
+		p.vitals.stamina = Config.DASH_STAMINA
+		p.vitals.dash_cooldown = 0
+		Input.action_press(&"dash")
+		await tree.physics_frame
+		await tree.physics_frame
+		Input.action_release(&"dash")
+		check(p.aim.slot < 0 and p.vitals.dashing(), "%s: a dash calls it off" % name_)
+		Input.action_release(name_)
+		for i: int in Config.DASH_TICKS + Config.INPUT_BUFFER_TICKS:
+			await tree.physics_frame
+			check(p.action_anim < 0, "%s: and nothing goes when it comes up" % name_)
+	SkillAim.on = false
+	p.local_input = false
+	p.skills.choice = &""
+	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
 	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.
@@ -328,6 +371,55 @@ func _check_main() -> void:
 	check(main.hud.crafting.row_at(main.hud.pad_at) != picked, "pushed again it is")
 	stick(false, Vector2.ZERO)
 	await await_frames(2)
+	# Y keeps the framed recipe on the screen and lets it go; not where the player put a window's own button on Y (it closes the panel).
+	var kept_one: Crafting.Recipe = main.hud.crafting.selected_recipe()
+	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에 두기" % Pad.label(Pad.PIN), "the header names Y")
+	ear.heard.clear()
+	tap(JOY_BUTTON_Y)
+	check(main.hud.pinned == kept_one and kept_one != null and ear.heard.is_empty(), "Y: kept, and the world hears no skill")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에서 빼기" % Pad.label(Pad.PIN), "the header: how it goes")
+	tap(JOY_BUTTON_Y)
+	check(main.hud.pinned == null and main.crafting_open(), "again: kept no more, the panel stays")
+	var c_was: String = Pad.binds[&"craft_hand"]
+	Pad.binds[&"craft_hand"] = Pad.PIN
+	check(main.hud.crafting.pin_hint().is_empty(), "Y opens and closes the hand panel now: the header offers nothing")
+	tap(JOY_BUTTON_Y)
+	await await_frames(2)
+	check(main.hud.pinned == null and not main.crafting_open(), "and it closes it")
+	Pad.binds[&"craft_hand"] = c_was
+	main.toggle_hand()
+	await await_frames(2)
+	var l_was: String = Pad.binds[&"collection"]
+	Pad.binds[&"collection"] = Pad.PIN
+	main.hud.crafting.selected = 0
+	check(not main.hud.crafting.pin_hint().is_empty(), "the collection on Y closes no crafting panel: Y keeps there")
+	tap(JOY_BUTTON_Y)
+	await await_frames(2)
+	check(main.hud.pinned != null and main.crafting_open() and not main.collection_open(), "and it does")
+	main.hud._pin(null)
+	Pad.binds[&"collection"] = l_was
+	main.close_crafting()
+	# In the chest Y stows what is alike (Main.chest_stow), and the header names it; not where Y closes the chest.
+	var by: Rect2i = Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(-1, -2), Config.CHEST_FOOTPRINT)
+	main.world.data.put_placeable(by, WorldData.PLACEABLE_CHEST)
+	main.world.data.chest_at(by.position).slots[0] = ItemStack.new(&"planks", 1, 0)
+	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)
+	main.open_chest(by)
+	check(main.chest_open() and main.hud.chest.told() == "%s: 같은 것 넣기" % Pad.label(Pad.PIN), "the chest's header names Y: %s" % main.hud.chest.told())
+	tap(JOY_BUTTON_Y)
+	check(main.chest_open() and main.world.data.chest_at(by.position).slots[0].count == 5 and p.inventory.count_of(&"planks") == 0, "Y: the planks beside the planks")
+	var bag_was: String = Pad.binds[&"toggle_inventory"]
+	Pad.binds[&"toggle_inventory"] = Pad.PIN
+	check_eq(main.hud.chest.told(), ChestPanel.SHARED, "Y opens and closes the bag now: the header offers nothing")
+	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)
+	tap(JOY_BUTTON_Y)
+	check(not main.chest_open() and p.inventory.count_of(&"planks") == 4, "and Y closes the chest, putting nothing in")
+	Pad.binds[&"toggle_inventory"] = bag_was
+	main.close_chest()
+	main.world.data.put_placeable(by, WorldData.PLACEABLE_NONE)
+	main.world.data.chests.erase(by.position)
+	main.toggle_hand()
+	await await_frames(2)
 	if check(main.crafting_open(), "the hand's recipes open"):
 		var rows: int = main.hud.crafting.recipes.size()
 		main.hud.crafting.selected = 0
@@ -373,6 +465,12 @@ func _check_main() -> void:
 			check(p.inventory.armor != null, "worn")
 			tap(A)
 			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
+			if not shopping:
+				var lies: int = p.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null)
+				main.hud.pad_at = Vector2(Hud.slot_origin(lies, p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 8.0
+				tap(JOY_BUTTON_X)
+				check(p.inventory.armor != null and p.inventory.stack_at(lies) == null, "X puts it on where it lies")
+				check(NamesKo.hint("wear").contains("Shift") and Pad.words(NamesKo.hint("wear")) == "X: 입기", "its words: %s" % Pad.words(NamesKo.hint("wear")))
 		tap(B)
 		await await_frames(2)
 	# A tap of the cross over within one drawn frame is a step too, and two of them two.
@@ -513,6 +611,29 @@ static func _a_event() -> InputEventJoypadButton:
 	e.button_index = JOY_BUTTON_A
 	e.pressed = true
 	return e
+
+
+## The card of a boss's call says what A does, but not with the pad on an empty slot of the bag: A is the slot's there (Hud._by_the_pad).
+func _check_call_card() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns"]))
+	add_node(main)
+	await await_frames(2)
+	main._start_altar2(CliOptions.parse(PackedStringArray(["--altar2=call"])))
+	var inv: Inventory = main.player.inventory
+	main.open_crafting(Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.RELIC))
+	var panel: CraftingPanel = main.hud.crafting
+	panel.selected = panel.recipes.find(Crafting.recipe(Config.CALL_LEADER))
+	main.hud.hover_at(Hud.NOWHERE)
+	if check(main.crafting_open() and panel.selected >= 0 and main.hud.card_now().says(NamesKo.hint("call")), "setup: the leader can be called, its card says how"):
+		main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
+		Pad.on = false
+		check(inv.stack_at(inv.size() - 1) == null and main.hud.card_now().says(NamesKo.hint("call")), "the mouse on an empty slot: still")
+		Pad.on = true
+		check(not main.hud.card_now().says(NamesKo.hint("call")), "the pad there: no")
+	Pad.on = false
+	main.queue_free()
+	await await_frames(1)
 
 
 ## The start menu: the first button has the focus, the cross and A go on, B back.

@@ -16,7 +16,9 @@ const LIE_TIME: float = 0.55
 const GONE_TIME: float = 0.6
 ## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
 const BURN_TIME: float = 1.5
+## How fast the mill's sails turn when no wind blows and when it blows its most (radians a second). PROVISIONAL (by eye).
 const SAIL_SPEED: float = 0.5
+const SAIL_GALE: float = 1.8
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
 
@@ -47,6 +49,8 @@ var _turn: int = 0
 var _list: Array[SolidStage.Seen] = []
 var _sprites: Dictionary[int, bool] = {}
 var _spinning: Array[MeshInstance3D] = []
+## How much wind there is (0..1; View3D's sky, which comes up and goes slowly): the sails go by it.
+var wind: float = 0.0
 var _fires: Array[MeshInstance3D] = []
 
 
@@ -156,7 +160,7 @@ func follow(delta: float) -> void:
 	_fall(delta)
 	_blaze(delta)
 	for s: MeshInstance3D in _spinning:
-		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
+		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * lerpf(SAIL_SPEED, SAIL_GALE, wind))
 	var t: float = Time.get_ticks_msec() / 1000.0
 	for i: int in _fires.size():
 		_fires[i].scale = Vector3(1.0, 1.0 + 0.16 * sin(t * 9.0 + i * 2.3) + 0.08 * sin(t * 23.0 + i), 1.0)
@@ -335,6 +339,7 @@ func _burn(m: MeshInstance3D) -> void:
 	b.light.light_color = Color(1.0, 0.5, 0.18)
 	b.light.omni_range = 7.0
 	b.light.light_energy = 0.0
+	b.light.add_to_group(View3D.DEEDS)
 	add_child(b.light)
 	burning.append(b)
 	_blaze(0.0)

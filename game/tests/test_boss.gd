@@ -312,7 +312,7 @@ func _check_wake_and_scaling() -> void:
 	run_world(a3, [archer] as Array[Player], 90)
 	check(a3.boss.sim.awake(), "an arrow wakes it")
 	check_eq(boss_lost(a3), Combat.attack_for(&"bow").damage, "and lands")
-	# HP by the players on its map when it wakes: x (1 + 0.6 (n - 1)), n capped at 9.
+	# HP by the players on its map when it wakes: x (1 + 0.8 (n - 1)), n capped at 9.
 	for n: int in [1, 2, 4, 9, 12]:
 		var want: int = roundi(Config.BOSS["hp_base"] * (1.0 + Config.BOSS["hp_per_player_pct"] / 100.0 * (mini(n, 9) - 1)))
 		check_eq(BossSim.hp_for(n), want, "%d players: %d HP" % [n, want])
@@ -325,7 +325,19 @@ func _check_wake_and_scaling() -> void:
 		check_eq(an.boss.sim.hp_max, want, "%d on the map at the wake: %d" % [n, want])
 		check_eq(an.boss.sim.hp, want, "full")
 	check_eq(BossSim.hp_for(1), 1200, "1200 alone (the task's example)")
-	check_eq(BossSim.hp_for(4), 3360, "3360 with four")
+	check_eq(BossSim.hp_for(4), 4080, "4080 with four (● spine.md: +80% each)")
+	# Woken by one, half beaten, then three more come: the same share of the four's HP. They leave: nothing changes.
+	var dg: WorldData = open_dungeon()
+	var ag: Arena = fight_on(dg, test_room())
+	var four: Array[Player] = []
+	for i: int in 4:
+		four.append(player(dg, Config.CLASSES[i], Arena.spawn_feet(Vector2i(10 + i, 24))))
+	run_world(ag, [four[0]] as Array[Player], 1)
+	ag.boss.sim.hp = 600
+	run_world(ag, four, 1)
+	check(ag.boss.sim.hp_max == 4080 and ag.boss.sim.hp == 2040, "three more come: %d/%d" % [ag.boss.sim.hp, ag.boss.sim.hp_max])
+	run_world(ag, [four[0]] as Array[Player], 1)
+	check(ag.boss.sim.hp_max == 4080 and ag.boss.sim.hp == 2040, "they leave: as it was")
 
 
 # --- the attacks -------------------------------------------------------------------------------------------------------------
@@ -508,7 +520,7 @@ func _check_attack_paths() -> void:
 		run_world(a, party, 40)
 		check_eq(boss_lost(a), attack.damage, "%s's %s lands its damage on the boss" % [class_id, item])
 		check_eq(a.boss.stat("boss_hits"), 1, "%s: one hit" % class_id)
-		check_eq(a.boss.sim.threat_of(p.get_instance_id()), attack.damage, "%s: threat = damage" % class_id)
+		check_eq(a.boss.sim.threat_of(p.get_instance_id()), attack.damage * Config.THREAT_CLASS_PCT.get(class_id, 100) / 100, "%s: threat = damage, by class" % class_id)
 	# A swing the other way misses; out of reach misses.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room())
@@ -550,8 +562,8 @@ func _check_attack_paths() -> void:
 	run_world(a5, [herb] as Array[Player], 40)
 	check(a5.boss.sim.poisoned(), "a thrown poison reaches it")
 	check_eq(a5.stat("splash_boss"), 1, "counted")
-	run_world(a5, [herb] as Array[Player], Config.POISON_TICKS[ItemDB.Grade.COMMON] + 10)
-	check_eq(boss_lost(a5), Config.POISON_DAMAGE[ItemDB.Grade.COMMON] * (Config.POISON_TICKS[ItemDB.Grade.COMMON] / Config.POISON_INTERVAL_TICKS),
+	run_world(a5, [herb] as Array[Player], Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON] + 10)
+	check_eq(boss_lost(a5), Config.POISON_DAMAGE[ItemDB.Grade.COMMON] * (Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON] / Config.POISON_INTERVAL_TICKS),
 		"its poison ticks run out")
 
 
@@ -748,6 +760,8 @@ func _check_stun_slow() -> void:
 	check_eq(a2.boss.sim.slow_pct, 20, "half the strength")
 	check_eq(a2.boss.sim.slow_ticks, 90, "half the time")
 	check_eq(a2.boss.sim.speed(), Config.BOSS["speed"] * float(100 - 20) / 100.0, "walking slower")
+	a2.boss.slow(70, 20)
+	check(a2.boss.sim.slow_pct == 35 and a2.boss.sim.slow_ticks == 10 and a2.boss.sim.slow_next == Vector2i(20, 90), "a stronger one for its own time, the other waits")
 	# Skills' stuns reach it shortened (the rocks): through the arena's strike.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())
@@ -973,7 +987,7 @@ func _check_pillars() -> void:
 	check(miner.vitals.staggered(), "and staggered")
 	check_eq(pal.vitals.hp, Config.PLAYER_HP_MAX - roundi(Config.BOSS_PILLARS["player_damage"]), "and the paladin")
 	check(f.pillars[0].fallen and not Movement.is_blocked(d, spot), "rubble: walkable")
-	check_eq(f.sim.threat_of(miner.get_instance_id()), debris, "the debris is the breaker's threat")
+	check_eq(f.sim.threat_of(miner.get_instance_id()), 0, "the debris is no threat for its breaker (nor his blows on the pillar)")
 	# The miner's skills count; another class's weapon skill is refused.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room([spot]))
@@ -1486,7 +1500,7 @@ func _check_pillar_ground() -> void:
 	a.heretics.clear()
 	a.boss.set_pillar_hits(0, 99)
 	a.boss.hit(a.boss.sim.hp_max, 1, true)
-	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
+	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) == WorldItems.WHY_NOT_OPEN, "the leader dead: its pillar's place stays free (it may be called back)")
 
 
 ## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
@@ -1574,9 +1588,17 @@ func _check_nothing_on_boss() -> void:
 	f.sim.pos = f.sim.home
 	f.hit(f.sim.hp_max, p.get_instance_id())
 	check(not f.sim.alive(), "on boss: dead")
-	var c2: Vector2i = Aim.feet_cell(f.sim.pos)
+	var c2: Vector2i = Aim.feet_cell(f.sim.home)
 	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
 	var inv2: Inventory = Inventory.new()
 	inv2.add(&"workbench", 1)
 	var o2: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2, none)
-	check(o2.ok(), "on boss: dead, the workbench goes down where it lies (%s)" % o2.why)
+	check_eq(o2.why, WorldItems.WHY_BOSS_HOME, "on boss: dead, its home stays free (it may be called back)")
+	for up: int in 2:  # on it, and north of it, whose face would cover it
+		p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1 - up)))
+		check_eq(Building.refusal(d, p.sim_position, Building.STONE_WALL, c2 - Vector2i(0, up), 9, none), WorldItems.WHY_BOSS_HOME, "on boss: dead, no wall %d up" % up)
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
+	f.sim.pos = Arena.spawn_feet(c2 + Vector2i(3, 1))
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(4, 2)))
+	var o3: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2 + Vector2i(3, 1), none)
+	check(o3.ok(), "on boss: where it lies away from home the workbench goes down (%s)" % o3.why)

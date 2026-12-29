@@ -23,6 +23,10 @@ extends RefCounted
 const SLOT_COUNT: int = 4
 
 var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Offline only (Skills.slot_skill), and only in a game started with
+## --test-choice (Main._choice_plays): there what was chosen is kept in the world's collection (Collection.chosen_at) and Main puts it here
+## (Main.keep_choice, _fill_choice). Without the flag Main neither fills nor keeps it: the slot stays empty, so key 3 is locked.
+var choice: StringName = &""
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0
 ## Paladin: ticks since he last took damage (counts up to the decay delay) and the decay rhythm.
@@ -52,6 +56,7 @@ var zeal_from_prayer: bool = false
 func copy() -> SkillState:
 	var c: SkillState = SkillState.new()
 	c.cooldowns = cooldowns.duplicate()
+	c.choice = choice
 	c.resource = resource
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick
@@ -199,6 +204,27 @@ func on_mined(class_id: String, blocks: int) -> int:
 	if class_id != "miner" or blocks <= 0:
 		return 0
 	return gain(class_id, blocks * Config.MINER_ENDURANCE_PER_BLOCK)
+
+
+## The player of `class_id` taunted `foes` foes: the paladin's conviction grows (Config.PALADIN_CONVICTION_PER_TAUNTED, _TAUNT_MAX).
+func on_taunted(class_id: String, foes: int) -> int:
+	if class_id != "paladin" or foes <= 0:
+		return 0
+	return gain(class_id, mini(foes * Config.PALADIN_CONVICTION_PER_TAUNTED, Config.PALADIN_CONVICTION_TAUNT_MAX))
+
+
+## A holy burst of the player of `class_id` hit `foes` foes: the cleric's faith grows (Config.CLERIC_FAITH_PER_BURST_HIT, _BURST_MAX).
+func on_burst_hit(class_id: String, foes: int) -> int:
+	if class_id != "cleric" or foes <= 0:
+		return 0
+	return gain(class_id, mini(foes * Config.CLERIC_FAITH_PER_BURST_HIT, Config.CLERIC_FAITH_BURST_MAX))
+
+
+## A swing of the pickaxe of the player of `class_id` hit `foes` foes: the miner's endurance grows once (Config.MINER_ENDURANCE_PER_BLOW).
+func on_pick_hit(class_id: String, foes: int) -> int:
+	if class_id != "miner" or foes <= 0:
+		return 0
+	return gain(class_id, Config.MINER_ENDURANCE_PER_BLOW)
 
 
 ## Death (Config.SKILL_RESOURCE_LOST_ON_DEATH): the meter is lost; the cooldowns run on (the game clock). M9b: a ward ends.

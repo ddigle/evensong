@@ -14,8 +14,11 @@ const SpreadTest := preload("res://tests/test_spread.gd")
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## The heretic leader's fight of leader_trace() as the build before this piece ran it (recorded on main 6df28cc + r77_world.evw): its wire
-## events' bytes, its notes, its random stream and its file section.
-const LEADER_GOLDEN: String = "be82e04452fec5b0c6ebbe3c282f00fe"
+## events' bytes, its notes, its random stream and its file section. Recorded again for docs/design/combat.md §5 (the taunt's margin, the class
+## threat, the debris without: with those three as they were it is the old one).
+## Then ● spine.md 7: +80% HP a player, its HP growing for one who comes while it fights, the seconds in the killed line; was
+## df9246fda44ce3d4f383ddb0067f9387 (the same with those three turned back, checked).
+const LEADER_GOLDEN: String = "54e3bb0caaee08620b3253b8d048632d"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER
@@ -29,7 +32,7 @@ var _dir: String = ""
 func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_boss2_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
-	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight is byte for byte the one before this piece")
+	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight goes as the golden trace has it (new numbers in the rules it runs on are a new trace)")
 	_check_tables()
 	_check_room()
 	_check_scatter()
@@ -48,6 +51,8 @@ func run() -> Array[String]:
 	_check_file()
 	_check_session()
 	await _check_main()
+	await _check_called_back()
+	await _check_call_start()
 	await _check_kill_saved()
 	await _check_old_world()
 	_check_view()
@@ -481,6 +486,7 @@ func _check_ward() -> void:
 	check(on == ceili((hp - f.sim.hp) / 2.0) and on > 0, "a swing: %d on it, %d off it" % [on, hp - f.sim.hp])
 	var archer: Player = player(a.data, "archer", B.near_home(a, Vector2(80, 0)))
 	party.append(archer)
+	B.run_world(a, party, 1)  # its HP grows for the second player before the blows are counted
 	var shots: Array[int] = []
 	for warded: bool in [false, true]:
 		if warded:
@@ -494,6 +500,12 @@ func _check_ward() -> void:
 	hp = f.sim.hp
 	B.run_world(a, party, Config.POISON_INTERVAL_TICKS + 1)
 	check_eq(hp - f.sim.hp, 3, "poison too")
+	var herb: Player = player(a.data, "herbalist", B.near_home(a, Vector2(-60, 0)))
+	a.throw_potion(herb, &"potion_poison", ItemDB.Grade.COMMON, Combat.body_point(f.sim.pos))
+	B.run_world(a, party, 40)
+	check(f.sim.poison_ticks > Config.POISON_TICKS[ItemDB.Grade.COMMON] and f.sim.poison_ticks <= Config.POISON_BOSS_TICKS[ItemDB.Grade.COMMON],
+		"a thrown poison lasts on the saint as on the leader (%d ticks)" % f.sim.poison_ticks)
+	f.sim.poison_ticks = 0
 	# the paladin's purification, holy water, the pool's own end, walking off it
 	var channel: Purify.Result = Purify.channel_done(a.data, Aim.feet_cell(f.sim.pos))
 	check(f.warded() and channel.ok() and a.cleanse_pools_on(channel.area) == 1 and f.hit(20, id) == 20, "the paladin's purification: whole")
@@ -792,7 +804,7 @@ func _check_kill() -> void:
 	var full: Inventory = party[1].inventory
 	fill(full)
 	B.run_world(a, party, 1)
-	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.6), "two players: more HP")
+	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.8), "two players: more HP")
 	f.frozen = true
 	f.blow(0, party[0].get_instance_id(), true)
 	f.hit(99999, party[0].get_instance_id())
@@ -909,12 +921,12 @@ func _check_file() -> void:
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(r.capture(), order)
 	check(order == WorldSave.TAGS, "its section is the last")
-	var v4: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V4, 4))
+	var v4: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 4), WorldSave.TAGS_V4, 4))  # format-29: this build's sections in format 4's shape
 	check(v4.ok() and v4.boss2 == null and not v4.maps[Config.MAP_SURFACE].progress.boss2_defeated and _reopened(v4).sim.state == BossSim.State.SLEEP,
 		"a format 4 file: asleep, not defeated: %s" % v4.error)
 	for path: String in [SaveWorldTest.FIXTURE_WORLD, D2.FIXTURE_V3, FIXTURE_V4]:
 		var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(path))
-		check(old.ok() and old.fitted.is_empty() and old.boss2 == null and not WorldProgress.boss2_dead(old.maps[Config.MAP_SURFACE]),
+		check(old.ok() and SaveWorldTest.only_his_goods(old) and old.boss2 == null and not WorldProgress.boss2_dead(old.maps[Config.MAP_SURFACE]),
 			"%s reads: %s" % [path.get_file(), old.error])
 	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2, 0]), PackedByteArray([0, 1, 5]), PackedByteArray([0, 0, 0])]:
 		sections["BOS2"] = bad
@@ -1068,6 +1080,177 @@ func _check_main() -> void:
 	check(not again.arenas[Config.MAP_DUNGEON2].boss.sim.alive() and again.world_progress().boss2_defeated and not again.spread.active(again.spread.sources[-1])
 		and again.arenas[Config.MAP_DUNGEON].boss.sim.alive(), "opened again: it lies dead, the spread stopped, the leader alive")
 	_quit(again)
+
+
+## docs/design/foes.md 3: a dead boss called back at the relic bench for its money: whole again in its room, the world and the call kept over a
+## save, a loss leaves it called, its kill gives the ore and a crystal and no relic, and what its first death stopped stays stopped.
+## --altar2=call: by the relic bench, both bosses dead, the money for one.
+func _check_call_start() -> void:
+	var main: Main = await _open(["--world=CallStart", "--test-no-spawns"])
+	main._start_altar2(CliOptions.parse(PackedStringArray(["--altar2=call"])))
+	var p: WorldProgress = main.world_progress()
+	var rows: Array = Crafting.shown_recipes(&"relic", main.player.inventory, p).filter(func(r: Crafting.Recipe) -> bool: return not r.call.is_empty())
+	check(rows.size() == 2 and rows.all(func(r: Crafting.Recipe) -> bool: return p.fight_for(r.call) != null and p.fight_for(r.call).call_refusal().is_empty()),
+		"--altar2=call: both can be called back")
+	_quit(main)
+
+
+func _all_stand(f: BossFight) -> bool:
+	return f.pillars.size() >= 3 and f.pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole() and f.data.blockers.has(p.tile))
+
+
+## The state of the boss `id` calls in the world file of _check_called_back (-1: no such file).
+func _boss_in_file(id: StringName) -> int:
+	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Call%s" % id))
+	return (s.boss2 if id == Config.CALL_SAINT else s.boss).state if s.ok() else -1
+
+
+## Another fight on the map of `f`, set up as a loaded world's.
+func _set_up(f: BossFight, map: int) -> BossFight:
+	var a: Arena = Arena.new()
+	a.setup(f.data, f.data.world_seed)
+	a.boss = BossFight.new()
+	a.boss.setup_for(a, map, f.data.world_seed)
+	_kept.append(a)
+	return a.boss
+
+
+func _check_called_back() -> void:
+	for id: StringName in [Config.CALL_LEADER, Config.CALL_SAINT]:
+		var saint: bool = id == Config.CALL_SAINT
+		var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON
+		var relic: StringName = Config.SAINT_RELIC if saint else Config.BOSS_RELIC
+		var ore: StringName = Config.BOSS_CALL_REWARD[id][0][0]
+		var args: Array = ["--world=Call%s" % id, "--test-no-spawns"]
+		var main: Main = await _open(args)
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		var progress: WorldProgress = main.world_progress()
+		main.ensure_combat(map)
+		var f: BossFight = main.arenas[map].boss
+		var inv: Inventory = main.player.inventory
+		check(not Crafting.shown_recipes(Crafting.RELIC, inv, progress).has(r) and Crafting.refusal(r, "paladin", inv, progress) == Crafting.WHY_NO_CALL,
+			"%s: never killed: no row" % id)
+		check_eq(r.inputs[0].count, 80 if saint else 40, "%s: its price" % id)
+		main._physics_process(1.0 / 60.0)  # the first only looks what there is
+		f.wake([main.player] as Array[Player])
+		for i: int in f.pillars.size():
+			f.set_pillar_hits(i, BossFight.Pillar.hits_per_state() * 3)
+		f.sim.hp_max = f.sim.own_hp_for(3)  # as three had woken it
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		check(f.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen and not f.data.blockers.has(p.tile)), "its pillars lie broken")
+		main._physics_process(1.0 / 60.0)
+		check_eq(_boss_in_file(id), WorldSave.BOSS_DEAD, "the kill is in the file the tick after")
+		for slot: int in inv.size():
+			if inv.stack_at(slot) != null and inv.stack_at(slot).id == relic:
+				inv.remove(slot, 9)
+		check(f.defeated() and Crafting.shown_recipes(Crafting.RELIC, inv, progress).has(r), "killed: the row shows")
+		check(BossFight.pillar_ground(f.data, f.pillars[0].tile) and f.feet() == [f.sim.home], "its places stay free of building")
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_MISSING, "no money")
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		var was: int = f.data.get_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile)
+		f.data.set_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile, WorldData.PLACEABLE_CHEST)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_ROOM_BUILT, "an old save's chest on a pillar's place")
+		f.data.set_value(WorldData.Layer.PLACEABLE, f.pillars[0].tile, was)
+		f.sim.slow_next = Vector2i(20, 90)  # one was waiting as it fell
+		var resets: int = f.stat("resets")
+		check(Crafting.craft(r, "paladin", inv, progress).ok() and inv.count_of(ItemDB.MONEY) == 0, "called: the money is gone")
+		check(f.sim.slow_next == Vector2i.ZERO and f.stat("resets") == resets, "nothing slows it, and a call is no reset")
+		check(f.sim.state == BossSim.State.SLEEP and f.sim.pos == f.sim.home and f.sim.hp == f.sim.own_hp_for(1) and f.sim.hp_max == f.sim.hp
+			and _all_stand(f), "it sleeps at home, whole and one player's, its pillars standing in the way again")
+		main._physics_process(1.0 / 60.0)
+		check_eq(_boss_in_file(id), WorldSave.BOSS_ASLEEP, "and so is the call")
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_CALLED, "not twice")
+		f.wake([main.player] as Array[Player])
+		f.hit(50, main.player.get_instance_id())
+		f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)
+		check(f.called and f.pillars[0].fallen and not BossFight.awaited_ground(f.data, f.pillars[0].tile), "rubble of the fight itself waits for nothing")
+		f.reset("test")
+		check(f.called and f.sim.hp == f.sim.hp_max and f.stat("resets") == resets + 1, "lost: it waits, whole")
+		main.save_now("test")
+		_quit(main)
+		main = await _open(args)
+		main.ensure_combat(map)
+		f = main.arenas[map].boss
+		progress = main.world_progress()
+		inv = main.player.inventory
+		check(f.called and f.sim.state == BossSim.State.SLEEP and (progress.boss2_defeated if saint else progress.boss_defeated), "opened again: it still waits")
+		# A session's fight on the same file keeps the call and leaves it lying among its rubble; what it writes is what it was given.
+		var rec: WorldSave.BossRecord = WorldSave.boss_record(f)
+		var hosted: BossFight = _set_up(f, map)
+		check(hosted.defeated() and hosted.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen), "a session's: dead, its pillars broken")
+		WorldSave.apply_boss(hosted, rec)
+		check(hosted.called and hosted.defeated() and hosted.pillars.all(func(p: BossFight.Pillar) -> bool: return p.fallen), "a session: lying, the call kept")
+		check(WorldSave._record_bytes(WorldSave.boss_record(hosted)) == WorldSave._record_bytes(rec), "and written as it was")
+		f.data.boss_fight = hosted
+		var rubble: Vector2i = hosted.pillars[0].tile
+		check_eq(WorldItems.place_refusal(f.data, Arena.spawn_feet(rubble + Vector2i(0, 1)), WorldData.PLACEABLE_TORCH, rubble), WorldItems.WHY_BOSS_HOME,
+			"no torch on rubble that stands up again")
+		hosted.called = false
+		check_eq(WorldItems.place_refusal(f.data, Arena.spawn_feet(rubble + Vector2i(0, 1)), WorldData.PLACEABLE_TORCH, rubble), "", "on any other rubble there is")
+		hosted.called = true
+		var home_again: BossFight = _set_up(f, map)
+		home_again.calls_on = true
+		WorldSave.apply_boss(home_again, WorldSave.boss_record(hosted))
+		check(home_again.sim.state == BossSim.State.SLEEP and _all_stand(home_again), "alone again after a session: it waits, every pillar standing")
+		f.data.boss_fight = f
+		var ore_before: int = inv.count_of(ore)
+		var calls: int = progress.calls
+		main.travel(map)
+		main.player.teleport(f.sim.home + Vector2(0, 40))
+		f.sim.state = BossSim.State.DEAD
+		f.called = false
+		main._physics_process(1.0 / 60.0)
+		inv.add(ItemDB.MONEY, r.inputs[0].count)
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_ROOM_TAKEN, "not with someone in its room")
+		f.call_back()
+		main._physics_process(1.0 / 60.0)
+		var first: String = "%s/false/%s" % [saint, main.player.class_id()]
+		FightRecord._best = {first: 5}
+		main.hud.show_record(PackedStringArray())
+		f.wake([main.player] as Array[Player])
+		f.record.ticks = 3
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		main._log_boss(main.arenas[map])
+		main._show_boss_bar()
+		var told: PackedStringArray = main.hud.record_now()
+		check(told.size() == 3 and told[0].begins_with("다시 부른 " + NamesKo.boss(saint)) and not told[0].contains("("), "the called one's fight is told as one: %s" % told)
+		check(FightRecord._best[first] == 5 and FightRecord._best.size() == 2, "faster than the first's, whose time stays: %s" % FightRecord._best)
+		main.player.teleport(DungeonGen.arrival_point(f.data))
+		var crystals: int = 0
+		for c: StringName in Element.CRYSTALS:
+			crystals += inv.count_of(c)
+		check(f.defeated() and not f.called and inv.count_of(ore) == ore_before + 4 and crystals == 1 and inv.count_of(relic) == 0
+			and progress.calls == calls + 1, "killed again: 4 ore, a crystal, no relic, the world to save (%d, %d)" % [inv.count_of(ore) - ore_before, crystals])
+		check_eq(Crafting.refusal(r, "paladin", inv, progress), "", "and it may be called again")
+		f.call_back()
+		f.players_now = func() -> Array[Player]: return [] as Array[Player]
+		f.pending_edits.clear()
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		check(f.defeated() and f.pending_edits.size() == 2, "nobody on the map as it falls: its reward lies there (%d)" % f.pending_edits.size())
+		f.pending_edits.clear()
+		f.call_back()
+		while f.data.drops.size() < Config.MAX_DROPS:
+			EditLog.apply_to_data(f.data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(f.data.new_drop_id(), &"stone_b", 1, ItemDB.normalize_grade(&"stone_b"), Vector2i(8, 8))))
+		var displaced: int = f.stat("drops_displaced")
+		var plain: Array[int] = []
+		for drop: WorldData.Drop in f.data.drops.values():
+			if drop.item != Config.BOSS_RELIC and drop.item != Config.SAINT_RELIC:
+				plain.append(drop.id)
+		plain.sort()
+		f.hit(f.sim.hp_max, main.player.get_instance_id())
+		check(f.stat("drops_displaced") == displaced + 2 and f.pending_edits.size() == 4, "a full floor: two go for the reward (%d edits)" % f.pending_edits.size())
+		var gone: Array[int] = []
+		for e: EditLog.WorldEdit in f.pending_edits:
+			if e.kind == EditLog.Kind.DROP_REMOVE:
+				gone.append(e.drop_id)
+		check(gone == plain.slice(0, 2), "the oldest two that are no relic (%s of %s)" % [gone, plain.slice(0, 3)])
+		f.pending_edits.clear()
+		main.save_now("test")
+		_quit(main)
+		main = await _open(args)
+		check(main.arenas[map].boss.defeated() and not main.arenas[map].boss.called, "opened again: dead")
+		_quit(main)
 
 
 ## An arrow kills it while the bag is full: the world written on that tick (Config.SAVE_ON_PROGRESS) has the relic on the ground with the flag

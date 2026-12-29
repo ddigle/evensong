@@ -22,6 +22,10 @@ extends Node2D
 ## craft (Crafting.craft) and calls refresh().
 
 signal craft_requested(index: int)
+## A Shift+click: several of it (Crafting.makes_many).
+signal craft_many_requested(index: int)
+## A right click on a row: keep what it still needs on the screen (Hud.pin_row).
+signal pin_requested(index: int)
 
 ## IMPL layout (px).
 const PAD: int = 3
@@ -36,12 +40,19 @@ const INPUT_GAP: int = 1
 ## The width with one input a row (M6a's panel).
 const WIDTH: int = PAD + Hud.SLOT + ARROW_GAP + ARROW_W + ARROW_GAP + Hud.SLOT + 2 + MARK_W + PAD
 const MARGIN: int = 4
+## IMPL (_draw_hammer).
+const HOT: Color = Color8(0xff, 0xf1, 0xc9)
+const HAMMER_BAR_H: int = 3
+const HAMMER_SPECKS: int = 14
 ## 2-3 (IMPL): between the class mark and a recipe's name.
 const NAME_GAP: int = 3
 const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) over a row that cannot be crafted
 const ARROW: Array = ["1....", "11...", "111..", "11...", "1...."]
 const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouch, 3x5
 const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the archer's arrow, 3x5
+## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
+const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
+const CHEST_W: int = 5
 const MARK_OK: Color = Color8(0xf4, 0xc9, 0x5d)           # §4 faith gold
 const MARK_NO: Color = Color8(0xa3, 0x49, 0x2c)           # rust
 ## PROVISIONAL (playtest 12-11, dungeon2-8): the panel is opaque (the world and the skill row no longer show through its rows), it ends
@@ -62,6 +73,14 @@ var progress: WorldProgress = null
 ## 2-3: the surface's data, for the upgrade that needs the altar standing.
 var surface: WorldData = null
 var station: Crafting.StationAt
+## The storage chests beside it that what the bag lacks comes from (Crafting.chests_near; Main.open_crafting).
+var chests: Array[WorldData.Chest] = []
+## The recipe kept on the screen (Hud.pinned): its row's name is gold.
+var pinned: Crafting.Recipe = null
+## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
+var hammer: Hammer = null
+## Whether a repair here has that blow, and a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
+var hammers: bool = false
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -95,16 +114,19 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 
 func close() -> void:
 	visible = false
+	hammer = null
 	station = null
+	chests = []
 
 
 ## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws. A repair row whose item is whole now stays, dimmed, until
 ## the panel closes, and the selection stays on its recipe: a second press or click meets the same row, not what moved up into its place.
 func refresh() -> void:
+	_batch = null
 	var was: Crafting.Recipe = selected_recipe()
 	var now: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
-		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory)
+		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
 			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)
@@ -128,13 +150,13 @@ func first_pick() -> int:
 		var r: Crafting.Recipe = recipes[i]
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
-		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface)
+		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in recipes.size():
-			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty() \
-					and (not exact or Crafting.exact_inputs(inventory, recipes[i])):
+			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
+					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
 	return 0
 
@@ -172,7 +194,7 @@ static func width_for(n: int) -> int:
 func inputs_max() -> int:
 	var n: int = 1
 	for r: Crafting.Recipe in recipes:
-		n = maxi(n, inputs_shown(r))
+		n = maxi(n, inputs_shown(r) if not r.is_repair() else 1 + Crafting.parts(inventory, r.inputs[0], chests).size())
 	return n
 
 
@@ -184,12 +206,36 @@ static func names_width(shown: Array[Crafting.Recipe]) -> int:
 	return w
 
 
-## 2-3: what the card says: the selected recipe, or that none is known yet.
-func card() -> InfoCard.Content:
+var _batch: Crafting.Batch = null
+var _batch_of: Crafting.Recipe = null
+
+
+## What a Shift+click on the selected recipe would make. The card asks every frame: tried once for each recipe and state of the bag (refresh).
+func batch_now() -> Crafting.Batch:
+	var r: Crafting.Recipe = selected_recipe()
+	if _batch == null or _batch_of != r:
+		_batch_of = r
+		_batch = Crafting.batch(r, class_id, inventory, progress, surface, chests)
+	return _batch
+
+
+## 2-3: what the card says: the selected recipe, or that none is known yet. `who`: the player (InfoCard.of_recipe). While Shift is held it is of
+## the batch: how many times, and the materials of all of them; a controller, whose X makes it with nothing held, is told the times alone.
+## `quiet`: X is not the recipe's now (Hud._by_the_pad).
+func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	return InfoCard.of_recipe(r, class_id, inventory, progress, surface) if r != null else InfoCard.of_empty_station(station.kind)
+	if hammer != null and hammer.recipe == r:
+		return InfoCard.of_hammer(hammer)
+	if r == null:
+		return InfoCard.of_empty_station(station.kind)
+	var b: Crafting.Batch = batch_now() if hammers and not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers, b, not Pad.on)
+	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
+		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
+		c.line(NamesKo.hammer_then(), UiText.DIM)
+	return c
 
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
@@ -225,7 +271,8 @@ func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
 	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
+		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
+			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
 
 
@@ -265,15 +312,26 @@ func row_at(point: Vector2) -> int:
 	return -1
 
 
-## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet). Returns the row or -1.
-func click_at(point: Vector2) -> int:
+## What the header says of keeping the selected recipe on the screen ("" where it cannot be: Hud.can_pin).
+func pin_hint() -> String:
+	var r: Crafting.Recipe = selected_recipe()
+	if not Hud.can_pin(r, class_id) or (Pad.on and not Pad.can_pin()):
+		return ""
+	var what: String = "unpin" if r == pinned else "pin"
+	return NamesKo.hint("pad_" + what if Pad.on else what)
+
+
+## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet), `shift` several times. Returns the row or -1.
+func click_at(point: Vector2, shift: bool = false) -> int:
 	var i: int = row_at(point)
 	if i >= 0:
 		var sees: bool = i == selected or point != _rests
 		_rests = Vector2.INF
 		selected = i
 		queue_redraw()
-		if sees:
+		if sees and shift:
+			craft_many_requested.emit(i)
+		elif sees:
 			craft_requested.emit(i)
 	return i
 
@@ -311,7 +369,11 @@ func _input(event: InputEvent) -> void:
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position()) >= 0:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed) >= 0:
+			get_viewport().set_input_as_handled()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and row_at(get_local_mouse_position()) >= 0:
+			selected = row_at(get_local_mouse_position())
+			pin_requested.emit(selected)
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and Rect2(panel_rect()).has_point(get_local_mouse_position()) \
 				and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
@@ -334,6 +396,10 @@ func _draw() -> void:
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
+	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
+	var pin_x: int = p.end.x - PAD - NAME_PAD_RIGHT - UiText.width(pin)
+	if pin_x > header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP:
+		UiText.draw(self, Vector2i(pin_x, header_icon_at().y + 2), pin, UiText.DIM if hammer == null or hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -345,24 +411,34 @@ func _draw() -> void:
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
 			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
-			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
+			var taken: Array[Array] = Crafting.parts(inventory, r.inputs[0], chests)  # one worn hide and one whole: both
+			for j: int in taken.size():
+				var id: StringName = taken[j][0]
+				var n: int = taken[j][1]
+				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
+				if mends_from_chest(r, id):
+					_chest_mark(input_slot(i, 1 + j))
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
 				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
-				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade, piece.durability if piece != null else -1)
+				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing, Crafting.stores(r, chests)), ing.count, ing.grade, piece.durability if piece != null else -1)
+				if Crafting.from_chests(inventory, ing, Crafting.stores(r, chests)) > 0:
+					_chest_mark(input_slot(i, j))
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
-		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface).is_empty()
-		if refused:
+		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty()
+		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
 		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),
-			Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
+			UiText.GOLD if r == pinned else Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
+		if hammer != null and r == hammer.recipe:
+			_draw_hammer(i)
 	# M7a: more rows above / below the view (playtest 12-11: counted on a line under the rows, at its left / right).
 	var past: Vector2i = rows_past()
 	var line_y: int = p.end.y - PAD - MORE_H + 1
@@ -371,6 +447,35 @@ func _draw() -> void:
 	if past.y > 0:
 		var down: String = MORE_DOWN % past.y
 		UiText.draw(self, Vector2i(p.end.x - PAD - 1 - UiText.width(down), line_y), down, UiText.GOLD)
+
+
+## The hot row `i` (Hammer): light over the piece as bright as the metal, and under the row a mark running to the bright stretch where the blow
+## counts. After a good blow the light goes out in sparks, after a poor one at once.
+func _draw_hammer(i: int) -> void:
+	var row: Rect2i = row_rect(i)
+	var o: Vector2i = output_slot(i)
+	var c: Vector2 = Vector2(o) + Vector2(Hud.SLOT, Hud.SLOT) / 2.0
+	if hammer.blow == Hammer.Blow.NONE:
+		var hot: bool = Hammer.judge(hammer.ticks) == Hammer.Blow.HIT
+		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.55 * hammer.glow()))
+		_frame(row.grow(1), HOT if hot else MARK_NO.lerp(MARK_OK, hammer.glow()))
+		var px: float = float(row.size.x) / Config.HAMMER_TICKS
+		var bar: Rect2 = Rect2(row.position.x, row.end.y - HAMMER_BAR_H, row.size.x, HAMMER_BAR_H)
+		draw_rect(bar, Hud.FRAME_DARK)
+		draw_rect(Rect2(bar.position.x + roundf(px * Config.HAMMER_FROM_TICKS), bar.position.y,
+			roundf(px * (Config.HAMMER_UNTIL_TICKS - Config.HAMMER_FROM_TICKS)), HAMMER_BAR_H), HOT if hot else MARK_OK)
+		draw_rect(Rect2(bar.position.x + minf(roundf(px * hammer.ticks), bar.size.x - 2.0), bar.position.y - 1.0, 2, HAMMER_BAR_H + 2), Hud.DIGIT)
+		return
+	if hammer.blow != Hammer.Blow.HIT:
+		return
+	var left: float = 1.0 - float(hammer.since) / Config.HAMMER_REST_TICKS
+	draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.8 * left))
+	_frame(row.grow(1), Color(HOT, left))
+	for k: int in HAMMER_SPECKS:
+		var way: Vector2 = Vector2.from_angle(TAU * k / HAMMER_SPECKS + 0.2)
+		var far: float = (10.0 + 8.0 * (k % 3)) * (1.0 - left * left)
+		draw_rect(Rect2((c + way * far + Vector2(0, 14.0 * (1.0 - left) * (1.0 - left))).round(), Vector2(2, 2) if k % 2 == 0 else Vector2.ONE),
+			Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
 
 
 ## A slot at `o` with `item`, its count and grade dot; M7a: `durability` >= 0 draws its bar (Hud.draw_durability) when less
@@ -389,6 +494,18 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 		_number(count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
+
+
+## Whether repair `r` takes some of `id`, one of the items its material may be, out of a chest: the mark on that item's slot.
+func mends_from_chest(r: Crafting.Recipe, id: StringName) -> bool:
+	return not chests.is_empty() and Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id)
+
+
+## On the input slot at `o`: some of it comes out of a chest beside the station.
+func _chest_mark(o: Vector2i) -> void:
+	var at: Vector2i = o + Vector2i(Hud.SLOT - CHEST_W - 2, 2)
+	draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(CHEST_W + 2, CHEST_MARK.size() + 2)), PANEL_FILL)
+	_pixels(CHEST_MARK, at, MARK_OK)
 
 
 ## `rows` ("1" = lit) at `at` in `color`.

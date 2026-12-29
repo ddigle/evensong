@@ -7,6 +7,7 @@ test_altar_move.gd 1807
 test_altar_tier.gd 337
 test_altar_upgrade.gd 1348
 test_bench.gd 5358
+test_better.gd 7000
 test_blocked.gd 20111
 test_boss.gd 9586
 test_boss2.gd 11720
@@ -39,6 +40,7 @@ test_items.gd 768
 test_kinds.gd 1446
 test_leader_art.gd 262
 test_light.gd 788
+test_makes.gd 13597
 test_map_cam.gd 1804
 test_mark_art.gd 145
 test_menu.gd 3370
@@ -59,6 +61,7 @@ test_net_farm.gd 50011
 test_net_fields.gd 10226
 test_net_fight.gd 43690
 test_net_fight4.gd 38194
+test_net_grow.gd 22144
 test_net_herd.gd 55117
 test_net_house.gd 39648
 test_net_hunt.gd 55321
@@ -66,6 +69,7 @@ test_net_keep.gd 67346
 test_net_keep2.gd 46294
 test_net_kinds.gd 8954
 test_net_leader.gd 62491
+test_net_life.gd 30305
 test_net_link.gd 44137
 test_net_litany.gd 43351
 test_net_maps.gd 2863
@@ -93,6 +97,7 @@ test_oak_village.gd 5538
 test_pad.gd 4256
 test_parallel.gd 15205
 test_pillars.gd 1848
+test_pin_finds.gd 1950
 test_potions.gd 909
 test_prayer.gd 970
 test_prayer_main.gd 2601
@@ -101,6 +106,7 @@ test_r82.gd 66
 test_r83.gd 40
 test_r84.gd 20
 test_r85.gd 27
+test_rare_tracks.gd 1100
 test_rare_zone.gd 2064
 test_river_village.gd 13009
 test_save_corpus.gd 8236
@@ -108,12 +114,14 @@ test_save_main.gd 47565
 test_save_world.gd 3383
 test_session_notes.gd 471
 test_sfx.gd 34515
+test_shelter.gd 700
 test_shop.gd 205
 test_skill_art.gd 93
 test_skill_counters.gd 64
 test_skills.gd 4162
 test_skills_m9b.gd 2428
 test_skills_review.gd 5799
+test_slots.gd 8600
 test_solid_view.gd 863
 test_spread.gd 11910
 test_star.gd 430
@@ -125,6 +133,8 @@ test_trees.gd 1356
 test_view3d.gd 2726
 test_view3d_depth.gd 1778
 test_village.gd 1940
+test_village_beasts.gd 9000
+test_village_favour.gd 1500
 test_villagers.gd 4110
 test_weather.gd 145
 test_wild.gd 1339

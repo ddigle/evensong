@@ -9,7 +9,7 @@ extends "res://tests/base_test.gd"
 ##   - flows: two players fight one heretic and see the same HP at every batch; a client's arrows kill a
 ##     heretic (shot events); a client goes down and the host revives it, the reverse, and a cleric's
 ##     instant revive; death -> the bag -> another player takes it, the respawn at the altar predicted
-##     exactly; a client breaks the shrine and the dungeon spawns no more for anyone, a late joiner of the
+##     exactly; a client breaks the shrine and heretics still come to the dungeon, a late joiner of the
 ##     dungeon gets it broken; a surface player gets no dungeon enemy or shot message; a late joiner mid-
 ##     fight gets the heretic, its wind-up and the downed player; four players fight two heretics with a
 ##     delay and all agree
@@ -35,6 +35,13 @@ var rig_dungeon2: bool = false
 class CaptureSession:
 	extends NetSession
 	var wire: Array[Array] = []
+	## format-29 (review): every entry this machine said (collection_grew) from its first message on, as "id place". A listener a test connects
+	## after _join misses what the welcome's own messages would have said.
+	var grew: PackedStringArray = []
+
+	func _init() -> void:
+		super()
+		collection_grew.connect(func(id: StringName, at: int) -> void: grew.append("%s %d" % [id, at]))
 
 	func send_world(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "world", payload])
@@ -96,6 +103,12 @@ class CaptureSession:
 
 	func send_tally(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "tally", payload])
+
+	func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "rows", payload])  # format-29: the collection message
+
+	func send_worn(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "worn", payload])  # format-29: a player's worn look
 
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
@@ -234,6 +247,7 @@ func run() -> Array[String]:
 	await _check_trickle_client()
 	await _check_burst_client()
 	await _check_host_stall_swinging()
+	await _check_light_dash()
 	await _check_host_stall_then_silent()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
@@ -604,6 +618,10 @@ func _deliver(c: Client, kind: String, payload: PackedByteArray) -> void:
 			c.s.client._apply_wild(payload, kind == "wild_key")  # M11c
 		"tally":
 			c.s.client.on_tally(payload)
+		"rows":
+			c.s.client.on_world_rows(payload)  # format-29
+		"worn":
+			c.s.client.on_worn(payload)  # format-29
 		"roster":
 			c.s.client.on_roster(payload)  # v21
 		"stash":
@@ -1081,7 +1099,7 @@ static func _find_bag(data: WorldData) -> Vector2i:
 	return Walls.NO_CELL
 
 
-## A client breaks the shrine: the dungeon spawns no more (for everyone: there is one host arena), every
+## A client breaks the shrine: heretics still come to the dungeon (docs/design/foes.md 5), every
 ## client below gets the broken shrine as edits, a late arrival gets it in its map snapshot. Meanwhile a
 ## surface player gets no enemy or shot message of the dungeon.
 func _check_shrine_and_maps() -> void:
@@ -1125,9 +1143,9 @@ func _check_shrine_and_maps() -> void:
 			and c.dungeon.data.content_hash() == d.content_hash(), "peer %d: the broken shrine came as edits (dungeon = host's)" % c.peer)
 		check_eq(c.s.client.combat.shrine_hp_at(float(r.s.tick)), 0, "peer %d: its shrine HP is 0" % c.peer)
 	var after: int = da.stat("spawned")
-	_tick(r, 3 * Config.HERETIC_SPAWN_INTERVAL_TICKS)
-	check(not da.spawns_now() and da.stat("spawned") == after,
-		"three spawn intervals later: no new heretic in the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
+	_tick(r, 3 * da.spawn_interval())  # twice as long once the shrine is broken
+	check(da.spawns_now() and da.stat("spawned") > after,
+		"three spawn intervals later: heretics still come to the dungeon (spawned %d -> %d)" % [after, da.stat("spawned")])
 	# The surface player got nothing of the dungeon's combat; the two below did.
 	var upr: SessionClient = up.s.client
 	check(upr.enemy_msgs_on(Config.MAP_DUNGEON) == 0 and upr.shot_msgs_on(Config.MAP_DUNGEON) == 0
@@ -1341,8 +1359,22 @@ func _dodge_try(d: int, react: int) -> Array:
 		if start >= 0 and r.s.tick > start + Config.HERETIC_TELEGRAPH_TICKS + 2:
 			break
 	var dodged: bool = m.player.vitals.hp == hp and start >= 0
+	_note_near_miss(r, c, m, dodged and react == Config.HERETIC_TELEGRAPH_TICKS - 1 - 2 * d, "delay %d, dashed %d after" % [d, react])
 	_free_rig(r)
 	return [dodged, seen - start if seen >= 0 and start >= 0 else -1]
+
+
+## combat.md "아슬아슬하게 비키기" in a session: the host alone judges the client's dash by the tick the knife came (`passed`: through it, not long gone);
+## the client hears of the stamina with the host's state, as of a hit, and is no prediction error for it.
+func _note_near_miss(r: Rig, c: Client, m: NetMember, passed: bool, label: String) -> void:
+	check_eq(r.host.arenas[Config.MAP_SURFACE].stat("near_misses"), int(passed), label + ": near misses the host counted")
+	check_eq(c.s.client.combat.arena.stat("near_misses"), 0, label + ": none of the client's own")
+	r.host.arenas[Config.MAP_SURFACE].heretics.clear()
+	_tick(r, 2 * r.delay + 6)
+	var mine: Vitals = c.s.client.prediction.sim.vit
+	var ahead: int = 1 + 2 * r.delay / Config.STAMINA_REGEN_TICKS  # the client is that much further in getting it back
+	check(absi(mine.stamina - m.player.vitals.stamina) <= ahead, label + ": the same stamina on both (%d, the host's %d)" % [mine.stamina, m.player.vitals.stamina])
+	check_prediction(label, c)
 
 
 # --- the host's clock for a silent client --------------------------------------------------------
@@ -1519,6 +1551,39 @@ func _check_host_stall_swinging() -> void:
 	_tick(r, 60)
 	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
 	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
+	_free_rig(r)
+
+
+## ● R116: a guest in the rare armour dashes for 28 on their own screen at once and on the host alike, with nothing to set right: four in a row,
+## where 35 gives three.
+func _check_light_dash() -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = 2
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", spot(r))
+	var m: NetMember = hm(r, c)
+	m.player.inventory.wear(ItemStack.new(&"armor_rare", 1, 0))
+	m.inventory_dirty = true
+	_tick(r, 20)
+	var mine: Player = c.s.local.player
+	mine.gear_on = true  # as Main has it for a session's own player
+	check(mine.inventory.armor != null and mine.inventory.armor.id == &"armor_rare", "setup: the guest knows what they wear")
+	var last: int = 0
+	for n: int in 4:
+		var had: int = c.s.client.prediction.sim.vit.stamina
+		last = had
+		var dash: NetBot.Action = NetBot.Action.new()
+		dash.dir = Vector2i(0, 1) if n % 2 == 0 else Vector2i(0, -1)
+		dash.dash = true
+		c.action = dash
+		_tick(r)
+		c.action = null
+		check_eq(c.s.client.prediction.sim.vit.stamina, had - 28, "dash %d: 28 at once on the guest's screen" % n)
+		_tick(r, 2 * r.delay + 6)
+		check_eq(m.player.vitals.stamina, c.s.client.prediction.sim.vit.stamina, "dash %d: the host has as much" % n)
+		_tick(r, Config.DASH_COOLDOWN_TICKS)
+	check(last >= 28 and last < 35, "setup: the fourth began where 35 would not have (%d)" % last)
+	check_eq(c.s.client.prediction.vitals_corrections, 0, "nothing to set right (%s)" % c.s.client.prediction.last_vitals_mismatch)
 	_free_rig(r)
 
 

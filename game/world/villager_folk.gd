@@ -22,9 +22,13 @@ var _home: Rect2i = Rect2i()
 var _altar: Rect2i = Rect2i()
 ## Who dances tonight (Feast), by number; none on other evenings.
 var _ring: Array[int] = []
+## When it rains today (Weather.rains).
+var _rains: Array[Vector2i] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
+## Who says hello (VillagerHello) or is glad of what he got, by number: for how many ticks now (below 0: he will hop).
+var _hails: Dictionary[int, int] = {}
 
 
 ## Puts the villagers of `entries` (the layout's) under `parent` (the y-sorted entities) for a village whose cell (0, 0) lies on map cell
@@ -58,6 +62,8 @@ func clear() -> void:
 	_last.clear()
 	views.clear()
 	holds.clear()
+	_hails.clear()
+	_rains = []
 
 
 ## The altar stands on map cells `rect` now (no area: it is carried): asked every tick, new plans only when it moved.
@@ -85,6 +91,13 @@ func dance(on: bool, raised: Array[StringName]) -> bool:
 	return not _ring.is_empty()
 
 
+## It rains from when to when today (Weather.rains): asked now and then, new plans only when it changes.
+func rain_at(rains: Array[Vector2i]) -> void:
+	if rains != _rains:
+		_rains = rains
+		_plan_all()
+
+
 func _is_here(i: int, raised: Array[StringName]) -> bool:
 	var group: StringName = StringName(str(_entries[i].get("group", "")))
 	return group.is_empty() or raised.has(group)
@@ -100,9 +113,12 @@ func _plan_all() -> void:
 		if _altar == _home:
 			var k: int = _ring.find(i)
 			plans[i] = Villagers.plan(_entries[i], _home.position, Config.NET_TICK_RATE, false, spread[k] if k >= 0 else NAN)
+			Villagers.keep_dry(plans[i], _entries[i], _rains, i)
 			continue
 		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
 		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
+		if plans[i] != null:
+			Villagers.keep_dry(plans[i], away, _rains, i)
 
 
 ## Once a tick: everyone where the clock's `ticks` puts them. `raised`: the ids of the groups that stand (a villager of another is not here
@@ -114,12 +130,18 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 		if not is_instance_valid(views[i]):
 			continue
 		var here: bool = plans[i] != null and _is_here(i, raised)
-		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF) if plans[i] != null else Villagers.Spot.new()
+		var reach: float = VillagerHello.REACH_PX + Config.TILE if _hails.has(i) else Config.VILLAGER_TALK_PX
+		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF, reach) if plans[i] != null else Villagers.Spot.new()
 		if not here:
 			s.outdoors = false
 			s.shown = 0.0
 		if _last[i] != null and not jumped:
 			s = _eased(_last[i], s)
+		if _hails.has(i):
+			s.hop = maxf(s.hop, VillagerHello.hop(_hails[i]))
+			_hails[i] += 1
+			if _hails[i] >= VillagerHello.TURN_TICKS:
+				_hails.erase(i)
 		_last[i] = s
 		views[i].show_spot(s, origin)
 	_name_nearest(player_feet)
@@ -144,6 +166,24 @@ func _name_nearest(player_feet: Vector2) -> void:
 			v.show_name(v == best, player_feet)
 
 
+## Their names' tags, shown or not.
+func tags() -> Array[HeadName]:
+	var out: Array[HeadName] = []
+	for v: VillagerView in views:
+		if is_instance_valid(v):
+			out.append(v.tag)
+	return out
+
+
+## Villager `id`'s name shown in place of the nearest's, as that would be (not while it speaks, nor in the ring), to a player at `player_feet` (world px).
+func name_him(id: StringName, player_feet: Vector2) -> HeadName:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			views[i].show_name(_last[i] == null or not _last[i].dances, player_feet)
+			return views[i].tag
+	return null
+
+
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.
 func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)
@@ -156,10 +196,10 @@ func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 
 
 ## Who can be talked to from feet `player_feet` (world px): the nearest one shown within Config.VILLAGER_TALK_PX, &"" = nobody. `toward`: only those in
-## the half that way (ZERO: all round). `dancers`: those in the ring too.
-func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO, dancers: bool = true) -> StringName:
+## the half that way (ZERO: all round). `dancers`: those in the ring too. `within`: how far (px).
+func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO, dancers: bool = true, within: float = Config.VILLAGER_TALK_PX) -> StringName:
 	var best: StringName = &""
-	var least: float = Config.VILLAGER_TALK_PX
+	var least: float = within
 	for i: int in views.size():
 		var v: VillagerView = views[i]
 		if not dancers and _last[i] != null and _last[i].dances:
@@ -176,3 +216,36 @@ func say(id: StringName, text: String) -> void:
 	for v: VillagerView in views:
 		if is_instance_valid(v) and v.id == id and v.visible:
 			v.say(text)
+
+
+## Who may say hello (VillagerHello) to a player at `player_feet` (world px): the nearest in its reach of those `may` allows that is wholly there, sees him
+## and does not dance, run or have enough of waiting for him; &"" for nobody, and while anybody speaks.
+func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
+	var best: StringName = &""
+	var least: float = VillagerHello.REACH_PX
+	if views.any(func(v: VillagerView) -> bool: return is_instance_valid(v) and SpeechBubble.anyone(v.get_parent())):
+		return best
+	for i: int in views.size():
+		var v: VillagerView = views[i]
+		if not is_instance_valid(v) or not v.visible:
+			continue
+		var s: Villagers.Spot = _last[i]
+		var far: float = v.position.distance_to(player_feet)
+		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
+		if far <= least and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
+			least = far
+			best = v.id
+	return best
+
+
+## Villager `id` says hello with `text`: it stops, turns to the player and hops.
+func hail(id: StringName, text: String) -> void:
+	hop(id)
+	say(id, text)
+
+
+## Villager `id` hops, in `wait` ticks, and stands turned to the player meanwhile.
+func hop(id: StringName, wait: int = 0) -> void:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			_hails[i] = -wait

@@ -206,6 +206,8 @@ class Instance:
 
 
 var _exe: String = ""
+## What every child is started with: no village (a session of tests/test_net_life.gd has one).
+var _world_flags: Array = ["--no-village", "--lines"]
 var _use_path: bool = true
 var _keep: bool = false
 var _run_dir: String = ""
@@ -1021,6 +1023,10 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		# M11c: the world's collection and the rare zone, on every machine (a client on any map).
 		var client_hunt: Dictionary = r.get("hunt", {})
 		check_eq(client_hunt.get("collection", ""), host_hunt.get("collection", "?"), "%s/%s: the host's collection" % [label, c.name])
+		# format-29 (review): and its counts and chosen skills, which those words do not say ("" on both sides while nothing in a session
+		# sets one: a missing key is "!" against "?").
+		check_eq(client_hunt.get("counts", "!"), host_hunt.get("counts", "?"), "%s/%s: the host's collection counts" % [label, c.name])
+		check_eq(client_hunt.get("chosen", "!"), host_hunt.get("chosen", "?"), "%s/%s: the host's chosen skills" % [label, c.name])
 		check_eq(client_hunt.get("zone", ""), host_hunt.get("zone", "?"), "%s/%s: the host's rare zone" % [label, c.name])
 		check_eq(r.get("positions_hash", ""), h.get("positions_hash", "?"), "%s/%s: positions = host (%s vs %s)" % [
 			label, c.name, JSON.stringify(r.get("players", [])), JSON.stringify(h.get("players", []))])
@@ -1044,7 +1050,9 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check_eq(p.get("pending", -1), 0, "%s/%s: every input frame acknowledged" % [label, c.name])
 		check_eq(_num(p, "facing_corrections"), 0.0, "%s/%s: the host's derived facing = the predicted one" % [label, c.name])
 		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
-		check_eq(_num(p, "action_corrections"), back, "%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back])
+		# Looser for a starved client only where that was seen (brew: a buff of 30 s keeps it in the middle of something): elsewhere it stays a failure.
+		_check_corrections("%s/%s" % [label, c.name], host, c, "action corrections", _num(p, "action_corrections"), back,
+			"%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back], label.begins_with("brew"))
 		check_eq(mine.get("gatherables", -1), hosts.get("gatherables", -2), "%s/%s: the same gatherables left" % [label, c.name])
 		check_eq(mine.get("drops", []), hosts.get("drops", []), "%s/%s: the same drops" % [label, c.name])
 		check(_flag(r, "bot_finished"), "%s/%s: bot finished" % [label, c.name])
@@ -1405,7 +1413,7 @@ func _launch_plain(dir: String, name: String, engine_args: Array, flags: Array) 
 	args.append_array(["--log-file", inst.log_path])
 	for a: Variant in engine_args:
 		args.append(str(a))
-	args.append_array(["--", "--no-village", "--lines"])
+	args.append_array(["--"] + _world_flags)
 	for f: Variant in flags:
 		args.append(str(f))
 	inst.pid = OS.create_process(_exe, args, false)
@@ -1503,6 +1511,29 @@ static func _remove_dir(path: String) -> void:
 	for file: String in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)
+
+
+## How many ticks the host stepped the client `c` itself: one more than Config.NET_HOST_STEPS_AFTER_TICKS behind in the middle of something
+## (SessionHost "host_steps": on a loaded machine a child process may be starved that long). A state the host made alone the prediction
+## counts as a correction of its own (Prediction: "is not told apart here"), so a check that wants none of those goes by this
+## (_check_corrections). Where the host must not step at all, the scenario checks that itself (fightlag).
+func _host_stepped(host: Instance, c: Instance) -> float:
+	var ops: Dictionary = host.result.get("ops", {})
+	var of: Dictionary = ops.get(str(roundi(_num(c.result, "slot"))), {})
+	return _num(of, "host_steps", 0.0)
+
+
+## Checks that the client `c` counted `want` corrections of a kind (`got`; `text` says what is checked), or, where the host stepped it itself
+## (and `loose`), no more than that many ticks over it: after a correction the prediction is laid on the host's state again
+## (Prediction.reconcile), so another one needs another tick the host made alone. A note says when a run was judged so.
+func _check_corrections(who: String, host: Instance, c: Instance, what: String, got: float, want: float, text: String, loose: bool = true) -> void:
+	var stepped: float = _host_stepped(host, c) if loose else 0.0
+	if stepped == 0.0:
+		check_eq(got, want, text)
+		return
+	check(got <= want + stepped, "%s; or, starved, at most %d more (got %d more)" % [text, roundi(stepped), roundi(got - want)])
+	note("%s: the host stepped it itself for %d ticks (starved of its frames): its %d %s are judged by that bound" % [who, roundi(stepped),
+		roundi(got), what])
 
 
 ## How many snares of `slot` the host (its results `h`) refused: each was already thrown on the guest's machine, where the creature is drawn

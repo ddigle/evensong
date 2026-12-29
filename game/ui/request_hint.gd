@@ -59,9 +59,10 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			what = "recipe"
 			var all: Array[Crafting.Recipe] = Crafting.recipes()
 			if f.recipe >= 0 and f.recipe < all.size():
-				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface)
+				var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, all[f.recipe].station)
+				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface, Crafting.chests_near(p.data, at))
 		NetProtocol.Op.ARMOR:
-			why = _armor(p.inventory, f.slot)
+			why = _armor(p.inventory, f)
 		NetProtocol.Op.CHEST:
 			why = _chest(p, f)
 		NetProtocol.Op.ALTAR_PLACE:
@@ -70,6 +71,11 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = _pray(p, around)
 		NetProtocol.Op.CHANNEL:
 			why = p.channel_wait(f.dir)
+		NetProtocol.Op.CHOOSE:
+			what = "choose"
+			why = Skills.WHY_LOCKED  # v29: no host takes one yet (SessionHost.run_frame)
+		NetProtocol.Op.HAND:
+			why = VillagerTalk.WHY_SESSION  # v29: nor a villager's request handed over (a session's villagers ask for nothing)
 	return PackedStringArray([why, what])
 
 
@@ -164,10 +170,13 @@ static func _travel(p: Player, c: Vector2i) -> String:
 	return why[0] if to < 0 and not why.is_empty() else ""
 
 
-static func _armor(inv: Inventory, slot: int) -> String:
-	if slot != NetProtocol.ARMOR_OFF:
-		return Gear.equip_refusal(inv, slot)
-	if inv.armor == null:
+## format-29: the frame's slot is any of the bag, its count the part to take off; showing or hiding the hat is never refused.
+static func _armor(inv: Inventory, f: NetProtocol.InputFrame) -> String:
+	if f.slot == NetProtocol.ARMOR_HAT:
+		return ""
+	if f.slot != NetProtocol.ARMOR_OFF:
+		return Gear.equip_refusal(inv, f.slot, true)
+	if inv.piece(f.count) == null:
 		return Gear.WHY_NO_ARMOR
 	return "" if inv.free_slots() > 0 else Gear.WHY_FULL
 

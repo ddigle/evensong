@@ -88,20 +88,72 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", null, null, func(o: CliOptions) -> void:
 		o.test_no_spread = false
-		o.time_start = dusk - 40)
+		o.time_start = dusk - 44)  # the dusk comes 44 host ticks in: after the 42 of the checks below, 2 into the last 27
 	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a session's new world has its small shrines")
 	check(SurfaceGen.entrance2_rect(r.surface.data).has_area() and r.s.log_for(Config.MAP_SURFACE).size() == 0,
 		"and the second entrance, all before the edit log starts")
 	check(r.host.day == r.s.day and r.host.arenas[Config.MAP_SURFACE].day == r.host.day, "one clock: the session's, the host's, the arenas'")
 	r.host.on_hello(PEER, NetProtocol.encode_hello(NetProtocol.class_index("archer")))
 	_host_tick(r, 20)
-	var first: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "tally")
+	var arrived: Array[Array] = r.s.take_for(PEER)
+	var first: Array[PackedByteArray] = _payloads(arrived, "tally")
 	if check(not first.is_empty(), "a joiner is sent the world message"):
 		var w: NetProtocol.WorldState = NetProtocol.decode_world(first[first.size() - 1])
 		check(w.ok and w.clock - w.tick == r.host.day.ticks - r.s.tick and not w.pinned, "with the hour (%d at %d)" % [w.clock, w.tick])
+		check_eq(first[first.size() - 1].size(), NetProtocol.WORLD_SIZE_MIN, "format-29: its 30 B, without the collection, with nobody called and a new world's day")
+		check(w.day == 1 and w.day_tier == 0 and w.served == 0 and w.bought.is_empty() and w.tales.is_empty() and w.road == 0,
+			"format-29: the first day, nobody served, nothing bought, no favours, no road")
+	# format-29: and the collection message, once, naming every row of the table.
+	var told: Array[PackedByteArray] = _payloads(arrived, "rows")
+	if check(told.size() == 1, "format-29: a joiner is sent one collection message (%d)" % told.size()):
+		var c: NetProtocol.RowsState = NetProtocol.decode_rows(told[0])
+		check(c.ok and c.rows == Collection.all_rows() and told[0].size() == NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.total(),
+			"with every row of the table (%d B)" % told[0].size())
+		check(c.ok and c.kills == 0 and c.registered.count(0) == c.rows.size() and c.counts.count(0) == c.rows.size() and c.chosen.count(0) == Collection.CLASSES,
+			"a new world's: nothing registered, counted or chosen")
 	_host_tick(r, 15)
-	check(r.host.day.phase() == DayClock.Phase.DAY and _payloads(r.s.take_for(PEER), "tally").is_empty(), "nothing more while the phase lasts")
-	_host_tick(r, 30)
+	var quiet: Array[Array] = r.s.take_for(PEER)
+	check(r.host.day.phase() == DayClock.Phase.DAY and _payloads(quiet, "tally").is_empty() and _payloads(quiet, "rows").is_empty(), "nothing more while the phase lasts")
+	# format-29: a change of the collection sends one collection message naming the rows that changed, and no world message.
+	r.host.collection().register(&"take_ash_owl")
+	r.host.collection().note_kill(&"deer")
+	_host_tick(r, 1)
+	var after: Array[Array] = r.s.take_for(PEER)
+	var changed: Array[PackedByteArray] = _payloads(after, "rows")
+	if check(changed.size() == 1 and _payloads(after, "tally").is_empty(), "format-29: a change of the collection: one collection message, no world message"):
+		var c: NetProtocol.RowsState = NetProtocol.decode_rows(changed[0])
+		check(c.ok and c.kills == 1 and c.rows == PackedInt32Array([1, 4]) and c.registered == PackedByteArray([1, 1]) and c.counts == PackedInt32Array([0, 0]),
+			"it names the two rows that changed, and the kills (%s)" % [c.rows])
+	_host_tick(r, 1)
+	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "format-29: and nothing again until the next change")
+	var last: int = Collection.total() - 1
+	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row (nothing in the game raises one yet)")
+	_host_tick(r, 1)
+	var counted: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "rows")
+	if check(counted.size() == 1, "format-29: a count that changed: one collection message (%d)" % counted.size()):
+		var c: NetProtocol.RowsState = NetProtocol.decode_rows(counted[0])
+		check(c.ok and c.rows == PackedInt32Array([last]) and c.registered == PackedByteArray([0]) and c.counts == PackedInt32Array([Collection.COUNT_MAX])
+			and counted[0].size() == NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE, "naming that row with its 65535 (%d B)" % counted[0].size())
+	# review: a chosen skill alone, and the same one put back to none alone, each send one collection message of its 21 B that names no row,
+	# and no world message (nothing else would tell a client of it: no row changed, no kill).
+	var has: Array[int] = []
+	for i: int in Config.CLASSES.size():
+		if has.is_empty() and Collection.choice_known(i, 1):
+			has = [i, 1]
+	if check(not has.is_empty(), "a class of this build has a choice skill numbered 1"):
+		for n: int in [has[1], 0]:
+			check(r.host.collection().choose(has[0], n), "the host's collection takes %d for class %d" % [n, has[0]])
+			_host_tick(r, 1)
+			var chose: Array[Array] = r.s.take_for(PEER)
+			var said: Array[PackedByteArray] = _payloads(chose, "rows")
+			if check(said.size() == 1 and _payloads(chose, "tally").is_empty(), "review: a choice of %d alone: one collection message, no world message (%d)" % [n, said.size()]):
+				var c: NetProtocol.RowsState = NetProtocol.decode_rows(said[0])
+				check(said[0].size() == NetProtocol.ROWS_HEADER_SIZE and NetProtocol.ROWS_HEADER_SIZE == 21 and c.ok and c.rows.is_empty() and c.kills == 1
+					and c.chosen[has[0]] == n and c.chosen.count(0) == Collection.CLASSES - (1 if n > 0 else 0),
+					"review: its 21 B, naming no row, that class's cell %d and every other 0 (%d B)" % [n, said[0].size()])
+			_host_tick(r, 1)
+			check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "review: and nothing again after it")
+	_host_tick(r, 27)
 	var at_dusk: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "tally")
 	if check(at_dusk.size() == 1, "one world message at the dusk (%d)" % at_dusk.size()):
 		var w: NetProtocol.WorldState = NetProtocol.decode_world(at_dusk[0])
@@ -123,7 +175,7 @@ func _check_late_join(helper: NetSavesTest) -> void:
 	var h: HereticSim = a.spawn_heretic(far, &"crossbow", true)
 	h.attack_dir = Vector2.RIGHT
 	_host_tick(r, 2)
-	a._shoot_bolt(h)
+	a._shoot_bolt(h, h.attack_dir)
 	var bolt: BossFight.Bolt = a.bolts.back()
 	_host_tick(r, 2)
 	r.host.on_hello(PEER, NetProtocol.encode_hello(NetProtocol.class_index("archer")))

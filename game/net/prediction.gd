@@ -43,7 +43,8 @@ extends RefCounted
 ## M6b, potions: the prediction plays a drink or a throw like any action (the frame's USE / THROW), never its
 ## effect. The effects are part of the Vitals (the effects block): a buff or a poison running down is stepped
 ## alike here and on the host (its walking speed, its poison ticks), but one put on (a drink's effect frame, a
-## splash; or one made longer or stronger) is the host's event (effect_event), like a hit, and so is a heal.
+## splash; or one made longer or stronger) is the host's event (effect_event), like a hit, and so is a heal. So is what a blow dashed through
+## gives back (near_miss_event).
 ##
 ## M5c: the paladin's purification channel is predicted like an action (a CHANNEL frame starts it, PlayerSim runs it, every
 ## frame of it is recorded: the host's clock of it; a state carries its ticks and a mismatch is an action correction);
@@ -55,6 +56,7 @@ class Pending:
 	extends RefCounted
 	var frame: NetProtocol.InputFrame
 	var after: PlayerSim
+	var dash_cost: int = Config.DASH_STAMINA  # of the armour worn here when it was stepped: a replay asks for the same
 
 
 var data: WorldData
@@ -136,13 +138,14 @@ func step(dir: Vector2i) -> NetProtocol.InputFrame:
 
 
 ## One local tick: `frame` (look, request; a USE resolved into `anim` by the caller) is stepped at
-## once. Returns it numbered when it was recorded (see the class comment), or null.
-func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
+## once. Returns it numbered when it was recorded (see the class comment), or null. `dash_cost`: Player.dash_cost, by the bag the host last sent (an
+## armour changed on its way there: the next state sets the stamina right).
+func step_frame(frame: NetProtocol.InputFrame, dash_cost: int = Config.DASH_STAMINA) -> NetProtocol.InputFrame:
 	var was_acting: bool = sim.action >= 0 or sim.channel_tick > 0
 	var facing_before: int = sim.facing
 	var idle_before: bool = sim.vit.idle()
 	step_events = sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
-		frame.aim, channel_on_map(frame))
+		frame.aim, channel_on_map(frame), dash_cost)
 	_after_step(step_events)
 	# M5c: every frame of a purification channel too (they are the host's clock of it, like an action's).
 	var recorded: bool = frame.dir != Vector2i.ZERO or _last_dir != Vector2i.ZERO or frame.op != NetProtocol.Op.NONE \
@@ -156,6 +159,7 @@ func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
 	var p: Pending = Pending.new()
 	p.frame = frame
 	p.after = sim.copy()
+	p.dash_cost = dash_cost
 	next_seq += 1
 	pending.append(p)
 	if frame.op == NetProtocol.Op.SELECT:
@@ -214,7 +218,8 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 	# quiet client, SessionHost "host_steps") is not told apart here: a state it made counts as a vitals correction
 	# when its timers ran ahead of the prediction's (README "M6b 예측", known issues).
 	var event: bool = predicted.vit.hp != host.vit.hp or predicted.vit.life != host.vit.life \
-		or predicted.vit.revive_ticks != host.vit.revive_ticks or effect_event(predicted.vit, host.vit)
+		or predicted.vit.revive_ticks != host.vit.revive_ticks or effect_event(predicted.vit, host.vit) \
+		or near_miss_event(predicted.vit, host.vit)
 	if event:
 		if error > 0.0 or predicted.facing != state.facing or predicted.action != state.action \
 				or predicted.action_tick != state.action_tick or predicted.channel_tick != state.channel \
@@ -264,6 +269,17 @@ static func effect_event(pred: Vitals, host: Vitals) -> bool:
 		or host.poison_damage > pred.poison_damage
 
 
+## A blow passed this player in their dash (Arena.near_miss, the host's to judge): the host has them at more stamina than the prediction, by just
+## what that gives, and at nothing else otherwise. Only while the dash's own wait keeps stamina from coming back: past it a difference is the
+## regeneration out of step, the prediction's mistake.
+static func near_miss_event(pred: Vitals, host: Vitals) -> bool:
+	if host.stamina - pred.stamina != Config.NEAR_MISS_STAMINA or Config.NEAR_MISS_STAMINA <= 0 or pred.stamina_wait <= 0:
+		return false
+	var without: Vitals = host.copy()
+	without.stamina = pred.stamina
+	return without.same_wire(pred)
+
+
 ## M3b: the host moved this player to map `p_map` (data `p_data`) and says where it stands there after
 ## frame `state.ack`: take that state and replay the frames after it on the new map (a map change is
 ## not a prediction error, so nothing is counted but the switch).
@@ -286,7 +302,7 @@ func _replay(from: PlayerSim) -> void:
 	sim = from.copy()
 	for p: Pending in pending:
 		_after_step(sim.step(data, p.frame.dir, p.frame.look, anim_on_map(p.frame), p.frame.cell, Config.NET_TICK,
-			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame)), false)
+			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost), false)
 		p.after = sim.copy()
 
 

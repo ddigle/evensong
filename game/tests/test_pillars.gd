@@ -29,6 +29,7 @@ var _landed: Skills.Landed
 func run() -> Array[String]:
 	_check_spots()
 	_check_blows()
+	_check_pick_points()
 	_check_skill_blows()
 	_check_states()
 	_check_debris_timing()
@@ -44,6 +45,31 @@ func run() -> Array[String]:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
 	return failures
+
+
+## A pickaxe aimed at a wall turns on the leader only as far to the side as before its blow was wider (Config.PICK_POINT_ARC_DEG).
+func _check_pick_points() -> void:
+	var a: Arena = fight_on(open_dungeon(), test_room([] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "miner", f.sim.pos)
+	f.wake([p] as Array[Player])
+	f.frozen = true
+	var blow: Combat.Attack = Combat.attack_for(&"pickaxe")
+	var far: float = blow.reach + f.sim.own("melee_bonus_px")
+	var wrong: int = 0
+	var yes: int = 0
+	var beside: int = 0  # the wider blow would have
+	for x: int in range(-40, 41, 4):
+		for y: int in range(-40, 41, 4):
+			p.sim_position = f.sim.pos + Vector2(x, y)
+			for aim: int in range(0, Combat.AIM_STEPS, Combat.AIM_STEPS / 32):
+				var dir: Vector2 = Combat.aim_vector(aim)
+				var on: bool = Combat.points_at(p.sim_position, dir, far, f.sim.pos, f.sim.own("hit_radius_px"), f.sim.own("hit_height_px"))
+				var want: bool = on and f.in_arc(p.sim_position, dir, blow.reach, Config.PICK_POINT_ARC_DEG)
+				wrong += int(a.pick_points_at(p, &"pickaxe", aim) != want)
+				yes += int(want)
+				beside += int(on and not want and f.in_arc(p.sim_position, dir, blow.reach, blow.arc_deg))
+	check(wrong == 0 and yes > 0 and beside > 0, "aimed at the leader or at the wall beside him (%d wrong, %d at him, %d beside)" % [wrong, yes, beside])
 
 
 # --- helpers ---------------------------------------------------------------------------------------------------------
