@@ -194,13 +194,15 @@ static func of_stack(s: ItemStack) -> Content:
 ## Beside the panel while the metal of a repair is hot (Hammer).
 static func of_hammer(h: Hammer) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(h.recipe), h.piece.id)
-	c.line(NamesKo.hammer_how())
+	c.line(NamesKo.HAMMER_MENDED)
 	return c
 
 
 static func _used_line(s: ItemStack) -> String:
 	var at: String = NamesKo.used_at(s.id)
-	return "재료로 쓰는 곳: " + at if not at.is_empty() else ""
+	if at.is_empty():
+		return ""
+	return ("원소를 입히는 곳: " if ItemDB.get_def(s.id) != null and s.max_durability() > 0 else "재료로 쓰는 곳: ") + at  # gear is no material: it comes back
 
 
 static func _left_line(s: ItemStack) -> String:
@@ -277,7 +279,8 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
-		c.blocks.append(rows)
+		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
+		c.blocks.append(bare if bare.size() > 1 else rows)
 		_fit(c, BAG_MAX_H - 2 * UiText.LINE, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
@@ -392,7 +395,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# the saint's relic: where it comes from.
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty():
-		extras = [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.item_warns(r.output), BAD], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():

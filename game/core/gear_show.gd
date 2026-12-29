@@ -132,6 +132,10 @@ func set_up() -> void:
 		"hint", "door":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
+			if what == "hint":
+				var anvil: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.ANVIL)
+				if anvil != null:
+					p.test_aim = Vector2(anvil.rect.get_center() * Config.TILE) - p.sim_position  # else the mouse's place on the screen says which bench
 			if what == "door":
 				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
 				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))

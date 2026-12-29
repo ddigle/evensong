@@ -615,6 +615,7 @@ func _check_pin(main: Main, p: Player) -> void:
 	check_eq(hud.crafting.pin_hint(), NamesKo.hint("pin"), "the header says how")
 	main._crafting_input(drop)
 	check_eq(hud.pinned, Crafting.recipe(&"sword_t1"), "the put-down key keeps the selected row")
+	check_eq(hud.crafting.pin_hint(), NamesKo.hint("unpin"), "and how it goes")
 	for words: String in ["pin", "unpin"]:
 		check(hud.crafting.panel_rect().end.x - CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(NamesKo.hint(words))
 			> hud.crafting.header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(Crafting.ANVIL)) + Hud.GAP, "'%s' fits the anvil's header" % words)
