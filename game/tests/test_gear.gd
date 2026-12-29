@@ -1126,6 +1126,10 @@ func _check_shows() -> void:
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"stow":
+				var bag: Inventory = main.player.inventory
+				var from: int = bag.hotbar_size
+				check(main.chest_open() and bag.slots[from] == null and bag.slots[from + 1].count == 7 and bag.slots[from + 2].count == 7, "stow: the silver in, the hide and the planks not")
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)

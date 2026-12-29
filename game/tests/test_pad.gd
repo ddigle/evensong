@@ -369,6 +369,9 @@ func _check_main() -> void:
 	var bag_was: String = Pad.binds[&"toggle_inventory"]
 	Pad.binds[&"toggle_inventory"] = Pad.PIN
 	check_eq(main.hud.chest.told(), ChestPanel.SHARED, "Y opens and closes the bag now: the header offers nothing")
+	p.inventory.slots[p.inventory.hotbar_size] = ItemStack.new(&"planks", 4, 0)
+	tap(JOY_BUTTON_Y)
+	check(not main.chest_open() and p.inventory.count_of(&"planks") == 4, "and Y closes the chest, putting nothing in")
 	Pad.binds[&"toggle_inventory"] = bag_was
 	main.close_chest()
 	main.world.data.put_placeable(by, WorldData.PLACEABLE_NONE)

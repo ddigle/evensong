@@ -485,9 +485,15 @@ func _check_milestone_fits() -> void:
 	stowed.full = true
 	for i: int in 12:
 		stowed.items[ids[i]] = 99
-	var lines: PackedStringArray = [NamesKo.stowed(stowed), NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
+	var stowed_lines: PackedStringArray = [NamesKo.stowed(stowed)]
+	stowed.beside = true
+	stowed_lines.append(NamesKo.stowed(stowed))
+	stowed.full = false
+	stowed_lines.append(NamesKo.stowed(stowed))
+	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
+	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11

@@ -566,7 +566,8 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 	return chests_about(data, at.rect)
 
 
-## chests_near's reach and order round footprint `about` (a chest's own: itself first).
+## chests_near's reach and order round footprint `about` (a chest's own: itself first). What a wall hides from either end is hidden from both
+## (the line passes other tiles the other way round), so of two chests each reaches the other or neither does.
 static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	var far: Dictionary[Vector2i, int] = {}
@@ -575,7 +576,7 @@ static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Ches
 			continue
 		var rect: Rect2i = data.footprint_at(key)
 		var d: int = _gap(rect, about)
-		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect):
+		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect) or _walled_off(data, rect, about):
 			continue
 		far[key] = d
 	var keys: Array[Vector2i] = far.keys()
