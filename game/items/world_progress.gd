@@ -79,10 +79,11 @@ const BOSS_THIRD: int = 2
 const SOLD_MAX: int = 0xFFFF
 const TALE_MAX: int = 255
 ## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done;
-## the smith's grindstone was used (VillageTales.hone).
+## the smith's grindstone was used (VillageTales.hone); the evening's pot was hung and its crystal laid (EveningPot).
 const MARK_LED: int = 0x01
 const MARK_LAMPS: int = 0x02
 const MARK_HONED: int = 0x04
+const MARK_POT: int = 0x08
 ## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
 ## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
 const ROADS: int = 4
@@ -234,7 +235,7 @@ func tale(id: StringName) -> int:
 	return tales.get(id, 0)
 
 
-## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED) are set until dawn. No client is told (no `revision`).
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT) are set until dawn. No client is told (no `revision`).
 func mark(bits: int) -> void:
 	marks |= bits & 0xFF
 

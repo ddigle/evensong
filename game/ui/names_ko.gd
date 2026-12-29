@@ -163,6 +163,7 @@ const BOARD: String = "오늘의 부탁"
 const BOARD_DONE: String = "들어주었습니다"
 const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
+const BOARD_POT: String = "저녁에 냄비가 걸립니다"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -758,6 +759,8 @@ const PILGRIM_TALES: Array[String] = [
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
 ## A star falls (FallingStar), `way` (px) from the player.
+const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
+const POT_HANGS: String = "저녁 냄비가 걸렸습니다 · 제단 빛 안에서 수프 한 그릇, 그 옆에 {item}"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
@@ -820,6 +823,11 @@ static func procession_comes(way: Vector2) -> String:
 
 static func procession_said(event: StringName, way: Vector2) -> String:
 	return PROCESSION[event].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## The evening's pot (EveningPot) with its crystal `id`. PROVISIONAL words.
+static func pot_hangs(id: StringName) -> String:
+	return POT_HANGS.format({"item": item(id)})
 
 
 ## What the pilgrim left: crystal `id`, or `silver`.

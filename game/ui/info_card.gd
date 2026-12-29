@@ -715,6 +715,8 @@ static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) ->
 		c.blocks.append([["", UiText.INK], [NamesKo.wanted_of(r.item, have, r.count), UiText.GOLD if have >= r.count else UiText.INK]])  # set in under the name
 	if not spoken.is_empty():
 		c.line(NamesKo.BOARD_HOW, UiText.DIM)
+	elif EveningPot.all_served(v.data):
+		c.line(NamesKo.BOARD_POT, UiText.GOLD)
 	return c
 
 

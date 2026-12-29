@@ -2442,6 +2442,10 @@ func _step_day() -> void:
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
 			s.log_event("pilgrim", "day=%d item=%s n=%d road=%x" % [s.sky_day(), e.drop.item, e.drop.count, w.data.progress.road])
+		for e: EditLog.WorldEdit in EveningPot.gift(w.data, day.ticks):
+			apply_world_edit(e, Config.MAP_SURFACE)
+			s.log_event("pot", "day=%d item=%s" % [w.data.progress.day, e.drop.item])
+		EveningPot.feed(w.data, day.ticks, players_on(Config.MAP_SURFACE))
 
 
 ## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.

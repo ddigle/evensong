@@ -1,0 +1,103 @@
+class_name EveningPot
+extends RefCounted
+## The evening's pot (docs/design/life.md "모두의 것", ○): on a day on which everybody who lives in the village got what they asked for, they hang a pot before
+## the altar at dusk and lay a crystal of an element by it. Whoever stands in the altar's light while it hangs, till dawn, gets one soup out of it (Meal),
+## be it the one who served them all or another. In a session the host lays the crystal and gives the soups; the pot itself each machine sees by the day's served
+## and the clock, so nothing new is sent. Saved is that the crystal was laid (WorldProgress.MARK_POT, one of the day's marks).
+
+## PROVISIONAL: when it is hung (the dusk's start), and with how many living there at the least (the farmer alone hangs none: from the altar's first tier on).
+const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
+const LEAST: int = 2
+## Its tile and the crystal's, from the altar's middle one: before it, inside the dancers' ring (Feast.RADIUS). The first that are open.
+const TILES: Array[Vector2i] = [Vector2i(0, 2), Vector2i(1, 2), Vector2i(-1, 2), Vector2i(2, 1), Vector2i(-2, 1), Vector2i(2, 0), Vector2i(-2, 0)]
+const NOWHERE: Vector2i = Vector2i(-1, -1)
+
+var view: Node2D = null
+
+
+## Whether everybody who lives in the village of surface `data` was served today.
+static func all_served(data: WorldData) -> bool:
+	var p: WorldProgress = WorldProgress.of(data)
+	if p == null or p.served.size() < LEAST:
+		return false
+	var there: Array[StringName] = VillagerTalk.IDS.filter(func(id: StringName) -> bool: return VillagerTalk.lives(data, id))
+	return there.size() >= LEAST and there.all(func(id: StringName) -> bool: return p.served.has(id))
+
+
+## Whether the pot hangs on surface `data` at the clock's `ticks`. One that was hung stays till dawn, though somebody new moves in.
+static func hangs(data: WorldData, ticks: int) -> bool:
+	return data != null and data.progress != null and ticks >= FROM and data.altar_rect.has_area() \
+		and (data.progress.marked(WorldProgress.MARK_POT) or all_served(data))
+
+
+## The tiles of the pot and of the crystal (NOWHERE: no room).
+static func places(data: WorldData) -> Array[Vector2i]:
+	var middle: Vector2i = data.altar_rect.position + data.altar_rect.size / 2
+	var open: Array[Vector2i] = []
+	for off: Vector2i in TILES:
+		if not Movement.is_blocked(data, middle + off):
+			open.append(middle + off)
+	return [open[0] if not open.is_empty() else NOWHERE, open[1] if open.size() > 1 else NOWHERE]
+
+
+## Alone and on a session's host, every tick: the crystal, once a day as the pot is hung (empty: not now, or the map holds all the drops it may).
+static func gift(data: WorldData, ticks: int) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if ticks < FROM or data.progress == null or data.progress.marked(WorldProgress.MARK_POT) or not hangs(data, ticks) or data.drops.size() >= Config.MAX_DROPS:
+		return out
+	var c: Vector2i = places(data)[1]
+	if c == NOWHERE:
+		return out
+	data.progress.mark(WorldProgress.MARK_POT)
+	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, data.progress.day), 1, ItemDB.Grade.NONE,
+		c * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2)))
+	return out
+
+
+static func crystal(world_seed: int, day: int) -> StringName:
+	return Element.CRYSTALS[mini(int(Weather.chance(world_seed, day, 0, "pot") * Element.CRYSTALS.size()), Element.CRYSTALS.size() - 1)]
+
+
+## Alone and on a session's host, every tick: a soup for each of `players` (those on the surface) in the altar's light, once an evening. One well fed yet
+## (Meal.WHY_FED) gets his when that is used up. Returns those who got one now.
+static func feed(data: WorldData, ticks: int, players: Array[Player]) -> Array[Player]:
+	var out: Array[Player] = []
+	if ticks < FROM or data.progress == null:
+		return out
+	var due: Array[Player] = players.filter(func(p: Player) -> bool:
+		return p.meal.potted != data.progress.day and p.vitals.alive() and p.meal.soup <= Config.SOUP_AGAIN_TICKS)
+	if due.is_empty() or not hangs(data, ticks):
+		return out
+	var light: SafeZone = SafeZone.for_world(data)
+	for p: Player in due:
+		if light.is_in_safe_zone(p.sim_position):
+			p.meal.potted = data.progress.day
+			p.meal.fill()
+			out.append(p)
+	return out
+
+
+## The pot is seen on the surface shown, whose standing things are children of `parent`, or is not (`on`).
+func show(on: bool, parent: Node2D, data: WorldData) -> void:
+	var c: Vector2i = places(data)[0] if on else NOWHERE
+	if c == NOWHERE:
+		hide()
+		return
+	if not is_instance_valid(view) or view.get_parent() != parent:
+		hide()
+		view = Node2D.new()
+		view.name = "EveningPot"
+		var sp: Sprite2D = Sprite2D.new()
+		sp.texture = ItemIcons.texture_for(Meal.STEW)  # till it has a picture of its own
+		sp.centered = false
+		sp.position = Vector2(-Config.TILE / 2.0, -Config.TILE)
+		sp.light_mask = Config.LIGHT_LAYER_ACTORS
+		view.add_child(sp)
+		parent.add_child(view)
+	view.position = Villagers.feet(c)
+
+
+func hide() -> void:
+	if is_instance_valid(view):
+		view.queue_free()
+	view = null

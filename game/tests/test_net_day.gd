@@ -7,6 +7,7 @@ extends "res://tests/test_net_shop.gd"
 ##   - the villagers' requests: one each a day for all who play, the same on both machines; who brings it first has the silver, the farmer waters
 ##   - a dish: the host has it work, its eater's machine shows how long it still does and why there is no second one
 ##   - the pilgrim walks in at the same place for every machine, who came late too, and what he leaves lies there for all, once for the lamps he thanks for
+##   - the evening's pot, the day's requests all brought by one: the crystal lies there on both, each in the light has a soup, and his machine counts it down
 ##   - the merchant's money for the day is one purse for all who play, larger with more of them, and whole again at dawn
 
 
@@ -17,7 +18,38 @@ func run() -> Array[String]:
 	await _check_favours()
 	await _check_dishes()
 	await _check_pilgrim()
+	await _check_pot()
 	return failures
+
+
+func _check_pot() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	p.altar_tier = 1
+	p.day_tier = 1
+	for e: EditLog.WorldEdit in Village.raise_edits(d, 1):
+		r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
+	var c: Client = _join(r, 101, "archer", Villagers.feet(EveningPot.places(d)[0] + Vector2i(0, 1)), false)
+	r.s.local.player.teleport(Villagers.feet(EveningPot.places(d)[0] + Vector2i(1, 1)))
+	_at(r, 9000)
+	for id: StringName in [&"farmer", &"innkeeper", &"smith"] as Array[StringName]:
+		p.serve(id)
+	_tick(r, 2 * r.delay + 6)
+	var its: WorldData = c.surface.data
+	check(EveningPot.all_served(d) and EveningPot.all_served(its) and not EveningPot.hangs(its, 9000), "all served by day: known on both")
+	var lay: int = its.drops.size()
+	_at(r, EveningPot.FROM - 1)
+	check(EveningPot.hangs(its, r.host.day.ticks) and its.drops.size() == lay + 1 and its.content_hash() == d.content_hash(), "dusk: it hangs on both, one crystal lies there")
+	var me: Player = c.s.local.player
+	check(r.s.local.player.meal.soup > 0 and hm(r, c).player.meal.soup > 0 and absi(me.meal.soup - hm(r, c).player.meal.soup) <= 2 * r.delay + 2,
+		"a soup for each, and his machine counts his down (%d, %d)" % [hm(r, c).player.meal.soup, me.meal.soup])
+	check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
+	_free_rig(r)
 
 
 ## The clock goes past the night's end on the host; returns what that morning brought.
