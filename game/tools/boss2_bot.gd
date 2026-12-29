@@ -368,7 +368,7 @@ class Brain:
 		if f.sim.state == BossSim.State.ATTACK:
 			return f.sim.state_ticks < react
 		var swing: int = Player.action_ticks(ItemDB.get_def(weapon).action)
-		var spare: int = BossSim.strike_tick(near_blow()) - 14 if p.vitals.stamina >= Config.DASH_STAMINA else 12
+		var spare: int = BossSim.strike_tick(near_blow()) - 14 if p.vitals.stamina >= p.dash_cost() else 12
 		return f.sim.state == BossSim.State.CHASE and f.sim.recover < swing - spare
 
 	## The boss's blow round itself or before it, warned by its body alone (no circle or beam of its own).

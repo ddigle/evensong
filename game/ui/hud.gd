@@ -270,7 +270,7 @@ var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
-## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
+## R79 (_watch_armor): the armour whose trait worked at the last look (&"": none, or broken), whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _armor_told: Dictionary[StringName, bool] = {}
@@ -708,14 +708,17 @@ func set_hold(fill: float) -> void:
 
 
 ## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
-## for one already worn at the first look).
+## for one already worn at the first look). While it does it: a broken one says nothing till it is mended (Gear.steady_piece, Gear.dash_cost).
 func _watch_armor() -> void:
-	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
+	var on: ItemStack = inventory.armor
+	var steady: bool = Gear.steady_piece(on)
+	var light: bool = Gear.dash_cost(on) < Config.DASH_STAMINA
+	var worn: StringName = Element.plain(on.id) if steady or light else &""  # R89: with an element or not
 	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
 		_armor_told[worn] = true
-		if Config.STEADY_ARMOR.has(worn):
+		if steady:
 			note(NamesKo.STEADY_ARMOR_NOTE)
-		if Config.DASH_ARMOR.has(worn):
+		if light:
 			note(NamesKo.dash_armor_note(worn))
 	_armor_seen = true
 	_armor_worn = worn
