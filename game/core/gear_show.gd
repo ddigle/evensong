@@ -25,7 +25,7 @@ extends Node
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
 ##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
-##            a top alone
+##            a top alone; _pad_empty, _named_empty, _named_pad none worn, the controller on the cloak's empty slot
 ##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
@@ -36,8 +36,10 @@ extends Node
 ##            iron armour kept, at the merchant's: the ore of both its bars
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
-	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two",
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "find", "find_chest", "find_shop"]
+## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
+const PADS: PackedStringArray = ["slots_pad", "slots_pad_empty", "slots_named_pad"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -119,7 +121,7 @@ func set_up() -> void:
 			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
 			main.camera.follow()
 			p.test_aim = Vector2(0, -16)
-		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two":
+		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad":
 			_six_parts()
 		"cost", "cost_worn":
 			for worn_out: ItemStack in [p.inventory.stack_at(p.inventory.selected), p.inventory.armor] as Array[ItemStack]:
@@ -377,10 +379,10 @@ func _moment() -> void:
 		_hover(&"sword_t2_fire")
 		main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), main.hud.hover_point))
 		main.hud.pad_enter()
-	elif what == "slots_pad" and not main.hud.worn.slots().is_empty():
+	elif what in PADS and not main.hud.worn.slots().is_empty():
 		Pad.on = true
 		main.hud.relabel()
-		main.hud._pad_stand(main.hud.worn.slots()[0])
+		main.hud._pad_stand(main.hud.worn.slots()[0 if what == "slots_pad" else -1])
 		main.hud.pad_enter()
 	var panel: CraftingPanel = main.hud.crafting
 	if (what == "stow" or what == "beside") and main.chest_open():
@@ -444,7 +446,7 @@ func _six_parts() -> void:
 	var panel: WornPanel = main.hud.worn
 	var full: bool = what in ["slots_full", "slots_pad", "slots_named_full"]
 	inv.wear(ItemStack.new(&"armor_t2_ice" if full else &"armor_t1", 1, 0, 60))
-	if what == "slots_empty":
+	if what in ["slots_empty", "slots_pad_empty", "slots_named_empty", "slots_named_pad"]:
 		inv.armor = null
 	for part: StringName in ([&"hat", &"armor"] if what == "slots_two" else WornPanel.PARTS) as Array[StringName]:
 		panel.test_worn[part] = null
@@ -461,7 +463,7 @@ func _six_parts() -> void:
 func _exit_tree() -> void:
 	InfoCard.test_label = ""
 	InfoCard.test_own = false
-	if what == "slots_pad" or what == "makes_pad" or what == "better_pad":
+	if what in PADS or what == "makes_pad" or what == "better_pad":
 		Pad.on = false
 
 
