@@ -3,8 +3,8 @@ extends SceneTree
 ## lines that start together:
 ##   script|film.gd|--host=24657 --net-start=1 --class=cleric --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
 ##   script|film2.gd|--join=127.0.0.1:24657 --class=paladin --weather=clear --bot=wait:99999
-## Pictures, OUT/<host | client>_<third | slip>_<ticks since it showed there>.png: the sword's third (its light a small one, the foe thrown back),
-## the pale spark and the word over the guest. Written at the end (together/film.gd).
+## Pictures, OUT/<host | client>_<third | slip | won>_<ticks since it showed there>.png: the sword's third (its light a small one, the foe thrown back),
+## the pale spark and the word over the guest, the numbers of a won fight. Written at the end (together/film.gd).
 const AGES: PackedInt32Array = [2, 6, 12, 20, 32]
 ## Ticks before the blow lands that the guest dashes, as he sees it (earlier, and he is out of its reach).
 const BEFORE: int = 4
@@ -42,6 +42,8 @@ func _go() -> void:
 	await _third(him)
 	await _wait(200)
 	await _slip(him)
+	await _wait(60)
+	await _win(him)
 	print("FILM %s done" % _who)
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
@@ -94,6 +96,30 @@ func _slip(him: Player) -> void:
 				_main.net.bots.bot.parse("dash:1,0;wait:99999")
 		await physics_frame
 	await _shots("slip" if _slips() > missed else "slip_missing")
+
+
+## Both go down to the leader, who falls after a few of the guest's blows: each window says its own numbers (Hud.record_now).
+func _win(him: Player) -> void:
+	if _who == "host":
+		var host: SessionHost = _main.net.host
+		for slot: int in _main.net.slots():
+			host.move_to_map(_main.net.members[slot], Config.MAP_DUNGEON)
+		await _wait(60)
+		var f: BossFight = host.boss_fight()
+		for slot: int in _main.net.slots():
+			var p: Player = _main.net.members[slot].player
+			p.teleport(Arena.spawn_feet(f.room.home_tile + Vector2i(-2 if p == him else 2, 2)))
+		f.wake(host.players_on(Config.MAP_DUNGEON))
+		for blow: int in 6:
+			for slot: int in _main.net.slots():
+				_main.net.members[slot].player.vitals.hp = Config.PLAYER_HP_MAX
+			f.hit(20 if blow < 5 else f.sim.hp, him.get_instance_id())
+			await _wait(30)
+	for i: int in 1200:
+		if _main.hud.record_now().is_empty():
+			await physics_frame
+	print("FILM %s says %s" % [_who, _main.hud.record_now()])
+	await _shots("won")
 
 
 ## How many were dashed through as this machine knows it.
