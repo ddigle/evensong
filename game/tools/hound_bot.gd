@@ -1,90 +1,49 @@
-extends SceneTree
-## 2-3: one player alone against one pack of three hounds in the second dungeon (Config.HERETIC_KINDS hound), to tune their bite. The real game offline,
-## nothing written. The bot goes at the nearest and swings: it never dodges, drinks or uses a skill, so a person does better.
-##   godot --headless --path game --script res://tools/hound_bot.gd -- [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4]
+extends "res://tools/fight_bot.gd"
+## One player alone against one pack of three hounds (Config.HERETIC_KINDS hound), in the second dungeon or above ground at night out of the light,
+## with nobody else about: they come together from one side, the first 100 to 130 px off, and have seen him.
+##   godot --headless --path game --script res://tools/hound_bot.gd -- [--where=dungeon2|night] (and fight_bot.gd's flags)
 
-var classes: PackedStringArray = Config.CLASSES.duplicate()
-var gears: PackedStringArray = ["basic", "iron", "silver"]
-var seeds: PackedStringArray = ["1", "2", "3", "4"]
+var where: String = "dungeon2"
 
 
-func _initialize() -> void:
-	for arg: String in OS.get_cmdline_user_args():
-		var value: PackedStringArray = arg.get_slice("=", 1).split(",", false)
-		match arg.get_slice("=", 0):
-			"--classes":
-				classes = value
-			"--gears":
-				gears = value
-			"--seeds":
-				seeds = value
-			_:
-				_wrong("there is no %s" % arg)
-				return
-	if classes.is_empty() or gears.is_empty() or seeds.is_empty():
-		_wrong("--classes, --gears and --seeds need one or more")
-		return
-	for c: String in classes:
-		if not c in Config.CLASSES:
-			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])
-			return
-	for gear: String in gears:
-		if gear != "basic" and not Config.READY_GEAR.has(gear):
-			_wrong("--gears=%s is not one of basic, %s" % [gear, ", ".join(Config.READY_GEAR.keys())])
-			return
-	for text: String in seeds:
-		if not text.is_valid_int():
-			_wrong("--seeds=%s: whole numbers" % text)
-			return
-	_go.call_deferred()
+func own_flag(flag: String, value: String) -> bool:
+	where = value
+	return flag == "--where" and value in ["dungeon2", "night"]
 
 
-func _wrong(why: String) -> void:
-	push_error("hound_bot: " + why)
-	quit(2)
+func title() -> String:
+	return "hounds@%s" % where
 
 
-func _go() -> void:
-	for gear: String in gears:
-		for c: String in classes:
-			var out: PackedStringArray = []
-			for text: String in seeds:
-				var s: int = text.to_int()
-				var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-				main.save_flags = CliOptions.parse(PackedStringArray(["--world=HoundBot", "--no-save", "--seed=%d" % s, "--class=%s" % c, "--save-dir=" + OS.get_temp_dir().path_join("evensong_hound_bot_%d" % OS.get_process_id())]))
-				main.process_mode = Node.PROCESS_MODE_DISABLED
-				root.add_child(main)
-				await process_frame
-				main.travel(Config.MAP_DUNGEON2)
-				var p: Player = main.player
-				p.local_input = false
-				if gear != "basic":
-					Main.ready_kit(p, gear)
-				var a: Arena = main.arenas[Config.MAP_DUNGEON2]
-				a.heretics.clear()
-				a.next_id = s * 3
-				var n: int = 0
-				for far: float in [100.0, 90.0, 80.0, 70.0, 60.0]:
-					for i: int in 16:
-						var at: Vector2 = p.sim_position + Vector2(far, 0).rotated(TAU * (i + s * 4) / 16.0)
-						if n < 3 and Movement.can_stand(a.data, at) and Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(p.sim_position)):
-							a.spawn_heretic(at, HereticSim.HOUND)
-							n += 1
-				var t: int = 0
-				while p.vitals.alive() and t < 60 * 60 and a.alive_heretics() > 0:
-					a.spawn_timer = 1
-					var near: HereticSim = null
-					for h: HereticSim in a.heretics:
-						if h.alive() and (near == null or h.pos.distance_to(p.sim_position) < near.pos.distance_to(p.sim_position)):
-							near = h
-					var v: Vector2 = near.pos - p.sim_position
-					var hit: bool = v.length() <= (150.0 if c == "archer" else 18.0)
-					var go: Vector2i = Vector2i.ZERO if hit else Vector2i(int(signf(v.x)) if absf(v.x) > 4 else 0, int(signf(v.y)) if absf(v.y) > 4 else 0)
-					p.tick_controls(go, Combat.body_point(near.pos), true, hit and t % 6 == 0, hit, 1.0 / 60.0)
-					main.step_combat(1.0 / 60.0)
-					t += 1
-				out.append("%s %ds hp=%d left=%d of %d" % ["won" if a.alive_heretics() == 0 else "down", t / 60, p.vitals.hp, a.alive_heretics(), n])
-				root.remove_child(main)
-				main.free()
-			print("EVENSONG_HOUNDS %s %s: %s" % [gear, c, " | ".join(out)])
-	quit(0)
+func map() -> int:
+	return Config.MAP_DUNGEON2 if where == "dungeon2" else Config.MAP_SURFACE
+
+
+## Him on some open ground and the pack in his sight, the same for every class, gear and hand of one seed.
+func set_up(a: Arena, p: Player, world_seed: int) -> String:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, where])
+	for turn: int in 4000:
+		var at: Vector2 = Arena.spawn_feet(Vector2i(rng.randi_range(6, a.data.size.x - 7), rng.randi_range(6, a.data.size.y - 7)))
+		var first: Vector2 = at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(100.0, 130.0)
+		if not _open(a, at, at) or not _open(a, first, at) or where == "night" and a.in_light(at.move_toward(a.safe.center, 160.0)):
+			continue
+		var pack: PackedVector2Array = [first]
+		for i: int in 40:
+			var to: Vector2 = first + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(14.0, 48.0)
+			if pack.size() < 3 and _open(a, to, at) and to.distance_to(at) >= 80.0 and Array(pack).all(func(o: Vector2) -> bool: return o.distance_to(to) >= 14.0):
+				pack.append(to)
+		if pack.size() < 3:
+			continue
+		p.teleport(at)
+		for to: Vector2 in pack:
+			var h: HereticSim = a.spawn_heretic(to, HereticSim.HOUND)
+			h.alert_by = p.get_instance_id()
+			h.alert_ticks = Config.HERETIC_ALERT_TICKS
+		return ""
+	return "no ground for them"
+
+
+static func _open(a: Arena, feet: Vector2, seen_from: Vector2) -> bool:
+	return Movement.can_stand(a.data, feet) and not (a.boss != null and a.boss.room.holds(feet)) \
+		and Combat.line_clear(a.data, Combat.body_point(seen_from), Combat.body_point(feet))

@@ -1287,7 +1287,7 @@ func pick_up() -> bool:
 
 ## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
 ## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
-## the trees and stones are outside), ash for a class that cannot channel. Words only: what F does is FKey.press's.
+## the trees and stones are outside), ash for a class that cannot channel, an ore. Words only: what F does is FKey.press's.
 static func nothing_here(p: Player, c: Vector2i) -> String:
 	var d: WorldData = p.data
 	if d == null:
@@ -1302,7 +1302,8 @@ static func nothing_here(p: Player, c: Vector2i) -> String:
 		return NamesKo.F_VILLAGE
 	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
 		return NamesKo.F_ASH.format(NamesKo.facts())
-	return ""
+	var ore: String = Mining.unmined(d, p.class_id(), p.inventory, c)
+	return NamesKo.refusal(ore) if not ore.is_empty() else ""
 
 
 ## playtest (craft-5): a ripe crop (not withered) on tile `c` of `d`: the sickle harvests it (Farming.harvest_refusal).
@@ -1570,12 +1571,31 @@ func debug_next_action() -> void:
 	_debug_action += 1
 
 
+## PROVISIONAL (not in the docs): how long a struck ore is not spoken of again, and how near a foe makes the blow his (px).
+const ORE_AGAIN_TICKS: int = 10 * 60
+const ORE_FOE_PX: float = 96.0
+var _ore_quiet_until: int = 0
+
+
+## A weapon or the axe struck an ore: says that a pickaxe digs it (and who sells one), on this machine, in a session too.
+func _say_ore(item: StringName, target: Vector2i) -> void:
+	if player == null or player.data == null or _ticks_run < _ore_quiet_until or Gear.base(item) == Mining.PICKAXE \
+			or (Combat.attack_for(item) == null and Gear.base(item) != Forest.AXE):
+		return
+	var why: String = Mining.unmined(player.data, player.class_id(), player.inventory, target)
+	if why.is_empty() or heretics_on(current_map).any(func(feet: Vector2) -> bool: return feet.distance_to(player.sim_position) < ORE_FOE_PX):
+		return
+	_ore_quiet_until = _ticks_run + ORE_AGAIN_TICKS
+	say_refused(why, "", false)
+
+
 ## M3a, offline: a pickaxe swing lands (Config.MINING_IMPACT_FRAME): mine the target (items/mining.gd).
 ## M4a: a weapon's hit frame attacks (Arena.player_attack); the pickaxe mines only when it is aimed at a
 ## wall or a wall's face (Combat.is_mining_swing) and not at someone before it (Arena.pick_points_at), and attacks otherwise.
 func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	if item == Dust.EARTH and player != null and Dust.refusal(player.data, player.sim_position, item, target).is_empty():
 		sense_ore()  # R89: on the machine of the one who uses it, in a session too
+	_say_ore(item, target)
 	if _in_session() or player == null:
 		return
 	if Skills.is_skill(item):
@@ -1916,7 +1936,23 @@ func _note_road_morning() -> void:
 	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
 	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
 		else Vector2.ZERO
-	hud.note(NamesKo.road_wants(way, left.size(), not PilgrimRoad.followed(all, _road_day()).is_empty()), Config.NOTE_GOAL_MS)
+	var known: bool = not PilgrimRoad.followed(all, _road_day()).is_empty()
+	hud.note(NamesKo.road_wants(way, left.size(), known), Config.NOTE_GOAL_MS)
+	_lantern_how_at = _ticks_run + LANTERN_HOW_TICKS if not left.is_empty() and not known and not player.inventory.has_seen(&"lantern") else 0
+
+
+## PROVISIONAL (not in the docs): the word where a lamp is made comes this long after the morning's, as that goes: a morning has up to four notes
+## of its own.
+const LANTERN_HOW_TICKS: int = Config.NOTE_GOAL_MS * 60 / 1000
+var _lantern_how_at: int = 0
+
+
+func _note_lantern_how() -> void:
+	if _lantern_how_at <= 0 or _ticks_run < _lantern_how_at:
+		return
+	_lantern_how_at = 0
+	if not player.inventory.has_seen(&"lantern"):
+		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -3241,6 +3277,8 @@ func _guide_tick() -> void:
 	_note_ambush()
 	_note_chapel()
 	_note_loaded_bag()
+	_note_lantern_how()
+	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
@@ -3307,7 +3345,7 @@ func _update_next_step() -> void:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
 				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
-				Village.has_green(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				Village.has_green(Village.kind_of(player.data)), _digger_about())  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -3317,7 +3355,8 @@ func _update_next_step() -> void:
 				met = _next_met.duplicate()
 				met.append(Crafting.RELIC)
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests, Village.has_green(Village.kind_of(player.data)))
+				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests, Village.has_green(Village.kind_of(player.data)), _digger_about(),
+				&"" if _leader_met else weapon_wanted(inv, player.class_id()))
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -3325,6 +3364,16 @@ func _update_next_step() -> void:
 		hud.show_next_step("")
 	else:
 		hud.show_next_step(step[1], step[0])
+
+
+## Whether another player of this game is the miner, whoever sees him.
+func _digger_about() -> bool:
+	if not _in_session():
+		return false
+	for slot: int in net.slots():
+		if net.members[slot] != net.local and net.members[slot].class_id == Mining.MINER_CLASS:
+			return true
+	return false
 
 
 ## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
@@ -3336,10 +3385,12 @@ func _update_next_step() -> void:
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
 ## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
 ## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone). `stores`: what the stations take
-## from beside the bag (_station_chests). `green`: the village has a green for the stations (Village.has_green): they are put down there.
+## from beside the bag (_station_chests). `green`: the village has a green for the stations (Village.has_green): they are put down there. `digger`:
+## another player is the miner (_digger_about). `weapon`: what he is to have before he goes for the leader (weapon_wanted; &"" = nothing).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
 		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
-		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}, green: bool = false) -> PackedStringArray:
+		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true,
+		weapon: StringName = &"") -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -3350,7 +3401,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide, green)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -3431,7 +3482,7 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 ## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place); `green`: as next_step's.
 static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
 		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false,
-		stores: Dictionary[StringName, Array] = {}, green: bool = false) -> PackedStringArray:
+		stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
@@ -3445,7 +3496,7 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded, green)])
 				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
 					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded, green)])
-				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -3468,19 +3519,69 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
-		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}) -> PackedStringArray:
+		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {},
+		digger: bool = true, weapon: StringName = &"") -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
-			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores)])
+			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores, digger)])
 		Tier1.LEADER:
-			return PackedStringArray(["", NamesKo.NEXT_LEADER])
+			return PackedStringArray(["", NamesKo.NEXT_LEADER if weapon.is_empty() else NamesKo.next_weapon(weapon)])
 		Tier1.RELIC_BENCH:
-			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
+			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
 		Tier1.RAISE:
 			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
+
+
+## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
+static func weapon_wanted(inv: Inventory, class_id: String) -> StringName:
+	var own: StringName = Combat.class_weapon(class_id)
+	for id: StringName in inv.seen:
+		if Gear.tier(id) > 0 and Gear.base(id) == own:
+			return &""
+	return StringName("%s_t1" % own)
+
+
+## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, and whether a fall there
+## is still to be spoken of or was.
+const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
+var _leader_met: bool = false
+var _leader_until: int = -1
+var _leader_lacks: Array[StringName] = []
+var _leader_fell: bool = false
+var _leader_told: bool = false
+
+
+## Up again from his first fall at the first dungeon's leader, he is told what would have helped, unless he had both.
+func _watch_leader() -> void:
+	var progress: WorldProgress = world_progress()
+	if _leader_told or progress == null or progress.boss_defeated:
+		return
+	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON else null
+	if player.vitals.alive():
+		if f != null and f.room != null and f.room.holds(player.sim_position):
+			if _ticks_run > _leader_until:
+				_leader_lacks = lacks(player.inventory)
+			_leader_met = true
+			_leader_until = _ticks_run + LEADER_FALL_TICKS
+		elif _leader_fell and current_map == Config.MAP_SURFACE:
+			_leader_told = true
+			if not _leader_lacks.is_empty():
+				hud.note(NamesKo.hold_out(_leader_lacks), Config.NOTE_GOAL_MS)
+	elif _ticks_run <= _leader_until:
+		_leader_fell = true
+
+
+## Which of armour and a healing potion bag `inv` has not got.
+static func lacks(inv: Inventory) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if inv.armor == null:
+		out.append(&"armor_t1")
+	if inv.count_of(&"potion_healing") == 0:
+		out.append(&"potion_healing")
+	return out
 
 
 ## loop 12-23: the boss's relic lies on the ground, its winner's bag being full.
@@ -3502,7 +3603,8 @@ static func _planks_a_log() -> int:
 ## loop 12-23: what to do next for station item `what` (the anvil, the relic bench): its first input that is short (the ore first, or the ore
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
 ## the line is the one place that names them. Each is counted with the chests (`stores`) of the station that uses it up: the ore where it is smelted.
-static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}) -> String:
+## `digger`: as next_step's. Who has no pickaxe is sent to the merchant for the copper too.
+static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}, digger: bool = true) -> String:
 	for id: StringName in [&"ore_iron", &"ingot_copper", &"ingot_iron", Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
 		var ing: Crafting.Ingredient = station_input(what, id, false)
 		var have: int = count_with(stores, what, inv, ing) if ing != null else 0
@@ -3510,13 +3612,15 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
-			return NamesKo.next_anvil(have, ing.count, miner)
+			return NamesKo.next_anvil(have, ing.count, miner, digger)
 		if smelted != null:
 			var ore: int = count_with(stores, id, inv, smelted)
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
-			var from: String = NamesKo.ORE_ANYONE if id == &"ingot_copper" else (NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON)
+			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ore_bought(&"ore_iron")
+			if id == &"ingot_copper":
+				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ore_bought(&"ore_copper")
 			return NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
 		var log: Crafting.Ingredient = station_input(id, &"log", false)
 		if id == &"planks" and log != null:
@@ -4260,6 +4364,33 @@ func close_shop() -> void:
 			net.local_ops = kept
 
 
+## The first time this sitting that his silver is short: what of his own bag brings some, else what does.
+var _sells_told: bool = false
+
+
+func _say_what_sells(why: String) -> void:
+	if why != Shop.WHY_MONEY or _sells_told:
+		return
+	_sells_told = true
+	hud.note(NamesKo.sells_how(best_to_sell(player.inventory)), Config.NOTE_GOAL_MS)
+
+
+## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
+## (&"": none): never what is hard to come by.
+static func best_to_sell(inv: Inventory) -> StringName:
+	var out: StringName = &""
+	var most: int = 0
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+			continue
+		var brings: int = Shop.pays_for(s.id) * inv.count_of(s.id)
+		if brings > most:
+			most = brings
+			out = s.id
+	return out
+
+
 ## A click on entry `index` (or Enter on the selected one): buy one (Shop.buy: all or nothing). M8b: in a session a BUY request
 ## (the host decides; its inventory and stock edits come back); the refusal this machine's world foresees flashes at once as a
 ## hint and the request goes anyway. M8 review: an index that is no entry (a bot script's typo) does nothing (logged).
@@ -4275,6 +4406,7 @@ func shop_buy(index: int) -> void:
 		if not hint.is_empty():
 			hud.shop.flash(hint, index, -1)
 			say_refused(hint)
+			_say_what_sells(hint)
 		_shop_request(NetProtocol.Op.BUY, index, false, hint)
 		return
 	var d: Shop.Deal = shop.buy(player.inventory, index)
@@ -4284,6 +4416,7 @@ func shop_buy(index: int) -> void:
 	else:
 		hud.shop.flash(d.why, index, -1)
 		say_refused(d.why)
+		_say_what_sells(d.why)
 		print("EVENSONG_SHOP buy refused item=%s: %s" % [d.item, d.why])
 	hud.shop.queue_redraw()
 
