@@ -2,9 +2,10 @@ extends SceneTree
 ## What the bots share that set one player alone (player_bot.gd) against something: the flags, the real game offline with nothing written, a fight for
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
-##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--react=15]
+##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20]
 ##          [--choice=upheaval] [--only=sweep] [--stats]
-## --hands: of PlayerBot.HANDS, --potions: healing potions, --poison: the herbalist's own, --react: how many ticks he takes to see what is coming,
+## --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
+## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
@@ -15,6 +16,7 @@ var gears: PackedStringArray = ["basic", "iron", "silver"]
 var seeds: PackedStringArray = ["1", "2", "3", "4"]
 var potions: int = 3
 var poison: int = 0
+var herbs: int = 0
 var react: int = PlayerBot.REACT
 var choice: StringName = &""
 var only: StringName = &""
@@ -73,6 +75,8 @@ func _initialize() -> void:
 				potions = value.to_int()
 			"--poison":
 				poison = value.to_int()
+			"--herbs":
+				herbs = value.to_int()
 			"--react":
 				react = value.to_int()
 			"--choice":
@@ -124,7 +128,7 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, %d potions, %d poison, %d seeds\n%s\n" % [title(), hand, react, potions, poison, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, react %d, %d potions, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, potions, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 
@@ -144,7 +148,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	a.herd = null
 	a.heretics.clear()
 	a.elite_rest = 0
-	var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions, &"potion_poison": poison if c == Potions.HERB_CLASS else 0})
+	var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions,
+		&"potion_poison": poison if c == Potions.HERB_CLASS else 0, Config.HERBALIST_MATERIAL_ITEM: herbs if c == Potions.HERB_CLASS else 0})
 	if why.is_empty():
 		why = set_up(a, p, world_seed)
 	if not why.is_empty():

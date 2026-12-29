@@ -1,6 +1,6 @@
 extends "res://tools/fight_bot.gd"
 ## One player alone against one pack of three hounds (Config.HERETIC_KINDS hound), in the second dungeon or above ground at night out of the light,
-## with nobody else about: they come together from one side, 100 to 130 px off, and have seen him.
+## with nobody else about: they come together from one side, the first 100 to 130 px off, and have seen him.
 ##   godot --headless --path game --script res://tools/hound_bot.gd -- [--where=dungeon2|night] (and fight_bot.gd's flags)
 
 var where: String = "dungeon2"
