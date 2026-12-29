@@ -345,13 +345,13 @@ func _sync_bursts() -> void:
 			n.add_child(sp)
 			entities.add_child(n)
 			bursts[b.id] = n
-			Glints3D.burst(entities, b.pos, b.kind)
+			Glints3D.burst(entities, b.pos, b.kind, b.radius, b.blow)
 		n.position = b.pos.round()
 		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
-				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius))
+				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			if SkillVfx.GROUND.has(b.kind):
 				_show_burst_ground(b, n, sprite, SkillVfx.scale_for(sheet, b.radius))
 			continue

@@ -8,6 +8,7 @@ const MIDDLE: Vector2 = Vector2(400, 300)
 func run() -> Array[String]:
 	_check_with()
 	_check_without()
+	_check_bounds()
 	_check_fights()
 	_check_cost()
 	await _check_main()
@@ -71,6 +72,51 @@ func _check_without() -> void:
 		"faster than one walks")
 	check_eq(_go(DanceAlong.new(), 0, 3, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, Config.WALK_SPEED), false), none, "something else has him")
 	check_eq(_go(DanceAlong.new(), Feast.turns(), Feast.turns() + 1, func(t: int, feet: Vector2) -> Vector2: return _walk(t, feet, Config.WALK_SPEED)), none, "after the last turn")
+
+
+## A path by angle: `gone` radians the way turn 0 goes, `off` px from the ring's line.
+static func _at(gone: float, off: float = 0.0) -> Vector2:
+	return MIDDLE + (Feast.point(MIDDLE, gone) - MIDDLE).normalized() * (Feast.RADIUS + off)
+
+
+## How much of the ring, how near to it, and when it is told: each just short of the bound and just past it.
+func _check_bounds() -> void:
+	var round_t: int = Feast.round_ticks()
+	var turn: Callable = func(whole: float, off: float = 0.0, ends: int = 400) -> int:
+		return roundi(_go(DanceAlong.new(), 0, 0, func(t: int, _feet: Vector2) -> Vector2: return _at(whole * TAU * clampf((t - Feast.TURNS_FROM) / float(ends), 0.0, 1.0), off))[0])
+	check_eq([turn.call(0.65), turn.call(0.75)], [0, 1], "0.7 of a turn is one")
+	check_eq([turn.call(0.9, -15.0), turn.call(0.9, -13.0), turn.call(0.9, 13.0), turn.call(0.9, 15.0)], [0, 1, 1, 0], "14 px off the line, in or out")
+	check_eq(turn.call(0.8, 0.0, roundi(round_t * 0.8 / 0.6)), 0, "what he goes on while they rest is none of it")
+	# a bit of the ring over and over: back outside it (in, and out), and back in it
+	for edge: float in [-13.5, 13.5] as Array[float]:
+		for going: int in [12, 14, 16] as Array[int]:
+			var bit: float = 1.2 / (Feast.RADIUS + edge)
+			var got: Array[float] = _go(DanceAlong.new(), 0, 0, func(t: int, _feet: Vector2) -> Vector2:
+				var at: int = (t - Feast.TURNS_FROM) % (2 * going)
+				return _at(bit * (at if at < going else 2 * going - at), edge if at < going else edge + signf(edge) * 1.1))
+			check_eq(got, [0.0, 0.0] as Array[float], "%d ticks along its edge (%.1f px) and back beyond it" % [going, edge])
+	check_eq(_go(DanceAlong.new(), 0, 0, func(t: int, _feet: Vector2) -> Vector2: return _at(pingpong((t - Feast.TURNS_FROM) * 1.2, 48.0) / Feast.RADIUS)), [0.0, 0.0] as Array[float], "to and fro in it")
+	check_eq(roundi(_go(DanceAlong.new(), 0, 0, func(t: int, _feet: Vector2) -> Vector2:
+		return _at((t - Feast.TURNS_FROM) * 0.015, 13.5 if t % 20 < 2 else 14.5))[0]), 0, "round beyond it, with a foot in it now and then")
+	# when he hops, and when it is told
+	var d: DanceAlong = DanceAlong.new()
+	var first: int = -1
+	var whole: int = -1
+	var told: int = -1
+	for i: int in Feast.TURN_TICKS:
+		if d.step(Feast.TURNS_FROM + i, _at(i * 0.02), MIDDLE, true):
+			told = i
+		first = i if first < 0 and d._much > 0.0 else first
+		whole = i if whole < 0 and d._much == 1.0 else whole
+	check(absi(first - 100) <= 1 and absi(whole - first - 11) <= 1, "two radians along he begins to hop, a fifth of a second later whole: %d, %d" % [first, whole])
+	check_eq(told, round_t, "told as they come to rest, not before")
+	# off the ring for a moment
+	for away: int in [18, 24] as Array[int]:
+		d = DanceAlong.new()
+		for i: int in Feast.TURN_TICKS:
+			var out: int = clampi(i - 200, 0, away)
+			d.step(Feast.TURNS_FROM + i, _at((i - out) * 0.0125, 16.0 if out > 0 and i < 200 + away else 0.0), MIDDLE, true)
+		check_eq(d.rounds, 1 if away == 18 else 0, "%d ticks off it" % away)
 
 
 ## `gone` px along a flat loop: with the ring under the altar, back beyond it.
@@ -138,8 +184,10 @@ func _check_main() -> void:
 			main.day_clock.set_ticks(t)
 			main.step_folk()
 			var was: Vector2 = p.sim_position
+			var drawn: Vector2 = p.position
 			main.step_dance()
-			check(p.sim_position == was and p.vitals.hp == Config.PLAYER_HP_MAX, "where he is is not the dance's") if p.sim_position != was else null
+			if p.sim_position != was or p.position != drawn or p.character.position != Vector2.ZERO or p.vitals.hp != Config.PLAYER_HP_MAX:
+				check(false, "where he is is not the dance's (%d)" % t)
 			shifted = minf(shifted, p.character.rig.position.y)
 			for v: VillagerView in main.folk.views:
 				if v.bubble.talking():
@@ -155,7 +203,7 @@ func _check_main() -> void:
 	check(shifted <= -DanceAlong.HOP.x, "his figure hops: %.0f px" % shifted)
 	# what stops it
 	var t: int = Feast.TURNS_FROM + 3 * Feast.TURN_TICKS + 200
-	for why: String in ["panel", "carries", "prays", "hurt", "swings", "dashes", "down", "collection"]:
+	for why: String in ["panel", "carries", "prays", "hurt", "flash", "swings", "dashes", "down", "collection"]:
 		main.along._much = 1.0
 		main.along._let_be = 0
 		main.along._turn = 3
@@ -165,6 +213,7 @@ func _check_main() -> void:
 		p.carrying_altar = why == "carries"
 		p.prayer_role = Prayer.Role.PRAYING if why == "prays" else Prayer.Role.NONE
 		p.vitals.hurt_ticks = 5 if why == "hurt" else 0
+		p.vitals.flash_ticks = 5 if why == "flash" else 0
 		p.action_anim = RigData.Anim.HURT if why == "swings" else -1
 		p.vitals.dash_ticks = 3 if why == "dashes" else 0
 		p.vitals.life = Vitals.Life.DOWN if why == "down" else Vitals.Life.ALIVE
@@ -175,13 +224,54 @@ func _check_main() -> void:
 		check(main.along._gone == 0.0 and main.along.hop == 0.0, "%s: he is out of it" % why)
 	main.close_collection()
 	p.vitals.dash_ticks = 0
-	main.along.hop = 2.0
-	main.world.visible = false
+	# the word comes from the nearest, however far, at the game's own tick
+	var end: int = Feast.TURNS_FROM + 3 * Feast.TURN_TICKS + Feast.round_ticks()
+	main.day_clock.set_ticks(end)
 	main.step_folk()
-	main.step_dance()
-	check(p.character.rig.position.y == 0.0 and main.along.rounds == 0, "below ground: he stands as he is")
+	var far: Vector2 = middle
+	var least: float = 0.0
+	for i: int in 360:
+		var at: Vector2 = middle + Vector2.from_angle(i * TAU / 360.0) * (Feast.RADIUS + 13.0)
+		var near: float = INF
+		for v: VillagerView in main.folk.views:
+			near = minf(near, v.position.distance_to(at))
+		if near > least:
+			least = near
+			far = at
+	check(least > Config.VILLAGER_TALK_PX, "%.0f px from the nearest" % least)
+	_in_step(main, far, TAU)
+	main._along_said = -1
+	for v: VillagerView in main.folk.views:
+		v.bubble.hush()
+	main._physics_process(1.0 / Config.NET_TICK_RATE)
+	check(main.folk.views.any(func(v: VillagerView) -> bool: return v.bubble.talking()), "the nearest speaks, from out of talking distance too")
+	main.day_clock.set_ticks(t + 6)
+	_in_step(main, Feast.point(middle, 0.0), 3.0)
+	main._physics_process(1.0 / Config.NET_TICK_RATE)
+	check(p.character.rig.position.y == -2.0, "the game's own tick steps him: %.0f" % p.character.rig.position.y)
+	var surface: WorldData = p.data
+	for why: String in ["no dance", "the surface away", "he is on another map"]:
+		main.along.rounds = 1
+		main.feast = why != "no dance"
+		main.world.visible = why != "the surface away"
+		p.data = null if why == "he is on another map" else surface
+		main.step_dance()
+		check(p.character.rig.position.y == 0.0 and main.along.rounds == 0, "%s: he stands as he is" % why)
+	p.data = surface
 	for id: StringName in VillagerTalk.IDS:
 		check(NamesKo.FEAST_ALONG.has(id) and SpeechBubble.lines_of(NamesKo.FEAST_ALONG[id]).size() <= 4, "%s has a word, and it fits" % id)
 	main.queue_free()
 	Village.new_kind = Village.Kind.NONE
 	await await_frames(1)
+
+
+## He is at `feet`, `gone` radians along in turn 3, hopping.
+func _in_step(main: Main, feet: Vector2, gone: float) -> void:
+	main.player.teleport(feet)
+	main.along._turn = 3
+	main.along._told = false
+	main.along._let_be = 0
+	main.along._feet = main.player.sim_position
+	main.along._gone = gone
+	main.along._still = 0
+	main.along._much = 1.0

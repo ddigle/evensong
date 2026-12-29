@@ -183,6 +183,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
 - 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다(화면에 많아야 두 무리, 가까운 밭부터). 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
+- 마을 안의 참새(`Wild3D.by_houses`): 냇가 마을은 땅이 모두 마을 바닥이라 풀밭에 사는 참새가 마을 안에 없었다. 그런 마을에서는 주민의 길과 집터를 뺀 바닥에도 앉는다(월드마다 세 무리쯤, 다른 마을은 그대로). 날아간 뒤 100초쯤 지나고 곁에 아무도 없으면 다시 날아와 앉는다. 이 지도에서 생활의 기능이 저마다 자리를 얻는지는 `tests/test_life_new_map.gd`가 본다
 - 춤추는 저녁(12-26): 월드의 시드와 날에서 정해지는 맑은 저녁에 큰나무 마을 주민이 제단 둘레를 돌며 춤춘다(`world/feast.gd`, 길은 `Villagers.plan`의 `ring`). 저장도 전송도 하지 않는다. 셋이 안 되거나 제단이 옮겨졌거나 둘레에 무엇을 지으면 없다. 꽃잎은 `view3d/feast3d.gd`, 곡은 `tools/sfx/feast.py`가 만들고 시계에 맞춰 흐른다. 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save`
 - 함께 추기(`world/dance_along.gd`): 주민이 도는 쪽으로 고리 위를 같이 걸으면 내 캐릭터도 박자에 맞춰 폴짝이고, 한 바퀴의 일곱 할을 넘게 따라 돌면 쉬는 박자에 빛이 한 번 더 일고 하루 한 번 주민 하나가 말을 건다. 새 키는 없다. 그림만 움직이고 자리와 판정은 그대로다. 맞았거나 무기·도구를 쓰거나 구르면 5초 쉬고, 패널·기도·제단을 든 동안에도 없다. 이 기기의 화면에만 있고 세션에서도 된다(남의 폴짝임은 보이지 않는다). 보기: `--seed=8 --time=37200 --test-altar-tier=2 --village=near --no-save --test-dance`(`=<px>`는 폴짝이는 높이)
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
@@ -315,7 +316,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `combat/` | 아레나(이단·생물·보스·날아가는 것), 스킬, 보스 시뮬레이션과 그림 |
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
-| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 가방 옆 "내 장비"(`worn_panel.gd`: 지금 무기와 갑옷, 실제로 막는 수), 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
+| `ui/` | HUD, 제작·창고·상점(지금 것보다 나은 장비에 금빛 화살표)·컬렉션 창, 가방 옆 "내 장비"(`worn_panel.gd`: 지금 무기와 갑옷, 실제로 막는 수. 부위가 여럿이면 여섯 칸: 아직 `--test-gear=slots...` 장면에서만), 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |

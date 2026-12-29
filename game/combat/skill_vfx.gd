@@ -45,7 +45,11 @@ const STUN_STARS_LIFT_PX: float = 21.0
 const LOOP_FRAME_TICKS: int = 6
 const SCALE_SLACK_PX: float = 3.0
 
+## IMPL: how wide an arc a strip draws (degrees), for one a narrower blow borrows: that shows only as much of it as it strikes (cut).
+const ARC_DEG: Dictionary[StringName, float] = {&"sweep": 240.0}
+
 static var _textures: Dictionary[StringName, Texture2D] = {}
+static var _cuts: Dictionary[String, Texture2D] = {}
 
 
 static func path(sheet: StringName) -> String:
@@ -57,6 +61,26 @@ static func texture(sheet: StringName) -> Texture2D:
 	if not _textures.has(sheet):
 		_textures[sheet] = load(path(sheet)) as Texture2D
 	return _textures[sheet]
+
+
+## Strip `sheet` with nothing outside the `arc_deg` round +x in any of its frames (the strip itself where it draws no more than that).
+static func cut(sheet: StringName, arc_deg: float) -> Texture2D:
+	if arc_deg >= ARC_DEG.get(sheet, 0.0):
+		return texture(sheet)
+	var key: String = "%s/%d" % [sheet, roundi(arc_deg)]
+	if not _cuts.has(key):
+		var img: Image = texture(sheet).get_image().duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var wide: int = img.get_width() / frames(sheet)
+		var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
+		for y: int in img.get_height():
+			for x: int in img.get_width():
+				if absf((Vector2(x % wide, y) - middle).angle()) > deg_to_rad(arc_deg) / 2.0:
+					img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+		_cuts[key] = ImageTexture.create_from_image(img)
+	return _cuts[key]
 
 
 static func frames(sheet: StringName) -> int:
@@ -112,9 +136,10 @@ static func burst_lift(kind: int) -> int:
 
 
 ## Shows frame `frame` of strip `sheet` on `sprite`: centred `lift` px over its node, turned `angle` (an arc drawn facing +x turned to
-## its aim), scaled `scale`.
-static func show(sprite: Sprite2D, sheet: StringName, frame: int, lift: float = 0.0, angle: float = 0.0, scale: float = 1.0) -> void:
-	var tex: Texture2D = texture(sheet)
+## its aim), scaled `scale`, no wider than `arc_deg` (cut).
+static func show(sprite: Sprite2D, sheet: StringName, frame: int, lift: float = 0.0, angle: float = 0.0, scale: float = 1.0,
+		arc_deg: float = 360.0) -> void:
+	var tex: Texture2D = cut(sheet, arc_deg)
 	if sprite.texture != tex:
 		sprite.texture = tex
 		sprite.hframes = frames(sheet)

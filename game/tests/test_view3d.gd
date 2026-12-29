@@ -1769,9 +1769,17 @@ func _check_glints(main: Main, view: View3D) -> void:
 	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
 	view.glints.follow(1.0)
 	Glints3D.splash(view.world, feet, Potions.Effect.POISON)
-	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP)
+	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP, 26.0)
 	view.glints.follow(0.01)
 	check_eq(view.glints.lit(), int(Feel.shown(view.world)), "a potion breaks with a light, a plain swing has none")
+	for row: Array in [[Arena.BurstKind.SLAM, "ground_slam", &"sword"], [Arena.BurstKind.HOLY, "holy_burst", &"holy_light"]]:
+		var skill: StringName = StringName(str(row[1]))
+		var item: StringName = row[2]
+		var kind: int = row[0]
+		var small: float = Glints3D.share(kind, ThirdHit.num(item, "show_px"), true)
+		check_eq(Glints3D.share(kind, Skills.num_f(skill, "radius_px"), false), 1.0, "%s lights as before" % skill)
+		check(small > 0.0 and small <= Glints3D.BLOW_MOST, "the %s's third blow, with its picture, less (%s)" % [item, small])
+	check(is_equal_approx(Glints3D.share(Arena.BurstKind.SLAM, 14.0, true), 0.35), "by how wide it is")
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
@@ -2040,3 +2048,7 @@ func _check_danced(view: View3D) -> void:
 	view.feast.follow(false, rest + 3, middle, 0.016)
 	view.feast.follow(true, rest + 4, middle, 0.016, 0)
 	check(view.feast._rounds == 0, "the next evening from the start")
+	view.main.along.rounds = 1
+	view._follow(0.016)
+	check_eq(view.feast._rounds, 1, "the game's own frame tells it of the rounds")
+	view.main.along.rounds = 0
