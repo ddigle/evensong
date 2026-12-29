@@ -101,11 +101,35 @@ func _check_bright() -> void:
 	for i: Crafting.Ingredient in Crafting.recipe(&"snare").inputs:
 		hunter.add(i.item, i.count)
 	check([&"snare", true] in Crafting.makes(&"log", "archer", hunter) and [&"snare", false] in Crafting.makes(&"log", "paladin", hunter), "the archer's snare: dim for another")
+	_check_counted()
 	var silver: Array[Array] = Crafting.makes(SILVER, "paladin", inv)
 	check([&"sword_t2", true] in silver and [&"armor_t2", false] in silver, "silver for a sword: %s" % [silver])
 	var store: WorldData.Chest = WorldData.Chest.new()
 	Storage.put_in(store.slots, ItemStack.new(SILVER, 10, 0), 10)
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv, [store] as Array[WorldData.Chest]), "a chest's silver beside the open station counts")
+
+
+## Asked again with nothing changed it is not counted again; with a slot written, a stack grown, a thing had, another class, another item or a chest's
+## stack changed it is, and right.
+func _check_counted() -> void:
+	var inv: Inventory = _all_seen()
+	var store: WorldData.Chest = WorldData.Chest.new()
+	store.slots[0] = ItemStack.new(SILVER, 1, 0)
+	var chests: Array[WorldData.Chest] = [store]
+	inv.slots[3] = ItemStack.new(SILVER, 4, 0)
+	var last: Array[Array] = Crafting.makes(SILVER, "paladin", inv, chests)
+	var n: int = Crafting.makes_counted
+	check(Crafting.makes(SILVER, "paladin", inv, chests) == last and Crafting.makes_counted == n, "the same: not counted again")
+	check([&"armor_t2", false] in last, "setup: five of six")
+	store.slots[0].count = 2
+	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv, chests), "one more in the chest")
+	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "without the chest")
+	inv.slots[3].count = 6
+	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv), "the stack grown")
+	inv.slots[3] = null
+	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "the slot emptied")
+	inv.seen.erase(&"planks")
+	check_eq(_named(Crafting.makes(SILVER, "paladin", inv)), [&"armor_t2"] as Array[StringName], "had other things")
 
 
 ## On which cards, that they fit with it whole, and that it is the first to go.
@@ -157,7 +181,7 @@ func _check_cards() -> void:
 
 ## --test-gear=makes...: each picture has it.
 func _check_shows() -> void:
-	for what: String in ["makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "chest"] as Array[String]:
+	for what: String in ["makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "chest", "makes_named", "makes_log", "makes_log_own"] as Array[String]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
 		add_node(main)
@@ -178,12 +202,16 @@ func _check_shows() -> void:
 			continue
 		var c: InfoCard.Content = main.hud.card_now()
 		check(main.chest_open() == (what == "makes_chest") and main.shop_open() == (what == "makes_sell") and Pad.on == (what == "makes_pad"), "%s: where" % what)
-		check(c != null and c.icon == (&"planks" if what == "makes_many" else SILVER), "%s: the card" % what)
+		check(c != null and c.icon == (&"planks" if what == "makes_many" else &"log" if what.begins_with("makes_log") else SILVER), "%s: the card" % what)
 		var got: Array[Array] = _icons_in(c) if c != null else [] as Array[Array]
 		if what == "makes_many":
 			check(got.size() > InfoCard.ICONS_MAX, "%s: more than a row: %d" % [what, got.size()])
+		elif what.begins_with("makes_log"):
+			check(_named(got).has(&"snare") == (what == "makes_log") and _named(got).has(&"planks"), "%s: the archer's snare: %s" % [what, got])
 		else:
 			check([&"sword_t2", true] in got and [&"armor_t2", false] in got, "%s: both kinds: %s" % [what, got])
+		check(c.says("만드는 것") == (what == "makes_named"), "%s: words before them only there" % what)
 		check(main.hud.card.visible and main.hud.card.rect.position.y >= 0, "%s: on the screen" % what)
 		main.queue_free()
 		await await_frames(2)
+		check(InfoCard.test_label.is_empty() and not InfoCard.test_own, "%s: put back after it" % what)

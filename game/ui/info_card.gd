@@ -22,6 +22,10 @@ const BAG_MAX_H: int = 166
 const ICONS_H: int = 18
 const ICON_STEP: int = 17
 const ICONS_MAX: int = 8
+## --test-gear=makes_named, makes_log_own: the other ways to show what a material makes (○, docs/design/gear.md): words before the icons; without what
+## another class alone makes.
+static var test_label: String = ""
+static var test_own: bool = false
 
 
 ## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows. A row of icons is
@@ -45,7 +49,7 @@ class Content:
 	## A row of item icons: [item, whether it is bright] each.
 	func icons(items: Array[Array]) -> void:
 		if not items.is_empty():
-			blocks.append([["", UiText.INK, items]])
+			blocks.append([[InfoCard.test_label, UiText.DIM, items]])
 
 	static func has_icons(block: Array) -> bool:
 		var first: Array = block[0]
@@ -128,7 +132,7 @@ static func rows_of(c: Content) -> Array[Array]:
 	var out: Array[Array] = []
 	for block: Array in c.blocks:
 		if Content.has_icons(block):
-			out.append([[0, "", UiText.INK, block[0][2]]])
+			out.append([[0, block[0][0], block[0][1], block[0][2]]])
 			continue
 		if block.size() == 1:
 			var text: String = block[0][0]
@@ -180,7 +184,7 @@ func _draw() -> void:
 		var lead: Array = row[0]
 		if lead.size() > 3:
 			var items: Array[Array] = lead[3]
-			_draw_icons(at, items)
+			_draw_icons(at, str(lead[1]), items)
 			at.y += ICONS_H
 			continue
 		for seg: Array in row:
@@ -191,8 +195,12 @@ func _draw() -> void:
 		at.y += UiText.LINE
 
 
-func _draw_icons(at: Vector2i, items: Array[Array]) -> void:
-	var n: int = icons_shown(items.size())
+func _draw_icons(at: Vector2i, label: String, items: Array[Array]) -> void:
+	var before: int = 0 if label.is_empty() else UiText.width(label) + 5
+	var n: int = icons_shown(items.size(), before)
+	if before > 0:
+		UiText.draw(self, at + Vector2i(0, 2), label, UiText.DIM)
+		at.x += before
 	for i: int in n:
 		var id: StringName = items[i][0]
 		var bright: bool = items[i][1]
@@ -203,9 +211,10 @@ func _draw_icons(at: Vector2i, items: Array[Array]) -> void:
 		UiText.draw(self, at + Vector2i(n * ICON_STEP + 1, 2), "+%d" % (items.size() - n), UiText.DIM)
 
 
-## How many of `n` icons a row shows: all, or one place less for "+n".
-static func icons_shown(n: int) -> int:
-	return n if n <= ICONS_MAX else ICONS_MAX - 1
+## How many of `n` icons a row shows, `before` px of it taken: all, or one place less for "+n".
+static func icons_shown(n: int, before: int = 0) -> int:
+	var most: int = mini((row_width() - before + 1) / ICON_STEP, ICONS_MAX)
+	return n if n <= most else most - 1
 
 
 func _frame(r: Rect2i, color: Color) -> void:
@@ -324,7 +333,10 @@ static func _damage(s: ItemStack, who: Player) -> int:
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
 	var c: Content = of_stack(s, who)
 	if inv != null:
-		c.icons(Crafting.makes(s.id, who.class_id() if who != null else "", inv, chests))  # under the stations it goes to
+		var made: Array[Array] = Crafting.makes(s.id, who.class_id() if who != null else "", inv, chests)
+		if test_own and who != null:
+			made = made.filter(func(row: Array) -> bool: return Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.output == row[0] and r.allows(who.class_id())))
+		c.icons(made)  # under the stations it goes to
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
