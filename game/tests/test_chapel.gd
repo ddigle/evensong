@@ -294,6 +294,16 @@ func _check_rests(s: int) -> void:
 	check(a.chapel.take_events().is_empty(), "and nothing is said of it")
 	K.ticks(a, ps, 100)
 	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS - 100, "from his death on, once")
+	# and so with the next flock's
+	a.heretics.clear()
+	K.ticks(a, ps, 1)
+	a.chapel.rest = 0
+	a.elite_rest = 0
+	K.ticks(a, ps, 2 * Config.NET_TICK_RATE)
+	check(a.chapel.gathered() and a.elite_rest == 0, "another flock")
+	a.hit_heretic(a.chapel.priest, 100000)
+	K.ticks(a, ps, 1)
+	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "its priest dead: the elites rest again")
 
 
 ## An open dungeon with a chapel round tile (20, 12), gathered, its door to the south; the player far off.
@@ -419,6 +429,7 @@ func _check_main() -> void:
 	main._physics_process(1.0 / 60.0)
 	var a: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(a.chapel != null and main.arenas[Config.MAP_SURFACE].chapel == null, "the solo game's dungeon has it")
+	check_eq(a.chapel.door, QuietRooms.chapel_door(a.data.world_seed, a.data.size, Config.MAP_DUNGEON), "and knows its door")
 	a.chapel._events.append(&"seen")
 	main._physics_process(1.0 / 60.0)
 	check(main.hud._note_texts.has(NamesKo.CHAPEL[&"seen"]), "and says it")
