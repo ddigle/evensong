@@ -147,7 +147,7 @@ extends RefCounted
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
-##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
+##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
 ##                                made whole (MapCam.letter; without it 4.6, to the next whole one of the drawn picture)
 ## M12a (offline; screenshots and tests):
