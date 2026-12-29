@@ -156,3 +156,28 @@ func _over() -> void:
 	him.errand = false
 	him = null
 	friend = null
+
+
+## --test-room=runner and tools/runner_bot.gd: the dungeon filled as it fills by itself, two just fallen beside a plain knife. Returns where to stand
+## to be the one he fought (ZERO: nobody came).
+func end_of_fight_for_test(a: Arena) -> Vector2:
+	a.heretics.clear()
+	for i: int in 40:
+		if a.alive_heretics() < a.cap() - 2:
+			a.try_spawn([] as Array[Player])
+	if a.heretics.is_empty():
+		return Vector2.ZERO
+	var h: HereticSim = a.heretics[0]
+	for o: HereticSim in a.heretics:
+		if o.kind == HereticSim.KNIFE and not o.elite:
+			h = o
+			break
+	h.kind = HereticSim.KNIFE
+	h.elite = false
+	h.hp = h.max_hp()
+	_fallen = {-1: [_now, h.pos], -2: [_now, h.pos]}
+	for i: int in 16:
+		var at: Vector2 = h.pos + Vector2(2.0 * Config.TILE, 0.0).rotated(TAU * i / 16.0)
+		if Movement.can_stand(a.data, at) and Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(h.pos)):
+			return at
+	return h.pos

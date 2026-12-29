@@ -266,6 +266,10 @@ func _check_main() -> void:
 		main._physics_process(1.0 / 60.0)
 	var a: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(a.runner != null and main.arenas[Config.MAP_SURFACE].runner == null and main.arenas[Config.MAP_DUNGEON2].runner == null, "only the first dungeon has it")
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=runner"])))
+	for i: int in 90:
+		main._physics_process(1.0 / 60.0)
+	check(a.runner.him != null and a.runner.him.alive(), "--test-room=runner: he shouts for help before the player's eyes")
 	for e: StringName in [&"runs", &"caught", &"came"] as Array[StringName]:
 		main.hud._note_texts.clear()
 		a.runner._events.append(e)

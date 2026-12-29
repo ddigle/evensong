@@ -162,34 +162,14 @@ func _play(c: String, gear: String, world_seed: int) -> String:
 	return out
 
 
-## The dungeon filled as it fills by itself, one of them a plain knife with the player two tiles off, two dead beside them.
 func _end_of_fight(a: Arena, p: Player, turn: int) -> void:
-	a.heretics.clear()
 	a.runner = Runner.new()
 	a.elite_rest = 0
 	a.next_id = turn * 20 + 1
 	a.rng.seed = turn
-	var nobody: Array[Player] = []
-	for i: int in 40:
-		if a.alive_heretics() < a.cap() - 2:
-			a.try_spawn(nobody)
-	var h: HereticSim = null
-	for o: HereticSim in a.heretics:
-		if o.kind == HereticSim.KNIFE and not o.elite and h == null:
-			h = o
-	if h == null:
-		h = a.heretics[0]
-		h.kind = HereticSim.KNIFE
-		h.elite = false
-		h.hp = h.max_hp()
 	p.revive_now()
 	p.vitals.hp = Config.PLAYER_HP_MAX * 6 / 10
-	for i: int in 16:
-		var at: Vector2 = h.pos + Vector2(2.0 * Config.TILE, 0.0).rotated(TAU * i / 16.0)
-		if Movement.can_stand(a.data, at) and Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(h.pos)):
-			p.sim_position = at
-			break
-	a.runner._fallen = {-1: [0, h.pos], -2: [0, h.pos]}
+	p.sim_position = a.runner.end_of_fight_for_test(a)
 
 
 static func _n(a: Arena, key: String) -> int:

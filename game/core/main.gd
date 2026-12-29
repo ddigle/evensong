@@ -2692,6 +2692,8 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(by)
 	elif options.test_room == "chapel":
 		player.teleport(a.chapel.gather_for_test(a))
+	elif options.test_room == "runner":
+		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
