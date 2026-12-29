@@ -928,7 +928,7 @@ func _check_view() -> void:
 	hurts = feel.played.get(&"player_hurt", 0)
 	check(p.vitals.hp < hp and burns == 2 and hurts == 1, "a pool's pulse on the "
 		+ "silver armour: the flicker (%s)" % feel.played)
-	check(said != null and said.colour == Feel.TONE_COLOURS[Feel.Tone.HURT], "and a hurt number, not the poison's")
+	check(said != null and said.tone == Feel.Tone.HURT, "and a hurt number, not the poison's")
 	# A client's arenas are mirrors that never pulse: there the feet still tell it, as before.
 	Arena.ground_frame = Engine.get_physics_frames() - 100
 	p.vitals.hp -= 1

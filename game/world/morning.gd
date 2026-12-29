@@ -1,0 +1,98 @@
+class_name Morning
+extends RefCounted
+## What the dawn of a new day brings on the surface (docs/design/life.md): what grows wild again (WildGrowth), the seed by the farmer's scarecrow and
+## the things a villager's tale puts up (VillageTales). One rule for the world played alone (Main.step_day) and a session's host
+## (SessionHost._step_day): `break_on` puts it down edit by edit, since each part looks at the map the one before left. A session's guest gets those
+## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_morning, _note_ring).
+
+var grown: NamesKo.Grown = NamesKo.Grown.NONE
+## The middle (px) of this morning's ring of mushrooms and of yesterday's with herbs in it now (INF: none).
+var ring_at: Vector2 = Vector2.INF
+var kept_at: Vector2 = Vector2.INF
+## What a villager's tale brought since the day before, by whose it is, and where it stands.
+var tales: Dictionary[StringName, Vector2] = {}
+## For the log.
+var says: PackedStringArray = []
+
+
+## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
+## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit).
+static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable) -> Morning:
+	var out: Morning = Morning.new()
+	if data == null or data.progress == null:
+		return out
+	var day: int = data.progress.day
+	var kept: Array[EditLog.WorldEdit] = WildGrowth.kept(data, day)
+	_put_all(kept, put)
+	if not kept.is_empty():
+		out.kept_at = middle_px(kept[0].cell)
+	var rained: bool = WildGrowth.rained_on(data.world_seed, day - 1)
+	var wild: Array[EditLog.WorldEdit] = WildGrowth.edits(data, day, rained, bodies)
+	_put_all(wild, put)
+	var herbs: int = WildGrowth.count_of(wild, &"wild")
+	var mushrooms: int = WildGrowth.count_of(wild, &"mushroom")
+	out.grown = told(rained, herbs, mushrooms, wild.size() - herbs - mushrooms)
+	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(data, day, bodies)  # with what grew already lying there
+	_put_all(ring, put)
+	if not ring.is_empty():
+		out.ring_at = middle_px(ring[0].cell - WildGrowth.RING[0])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(data, day, bodies)
+	_put_all(sown, put)
+	out.says.append("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms,
+		wild.size() - herbs - mushrooms, rained, not ring.is_empty(), kept.size(), sown.size()])
+	var seeds: Array[EditLog.WorldEdit] = VillageTales.morning(data, day)
+	_put_all(seeds, put)
+	for e: EditLog.WorldEdit in seeds:
+		out.says.append("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
+	out.tales = new_tales(data, stood)
+	return out
+
+
+## The same as a guest of a session sees it on the map `data` a moment after that dawn. `sprung`: how many herbs, mushrooms and stones (WildGrowth.family)
+## the host's edits brought meanwhile: the ring's and those in yesterday's among them, which `grown` does not speak of.
+static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[StringName, int]) -> Morning:
+	var out: Morning = Morning.new()
+	if data == null or data.progress == null:
+		return out
+	var day: int = data.progress.day
+	var herbs: int = sprung.get(&"wild", 0)
+	var mushrooms: int = sprung.get(&"mushroom", 0)
+	var stones: int = sprung.get(&"stone", 0)
+	var ring: Vector2i = WildGrowth.ring_there(data, day)
+	if ring != WildGrowth.NO_RING:
+		out.ring_at = middle_px(ring)
+		mushrooms -= WildGrowth.RING.size()
+	var old: Vector2i = WildGrowth.ring_there(data, day - 1)
+	var heart: int = 0 if old == WildGrowth.NO_RING else WildGrowth.RING_HEART.filter(func(off: Vector2i) -> bool: return WildGrowth.HEART_OF.has(
+			WorldItems.gatherable_for(data.get_value(WorldData.Layer.VEGETATION, old + off)))).size()
+	if heart > 0:
+		out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
+		herbs -= heart
+	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones)
+	out.tales = new_tales(data, stood)
+	return out
+
+
+static func told(rained: bool, herbs: int, mushrooms: int, stones: int) -> NamesKo.Grown:
+	if rained and mushrooms > 0:
+		return NamesKo.Grown.AFTER_RAIN
+	if herbs + mushrooms > 0:
+		return NamesKo.Grown.SOME
+	return NamesKo.Grown.STONES if stones > 0 else NamesKo.Grown.NONE
+
+
+static func new_tales(data: WorldData, stood: Array[StringName]) -> Dictionary[StringName, Vector2]:
+	var out: Dictionary[StringName, Vector2] = {}
+	for id: StringName in VillageTales.standing(data.progress):
+		if not stood.has(id) and VillageTales.foot(data, id).is_finite():
+			out[id] = VillageTales.foot(data, id)
+	return out
+
+
+static func middle_px(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+static func _put_all(edits: Array[EditLog.WorldEdit], put: Callable) -> void:
+	for e: EditLog.WorldEdit in edits:
+		put.call(e)

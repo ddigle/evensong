@@ -341,8 +341,6 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
 }
-## Whose pictures they have till they have their own (SkillIcons).
-const THIEF_PICTURES: Dictionary[StringName, StringName] = {&"slip_behind": &"piercing_arrow", &"flurry": &"crushing_blow", &"finisher": &"judgement"}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -1068,6 +1066,8 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
+## PROVISIONAL (○ docs/design/life.md, "세션의 날"): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
+const SHOP_DAY_PER_PLAYER_PCT: int = 25
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
@@ -1720,6 +1720,16 @@ const CALL_SAINT: StringName = &"call_saint"
 const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
+## through, at most "ticks" long. VOW_CLASS: a class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
+## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
+## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
+## the time only keeps him from dashing about a leader he does not strike.
+const VOWS: Dictionary[StringName, Dictionary] = {
+	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
+	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60}}
+const VOW_CLASS: Dictionary[StringName, Dictionary] = {
+	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2812,6 +2822,13 @@ const OWN_HIT_TICKS: int = 6
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
 const NUMBER_FADE_SHARE: float = 0.35
+## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
+## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no
+## more can come) and takes no more NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the older one up.
+const NUMBER_JOIN_MS: int = 260
+const NUMBER_JOIN_MOST_MS: int = 1000
+const NUMBER_STAYS_MS: int = 510
+const NUMBER_LINE_PX: float = 10.0
 const FEEL_SCATTER_PX: int = 3
 ## IMPL (2-1a): the effects' z (above every map's figures and marks) and at most this many new ones a frame (a burst of
 ## edits cannot flood the screen).

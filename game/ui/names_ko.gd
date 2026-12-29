@@ -400,6 +400,51 @@ static func boss_called(id: StringName) -> String:
 	return BOSS_NAMES[id] + "가 제 방에 다시 섰습니다"
 
 
+## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
+const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선"}
+const VOW_ASKS: Dictionary[StringName, String] = {
+	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기"}
+const VOW_ROW: String = "다짐 · %s"
+const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
+const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
+const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
+const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
+	"fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다"}
+const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
+
+
+static func vow_asks(id: StringName, class_id: String) -> String:
+	var asks: String = VOW_ASKS.get(id, "")
+	return asks.format({"blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
+		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
+
+
+## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`.
+static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
+	var parts: PackedStringArray = [VOWS.get(id, "")]
+	var blows: int = Vow.number(id, "blows", class_id)
+	if blows > 0:
+		parts.append("맞은 수 %d/%d" % [r.of(who, FightRecord.Did.BLOWS), blows])
+	var near: int = Vow.number(id, "near", class_id)
+	if near > 0:
+		parts.append("비킨 수 %d/%d" % [r.of(who, FightRecord.Did.NEAR), near])
+	var ticks: int = Vow.number(id, "ticks", class_id)
+	if ticks > 0:
+		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
+	return " · ".join(parts)
+
+
+## Why vow `id` was broken (Vow.missed's words, "fell", "reset") in fight `r` (null: it is gone).
+static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String) -> String:
+	return VOW_BROKEN.format({"why": VOW_WHY[why].format({"n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
+		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0})})
+
+
+## Item `id` as deed `vow` names it in the hands of `class_id` (&"" = none, or one this build has no word for: the item's own name).
+static func item_of_deed(id: StringName, grade: int, vow: StringName, class_id: String) -> String:
+	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id) else item(id, grade)
+
+
 static func boss_fell_again(saint: bool) -> String:
 	return BOSS_NAMES[Config.CALL_SAINT if saint else Config.CALL_LEADER] + "가 다시 쓰러졌습니다"
 
@@ -424,6 +469,8 @@ static func recipe(r: Crafting.Recipe) -> String:
 ## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
 static func recipe_label(r: Crafting.Recipe) -> String:
+	if not r.vow.is_empty():
+		return VOW_ROW % VOWS[r.vow]
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call].get_slice(" ", 1) + " 부르기"
 	if r.is_upgrade():
@@ -491,7 +538,9 @@ static func _final_of(text: String) -> int:
 
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
-static func recipe_does(r: Crafting.Recipe) -> String:
+static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
+	if not r.vow.is_empty():
+		return VOW_DOES.format({"asks": vow_asks(r.vow, class_id), "weapon": item_of_deed(Vow.silver(class_id), 0, r.vow, class_id)})
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]
@@ -1269,7 +1318,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# The smith's grindstone (VillageTales.hone_refusal). PROVISIONAL words.
 	VillageTales.WHY_DONE: "오늘은 이미 손질했습니다 · 내일 아침에 다시", VillageTales.WHY_HAND: "손질할 무기나 연장을 손에 드세요",
 	VillageTales.WHY_PLAIN: "이것은 닳지 않아 손질할 것이 없습니다", VillageTales.WHY_BROKEN: "부서진 것은 모루에서 먼저 고치세요",
-	VillageTales.WHY_KEEN: "방금 손질한 듯합니다 · 쓰고 나서 다시 오세요", VillageTales.WHY_SESSION: "숫돌은 아직 혼자 할 때만 쓸 수 있습니다",
+	VillageTales.WHY_KEEN: "방금 손질한 듯합니다 · 쓰고 나서 다시 오세요",
 	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
@@ -1743,9 +1792,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["비가 오면 물뿌리개는 쉬어도 됩니다. 심은 작물은 알아서 젖어요.", {"sky": [Weather.Kind.RAIN]}],
 		["이런 날은 흙이 부드러워서 괭이가 쑥쑥 들어가요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 깊네요. 밭두렁에서 발을 헛디디지 않게 조심하세요.", {"sky": [Weather.Kind.FOG]}],
-		["둥글게 돋은 버섯은 하루 그냥 둬 보세요. 이튿날 한가운데에 약초가 나더군요.", {"sky": [Weather.Kind.FOG], "alone": true}],
+		["둥글게 돋은 버섯은 하루 그냥 둬 보세요. 이튿날 한가운데에 약초가 나더군요.", {"sky": [Weather.Kind.FOG]}],
 		["바람이 세네요. 울타리가 또 넘어갈까 봐 걱정입니다.", {"sky": [Weather.Kind.WIND]}],
-		["바람 분 이튿날에는 빈 밭을 보세요. 심지도 않은 싹이 나 있기도 해요.", {"sky": [Weather.Kind.WIND], "alone": true}],
+		["바람 분 이튿날에는 빈 밭을 보세요. 심지도 않은 싹이 나 있기도 해요.", {"sky": [Weather.Kind.WIND]}],
 		["새벽 공기는 달아요. 그때 물을 주면 작물이 더 좋아하는 것 같아요.", {}],
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],

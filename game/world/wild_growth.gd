@@ -5,7 +5,7 @@ extends RefCounted
 ## finds the fields bare and nobody gets rich on them. After a night that ended in rain the mushrooms come twice as thick.
 ## A morning of fog may bring a ring of mushrooms besides (`ring`), and one left whole till the next morning herbs in its middle (`kept`).
 ## After an afternoon or a night of wind a sprout stands on a plot somebody tilled and left bare (`sown`).
-## Pure: from the map as it is and the day, so nothing is stored; the host's to call (alone: Main.step_day), its edits go the way every edit goes.
+## Pure: from the map as it is and the day, so nothing is stored; the host's to call (Morning.break_on), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
 ## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
 
@@ -16,6 +16,7 @@ const APART: int = 2
 const RING: Array[Vector2i] = [Vector2i(3, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-2, 2), Vector2i(-3, 0), Vector2i(-2, -2), Vector2i(0, -3),
 	Vector2i(2, -2)]
 const RING_TRIES: int = 400
+const NO_RING: Vector2i = Vector2i(-1, -1)
 const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 ## PROVISIONAL (by eye): the tiles in a ring where herbs come up, and what (one kind a ring).
 const RING_HEART: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
@@ -104,21 +105,32 @@ static func ring(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arra
 ## another fog: by count 17 times again on 30 rings nobody ever picked, in 3000 days. Before the day's `edits` are put down. Whoever waits by it sees them come.
 static func kept(data: WorldData, day: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
-	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() \
-			or Weather.kind_of(data.world_seed, day - 1, 0) != Weather.Kind.FOG:
+	if data == null or not data.altar_rect.has_area():
 		return out
 	var rng: RandomNumberGenerator = _ring_rng(data, day - 1)
-	var value: int = _ring_value(rng)
+	var middle: Vector2i = ring_there(data, day - 1, rng)
+	if middle == NO_RING:
+		return out
 	var zone: SafeZone = SafeZone.for_world(data)
+	var herb: int = WorldItems.value_of(HEART_OF[rng.randi_range(0, HEART_OF.size() - 1)])
+	for off: Vector2i in RING_HEART:
+		if spot_ok(data, middle + off, Terrain.GRASS, zone):
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, herb))
+	return out
+
+
+## The middle of the ring day `day` brought, while it stands whole (NO_RING: none does, or that morning had no fog). `rng`: its numbers from the first.
+static func ring_there(data: WorldData, day: int, rng: RandomNumberGenerator = null) -> Vector2i:
+	if data == null or data.map_id != Config.MAP_SURFACE or Weather.kind_of(data.world_seed, day, 0) != Weather.Kind.FOG:
+		return NO_RING
+	if rng == null:
+		rng = _ring_rng(data, day)
+	var value: int = _ring_value(rng)
 	for i: int in RING_TRIES:
 		var middle: Vector2i = _ring_middle(rng, data)
 		if RING.all(func(off: Vector2i) -> bool: return data.get_value(WorldData.Layer.VEGETATION, middle + off) == value):
-			var herb: int = WorldItems.value_of(HEART_OF[rng.randi_range(0, HEART_OF.size() - 1)])
-			for off: Vector2i in RING_HEART:
-				if spot_ok(data, middle + off, Terrain.GRASS, zone):
-					out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, middle + off, herb))
-			return out
-	return out
+			return middle
+	return NO_RING
 
 
 ## The sprout the wind sowed (docs/design/life.md "발굴") on the morning of day `day`, if it blew before that (blew_on): one, on a bare plot where a crop would
