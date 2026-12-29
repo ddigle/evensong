@@ -575,6 +575,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 	" · 들에 돌이 다시 드러났습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
+## Herbs came up in one that was left whole a day (WildGrowth.kept).
+const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
@@ -664,6 +666,10 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func ring_kept(way: Vector2) -> String:
+	return RING_KEPT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
@@ -1415,7 +1421,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["비가 오면 물뿌리개는 쉬어도 됩니다. 심은 작물은 알아서 젖어요.", {"sky": [Weather.Kind.RAIN]}],
 		["이런 날은 흙이 부드러워서 괭이가 쑥쑥 들어가요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 깊네요. 밭두렁에서 발을 헛디디지 않게 조심하세요.", {"sky": [Weather.Kind.FOG]}],
+		["둥글게 돋은 버섯은 하루 그냥 둬 보세요. 이튿날 한가운데에 약초가 나더군요.", {"sky": [Weather.Kind.FOG]}],
 		["바람이 세네요. 울타리가 또 넘어갈까 봐 걱정입니다.", {"sky": [Weather.Kind.WIND]}],
+		["바람 분 이튿날에는 빈 밭을 보세요. 심지도 않은 싹이 나 있기도 해요.", {"sky": [Weather.Kind.WIND]}],
 		["새벽 공기는 달아요. 그때 물을 주면 작물이 더 좋아하는 것 같아요.", {}],
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
@@ -1559,7 +1567,7 @@ const FAVOUR_WEATHER: Array[String] = [
 	"고맙습니다. 바람을 보니 내일 아침은 맑겠습니다.",
 	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
 	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
-	"고맙습니다. 내일 아침은 바람이 세게 불겠습니다.",
+	"고맙습니다. 내일 아침은 바람이 세겠어요. 풍차가 신나게 돌겠네요.",
 ]
 const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
 const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."
