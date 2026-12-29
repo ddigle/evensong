@@ -391,14 +391,22 @@ static func _against(inv: Inventory, mine: ItemStack) -> String:
 static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> Array:
 	if r.is_upgrade() or inv == null or Gear.max_durability(r.output) <= 0:
 		return []
+	# format-29: the piece after is the piece itself with only what the craft changes (Crafting.craft): what is cut into it and its tempered
+	# uses stay, as they do when it is made.
 	if r.is_repair():
 		var worn: ItemStack = Gear.most_worn(inv, r.repair)
-		return compare(NamesKo.COMPARE_REPAIR, worn, ItemStack.new(worn.id, 1, worn.grade), who) if worn != null else []
+		if worn == null:
+			return []
+		var mended: ItemStack = worn.copy()
+		mended.durability = mended.max_durability()
+		return compare(NamesKo.COMPARE_REPAIR, worn, mended, who)
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
 		if piece == null or Element.working(piece).is_empty():  # nothing lost: the card's name says what it gets
 			return []
-		return compare(NamesKo.COMPARE_ENCHANT, piece, ItemStack.new(r.output, 1, piece.grade, piece.durability), who)
+		var enchanted: ItemStack = piece.copy()
+		enchanted.id = r.output
+		return compare(NamesKo.COMPARE_ENCHANT, piece, enchanted, who)
 	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
 	var mine: ItemStack = _rival(inv, made, who)
 	return compare(_against(inv, mine), mine, made, who)

@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## The one more blow after a repair at the anvil (items/hammer.gd, Main.craft_row; docs/design/gear.md "망치질"): when it counts, what it gives, that
-## no press of it makes or spends anything, and where the uses that do not wear stay (the bag, the maps, a death, a save; not a chest, a drop).
+## no press of it makes or spends anything, and where the uses that do not wear stay (the bag, the maps, a death, a chest, a save; not a drop).
 
 const PM := preload("res://tests/test_prayer_main.gd")
 const Combats := preload("res://tests/test_combat.gd")
@@ -53,14 +53,15 @@ func _check_wear() -> void:
 	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 1, "a death")
 	check(s.durability == 119 - Gear.death_wear_points(&"sword_t1") and s.tempered == 3, "is no use of it: it wears")
 	check_eq(s.copy().tempered, 3, "a copy is the same")
-	# A chest and a save make the stack anew: gone.
+	# format-29: a chest's cell holds them (Storage.moved), and so does a save (the character file's "tempered").
 	var chest: WorldData.Chest = WorldData.Chest.new()
-	check(Storage.store(chest, inv, 0).ok() and Storage.take(chest, inv, 0).ok(), "into a chest and back")
+	check(Storage.store(chest, inv, 0).ok(), "into a chest")
+	check(chest.slots.any(func(c: ItemStack) -> bool: return c != null and c.tempered == 3), "the chest's piece has its uses")
+	check(Storage.take(chest, inv, 0).ok(), "and back")
 	var left: int = 119 - Gear.death_wear_points(&"sword_t1")
-	check(inv.stack_at(0).durability == left and inv.stack_at(0).tempered == 0, "the durability came back, the uses did not")
-	inv.stack_at(0).tempered = 3
+	check(inv.stack_at(0).durability == left and inv.stack_at(0).tempered == 3, "the durability came back, and the uses with it")
 	var read: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(CharacterSave.from_inventory("a", "paladin", inv)))
-	check(read.ok() and read.character.stacks[0].durability == left and read.character.stacks[0].tempered == 0, "a save read back: the same (%s)" % read.error)
+	check(read.ok() and read.character.stacks[0].durability == left and read.character.stacks[0].tempered == 3, "a save read back: the same, its uses too (%s)" % read.error)
 
 
 ## Every piece of gear, with every element, for the five classes, beside what they may wear or fight with, uses that do not wear on it or not:
