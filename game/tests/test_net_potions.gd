@@ -1284,10 +1284,12 @@ func _check_shared_sim_frames() -> void:
 func _check_session_ui() -> void:
 	var r: Rig = _rig(HERB)
 	await await_frames(1)
-	var got: Array[Vector2i] = []
-	r.s.bot_ui.connect(func(tab: bool, row: int) -> void: got.append(Vector2i(1 if tab else 0, row)))
+	var got: Array[Array] = []
+	r.s.bot_ui.connect(func(tab: bool, row: int, id: StringName) -> void: got.append([tab, row, id]))
 	var bot: NetBot = NetBot.new()
-	check_eq(bot.parse("move:1,0,3;tab;craft:3;hold:2;throw;throw"), "", "the bot parses")
+	check_eq(bot.parse("move:1,0,3;tab;craft:3;craft:sword_t1;hold:2;throw;throw"), "", "the bot parses")
+	for bad: String in ["craft", "craft:0", "craft:-1", "craft:sword_t9", "craft:1,2"]:
+		check(not NetBot.new().parse(bad).is_empty(), "%s: no such row" % bad)
 	r.s.bots.bot = bot
 	r.s.bots.bots_started = true
 	var p: Player = r.s.local.player
@@ -1299,7 +1301,8 @@ func _check_session_ui() -> void:
 	r.s.bots.local_action()
 	r.s.bots.local_action()
 	r.s.bots.local_action()
-	check_eq(got, [Vector2i(1, -1), Vector2i(0, 2)] as Array[Vector2i], "the bot's Tab and craft row 3 reached Main (bot_ui)")
+	r.s.bots.local_action()
+	check_eq(got, [[true, -1, &""], [false, 2, &""], [false, -1, &"sword_t1"]] as Array[Array], "the bot's Tab, craft row 3 and the sword's row reached Main (bot_ui)")
 	a = r.s.bots.local_action()
 	check(not a.interact, "locked: no F held")
 	r.s.bots.local_action()

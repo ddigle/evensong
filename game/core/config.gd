@@ -305,14 +305,16 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
 	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
 }
-## PROVISIONAL, all of it (docs/design/combat.md "시프"; Thief, alone with --test-thief). THIEF_LOOK, THIEF_WEAPON: whose clothes he wears and which
-## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
+## PROVISIONAL, all of it (docs/design/combat.md "시프"; Thief, alone with --test-thief). THIEF_LOOK: whose clothes he wears
+## till his own are drawn. THIEF_WEAPON: his twin blades (쌍검), and THIEF_GEAR: whose rows they and their better ones go by (the anvil's, the damage,
+## the wear and the mending: Gear.like), by tier; items of the trial alone (ItemDB.set_trial). One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
 ## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
 ## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
 ## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke. His dashes have no DASH_COOLDOWN_TICKS between them (his
 ## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
-const THIEF_WEAPON: StringName = &"sword"
+const THIEF_WEAPON: StringName = &"dagger"
+const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2"}
 const THIEF_DAMAGE: int = 5
 const THIEF_REACH_PX: float = 22.0
 const THIEF_ARC_DEG: float = 110.0
@@ -1756,15 +1758,26 @@ const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["reli
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
 ## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
-## through, at most "ticks" long. VOW_CLASS: a class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
+## through, at most "ticks" long, nothing drunk, eaten, thrown or poured ("dry"), no silver nor rare gear on him or in the bag ("iron"). VOW_CLASS: a
+## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
 ## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
-## the time only keeps him from dashing about a leader he does not strike.
+## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, the thief too: the time is the fastest
+## third's in silver; without a bottle, or in iron, nearly all are won, so the blows are what is hard (each half second in burning ground is one): the
+## number nearest one fight in three, 27 to 47 % of them; between 2 and 3 the 3.
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
-	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60}}
+	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
+	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
+	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 5},
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 6}}
+## PROVISIONAL: how near the boss's room, still outside it, one is told what would break his vow as he goes in (tiles).
+const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
-	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}}}
+	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
+	&"short_night": {"cleric": {"ticks": 87 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 90 * 60}},
+	&"dry_flask": {"paladin": {"blows": 4}, "archer": {"blows": 3}, "cleric": {"blows": 3}, "thief": {"blows": 6}},
+	&"remembers_iron": {"paladin": {"blows": 4}, "archer": {"blows": 4}, "cleric": {"blows": 3}, "herbalist": {"blows": 7}, "thief": {"blows": 8}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -1980,9 +1993,9 @@ const MARCH_LAST_TILES: int = 100
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (more:
-## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
-## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
+## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
+## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came (TOMB_CROWD), an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
 ## half a minute, 125 and 39 HP lost; 4 x 3 19 and 20, 91 and 27; 6 x 3 14 and 20, 164 and 63.
 const TOMB_FOOTPRINT: Vector2i = Vector2i(3, 2)
@@ -1990,6 +2003,12 @@ const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
+## Measured (tools/party_bot.gd, seeds 1-17, the basic gear and the iron): with HERETIC_PER_PLAYER_PCT's 25 a player of two lost half of what one alone
+## does, of four a sixth; with 100 as much, or half.
+const TOMB_PER_PLAYER_PCT: int = 100
+const TOMB_PLAYERS_MAX: int = 4
+## With more than so many hounds of it still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
+const TOMB_CROWD: int = 10
 const TOMB_PACKS: int = 3
 ## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.
 const TOMB_ABREAST: int = 2

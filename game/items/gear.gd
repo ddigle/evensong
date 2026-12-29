@@ -57,6 +57,12 @@ static func base(item: StringName) -> StringName:
 	return def.base if def != null and not def.base.is_empty() else item
 
 
+## The item, without its element, whose rows in Config's gear tables `item` goes by: itself, but a thief's blade the sword's (Config.THIEF_GEAR).
+static func like(item: StringName) -> StringName:
+	var plain: StringName = Element.plain(item)
+	return Config.THIEF_GEAR.get(plain, plain)
+
+
 ## The item's tier (0 = the basic items; the tier-1 gear 1; the rare armour and the silver gear 2).
 static func tier(item: StringName) -> int:
 	var def: ItemDB.ItemDef = ItemDB.get_def(item)
@@ -102,7 +108,7 @@ static func worn_refusal(stack: ItemStack, part: int) -> String:
 static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 	if stack == null or stack.broken():
 		return base_damage
-	var pct: int = Config.GEAR_DAMAGE_PCT.get(Element.plain(stack.id), 100)
+	var pct: int = Config.GEAR_DAMAGE_PCT.get(like(stack.id), 100)
 	return base_damage * pct / 100
 
 
@@ -354,7 +360,7 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 
 ## Whether `item` is silver gear (with an element on it or not; the rare armour is not): what silver mends.
 static func is_silver(item: StringName) -> bool:
-	return Config.GEAR_REPAIR_SILVER.has(Element.plain(item)) or Config.GEAR_REPAIR_HAT.get(Element.plain(item), &"") == &"ingot_silver"
+	return Config.GEAR_REPAIR_SILVER.has(like(item)) or Config.GEAR_REPAIR_HAT.get(Element.plain(item), &"") == &"ingot_silver"
 
 
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
@@ -390,7 +396,7 @@ static func rival(inv: Inventory, stack: ItemStack, class_id: String = "") -> It
 		var on: ItemStack = inv.piece(part_of(stack.id))
 		return on if on != stack else null
 	var kind: StringName = base(stack.id)
-	if not Config.WEAPON_ATTACKS.has(kind):
+	if Combat.attack_for(kind) == null:
 		return null
 	var mine: ItemStack = _fights_with(inv, kind, class_id)
 	if mine != null:

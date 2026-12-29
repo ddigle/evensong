@@ -111,7 +111,7 @@ signal local_map_changed(map_id: int)
 signal ended(reason: String, code: int)
 ## M6b: a bot pressed Tab / asked for a crafting panel row this tick (session flow; Main opens the panel or sends
 ## the CRAFT request, before the tick's frame is built).
-signal bot_ui(tab: bool, craft_row: int)
+signal bot_ui(tab: bool, craft_row: int, craft: StringName)
 ## M7c: F at a chest in reach (the local player's keys or bot, SessionHost.attach_local_op): Main opens its panel on this
 ## machine's world (footprint `rect`); a bot clicked a chest panel slot (store / take, -1 = none) or the armour slot this
 ## tick (Main sends the CHEST / ARMOR request).
