@@ -73,6 +73,8 @@ func _check_order(a: Arena, what: String) -> void:
 	var none: Array[Player] = []
 	var came: int = 0
 	var off: int = 0
+	var may: Callable = func(c: Vector2i) -> bool:  # R116: on the surface a pack takes any free ground
+		return Arena.terrain_can_stand(a.data, Arena.spawn_feet(c)) if a.map_id == Config.MAP_SURFACE else sorted.has(c)
 	for i: int in 12:
 		a.heretics.clear()
 		var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(sorted[i * (sorted.size() - 1) / 11]), HereticSim.HOUND)
@@ -82,11 +84,13 @@ func _check_order(a: Arena, what: String) -> void:
 			for x: int in range(-3, 4):
 				var c: Vector2i = at + Vector2i(x, y)
 				var feet: Vector2 = Arena.spawn_feet(c)
-				room += int(c != at and sorted.has(c) and a.spawn_ok(feet, none) and Combat.line_clear(a.data, Combat.body_point(lead.pos), Combat.body_point(feet)))
+				var free: bool = may.call(c)
+				room += int(c != at and free and a.spawn_ok(feet, none) and Combat.line_clear(a.data, Combat.body_point(lead.pos), Combat.body_point(feet)))
 		came += a.spawn_pack(lead, none)
 		off += absi(a.heretics.size() - 1 - mini(room, lead.num_i("pack") - 1))
 		for h: HereticSim in a.heretics:
-			off += int(not sorted.has(Aim.feet_cell(h.pos)))
+			var stands: bool = may.call(Aim.feet_cell(h.pos))
+			off += int(not stands)
 	check(came > 0 and off == 0, "%s: a pack takes the tiles there are (%d came, %d wrong)" % [what, came, off])
 	a.heretics.clear()
 
