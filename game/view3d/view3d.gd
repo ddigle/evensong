@@ -1218,7 +1218,7 @@ func _follow(delta: float) -> void:
 	if road != null:
 		road.follow(main.road_wanted)
 	if feast != null:
-		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
+		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta, main.along.rounds)
 	if weather != null:
 		weather.follow(_sky, ground, foot, _hour, delta)
 	if delve != null:
