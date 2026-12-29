@@ -8,6 +8,7 @@ const NONE: Array[Crafting.Ingredient] = []
 func run() -> Array[String]:
 	_check_first()
 	_check_short()
+	_check_ores()
 	_check_corner()
 	for what: String in ["find", "find_chest", "find_shop"]:
 		await _check_show(what)
@@ -74,6 +75,35 @@ func _short(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] =
 	return out
 
 
+## One step back from a bar: its ore, while bars and ore together are too few; nothing further back, nor for what is no bar.
+func _check_ores() -> void:
+	var r: Crafting.Recipe = Crafting.recipe(&"sword_t2")  # four silver bars, a plank
+	var inv: Inventory = Inventory.new()
+	check_eq(_ores(r, inv), [&"ore_silver:4"] as Array[StringName], "four bars short: four ore; no log for the plank")
+	inv.add(&"ingot_silver", 1)
+	inv.add(&"ore_silver", 2)
+	check_eq(_ores(r, inv), [&"ore_silver:3"] as Array[StringName], "three short, two ore: not enough yet")
+	check_eq(_ores(r, inv, [_chest([[&"ore_silver", 1, 0]])] as Array[WorldData.Chest]), [] as Array[StringName], "the third beside the anvil: enough ore")
+	inv.add(&"ingot_silver", 3)
+	check_eq(_ores(r, inv), [] as Array[StringName], "bars enough: no ore")
+	check_eq(_ores(Crafting.recipe(&"armor_t1"), Inventory.new()), [&"ore_iron:3", &"ore_copper:1"] as Array[StringName], "two kinds of bars, in the recipe's order")
+	check_eq(_ores(Crafting.recipe(&"ingot_iron"), Inventory.new()), [] as Array[StringName], "a bar itself kept: its ore is short, nothing behind it")
+	var bars: int = 0
+	for one: Crafting.Recipe in Crafting.recipes():
+		for i: Crafting.Ingredient in one.inputs:
+			if str(i.item).begins_with("ingot_") and not one.is_repair():
+				bars += 1
+				check(Crafting.ores_of([i] as Array[Crafting.Ingredient], Inventory.new(), []).size() == 1, "%s: the ore of its %s" % [one.id, i.item])
+	check(bars > 10, "setup: %d take bars" % bars)
+
+
+func _ores(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for i: Crafting.Ingredient in Crafting.ores_of(Crafting.short_of(r, inv, chests), inv, chests):
+		out.append(StringName("%s:%d" % [i.item, i.count]))
+	return out
+
+
 func _check_corner() -> void:
 	var corner: Rect2i = Rect2i(Vector2i(Hud.SLOT - 2 - Hud.NEEDED, 2), Vector2i(Hud.NEEDED, Hud.NEEDED))
 	var arrow: Rect2i = Rect2i(Vector2i(2, 2), Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
@@ -92,12 +122,12 @@ func _check_show(what: String) -> void:
 	check(hud.pinned != null and main.chest_open() == (what == "find_chest") and main.shop_open() == (what == "find_shop"), "%s: where" % what)
 	if what == "find":
 		main._show_prompt()
-		check(hud.peeking and hud.peek.keys() == ([&"ingot_silver", &"stone_a", &"planks"] as Array[StringName]), "aimed at: the silver first: %s" % [hud.peek])
+		check(hud.peeking and hud.peek.keys() == ([&"ingot_silver", &"ore_silver", &"stone_a"] as Array[StringName]), "aimed at: the silver first, its ore, then the most: %s" % [hud.peek])
 		hud._pin(null)
 		main._show_prompt()
 		check_eq(hud.peek.keys(), [&"stone_a", &"planks", &"hide_fine"] as Array[StringName], "no longer kept: the most")
 	elif what == "find_chest":
-		check_eq(_in_chest(hud.chest, hud.chest.needed), [&"ingot_silver"] as Array[StringName], "open: the silver's slot")
+		check_eq(_in_chest(hud.chest, hud.chest.needed), [&"ore_silver", &"ingot_silver"] as Array[StringName], "open: the silver's slot and its ore's")
 		check_eq(_in_chest(hud.chest, hud.chest.better), [&"sword_t2"] as Array[StringName], "and the arrow on the sword's")
 		main.player.inventory.add(&"ingot_silver", 6)
 		check(_in_chest(hud.chest, hud.chest.needed).is_empty(), "six in the bag: no more")
@@ -110,8 +140,9 @@ func _check_show(what: String) -> void:
 		hud._pin(null)
 		check(_in_chest(hud.chest, hud.chest.needed).is_empty(), "none kept: none")
 	else:
-		check_eq(_offers(hud.shop), [&"ore_copper"] as Array[StringName], "the merchant's copper ore")
+		check_eq(_offers(hud.shop), [&"ore_copper", &"ore_iron"] as Array[StringName], "the merchant's ore, of both bars")
 		hud.shop.shop.stock[&"ore_copper"] = 0
+		hud.shop.shop.stock[&"ore_iron"] = 0
 		check(_offers(hud.shop).is_empty(), "sold out: no mark")
 		hud._pin(null)
 		check(_offers(hud.shop).is_empty(), "none kept: none")

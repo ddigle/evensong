@@ -750,10 +750,11 @@ func _pin_look() -> Vector2i:
 	return out
 
 
-## What the kept recipe is still short of (none kept: nothing), by the count its line shows: what a chest or the merchant has of it is marked
+## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
 ## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
 func pin_needs() -> Array[Crafting.Ingredient]:
-	return Crafting.short_of(pinned, inventory, pin_chests)
+	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
 ## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
