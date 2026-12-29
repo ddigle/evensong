@@ -597,9 +597,9 @@ func _check_grows(view: View3D) -> void:
 	check(g.plots.is_empty() and high > card.mesh.scale.y * 1.05, "higher than it is, then as it is (%.3f, %.3f)" % [high, card.mesh.scale.y])
 	w.apply_edit(EditLog.WorldEdit.new(veg, here, Farming.Field.new(Farming.KIND_HEALING, 1, true).value()))
 	check(g.plots.is_empty(), "it is watered: it does not spring")
-	put.call(here + Vector2i(40, 0), 1)
+	put.call(here + Vector2i(17, 0), 1)
 	check(g.plots.is_empty(), "out of the window: nothing")
-	w.apply_edit(EditLog.WorldEdit.new(veg, here + Vector2i(40, 0), kept[(here.y * w.data.size.x) + here.x + 40]))
+	w.apply_edit(EditLog.WorldEdit.new(veg, here + Vector2i(17, 0), kept[(here.y * w.data.size.x) + here.x + 17]))
 	for c: Vector2i in cells:
 		put.call(c, Farming.RIPE_STAGE - 1)
 	g.plots.clear()
