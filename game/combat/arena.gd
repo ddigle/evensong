@@ -286,8 +286,8 @@ var spawn_timer: int = 0
 var _pack_tries: int = 0
 ## The players on this map at the last step (at least 1), up or not: cap and spawn_interval count them.
 var people: int = 1
-## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
-## starts with the whole rest (WorldSave.apply_arena).
+## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty. format-29: saved
+## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).
@@ -446,6 +446,7 @@ static func mirror(p_data: WorldData) -> Arena:
 	a.map_id = p_data.map_id
 	a.safe = SafeZone.for_world(p_data)
 	a.spawning = false
+	a.casts.mirror = true
 	a.shrine_hp = Config.SHRINE_HP if a.shrine_rect().has_area() else 0
 	return a
 
@@ -739,7 +740,8 @@ static func edge_wait_ticks() -> int:
 
 ## R83 (the human picked the 12-11 report's "새벽에 이단 물러남": the night's extra heretics and elites stayed all day): by day on the surface,
 ## while more than the day's cap are up, those with no target farther than HERETIC_DAY_LEAVE_PX from every player leave (removed: out of
-## sight), the elites first, then the farthest, down to the cap; the night's hounds (R116) all of them. Arena.step runs it once a spawn interval.
+## sight), the elites first, then the farthest, down to the cap; the night's hounds (R116) all of them, and they walk that far off by themselves
+## (_walk_off; one that found no way in Config.HOUND_OFF_TICKS leaves nearer too), out of everyone's picture. Arena.step runs it once a spawn interval.
 ## Returns how many left.
 func leave_by_day(players: Array[Player]) -> int:
 	if map_id != Config.MAP_SURFACE or day == null or night_now() or players.is_empty():
@@ -753,8 +755,9 @@ func leave_by_day(players: Array[Player]) -> int:
 		var near: float = INF
 		for p: Player in players:
 			near = minf(near, p.sim_position.distance_to(h.pos))
-		if near > Config.HERETIC_DAY_LEAVE_PX and h.kind == HereticSim.HOUND:
-			ids.append(h.id)
+		if h.kind == HereticSim.HOUND:
+			if (near > Config.HERETIC_DAY_LEAVE_PX or h.off_ticks >= Config.HOUND_OFF_TICKS) and not _in_picture(h.pos, players):
+				ids.append(h.id)
 		elif near > Config.HERETIC_DAY_LEAVE_PX:
 			away.append([near + (100000.0 if h.elite else 0.0), h.id])
 	away.sort_custom(_ranked_first)
@@ -762,8 +765,50 @@ func leave_by_day(players: Array[Player]) -> int:
 		var id: int = row[1]
 		ids.append(id)
 	var gone: int = remove_heretics(ids)
-	count("left_by_day", gone)
+	if gone > 0:
+		count("left_by_day", gone)
 	return gone
+
+
+## ● R116 "밤의 지상": whether the day sends `h` off, a hound the night left (leave_by_day's other conditions).
+func _day_sends_off(h: HereticSim) -> bool:
+	return h.kind == HereticSim.HOUND and map_id == Config.MAP_SURFACE and day != null and not night_now()
+
+
+## One tick of a hound by day that is after nobody: on the shortest way to where nobody is within HERETIC_DAY_LEAVE_PX nor has it in his picture, never
+## through the light; the search for it takes some ticks. It does not look for prey otherwise than ever: whoever comes in its sight, or strikes it,
+## has it after him, and after that it goes again.
+func _walk_off(h: HereticSim, players: Array[Player]) -> void:
+	_set_state(h, HereticSim.State.IDLE)
+	h.off_ticks += 1
+	if h.march.is_empty() and h.way_off == null and (h.clock + h.id) % HOUND_OFF_LOOK_TICKS == 0:
+		var far: float = Config.HERETIC_DAY_LEAVE_PX + Config.TILE
+		var shown: Rect2 = Config.HOUND_PICTURE.grow(Config.TILE)
+		var stand: PackedVector2Array = []  # where they are now: the search goes on over some ticks
+		for p: Player in players:
+			stand.append(p.sim_position)
+		var clear_of_all: Callable = func(feet: Vector2) -> bool:
+			for at: Vector2 in stand:
+				if feet.distance_to(at) <= far or shown.has_point(feet - at):
+					return false
+			return true
+		if clear_of_all.call(h.pos):
+			return
+		var light: SafeZone = safe  # what it asks holds neither the arena nor a player: they may be gone before it is done
+		var land: WorldData = data
+		h.way_off = Movement.Search.new(h.pos, clear_of_all, HOUND_OFF_SEEK_TILES, func(feet: Vector2) -> bool:
+			# a little nearer the light than the tile's middle: between two middles outside it the way cuts its rim
+			return light == null or Combat.box_outside_light(land, light, feet.move_toward(light.center, 2.0)), true)
+	if h.way_off != null and h.way_off.grow(data, HOUND_OFF_STEP_TILES):
+		h.march = h.way_off.way
+		h.way_off = null
+	if not h.march.is_empty():
+		_march(h)
+
+
+## Whether some player's picture shows `at` (Config.HOUND_PICTURE).
+static func _in_picture(at: Vector2, players: Array[Player]) -> bool:
+	return players.any(func(p: Player) -> bool: return Config.HOUND_PICTURE.has_point(at - p.sim_position))
 
 
 static func _ranked_first(a: Array, b: Array) -> bool:
@@ -1042,12 +1087,15 @@ func on_emptied() -> void:
 ## too). Nobody holding: the progress resets.
 func _revive(players: Array[Player]) -> void:
 	for p: Player in players:
+		p.reviving = false
+	for p: Player in players:
 		if p.vitals.life != Vitals.Life.DOWN:
 			continue
 		var reviver: Player = reviver_for(p, players)
 		if reviver == null:
 			p.vitals.revive_ticks = 0
 			continue
+		reviver.reviving = true  # Player.hands_busy
 		p.vitals.revive_ticks += 1
 		if p.vitals.revive_ticks >= revive_needed(reviver):
 			p.revive_now()
@@ -1179,12 +1227,15 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 				h.state_ticks = 0
 				h.cooldown = h.cooldown_ticks()
 			return
+	var resting: int = h.rest_left()
 	if h.cooldown > 0:
 		h.cooldown -= 1
 	h.walking = false
 	if h.lit_out:
 		_walk_out_of_light(h)  # M12b: the altar's wider light reached it
 		return
+	if resting > 0:
+		return  # a hound where its leap ended
 	if h.devout or h.errand:
 		h.has_target = false
 		_march(h)
@@ -1233,6 +1284,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
+		if _day_sends_off(h):
+			_walk_off(h, players)
+			return
 		if lost and (h.seeking or not h.march.is_empty() or h.post.x >= 0):
 			if not h.stirred or h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
 				h.lost_at = h.clock
@@ -1267,6 +1321,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	if h.off_ticks > 0:
+		h.off_ticks = 0
+		h.way_off = null
+		h.march.clear()  # from here it looks for a new way off
 	if not lost:
 		h.stirred = h.blind_ticks > 0 and not h.march.is_empty()
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
@@ -1604,6 +1662,10 @@ func _go_home(h: HereticSim) -> void:
 ## PROVISIONAL (no doc): how long it is stuck before it looks for a way round, and how many tiles it looks over (the widest light is about 450).
 const LIT_SEEK_TICKS: int = 20
 const LIT_SEEK_TILES: int = 1500
+## IMPL (_walk_off): how often a hound of the night looks for its way off by day, and over how many tiles (a circle of 19 round a player is 1130).
+const HOUND_OFF_LOOK_TICKS: int = 30
+const HOUND_OFF_SEEK_TILES: int = 2500
+const HOUND_OFF_STEP_TILES: int = 50  # a tick: half a millisecond
 
 
 func _walk_out_of_light(h: HereticSim) -> void:
@@ -2281,8 +2343,8 @@ func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -
 ## light. Returns how far it went.
 func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
-	if h.rooted():
-		return gone  # R75: grown into the ground
+	if h.rooted() or h.devout and h.praying:
+		return gone  # R75: grown into the ground; a procession's priest at his prayer
 	var steps: int = ceili(dist)
 	for i: int in steps:
 		var step: float = minf(1.0, dist - gone)
@@ -2397,7 +2459,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	elif h.state == HereticSim.State.HURT:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
-	h.stun_ticks = maxi(h.stun_ticks, ticks)
+	h.stun_ticks = maxi(h.stun_ticks, maxi(ticks, h.rest_left()))  # a short one does not cut a hound's rest
 	h.walking = false
 	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")
@@ -2716,6 +2778,10 @@ func announce_skill_events() -> void:
 		if not s.announced:
 			s.announced = true
 			shot_events.append(strike_event(s))
+	for c: ChoiceCasts.Cast in casts.list:
+		if not c.announced:
+			c.announced = true
+			shot_events.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	for z: Zone in zones:
 		if not z.announced:
 			z.announced = true
@@ -2732,6 +2798,8 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	for c: ChoiceCasts.Cast in casts.list:
+		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
 
 
@@ -3125,6 +3193,7 @@ func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within
 func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
+	var none: Dictionary[Vector2i, bool] = {}
 	var n: int = 0
 	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
@@ -3139,6 +3208,8 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 				if not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
+				if map_id == Config.MAP_SURFACE and not Building.reaches(data, c, none, {}, -1, {}, true):
+					continue  # shut in (_try_spawn_free's rule)
 				spawn_heretic(feet, HereticSim.HOUND)
 				n += 1
 	count("packs")

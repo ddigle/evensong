@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## The six parts in the panel beside the bag (ui/worn_panel.gd: WornPanel.Look), before there are slots for them: with today's one part the panel is
-## as it was; the parts' slots stand clear of the bag, the skill row and the notes, the controller walks to each and back, and their cards say no
+## The parts in the panel beside the bag (ui/worn_panel.gd: WornPanel.Look): two in the game as it is, the top's and the hat's; six before there are
+## pieces for them. The parts' slots stand clear of the bag, the skill row and the notes, the controller walks to each and back, and their cards say no
 ## more than the panel knows (core/gear_show.gd: --test-gear=slots...).
 
 const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad"]
@@ -9,7 +9,7 @@ const INSIDE: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
 
 
 func run() -> Array[String]:
-	await _check_one_part()
+	await _check_two_parts()
 	for what: String in SHOWS:
 		await _check_show(what)
 	return failures
@@ -26,21 +26,26 @@ func _open(what: String) -> Main:
 	return main
 
 
-## The game as it is: the weapon's row and the armour's, nothing to stand on in the panel.
-func _check_one_part() -> void:
+## The game as it is: the weapon's row and two places, whatever is on them (the click on one: test_hats.gd).
+func _check_two_parts() -> void:
 	var main: Main = await _open("")
 	var hud: Hud = main.hud
-	for armor: StringName in [&"", &"armor_t1", &"armor_t2_ice"]:
-		main.player.inventory.armor = ItemStack.new(armor, 1, 0) if not armor.is_empty() else null
+	for worn: Array in [[], [&"armor_t1"], [&"hat_t2_fire"], [&"hat_t1", &"armor_t2_ice"]]:
+		main.player.inventory.wear(null)
+		main.player.inventory.put_on(Gear.PART_HAT, null)
+		for id: StringName in worn:
+			main.player.inventory.wear(ItemStack.new(id, 1, 0))
 		hud.set_open(true)
 		hud._refresh_worn()
+		var panel: WornPanel = hud.worn
 		var want: Array[Array] = WornPanel.rows(main.player)
-		want.append_array(WornPanel.death_rows(main.player, WornPanel.pieces(main.player)[0]))
-		check(hud.worn.visible and not hud.worn.many() and hud.worn.slots().is_empty(), "'%s': no slots" % armor)
-		check(hud.worn._lines == want and hud.worn._pieces == WornPanel.pieces(main.player), "'%s': its rows and lines as they were" % armor)
-		check_eq(hud.worn.rect.size, Vector2i(WornPanel.WIDTH, WornPanel.height(want.size(), 2)), "'%s': its size" % armor)
-		check_eq(hud.pad_targets().size(), main.player.inventory.size() + 1 + SkillState.SLOT_COUNT, "'%s': the controller's places" % armor)
-		check(hud.worn.part_at(Vector2(hud.worn.rect.get_center())).is_empty(), "'%s': nothing under the mouse" % armor)
+		check(panel.visible and panel.look == WornPanel.Look.NAMED and panel.shown() == ([&"hat", &"armor"] as Array[StringName]) and panel.slots().size() == 2, "%s: two places" % [worn])
+		check(panel._lines.slice(0, want.size()) == want and panel._weapon == WornPanel.weapon(main.player), "%s: its lines and the weapon" % [worn])
+		check_eq(hud.pad_targets().size(), main.player.inventory.size() + 1 + SkillState.SLOT_COUNT + 2, "%s: the controller's places" % [worn])
+		for i: int in 2:
+			var s: ItemStack = main.player.inventory.piece(Gear.PARTS.find(panel.shown()[i]))
+			check_eq(panel.picture(panel.shown()[i]), ItemIcons.texture_for(s.id) if s != null else ItemIcons.outline_of(panel.shown()[i]), "%s: %s: its picture" % [worn, panel.shown()[i]])
+		_check_walk(hud, panel, "%s" % [worn])
 	main.queue_free()
 	await await_frames(1)
 
@@ -50,7 +55,7 @@ func _check_show(what: String) -> void:
 	var hud: Hud = main.hud
 	var panel: WornPanel = hud.worn
 	var named: bool = panel.look == WornPanel.Look.NAMED
-	check(panel.visible and panel.many() and panel.slots().size() == (2 if what == "slots_two" else 6), "%s: its slots" % what)
+	check(panel.visible and panel.slots().size() == (2 if what == "slots_two" else 6), "%s: its slots" % what)
 	check_eq(named, what.begins_with("slots_named") or what == "slots_two", "%s: the look" % what)
 	var filled: int = panel.test_worn.values().filter(func(s: ItemStack) -> bool: return s != null).size()
 	check_eq(filled, 0 if what in ["slots_empty", "slots_pad_empty", "slots_named_empty", "slots_named_pad"] else 6 if what.contains("full") or what == "slots_pad" else 2, "%s: how many are worn" % what)
@@ -111,14 +116,14 @@ func _check_place(hud: Hud, panel: WornPanel, what: String) -> void:
 	check(not panel._lines.is_empty(), "%s: the sum at least" % what)
 	var first: int = all[-1].end.y
 	check(r.end.y - WornPanel.PAD - panel._lines.size() * UiText.LINE >= first, "%s: the lines under the slots" % what)
-	var dying: Array[Array] = WornPanel.death_rows(hud.player, panel._pieces[0], true)
+	var dying: Array[Array] = WornPanel.death_rows(hud.player, panel._weapon)
 	var told: int = dying.filter(func(row: Array) -> bool: return panel._lines.has(row)).size()
 	check(told == 0 or told == dying.size(), "%s: what a death wears is told whole or not at all" % what)
 	for row: Array in panel._lines:
 		check(UiText.width(str(row[0])) <= INSIDE, "%s: '%s' fits" % [what, row[0]])
 
 
-## The armour worn shows its own icon, an empty part its own outline (test_items: the six files) and no other's; so does a part whose pieces are no
+## The armour and the hat worn show their own icon, an empty part its own outline (test_items: the six files) and no other's; so does a part whose pieces are no
 ## items yet (WornPanel.lent).
 func _check_pictures(panel: WornPanel, what: String) -> void:
 	check(ItemIcons.outline_of(&"nose") == null, "no such part")
@@ -127,8 +132,8 @@ func _check_pictures(panel: WornPanel, what: String) -> void:
 		var s: ItemStack = panel.test_worn[part]
 		var tex: Texture2D = panel.picture(part)
 		var seen: Color = UiText.DIM * panel.shade(part)
-		check(seen.is_equal_approx(UiText.DIM if s == null or part == &"armor" else UiText.INK), "%s: %s: an outline as bright as the words where something is worn" % [what, part])
-		if s != null and part == &"armor":
+		check(seen.is_equal_approx(UiText.DIM if s == null or part in [&"armor", &"hat"] else UiText.INK), "%s: %s: an outline as bright as the words where something is worn" % [what, part])
+		if s != null and part in [&"armor", &"hat"]:
 			check(tex != null and tex == ItemIcons.texture_for(s.id), "%s: %s: what is worn there" % [what, part])
 			continue
 		check(tex != null and tex.resource_path.get_file() == "slot_%s_f01.png" % part and not had.has(tex), "%s: %s: its outline" % [what, part])
@@ -143,7 +148,8 @@ func _check_cards(hud: Hud, panel: WornPanel, what: String) -> void:
 		var part: StringName = panel.shown()[i]
 		var c: InfoCard.Content = hud.card_now()
 		var empty: bool = panel.test_worn[part] == null
-		check((c.picture != null) == (not empty and part != &"armor") and (c.icon == &"") == (empty or part != &"armor"), "%s: %s's card has no other part's picture" % [what, part])
+		var real: bool = not empty and part in [&"armor", &"hat"]
+		check((c.picture != null) == (not empty and not real) and (c.icon == &"") != real, "%s: %s's card has no other part's picture" % [what, part])
 		check(c != null and c.title.begins_with(NamesKo.PARTS[part]) and c.says(NamesKo.PART_EMPTY) == empty, "%s: %s's card" % [what, part])
 		check(empty or c.says(NamesKo.part_defence(panel.part_defence(part))) == (panel.part_defence(part) > 0), "%s: %s's defence, if it has any" % [what, part])
 	hud.hover_at(was)

@@ -45,6 +45,8 @@ func run() -> Array[String]:
 	_check_hand_over()
 	_check_visit()
 	_check_save()
+	_check_life_cells()
+	_check_life_save()
 	await _check_main()
 	return failures
 
@@ -403,7 +405,42 @@ func _check_view() -> void:
 	check(farmer.bubble.visible and farmer.bubble.lines.size() >= 2 and not farmer.tag.visible, "it speaks over its head, the name away")
 	await tree.process_frame
 	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요."))
-	check(not farmer.bubble.visible, "the bubble goes by itself")
+	check(not farmer.bubble.visible and farmer.bubble.told, "the bubble goes by itself, all of it told")
+	folk.say(&"farmer", "하나.")
+	check(not farmer.bubble.told, "a new line is not, yet")
+	folk.say(&"miller", "둘.")
+	check(folk.views[3].bubble.talking() and not farmer.bubble.talking(), "another speaks: the one before is silent at once")
+	folk.views[3].bubble.hush()
+	check(not SpeechBubble.anyone(farmer.get_parent()), "nobody speaks")
+	folk.say(&"farmer", "셋.")
+	folk.say(&"farmer", "넷.")
+	check(farmer.bubble.talking() and SpeechBubble.anyone(farmer.get_parent()) and not SpeechBubble.anyone(self.tree.root), "twice the same one: it speaks on")
+	var elsewhere: Node2D = add_node(Node2D.new()) as Node2D
+	var other: VillagerView = VillagerView.new()
+	elsewhere.add_child(other)
+	other.say("다섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "in another place another may speak")
+	folk.say(&"farmer", "여섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "and he here: that one speaks on")
+	elsewhere.queue_free()
+	farmer.bubble.hush()
+	# of all the names one
+	var tags: Array[HeadName] = []
+	for i: int in 3:
+		var bearer: Node2D = add_node(Node2D.new()) as Node2D
+		bearer.position = Vector2(20 * i, 0)
+		tags.append(HeadName.new())
+		bearer.add_child(tags[i])
+	var one: Callable = func(x: float, was: HeadName) -> int:
+		for t: HeadName in tags:
+			t.show_name("...", t != tags[2])
+		var it: int = tags.find(HeadName.only_nearest(tags, Vector2(x, 0), was, 6.0))
+		check(tags.all(func(t: HeadName) -> bool: return t.visible == (t == tags[it])), "one name")
+		return it
+	check_eq(one.call(4.0, null), 0, "the nearest's")
+	check_eq([one.call(11.0, tags[0]), one.call(11.0, null)], [0, 1], "the one that shows keeps it a little")
+	check_eq(one.call(14.0, tags[0]), 1, "then the other")
+	check_eq(one.call(40.0, null), 1, "one that does not show counts for nothing")
 	farmer.frame = 2
 	farmer.facing = RigData.Dir.WEST
 	farmer.walking = true
@@ -834,6 +871,7 @@ func _check_lines() -> void:
 			for tier: int in Config.ALTAR_TIER_MAX + 1:
 				for bosses: int in 3:
 					var p: WorldProgress = _progress(tier, bosses > 0, bosses > 1)
+					p.tales[id] = VillageTales.ENDS
 					for sky: int in Weather.Kind.values():
 						var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, null, sky)
 						check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
@@ -914,9 +952,13 @@ func _check_requests() -> void:
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	_finished(NamesKo.VILLAGER_BAG_FULL_GIFT, "a full bag, with a gift")
+	for id: StringName in NamesKo.VILLAGER_TALES:
+		for at: int in NamesKo.VILLAGER_TALES[id]:
+			_finished(NamesKo.villager_tale(id, at), "%s's tale at %d" % [id, at])
 	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
 		NamesKo.FAVOUR_NO_ORE]
-	favours.append_array(NamesKo.FAVOUR_WEATHER)
+	favours.append_array(NamesKo.FAVOUR_WEATHER + NamesKo.FAVOUR_WEATHER_AFTER)
 	for i: int in 8:
 		for text: String in [NamesKo.FAVOUR_SHRINE, NamesKo.FAVOUR_IRON, NamesKo.FAVOUR_COPPER] as Array[String]:
 			favours.append(NamesKo.favour_side(text, Vector2.RIGHT.rotated(i * PI / 4.0)))
@@ -1072,7 +1114,7 @@ func _check_save() -> void:
 	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
-	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V5, 5))
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(SaveWorldTest.as_old(sections, 5), WorldSave.TAGS_V5, 5))  # format-29: this build's sections in format 5's shape
 	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
 	check(o != null and o.day == 1 and o.day_tier == 2 and o.served.is_empty(), "a format 5 file: the first day, its altar's tier, nobody served: %s" % old.error)
 	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2]), PackedByteArray([0, 1]), PackedByteArray([1, 0, 0, 0, 0, 0, 0]),
@@ -1089,8 +1131,310 @@ func _check_save() -> void:
 	sections["FOLK"] = w.bytes
 	var fitted: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order))
 	var f: WorldProgress = fitted.maps[Config.MAP_SURFACE].progress if fitted.ok() else null
-	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX and fitted.fitted.size() == 2,
-		"a villager and a tier this game has not are fitted: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX
+		and fitted.fitted == PackedStringArray(["FOLK: the day's altar tier 9 cut to %d" % Config.ALTAR_TIER_MAX]),
+		"a tier this game has not is fitted, with its note alone: %s" % " ".join(fitted.fitted))
+	check(f != null and f.served_unknown == ([&"baker"] as Array[StringName]), "format-29: and the villager this game has not is kept, with no note")
+	_check_folk_strangers(sections)
+
+
+## A FOLK section of day 3 (the altar at tier 1 that morning) with `names` served on it.
+static func _folk_of(names: PackedStringArray) -> PackedByteArray:
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(1)
+	w.u32(3)
+	w.u8(1)
+	w.u8(names.size())
+	for id: String in names:
+		w.text(id)
+	return w.bytes
+
+
+## format-29 (review 6): FOLK names a villager this build does not know (a later build's): the name is kept without a note, apart from the
+## served this build knows, written back after them, and gone at the same dawn. Nothing that asks who was served sees it.
+func _check_folk_strangers(sections: Dictionary[String, PackedByteArray]) -> void:
+	var mixed: PackedByteArray = _folk_of(PackedStringArray(["baker", "farmer", "", "cook", "smith"]))
+	var s: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", mixed))
+	if not check(s.ok() and s.fitted.is_empty(), "a day with three villagers this game has not opens with nothing fitted: %s %s" % [s.error, "; ".join(s.fitted)]):
+		return
+	var p: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check_eq([p.served, p.served_unknown], [[&"farmer", &"smith"] as Array[StringName], [&"baker", &"", &"cook"] as Array[StringName]],
+		"the ones it knows and the ones it only keeps, each in the file's order (a name of no letters is a name it does not know)")
+	# Who was served, for every rule that asks: the known alone.
+	var plain: WorldProgress = WorldProgress.new()
+	plain.day = 3
+	plain.day_tier = 1
+	plain.serve(&"farmer")
+	plain.serve(&"smith")
+	plain.altar_tier = p.altar_tier
+	plain.tales = p.tales.duplicate()
+	var clock: DayClock = DayClock.new()
+	check_eq(NetProtocol.encode_world(p, 7, clock, 0), NetProtocol.encode_world(plain, 7, clock, 0), "the world message is the one without them")
+	check(not p.served.has(&"baker") and not p.serve(&"farmer") and p.serve(&"miller") and p.served_unknown.size() == 3,
+		"asked, the baker was not served; the farmer was; the miller is now, and the kept names stay")
+	# Written back: the known first, then the kept, and that file is stable.
+	var again: PackedByteArray = SaveWorldTest.Rig.loaded(s).capture()
+	check_eq(SaveWorldTest.sections_of(again)["FOLK"], _folk_of(PackedStringArray(["farmer", "smith", "miller", "baker", "", "cook"])),
+		"written: the served it knows, then the names it keeps")
+	var back: WorldSave.Saved = WorldSave.read(again)
+	var first: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(again)
+	var second: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(back).capture()) if back.ok() else {} as Dictionary[String, PackedByteArray]
+	for m: Dictionary[String, PackedByteArray] in [first, second] as Array[Dictionary]:
+		if m.has("META"):
+			m["META"] = m["META"].slice(0, 8) + m["META"].slice(16)  # but for the second it was written in, which may pass between the two
+	check(back.ok() and back.fitted.is_empty() and second == first and SaveWorldTest.summary(back).contains("baker"),
+		"that file reads with nothing fitted and is written again as it is (the save's guard lets it through)")
+	# A format 6 file of this world never had them: a build of then left such a name out with a note.
+	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(SaveWorldTest.sections_of(again), 6)
+	check_eq(old6.get("FOLK"), _folk_of(PackedStringArray(["farmer", "smith", "miller"])), "as a format 6 file: the villagers of then alone")
+	# The same name twice is no FOLK, whoever it is.
+	for twice: PackedStringArray in [PackedStringArray(["baker", "baker"]), PackedStringArray(["baker", "farmer", "baker"]), PackedStringArray(["farmer", "farmer"]),
+			PackedStringArray(["", ""])]:
+		var bad: WorldSave.Saved = WorldSave.read(SaveWorldTest.with_section(sections, "FOLK", _folk_of(twice)))
+		check(not bad.ok() and bad.error.contains("FOLK is not one"), "a name twice is refused (%s): %s" % [twice, bad.error])
+	# The dawn takes them with the day's served.
+	check(p.pass_time(DayClock.cycle() - 1, 0) and p.served.is_empty() and p.served_unknown.is_empty(), "a new day: nobody served, known or not")
+	# The count is a byte: the known and then as many of the kept as it has room for.
+	var crowd: SaveWorldTest.Rig = SaveWorldTest.Rig.loaded(s)
+	var cp: WorldProgress = crowd.maps[Config.MAP_SURFACE].progress
+	cp.served = [&"farmer", &"smith"] as Array[StringName]
+	cp.served_unknown.clear()
+	for i: int in WorldSave.NAMED_MAX:
+		cp.served_unknown.append(StringName("guest%d" % i))
+	var full: WorldSave.Saved = WorldSave.read(crowd.capture())
+	var fp: WorldProgress = full.maps[Config.MAP_SURFACE].progress if full.ok() else null
+	check(fp != null and full.fitted.is_empty() and fp.served == cp.served and fp.served_unknown.size() == WorldSave.NAMED_MAX - 2
+		and fp.served_unknown[0] == &"guest0" and fp.served_unknown[-1] == StringName("guest%d" % (WorldSave.NAMED_MAX - 3)),
+		"two known and %d kept: written as %d names, the known all, and read as that: %s" % [WorldSave.NAMED_MAX, WorldSave.NAMED_MAX, full.error])
+
+
+## format-29 (docs/design/format.md): the cells of a day and of the village that the progress keeps: the favours each villager has had,
+## the money bought today, the day's marks, the pilgrim road; what a dawn does to each.
+func _check_life_cells() -> void:
+	# A villager is its number on the wire (the served bits and the favours' list of the world message, a HAND request): the names in
+	# their order, a new one at the end only.
+	check_eq(VillagerTalk.IDS, [&"farmer", &"innkeeper", &"smith", &"miller"] as Array[StringName],
+		"format-29: the villagers in the order of their numbers (the farmer 0, the innkeeper 1, the smith 2, the miller 3)")
+	var p: WorldProgress = WorldProgress.new()
+	check(p.tales.is_empty() and p.bought.is_empty() and p.marks == 0 and p.marks_yesterday == 0 and p.road == 0 and p.tale(&"farmer") == 0,
+		"a new world: no favours, nothing bought, no marks, no road")
+	# A favour more each time a villager is served, once a day, and no more past 255.
+	check(p.serve(&"farmer") and p.tale(&"farmer") == 1 and p.tale(&"smith") == 0, "served: one favour the farmer has had, the smith none")
+	check(not p.serve(&"farmer") and p.tale(&"farmer") == 1, "served already today: no favour more")
+	check(p.pass_time(1, 0) and p.tale(&"farmer") == 1 and p.serve(&"farmer") and p.tale(&"farmer") == 2, "the next day: kept over the dawn, and one more")
+	check(p.serve(&"smith") and p.tales == ({&"farmer": 2, &"smith": 1} as Dictionary[StringName, int]), "each villager its own, in the order they came")
+	p.tales[&"farmer"] = WorldProgress.TALE_MAX - 1
+	check(p.pass_time(1, 0) and p.serve(&"farmer") and p.tale(&"farmer") == 255, "the 255th favour")
+	check(p.pass_time(1, 0) and p.serve(&"farmer") and p.tale(&"farmer") == 255 and p.served.has(&"farmer"), "served once more: it stays at 255")
+	# The day's marks: set until dawn, no client is told; cleared wholly at dawn, what they were kept until the next.
+	var revision: int = p.revision
+	p.mark(WorldProgress.MARK_LED | 0x40)
+	check(p.marks == 0x41 and p.marked(WorldProgress.MARK_LED) and not p.marked(WorldProgress.MARK_LAMPS)
+		and not p.marked(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS) and not p.marked(0) and p.revision == revision,
+		"marked: the leader's prayer and a bit without a meaning; no revision (the host's alone)")
+	check(not p.marked_yesterday(WorldProgress.MARK_LED) and p.marks_yesterday == 0, "nothing of yesterday yet")
+	p.bought[&"stone"] = 120
+	p.bought[&"herb"] = 7
+	check(p.set_road_place(0, 3), "setup: the first road repaid to its place 3")
+	var tales: Dictionary[StringName, int] = p.tales.duplicate()
+	var road: int = p.road
+	check(not p.pass_time(100, 101) and p.marks == 0x41 and p.marks_yesterday == 0 and p.bought.size() == 2, "an hour gone by is no dawn: all as it was")
+	check(p.pass_time(DayClock.cycle() - 1, 0), "past the clock's end: the dawn")
+	check_eq([p.marks, p.marks_yesterday], [0, 0x41], "the day's marks are cleared, all of them, and yesterday's are what they were")
+	check(p.marked_yesterday(WorldProgress.MARK_LED) and not p.marked_yesterday(WorldProgress.MARK_LAMPS) and not p.marked(WorldProgress.MARK_LED),
+		"yesterday the leader's prayer was counted, today not yet")
+	check(p.bought.is_empty(), "the merchant has bought nothing yet today")
+	check(p.tales == tales and p.road == road and p.road_place(0) == 3, "the favours and the pilgrim road stay")
+	p.mark(WorldProgress.MARK_LAMPS)
+	check(p.pass_time(1, 0) and p.marks == 0 and p.marks_yesterday == WorldProgress.MARK_LAMPS and p.marked_yesterday(WorldProgress.MARK_LAMPS)
+		and not p.marked_yesterday(WorldProgress.MARK_LED), "the next dawn: yesterday's are that day's, not the one before's")
+	check(p.pass_time(1, 0) and p.marks_yesterday == 0, "and after a day with none, none")
+	p.mark(0x1FF)
+	check_eq(p.marks, 0xFF, "a mark is one of the byte's eight")
+	# review 5 (N1): a mark is put beside those the day has, not in their place.
+	var both: WorldProgress = WorldProgress.new()
+	both.mark(WorldProgress.MARK_LED)
+	both.mark(WorldProgress.MARK_LAMPS)
+	check(both.marks == 3 and both.marked(WorldProgress.MARK_LED) and both.marked(WorldProgress.MARK_LAMPS) and both.marked(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS),
+		"the leader's prayer counted, then the lamps lit: both marks, 3 (%d)" % both.marks)
+	# review 5 (N4): the day's number stops at the last one a file and a message can name; its dawn is a dawn all the same.
+	check_eq([WorldProgress.DAY_MAX, NetProtocol.WORLD_DAY_MAX], [0x7FFFFFFF, 0x7FFFFFFF], "the last day there is, the file's and the wire's the same")
+	var late: WorldProgress = WorldProgress.new()
+	late.day = WorldProgress.DAY_MAX - 1
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "the day before the last: the dawn brings the last (%d)" % late.day)
+	late.raise_altar()
+	late.serve(&"smith")
+	late.mark(WorldProgress.MARK_LAMPS)
+	late.bought[&"stone"] = 5
+	var late_revision: int = late.revision
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "a dawn on the last day: its number stays (%d)" % late.day)
+	check(late.served.is_empty() and late.day_tier == late.altar_tier and late.marks == 0 and late.marks_yesterday == WorldProgress.MARK_LAMPS
+		and late.bought.is_empty() and late.revision == late_revision + 1 and late.tale(&"smith") == 1,
+		"and it is a dawn all the same: nobody served yet, the day's tier the altar's, the marks yesterday's, nothing bought, the clients told")
+	check(late.pass_time(1, 0) and late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "and so every dawn after it")
+	var late_said: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(late, 0, DayClock.new(), 0))
+	check(late_said.ok and late_said.day == WorldProgress.DAY_MAX, "the world message of that day is one a client takes")
+	# The pilgrim road: four roads, four bits each; a place counted from the dungeon's entrance, 0 first, kept as 15 less it; 0 = none yet.
+	var q: WorldProgress = WorldProgress.new()
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3), q.road_place(4), q.road_place(-1)], [-1, -1, -1, -1, -1, -1],
+		"a new world: no road repaid anywhere")
+	check_eq([WorldProgress.ROADS, WorldProgress.ROAD_PLACE_MAX, WorldProgress.ROAD_NONE_AFTER], [4, 14, 15], "four roads, places 0 to 14")
+	for row: Array in [[0, 0xF], [1, 0xE], [7, 0x8], [13, 0x2], [14, 0x1], [15, 0x1], [16, 0x1], [1000, 0x1]]:
+		var place: int = row[0]
+		var cell: int = row[1]
+		for which: int in WorldProgress.ROADS:
+			var one: WorldProgress = WorldProgress.new()
+			var others: Array[int] = []
+			check(one.set_road_place(which, place) and one.road == cell << (4 * which) and one.road_place(which) == mini(place, 14) and one.revision == 1,
+				"road %d's place %d: its cell %d in its four bits, read as %d (a place past 14 counts as 14: 15 would be none)" % [which, place, cell, mini(place, 14)])
+			for o: int in WorldProgress.ROADS:
+				if o != which:
+					others.append(one.road_place(o))
+			check_eq(others, [-1, -1, -1] as Array[int], "road %d's place %d: the other three have none" % [which, place])
+	check(q.set_road_place(0, 14) and q.set_road_place(1, 0) and q.set_road_place(2, 9) and q.set_road_place(3, 3) and q.road == 0xC6F1,
+		"the first to its place 14, the second to the entrance, the third to its place 9, the fourth to its place 3: 0xC6F1 (%x)" % q.road)
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3)], [14, 0, 9, 3], "each read back")
+	var moved: int = q.revision
+	check(not q.set_road_place(0, 14) and not q.set_road_place(0, 99) and q.revision == moved and q.road == 0xC6F1, "the same place again (or one past it) changes nothing")
+	check(not q.set_road_place(4, 3) and not q.set_road_place(16, 3) and not q.set_road_place(-1, 3) and q.road == 0xC6F1 and q.revision == moved
+		and q.road_place(4) == -1, "a fifth road is none")
+	check(q.set_road_place(0, -1) and q.road == 0xC6F0 and q.road_place(0) == -1 and q.road_place(1) == 0 and q.revision == moved + 1,
+		"none yet again on the first: its cell 0, the others as they were")
+	check(q.set_road_place(1, -5) and q.road == 0xC600, "and on the second")
+	check(q.set_road_place(3, -1) and q.road == 0x0600 and q.set_road_place(2, -1) and q.road == 0, "and on the fourth and the third")
+
+
+## format-29: the world file's SOLD, TALE and LIFE (WorldSave's class comment): written, read back, written again the same; what a file
+## before them gets; what refuses one.
+func _check_life_save() -> void:
+	check(WorldSave.TAGS.slice(0, WorldSave.TAGS_V6.size()) == WorldSave.TAGS_V6
+		and WorldSave.TAGS.slice(WorldSave.TAGS_V6.size(), WorldSave.TAGS_V6.size() + 3) == PackedStringArray(["SOLD", "TALE", "LIFE"])
+		and WorldSave.FORMAT_LIFE == 7, "format 7's sections: 6's, then SOLD, TALE, LIFE (the foes' after them: tests/test_save_world.gd)")
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var plain_order: PackedStringArray = []
+	var plain: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(rig.capture(), plain_order)
+	check_eq([plain.get("SOLD"), plain.get("TALE"), plain.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+		"a new world's: nothing bought, no favours, no marks and no road (LIFE: 1, u8 the marks, u16 the roads)")
+	var p: WorldProgress = rig.maps[Config.MAP_SURFACE].progress
+	p.day = 12
+	p.serve(&"smith")
+	p.tales[&"farmer"] = 255
+	p.tales[&"baker"] = 3  # nobody this build knows
+	p.bought[&"stone"] = 300  # no lane has a name in this build
+	p.bought[&"herb"] = 7
+	p.mark(WorldProgress.MARK_LED | 0xC0)  # and two bits without a meaning
+	check(p.set_road_place(0, 14) and p.set_road_place(1, 0) and p.set_road_place(2, 9) and p.set_road_place(3, 3), "setup: all four roads repaid")
+	var bytes: PackedByteArray = rig.capture()
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
+	check_eq(order, WorldSave.TAGS, "the file's sections in their order")
+	check_eq(sections["SOLD"], PackedByteArray([1, 2, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 0x2C, 0x01, 4, 0x68, 0x65, 0x72, 0x62, 7, 0]),
+		"SOLD: 1, two lanes, 'stone' 300, 'herb' 7")
+	check_eq(sections["TALE"], PackedByteArray([1, 3, 5, 0x73, 0x6D, 0x69, 0x74, 0x68, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 255, 5, 0x62, 0x61, 0x6B, 0x65, 0x72, 3]),
+		"TALE: 1, three villagers, 'smith' 1, 'farmer' 255, 'baker' 3")
+	check_eq(sections["LIFE"], PackedByteArray([1, 0xC1, 0xF1, 0xC6]), "LIFE: 1, the marks 0xC1, the roads 0xC6F1 (the first two in the low byte)")
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(s.ok() and s.fitted.is_empty(), "the world reads with nothing fitted: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	var q: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check(q != p and q.bought == ({&"stone": 300, &"herb": 7} as Dictionary[StringName, int]) and q.bought.keys() == [&"stone", &"herb"],
+		"the money bought today comes back, two lanes by their names, in their order (%s)" % [q.bought])
+	check(q.tales == ({&"smith": 1, &"farmer": 255, &"baker": 3} as Dictionary[StringName, int]) and q.tales.keys() == [&"smith", &"farmer", &"baker"]
+		and q.tale(&"baker") == 3, "the favours come back: 255 kept, and those of a villager this build does not know (%s)" % [q.tales])
+	check(q.marks == 0xC1 and q.marked(WorldProgress.MARK_LED) and q.marks_yesterday == 0, "the day's marks come back, the bits without a meaning too; yesterday's are not kept")
+	check(q.road == 0xC6F1 and q.road_place(0) == 14 and q.road_place(1) == 0 and q.road_place(2) == 9 and q.road_place(3) == 3, "all four roads come back (%x)" % q.road)
+	check(q.day == 12 and q.served == ([&"smith"] as Array[StringName]), "(with the day and who was served)")
+	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
+	# A file from before them: no such sections, and what it had (a favour done on its day) opens with no favours counted.
+	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(sections, 6)
+	var keys: PackedStringArray = PackedStringArray(old6.keys())
+	check(keys == WorldSave.TAGS_V6 and not old6.has("SOLD") and not old6.has("TALE") and not old6.has("LIFE") and old6["FOLK"] == sections["FOLK"],
+		"as a format 6 file it has format 6's sections and no more (%s)" % [keys])
+	check(PackedStringArray(SaveWorldTest.as_old(sections, 5).keys()) == WorldSave.TAGS_V5 and PackedStringArray(SaveWorldTest.as_old(sections, 7).keys()) == WorldSave.TAGS,
+		"as a format 5 file format 5's, as a format 7 file all of them")
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(old6, WorldSave.TAGS_V6, 6))
+	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
+	check(o != null and old.fitted.is_empty() and o.day == 12 and o.served == ([&"smith"] as Array[StringName]),
+		"a format 6 world with the smith served on its day 12 opens: %s" % old.error)
+	check(o != null and o.tales.is_empty() and o.tale(&"smith") == 0 and o.bought.is_empty() and o.marks == 0 and o.road == 0,
+		"with no favours counted (that one was before the count), nothing bought, no marks, no road")
+	if o != null:
+		var again: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(old).capture())
+		check_eq([again.get("SOLD"), again.get("TALE"), again.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+			"and is written again as format 7 with the three sections of nothing")
+	var kept: WorldSave.Saved = WorldSave.load_from(SaveWorldTest.FIXTURES.path_join("r114_world.evw"))
+	var k: WorldProgress = kept.maps[Config.MAP_SURFACE].progress if kept.ok() else null
+	check(k != null and k.served == ([&"miller", &"farmer"] as Array[StringName]) and k.tales.is_empty() and k.bought.is_empty() and k.marks == 0 and k.road == 0,
+		"the kept format 6 world (r114: the miller and the farmer served on its day 3) opens with no favours counted: %s" % kept.error)
+	check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS, 6)).ok() and not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V6, 7)).ok(),
+		"a format 6 file with the three sections and a format 7 file without them are refused")
+	# What refuses a section: a first byte other than 1, a name twice, no name, a name that is no text, cut short, bytes after it.
+	var a: int = 0x61
+	var broken: Dictionary[String, Array] = {
+		"SOLD": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([0, 0]), PackedByteArray([2, 0]), PackedByteArray([1, 1]), PackedByteArray([1, 1, 1, a]),
+			PackedByteArray([1, 1, 1, a, 5]), PackedByteArray([1, 0, 0]), PackedByteArray([1, 1, 1, a, 5, 0, 0]), PackedByteArray([1, 2, 1, a, 1, 0, 1, a, 2, 0]),
+			PackedByteArray([1, 1, 0, 1, 0]), PackedByteArray([1, 1, 1, 7, 1, 0]), PackedByteArray([1, 2, 1, a, 1, 0])],
+		"TALE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([0, 0]), PackedByteArray([2, 0]), PackedByteArray([1, 1]), PackedByteArray([1, 1, 1, a]),
+			PackedByteArray([1, 0, 0]), PackedByteArray([1, 1, 1, a, 5, 0]), PackedByteArray([1, 2, 1, a, 1, 1, a, 2]), PackedByteArray([1, 1, 0, 1]),
+			PackedByteArray([1, 1, 1, 7, 1]), PackedByteArray([1, 2, 1, a, 1])],
+		"LIFE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0]), PackedByteArray([1, 0xC1, 0xF1]),
+			PackedByteArray([0, 0, 0, 0]), PackedByteArray([2, 0, 0, 0]), PackedByteArray([0, 0xC1, 0xF1, 0xC6]), PackedByteArray([1, 0, 0, 0, 0])]}
+	for tag: String in broken:
+		for bad: PackedByteArray in broken[tag]:
+			var spoiled: Dictionary[String, PackedByteArray] = sections.duplicate()
+			spoiled[tag] = bad
+			var got: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(spoiled, order))
+			check(not got.ok() and got.error == "%s is not one" % tag, "a broken %s is refused: %s (%s)" % [tag, str(bad), got.error])
+	# What does not: a number of 0 beside a name, every bit of the marks and of the roads. Each is read as it is and written back the same.
+	var odd: Dictionary[String, PackedByteArray] = sections.duplicate()
+	odd["SOLD"] = PackedByteArray([1, 2, 1, a, 0, 0, 1, 0x62, 0xFF, 0xFF])
+	odd["TALE"] = PackedByteArray([1, 2, 1, a, 0, 1, 0x62, 9])
+	odd["LIFE"] = PackedByteArray([1, 0xFF, 0xFF, 0xFF])
+	var odd_bytes: PackedByteArray = SaveWorldTest.rebuild(odd, order)
+	var read: WorldSave.Saved = WorldSave.read(odd_bytes)
+	var w: WorldProgress = read.maps[Config.MAP_SURFACE].progress if read.ok() else null
+	check(w != null and read.fitted.is_empty() and w.bought == ({&"a": 0, &"b": 65535} as Dictionary[StringName, int])
+		and w.tales == ({&"a": 0, &"b": 9} as Dictionary[StringName, int]) and w.marks == 0xFF and w.road == 0xFFFF and w.road_place(0) == 0 and w.road_place(1) == 0
+		and w.road_place(2) == 0 and w.road_place(3) == 0,
+		"0 and 65535 of money, 0 favours, every mark, all four roads at the entrance: read as they are, nothing fitted: %s" % read.error)
+	if w != null:
+		var back: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(read).capture())
+		check_eq([back.get("SOLD"), back.get("TALE"), back.get("LIFE")], [odd["SOLD"], odd["TALE"], odd["LIFE"]], "and written back as they are")
+	# review 5 (M1): a LIFE with one of its two cells only (the marks and no road; a road and no marks, in its low byte, in its high one):
+	# each is read as it is, into a progress, and written back the same.
+	for row: Array in [[PackedByteArray([1, 0x02, 0, 0]), 0x02, 0, "the lamps' mark and no road"], [PackedByteArray([1, 0x80, 0, 0]), 0x80, 0, "a mark without a meaning and no road"],
+			[PackedByteArray([1, 0, 0x30, 0]), 0, 0x0030, "the second road and no mark"], [PackedByteArray([1, 0, 0, 0x40]), 0, 0x4000, "the fourth road and no mark"]]:
+		var life: PackedByteArray = row[0]
+		var life_marks: int = row[1]
+		var life_road: int = row[2]
+		var what: String = row[3]
+		var half: Dictionary[String, PackedByteArray] = plain.duplicate()
+		half["LIFE"] = life
+		var half_read: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(half, plain_order))
+		var hp: WorldProgress = half_read.maps[Config.MAP_SURFACE].progress if half_read.ok() else null
+		check(hp != null and half_read.fitted.is_empty() and hp.marks == life_marks and hp.road == life_road,
+			"a LIFE of %s reads as that (%s: marks %d, road %d)" % [what, half_read.error, hp.marks if hp != null else -1, hp.road if hp != null else -1])
+		if hp != null:
+			check_eq(SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(half_read).capture()).get("LIFE"), life, "a LIFE of %s is written back as it is" % what)
+	# review 5 (N4): a world on its last day, after a dawn there, is a file this build reads (a day past it would be refused: FOLK).
+	var last: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var lp: WorldProgress = last.maps[Config.MAP_SURFACE].progress
+	lp.day = WorldProgress.DAY_MAX
+	check(lp.pass_time(1, 0), "setup: a dawn on the last day")
+	var last_read: WorldSave.Saved = WorldSave.read(last.capture())
+	check(last_read.ok() and last_read.fitted.is_empty() and last_read.maps[Config.MAP_SURFACE].progress.day == WorldProgress.DAY_MAX,
+		"the world on its last day, a dawn later, saves and reads: %s" % last_read.error)
+	lp.day = WorldProgress.DAY_MAX + 1
+	check(not WorldSave.read(last.capture()).ok() and WorldSave.read(last.capture()).error == "FOLK is not one", "(a day past the last would be a file refused)")
+	# A world without progress writes the three sections of nothing and stays without when it is read.
+	var bare: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	bare.maps[Config.MAP_SURFACE].progress = null
+	var bare_file: PackedByteArray = bare.capture()
+	var bare_sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bare_file)
+	var bare_read: WorldSave.Saved = WorldSave.read(bare_file)
+	check_eq([bare_sections.get("SOLD"), bare_sections.get("TALE"), bare_sections.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+		"a world without progress: the three sections of nothing")
+	check(bare_read.ok() and bare_read.maps[Config.MAP_SURFACE].progress == null, "and it reads, still without one: %s" % bare_read.error)
 
 
 # --- main.tscn --------------------------------------------------------------------------------------------------------------------------

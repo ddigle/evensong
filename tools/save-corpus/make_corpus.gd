@@ -7,7 +7,9 @@ extends "res://tests/base_test.gd"
 ##   stored, a workbench, three fields (tilled, planted, watered); a tree chopped and one felled; corrupted ground purified; a death (its
 ##   bag); a character with money, fine herbs, a worn sword and worn armour. Where the build has it: the clock at the afternoon (2-3),
 ##   heretic kinds and an elite (2-3), the corruption spread run fast with a shrine hit and one broken (2-3), the second dungeon mined (R75),
-##   the corrupted saint killed (R77), the altar's second tier (R79), the body colours (2-2).
+##   the corrupted saint killed (R77), the altar's second tier (R79), the body colours (2-2). format-29 (world 7, character 2): every
+##   cell of the wider formats a game can hold, set by hand (_wider_cells), and what only a file holds written into the files, which the
+##   build then opens, carries and writes again (_patch_files).
 ## Then it opens the files again in the same build and checks they give back what it saw (save_corpus_state.gd), and copies them to
 ## --corpus-out as <tag>_world.evw, <tag>_character.json and <tag>_expect.json. Flags after "--": --corpus-out=<dir>, --corpus-tag=<commit>,
 ## --corpus-class=<class>, --corpus-seed=<n>, --corpus-hair=<n>, --corpus-outfit=<n> (2-2 builds).
@@ -74,10 +76,27 @@ func run() -> Array[String]:
 	if main.prayer != null:
 		main.prayer.prayers = 3  # prayers made (the next one's directions), as the build's own restart test
 	_step(main, 120)
+	var wider: bool = _wider_cells(main, p)  # format-29 (after the last tick: nothing moves them before the save)
 	var want: Dictionary = State.describe(main, _cells)
-	want["made"] = {"tag": tag, "did": _did}
 	_quit(main)
 	var store: SaveStore = SaveStore.new(_dir)
+	if wider:
+		# format-29: what only a file holds goes into the files by hand; the build opens them (nothing fitted, and what it saw live is
+		# there), carries them and writes them again: those are the files kept, and what it saw then is the expectation.
+		_patch_files(store.world_path(WORLD), store.character_path(CHARACTER))
+		var mid: Main = await _open(["--world=" + WORLD, "--character=" + CHARACTER])
+		if not check(mid.loaded != null and mid.player != null and mid.loaded.fitted.is_empty(), "the build opens the files with the hand-made cells, nothing fitted"):
+			return failures
+		var seen: Dictionary = State.describe(mid, _cells)
+		for line: String in State.differences(want, seen, "", PackedStringArray(["/gifts", "/kept", "/boss3", "/procession"])):
+			check(false, "opened again the build gives back what it had live: " + line)
+		check_eq(State.normal([seen["gifts"], seen["kept"], seen["boss3"], seen["procession"]]),
+			State.normal([GIFTS, LATER_KEYS, [2, 77, 5, 9, [3, 0], [true, false]], [1, _priest, 2400, 20]]), "and what the files were given by hand")
+		want = seen
+		_quit(mid)
+		var c: CharacterSave.Result = CharacterSave.load_from(store.character_path(CHARACTER))
+		check(c.ok() and c.fitted.is_empty(), "the character file it wrote again reads with nothing fitted: %s %s" % [c.error, c.fitted])
+	want["made"] = {"tag": tag, "did": _did}
 	_copy(store.world_path(WORLD), _out.path_join(tag + "_world.evw"))
 	_copy(store.character_path(CHARACTER), _out.path_join(tag + "_character.json"))
 	var f: FileAccess = FileAccess.open(_out.path_join(tag + "_expect.json"), FileAccess.WRITE)
@@ -394,6 +413,157 @@ static func _free_slot(p: Player) -> int:
 		if i != 6 and p.inventory.slots[i] == null:
 			return i
 	return p.inventory.slots.size() - 1
+
+
+# --- format-29: the wider formats' cells --------------------------------------------------------------------------------------------
+
+## The third boss's section of a world file (BOS3) as only a file can have it: killed, and its fight's record (dead, two pillars, one
+## fallen after three hits).
+const BOS3_RECORD: PackedByteArray = [1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 2, 77, 0, 0, 0, 5, 0, 0, 0, 2, 3, 0, 1, 0, 0, 0]
+## What a later build may have put into the files: gifts it has had, two keys of the character and a villager this build has no word for.
+## Names no build will give a meaning of its own (the fixture is never made again: a real name would one day be read as what it then is).
+const GIFTS: Array = ["hat", "corpus_gift"]
+const LATER_KEYS: Dictionary = {"corpus_records": {"first": [1200, 4294967295], "second": [0.5, -3]}, "corpus_marks": [3, 17]}
+const STRANGER: StringName = &"corpus_stranger"
+## The clock of the wider cells: into the night (day 10 min, then night), as the procession they hold has it.
+const NIGHT_TICKS: int = 40000
+
+var _priest: int = 0
+
+
+## A build with the wider formats (world 7, character 2: the cells of a piece, the six worn parts, the foes' and the day's cells): every
+## cell a running game can hold gets a value of its own, by hand, as that build's tests set them (nothing in play fills most of them
+## yet). False in a build without them. What only a file holds comes after the first quit (_patch_files).
+func _wider_cells(main: Main, p: Player) -> bool:
+	var progress: WorldProgress = main.world_progress()
+	if not State.has_marks() or progress.get("paid") == null or p.inventory.get("worn") == null:
+		return false
+	# A piece's cells: in the bag, worn, in the chest.
+	var keeps: int = _k("HAMMER_KEEPS")
+	for st: ItemStack in p.inventory.slots:
+		if st != null and st.id == &"sword_t1":
+			st.set("rune", 7)
+			st.set("element2", 1)
+			st.set("tempered", 3)
+	if p.inventory.armor != null:
+		p.inventory.armor.set("rune", 1)
+		p.inventory.armor.set("element2", 2)
+		p.inventory.armor.set("tempered", 1)
+	var d: WorldData = main.world.data
+	for at: Vector2i in d.held_chests():
+		for st2: ItemStack in d.chest_at(at).slots:
+			if st2 != null and st2.id == &"pickaxe_t1":
+				st2.set("rune", 15)
+				st2.set("element2", 3)
+				st2.set("tempered", keeps)
+	# The character: the hat hidden, a recipe kept on the screen (the five other parts stay empty: no item of this build is of one).
+	p.inventory.call("set_hide_hat", true)
+	var pin: Crafting.Recipe = null
+	for r: Crafting.Recipe in Crafting.recipes():
+		if pin == null and not r.is_upgrade() and main.hud.call("can_pin", r, p.class_id()):
+			pin = r
+	if check(pin != null and main.hud.has_method("pin_saved"), "a recipe to keep on the screen"):
+		main.hud.call("pin_saved", pin)
+	# The collection: twelve deer killed (two rows registered) and a third row, two rows' counts (the first, the last of this build's table),
+	# every class's chosen skill.
+	var col: Collection = main.world_collection()
+	for i: int in 12:
+		col.note_kill(&"deer")
+	check(col.register(&"first_hide_fine") and col.count() == 3, "three rows of the collection registered: %s" % col.describe())
+	check_eq([col.call("put_count", 0, 258), col.call("put_count", Collection.total() - 1, 65535)], [true, true], "two rows of the collection get a count")
+	for i: int in Config.CLASSES.size():
+		check_eq(col.call("choose", i, 1 + i % 2), true, "class %d's chosen skill" % i)
+	# The day: the second one, into its night, the farmer served on it and someone this build does not know, money bought in two lanes,
+	# favours, the day's marks (one bit without a meaning yet), all four pilgrim roads.
+	progress.call("pass_time", 1, 0)
+	var clock: Object = main.get("day_clock")
+	clock.call("set_ticks", NIGHT_TICKS)
+	progress.call("serve", &"farmer")
+	progress.set("served_unknown", [STRANGER] as Array[StringName])
+	var bought: Dictionary = progress.get("bought")
+	bought[&"stone"] = 60
+	bought[&"herb"] = 7
+	var tales: Dictionary = progress.get("tales")
+	tales[&"farmer"] = 3
+	tales[STRANGER] = 2
+	progress.call("mark", 0x82)
+	for road: int in 4:
+		progress.call("set_road_place", road, [14, 0, 9, 3][road])
+	# The foes: the third boss killed, who paid for each call, the elites' rest, every mark of a heretic, a priest on the surface for the
+	# night's procession to follow.
+	progress.set("boss3_defeated", true)
+	for boss: int in 3:
+		progress.call("set_paid", boss, [0x09, 0x1F, 0x04][boss])
+	var given: Array = [[true, 0, false, false], [false, 2, false, false], [false, 0, true, true], [false, 1, false, false]]
+	var n: int = 0
+	for m: int in main.arenas:
+		var a: Arena = main.arenas[m]
+		a.set("elite_rest", 1234 if m == Config.MAP_SURFACE else 700 + m)
+		for h: HereticSim in a.heretics:
+			if h.alive():
+				var row: Array = given[n % given.size()]
+				h.set("spent", row[0])
+				h.set("sinks", row[1])
+				h.set("bearer", row[2])
+				h.set("torch", row[3])
+				n += 1
+	var surface: Arena = main.arenas[Config.MAP_SURFACE]
+	var from: Vector2i = d.altar_rect.position + Vector2i(-12, -12)
+	for r2: int in range(0, 12):
+		if _priest != 0:
+			break
+		for c: Vector2i in _ring(from, r2):
+			if _plain(d, c):
+				var priest: HereticSim = surface.call("spawn_heretic", Arena.spawn_feet(c), &"priest", true)
+				priest.set("spent", true)
+				priest.set("torch", true)
+				_priest = priest.id
+				break
+	check(_priest != 0 and n >= 2, "a priest stands on the surface, %d heretics have marks" % n)
+	_did.append("wider cells: pieces, hat hidden, pinned %s, collection counts and chosen skills, day %d, calls paid, marks on %d heretics, priest %d"
+		% [pin.id if pin != null else &"", progress.get("day"), n, _priest])
+	return true
+
+
+## What only a file holds (no game fills it): the third boss's fight and the night's procession in the world file `world`, the gifts had
+## and a later build's keys in the character file `character`. Written into the files the build just wrote; the build then opens them,
+## carries them and writes them again (run).
+func _patch_files(world: String, character: String) -> void:
+	var walk: PackedByteArray = [1, 1, 0, 0, 0, 0, 0x60, 0x09, 20, 0]  # from the second shrine, 2400 ticks prayed, 20 escorts gone
+	walk.encode_u32(2, _priest)
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(world)
+	var out: PackedByteArray = bytes.slice(0, 12)  # "EVSW", u16 version, u16 flags, u32 sections
+	var at: int = 12
+	var put: int = 0
+	for i: int in bytes.decode_u32(8):
+		var tag: String = bytes.slice(at, at + 4).get_string_from_ascii()
+		var size: int = bytes.decode_u32(at + 4)
+		var payload: PackedByteArray = bytes.slice(at + 8, at + 8 + size)
+		if tag == "BOS3" or tag == "PROC":
+			payload = BOS3_RECORD if tag == "BOS3" else walk
+			put += 1
+		var head: PackedByteArray = tag.to_ascii_buffer()
+		head.resize(8)
+		head.encode_u32(4, payload.size())
+		out.append_array(head)
+		out.append_array(payload)
+		at += 8 + size
+	var md5: HashingContext = HashingContext.new()
+	md5.start(HashingContext.HASH_MD5)
+	md5.update(out)
+	out.append_array(md5.finish())
+	check(put == 2 and at + 16 == bytes.size(), "the world file's BOS3 and PROC found")
+	var wf: FileAccess = FileAccess.open(world, FileAccess.WRITE)
+	wf.store_buffer(out)
+	wf.close()
+	var sheet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(character))
+	sheet["gifts"] = GIFTS
+	for key: String in LATER_KEYS:
+		sheet[key] = LATER_KEYS[key]
+	var cf: FileAccess = FileAccess.open(character, FileAccess.WRITE)
+	cf.store_string(JSON.stringify(sheet, "\t", false))
+	cf.close()
+	_did.append("by hand into the files: BOS3's fight, PROC, gifts, a later build's keys")
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------------------------

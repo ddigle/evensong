@@ -89,19 +89,29 @@ func _holds(inv: Inventory, c: CharacterSave.Sheet) -> bool:
 	for i: int in Config.INVENTORY_SLOTS:
 		var a: ItemStack = inv.stack_at(i)
 		var b: ItemStack = c.stacks[i]
-		if (a == null) != (b == null):
+		if not Storage.same_stack(a, b):  # format-29 (review): every field of a piece, its inscription and tempered uses too
 			return false
-		if a != null and (a.id != b.id or a.count != b.count or a.grade != b.grade or a.durability != b.durability):
+	for i: int in c.worn.size():
+		if not Storage.same_stack(inv.worn[i], c.worn[i]):  # format-29: the five other parts
 			return false
-	if (inv.armor == null) != (c.armor == null):
-		return false
-	return inv.armor == null or (inv.armor.id == c.armor.id and inv.armor.durability == c.armor.durability)
+	return Storage.same_stack(inv.armor, c.armor) and inv.hide_hat == c.hide_hat
 
 
 func _check_join_with_character() -> void:
 	var r: Rig = _rig(PALADIN)
 	var bob: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
+	# format-29: a hat it hides, and something on every part (five armours called a hat, gloves, a bottom, shoes and a cloak while this joins:
+	# this build has items of the first alone).
+	TestNet.as_parts(true)
+	for i: int in TestNet.PART_PIECES.size():
+		bob.worn[i] = ItemStack.new(TestNet.PART_PIECES[i], 1, ItemDB.Grade.NONE, 20 + i)
+	bob.worn[1].tempered = 2
+	bob.hide_hat = true
 	var c: Client = _join_as_client(r, 101, ARCHER, bob)
+	TestNet.as_parts(false)
+	check(member_of_peer(r, 101) != null and member_of_peer(r, 101).player.inventory.worn[0] != null and c.s.local != null
+		and c.s.local.player.inventory.worn[4] != null and c.s.local.player.inventory.worn[4].durability == 24 and c.s.local.player.inventory.hide_hat,
+		"format-29: what it wears on every part and its hidden hat reached the host and came back (the checks below compare each)")
 	var m: NetMember = member_of_peer(r, 101)
 	if not check(c.s.active and m != null, "a client with its character is welcomed (%s)" % c.s.end_reason):
 		_free_rig(r)
@@ -178,11 +188,19 @@ func _check_hostile_characters() -> void:
 	var unknown: PackedByteArray = good.duplicate()
 	unknown[5] = ItemDB.count() + 7
 	var too_many: PackedByteArray = good.duplicate()
-	too_many[11] = 255  # the money slot's count: past its stack (a negative count written as a byte)
+	too_many[5 + NetProtocol.GEAR_SLOT_BYTES + 1] = 255  # the money slot's count (after the bow's slot): past its stack (a negative count written as a byte)
 	var older: PackedByteArray = NetProtocol.encode_sheet(TestNet.rich_sheet(ARCHER), NetProtocol.VERSION - 1)
+	# format-29: a piece on a part that is not its own (every armour of this build is a top: none can be a hat), a worn flag this build has not.
+	var hat_top: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
+	hat_top.worn[0] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 9)
+	var flagged: PackedByteArray = good.duplicate()
+	var flags_at: int = good.size() - 1 - 1 - TestNet.rich_sheet(ARCHER).name.length() - 1 - NetProtocol.seen_bytes() - 1
+	check_eq(good[flags_at], 0, "setup: the worn flags are where the test expects them, 0")
+	flagged[flags_at] = 2
 	var cases: Array = [
 		[huge, ARCHER, "bytes, at most"], [unknown, ARCHER, "unknown item"], [too_many, ARCHER, "count 255"],
 		[good, CLERIC, "the character's class is archer, the hello says cleric"], [older, ARCHER, "version %d" % (NetProtocol.VERSION - 1)],
+		[NetProtocol.encode_sheet(hat_top), ARCHER, "hat holds armor_t1, which is worn as armor"], [flagged, ARCHER, "worn flags 2"],
 	]
 	var peer: int = 120
 	var drops: int = r.surface.data.drops.size()
@@ -223,6 +241,18 @@ func _check_old_hello() -> void:
 	var payload: PackedByteArray = msgs[0][2] if msgs.size() == 1 else PackedByteArray()
 	check(msgs.size() == 1 and payload.size() == 1 and NetProtocol.decode_refusal(payload) == "version" and member_of_peer(r, 140) == null,
 		"a version %d hello: refused as version in one byte (what it reads)" % (NetProtocol.VERSION - 1))
+	# v29: the build before this one and the one after, each as it joins: its own version's sheet first, then its hello. The answer is the one
+	# byte, nobody is in the room, and the sheet is never read (read, it would be refused as "character" with a reason behind it).
+	var peer: int = 141
+	for version: int in [NetProtocol.VERSION - 1, NetProtocol.VERSION + 1]:
+		r.host.on_sheet(peer, NetProtocol.encode_sheet(TestNet.rich_sheet(ARCHER), version))
+		r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(ARCHER), version))
+		var heard: Array[Array] = r.s.take_for(peer)
+		var answer: PackedByteArray = heard[0][2] if heard.size() == 1 else PackedByteArray()
+		check(heard.size() == 1 and answer.size() == 1 and NetProtocol.decode_refusal(answer) == "version" and member_of_peer(r, peer) == null
+			and not r.host.pending_sheets.has(peer) and r.s.members.size() == 1,
+			"a version %d sheet, then its hello: refused as version in one byte, nobody joined, the sheet not read" % version)
+		peer += 1
 	check(NetProtocol.encode_hello(0).size() == NetProtocol.HELLO_SIZE and NetProtocol.HELLO_SIZE == 3,
 		"the hello stays 3 bytes (an older or newer host reads its version)")
 	_free_rig(r)
@@ -245,14 +275,31 @@ func _check_host_opens_world() -> void:
 	var rich: SaveWorldTest.Rig = helper._rich()
 	failures.append_array(helper.failures)
 	rich.quiesce()
+	SaveWorldTest.fill_foes_cells(rich)  # format-29: the foes' cells, each with a value of its own (nothing in a session sets them)
 	var file: PackedByteArray = rich.capture()
 	var saved: WorldSave.Saved = WorldSave.read(file)
-	if not check(saved.ok(), "the rich world reads: %s" % saved.error):
+	if not check(saved.ok() and saved.fitted.is_empty(), "the rich world reads: %s %s" % [saved.error, "; ".join(saved.fitted)]):
 		return
 	var r: Rig = _rig_with(PALADIN, saved, null)
 	var first: PackedByteArray = WorldSave.capture(r.host.live_world("rig", saved.ticks))
 	var a: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(file)
 	var b: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(first)
+	# format-29: what the host has no sim for it hands back as the file had it (the third boss's record, the procession), and what its
+	# arenas and its progress took it writes from them (the elites' rest, the heretics' marks, who paid for a call).
+	var none: Dictionary[String, PackedByteArray] = SaveWorldTest.foes_none()
+	var marks: PackedByteArray = []
+	for at: int in SaveWorldTest.arena_marks_at(a["ARN0"]):
+		marks.append(a["ARN0"][at])
+	var marked: int = mini(marks.size(), SaveWorldTest.FOES_MARKS.size())
+	check(marked > 0 and marks.slice(0, marked) == SaveWorldTest.FOES_MARKS.slice(0, marked) and a["ARN0"].decode_u32(a["ARN0"].size() - 4) == 1234
+		and a["BOS3"] != none["BOS3"] and a["CALL"] != none["CALL"] and a["PROC"] != none["PROC"] and a["PROC"][1] == 1,
+		"setup: the file has every foes' cell with a value of its own (%d heretics marked)" % marked)
+	for tag: String in ["ARN0", "ARN1", "BOS3", "CALL", "PROC", "DGEN"]:
+		check_eq(b.get(tag, PackedByteArray()), a.get(tag, PackedByteArray()), "format-29: the host writes %s back as the file had it" % tag)
+	var host_arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	check(host_arena.elite_rest == 1234 and r.host.arenas[Config.MAP_DUNGEON].elite_rest == Config.HERETIC_ELITE_REST_TICKS
+		and r.host.world_progress().boss3_defeated and r.host.world_progress().paid == PackedInt32Array([0x09, 0x1F, 0x04]),
+		"format-29: the host's arenas go on with the file's rest, its progress has the third boss and who paid")
 	var differ: PackedStringArray = []
 	for tag: String in WorldSave.TAGS:
 		if tag != "META" and tag != "MAP0" and a.get(tag, PackedByteArray()) != b.get(tag, PackedByteArray()):
@@ -300,6 +347,32 @@ func _check_host_opens_world() -> void:
 			drift.append(tag)
 	check(drift.is_empty(), "the host's file opened by a host again writes the same file (drift: %s)" % ", ".join(drift))
 	note("a host opening the rich world: %d B in, %d B out" % [file.size(), first.size()])
+	# format-29 (review 6): the file's procession is its night's, for a host as alone: through the dusk, the night and the dawn the host
+	# writes it as the file had it, and when its clock is past its end (WorldProgress.day_began: the host counts no day, its clock goes
+	# round all the same) it writes none. An edge of the clock, never the hour it is.
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	var cycle: int = DayClock.cycle()
+	var host_file: Callable = func() -> Dictionary[String, PackedByteArray]:
+		return SaveWorldTest.sections_of(WorldSave.capture(r2.host.live_world("rig", again.ticks)))
+	for row: Array in [[dusk - 1, "the dusk begins"], [dusk + 5, "on in the dusk"], [Config.DAY_TICKS - 1, "the night falls"],
+			[cycle - Config.DAWN_TICKS - 1, "the dawn comes"], [cycle - 2, "the dawn's last tick"]]:
+		var from: int = row[0]
+		r2.host.day.set_ticks(from)
+		r2.host._step_day()
+		var then: Dictionary[String, PackedByteArray] = host_file.call()
+		check_eq([r2.host.day.ticks, then["PROC"]], [from + 1, a["PROC"]], "format-29: %s (tick %d, %s): the host writes the file's procession still" % [
+			row[1], r2.host.day.ticks, DayClock.PHASE_NAMES[r2.host.day.phase()]])
+	r2.host.day.pinned = true
+	r2.host._step_day()
+	var still: Dictionary[String, PackedByteArray] = host_file.call()
+	check_eq([r2.host.day.ticks, still["PROC"]], [cycle - 1, a["PROC"]], "format-29: a clock that stands still on its last tick: nothing ends")
+	r2.host.day.pinned = false
+	var day_was: int = r2.host.world_progress().day
+	r2.host._step_day()
+	var ended: Dictionary[String, PackedByteArray] = host_file.call()
+	check(r2.host.day.ticks == 0 and r2.host.world_progress().day == day_was, "format-29: the host's clock is past its end (it counts no day)")
+	check_eq(ended["PROC"], none["PROC"], "format-29: the procession was that night's: the host writes none from here")
+	check_eq(ended["ARN0"], c["ARN0"], "format-29: the surface's heretics as before: its priest is there, the torch a heretic carries stays its own")
 	_free_rig(r2)
 
 

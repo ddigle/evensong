@@ -1,7 +1,8 @@
 class_name ChoiceCasts
 extends RefCounted
 ## The choice skills (key 3, Config.CHOICE_ROWS) at work on one arena: a cast comes down on its spots one after another and meets each foe,
-## root and pillar once. Offline only (nothing of it is on the wire), rules only: the 3D view reads `list` (view3d/casts3d.gd).
+## root and pillar once. Rules only: the 3D view reads `list` (view3d/casts3d.gd). A session's host tells its clients of each once (`event`); on
+## a client's mirror (NetCombat) they strike nobody: `shown` makes one of what was told and `show_at` moves it on.
 
 
 class Cast:
@@ -27,12 +28,29 @@ class Cast:
 	var met: Dictionary[int, bool] = {}
 	## star_rain: whom each spot is for (instance ids; empty: whoever stands there).
 	var marks: PackedInt64Array = PackedInt64Array()
-	## bulwark: where it broke what flew in (for the picture).
+	## upheaval: how long what has risen stops shots after its last blow (ticks).
+	var cover: int = 0
+	## bulwark, upheaval: where it broke what flew in (for the picture).
 	var broken: PackedVector2Array = PackedVector2Array()
+	## The `marks` as a session names them (NetProtocol.CastFoe, id); whether its clients were told of it.
+	var foes: Array[Vector2i] = []
+	var announced: bool = false
+	## A mirror's: how many came down too long before it was first seen here to be shown or heard (LATE_TICKS).
+	var missed: int = 0
+	## rose_window, a mirror's: whom its light was about to get up when last asked (raising; an instance id).
+	var friend: int = 0
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
 		return delay + i * every
+
+	## How many ticks its rocks still stop shots (0: none, or no more).
+	func cover_left() -> int:
+		return maxi(lands_at(spots.size() - 1) + cover - age, 0) if cover > 0 else 0
+
+	## The tick it is gone from the list.
+	func over_at() -> int:
+		return lands_at(spots.size() - 1) + (maxi(Config.CHOICE_SHOW_TICKS, cover + Config.CHOICE_SINK_TICKS) if cover > 0 else Config.CHOICE_SHOW_TICKS)
 
 	## Whether feet at `pos` are past its end.
 	func past(pos: Vector2) -> bool:
@@ -48,12 +66,16 @@ class Cast:
 
 ## PROVISIONAL (IMPL): from this many on, the stale ones among an archer's marks are thrown out at his next hit.
 const HITS_KEPT: int = 32
+## PROVISIONAL (IMPL): a blow this long past when a session's client first sees its cast is not shown again (who came in later; ticks).
+const LATE_TICKS: int = 30
 
 var list: Array[Cast] = []
 ## Ticks stepped: Arena.now stands still offline (only a session's host sets it).
 var clock: int = 0
 ## Whom the archers with star_rain in slot 3 hit, and when (clock): player -> foe -> tick, by instance ids.
 var _hit: Dictionary[int, Dictionary] = {}
+## A session client's (NetCombat): it only shows, what stops on them and whom they hit is the host's word.
+var mirror: bool = false
 var _arena: WeakRef
 
 
@@ -80,6 +102,9 @@ func note(by: int, what: Object) -> void:
 			if clock - at > Skills.num_i(Skills.STAR_RAIN, "marks_ticks"):
 				hit.erase(foe)
 	hit[what.get_instance_id()] = clock
+	var a: Arena = _arena.get_ref()
+	if a.logging:
+		a.shot_events.append(_mark_event(a.slot_of(by), name_of(what), a.now))
 
 
 ## Player `p` casts choice skill `id`, `damage` strong: on the point its action started with, in a line toward it, on the foes he marked, or
@@ -87,6 +112,8 @@ func note(by: int, what: Object) -> void:
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
 	var c: Cast = plan(id, p, p.action_target)
+	for foe: int in c.marks:
+		c.foes.append(name_of(instance_from_id(foe)))
 	c.id = a.next_id
 	a.next_id += 1  # taken though nobody is found: what the arena makes next is by its number
 	if id == Skills.STAR_RAIN and c.marks.is_empty():
@@ -105,24 +132,155 @@ func plan(id: StringName, p: Player, target: Vector2) -> Cast:
 	c.skill = id
 	c.owner_id = p.get_instance_id()
 	c.from = p.sim_position
-	c.radius = Skills.num_f(id, "radius_px")
-	c.delay = Skills.num_i(id, "delay_ticks")
-	c.every = Skills.num_i(id, "step_ticks")
+	_measure(c)
 	if Skills.at_point(id):
 		c.spots.append(target)
 	elif id == Skills.STAR_RAIN:
 		_mark(c)
-	elif Skills.num_f(id, "reach_px") <= 0.0:
+	elif not runs(id):
 		for i: int in maxi(Skills.num_i(id, "tolls"), 1):
 			c.spots.append(c.from)
 	else:
 		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
 		var way: Vector2 = target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
-		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
 		c.spots = line(p.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	return c
 
+
+## What the row of its skill says of cast `c`.
+static func _measure(c: Cast) -> void:
+	c.radius = Skills.num_f(c.skill, "radius_px")
+	c.delay = Skills.num_i(c.skill, "delay_ticks")
+	c.every = Skills.num_i(c.skill, "step_ticks")
+	c.cover = Skills.num_i(c.skill, "cover_ticks")
+	if runs(c.skill):
+		c.reach = Skills.num_f(c.skill, "reach_px") + Config.CHOICE_PAST_PX
+
+
+## Whether choice skill `id` goes along a line.
+static func runs(id: StringName) -> bool:
+	return Skills.num_f(id, "reach_px") > 0.0
+
+
+# --- a session ----------------------------------------------------------------------------------------------------------------------------
+
+## How a session names foe `what` of this map.
+static func name_of(what: Object) -> Vector2i:
+	if what is HereticSim:
+		var h: HereticSim = what
+		return Vector2i(NetProtocol.CastFoe.HERETIC, h.id)
+	if what is CreatureSim:
+		var q: CreatureSim = what
+		return Vector2i(NetProtocol.CastFoe.CREATURE, q.id)
+	return Vector2i(NetProtocol.CastFoe.BOSS, 0)
+
+
+## The event of cast `c` at host tick `now` (as Arena.strike_event: a client's age of it is the host's).
+static func event(c: Cast, slot: int, now: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.CAST
+	e.id = c.id
+	e.item = c.skill
+	e.owner = slot
+	e.tick = now - c.age
+	e.pos = c.from
+	e.angle = c.dir.angle()
+	e.spots = c.spots.duplicate()
+	e.foes = c.foes.duplicate()
+	return e
+
+
+static func _mark_event(slot: int, foe: Vector2i, now: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.CAST_MARK
+	e.owner = slot
+	e.sub = foe.x
+	e.id = foe.y
+	e.tick = now
+	return e
+
+
+## The cast event `e` tells of, for a mirror to show.
+static func shown(e: NetProtocol.ShotEvent) -> Cast:
+	var c: Cast = Cast.new()
+	c.id = e.id
+	c.skill = e.item
+	c.from = e.pos
+	_measure(c)
+	if runs(c.skill):
+		c.dir = Vector2.from_angle(e.angle)
+	c.spots = e.spots.duplicate()
+	c.foes = e.foes.duplicate()
+	return c
+
+
+## A mirror first sees cast `c`, `age` ticks old. False: nothing of it is left to see.
+static func begun(c: Cast, age: int) -> bool:
+	while c.missed < c.spots.size() and age - c.lands_at(c.missed) > LATE_TICKS:
+		c.missed += 1
+	return c.missed < c.spots.size() or c.cover > 0
+
+
+## A mirror's cast `c` is `age` ticks old now: what has come down by then has, and its stars hang over their foes as they are drawn.
+func show_at(c: Cast, age: int) -> void:
+	c.age = maxi(age, c.age)
+	for i: int in range(c.done, c.foes.size()):
+		var foe: Object = _named(c.foes[i])
+		var now_at: Vector2 = _stands(foe.get_instance_id()) if foe != null else Vector2.INF
+		if now_at != Vector2.INF:
+			c.spots[i] = now_at
+	while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
+		c.done += 1
+		_met_here(c, c.spots[c.done - 1])
+
+
+## Whom a mirror's cast `c` meets at `at`, as they stand here: for the picture (the roots round them, the light out of them).
+func _met_here(c: Cast, at: Vector2) -> void:
+	var a: Arena = _arena.get_ref()
+	for h: HereticSim in a.heretics:
+		if a.in_circle(at, c.radius, h) and not c.past(h.pos):
+			c.meets(h)
+	for q: CreatureSim in a.hunted():
+		if a.creature_in_circle(at, c.radius, q) and not c.past(q.pos):
+			c.meets(q)
+	if a.boss != null and a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos):
+		c.meets(a.boss.sim)
+
+
+## Whether cast `c` is one that shots break on (stops).
+static func breaks(c: Cast) -> bool:
+	return c.cover > 0 or c.skill == Skills.BULWARK
+
+
+## A mirror: whom player `by` (node instance id) hit, as the host told: name_of -> the tick, at tick `now`.
+func take_marks(by: int, told: Dictionary[Vector2i, int], now: int) -> void:
+	clock = now
+	var hit: Dictionary = {}
+	for name: Vector2i in told:
+		var foe: Object = _named(name)
+		if foe != null:
+			hit[foe.get_instance_id()] = told[name]
+	_hit = {by: hit}
+
+
+## The foe of this map a session names so (name_of; null: it is not here).
+func _named(name: Vector2i) -> Object:
+	var a: Arena = _arena.get_ref()
+	if name.x == NetProtocol.CastFoe.BOSS:
+		return a.boss.sim if a.boss != null else null
+	if name.x == NetProtocol.CastFoe.HERETIC:
+		for h: HereticSim in a.heretics:
+			if h.id == name.y:
+				return h
+		return null
+	for q: CreatureSim in a.hunted():
+		if q.id == name.y:
+			return q
+	return null
+
+
+# --- where it comes down ------------------------------------------------------------------------------------------------------------------
 
 ## The points `step` px apart from `from` along `dir` out to `reach`, as far as nothing stops a shot; the last one flush with what does.
 static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, step: float) -> PackedVector2Array:
@@ -186,11 +344,14 @@ func _stands(foe: int) -> Vector2:
 	return Vector2.INF
 
 
-## A bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands: it breaks there.
+## A foe's bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands or into a rock that has risen: it breaks there.
+## One let go inside flies out (of a rock: as far as the next one).
 func stops(from: Vector2, to: Vector2) -> bool:
+	if mirror:
+		return false
 	for c: Cast in list:
-		if c.skill == Skills.BULWARK and c.done == 0:
-			var mid: Vector2 = Combat.body_point(c.spots[0])
+		for i: int in c.done if c.cover_left() > 0 else int(c.skill == Skills.BULWARK and c.done == 0):
+			var mid: Vector2 = Combat.body_point(c.spots[i])
 			if from.distance_to(mid) > c.radius and to.distance_to(mid) <= c.radius:
 				c.broken.append(to)
 				return true
@@ -213,7 +374,8 @@ func step(players: Array[Player] = []) -> void:
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
 			_land(c, c.spots[c.done - 1])
-		if c.age < c.lands_at(c.spots.size() - 1) + Config.CHOICE_SHOW_TICKS:
+			_raise(c, players)
+		if c.age < c.over_at():
 			going.append(c)
 	list = going
 
@@ -232,6 +394,46 @@ func _heal(c: Cast, players: Array[Player]) -> void:
 			a.count("cast_healed", gained)
 			a.heal_threat(c.owner_id, p, gained, players)
 			a.add_burst(Arena.BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), c.owner_id)
+
+
+## rose_window: as its light ends, who is down in it gets up.
+func _raise(c: Cast, players: Array[Player]) -> void:
+	if Skills.num_i(c.skill, "raises") <= 0:
+		return
+	var p: Player = raised(c.spots[0], c.radius, c.owner_id, players)
+	if p == null:
+		return
+	p.revive_now()
+	var a: Arena = _arena.get_ref()
+	a.count("revived")
+	a.count("cast_raised")
+
+
+## The one of `players` a rose window's light at `at` gets up when it ends in `ticks`: of those down in it who have longer than that left, the
+## nearest to its middle. Not its caster `by` (○: put down before a fall it would be a second life). Null: nobody.
+static func raised(at: Vector2, radius: float, by: int, players: Array[Player], ticks: int = -1) -> Player:
+	var best: Player = null
+	for p: Player in players:
+		if p.vitals.life != Vitals.Life.DOWN or p.get_instance_id() == by or Config.DOWN_TICKS - p.vitals.life_ticks <= ticks:
+			continue
+		var far: float = p.sim_position.distance_to(at)
+		if far <= radius and (best == null or far < best.sim_position.distance_to(at)):
+			best = p
+	return best
+
+
+## How far the light over `p` has come to getting it up (0..1; 0: none is about to), as things stand: for its bars. On a mirror too.
+func raising(p: Player, players: Array[Player]) -> float:
+	var share: float = 0.0
+	for c: Cast in list:
+		if Skills.num_i(c.skill, "raises") <= 0:
+			continue
+		if c.done == 0 and raised(c.spots[0], c.radius, c.owner_id, players, c.delay - c.age) == p:
+			c.friend = p.get_instance_id()
+			share = maxf(share, float(c.age) / c.delay)
+		elif mirror and c.done > 0 and c.friend == p.get_instance_id():
+			share = 1.0  # her own cast is drawn a few ticks ahead of her friends: he is about to be seen getting up
+	return share
 
 
 ## It comes down though its caster is down by now, as an arrow in the air does (whoever is hit does not turn to one that is down).

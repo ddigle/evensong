@@ -36,6 +36,8 @@ func run() -> Array[String]:
 	_check_actions()
 	_check_shield()
 	_check_others()
+	_check_light_dash()
+	_check_light_dash_far()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -136,7 +138,7 @@ func _check_shield() -> void:
 	check(s.p.vitals.hp < hp and s.p.vitals.flash_ticks > 0 and not s.p.vitals.invulnerable() and not s.p.vitals.staggered(),
 		"a pulse: hurt and flashed, no shield, no stagger")
 	hp = s.p.vitals.hp
-	check(s.p.take_hit(Config.HERETIC_DAMAGE, true) & PlayerSim.HURT != 0 and hp - s.p.vitals.hp == 7 and s.p.vitals.staggered() and s.p.vitals.invulnerable(),
+	check(s.p.take_hit(Config.HERETIC_DAMAGE, true) & PlayerSim.HURT != 0 and hp - s.p.vitals.hp == 9 and s.p.vitals.staggered() and s.p.vitals.invulnerable(),
 		"a knife in the same tick lands whole, and staggers")
 	# pools over each other: as fast as one
 	var lost: Array[int] = []
@@ -193,3 +195,89 @@ func _check_others() -> void:
 	var f: InPool = in_pool("paladin", &"armor_t2")
 	f.a._burn(f.a.pools[0], [f.p] as Array[Player])  # as Arena steps `fires`
 	check(f.p.vitals.staggered() and f.p.vitals.invulnerable(), "burning ground staggers the silver armour too")
+
+
+## ● R116: the rare armour's dash, played as a key is: it starts with 28 and takes 28, in no other armour, not once broken.
+func _check_light_dash() -> void:
+	for id: StringName in [&"", &"armor_t1", &"armor_t2", &"armor_rare", &"armor_rare_fire", &"armor_t2_ice"] as Array[StringName]:
+		for left: int in [1, 0] as Array[int]:
+			var light: bool = String(id).begins_with("armor_rare") and left > 0
+			for stamina: int in [27, 28, 34, 35] as Array[int]:
+				var p: Player = _dasher(id, left)
+				p.vitals.stamina = stamina
+				p.begin_tick()
+				p.tick_controls(Vector2i.RIGHT, p.sim_position + Vector2(40, 0), false, false, false, TICK, true)
+				var cost: int = 28 if light else 35
+				check(p.vitals.dashing() == (stamina >= cost) and p.vitals.stamina == (stamina - cost if stamina >= cost else stamina),
+					"%s (%d left), stamina %d: dashing %s, %d left of it" % [id, left, stamina, p.vitals.dashing(), p.vitals.stamina])
+	var bare: Player = _dasher(&"armor_rare", 1)
+	bare.gear_on = false
+	check_eq(bare.dash_cost(), 35, "where gear does nothing")
+
+
+func _dasher(armor: StringName, left: int) -> Player:
+	var p: Player = Player.new()
+	p.setup(C.open_world(Vector2i(80, 20)), "paladin", C.feet(Vector2i(12, 10)))
+	_nodes.append(p)
+	p.gear_on = true
+	if not armor.is_empty():
+		p.inventory.armor = ItemStack.new(armor, 1, 0, left)
+	return p
+
+
+## A guest dashing whenever they may, the host's word five ticks late each way: with the armour the same on both sides no correction at all. The
+## worst moment for each change on the host (off, on, broken, off): just as a dash of the guest's is on its way. The host has the last word: a
+## dash it has no stamina for is undone, and all is alike again once the bag is there.
+func _check_light_dash_far() -> void:
+	const LATE: int = 5
+	var host: Player = _dasher(&"armor_rare", 100)
+	var bag: Player = _dasher(&"armor_rare", 100)  # the guest's own copy: only what they wear counts
+	var c: Prediction = Prediction.new()
+	c.setup(host.data, host.sim_position, host.facing, 0)
+	var up: Array[NetProtocol.InputFrame] = []
+	var down: Array[NetProtocol.PlayerState] = []
+	var worn: Array[ItemStack] = []
+	var asked: int = 0
+	var dashes: int = 0
+	var changes: int = 0
+	var changed_at: int = 0
+	var settled: int = 0
+	var undone: Array[int] = []
+	for t: int in 4000:
+		var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, Vector2i.RIGHT if (t / 60) % 2 == 0 else Vector2i.LEFT)
+		f.dash = not c.sim.vit.dashing() and c.sim.vit.dash_cooldown <= 1 and c.sim.vit.stamina >= bag.dash_cost()
+		asked += int(f.dash)
+		up.append(c.step_frame(f, bag.dash_cost()))
+		if f.dash and changes < 4 and t >= 800 * (changes + 1):
+			check(c.vitals_corrections == settled and c.corrections == undone.size(), "before change %d: nothing to set right (%s)" % [changes, c.last_vitals_mismatch])
+			host.inventory.armor = [null, ItemStack.new(&"armor_rare", 1, 0, 100), ItemStack.new(&"armor_rare", 1, 0, 0), null][changes]
+			changes += 1
+			changed_at = t
+		if up.size() > LATE:
+			var g: NetProtocol.InputFrame = up.pop_front()
+			host.begin_tick()
+			dashes += int(host.step_frame(g, TICK) & PlayerSim.DASHED != 0)
+			var s: NetProtocol.PlayerState = NetProtocol.PlayerState.new()
+			s.map = c.map
+			s.pos = host.sim_position
+			s.facing = host.facing
+			s.walking = host.walking
+			s.vitals = host.vitals.copy()
+			s.ack = g.seq
+			down.append(s)
+			worn.append(host.inventory.armor.copy() if host.inventory.armor != null else null)
+		if down.size() > LATE:
+			bag.inventory.armor = worn.pop_front()
+			var had: int = c.corrections
+			var heard: NetProtocol.PlayerState = down.pop_front()
+			c.reconcile(heard)
+			if c.corrections > had:
+				undone.append(changes)
+			check(c.sim.vit.stamina >= 0, "tick %d: stamina %d" % [t, c.sim.vit.stamina])
+		if changes > 0 and t == changed_at + 4 * LATE:
+			check(c.vitals_corrections > settled or changes == 4, "change %d: it was seen, and set right" % changes)
+			settled = c.vitals_corrections
+	check_eq(changes, 4, "setup: the four changes")
+	check_eq(c.vitals_corrections, settled, "after the last: nothing more to set right")
+	check(undone.has(1) and undone.has(3) and asked > dashes and dashes >= 30, "setup: a dash undone as the armour came off and as it broke: %s, %d of %d" % [undone, dashes, asked])
+	note("the light dash over a link: %d dashes of %d asked, %d vitals and %d position corrections from four changes" % [dashes, asked, c.vitals_corrections, c.corrections])

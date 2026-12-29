@@ -74,6 +74,11 @@ class Content:
 			if block.size() == 1 and block[0][0] == text:
 				block[0] = [by, block[0][1]]
 
+	## The line `text`, under the first (what the item does).
+	func second(text: String, color: Color = UiText.INK) -> void:
+		if not text.is_empty():
+			blocks.insert(mini(1, blocks.size()), [[text, color]])
+
 	func says(text: String) -> bool:
 		for block: Array in blocks:
 			for seg: Array in block:
@@ -238,9 +243,10 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
 	if s.max_durability() > 0:
-		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
+		var left: Array = [[_left_line(s), BAD if _low(s) else UiText.INK]]
 		if s.tempered > 0 and not s.broken():
-			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
+			left.append([NamesKo.tempered(s.tempered), UiText.GOLD])  # on the same row: with one of its own the longest cards ran over
+		c.blocks.append(left)
 	return c
 
 
@@ -283,7 +289,11 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 	var has: StringName = Element.working(next)
 	var held_firm: bool = armor and Gear.steady_piece(mine)
 	var holds_firm: bool = armor and Gear.steady_piece(next)
-	if was == now and left == left_now and had == has and held_firm == holds_firm:
+	var shot_was: bool = armor and Gear.firm_shot(mine)
+	var shot_now: bool = armor and Gear.firm_shot(next)
+	var dash: int = Gear.dash_cost(mine) if armor else 0
+	var dash_now: int = Gear.dash_cost(next) if armor else 0
+	if was == now and left == left_now and had == has and held_firm == holds_firm and shot_was == shot_now and dash == dash_now:
 		return out
 	out.append([label, UiText.DIM])
 	if was != now or Element.plain(mine.id) != Element.plain(next.id):  # the same piece repaired or enchanted: only what changes
@@ -295,6 +305,10 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
 	if held_firm != holds_firm:
 		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
+	if shot_was != shot_now:
+		out.append([NamesKo.COMPARE_SHOT if shot_now else NamesKo.COMPARE_SHOT_NOT, _better(1 if shot_now else -1)])
+	if dash != dash_now:
+		out.append(["%s %d→%d" % [NamesKo.COMPARE_DASH, dash, dash_now], _better(dash - dash_now)])
 	if had != has:
 		out.append(["%s→%s" % [NamesKo.ELEMENTS.get(had, NamesKo.NO_ELEMENT), NamesKo.ELEMENTS.get(has, NamesKo.NO_ELEMENT)],
 			_better(-1 if has.is_empty() else 1 if had.is_empty() else 0)])
@@ -345,16 +359,17 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		c.icons(made)  # under the stations it goes to
 	var note: String = note_of(s, inv, chests)
 	c.reword(NamesKo.item_note(s.id), note)
+	c.second(with_hat(s, inv))
 	var mine: ItemStack = _rival(inv, s, who)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
-	var spare: PackedStringArray = [third_line(s, who)]
+	var spare: PackedStringArray = [third_line(s, who), with_hat(s, inv)]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
-		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
+		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] not in [NamesKo.COMPARE_STEADY, NamesKo.COMPARE_SHOT])  # its own words above say those
 		c.blocks.append(bare if bare.size() > 1 else rows)
 		spare.append_array([note, NamesKo.item_does(s.id, s.grade)])
 	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
@@ -372,6 +387,15 @@ static func note_of(s: ItemStack, inv: Inventory, chests: Array[WorldData.Chest]
 	return note if UiText.wrap(note, row_width()).size() <= UiText.wrap(whole, row_width()).size() else note.replace(" " + NamesKo.MEND, "\n" + NamesKo.MEND)
 
 
+## What an armour's own numbers leave unsaid: its defence with the hat that goes with it (Config.HAT_OF), the two together what the armour gave
+## alone before there were hats. "" for anything else, for a broken one, and with a hat on.
+static func with_hat(s: ItemStack, inv: Inventory) -> String:
+	var hat: StringName = Config.HAT_OF.get(Element.plain(s.id), &"")
+	if hat.is_empty() or s.broken() or inv == null or inv.piece(Gear.PART_HAT) != null:
+		return ""
+	return NamesKo.WITH_HAT.format({"hat": NamesKo.item(hat), "n": Gear.defence_of(s) + Gear.defence_of(ItemStack.new(hat, 1, 0))})
+
+
 static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:
 	return Gear.rival(inv, s, who.class_id() if who != null else "")
 
@@ -379,38 +403,59 @@ static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:
 static func _against(inv: Inventory, mine: ItemStack) -> String:
 	if mine == null:
 		return ""
-	return NamesKo.COMPARE_WORN if mine == inv.armor else NamesKo.COMPARE_HAND if mine == inv.stack_at(inv.selected) else NamesKo.COMPARE_BAG
+	return NamesKo.COMPARE_WORN if Gear.is_armor(mine.id) else NamesKo.COMPARE_HAND if mine == inv.stack_at(inv.selected) else NamesKo.COMPARE_BAG
 
 
 ## What making `r` would change (compare): a new piece beside the one it takes the place of, the piece it repairs or enchants before and after.
 static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> Array:
 	if r.is_upgrade() or inv == null or Gear.max_durability(r.output) <= 0:
 		return []
+	# format-29: the piece after is the piece itself with only what the craft changes (Crafting.craft): what is cut into it and its tempered
+	# uses stay, as they do when it is made.
 	if r.is_repair():
 		var worn: ItemStack = Gear.most_worn(inv, r.repair)
-		return compare(NamesKo.COMPARE_REPAIR, worn, ItemStack.new(worn.id, 1, worn.grade), who) if worn != null else []
+		if worn == null:
+			return []
+		var mended: ItemStack = worn.copy()
+		mended.durability = mended.max_durability()
+		return compare(NamesKo.COMPARE_REPAIR, worn, mended, who)
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
 		if piece == null or Element.working(piece).is_empty():  # nothing lost: the card's name says what it gets
 			return []
-		return compare(NamesKo.COMPARE_ENCHANT, piece, ItemStack.new(r.output, 1, piece.grade, piece.durability), who)
+		var enchanted: ItemStack = piece.copy()
+		enchanted.id = r.output
+		return compare(NamesKo.COMPARE_ENCHANT, piece, enchanted, who)
 	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
 	var mine: ItemStack = _rival(inv, made, who)
 	return compare(_against(inv, mine), mine, made, who)
 
 
-## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
+## The card of part `part` (Gear.PARTS) with nothing on: how to put a piece of `inv` there on, or where one is made.
+static func of_bare(part: StringName, inv: Inventory) -> Content:
+	var c: Content = Content.new(NamesKo.PARTS[part] + " 칸")
+	c.line(NamesKo.PART_EMPTY)
+	var has: bool = inv.slots.any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == Gear.PARTS.find(part))
+	c.line(NamesKo.PART_WEAR if has else NamesKo.PART_MAKE, UiText.DIM)
+	if has:
+		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), UiText.DIM)
+	return c
+
+
+## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
 static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, chests: Array[WorldData.Chest] = []) -> Content:
 	if worn == null:
-		var c: Content = Content.new("갑옷 칸")
-		c.line("입은 갑옷이 없습니다.")
-		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
+		var c: Content = Content.new("입는 칸")
+		c.line("입은 것이 없습니다.")
+		c.line("입을 것을 손에 들고 클릭하면 입습니다.", UiText.DIM)
 		if not from.is_empty():
 			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.reword(NamesKo.item_note(worn.id), note_of(worn, inv, chests))
+	c2.second(with_hat(worn, inv))
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
+	_fit(c2, BAG_MAX_H, [with_hat(worn, inv)])
 	return c2
 
 
@@ -487,7 +532,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# the saint's relic: where it comes from.
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty():
-		extras = [[NamesKo.item_warns(r.output), BAD], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():
@@ -530,7 +575,11 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Skills.class_damage(who, Skills.num_i(id, "damage"))  # the best weapon of his class in the bag
 	if id == Skills.PIERCING_ARROW or id == Skills.FAN_SHOT:
 		hurts = Collection.arrow_damage(hurts if hurts >= 0 else Skills.num_i(id, "damage"), who)
-	c.line(NamesKo.skill_does(id, hurts))
+	var most: int = -1
+	if id == Skills.ARROW_RAIN:
+		hurts = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.signature_cost(class_id))), who)
+		most = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.resource_cap(class_id))), who)
+	c.line(NamesKo.skill_does(id, hurts, most))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:
@@ -542,10 +591,12 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		else:
 			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
 		c.line(NamesKo.resource_how(class_id), UiText.DIM)
-	var cool: int = Skills.cooldown_ticks(id)
-	if cool > 0:
-		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
+	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
+
+
+static func _with_best(who: Player, damage: int) -> int:
+	return Skills.class_damage(who, damage) if who != null else damage
 
 
 ## Choice skill `id` as player `who` would do it.
@@ -553,7 +604,7 @@ static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
 	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
-	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
+	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
 
 
@@ -575,6 +626,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	c.line(NamesKo.item_does(o.item, o.grade))
 	c.line(NamesKo.item_note(o.item), UiText.DIM)
 	var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
+	c.second(with_hat(piece, inv))
 	var mine: ItemStack = _rival(inv, piece, who)
 	var change: Array = compare(_against(inv, mine), mine, piece, who)
 	if not change.is_empty():
@@ -588,26 +640,34 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 		c.line(NamesKo.hint("buy"), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why), BAD)
-	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item)])
+	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item), with_hat(piece, inv)])
 	return c
 
 
-## A stack of the player's at the merchant: the item and what it sells for.
-static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> Content:
+## A stack of the player's at the merchant: the item, what it sells for and, with `day` (ShopPanel.day), what he still buys of its lane.
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day: WorldProgress = null) -> Content:
 	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
+	var still: int = Shop.still_buys(s.id, day)
+	if still <= 0:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), 0), BAD)
+		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		return c
+	var n: int = mini(s.count, Shop.takes(still, each))
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
-		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
+		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], [("모두 %d" if n == s.count else "%d개에 %%d" % n) % (each * n), UiText.GOLD]])
+	if day != null:
+		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
-	_fit(c, BAG_MAX_H, [third_line(s, who), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 

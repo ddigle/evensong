@@ -27,7 +27,7 @@ var _rains: Array[Vector2i] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
-## Who says hello (VillagerHello), by number: for how many ticks now.
+## Who says hello (VillagerHello) or is glad of what he got, by number: for how many ticks now (below 0: he will hop).
 var _hails: Dictionary[int, int] = {}
 
 
@@ -166,6 +166,24 @@ func _name_nearest(player_feet: Vector2) -> void:
 			v.show_name(v == best, player_feet)
 
 
+## Their names' tags, shown or not.
+func tags() -> Array[HeadName]:
+	var out: Array[HeadName] = []
+	for v: VillagerView in views:
+		if is_instance_valid(v):
+			out.append(v.tag)
+	return out
+
+
+## Villager `id`'s name shown in place of the nearest's, as that would be (not while it speaks, nor in the ring), to a player at `player_feet` (world px).
+func name_him(id: StringName, player_feet: Vector2) -> HeadName:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			views[i].show_name(_last[i] == null or not _last[i].dances, player_feet)
+			return views[i].tag
+	return null
+
+
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.
 func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)
@@ -205,12 +223,12 @@ func say(id: StringName, text: String) -> void:
 func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
 	var best: StringName = &""
 	var least: float = VillagerHello.REACH_PX
+	if views.any(func(v: VillagerView) -> bool: return is_instance_valid(v) and SpeechBubble.anyone(v.get_parent())):
+		return best
 	for i: int in views.size():
 		var v: VillagerView = views[i]
 		if not is_instance_valid(v) or not v.visible:
 			continue
-		if v.bubble.talking():
-			return &""
 		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
 		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
@@ -222,7 +240,12 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 
 ## Villager `id` says hello with `text`: it stops, turns to the player and hops.
 func hail(id: StringName, text: String) -> void:
+	hop(id)
+	say(id, text)
+
+
+## Villager `id` hops, in `wait` ticks, and stands turned to the player meanwhile.
+func hop(id: StringName, wait: int = 0) -> void:
 	for i: int in views.size():
 		if is_instance_valid(views[i]) and views[i].id == id:
-			_hails[i] = 0
-	say(id, text)
+			_hails[i] = -wait

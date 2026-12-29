@@ -108,12 +108,12 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
-## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: neither the choice nor
-## that slot's cooldown is on the wire yet.
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session without the choice skills
+## (NetSession.choice_on) none, whatever stands there, and the host refuses the request that chooses.
 static func slot_skill(p: Player, slot: int) -> StringName:
 	if slot != Slot.CHOICE:
 		return kit_skill(p.class_id(), slot)
-	return &"" if p.skills_clock_external else p.skills.choice
+	return p.skills.choice if p.choice_shared or not p.skills_clock_external else &""
 
 
 ## The skills class `class_id` can choose for slot 3, the first one first.
@@ -130,6 +130,26 @@ static func choice_numbered(class_id: String, n: int) -> StringName:
 		if num_i(id, "number") == n:
 			return id
 	return &""
+
+
+## What key 3 of class `class_id` holds where the world's cell for it says `n` (Collection.chosen_at): with none chosen the class's first.
+static func choice_of(class_id: String, n: int) -> StringName:
+	var kept: StringName = choice_numbered(class_id, n)
+	var can: Array[StringName] = choices(class_id)
+	return can[0] if kept.is_empty() and not can.is_empty() else kept
+
+
+## Choice skill `id` as one byte on the wire: its class's place in Config.CLASSES and its row's number, the two a saved world keeps too.
+static func choice_code(id: StringName) -> int:
+	for class_id: String in Config.CHOICE_SKILLS:
+		if choices(class_id).has(id):
+			return Config.CLASSES.find(class_id) << 4 | num_i(id, "number")
+	return 0
+
+
+## The choice skill of byte `code` (&"": none of this build's).
+static func choice_coded(code: int) -> StringName:
+	return choice_numbered(Config.CLASSES[code >> 4], code & 15) if code >> 4 < Config.CLASSES.size() and code & 15 != 0 else &""
 
 
 static func is_choice(id: StringName) -> bool:
@@ -214,10 +234,13 @@ static func shot_life(id: StringName) -> int:
 	return ceili(num_f(id, "reach_px") / speed * Config.NET_TICK_RATE) if speed > 0.0 else 0
 
 
-## M9c: the longest cooldown of any skill (a skills message's limit), the largest class meter, the longest ward (a ward event's).
+## M9c: the longest cooldown of any skill (a skills message's limit; v29: the choice skills' too, it carries their slot's), the largest
+## class meter, the longest ward (a ward event's).
 static func max_cooldown() -> int:
 	var m: int = 0
 	for id: StringName in Config.SKILLS:
+		m = maxi(m, cooldown_ticks(id))
+	for id: StringName in Config.CHOICE_ROWS:
 		m = maxi(m, cooldown_ticks(id))
 	return m
 
@@ -404,6 +427,11 @@ static func choice_damage(p: Player, id: StringName) -> int:
 	return class_damage(p, num_i(id, "damage")) if num_i(id, "poison_ticks") == 0 else num_i(id, "damage")
 
 
+## The arrow rain's damage for `focus` spent, before the weapon.
+static func focus_damage(focus: int) -> int:
+	return num_i(ARROW_RAIN, "damage") + focus * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100
+
+
 static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
 	var i: int = best_slot(inv, class_id)
 	return Gear.attack_damage(inv.stack_at(i), base) if i >= 0 else base
@@ -499,8 +527,8 @@ static func throw_picks_ally(id: StringName) -> bool:
 ## The ally player `p`'s heal or buff would go to now with the mouse at `cursor` (the highlight under that ally), or null: the
 ## cleric's heal while it is ready, the herbalist's throw while a healing or buff potion is selected.
 static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Player:
-	if not p.vitals.alive() or p.ui_locked or p.carrying_altar or p.prayer_role == Prayer.Role.PRAYING:
-		return null  # M9 review: a panel open or the altar carried refuses the key, so no ring (M10a: nor praying)
+	if _no_ring(p):
+		return null
 	var id: StringName = kit_skill(p.class_id(), Slot.IDENTITY)
 	if id == HEAL and built(HEAL) and p.skills.cooldown(Slot.IDENTITY) == 0:
 		return pick_ally(party, p, cursor, num_f(HEAL, "range_px"))
@@ -509,6 +537,26 @@ static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Play
 		if s != null and throw_picks_ally(s.id):
 			return pick_ally(party, p, cursor, Config.THROW_RANGE_PX)
 	return null
+
+
+## M9 review: a panel open or the altar carried refuses the key, so no ring (M10a: nor praying).
+static func _no_ring(p: Player) -> bool:
+	return not p.vitals.alive() or p.ui_locked or p.carrying_altar or p.prayer_role == Prayer.Role.PRAYING
+
+
+## Whether key 3 of player `p` gets the fallen up from afar (● R116: the cleric who chose the rose window).
+static func raises_afar(p: Player) -> bool:
+	return num_i(slot_skill(p, Slot.CHOICE), "raises") > 0
+
+
+## The friend a rose window player `p` put down now would get up, with the mouse at `cursor` (the ring under him), or null. `wished`: the one the
+## mouse is over, though its light would not come that far or he has not that long left (the ring is grey: go to him).
+static func raise_target(p: Player, party: Array[Player], cursor: Vector2, wished: bool = false) -> Player:
+	if _no_ring(p) or not raises_afar(p) or p.skills.cooldown(Slot.CHOICE) > 0:
+		return null
+	var id: StringName = slot_skill(p, Slot.CHOICE)
+	return ChoiceCasts.raised(cursor if wished else point_for(p, id, cursor), num_f(id, "radius_px"), p.get_instance_id(), party,
+		-1 if wished else impact_tick(id) + num_i(id, "delay_ticks"))
 
 
 ## M9 review: the ring under `target` (aim_target's) shows a press that would be refused: the cleric's heal on an ally at full HP, a healing
@@ -764,8 +812,7 @@ static func _land_signature(p: Player, id: StringName, arena: Arena, party: Arra
 			arena.add_burst(Arena.BurstKind.OATH, p.sim_position, radius, pid, pid)
 			arena.note_ward(warded)  # M9c: a session's clients draw the shield over each of them
 		ARROW_RAIN:
-			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(ARROW_RAIN, "damage")
-				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100), p), p)
+			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, focus_damage(r.spent)), p), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ARROWS, p.action_target, num_f(ARROW_RAIN, "radius_px"),
 				num_i(ARROW_RAIN, "delay_ticks"), r.damage, 0, pid)
 			r.wore = wear_class_weapon(p)

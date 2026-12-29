@@ -86,7 +86,7 @@ extends Node
 ## M11c (hunting, the rare zone, capture, the collection): the host's surface Arena holds the herd and it runs every attack, kill, drop,
 ## respawn, capture and the one Collection of the world (SessionHost). A client gets the creatures near its player as batches (_rpc_wild,
 ## a keyframe _rpc_wild_keyframe) and draws them a buffer behind (net/net_combat.gd), the collection as an absolute message to everyone
-## (_rpc_tally), the rare zone and the collection in the surface's snapshot. A click with the snare is a CAPTURE request; a client predicts
+## (_rpc_tally; format-29: _rpc_world_rows, the rows that changed), the rare zone and the collection in the surface's snapshot. A click with the snare is a CAPTURE request; a client predicts
 ## only its body action.
 ##
 ## M13b (saving in sessions, ● R54): a joiner that brings a saved character sends it just before its hello (_rpc_sheet: the sheet,
@@ -147,6 +147,9 @@ signal room_changed(joined: bool, name: String, class_id: String)
 signal death_bag(map: int, cell: Vector2i)
 ## loop 12-24: entry `id` is new in the world's collection, its `at`th: the host's own as it registers, a client's from the world message.
 signal collection_grew(id: StringName, at: int)
+## The local player's class chose choice skill `id`, on its key 3 from now on (the host's own as it is taken, a client's from the collection
+## message), also when it is the one that was there unchosen.
+signal choice_filled(id: StringName)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]
@@ -164,6 +167,8 @@ var role: Role = Role.OFFLINE
 ## generates them all; a client has the surface and an empty dungeon world it fills on entering).
 var world: GameWorld
 var worlds: Dictionary[int, GameWorld] = {}
+## Key 3 holds a choice skill in this session (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome.
+var choice_on: bool = false
 var options: CliOptions
 var transport: NetTransport
 ## Players by slot.
@@ -353,6 +358,14 @@ func queue_op(op_frame: NetProtocol.InputFrame) -> void:
 	if op_frame.op == NetProtocol.Op.SELECT and local != null:
 		local.player.inventory.select(op_frame.slot)
 	local_ops.append(op_frame)
+
+
+## Whether SWAP request `f` is under way already: waiting for a frame here, or sent and not answered yet (SessionClient.swaps). A swap
+## undoes itself, so a second click on the slot before the first is seen done would put everything back.
+func swap_waits(f: NetProtocol.InputFrame) -> bool:
+	if local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return q.same_request(f)):
+		return true
+	return client != null and client.swap_waits(f)
 
 
 func seconds_running() -> float:
@@ -648,11 +661,28 @@ func _rpc_wild_keyframe(payload: PackedByteArray) -> void:
 		client.on_wild_keyframe(payload)
 
 
-## Client (M11c): the world's collection as the host has it.
+## Client (M11c): the world's collection as the host has it. M12c: the world message (the world's progress, 2-4a: the hour); format-29: the
+## collection has its own (_rpc_world_rows).
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_tally(payload: PackedByteArray) -> void:
 	if role == Role.CLIENT:
 		client.on_tally(payload)
+
+
+## Client (format-29, v29): the collection message (NetProtocol.encode_rows: the kills, the chosen skills, the rows that changed). Its name
+## sorts after `_rpc_world`, the last one before it, so no older RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_world_rows(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_world_rows(payload)
+
+
+## Client (format-29, v29): a player's worn look (NetProtocol.encode_worn), to everyone when it changes. Its name sorts after
+## `_rpc_world_rows`, so no older RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_worn(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_worn(payload)
 
 
 @rpc("authority", "call_remote", "reliable", 0)
@@ -777,6 +807,14 @@ func send_wild_keyframe(peer: int, payload: PackedByteArray) -> void:
 
 func send_tally(peer: int, payload: PackedByteArray) -> void:
 	_rpc_tally.rpc_id(peer, payload)
+
+
+func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+	_rpc_world_rows.rpc_id(peer, payload)
+
+
+func send_worn(peer: int, payload: PackedByteArray) -> void:
+	_rpc_worn.rpc_id(peer, payload)
 
 
 func send_go(peer: int) -> void:
