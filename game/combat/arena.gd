@@ -312,6 +312,10 @@ var spawn_cells: Array[Vector2i] = []:
 		_spawn_cells_due = false
 		spawn_cells = v
 var _spawn_cells_due: bool = false
+## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
+var _grounds: Array[Dictionary] = []
+var _grounds_ways: int = 0
+var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
 ## Counters for logs and tests.
@@ -459,6 +463,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	next_id = 1
 	spawn_timer = 0
 	elite_rest = 0
+	grounds_walked = 0
 	occupied = false
 	stats.clear()
 	_shrine_data = null
@@ -2958,7 +2963,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var free: HereticSim = _try_spawn_free(players)
 		if free != null or spawn_cells.is_empty():
 			return free
-	var within: Dictionary[Vector2i, bool] = {}
+	var within: Array[Dictionary] = []
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
@@ -2972,26 +2977,43 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 ## ash came up to). In a dungeon: whether one leads to the stairs or to someone. In a room or a wing the players walled off
 ## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
 ## whether one leads away from it at all (_try_spawn_free's rule for the night).
-## `within`: the tiles walked to from there, filled by the first call of a spawn try (one walk over the map, not one for every tile tried).
-func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> bool:
+## `within`: the grounds round them (_ground_of), filled by the first call of a spawn try, after an empty one that says they were looked for.
+func _leads_away(c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> bool:
 	var none: Dictionary[Vector2i, bool] = {}
 	if map_id == Config.MAP_SURFACE:
 		return Building.reaches(data, c, none, {}, -1, {}, true)
 	if within.is_empty():
-		within[Walls.NO_CELL] = true  # looked for
+		within.append({})
 		for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
 			var at: Vector2i = Aim.feet_cell(feet)
-			if not within.has(at) and Building.reaches(data, at, none, {}, -1, {}, true):
-				var seen: Dictionary[Vector2i, bool] = {}
-				Building.reaches(data, at, none, seen, data.size.x + data.size.y, {}, true)
-				within.merge(seen)
-	return within.has(c) if within.size() > 1 else Building.reaches(data, c, none, {}, -1, {}, true)
+			if not within.any(func(ground: Dictionary) -> bool: return ground.has(at)) and Building.reaches(data, at, none, {}, -1, {}, true):
+				within.append(_ground_of(at))
+	if within.size() > 1:
+		return within.any(func(ground: Dictionary) -> bool: return ground.has(c))
+	return Building.reaches(data, c, none, {}, -1, {}, true)
+
+
+## All the tiles a walk gets to from tile `at`, a closed door shut. Walked once and kept while nothing opens or shuts a way: it took a spawn try
+## up to 9 ms in a wide dungeon. (The hits a rock has taken change nothing here.)
+func _ground_of(at: Vector2i) -> Dictionary:
+	var ways: int = hash([data.blocked_grid(), data.blockers])
+	if ways != _grounds_ways:
+		_grounds_ways = ways
+		_grounds.clear()
+	for ground: Dictionary in _grounds:
+		if ground.has(at):
+			return ground
+	var seen: Dictionary[Vector2i, bool] = {}
+	Building.reaches(data, at, {}, seen, data.size.x + data.size.y, {}, true)
+	_grounds.append(seen)
+	grounds_walked += 1
+	return seen
 
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
 ## tile instead (none free: a bloated one stays at `feet`), a hound brings the rest of its pack (no elites) to the free tiles round it (so a
 ## pack may go past the cap). `within`: _leads_away's, filled by this try. Returns the first one.
-func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> HereticSim:
+func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> HereticSim:
 	if not kinds_on:
 		return null  # nothing but the corrupted lives there
 	var kind: StringName = roll_kind(next_id)
@@ -3014,12 +3036,13 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
+	var cells: Array[Vector2i] = spawn_cells  # sorted
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
 				var c: Vector2i = at + Vector2i(x, y)
 				var feet: Vector2 = spawn_feet(c)
-				if n >= left or maxi(absi(x), absi(y)) != r or not spawn_cells.has(c) or not spawn_ok(feet, players) \
+				if n >= left or maxi(absi(x), absi(y)) != r or cells.bsearch(c) >= cells.size() or cells[cells.bsearch(c)] != c or not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
 				spawn_heretic(feet, HereticSim.HOUND)
@@ -3029,10 +3052,12 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 
 
 ## R75: a random corrupted spawn tile for a root: free, and no other live root on it or next to it (Walls.NO_CELL: none).
-func _root_cell(players: Array[Player], within: Dictionary[Vector2i, bool]) -> Vector2i:
+func _root_cell(players: Array[Player], within: Array[Dictionary]) -> Vector2i:
 	var ground: Array[Vector2i] = []
+	var corrupt: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]  # Purify.is_corrupted, for thousands of tiles
+	var wide: int = data.size.x
 	for c: Vector2i in spawn_cells:
-		if Purify.is_corrupted(data, c):
+		if corrupt[c.y * wide + c.x] != 0:
 			ground.append(c)
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
