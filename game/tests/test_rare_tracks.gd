@@ -113,6 +113,9 @@ func _check_whose() -> void:
 		var rare: bool = Config.CREATURES[k]["rare"]
 		check(rare and not Collection.row_of(RareTracks.ENTRIES[k]).is_empty(), "%s is a rare one with an entry" % k)
 		check(TracksView.PRINTS.has(k) and TracksView.SHIMMER.has(k), "%s has its print" % k)
+		var east: Dictionary[Vector2i, bool] = TracksView.pressed_px(k, 0.0)
+		var picture: int = "".join(PackedStringArray(TracksView.PRINTS[k])).count("#")
+		check(east.size() == picture and TracksView.pressed_px(k, 2.0).size() > picture * 3 / 4, "%s: the whole print, whichever way it goes" % k)
 
 
 func _check_when() -> void:

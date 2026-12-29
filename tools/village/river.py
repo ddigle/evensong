@@ -33,6 +33,13 @@ WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step c
 FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
 STEPS = 6      # the points between two of a stream's
 FINE = 4      # sub-cells along a cell's side (WorldData.FINE)
+# How high the tall things stand over their ground (tiles, measured on the village's models), and how far they reach over their cells to the sides: who stands
+# behind one is hidden (layout "covered", Village.covered). The lamps are too thin to hide anybody; the trees are not in it.
+HIGH = {"chapel": 5.4, "farmhouse": 4.5, "inn": 4.2, "inn_wing": 4.2, "smithy": 4.4, "forge": 3.7, "windmill": 5.7, "house_w": 4.5, "house_e": 4.2, "stall_w": 2.0, "stall_e": 2.0,
+        "notice": 1.8, "well": 2.0, "hay": 1.8, "gate": 4.3, "sign": 2.2}
+WIDE = {"sign": .7}
+TILT = 27.6      # degrees: MapCam.LAND's
+FIGURE = 1.4      # a figure's height, and .9 its width; hidden: a quarter of its height and more
 GREEN = 30      # PROVISIONAL: the fewest cells of the green (the five stations and two chests, with room to walk between: tests/test_river_village.gd puts all seven down)
 
 
@@ -134,6 +141,24 @@ def walked(start, shut, w, h):
     return seen
 
 
+def hidden(p, cell):
+    """the cells where a tall thing stands before whoever stands there, as the camera looks (from the south, TILT over the ground)"""
+    w, h = p["map"]["size"]
+    ground = lambda c: p["height"][c[1]][c[0]]
+    out, things = set(), {s["id"]: s for s in p["solids"]}
+    for i, high in HIGH.items():
+        cells = [cell(c) for c in things[i]["cells"]]
+        west, east = min(x for x, _y in cells) - .5 - WIDE.get(i, 0), max(x for x, _y in cells) + .5 + WIDE.get(i, 0)
+        back, middle = min(y for _x, y in cells), sum(y for _x, y in cells) / len(cells)
+        top = max(ground(c) for c in cells) + high
+        for y in range(back):
+            for x in range(w):
+                seen_from = ground((x, y)) + (middle - y - FEET / 16) * math.tan(math.radians(TILT))      # what is lower than this of him is seen past the top
+                if west < x + .45 and x - .45 < east and top - seen_from >= FIGURE / 4:
+                    out.add((x, y))
+    return out
+
+
 def make(p):
     w, h = p["map"]["size"]
     mi, mj = p["map"]["altar_cell"]
@@ -228,7 +253,7 @@ def make(p):
     need(len(green) >= GREEN, f"the green has only {len(green)} cells to build on")
     free -= green
     layout = {"size": [w, h], "altar": top, "anchor": anchor, "gate": places["south"], "slots": [[16 * i, 16 * j + FEET] for i, j in p["starts"]], "solid": sorted(solid), "fine": {f"{x},{y}": m for (x, y), m in sorted(fine.items())}, "water": sorted(water),
-              "floor": sorted(free), "soil": sorted(garden), "groups": groups, "places": places, "villagers": villagers, "land": land(p, [mi, mj])}
+              "covered": sorted(hidden(p, cell) - shut[0]), "floor": sorted(free), "soil": sorted(garden), "groups": groups, "places": places, "villagers": villagers, "land": land(p, [mi, mj])}
     print(f"solid {len(solid)}, {len(fine)} cells in part, grass {len(store)} and green {len(green)} (stones for the other villages' water: {stones}), water {len(water)}, floor {len(free)}, soil {len(garden)}, anchor {anchor}; " + ", ".join(f"{g['id']} {len(g['cells'])}" for g in groups))
     return layout
 
