@@ -146,12 +146,16 @@ func _check_main() -> void:
 					heard[String(v.id)] = true
 			p.tick_controls(DanceAlong.steer(t, p.sim_position, middle), p.sim_position, false, false, false, 1.0 / Config.NET_TICK_RATE)
 		said.append(heard.size())
+	var rest: int = Feast.TURNS_FROM + Feast.round_ticks()
+	for i: int in main.folk.plans.size():
+		if main.folk.plans[i].at(rest - 60).dances:
+			check(main.folk.plans[i].at(rest - 4).walking and not main.folk.plans[i].at(rest + 4).walking, "%s's round ends when it is reckoned to" % main.folk.plans[i].id)
 	check(main.along.rounds >= 2, "he goes round with his own legs: %d" % main.along.rounds)
 	check_eq(said, [1, 0, 1] as Array[int], "one of them speaks of it, once a day")
 	check(shifted <= -DanceAlong.HOP.x, "his figure hops: %.0f px" % shifted)
 	# what stops it
 	var t: int = Feast.TURNS_FROM + 3 * Feast.TURN_TICKS + 200
-	for why: String in ["panel", "carries", "prays", "hurt", "swings", "dashes"]:
+	for why: String in ["panel", "carries", "prays", "hurt", "swings", "dashes", "down", "collection"]:
 		main.along._much = 1.0
 		main.along._let_be = 0
 		main.along._turn = 3
@@ -163,8 +167,13 @@ func _check_main() -> void:
 		p.vitals.hurt_ticks = 5 if why == "hurt" else 0
 		p.action_anim = RigData.Anim.HURT if why == "swings" else -1
 		p.vitals.dash_ticks = 3 if why == "dashes" else 0
+		p.vitals.life = Vitals.Life.DOWN if why == "down" else Vitals.Life.ALIVE
+		if why == "collection":  # the key itself: every panel holds him the same way (Player.ui_locked)
+			main.toggle_collection()
+			check(main.collection_open(), "the panel is up")
 		main.step_dance()
-		check_eq(main.along._gone, 0.0, "%s: he is out of it" % why)
+		check(main.along._gone == 0.0 and main.along.hop == 0.0, "%s: he is out of it" % why)
+	main.close_collection()
 	p.vitals.dash_ticks = 0
 	main.along.hop = 2.0
 	main.world.visible = false

@@ -19,6 +19,8 @@ const STEP_PX: float = 3.0
 const EASE: float = 1.0 / 12.0
 const OFF_TICKS: int = 20
 
+## How high he hops (--test-dance=<px> has another).
+var high: Vector2 = HOP
 ## How high he is off the ground now (px), and the turns he danced since the evening began.
 var hop: float = 0.0
 var rounds: int = 0
@@ -74,7 +76,7 @@ func step(ticks: int, feet: Vector2, middle: Vector2, free: bool, fights: bool =
 	_feet = feet if there else Vector2.INF
 	var along: bool = there and _gone >= IN_STEP and (not goes or _still < 6)
 	_much = move_toward(_much, 1.0 if along else 0.0, EASE)
-	hop = absf(sin(PI * (ticks - Feast.TURNS_FROM) / Feast.BEAT_TICKS)) * (HOP.x if goes else HOP.y) * _much
+	hop = absf(sin(PI * (ticks - Feast.TURNS_FROM) / Feast.BEAT_TICKS)) * (high.x if goes else high.y) * _much
 	if on and not goes and not _told and _gone >= WHOLE:
 		_told = true
 		rounds += 1

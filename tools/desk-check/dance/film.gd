@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films the local player dancing with the village (DanceAlong). For list.txt:
 ##   script|film.gd|--seed=8 --time=37200 --test-altar-tier=2 --village=near --test-dance --test-no-spawns --test-no-creatures
-## Pictures: OUT/dance_<ticks since the turn began>_<his hop, px * 10>.png: a beat and a half of hops in the first whole turn, then its rest (the second light).
+## Pictures: OUT/dance_<ticks since the turn began>_<his hop, px * 10>_<how high he may, px>.png: a beat and a half of hops in the first whole turn, then its rest (the second light).
 const HOPS: PackedInt32Array = [300, 306, 312, 318, 324, 330, 336, 342, 348, 354]
 const REST: PackedInt32Array = [4, 14, 26, 40, 60]
 
@@ -27,7 +27,7 @@ func _go() -> void:
 	for age: int in ages:
 		while main.day_clock.ticks < from + age:
 			await physics_frame
-		var name: String = "dance_%03d_%02d" % [main.day_clock.ticks - from, roundi(main.along.hop * 10.0)]
+		var name: String = "dance_%03d_%02d_%d" % [main.day_clock.ticks - from, roundi(main.along.hop * 10.0), roundi(main.along.high.x)]
 		print("FILM %s rounds=%d" % [name, main.along.rounds])
 		if not blind:
 			await RenderingServer.frame_post_draw

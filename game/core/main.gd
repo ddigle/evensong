@@ -5855,6 +5855,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_sown()
 	if options.test_dance:
 		player.local_input = false
+		if options.test_dance_px > 0.0:
+			along.high = Vector2(1.0, 1.5) * options.test_dance_px
 		player.teleport(Feast.point(world.data.altar_center_px(), 0.4))
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
