@@ -78,7 +78,7 @@ class Errand:
 class Visit:
 	extends RefCounted
 	var world_seed: int = 0
-	## Played alone: a request is filled here and now, and the pilgrims' road is there to be spoken of (VillageDeeds).
+	## Played alone: a request is filled here and now.
 	var alone: bool = true
 	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
 	var data: WorldData = null
@@ -155,7 +155,7 @@ class Visit:
 			return  # carried: all that lives by its light is away
 		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
-		var now: Array[StringName] = _eyes.look(data, alone)
+		var now: Array[StringName] = _eyes.look(data)
 		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day)
 		for deed: StringName in now:
 			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):

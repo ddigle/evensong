@@ -224,7 +224,7 @@ extends RefCounted
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
 ##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
-##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 29 B and what its
+##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 32 B and what its
 ##               two lists hold): the history list below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
@@ -381,9 +381,9 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits): WORLD_SIZE_MIN 30 B + 2 n + m (nine of
+## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at: WORLD_SIZE_MIN 32 B + 2 n + m (nine of
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
-## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
+## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its end, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
 ## refuse it. The lanes are Config.SHOP_LANES' in its order, up to the last with any money (more of them, or a last one of 0, refuse it). A new
 ## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte): a favour (SessionHost._hand), with the villager byte's bit 7 the
@@ -619,7 +619,7 @@ const ROW_REGISTERED: int = 0x80
 ## pillar not breaking, an angle's units (a whole turn), the boss block's phase bit and marks.
 ## 2-4a: the world message + the host tick and the surface's clock at it, the clock's "stands still" bit, the defeated byte's bits.
 ## format-29: + the day's cells after the clock, each named from the one before it (a cell put in front of the tick moves WORLD_TICK_AT and
-## nothing else): the day, the altar's tier at its start, the villagers served on it, then the two lists and the road, whose places move
+## nothing else): the day, the altar's tier at its start, the villagers served on it, then the two lists, the road and its pilgrim, whose places move
 ## with the lists (the count of the first is at WORLD_LANES_AT; decode_world walks from there). WORLD_SIZE_MIN: a message with nothing in
 ## either list (world_size: with n lanes and m villagers).
 ## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
@@ -635,10 +635,14 @@ const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
 const WORLD_DAY_TIER_AT: int = WORLD_DAY_AT + 4
 const WORLD_SERVED_AT: int = WORLD_DAY_TIER_AT + 1
 const WORLD_LANES_AT: int = WORLD_SERVED_AT + 2
-## format-29: the road's bytes at the message's end (a u16: WorldProgress.ROADS roads of four bits), and the least message: the two
-## counts and the road after WORLD_LANES_AT.
+## format-29: the road's bytes near the message's end (a u16: WorldProgress.ROADS roads of four bits), and the least message: the two
+## counts, the road and its pilgrim after WORLD_LANES_AT.
 const WORLD_ROAD_SIZE: int = 2
-const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_ROAD_SIZE
+## And after it the last two: the tick of the day (u16) this night's pilgrim set out at, 0 = he does not come (Pilgrim.set_out). No value refuses the
+## message: one past the day's end is read as a way walked to its end (Pilgrim.follow).
+const WORLD_PILGRIM_SIZE: int = 2
+const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE
+const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_TAIL_SIZE
 ## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
 const WORLD_DAY_MAX: int = WorldProgress.DAY_MAX
 const CLOCK_PINNED: int = 0x80000000
@@ -1215,6 +1219,8 @@ class WorldState:
 	var bought: PackedInt32Array = PackedInt32Array()
 	var tales: PackedByteArray = PackedByteArray()
 	var road: int = 0
+	## When this night's pilgrim set out (the day's tick, 0: he does not come).
+	var set_out: int = 0
 
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
@@ -4085,7 +4091,7 @@ static func lane_list(progress: WorldProgress) -> PackedInt32Array:
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
 ## no favours, no road), the lanes' money up to the last that has any (lane_list). format-29: `called` the bosses that lie called back (bit i:
 ## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int) -> PackedByteArray:
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
 	var lanes: PackedInt32Array = lane_list(progress)
 	var out: PackedByteArray = PackedByteArray()
@@ -4112,12 +4118,13 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 		out.encode_u8(at + 1 + i, tales[i])
 	at += 1 + tales.size()
 	out.encode_u16(at, progress.road if progress != null else 0)
+	out.encode_u16(at + WORLD_ROAD_SIZE, clampi(set_out, 0, 0xFFFF))
 	return out
 
 
 ## M12c: the world message, or ok = false (its size, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is no boss's; 2-4a: an hour past
 ## the day's end). format-29: its size is walked by its two counts (too short for its fixed cells, for the lanes it counts or for the
-## villagers it counts, or a byte after its road: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
+## villagers it counts, or a byte after its end: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
 ## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any), and
 ## the same of the lanes: one more than Config.SHOP_LANES has, a last one of 0.
 ## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
@@ -4147,17 +4154,18 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var at: int = WORLD_LANES_AT
 	var lanes: int = bytes.decode_u8(at)
 	at += 1
-	if at + 2 * lanes + 1 + WORLD_ROAD_SIZE > bytes.size():
-		return w  # not the lanes it counts, the villagers' count and the road
+	if at + 2 * lanes + 1 + WORLD_TAIL_SIZE > bytes.size():
+		return w  # not the lanes it counts, the villagers' count and the road's end
 	for i: int in lanes:
 		w.bought.append(bytes.decode_u16(at + 2 * i))
 	at += 2 * lanes
 	var villagers: int = bytes.decode_u8(at)
 	at += 1
-	if at + villagers + WORLD_ROAD_SIZE != bytes.size():
-		return w  # not the villagers it counts and the road, or a byte after it
+	if at + villagers + WORLD_TAIL_SIZE != bytes.size():
+		return w  # not the villagers it counts and the road's end, or a byte after it
 	w.tales = bytes.slice(at, at + villagers)
 	w.road = bytes.decode_u16(at + villagers)
+	w.set_out = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE)
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
