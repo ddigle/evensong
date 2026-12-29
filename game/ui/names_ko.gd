@@ -343,6 +343,12 @@ const PROMPT_SHRINE_ARM: String = "무기로 이단의 제단 부수기"
 const PROMPT_ASH_SHRINE_ARM: String = "무기로 이단 사당 부수기"
 const PROMPT_HARVEST: String = "낫으로 거두기"
 const PROMPT_DRY: String = "물뿌리개로 물 주기"
+## A wet crop that grows (crop_grows; no key does anything there): how long it still needs, and the water's time where that is shorter.
+## PROVISIONAL words.
+const CROP_RIPE_IN: String = "익기까지 {time}"
+const CROP_WATER_FOR: String = " · 물은 {time}"
+## PROVISIONAL (not in the docs): both times are told in steps of this many seconds, rounded up.
+const CROP_STEP_SEC: int = 10
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
 const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -1469,6 +1475,10 @@ const VILLAGERS: Dictionary[StringName, String] = {
 const TALK: String = "말 걸기"
 const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
+## The note as the bag comes to hold more of what `who` asked for (errand), and what follows with all of it. PROVISIONAL words.
+const ERRAND: String = "{who}의 부탁 · "
+const ERRAND_COUNT: String = "{item} {have}/{need}"
+const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
@@ -1686,6 +1696,13 @@ static func villager(id: StringName) -> String:
 	return VILLAGERS.get(id, "")
 
 
+## A crop that is ripe in `ripe` ticks on earth that stays wet for `wet` (-1: as long as it needs).
+static func crop_grows(ripe: int, wet: int) -> String:
+	var step: int = CROP_STEP_SEC * Config.NET_TICK_RATE
+	var up: Callable = func(ticks: int) -> String: return span(ceili(float(ticks) / step) * step)
+	return CROP_RIPE_IN.format({"time": up.call(ripe)}) + (CROP_WATER_FOR.format({"time": up.call(wet)}) if wet >= 0 and wet < ripe else "")
+
+
 ## A remark's words with their numbers and names.
 static func villager_line(text: String) -> String:
 	return text.format(facts())
@@ -1701,6 +1718,15 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
+
+
+## How the note on `id`'s request begins (Hud.recount: one note for each), and the whole of it with `have` of the `need` things in the bag.
+static func errand_of(id: StringName) -> String:
+	return ERRAND.format({"who": villager(id)})
+
+
+static func errand(id: StringName, item_id: StringName, have: int, need: int) -> String:
+	return errand_of(id) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

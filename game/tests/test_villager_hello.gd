@@ -181,6 +181,56 @@ func _check_who() -> void:
 	folk.clear()
 
 
+## What he gathers of a told request is counted in one note, wherever he is; the farmer has told the day's.
+func _check_errands(main: Main, spend: Callable) -> void:
+	var p: WorldProgress = main.world_progress()
+	var bag: Inventory = main.player.inventory
+	p.day += 1
+	while main.visit.open_request(&"farmer", p).count < 3:
+		p.day += 1
+	var r: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+	var notes: Callable = func() -> Array[String]:
+		main._note_errands()
+		var out: Array[String] = []
+		for text: String in main.hud._note_texts:
+			if text.begins_with(NamesKo.errand_of(&"farmer")):
+				out.append(text)
+		return out
+	var one: Callable = func(have: int) -> Array[String]:
+		return [NamesKo.errand(&"farmer", r.item, have, r.count)] as Array[String]
+	spend.call(r)
+	bag.add(r.item, 1)
+	check_eq(notes.call(), [] as Array[String], "not told yet: nothing")
+	main.visit._told[&"farmer"] = p.day
+	check_eq(notes.call(), [] as Array[String], "what he had as he was told is no news")
+	bag.add(r.item, 1)
+	for i: int in Main.ERRAND_TICKS:
+		main._physics_process(1.0 / 60.0)
+	check(VillagerTalk.held(bag, r.item) == 2 and main.hud._note_texts.has(NamesKo.errand(&"farmer", r.item, 2, r.count)), "one more: the note, by itself")
+	main.hud.note("...")
+	bag.add(r.item, r.count - 3)
+	check_eq(notes.call(), one.call(r.count - 1) if r.count > 3 else one.call(2), "the same note counts on")
+	bag.add(r.item, 1)
+	check_eq(notes.call(), one.call(r.count), "all of it: said once more, one note")
+	check(main.hud._note_texts[0] == NamesKo.errand(&"farmer", r.item, r.count, r.count) and main.hud._note_texts[0].ends_with(NamesKo.ERRAND_WHOLE), "as the newest")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	bag.add(r.item, 1)
+	check_eq(notes.call(), [] as Array[String], "more than that is no news")
+	spend.call(r)
+	check_eq(notes.call(), [] as Array[String], "nor what is spent")
+	bag.add(r.item, 1)
+	check_eq(notes.call(), one.call(1), "and from there it counts again")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	spend.call(r)
+	check_eq(notes.call(), [] as Array[String], "put away short of it: nothing")
+	p.serve(&"farmer")
+	bag.add(r.item, 1)
+	check_eq(notes.call(), [] as Array[String], "served: nothing")
+	p.served.clear()
+
+
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -276,4 +326,5 @@ func _check_main() -> void:
 	main.hello.met(&"farmer", main.visit.today)
 	check_eq(step.call(many), "", "in a session, where nobody asks: nothing")
 	main.visit.requests = true
+	_check_errands(main, spend)
 	Village.new_kind = Village.Kind.NONE

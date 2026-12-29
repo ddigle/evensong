@@ -584,7 +584,12 @@ func _check_grows(view: View3D) -> void:
 	put.call(here, 0)
 	check(g.plots.is_empty() and _bursts(view) == before + 1, "a seed: earth flies, nothing springs")
 	put.call(here, 1)
-	check(g.plots.has(here) and _bursts(view) == before + 1, "its next stage: it springs")
+	check(g.plots.has(here) and g._leaves.is_empty() and _bursts(view) == before + 1, "its next stage: it springs, no leaves")
+	w.apply_edit(EditLog.WorldEdit.new(veg, here, 0))
+	g.plots.clear()
+	before = _bursts(view)
+	put.call(here, 1)
+	check(g.plots.has(here) and _bursts(view) == before, "one the wind has sown (WildGrowth.sown) springs too")
 	g.plots[here] = 0.0
 	g.follow(view, Grows3D.SEC * 0.3)
 	var card: Cards3D.Card = _card_of(view, w.fields.crops[here])
@@ -595,6 +600,25 @@ func _check_grows(view: View3D) -> void:
 	var high: float = card.mesh.scale.y
 	g.follow(view, Grows3D.SEC)
 	check(g.plots.is_empty() and high > card.mesh.scale.y * 1.05, "higher than it is, then as it is (%.3f, %.3f)" % [high, card.mesh.scale.y])
+	var plain: Vector3 = card.mesh.scale
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	check(card.mesh.scale.y < plain.y * 0.99 and card.mesh.scale.x > plain.x * 1.01, "the lower the wider")
+	w.fields.crops[here].visible = false
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	var hid: Vector3 = card.mesh.scale
+	view.cards.stretch(w.fields.crops[here], Grows3D.LOW)
+	check(card.mesh.scale == hid, "a hidden one does not shrink on")
+	w.fields.crops[here].visible = true
+	view.cards.stretch(w.fields.crops[here], 1.0)
+	g.plots[here] = 0.0
+	g._leaves[here] = true
+	before = _bursts(view)
+	for i: int in 3:
+		g.follow(view, 0.0)
+	g.follow(view, 0.01)
+	g.follow(view, 0.01)
+	check_eq(_bursts(view), before + 1, "leaves once, though a frame took no time")
+	g.follow(view, Grows3D.SEC)
 	w.apply_edit(EditLog.WorldEdit.new(veg, here, Farming.Field.new(Farming.KIND_HEALING, 1, true).value()))
 	check(g.plots.is_empty(), "it is watered: it does not spring")
 	put.call(here + Vector2i(17, 0), 1)
@@ -608,7 +632,22 @@ func _check_grows(view: View3D) -> void:
 	for c: Vector2i in cells:
 		put.call(c, Farming.RIPE_STAGE)
 	var all: int = g.plots.size()
+	var waits: Dictionary[float, bool] = {}
+	for c: Vector2i in g.plots:
+		waits[g.plots[c]] = true
+	var longest: float = waits.keys().max()
+	check(waits.size() > all / 4 and longest <= Grows3D.WAIT, "each waits a little of its own (%d of %d)" % [waits.size(), all])
+	var were: Array[Vector2i] = g.plots.keys()
 	g.follow(view, 0.0)
+	var far: float = 0.0
+	var left_out: float = INF
+	for c: Vector2i in were:
+		var off: float = Grows3D._at(c).distance_to(view.main.player.position)
+		if g.plots.has(c):
+			far = maxf(far, off)
+		else:
+			left_out = minf(left_out, off)
+	check(far <= left_out, "the nearest to him (%.0f, %.0f px)" % [far, left_out])
 	check(all > Grows3D.MOST and g.plots.size() == Grows3D.MOST and g._leaves.size() == Grows3D.MOST_BITS, "a field of %d ripens at once: %d spring, %d throw leaves" % [
 		all, g.plots.size(), g._leaves.size()])
 	for i: int in 60:
@@ -1685,6 +1724,21 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
 	a.heretics.erase(held)
+	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
+		var drawn: Array[int] = []
+		for low: bool in [false, true] as Array[bool]:
+			View3D.low = low
+			p.skills.choice = id
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			view.casts.follow(a, true, 0.01)
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+			drawn.append(view.casts._shows[c.id].root.find_children("*", "MeshInstance3D", true, false).size())
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+		View3D.low = false
+		check_eq(drawn[0] - drawn[1], 14, "%s: the cheap picture has half its flowers or stones: %s" % [id, drawn])
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)

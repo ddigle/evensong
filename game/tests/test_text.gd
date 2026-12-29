@@ -502,6 +502,11 @@ func _check_milestone_fits() -> void:
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	for who: StringName in Config.VILLAGER_REQUESTS:
+		for row: Array in Config.VILLAGER_REQUESTS[who]:
+			var what: StringName = row[0]
+			var most: int = row[3]
+			lines.append(NamesKo.errand(who, what, most, most))
 	lines.append_array(prayer)
 	var longest: String = "가".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
 	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
@@ -528,6 +533,7 @@ func _check_prompt_row() -> void:
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
+	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
 		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
 	var longest: String = ""
@@ -1127,6 +1133,30 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	var dry: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
 	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 1).value())
 	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_DRY]), "sown and dry elsewhere: it wants water")
+	# watered: how long it needs, and the water's time while that is shorter; the HUD shows it with no key
+	main.ensure_farm(d.map_id)
+	var farm: Farm = main.farms[d.map_id]
+	farm.rain = false
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 0, true).value())
+	farm.sync_cell(dry)
+	check_eq(main.prompt_for(p), PackedStringArray(["", "익기까지 2분 40초 · 물은 1분"]), "watered: what it needs")
+	main._show_prompt()
+	check(main.hud.prompt.size() == 2 and Hud.prompt_rect("", main.hud.prompt[1], Config.HOTBAR_SLOTS, VIEW).size.x == UiText.width(main.hud.prompt[1]), "shown, the words alone")
+	farm.rain = true
+	check_eq(main.prompt_for(p)[1], "익기까지 2분 40초", "in the rain the water does not run out")
+	farm.rain = false
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true).value())
+	check_eq(main.prompt_for(p)[1], "익기까지 40초", "water enough: only how long")
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true, false, true).value())
+	check(main.prompt_for(p).is_empty() or not main.prompt_for(p)[1].contains("익기"), "withered: nothing of it")
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true).value())
+	main.net.role = NetSession.Role.CLIENT
+	check(main.prompt_for(p).is_empty() or not main.prompt_for(p)[1].contains("익기"), "a session's guest does not know")
+	main.net.role = NetSession.Role.OFFLINE
+	d.set_value(WorldData.Layer.VEGETATION, dry, 0)
+	farm.sync_cell(dry)
+	main._show_prompt()
+	check(main.hud.prompt.is_empty() or not main.hud.prompt[1].contains("익기"), "and gone with it")
 	d.set_value(WorldData.Layer.VEGETATION, dry, 0)
 	main.hud._refused_until = 0
 

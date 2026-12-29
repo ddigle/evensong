@@ -515,6 +515,8 @@ func stretch(n: Sprite2D, much: float) -> void:
 	if c == null or not c.plain or c.mesh == null:
 		return
 	_show_plain(c)
+	if not c.mesh.visible:
+		return  # not laid out anew: it would add up
 	c.mesh.scale *= Vector3(1.0 + (1.0 - much) * 0.35, much, 1.0)
 
 
