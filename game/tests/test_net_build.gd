@@ -1412,7 +1412,8 @@ func _check_craft_from_two() -> void:
 	for w: WorldData in [data, a.surface.data] as Array[WorldData]:
 		var who: String = "the host" if w == data else "the client"
 		check(w.chests[near].slots[0] == null and w.chests[near].slots[1] == null, "%s: the nearer has none left (%s)" % [who, _chest_text(w, near)])
-		check(w.chests[other].slots[0] != null and w.chests[other].slots[0].count == 2 * (iron - 1) - iron and w.chests[other].slots[1] != null
+		var rest: ItemStack = w.chests[other].slots[0]
+		check((rest.count if rest != null else 0) == 2 * (iron - 1) - iron and w.chests[other].slots[1] != null
 			and w.chests[other].slots[1].count == planks, "%s: the other gave the rest of the iron and no planks (%s)" % [who, _chest_text(w, other)])
 	check(worlds_agree(r), "the worlds agree")
 	# Now only the far one has enough: the host says so.
