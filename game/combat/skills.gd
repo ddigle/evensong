@@ -125,7 +125,7 @@ static func slot_skill(p: Player, slot: int) -> StringName:
 ## The skills class `class_id` can choose for slot 3, the first one first.
 static func choices(class_id: String) -> Array[StringName]:
 	var out: Array[StringName] = []
-	var kit: Array = Config.CHOICE_SKILLS.get(class_id, [])
+	var kit: Array = Config.THIEF_CHOICES if class_id == Thief.ID else Config.CHOICE_SKILLS.get(class_id, [])
 	out.assign(kit)
 	return out
 
@@ -159,12 +159,12 @@ static func choice_coded(code: int) -> StringName:
 
 
 static func is_choice(id: StringName) -> bool:
-	return Config.CHOICE_ROWS.has(id)
+	return Config.CHOICE_ROWS.has(id) or Config.THIEF_CHOICES.has(id)
 
 
 ## Skill `id` is aimed at a point (else along the aim or round the caster): POINT_SKILLS, and a choice skill with a range.
 static func at_point(id: StringName) -> bool:
-	return POINT_SKILLS.has(id) or is_choice(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
+	return POINT_SKILLS.has(id) or Config.CHOICE_ROWS.has(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
 
 
 ## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may). `in_light`: it stands in the altar's light. A running cooldown
@@ -655,6 +655,8 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
 	if r.id == Thief.SLIP:
 		Thief.pick(p, cursor, r)
+	elif r.id == Thief.CHAIN:
+		Thief.pick_first(p, cursor, r)
 	elif r.id == STAR_RAIN and not p.has_mark():
 		r.why = WHY_NO_MARK
 	elif at_point(r.id) or is_choice(r.id):
@@ -723,7 +725,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		return r
 	if Config.THIEF_SKILLS.has(id):
 		if Thief.land(p, id, arena, r):
-			p.skills.start_cooldown(slot_of(Thief.ID, id), cooldown_ticks(id))
+			p.skills.start_cooldown(_slot_in_use(p, id), cooldown_ticks(id))
 		return r
 	match id:
 		TAUNT:
@@ -800,9 +802,13 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		_:
 			r.why = WHY_NO_SKILL
 			return r
-	var slot: int = p.action_skill_slot if p.action_skill_slot >= 0 else (Slot.CHOICE if is_choice(id) else slot_of(p.class_id(), id))
-	p.skills.start_cooldown(slot, cooldown_ticks(id))
+	p.skills.start_cooldown(_slot_in_use(p, id), cooldown_ticks(id))
 	return r
+
+
+## The slot `p` uses skill `id` from.
+static func _slot_in_use(p: Player, id: StringName) -> int:
+	return p.action_skill_slot if p.action_skill_slot >= 0 else (Slot.CHOICE if is_choice(id) else slot_of(p.class_id(), id))
 
 
 ## M9b: what signature `id` of player `p` does once its resource is spent (`r.spent`): the oath wards every player up around the

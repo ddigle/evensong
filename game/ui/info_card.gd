@@ -610,7 +610,11 @@ static func _with_best(who: Player, damage: int) -> int:
 static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
+	if id == Thief.CHAIN:
+		var blows: PackedInt32Array = Thief.chain_blows(who)
+		c.line(NamesKo.skill_does(id, blows[0], blows[-1]))
+	else:
+		c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
 

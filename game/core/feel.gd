@@ -220,6 +220,14 @@ static func run_broken(p: Player) -> void:
 	_live._number(p.sim_position, HEAD_UP + RUN_UP, NamesKo.THIEF_RUN_BROKEN, Tone.HURT)
 
 
+## The husk of thief `p` took a blow for him.
+static func shed(p: Player) -> void:
+	if not shown(p):
+		return
+	_live._count(&"shed")
+	_live._number(p.sim_position, HEAD_UP, NamesKo.THIEF_SHED, Tone.FOE)
+
+
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
 ## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
 ## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse

@@ -4522,6 +4522,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 				count("downed")
 			if ev & PlayerSim.HURT:
 				count("player_hits")
+			if ev & (PlayerSim.HURT | PlayerSim.SHED):
 				_stop_bolt(b, "player")
 				return
 			count("player_hits_dodged")
