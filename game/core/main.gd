@@ -722,6 +722,7 @@ func _physics_process(delta: float) -> void:
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
+	_say_arrows()
 	step_beasts()
 	_name_one()
 	step_tracks()
@@ -2414,6 +2415,15 @@ func step_tracks() -> void:
 		if not _tracks.is_empty():
 			print("EVENSONG_TRACKS day=%d kind=%s at=%s" % [day, kind, (_tracks[0].at / Config.TILE).floor()])
 	world.show_tracks(kind, _tracks, plain)
+
+
+## The archer of a world from before the classes had their pages is told, once, that his arrows ask for more than they did.
+func _say_arrows() -> void:
+	var c: Collection = world_collection()
+	if c == null or hud == null or _ticks_run % Config.COLLECTION_LOOK_TICKS != 0 or player.class_id() != Config.COLLECTION_CLASS or not c.arrows_dimmed():
+		return
+	c.told_dimmed()
+	hud.note(NamesKo.arrows_dimmed(c.counted_for(&"class")), Config.NOTE_GOAL_MS)
 
 
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
