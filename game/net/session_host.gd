@@ -1421,6 +1421,18 @@ func _select_waits() -> bool:
 	return false
 
 
+## F on the tomb, shut (Main._press_tomb offline).
+func _press_tomb(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var a: Arena = arenas.get(m.map_id, null)
+	if a == null or a.tomb == null or not WorldItems.in_pick_reach(m.player.sim_position, frame.cell):
+		_refuse_op(m, frame, WorldItems.WHY_REACH)
+		return
+	for e: EditLog.WorldEdit in a.tomb.press(a, m.player):
+		apply_world_edit(e, m.map_id)
+	_changed = true
+	m.count_done("tomb")
+
+
 ## Select, then pick up, drop, give: rate, then the rules (items/world_items.gd).
 func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
@@ -1442,6 +1454,9 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var o: WorldItems.Outcome = null
 	match frame.op:
 		NetProtocol.Op.PICKUP:
+			if Tomb.sealed_at(p.data, frame.cell):
+				_press_tomb(m, frame)
+				return
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
 		NetProtocol.Op.DROP:
 			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
@@ -1604,7 +1619,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 ## aimed at an altar tile (Main.pick_up's rule: that F is the altar's).
 static func wants_channel(p: Player, c: Vector2i) -> bool:
 	return p.data != null and p.purify_on and not p.carrying_altar and p.channel_tick == 0 and p.vitals.alive() \
-		and not AltarMove.is_altar_cell(p.data, c) \
+		and not AltarMove.is_altar_cell(p.data, c) and not Tomb.sealed_at(p.data, c) \
 		and WorldItems.pickup_check(p.data, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] \
 		and Purify.channel_refusal(p.data, p.class_id(), p.sim_position).is_empty()
 

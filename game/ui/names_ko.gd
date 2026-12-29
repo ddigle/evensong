@@ -786,6 +786,10 @@ static func room_joined(name: String, class_id: String) -> String:
 	return "%s 님이 들어왔습니다" % cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
 
+static func tomb_friend(name: String, class_id: String) -> String:
+	return TOMB_FRIEND % cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
+
+
 static func room_left(name: String, class_id: String) -> String:
 	return "%s 님이 나갔습니다" % cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
@@ -1015,16 +1019,19 @@ const RUNNER: Dictionary[StringName, String] = {&"runs": "하나가 알리러 �
 	&"caught": "아무도 부르지 못했습니다", &"came": "불려 온 이단들이 이쪽으로 옵니다"}
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
-const TOMB: Dictionary[StringName, String] = {&"warned": "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 한 번 더 눌러 엽니다",
-	&"opened": "촛불이 꺼지고 땅이 흔들립니다", &"won": "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"}
-const TOMB_SESSION: String = "봉인된 무덤은 아직 혼자 하는 판에서만 열립니다"
+const TOMB_WARNED: String = "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 한 번 더 눌러 엽니다"
+## The same on the others' screens: who pressed.
+const TOMB_FRIEND: String = "%s 님이 무덤을 열려고 합니다"
+const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
+const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"
 const TOMB_EMPTY: String = "빈 무덤입니다"
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## What an arena has said to those on its map (Arena.told).
-const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN}
+const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
+	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"

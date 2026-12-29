@@ -299,7 +299,7 @@ signal told(note: int, cell: Vector2i, n: int)
 var ambush: Ambush = null
 ## The first dungeon's chapel (Main: offline only so far; null: none).
 var chapel: Chapel = null
-## The second dungeon's sealed tomb (as chapel; null: none).
+## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
 ## The surface's procession (as chapel; null: none).
 var procession: Procession = null

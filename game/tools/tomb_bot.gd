@@ -23,9 +23,9 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	if a.tomb == null:
 		return "no tomb"
 	p.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
-	a.tomb.press()
+	a.tomb.press(a, p)
 	a.tomb.sure -= Tomb.SURE_FROM_TICKS
-	for e: EditLog.WorldEdit in a.tomb.press():
+	for e: EditLog.WorldEdit in a.tomb.press(a, p):
 		EditLog.apply_to_data(a.data, e)
 	return ""
 

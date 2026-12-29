@@ -3,6 +3,8 @@ extends "res://tests/test_net_combat.gd"
 ## members say (NetProtocol.Note):
 ##   - a guest on the middle of an ambush room springs it on the host; everyone on that map is told once, nobody elsewhere; the wave is the bigger one
 ##     of three players and stands on the guest's machine as it is; its end is told; who joins between is not told what was
+##   - the tomb: a guest's F asks the host, his friends hear who, any second one opens it; its packs are of the players there; won, it is empty and its
+##     reward lies on every machine
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
 ## What each machine was told: [note, tile, number, map].
@@ -13,6 +15,7 @@ var _told: Dictionary[int, Array] = {}
 func run() -> Array[String]:
 	_check_note()
 	await _check_ambush()
+	await _check_tomb()
 	return failures
 
 
@@ -106,3 +109,81 @@ func _check_ambush() -> void:
 	var all: Array = [NetProtocol.Note.AMBUSHED, Walls.NO_CELL, 7, Config.MAP_DUNGEON]
 	check(_host_told == [sprung, beaten, all] and _told[401] == [sprung, beaten, all] and _told[402] == [beaten, all], "told everywhere: on every map, once")
 	_free_rig(r)
+
+
+## Guest `c` presses F on tile `cell` (NetSession.queue_op, as Main._press_tomb does), and the host has run it.
+func _press(r: Rig, c: Client, cell: Vector2i) -> void:
+	c.action = NetBot.Action.new()
+	c.action.mouse = Vector2(cell * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	c.action.aiming = true
+	c.action.op = Main.request(NetProtocol.Op.PICKUP)
+	_tick(r)
+	c.action = null
+	_tick(r, 4)
+
+
+func _check_tomb() -> void:
+	_host_told.clear()
+	_told.clear()
+	rig_dungeon2 = true
+	rig_tomb = true
+	var r: Rig = _rig("paladin", true)
+	r.s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _host_told.append([note, cell, n, map]))
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	if not check(a.tomb != null and r.host.arenas[Config.MAP_DUNGEON].tomb == null, "the host's second dungeon has its tomb"):
+		_free_rig(r)
+		return
+	var one: Client = _join(r, 411, "paladin")
+	var two: Client = _join(r, 412, "archer")
+	for c: Client in [one, two] as Array[Client]:
+		_listen(c)
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	var t: Tomb = a.tomb
+	var before: Vector2i = Vector2i(t.rect.position.x + 1, t.rect.end.y)
+	var cell: Vector2i = before + Vector2i(0, -1)
+	hm(r, one).player.teleport(Arena.spawn_feet(before))
+	hm(r, two).player.teleport(Arena.spawn_feet(before + Vector2i(1, 0)))
+	r.s.local.player.teleport(Arena.spawn_feet(before + Vector2i(-1, 0)))
+	_tick(r, 4)
+	var slot: int = hm(r, one).slot
+	r.host.apply_world_edit(EditLog.WorldEdit.drop_put(WorldData.Drop.new(a.data.new_drop_id(), &"log", 1, 0, before * Config.TILE + Vector2i(8, 8))), Config.MAP_DUNGEON2)
+	_tick(r, 2)
+	hm(r, two).player.teleport(Arena.spawn_feet(before + Vector2i(0, 1)))
+	r.host._press_tomb(hm(r, two), _op(NetProtocol.Op.PICKUP, Config.MAP_DUNGEON2, cell))
+	check(hm(r, two).refused(WorldItems.WHY_REACH) == 1 and _host_told.is_empty(), "out of reach: refused")
+	hm(r, two).player.teleport(Arena.spawn_feet(before + Vector2i(1, 0)))
+	_tick(r, 2)
+	_press(r, one, cell)
+	var warned: Array = [NetProtocol.Note.TOMB_WARNED, t.rect.position, slot, Config.MAP_DUNGEON2]
+	check(_host_told == [warned] and _told[411] == [warned] and _told[412] == [warned] and Tomb.sealed_at(a.data, cell), "a guest's F: everybody hears who (%s, %s)" % [_host_told, _told])
+	check(hm(r, one).player.inventory.count_of(&"log") == 0, "and the log at his feet stays there")
+	_tick(r, Tomb.SURE_FROM_TICKS + 2)
+	_press(r, two, cell + Vector2i(1, 0))
+	var opened: Array = [NetProtocol.Note.TOMB_OPENED, t.rect.position, 0, Config.MAP_DUNGEON2]
+	check(_told[411] == [warned, opened] and t.is_open(a) and one.dungeon2.data.get_value(WorldData.Layer.PLACEABLE, t.rect.position) == WorldData.PLACEABLE_TOMB_OPEN,
+		"another's opens it, on every machine")
+	var most: int = 0
+	var drops: int = a.data.drops.size()
+	for i: int in 60 * 60:
+		if _host_told.size() > 2:
+			break
+		for m: NetMember in r.s.members.values() as Array[NetMember]:
+			m.player.vitals.hp = Config.PLAYER_HP_MAX
+		_tick(r)
+		most = maxi(most, t.pack.size())
+		if t._rising == 0:
+			for h: HereticSim in t.pack + ([t.root] as Array[HereticSim] if t.root != null else [] as Array[HereticSim]):
+				if h.alive():
+					a.hit_heretic(h, 9999, hm(r, two).player.get_instance_id())
+	_tick(r, 4)
+	check_eq(most, Config.TOMB_PACK * 150 / 100, "a pack is three players'")
+	var won: Array = [NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2]
+	check(_told[411] == [warned, opened, won] and _told[412] == [warned, opened, won] and _host_told == [warned, opened, won], "won: all hear it (%s)" % [_told])
+	check(one.dungeon2.data.get_value(WorldData.Layer.PLACEABLE, t.rect.position) == WorldData.PLACEABLE_TOMB_EMPTY
+		and a.data.drops.size() >= drops + Config.TOMB_REWARD.size() and one.dungeon2.data.content_hash() == a.data.content_hash(), "empty, its reward on every machine")
+	_free_rig(r)
+	rig_tomb = false
+	rig_dungeon2 = false

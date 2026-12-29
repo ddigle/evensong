@@ -31,6 +31,8 @@ var rig_spread: bool = false
 ## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
 ## written with (the seed's second dungeon takes about 0.1 s to make).
 var rig_dungeon2: bool = false
+## With it: the second dungeon has its tomb, as a real host's (Main._add_dungeon2).
+var rig_tomb: bool = false
 
 
 ## A NetSession whose messages are captured instead of sent: [peer, kind, payload].
@@ -399,6 +401,8 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	if rig_dungeon2:
 		r.dungeon2 = _world(Config.MAP_DUNGEON2, true)
 		r.dungeon2.visible = false
+		if rig_tomb:
+			WorldRules.place_tomb(r.dungeon2, null)
 		r.s.worlds[Config.MAP_DUNGEON2] = r.dungeon2
 	r.s.options = CliOptions.new()
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
