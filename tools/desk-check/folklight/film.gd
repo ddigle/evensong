@@ -49,8 +49,8 @@ func _go() -> void:
 			all[k].character.direction = RigData.Dir.SOUTH
 		main.camera.position = main.player.position
 		for after: bool in [false, true]:
-			CliOptions.current().test_hero_light = -1.0 if after else 0.0
-			RenderingServer.global_shader_parameter_set(&"folk_lift", view.town.lift() if after and view.town != null else 1.0)
+			CliOptions.current().test_hero_light = -1.0 if after or view.delve == null else 0.0  # elsewhere there was a bound before
+			view.lift = view.town.lift() if after and view.town != null else 1.0
 			if not after:
 				for p: Player in all:
 					view.cards._of[p].mesh.set_instance_shader_parameter(&"calm", 1.0)

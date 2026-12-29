@@ -2,3 +2,4 @@ script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --
 script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon2
 script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day
 script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=dusk

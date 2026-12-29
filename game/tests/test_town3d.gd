@@ -166,7 +166,8 @@ func _check_shown() -> void:
 	town.look(true)
 	_check_standing(town, main.world.data, "at the last tier")
 	for v: float in [0.0, 0.3, 0.5, 0.75, 1.0]:
-		town.set_hour(v)
+		view._set_hour(v)
+		check_eq(view.lift, town.lift(), "the light people take at hour %.2f" % v)
 		check(town.share >= 0.0 and town.share <= 1.0 and town.to == town.from + 1, "hour %.2f lies between two looks" % v)
 	var home: Rect2i = main.world.data.altar_rect
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(main.world.data):
@@ -177,9 +178,12 @@ func _check_shown() -> void:
 		main.world.apply_edit(e)
 	await await_frames(2)
 	check(town.altar_here, "put back: there again")
+	view._set_hour(0.0)
+	check_eq(view.lift, Town3D.DAY_LIFT, "lifted by day")
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(3)
 	check(view.town == null and view.position == Vector3.ZERO, "below there is none")
+	check_eq(view.lift, 1.0, "and the light is not lifted")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(view.town == town and town.is_inside_tree(), "up again: the same one, not built twice")

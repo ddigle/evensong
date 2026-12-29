@@ -148,6 +148,11 @@ var ghost: Ghost3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
+## How many times the light the figures and what is put down take (card.gdshader): more than once by day in the river village alone (Town3D.lift).
+var lift: float = 1.0:
+	set(v):
+		lift = v
+		RenderingServer.global_shader_parameter_set(&"folk_lift", v)
 var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
@@ -1378,10 +1383,10 @@ func _mark_lamps() -> void:
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
 ## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. In a wide dungeon's
-## own picture (Deep3D) it is DEEP_MOST.
+## own picture (Deep3D) it is DEEP_MOST. That is what he shows of it, `lift` and all.
 func _calm_folk(delta: float = INF) -> void:
 	var asked: float = CliOptions.current().test_hero_light
-	var most: float = asked if asked >= 0.0 else HERO_MOST if delve == null else DEEP_MOST
+	var most: float = (asked if asked >= 0.0 else HERO_MOST if delve == null else DEEP_MOST) / lift
 	if most <= 0.0:
 		return
 	var deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS)
@@ -1411,7 +1416,10 @@ func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEE
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
 	var sum: Vector2 = Vector2(falls(near_lamp, near_lamp.position, at) + falls(altar_lamp, altar_lamp.position, at), 0.0)
 	if delve != null:
-		sum += delve.lamps.on_card(at)
+		var own: OmniLight3D = delve.lamps.own
+		var him: Vector2 = main.player.position
+		var far: float = p.distance_to(him) / Config.TILE
+		sum += delve.lamps.on_card(at, far < 1.0 or far < own.omni_range and (not own.shadow_enabled or Combat.line_clear(world.data, p, him)))
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
 		var much: float = falls(l, l.position, at)
@@ -1505,7 +1513,7 @@ static func _mark_color(look: int) -> Color:
 ## gold and its shade violet, so that the grass keeps its green.
 func _set_hour(v: float, dawn: bool = false) -> void:
 	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
-	RenderingServer.global_shader_parameter_set(&"folk_lift", 1.0)
+	lift = 1.0
 	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
@@ -1539,7 +1547,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	env.fog_light_color = far
 	if town != null:
 		town.set_hour(v)
-		RenderingServer.global_shader_parameter_set(&"folk_lift", town.lift())
+		lift = town.lift()
 		town.air_into(env, sun, dawn)
 		env.glow_enabled = not cheap() and town.glows()
 	_flies.visible = v > 0.55
