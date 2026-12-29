@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+#include "res://view3d/casts/ceiling.gdshaderinc"
 // Casts3D: upright light. kind 0 a pillar, 1 shafts from the sky, 2 a falling streak (its head below), 3 a slash (a crescent), 4 a glow.
 instance uniform vec3 hue = vec3(1.0);
 instance uniform vec2 size = vec2(1.0, 8.0);    // units
@@ -47,6 +48,6 @@ void fragment() {
 	}
 	ivec2 b = ivec2(px) % 4;
 	a = floor(clamp(a, 0.0, 2.0) * 6.0 + (bay[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;
-	ALBEDO = hue * a;
-	ALPHA = 1.0;
+	ALBEDO = held(hue * a);
+	ALPHA = gives_way(ALBEDO);
 }
