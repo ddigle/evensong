@@ -300,7 +300,8 @@ const TRICK_MARK_PX: float = 12.0
 var shrine_hp: int = 0
 var shrine_flash: int = 0
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
-## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
+## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
 var spawn_cells: Array[Vector2i] = []:
 	get:
 		if _spawn_cells_due:
@@ -314,6 +315,7 @@ var _spawn_cells_due: bool = false
 ## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
 var _grounds: Array[Dictionary] = []
 var _grounds_ways: int = 0
+var _ground_due: bool = false  ## somebody came in the last tick
 var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
@@ -781,6 +783,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
+	if spawning and map_id != Config.MAP_SURFACE and not players.is_empty():
+		# the two walks over the map its first spawn try needs (some 5 ms each in a wide dungeon): as somebody comes in, one a tick, not seconds
+		# later in the middle of it
+		if not occupied:
+			_ground_due = true
+			if kinds_on:
+				deep_cells()
+		elif _ground_due:
+			_ground_due = false
+			_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
@@ -3047,7 +3059,7 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
-	var cells: Array[Vector2i] = spawn_cells  # sorted
+	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
