@@ -274,7 +274,8 @@ func _check_unseen() -> void:
 				var middle: Vector2i = place.floor.get_center()
 				var ps: Array[Player] = [_player(d, Arena.spawn_feet(middle))]
 				var ways: Array[Vector2i] = Ambush._ways_in(a, ps, place.floor, middle, Config.AMBUSH_ABREAST)
-				var seen: int = ways.filter(func(c: Vector2i) -> bool: return Ambush._seen(a, ps, Arena.spawn_feet(c))).size()
+				var seen: int = ways.filter(func(c: Vector2i) -> bool:
+					return Combat.line_clear(d, Combat.body_point(ps[0].sim_position), Combat.body_point(Arena.spawn_feet(c)))).size()
 				hidden += 1 if not ways.is_empty() and seen == 0 else 0
 				check(ways.size() >= 1 and (seen == 0 or seen == ways.size()), "map %d seed %d: %d of its %d ways in are seen" % [map, s, seen, ways.size()])
 		check(hidden >= 6 * QuietRooms.AMBUSHES[map], "map %d: most rooms have a way in out of sight (%d)" % [map, hidden])
