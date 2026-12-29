@@ -23,8 +23,11 @@ extends Node
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
+##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
+##            (borrowed icons), _pad the controller on the hat; _named the other look
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -87,6 +90,8 @@ func set_up() -> void:
 			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
 			main.camera.follow()
 			p.test_aim = Vector2(0, -16)
+		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full":
+			_six_parts()
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
 			for slot: int in p.inventory.size():
@@ -227,6 +232,11 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what == "slots_pad" and not main.hud.worn.slots().is_empty():
+		Pad.on = true
+		main.hud.relabel()
+		main.hud._pad_stand(main.hud.worn.slots()[0])
+		main.hud.pad_enter()
 	var panel: CraftingPanel = main.hud.crafting
 	if (what == "stow" or what == "beside") and main.chest_open():
 		main.chest_stow()
@@ -246,6 +256,31 @@ func _moment() -> void:
 			panel.hammer.step()
 		if what == "hammered":
 			main.craft_row(panel.selected)
+
+
+## The parts' slots before there are any: the defence is what the design splits today's armour into, so the sum and the blows are the rules' own.
+func _six_parts() -> void:
+	var inv: Inventory = main.player.inventory
+	var panel: WornPanel = main.hud.worn
+	var full: bool = what != "slots" and what != "slots_named" and what != "slots_empty"
+	inv.wear(ItemStack.new(&"armor_t2_ice" if full else &"armor_t1", 1, 0, 60))
+	if what == "slots_empty":
+		inv.armor = null
+	for part: StringName in WornPanel.PARTS:
+		panel.test_worn[part] = null
+	panel.test_worn[&"armor"] = inv.armor
+	if inv.armor != null:
+		panel.test_worn[&"hat"] = ItemStack.new(&"armor_t2" if full else &"armor_t1", 1, 0, 90)
+		panel.test_defence = {&"hat": 2 if full else 1, &"armor": 3}
+	for part: StringName in ([&"gloves", &"bottom", &"shoes", &"cloak"] if full else []) as Array[StringName]:
+		panel.test_worn[part] = ItemStack.new(&"armor_rare", 1, 0)
+	panel.look = WornPanel.Look.NAMED if what.begins_with("slots_named") else WornPanel.Look.LINE
+	main.hud.set_open(true)
+
+
+func _exit_tree() -> void:
+	if what == "slots_pad":
+		Pad.on = false
 
 
 ## The mouse on the bag's slot of `item`.
