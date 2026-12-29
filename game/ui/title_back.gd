@@ -1,20 +1,26 @@
 class_name TitleBack
 extends Control
-## R107 (화면 갈래): what lies behind the start menu: the oak village at night, a picture of the game itself (art/title/night.webp, taken by
+## R107 (화면 갈래): what lies behind the start menu: the village at night, a picture of the game itself (art/title/night.webp, taken by
 ## assets/concept/04-env/title/capture.gd), that drifts a little, with the altar's light breathing and fireflies over it. A picture and not the
 ## village itself, so that the menu is there at once and asks nothing of a small machine. Drawn at the window's own size, as the game is (View3D).
 
 const PICTURE: Texture2D = preload("res://art/title/night.webp")
+## Where new worlds get the river village (--map=new) it is that one (taken by river.gd beside the other), if its picture is there: the art of the new map
+## is not in the repository.
+const RIVER: String = "res://art/title/river.webp"
 ## PROVISIONAL (by eye, all of these): how far it drifts (of the view), and in how long.
 const DRIFT: Vector2 = Vector2(0.018, 0.010)
 const DRIFT_SEC: float = 46.0
-## Where the altar's lamps are in the picture (0..1), and their light's reach (of the view's height).
-const LAMPS_AT: Vector2 = Vector2(0.757, 0.70)
-const LAMPS_REACH: float = 0.62
+## Lights that breathe, the altar's first: where in the picture (x, y: 0..1), how far they reach (of the view's height), how strong.
+const LIGHTS: Array[Vector4] = [Vector4(0.757, 0.70, 0.62, 1.0)]
+const RIVER_LIGHTS: Array[Vector4] = [Vector4(0.822, 0.665, 0.62, 0.7), Vector4(0.552, 0.505, 0.30, 0.8), Vector4(0.311, 0.200, 0.26, 0.7), Vector4(0.587, 0.135, 0.22, 0.6),
+	Vector4(0.230, 0.795, 0.20, 0.5)]
 const FLIES: int = 26
 ## Behind the panels that fill the middle the picture is darker than behind the first screen.
 const QUIET: Color = Color(0.42, 0.40, 0.46)
 
+var picture: Texture2D = PICTURE
+var lights: Array[Vector4] = LIGHTS
 var _dim: float = 0.0  # 0 the first screen, 1 the others
 var _to_dim: float = 0.0
 var _time: float = 0.0
@@ -27,6 +33,9 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
+	if Village.new_kind == Village.Kind.RIVER and ResourceLoader.exists(RIVER):
+		picture = load(RIVER) as Texture2D
+		lights = RIVER_LIGHTS
 	_glow = _round(Color(1.0, 0.72, 0.36, 0.34), Color(1.0, 0.55, 0.2, 0.0))
 	_shade = GradientTexture2D.new()
 	_shade.gradient = Gradient.new()
@@ -63,19 +72,20 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var tone: Color = Color.WHITE.lerp(QUIET, _dim)
-	var r: Rect2 = picture_rect(size, _time)
-	draw_texture_rect(PICTURE, r, false, tone)
-	var breath: float = 1.0 + 0.10 * sin(_time * 2.3) + 0.05 * sin(_time * 7.1)
-	var reach: Vector2 = Vector2.ONE * size.y * LAMPS_REACH * (1.0 + 0.02 * sin(_time * 5.3))
-	draw_texture_rect(_glow, Rect2(r.position + LAMPS_AT * r.size - reach / 2.0, reach), false, Color(tone, breath * (1.0 - 0.5 * _dim)))
+	var r: Rect2 = picture_rect(picture.get_size(), size, _time)
+	draw_texture_rect(picture, r, false, tone)
+	for i: int in lights.size():
+		var t: float = _time + i * 9.7  # each breathes for itself
+		var breath: float = 1.0 + 0.10 * sin(t * 2.3) + 0.05 * sin(t * 7.1)
+		var reach: Vector2 = Vector2.ONE * size.y * lights[i].z * (1.0 + 0.02 * sin(t * 5.3))
+		draw_texture_rect(_glow, Rect2(r.position + Vector2(lights[i].x, lights[i].y) * r.size - reach / 2.0, reach), false, Color(tone, lights[i].w * breath * (1.0 - 0.5 * _dim)))
 	for i: int in FLIES:
 		_draw_fly(i, r, tone)
 	draw_texture_rect(_shade, Rect2(Vector2.ZERO, Vector2(size.x * 0.52, size.y)), false, Color(1, 1, 1, 1.0 - _dim))
 
 
-## Where the picture lies in a view of `view` px at second `t`: over all of it, whatever its shape, with room for the drift.
-static func picture_rect(view: Vector2, t: float) -> Rect2:
-	var of: Vector2 = PICTURE.get_size()
+## Where a picture of `of` px lies in a view of `view` px at second `t`: over all of it, whatever its shape, with room for the drift.
+static func picture_rect(of: Vector2, view: Vector2, t: float) -> Rect2:
 	var whole: Vector2 = of * maxf(view.x / of.x, view.y / of.y)
 	whole *= 1.0 + 2.0 * maxf(DRIFT.x, DRIFT.y)
 	var turn: float = t * TAU / DRIFT_SEC
