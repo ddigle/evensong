@@ -17,7 +17,7 @@ extends Cave3D
 const OVER: float = 0.02
 const NEARER: float = 0.26
 ## IMPL: the sides of the pieces the sheet over the floor is made of (tiles). What brings it nearer (laid.gdshader) is reckoned at the corners: in a triangle
-## that goes on behind the camera it came out the wrong way round, and the pools and fires on the floor were gone.
+## that goes on behind the camera it came out the wrong way round, and the pools and fires on the floor were gone (one ending just before the camera: far too near).
 const PIECE: int = 4
 const UNDER: float = -0.4
 const PAST_SHEET: float = 40.0

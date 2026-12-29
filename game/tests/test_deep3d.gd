@@ -68,7 +68,7 @@ func _check_sheet() -> void:
 		var at: PackedVector3Array = Deep3D.sheet_over(size).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var covered: float = 0.0
 		for i: int in range(0, at.size(), 3):
-			covered += (at[i + 1] - at[i]).cross(at[i + 2] - at[i]).length() / 2.0
+			covered -= (at[i + 1] - at[i]).cross(at[i + 2] - at[i]).y / 2.0  # clockwise from above: the other way round it would not be drawn
 		check(is_equal_approx(covered, size.x * size.y), "%s: the sheet lies on all of the floor (%.1f)" % [size, covered])
 		var least: float = INF
 		var most: float = -INF
