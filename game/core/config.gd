@@ -1516,7 +1516,7 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 5, &"armor_t2": 5}  # ● R79 the silver 5, ● R116 the rare 5
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -1852,6 +1852,20 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
+## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
+## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
+## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 29 of 40 with the basic (the cleric 2 of 8, the archer 5);
+## the prayer was done in 2 of the 80, else the priest was dead after 3 to 11 seconds.
+const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
+const CHAPEL_RING_PX: float = 26.0
+const CHAPEL_WAKE_PX: float = 3.0 * TILE
+const CHAPEL_SEEN_PX: float = 12.0 * TILE
+const CHAPEL_PRAYER_TICKS: int = 12 * 60
+const CHAPEL_LOST_TICKS: int = 3 * 60
+const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -2062,6 +2076,8 @@ const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
 ## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
 ## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
 const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
+const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
 ## whole set of one class (a weapon and the armour) takes 10 ore.
 const SILVER_RECIPES: Array = [

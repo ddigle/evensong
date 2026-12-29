@@ -369,6 +369,8 @@ var feast: bool = false
 var _feast_said: int = -1
 ## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
 var along: DanceAlong = DanceAlong.new()
+## Whose name shows in the village (_name_one).
+var _named: HeadName = null
 ## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
 var _along_too: Dictionary[int, DanceAlong] = {}
 var _along_said: int = -1
@@ -671,6 +673,7 @@ func _physics_process(delta: float) -> void:
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
+	_name_one()
 	step_tracks()
 	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
 	if _in_session():
@@ -1679,6 +1682,10 @@ func ensure_combat(id: int) -> bool:
 	if QuietRooms.AMBUSHES.has(id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
+		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
+			a.chapel = Chapel.new()
+			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -1957,11 +1964,9 @@ func _note_errands() -> void:
 	var p: WorldProgress = world_progress()
 	if visit == null or hud == null or p == null:
 		return
-	for id: StringName in visit.gathered(p, player.inventory):
-		var r: VillagerTalk.Request = visit.open_request(id, p)
-		var have: int = VillagerTalk.held(player.inventory, r.item)
-		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
-		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
+	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
+		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -1984,6 +1989,13 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
+## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+func _at_arms(p: Player) -> bool:
+	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
+		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
+
+
 ## Whether player `p` is being hit, dashes or is in the middle of a blow or a tool's work.
 func _in_fight(p: Player) -> bool:
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or p.vitals.dash_ticks > 0 or p.action_anim >= 0
@@ -1997,7 +2009,8 @@ func step_dance() -> void:
 		along.rest()
 	else:
 		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
-		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day():
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day() \
+				and not SpeechBubble.anyone(world.entities):  # else after another turn
 			_along_said = sky_day()
 			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
 			var word: String = NamesKo.FEAST_ALONG.get(who, "")
@@ -2027,6 +2040,42 @@ func _step_dance_too(there: bool) -> void:
 		if gone != null:
 			gone.character.rig.position.y = 0.0
 	_along_too = now
+
+
+## One name at a time of those who live or stay in the village (its people, the pilgrim, the creatures): whom F would speak to or stroke, with nobody
+## there the nearest's. Side by side they lay over each other.
+func _name_one() -> void:
+	var tags: Array[HeadName] = []
+	if folk != null:
+		tags.append_array(folk.tags())
+	if is_instance_valid(pilgrim.view):
+		tags.append(pilgrim.view.tag)
+	if beasts != null:
+		tags.append_array(beasts.tags())
+	var best: HeadName = _f_name()
+	if best != null:
+		HeadName.only(tags, best)
+	else:
+		best = HeadName.only_nearest(tags, player.sim_position, _named if is_instance_valid(_named) else null, VillagerFolk.NAME_KEEP_PX)
+	if world == null or not SpeechBubble.anyone(world.entities):  # who speaks shows no name: his is not another's for that
+		_named = best
+
+
+## The name of the villager or the creature that F is for now (FKey.press), shown unless it speaks; null: F is for neither.
+func _f_name() -> HeadName:
+	if player.data == null or not player.vitals.alive():
+		return null
+	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+	var who: StringName = FKey.villager(player, cell, folk)
+	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+	if who.is_empty() and creature == null:
+		return null
+	match FKey.press(player, cell, folk, beasts):
+		FKey.Does.VILLAGER:
+			return folk.name_him(who, player.sim_position)
+		FKey.Does.BEAST:
+			return creature.tag
+	return null
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
@@ -2104,6 +2153,8 @@ func step_beasts() -> void:
 	if CliOptions.current().test_greet == "stroke" and not beasts.beasts.is_empty():
 		beasts.beasts[0].stroked = VillageBeasts.STROKE_TICKS / 2 + 1  # at its brightest
 	var here: bool = player.data == world.data and player.vitals.alive()
+	if _at_arms(player):
+		beasts.let_go()
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
 		if _beasts_met and hud != null:
@@ -2701,12 +2752,15 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if a.ambush == null or a.ambush.places.is_empty():
+	if a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty():
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)
 	a.elite_rest = 0
-	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	if options.test_room == "chapel":
+		player.teleport(a.chapel.gather_for_test(a))
+	else:
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
 
 
@@ -3068,6 +3122,15 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The chapel's prayer as this player first sees it, broken off and done: said.
+func _note_chapel() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.chapel == null:
+		return
+	for e: StringName in a.chapel.take_events():
+		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
+
+
 ## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3117,6 +3180,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_ambush()
+	_note_chapel()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -3476,14 +3540,12 @@ func _stations_gone() -> Array[StringName]:
 			_standing.append(Crafting.STATION_OF[value])
 	if above:
 		_relic_stands = _standing.has(Crafting.RELIC)
-	_station_chests.clear()
-	if not _in_session():
-		_station_chests = chests_by_station(maps)
+		_station_chests = chests_by_station(maps)  # in a session's dungeon: those seen up there
 	return _gone
 
 
 ## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
-## station, those with none left out. Offline only, as the crafting itself (_craft_chests).
+## station, those with none left out.
 static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
 	var out: Dictionary[StringName, Array] = {}
 	for d: WorldData in maps:
@@ -4329,6 +4391,9 @@ func toggle_hand() -> void:
 func open_crafting(at: Crafting.StationAt) -> void:
 	if _praying_refuses("crafting"):
 		return  # M10a
+	if _in_session():  # the request names no station: the host takes the nearest of its kind, and what the panel counts is beside that one
+		var nearest: Crafting.StationAt = Crafting.station_of_kind_near(current_world().data, player.sim_position, at.kind)
+		at = nearest if nearest != null else at
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
@@ -4368,9 +4433,10 @@ func craft_many(i: int) -> void:
 		craft_row(hud.crafting.recipes.find(r))
 
 
-## The chests crafting at station `at` takes from (Crafting.chests_near). Offline only so far: a session's host takes from the bag alone.
+## The chests crafting at station `at` takes from (Crafting.chests_near). In a session the host takes from them (SessionHost._craft); a client's
+## world has what is in them.
 func _craft_chests(at: Crafting.StationAt) -> Array[WorldData.Chest]:
-	var w: GameWorld = worlds.get(at.map) if at != null and not _in_session() else null
+	var w: GameWorld = worlds.get(at.map) if at != null else null
 	return Crafting.chests_near(w.data if w != null else null, at)
 
 
@@ -4410,6 +4476,8 @@ func _check_crafting() -> void:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
 		return
+	if _in_session() and _ticks_run % PIN_LOOK_TICKS == 0 and hud.crafting.chests != _craft_chests(hud.crafting.station):
+		_recount_chests()  # another player put one up or took one away
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
@@ -4439,8 +4507,6 @@ func craft_row(i: int) -> void:
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
-	if o.ok() and r.is_repair() and o.stored >= r.inputs[0].count:
-		Sfx.ui(Sfx.bag_event({}, {}, r.station))  # nothing left the bag for the HUD to hear (Hud._sounds)
 	if o.ok() and piece != null:
 		hud.crafting.hammer = Hammer.new(r, piece)
 	if o.ok() and r.is_upgrade():
@@ -4767,17 +4833,24 @@ func _chest_request(take_it: bool, slot: int, half: bool = false) -> void:
 	print("EVENSONG_CHEST %s request slot=%d at=%d,%d" % ["take" if take_it else "store", slot, f.cell.x, f.cell.y])
 
 
-## M7c: an open chest panel draws again when the host's chest slot edits changed this machine's world.
+## M7c: an open chest panel draws again when the host's chest slot edits changed this machine's world; the crafting panel, which counts them, too.
 var _chest_edits_seen: int = -1
 
 
 func _redraw_chest() -> void:
-	if not chest_open():
+	if not chest_open() and not crafting_open():
 		return
 	var w: GameWorld = current_world()
 	if w != null and w.chest_edits != _chest_edits_seen:
 		_chest_edits_seen = w.chest_edits
 		hud.chest.queue_redraw()
+		if crafting_open():
+			_recount_chests()
+
+
+func _recount_chests() -> void:
+	hud.crafting.chests = _craft_chests(hud.crafting.station)
+	hud.crafting.refresh()
 
 
 ## M7c: a bot's chest panel click (store / take, -1 = none) or armour slot click in a session (NetSession.bot_gear).

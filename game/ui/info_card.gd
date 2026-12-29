@@ -238,9 +238,10 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
 	if s.max_durability() > 0:
-		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
+		var left: Array = [[_left_line(s), BAD if _low(s) else UiText.INK]]
 		if s.tempered > 0 and not s.broken():
-			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
+			left.append([NamesKo.tempered(s.tempered), UiText.GOLD])  # on the same row: with one of its own the longest cards ran over
+		c.blocks.append(left)
 	return c
 
 
@@ -283,7 +284,9 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 	var has: StringName = Element.working(next)
 	var held_firm: bool = armor and Gear.steady_piece(mine)
 	var holds_firm: bool = armor and Gear.steady_piece(next)
-	if was == now and left == left_now and had == has and held_firm == holds_firm:
+	var dash: int = Gear.dash_cost(mine) if armor else 0
+	var dash_now: int = Gear.dash_cost(next) if armor else 0
+	if was == now and left == left_now and had == has and held_firm == holds_firm and dash == dash_now:
 		return out
 	out.append([label, UiText.DIM])
 	if was != now or Element.plain(mine.id) != Element.plain(next.id):  # the same piece repaired or enchanted: only what changes
@@ -295,6 +298,8 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
 	if held_firm != holds_firm:
 		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
+	if dash != dash_now:
+		out.append(["%s %d→%d" % [NamesKo.COMPARE_DASH, dash, dash_now], _better(dash - dash_now)])
 	if had != has:
 		out.append(["%s→%s" % [NamesKo.ELEMENTS.get(had, NamesKo.NO_ELEMENT), NamesKo.ELEMENTS.get(has, NamesKo.NO_ELEMENT)],
 			_better(-1 if has.is_empty() else 1 if had.is_empty() else 0)])
