@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_husk_ends()
 	_check_flinch()
 	_check_bolt()
+	_check_charge()
 	await _check_game()
 	for n: Node in _nodes:
 		n.free()
@@ -392,6 +393,28 @@ func _check_bolt() -> void:
 	check(b.done and b.stopped_by == "player" and p.skills.sheds == 1 and p.vitals.hp == Config.PLAYER_HP_MAX, "stopped by %s" % b.stopped_by)
 
 
+## Nor does a flagellant's charge: it ends on the husk as it does on him, and does not run through.
+func _check_charge() -> void:
+	for husked: bool in [true, false]:
+		var a: Arena = _arena()
+		var p: Player = _husked(a)
+		if not husked:
+			p.skills.husk = 0
+		var h: HereticSim = a.spawn_heretic(HERE + Vector2(40, 0), HereticSim.FLAGELLANT)
+		h.stun_ticks = 0
+		h.has_target = true
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = h.telegraph()
+		h.attack_dir = Vector2.LEFT
+		var ran: int = 0
+		while h.state == HereticSim.State.ATTACK and ran < 60:
+			a.step([p] as Array[Player])
+			ran += 1
+		check(h.pos.x > HERE.x and ran < 60, "husk %s: it ends before him (%s after %d)" % [husked, h.pos - HERE, ran])
+		check(p.skills.sheds == int(husked) and (p.vitals.hp == Config.PLAYER_HP_MAX) == husked, "struck: %d, hp %d" % [p.skills.sheds, p.vitals.hp])
+		check(a.stat("player_hits_dodged") == 0 and a.stat("charge_hits") == int(not husked), "and it was not dodged")
+
+
 # --- the game -------------------------------------------------------------------------------------------------------------------------------
 
 ## With --test-thief alone key 3 is locked. With --test-choice too the first is in it, he can change it at the altar, and the world keeps nothing of that.
@@ -405,7 +428,9 @@ func _check_game() -> void:
 	var p: Player = main.player
 	p.local_input = false
 	p.skills.choice = &""
-	check_eq(Skills.refusal(p, KEY), Skills.WHY_LOCKED, "without the second flag it is locked")
+	main._fill_choice(p)
+	check(not main.keep_choice(p, Thief.HUSK) and p.skills.choice.is_empty(), "without the second flag nothing goes in")
+	check_eq(Skills.refusal(p, KEY), Skills.WHY_LOCKED, "and the key is locked")
 	main.choice_on = true
 	main._fill_choice(p)
 	check_eq(p.skills.choice, Thief.CHAIN, "with it the first is in")

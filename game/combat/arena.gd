@@ -4196,6 +4196,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 			if ev & PlayerSim.HURT:
 				count("player_hits")
 				count("charge_hits")
+			if ev & (PlayerSim.HURT | PlayerSim.SHED):  # a thief's husk stops it as he would
 				_end_charge(h, true, players)
 				return
 			count("player_hits_dodged")

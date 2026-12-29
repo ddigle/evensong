@@ -544,6 +544,7 @@ func _notification(what: int) -> void:
 		if _refused_until != 0:
 			_refused_until += by
 		_r_flash_until += by
+		_husk_struck_until += by
 		for kind: int in _effect_since:
 			_effect_since[kind] += by
 		for plain: StringName in _wear_flash:
