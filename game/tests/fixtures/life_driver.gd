@@ -1,14 +1,28 @@
 extends SceneTree
 ## Tells what this machine's picture shows of the village's life in a session (tests/test_net_life.gd), in a game played by its own flags and bot:
 ##   godot --headless --path game --script res://tests/fixtures/life_driver.gd -- <flags of a host or a guest>
-## The picture (View3D), which a game without a window has none of, is put in for it. Lines:
+## The picture (View3D), which a game without a window has none of, is put in for it, and once the bot's script is at its last command the player goes
+## round with the dancers. Lines:
 ##   LIFE bits <r>,<g>,<b> something small flew up (Debris3D.burst with bits), in that colour
 ##   LIFE own_hop / ally_hop             the local player's figure, another's, was off the ground for the first time in the dance
 ##   LIFE feast others=<n>               the village dances, as this machine has it, and so many others are drawn
 ## The host puts HERB and SHROOM down once a guest is in: nobody saw them made at the start.
 
-const HERB: Vector2i = Vector2i(67, 52)
-const SHROOM: Vector2i = Vector2i(65, 52)
+const HERB: Vector2i = Vector2i(70, 49)
+const SHROOM: Vector2i = Vector2i(57, 49)
+
+
+## The bot of the flags, but for its last command (a wait): then it goes round with the ring while the village dances.
+class Dancer:
+	extends NetBot
+	var main: Main
+
+	func step(feet: Vector2 = Vector2.ZERO) -> NetBot.Action:
+		var a: NetBot.Action = super.step(feet)
+		if main.feast and index == commands.size() - 1:
+			a.dir = DanceAlong.steer(main.day_clock.ticks, feet, main.world.data.altar_center_px())
+		return a
+
 
 var _said: Dictionary[String, bool] = {}
 var _put: bool = false
@@ -26,6 +40,10 @@ func _go() -> void:
 	var main: Main = current_scene
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
+	var dancer: Dancer = Dancer.new()
+	dancer.main = main
+	dancer.parse(CliOptions.current().bot)
+	main.net.bots.bot = dancer
 	while is_instance_valid(main):
 		if view.debris != _debris and view.debris != null:  # another one with each map, and with the world a guest is sent
 			_debris = view.debris

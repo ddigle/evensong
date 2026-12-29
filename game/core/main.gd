@@ -369,6 +369,8 @@ var feast: bool = false
 var _feast_said: int = -1
 ## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
 var along: DanceAlong = DanceAlong.new()
+## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
+var _along_too: Dictionary[int, DanceAlong] = {}
 var _along_said: int = -1
 var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
@@ -1942,7 +1944,7 @@ func step_folk() -> void:
 func _step_hello(here: bool) -> void:
 	if visit == null:
 		return
-	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight()
+	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight(player)
 	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
 	if id.is_empty():
 		return
@@ -1952,9 +1954,9 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
-## Whether the local player is being hit, dashes or is in the middle of a blow or a tool's work.
-func _in_fight() -> bool:
-	return player.vitals.hurt_ticks > 0 or player.vitals.flash_ticks > 0 or player.vitals.dash_ticks > 0 or player.action_anim >= 0
+## Whether player `p` is being hit, dashes or is in the middle of a blow or a tool's work.
+func _in_fight(p: Player) -> bool:
+	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or p.vitals.dash_ticks > 0 or p.action_anim >= 0
 
 
 ## One tick of the local player in the village's dance (DanceAlong), on this machine only: his figure's hop, and a word from the nearest dancer the first
@@ -1965,13 +1967,36 @@ func step_dance() -> void:
 		along.rest()
 	else:
 		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
-		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight()) and _along_said != sky_day():
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day():
 			_along_said = sky_day()
 			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
 			var word: String = NamesKo.FEAST_ALONG.get(who, "")
 			folk.say(who, word)
 			print("EVENSONG_DANCE day=%d who=%s" % [_along_said, who])
 	player.character.rig.position.y = -roundf(along.hop)
+	_step_dance_too(there)
+
+
+## The others in the same dance, seen on this machine to hop as each sees himself. Without a word: that is on his own.
+func _step_dance_too(there: bool) -> void:
+	var now: Dictionary[int, DanceAlong] = {}
+	for p: Player in players_on(Config.MAP_SURFACE) if there else [] as Array[Player]:
+		if p == player:
+			continue
+		var id: int = p.get_instance_id()
+		var his: DanceAlong = _along_too.get(id)
+		if his == null:
+			his = DanceAlong.new()
+			his.high = along.high
+		his.step(day_clock.ticks, p.sim_position, world.data.altar_center_px(), p.vitals.alive() and not p.carrying_altar
+			and p.prayer_role == Prayer.Role.NONE, _in_fight(p))
+		p.character.rig.position.y = -roundf(his.hop)
+		now[id] = his
+	for id: int in _along_too:
+		var gone: Player = instance_from_id(id) as Player if not now.has(id) and is_instance_id_valid(id) else null
+		if gone != null:
+			gone.character.rig.position.y = 0.0
+	_along_too = now
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
