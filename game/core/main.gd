@@ -4330,7 +4330,7 @@ func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
 	first_dodge.step(f, player)
-	player.show_head_name(NamesKo.get_out(), first_dodge.left > 0, UiText.GOLD)
+	player.show_head_name(NamesKo.get_out() if first_dodge.left > 0 else "", first_dodge.left > 0, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
 	if player.vitals.alive():
