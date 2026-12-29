@@ -19,6 +19,8 @@ instance uniform float calm : instance_index(6) = 1.0;    // how much of the lig
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
 instance uniform float yields : instance_index(9) = 0.0;    // a foe: how much he thins out where he hides the player (Cards3D._yield)
+uniform float hollow = 0.8;    // how much of a foe is left out over the player he hides (Cards3D.WINDOW)
+uniform bool lined = false;    // his edge stays there, in red
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 const int FEET = 16;    // Decor3D.FEET
@@ -65,14 +67,23 @@ void vertex() {
 
 void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
-	float whole = there;
+	vec2 size = vec2(textureSize(sheet, 0));
+	float window = 0.0;
+	bool line = false;
 	if (yields > 0.0) {
-		whole = min(whole, 1.0 - yields * figure_window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero));
+		window = yields * figure_window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero);
+		if (lined && window > 0.5) {
+			vec2 dot_ = floor(clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy) + 0.5;
+			float inside = 1.0;
+			for (int i = 0; i < 4; i++) {
+				inside = min(inside, step(0.5, textureLod(sheet, (dot_ + vec2(i < 2 ? float(i * 2 - 1) : 0.0, i < 2 ? 0.0 : float(i * 2 - 5))) / size, 0.0).a));
+			}
+			line = inside < 0.5 && textureLod(sheet, dot_ / size, 0.0).a >= 0.5;
+		}
 	}
-	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > whole) {
+	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > min(there, line ? 1.0 : 1.0 - window * hollow)) {
 		discard;
 	}
-	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy;
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
@@ -103,6 +114,10 @@ void fragment() {
 		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
+	}
+	if (line) {
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(0.85, 0.07, 0.04);    // card_behind's
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

@@ -10,12 +10,12 @@ float window_at(vec3 w, vec3 cam, vec3 hero_) {
 }
 
 // The same through a foe (card.gdshader), who may stand right before him: only what is over the player's own figure, so that the foe's legs, his weapon and the
-// marks over his head stay whole. Of a boss more is left (VillageView.BEHIND_ALPHA); of two as large as each other neither would be seen so. PROVISIONAL (by
-// eye): the oval, in units of 16 px, and how much is left out.
+// marks over his head stay whole. How far it is open there, 0 to 1; how much an open one leaves out is card.gdshader's `hollow`. PROVISIONAL (by eye): the oval,
+// in units of 16 px.
 float figure_window_at(vec3 w, vec3 cam, vec3 hero_) {
 	vec3 ray = normalize(hero_ - cam);
 	vec3 q = w - cam;
 	vec3 off = q - ray * dot(q, ray);
 	float high = sign(off.y) * length(off.yz) - 0.20;    // `hero` is a little under the middle of his figure
-	return 0.8 * smoothstep(1.0, 0.75, length(vec2(off.x / 0.70, high / 0.95))) * step(hero_.z + 0.03, w.z);
+	return smoothstep(1.0, 0.75, length(vec2(off.x / 0.70, high / 0.95))) * step(hero_.z - 0.005, w.z);    // level with him too: either may be drawn first
 }

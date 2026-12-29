@@ -21,6 +21,9 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
+## PROVISIONAL (to be picked from pictures, tools/desk-check/crowd/cover.gd): how much of a foe is left out where he hides the player. The dots go by
+## sixteenths: of 0.8 three of sixteen stay, of 0.9 two, of 0.95 one.
+const WINDOW: float = 0.8
 ## PROVISIONAL (by eye): how long (s) a foe right before the player takes to thin out over him, and to be whole again when he is about to strike.
 const YIELD_SEC: float = 0.1
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
@@ -179,6 +182,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
+	_sheet_mat.set_shader_parameter(&"hollow", WINDOW)
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)

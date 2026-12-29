@@ -1,0 +1,1 @@
+script|cover.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush

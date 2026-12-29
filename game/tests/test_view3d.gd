@@ -323,7 +323,8 @@ func _check_yield(main: Main, view: View3D) -> void:
 	check_eq(card.yields, 1.0, "his blow done he gives way again")
 	check_eq(view.cards._of[main.player].mesh.get_instance_shader_parameter(&"yields"), 0.0, "the player's own card is whole")
 	var feet: Vector2 = main.player.sim_position
-	check(view.ground.at(feet + Vector2(0, 1)).z - view.ground.at(feet).z > 0.03, "a px nearer is before him to window.gdshaderinc")
+	check(view.ground.at(feet).z - view.ground.at(feet - Vector2(0, 1)).z > 0.005, "a px farther is not before him to window.gdshaderinc")
+	check_eq(view.cards._sheet_mat.get_shader_parameter(&"hollow"), Cards3D.WINDOW, "so much of him")
 	a.heretics.assign(had)
 
 
