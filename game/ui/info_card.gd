@@ -569,11 +569,6 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
 		return none
 	var id: StringName = Skills.kit_skill(class_id, slot)
-	if id.is_empty():
-		var later: Content = Content.new(NamesKo.THIEF_NO_SKILL)
-		later.picture = SkillIcons.lock_texture()
-		later.line(NamesKo.resource_how(class_id), UiText.DIM)
-		return later
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
 	var with_it: bool = slot == Skills.Slot.WEAPON and held != null and Gear.base(held.id) == Combat.class_weapon(class_id)
@@ -586,6 +581,9 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	if id == Skills.ARROW_RAIN:
 		hurts = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.signature_cost(class_id))), who)
 		most = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.resource_cap(class_id))), who)
+	if class_id == Thief.ID and who != null:
+		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
+		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
@@ -595,6 +593,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 			c.line(NamesKo.SKILL_SPENDS_HERBS % cost, UiText.GOLD)
 		elif class_id == "archer":
 			c.line(NamesKo.SKILL_SPENDS_ALL % cost, UiText.GOLD)
+		elif class_id == Thief.ID:
+			c.line(NamesKo.THIEF_SPENDS % cost, UiText.GOLD)
 		else:
 			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
 		c.line(NamesKo.resource_how(class_id), UiText.DIM)

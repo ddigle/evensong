@@ -1,11 +1,15 @@
 extends SceneTree
 ## Films the thief's trial (docs/design/combat.md "시프"; Thief): are two blades in the time of one blow seen as two, does the meter by the skills tell of
-## the run, and is the moment it breaks seen? For list.txt:
+## the run, and is the moment it breaks seen? And his three skills: is he seen going past the foe and coming out behind it, are four blades seen as four?
+## For list.txt:
 ##   script|film.gd|--test-thief --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/thief_<day|night>_<what>.png: start, blade<1|2>_<ticks since it landed>, run<points>, broke_<ticks>, bag. The FILM lines: the run and the foe.
+## Pictures: OUT/thief_<day|night>_<what>.png: start, blade<1|2>_<ticks since it landed>, run<points>, broke_<ticks>,
+## slip_<ticks>, flurry_<ticks>, finisher_<ticks> (since the key was pressed), bag. The FILM lines: the run and the foe.
 
 const AGES: PackedInt32Array = [2, 8, 14]
 const BROKE: PackedInt32Array = [2, 10, 24, 40]
+const SKILLS: Dictionary[StringName, Array] = {&"slip": [2, 6, 10, 14, 20], &"flurry": [8, 20, 32, 44], &"finisher": [8, 20, 32]}
+const KEYS: Dictionary[StringName, StringName] = {&"slip": &"skill_1", &"flurry": &"skill_2", &"finisher": &"skill_signature"}
 const ROOM: Rect2i = Rect2i(-2, -4, 8, 9)
 
 var _main: Main
@@ -79,10 +83,40 @@ func _turn(name: String) -> void:
 			await process_frame
 		await _shot("%s_broke_%02d" % [name, age])
 	print("FILM thief %s broken: run=%d" % [name, p.skills.resource])
+	var from: Vector2 = p.sim_position
+	spot = from + Vector2(56, 0)
+	for skill: StringName in SKILLS:
+		await _skill(name, skill, h, spot)
+	p.teleport(from)
 	a.heretics.clear()
 	p.vitals.hp = Config.PLAYER_HP_MAX
 	for i: int in 90:
 		await physics_frame
+
+
+## One skill on `h`, which stands on `spot`: the first from where he is, the others from behind it, where that one left him.
+func _skill(name: String, skill: StringName, h: HereticSim, spot: Vector2) -> void:
+	var p: Player = _main.player
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.skills.resource = 100
+	for i: int in 60:
+		_hold(h, spot)
+		await process_frame
+	p.test_aim = h.pos - p.sim_position - Vector2(0.0, 6.0)
+	var had: int = h.hp
+	var run: int = p.skills.resource
+	Input.action_press(KEYS[skill])
+	var from: int = Engine.get_physics_frames()
+	for age: int in SKILLS[skill]:
+		while Engine.get_physics_frames() < from + age:
+			_hold(h, spot)
+			await process_frame
+		await _shot("%s_%s_%02d" % [name, skill, age])
+	Input.action_release(KEYS[skill])
+	for i: int in 30:
+		_hold(h, spot)
+		await process_frame
+	print("FILM thief %s %s: cut=%d run=%d->%d at=%.0f of it, refused=%s" % [name, skill, had - h.hp, run, p.skills.resource, p.sim_position.x - spot.x, p.skills.refused_why])
 
 
 func _shot(name: String) -> void:

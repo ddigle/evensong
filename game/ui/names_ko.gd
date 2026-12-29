@@ -996,7 +996,14 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 const THIEF: String = "시프"
 const TRIAL: String = "시험 판 · 저장하지 않습니다"
 const THIEF_START: String = "시프: 맞힐수록 연계가 쌓여 피해가 오르고, 맞으면 끊깁니다"
-const THIEF_NO_SKILL: String = "아직 없는 스킬"
+const THIEF_SKILLS: Dictionary[StringName, String] = {&"slip_behind": "파고들기", &"flurry": "연속 베기", &"finisher": "마무리 일격"}
+const THIEF_INFO: Dictionary[StringName, String] = {
+	&"slip_behind": "마우스 가까운 적의 뒤로 파고들어 피해 {damage}. 가는 동안 다치지 않습니다.",
+	&"flurry": "선 자리에서 앞을 {cuts}번 벱니다. 한 번에 피해 {damage}.",
+	&"finisher": "앞의 적 하나를 내리쳐 피해 {damage}~{damage_most}. 쓰러뜨리면 쓴 연계가 돌아옵니다.",
+}
+const THIEF_SPENDS: String = "연계를 모두 씁니다 (%d 이상)"
+const THIEF_RUN_NAME: String = "연계"
 const THIEF_RUN: String = "연계 · 맞힌 칼질마다 {blade} 찹니다. {most}이면 피해 +{pct}%, 맞으면 0"
 const THIEF_RUN_BROKEN: String = "연계 끊김"
 ## Dashed through a blow (Feel.near_miss).
@@ -1132,6 +1139,7 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
 	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
+	Skills.WHY_NO_FOE: "겨눈 곳에 적이 없음", Skills.WHY_NO_ROOM: "적의 뒤로 갈 길이 없음", Skills.WHY_NONE_IN_REACH: "닿는 적이 없음",
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음",
 	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
@@ -1142,13 +1150,13 @@ const SKILL_REFUSED_ANY: String = "쓸 수 없음"
 
 
 static func skill(id: StringName) -> String:
-	return SKILLS.get(id, CHOICE_SKILLS.get(id, String(id)))
+	return SKILLS.get(id, CHOICE_SKILLS.get(id, THIEF_SKILLS.get(id, String(id))))
 
 
 ## The HUD's words for a skill key of class `class_id` refused for `why` (never the English log string).
 static func skill_refusal(why: String, class_id: String) -> String:
 	if why == Skills.WHY_RESOURCE:
-		return RESOURCES.get(class_id, "자원") + " 부족"
+		return (THIEF_RUN_NAME if class_id == Thief.ID else RESOURCES.get(class_id, "자원")) + " 부족"
 	return SKILL_REFUSALS.get(why, SKILL_REFUSED_ANY)
 
 
@@ -1569,7 +1577,7 @@ const CHOICE_ROW_NONE: String = "아직 없음"
 ## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried;
 ## `most`: the same with the whole meter spent (the arrow rain).
 static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> String:
-	var text: String = SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))
+	var text: String = SKILL_INFO.get(id, CHOICE_INFO.get(id, THIEF_INFO.get(id, "")))
 	var row: Dictionary = Skills.row_of(id)
 	var f: Dictionary = {"poison_every": _beat(Config.POISON_INTERVAL_TICKS)}
 	for key: String in row:
@@ -1589,6 +1597,8 @@ static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> Stri
 	if id == Skills.ARROW_RAIN:
 		f["damage"] = Skills.focus_damage(Config.SKILL_SIGNATURE_COST["archer"])
 		f["damage_most"] = most if most >= 0 else Skills.focus_damage(Config.SKILL_RESOURCE_CAP["archer"])
+	elif most >= 0:
+		f["damage_most"] = most
 	if damage >= 0:
 		f["damage"] = damage
 	return text.format(f)
