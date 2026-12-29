@@ -814,14 +814,6 @@ static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
 
 
-static func procession_comes(way: Vector2) -> String:
-	return PROCESSION_COMES.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
-
-
-static func procession_said(event: StringName, way: Vector2) -> String:
-	return PROCESSION[event].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
-
-
 ## What the pilgrim left: crystal `id`, or `silver`.
 static func road_gift(id: StringName, silver: int = 0) -> String:
 	return ROAD_GIFT.format({"item": ROAD_SILVER.format({"n": silver}) if silver > 0 else josa(item(id), "을", "를")})
@@ -874,7 +866,7 @@ static func room_joined(name: String, class_id: String) -> String:
 static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
-		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)])})
+		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
 
 
 static func friend_name(name: String, class_id: String) -> String:
@@ -1118,9 +1110,10 @@ const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## The procession (Procession; 임시 글).
 const PROCESSION_COMES: String = "제단의 {way} 사당에서 불빛이 움직입니다 · 밤에 이단의 행렬이 옵니다"
-const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬이 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다",
-	&"stopped": "이단의 행렬이 멈췄습니다 · 땅은 무사합니다", &"done": "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다",
-	&"none": "이단의 행렬은 오지 않았습니다"}
+const PROCESSION_PRAYS: String = "이단의 행렬이 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다"
+const PROCESSION_STOPPED: String = "이단의 행렬이 멈췄습니다 · 땅은 무사합니다"
+const PROCESSION_DONE: String = "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"
+const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 ## The chapel (Chapel; 임시 글).
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
@@ -1148,7 +1141,9 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
-	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE}
+	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
+	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
+	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
