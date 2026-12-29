@@ -339,10 +339,13 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
-## (compare; `who`: as of_skill's).
+## (compare; `who`: as of_skill's). `batch`: how many times that would be now, said in place of the most it may be; `sums`: the materials as all
+## of them together take.
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false) -> Content:
 	chests = Crafting.stores(r, chests)
+	if batch != null and batch.times == 0:
+		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -358,7 +361,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not change.is_empty():
 		c.blocks.append(change)
 	var block: Array = []
-	for i: Crafting.Ingredient in r.inputs:
+	for one: Crafting.Ingredient in r.inputs:
+		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
 		var color: Color = UiText.INK if have >= i.count else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
@@ -401,10 +405,12 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
 	if many and why.is_empty() and Crafting.makes_many(r):
-		c.line(NamesKo.hint("craft_many"), UiText.DIM)
+		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
-			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many"))
+			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, true))
+	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
+		c.leave_out([NamesKo.recipe_does(r)])
 	return c
 
 

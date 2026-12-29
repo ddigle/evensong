@@ -348,7 +348,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
 	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -1210,6 +1210,11 @@ static func stowed(m: Storage.Stowed) -> String:
 			parts.append("%s %d" % [item(id), m.items[id]])
 	var more: int = m.items.size() - parts.size()
 	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" · 곁 창고" if m.beside else "") + (" · 일부 남음" if m.full else "")
+
+
+## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
+static func batch(b: Crafting.Batch, tight: bool = false) -> String:
+	return hint("craft_or_n" if tight else "craft_n_spares" if b.spares else "craft_n").format({"n": b.times})
 
 
 ## What a recipe's card adds to a material's line: how many of it come out of the chests beside the station (Crafting.plan).

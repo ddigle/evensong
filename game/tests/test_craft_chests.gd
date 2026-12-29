@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_bag_only()
 	_check_cards()
 	_check_many()
+	_check_batch()
 	await _check_main()
 	await _check_main_many()
 	for n: Node in _nodes:
@@ -428,6 +429,82 @@ func _check_many() -> void:
 	check(UiText.width(NamesKo.hint("craft_or_many")) <= InfoCard.row_width(), "in one row")
 
 
+## What a Shift+click would make (Crafting.batch), tried on copies; and the card's sums are what those crafts then take, from the bag and the chest.
+func _check_batch() -> void:
+	# The widest: hundreds of everything, most of it in the chest.
+	for r: Crafting.Recipe in Crafting.recipes():
+		var rich: Inventory = knowing(r)
+		var full: WorldData.Chest = box([])
+		for i: Crafting.Ingredient in r.inputs:
+			if not i.stays:
+				rich.add(i.item, 1, maxi(i.grade, 0))
+				Storage.put_in(full.slots, ItemStack.new(i.item, 999, maxi(i.grade, 0)), 200)
+		var by: String = "herbalist" if r.classes.is_empty() else r.classes[0]
+		for sums: bool in [false, true]:
+			var wide: InfoCard.Content = InfoCard.of_recipe(r, by, rich, null, null, null, [full], true, Crafting.batch(r, by, rich, null, null, [full]), sums)
+			check(InfoCard.height_of(wide, InfoCard.rows_of(wide).size()) <= InfoCard.BESIDE_MAX_H, "%s of hundreds: %d px" % [r.id, InfoCard.height_of(wide, InfoCard.rows_of(wide).size())])
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var seen: Dictionary[int, bool] = {}
+	var spared: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		var who: String = "herbalist" if r.classes.is_empty() else r.classes[0]
+		if not Crafting.makes_many(r):
+			check_eq(Crafting.batch(r, who, knowing(r)).times, 0, "%s: no batch" % r.id)
+			continue
+		for turn: int in 12:
+			var inv: Inventory = knowing(r)
+			var store: WorldData.Chest = box([])
+			for i: Crafting.Ingredient in r.inputs:
+				for id: StringName in i.items():
+					var own: int = maxi(i.grade, 0)
+					inv.add(id, rng.randi_range(0, 3 * i.count), own)
+					Storage.put_in(store.slots, ItemStack.new(id, 999, own), rng.randi_range(0, 3 * i.count))
+					if i.or_finer:
+						inv.add(id, rng.randi_range(0, 3 * i.count), ItemDB.Grade.FINE)
+						Storage.put_in(store.slots, ItemStack.new(id, 999, ItemDB.Grade.FINE), rng.randi_range(0, 3 * i.count))
+			var was: String = inv.describe() + store.describe()
+			var b: Crafting.Batch = Crafting.batch(r, who, inv, null, null, [store])
+			check_eq(inv.describe() + store.describe(), was, "%s: only tried" % r.id)
+			seen[b.times] = true
+			spared += 1 if b.spares else 0
+			check(not b.spares or b.times < Config.CRAFT_MANY, "%s: all five made, nothing left off before" % r.id)
+			var c: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [store], true, b, true)
+			check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "%s x%d: %d px" % [r.id, b.times, InfoCard.height_of(c, InfoCard.rows_of(c).size())])
+			if b.times == 0:
+				check(not Crafting.refusal(r, who, inv, null, null, [store]).is_empty(), "%s: none, for it cannot be made" % r.id)
+				continue
+			check(c.says(NamesKo.batch(b)) and c.says(NamesKo.hint("craft")) or c.says(NamesKo.batch(b, true)), "%s: %d times, said" % [r.id, b.times])
+			var out: int = 0
+			for i: Crafting.Ingredient in r.inputs:
+				var all: Crafting.Ingredient = Crafting.input_of(i, b.times)
+				var n: int = Crafting.from_chests(inv, all, [store])
+				out += n
+				check(Crafting.have_input(inv, all, [store]) >= all.count and (n == 0 or _tells_stored(c, all, n)), "%s x%d: %d of %s out of the chest" % [r.id, b.times, n, i.item])
+			var stored: int = 0
+			for n: int in b.times:
+				var o: Crafting.Outcome = Crafting.craft(r, who, inv, null, null, [store])
+				check(o.ok(), "%s: time %d of %d: %s" % [r.id, n + 1, b.times, o.why])
+				stored += o.stored
+			check_eq(stored, out, "%s x%d: as many out of the chest as the card said" % [r.id, b.times])
+	check(range(Config.CRAFT_MANY + 1).all(func(n: int) -> bool: return seen.has(n)) and spared > 0, "setup: every count came up, and some spared the finer: %s, %d" % [seen.keys(), spared])
+	var most: Crafting.Batch = Crafting.Batch.new()
+	most.times = Config.CRAFT_MANY
+	for spares: bool in [false, true]:
+		most.spares = spares
+		for tight: bool in [false, true]:
+			check(UiText.width(NamesKo.batch(most, tight)) <= InfoCard.row_width() and NamesKo.batch(most, tight).contains("%d번" % most.times), "'%s' in one row" % NamesKo.batch(most, tight))
+
+
+static func _hold_shift(down: bool) -> void:
+	var e: InputEventKey = InputEventKey.new()
+	e.keycode = KEY_SHIFT
+	e.physical_keycode = KEY_SHIFT
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
 func _check_main_many() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
@@ -471,10 +548,36 @@ func _check_main_many() -> void:
 	inv.add(ore.item, 4 * ore.count)
 	main.hud.hover_at(Hud.NOWHERE)
 	check(_tells_many(main.hud.card_now()), "the panel's card tells of Shift")
+	# Shift held: how many now, and what they all take. The bag changing under it counts anew; let go, as before. The controller: how many alone.
+	var one_line: String = "%s %d/%d" % [NamesKo.ingredient(ore), 4 * ore.count, ore.count]
+	check(main.hud.card_now().says(one_line), "for one: %s" % one_line)
+	_hold_shift(true)
+	check(main.hud.card_now().says("Shift+클릭: 4번") and main.hud.card_now().says("%s %d/%d" % [NamesKo.ingredient(ore), 4 * ore.count, 4 * ore.count]), "Shift held: four, and the ore of four")
+	var tried: Crafting.Batch = panel.batch_now()
+	check(panel.batch_now() == tried, "tried once, not every frame")
+	panel.selected = panel.recipes.find(Crafting.recipe(&"armor_t2"))
+	check(panel.selected >= 0 and panel.batch_now() != tried and panel.batch_now().times == 0, "another row: its own")
+	panel.selected = panel.recipes.find(r)
+	inv.add(ore.item, ore.count)
+	check(main.hud.card_now().says("Shift+클릭: 5번"), "more ore: five")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == ore.item), ore.count)
+	check(main.hud.card_now().says("Shift+클릭: 4번"), "less again: four")
+	main.net.role = NetSession.Role.CLIENT
+	main.open_crafting(panel.station)
+	panel.selected = panel.recipes.find(r)
+	check(main.hud.card_now().says(one_line), "in a session Shift does nothing")
+	main.net.role = NetSession.Role.OFFLINE
+	main.open_crafting(panel.station)
+	panel.selected = panel.recipes.find(r)
+	_hold_shift(false)
+	check(main.hud.card_now().says(one_line) and _tells_many(main.hud.card_now()), "let go: one's again")
+	Pad.on = true
+	check(main.hud.card_now().says("Shift+클릭: 4번") and main.hud.card_now().says(one_line), "a controller: how many, the materials of one")
+	Pad.on = false
 	main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
 	check(inv.stack_at(inv.size() - 1) == null and _tells_many(main.hud.card_now()), "the mouse on an empty slot: still")
 	Pad.on = true
-	check(not _tells_many(main.hud.card_now()), "the pad there: X is the slot's")
+	check(not _tells_many(main.hud.card_now()) and not main.hud.card_now().says("Shift+클릭: 4번"), "the pad there: X is the slot's")
 	Pad.on = false
 	main.hud.hover_at(Hud.NOWHERE)
 	main.net.role = NetSession.Role.CLIENT
@@ -514,6 +617,9 @@ func _check_main_many() -> void:
 			free = s
 	inv.slots[free] = ItemStack.new(r.output, ItemDB.get_def(r.output).stack_max - 2 * r.out_count, maxi(r.out_grade, 0))
 	main.hud._refused_until = 0
+	panel.refresh()
+	panel.selected = panel.recipes.find(r)
+	check(panel.batch_now().times == 2 and not panel.batch_now().spares, "room for two: foreseen")
 	main.craft_many(panel.recipes.find(r))
 	check(main.hud.refused_now().is_empty(), "two were made: not a word of the room for a third: %s" % main.hud.refused_now())
 	check(inv.count_of(ore.item) == 3 * ore.count and inv.stack_at(free).room() == 0, "room for two: two (%d left)" % inv.count_of(ore.item))
@@ -556,6 +662,8 @@ func _check_main_many() -> void:
 		panel.chests = [beside]
 		main.hud._refused_until = 0
 		panel.refresh()
+		panel.selected = panel.recipes.find(potion)
+		check(panel.batch_now().times == row[3] and panel.batch_now().spares == (row[4] > 0), "%s: %d foreseen" % [row, panel.batch_now().times])
 		main.craft_many(panel.recipes.find(potion))
 		check(inv.count_of(potion.output) == row[3] * potion.out_count and inv.count_of(herb.item, ItemDB.Grade.FINE) == row[4] and main.hud.refused_now().is_empty(),
 			"%s: %d made, %d finer left, '%s'" % [row, inv.count_of(potion.output), inv.count_of(herb.item, ItemDB.Grade.FINE), main.hud.refused_now()])

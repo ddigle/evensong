@@ -1126,6 +1126,13 @@ func _check_shows() -> void:
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"batch":
+				var row: Crafting.Recipe = main.hud.crafting.selected_recipe()
+				check(main.crafting_open() and row.id == &"ingot_silver" and main.hud.card_now().says(NamesKo.batch(main.hud.crafting.batch_now())) and main.hud.crafting.batch_now().times == 3, "batch: three, said (%d)" % main.hud.crafting.batch_now().times)
+				var up: InputEventKey = InputEventKey.new()
+				up.keycode = KEY_SHIFT
+				up.physical_keycode = KEY_SHIFT
+				Input.parse_input_event(up)
 			"stow":
 				var bag: Inventory = main.player.inventory
 				var from: int = bag.hotbar_size
