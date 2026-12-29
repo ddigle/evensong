@@ -7617,9 +7617,16 @@ func _write_new() -> void:
 		character.outfit = player.character.outfit_color
 		character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
 		character.gifts = PackedStringArray([CharacterSave.HAT_GIFT])  # made with the hats there: nothing to make up for
+		_tell_keys()
 	if save_writes:
 		if not _save_files("new", not world_name.is_empty() and loaded == null, new_character) and hud != null:
 			hud.note(_unsaved_words())  # at once, not at the first autosave
+
+
+## A character made just now: his player may be new too (FirstKeys). Not a bot's.
+func _tell_keys() -> void:
+	if hud != null and CliOptions.current().bot.is_empty():
+		hud.first_keys = FirstKeys.new()
 
 
 ## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).
@@ -7838,6 +7845,7 @@ func _tick_session_saves() -> void:
 	if net.client != null and not _character_live and net.client.inventories > 0:
 		_character_live = true
 		if not character_name.is_empty() and character == null and save_writes:
+			_tell_keys()
 			if not _save_files("new", false, true) and hud != null:
 				hud.note(_unsaved_words())
 	if _left_save_due:
