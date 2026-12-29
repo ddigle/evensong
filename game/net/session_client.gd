@@ -357,7 +357,9 @@ func on_welcome(payload: PackedByteArray) -> void:
 	_show_others()
 	s.local.player.potions_on = true  # M6b: drinking and throwing in a session (the host decides the effect)
 	s.local.player.skills_on = true  # M9c: the skill keys (the host decides), the HUD's skill row (the host's skills message)
-	s.local.player.skills.choice = &""  # v29 carries slot 3's cooldown and the CHOOSE request, not its casts: no session plays one yet
+	s.choice_on = w.choice_on
+	s.local.player.skills.choice = &""
+	_fill_choice()
 	var me_player: Player = s.local.player
 	me_player.party_provider = func() -> Array[Player]: return SessionHost.players_with(s, me_player)  # the near-cursor pick here
 	s.local.player.farming_on = true  # M5c: farming, purifying and carrying the altar too (the host decides the result)
@@ -1031,11 +1033,13 @@ func _draw_combat(t_fresh: float) -> void:
 		return
 	var players: Array[Player] = []
 	var positions: Dictionary[int, Vector2] = {}  # M9c: a burst or zone that follows a player is drawn around it
+	combat.bodies.clear()
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.map_id == s.local.map_id and m.player.visible:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
+			combat.bodies[slot] = m.player.get_instance_id()
 	combat.sample(t_fresh, interp_delay_ticks(), positions)
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
@@ -1247,12 +1251,28 @@ func on_world_rows(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	rows_msgs += 1
+	var mine: int = Config.CLASSES.find(s.local.class_id) if s.local != null else -1
+	var was: int = collection.chosen_at(mine)
 	collection.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts)
 	var at: int = collection.count()
 	var fresh: Array[StringName] = collection.take_fresh()
 	if not fresh.is_empty():
 		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
 	_tell_collection()
+	_fill_choice()
+	if s.choice_on and rows_msgs > 1 and collection.chosen_at(mine) != was:  # his first choice may be the skill that was there already
+		s.choice_filled.emit(s.local.player.skills.choice)
+
+
+## Key 3 of the local player is what its class chose in the host's world, where the choice skills play (the host fills its own copy by the same
+## rule: SessionHost._fill_choice).
+func _fill_choice() -> void:
+	if s.local == null or collection == null:
+		return
+	s.local.player.choice_shared = s.choice_on
+	if not s.choice_on:
+		return
+	s.local.player.skills.choice = Skills.choice_of(s.local.class_id, collection.chosen_at(Config.CLASSES.find(s.local.class_id)))
 
 
 ## M12c: the world message: the world's progress (a new tier redraws the surface's light and altar from the host's number) and, 2-4a, the

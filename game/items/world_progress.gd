@@ -45,7 +45,7 @@ var bought: Dictionary[StringName, int] = {}
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
-## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, and six bits that mean nothing yet and
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, and five bits that mean nothing yet and
 ## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
 ## is gone by the next dawn). The host's alone:
 ## never sent, so marking moves no `revision`.
@@ -74,9 +74,11 @@ const BOSS_THIRD: int = 2
 ## format-29: the most a lane's money bought in a day and a villager's favours come to in their cells (a u16, a u8).
 const SOLD_MAX: int = 0xFFFF
 const TALE_MAX: int = 255
-## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done.
+## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done;
+## the smith's grindstone was used (VillageTales.hone).
 const MARK_LED: int = 0x01
 const MARK_LAMPS: int = 0x02
+const MARK_HONED: int = 0x04
 ## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
 ## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
 const ROADS: int = 4
@@ -207,12 +209,13 @@ func buy(lane: StringName, money: int) -> void:
 	revision += 1
 
 
-## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`).
+## R92: villager `id` was served today (once; false when it already was). format-29: and that is one favour more it has had (`tales`; no further than
+## its tale goes yet, VillageTales.most).
 func serve(id: StringName) -> bool:
 	if served.has(id):
 		return false
 	served.append(id)
-	tales[id] = mini(tale(id) + 1, TALE_MAX)
+	tales[id] = mini(tale(id) + 1, VillageTales.most(id))
 	revision += 1
 	return true
 
@@ -222,7 +225,7 @@ func tale(id: StringName) -> int:
 	return tales.get(id, 0)
 
 
-## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS) are set until dawn. No client is told (no `revision`).
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED) are set until dawn. No client is told (no `revision`).
 func mark(bits: int) -> void:
 	marks |= bits & 0xFF
 

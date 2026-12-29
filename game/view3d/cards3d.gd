@@ -76,6 +76,8 @@ class Card:
 	var of: Sprite2D
 	var hides: Array = []  # names of the children the solid has in it
 	var on_wall: bool = false  # it hangs on a rock's face, or stands at its foot
+	var wheel: MeshInstance3D  # what turns on it (WHEELS), a child of `body`
+	var turned: float = 0.0
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
@@ -119,6 +121,11 @@ var _free_big: Array[int] = []
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
+## What turns on a solid: its own solid (props) and where its hub is on the other (px of the model, x, up, to the front), and how fast without wind and in
+## a full one (radians a second, PROVISIONAL, by eye: the mill's sails turn at 0.5 to 1.8).
+const WHEELS: Dictionary[StringName, Array] = {&"pinwheel": [&"pinwheel_sails", Vector3(0.0, 29.3, -2.6)]}
+const WHEEL_SPEED: float = 1.2
+const WHEEL_GALE: float = 7.0
 ## Picture -> [the solid that stands for it (Solids3D), the picture's px its origin is, how it stands (ON_*), the solid's file, the names of
 ## the node's other children that are in the solid too].
 static var _bodies: Dictionary[Texture2D, Array] = {}
@@ -316,7 +323,9 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
-		_prop(VillageView.SCARECROW, &"scarecrow")
+		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
+		_prop(VillageView.TALES[&"smith"], &"grindstone")
+		_prop(VillageView.TALES[&"miller"], &"pinwheel")
 		for id: String in ItemView.FABLE_WORLD:
 			if not id.begins_with("wild_"):
 				_prop(ItemView.world_picture(StringName(id)), StringName(id))
@@ -383,6 +392,7 @@ func _show_body(c: Card) -> void:
 		c.body.mesh = Solids3D.mesh(key, file)
 		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
+		_give_wheel(c, key)
 		var how: int = is_a[2]
 		c.body.position = _stand(c.node.position + c.of.position + c.of.offset + px, how)
 		var own: ArrayMesh = deep.body(key) if deep != null else null
@@ -392,6 +402,24 @@ func _show_body(c: Card) -> void:
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
+
+
+## What turns on body `key` of `c` (WHEELS; none on most).
+func _give_wheel(c: Card, key: StringName) -> void:
+	if not WHEELS.has(key) or c.wheel != null:
+		return
+	c.wheel = MeshInstance3D.new()
+	var its: StringName = WHEELS[key][0]
+	var hub: Vector3 = WHEELS[key][1]
+	c.wheel.mesh = Solids3D.mesh(its, "props")
+	c.wheel.position = hub * Ground3D.PX
+	c.body.add_child(c.wheel)
+
+
+## Turns it by `delta` seconds of the wind there is. It keeps its round shape: the body is stretched upright, this is not.
+func _turn_wheel(c: Card, delta: float) -> void:
+	c.turned = fposmod(c.turned + delta * lerpf(WHEEL_SPEED, WHEEL_GALE, solids.wind if solids != null else 0.0), TAU)
+	c.wheel.basis = Basis.from_scale(Vector3.ONE / c.body.scale) * Basis(Vector3.BACK, -c.turned)
 
 
 ## Whether solid `m` is high enough to hide who stands behind it.
@@ -561,6 +589,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.body != null:
 			c.body.visible = true
 			_show_body(c)
+			if c.wheel != null:
+				_turn_wheel(c, delta)
 			if _alone(c):
 				c.mesh.visible = false
 				_far(c, true)

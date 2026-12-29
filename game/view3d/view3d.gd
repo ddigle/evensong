@@ -395,8 +395,8 @@ func _start() -> void:
 		town = _kept_town()
 		town.lay(ground, flat)
 		var yard: VillageView = world.village
-		yard.scarecrow_held = town.scarecrow == null
-		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.scarecrow != null
+		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
+		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
 		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
 	if not below:
 		decor = _decor_kept
@@ -1201,8 +1201,9 @@ func _follow(delta: float) -> void:
 	rite.follow()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
-	casts.follow(main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.choice_on, delta)
-	casts.show_aim(main.player, main.arenas[main.current_map] if main.arenas.has(main.current_map) else null, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
+	var fight: Arena = main.arena_here()
+	casts.follow(fight, main.choice_plays(), delta)
+	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
@@ -1688,6 +1689,8 @@ func on_screen(p: Vector2) -> Vector2:
 		var at: Vector3 = ground.at(p, 8.0)
 		if (cam.transform.affine_inverse() * at).z < -1.0:
 			return cam.unproject_position(at + position)
+	if not is_instance_valid(main.player):  # the moment a session ends
+		return middle
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 

@@ -116,7 +116,7 @@ func hear(a: Arena, aloud: bool) -> void:
 		for i: int in c.done:
 			if i > 0 and Skills.num_i(c.skill, "tolls") == 0 and not (c.skill == Skills.STAR_RAIN and STARS_HEARD.has(i)):
 				continue  # each toll, some of the stars, but one sound for a line of rocks
-			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play)
+			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play and i >= c.missed)
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
@@ -158,11 +158,11 @@ static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
 	return false
 
 
-## Whether heal `b` is a rose window's (ChoiceCasts._heal: twice a second too).
+## Whether heal `b` is a rose window's (ChoiceCasts._heal: twice a second too). On a client's mirror every heal inside one counts, as for the zones.
 static func _in_window(casts: ChoiceCasts, b: Arena.Burst) -> bool:
 	for c: ChoiceCasts.Cast in casts.list:
 		var every: int = Skills.num_i(c.skill, "heal_every")
-		if every > 0 and c.spots[0].distance_to(b.pos) <= c.radius + PULSE_SLACK_PX and (c.age - b.age) % every == 0:
+		if every > 0 and c.spots[0].distance_to(b.pos) <= c.radius + PULSE_SLACK_PX and (casts.mirror or (c.age - b.age) % every == 0):
 			return true
 	return false
 

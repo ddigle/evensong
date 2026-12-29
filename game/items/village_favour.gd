@@ -1,7 +1,7 @@
 class_name VillageFavour
 extends RefCounted
 ## What a villager does in return on handing its request over, beside the silver (docs/design/life.md "발굴", ○): the farmer waters some dry plots of the
-## village's garden, the miller tells tomorrow morning's weather, the innkeeper on which side the nearest heretic shrine stands, the smith on which side
+## village's garden, the miller tells tomorrow morning's weather (the morning's after it once his pinwheel tells that one, VillageTales), the innkeeper on which side the nearest heretic shrine stands, the smith on which side
 ## of the dungeon's stairs ore is left. Once a request (Main.talk_to); what was told, not done, is told once more at the next talk that day (VillagerTalk.Visit.tells_again).
 ## They tell a side, never a place.
 ## Only the farmer's changes anything: wet plots, as a watering can makes them. Played alone only, as the requests are; in a session the host is to do it.
@@ -19,6 +19,8 @@ static func words(id: StringName, data: WorldData, below: WorldData, day: int, f
 				return NamesKo.FAVOUR_WATERED.format({"n": watered})
 			return NamesKo.FAVOUR_NO_DRY if _garden(data).any(func(c: Vector2i) -> bool: return _sown(Farming.field_at(data, c))) else NamesKo.FAVOUR_UNSOWN
 		&"miller":
+			if VillageTales.stands(WorldProgress.of(data), &"miller"):
+				return NamesKo.FAVOUR_WEATHER_AFTER[Weather.kind_of(data.world_seed, day + 2, 0)]
 			return NamesKo.FAVOUR_WEATHER[Weather.kind_of(data.world_seed, day + 1, 0)]
 		&"innkeeper":
 			var shrines: Array[Vector2i] = _cells(data, WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ASH_SHRINE)

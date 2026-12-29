@@ -34,7 +34,7 @@ const DAWN: Color = Color(0.80, 0.76, 0.84)
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
 const BOAT: String = "yard_boat"
-## The old scarecrow stands in the wheat ("of"), a mesh of its own, so near to VillageTales.RIVER_AT (its nodes' numbers are new ones in each scene).
+## The old scarecrow stands in the wheat ("of"), a mesh of its own, so near to the farmer's VillageTales.RIVER_AT (its nodes' numbers are new ones in each scene).
 const WHEAT: String = "yard_wheat"
 const SCARECROW_NEAR: float = 0.05
 ## What burns: a shader's file.
@@ -254,7 +254,7 @@ func _piece(n: Node3D) -> Piece:
 	if n.has_meta(&"hours"):
 		p.hours = n.get_meta(&"hours")
 	p.lamp = n as OmniLight3D
-	if of == WHEAT and n is MeshInstance3D and Vector2(n.position.x, n.position.z).distance_to(VillageTales.RIVER_AT) < SCARECROW_NEAR:
+	if of == WHEAT and n is MeshInstance3D and Vector2(n.position.x, n.position.z).distance_to(VillageTales.RIVER_AT[&"farmer"]) < SCARECROW_NEAR:
 		scarecrow = p
 	var g: GeometryInstance3D = n as GeometryInstance3D
 	var m: ShaderMaterial = g.material_override as ShaderMaterial if g != null else null
