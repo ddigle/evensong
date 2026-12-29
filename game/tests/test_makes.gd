@@ -232,6 +232,7 @@ func _check_mending() -> void:
 					check(note_now.ends_with(". " + mends) or note_now.ends_with(".\n" + mends), "%s: %s" % [id, note_now])
 					var longer: int = UiText.wrap(note_now, InfoCard.row_width()).size() - UiText.wrap(old, InfoCard.row_width()).size()
 					check(longer <= 0 or longer == 1 and UiText.wrap(note_now, InfoCard.row_width())[-1] == mends, "%s: as many rows as before, or one of its own: %s" % [id, note_now])
+					check(note_now.contains("\n") == (UiText.wrap(note_now.replace("\n", " "), InfoCard.row_width()).size() > UiText.wrap(old, InfoCard.row_width()).size()), "%s: on its own only where it would run over: %s" % [id, note_now])
 					on_its_own += int(longer == 1)
 					var after: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
 					Gear.repair_on = false
@@ -247,7 +248,8 @@ func _check_mending() -> void:
 						after[k].reword(note_now, old)
 						after[k].reword(short, old)
 						var lost: Array[Array] = before[k].blocks.filter(func(b: Array) -> bool: return not after[k].blocks.has(b))
-						check(lost.is_empty(), "%s (%d left): every other line is still there: %s" % [id, left, lost])
+						check(lost.is_empty() or note_now.contains("\n") and lost.size() == 1 and str(lost[0][0][0]) == InfoCard.third_line(s, who),
+							"%s (%d left): every other line is still there, but the third blow's, the first to go: %s" % [id, left, lost])
 						check(note_now.contains("\n") or after[k].blocks == before[k].blocks, "%s (%d left): and no more of them" % [id, left])
 					if Gear.is_armor(id):
 						check(InfoCard.of_armor(s, "", inv).says(note_now), "%s worn: said too" % id)

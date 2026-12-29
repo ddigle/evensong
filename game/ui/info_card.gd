@@ -310,15 +310,16 @@ static func _low(s: ItemStack) -> bool:
 static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 	if height_of(c, rows_of(c).size()) > most:
 		c.leave_icons_out()  # the first to go
-	if height_of(c, rows_of(c).size()) > most:
-		for block: Array in c.blocks.duplicate():
-			var text: String = str(block[0][0])
-			if block.size() == 1 and text.contains("\n"):
-				c.reword(text, text.get_slice("\n", 1))  # of a note of two lines (note_of) what repairs it stays
 	for text: String in texts:
 		if height_of(c, rows_of(c).size()) <= most:
 			return
-		c.leave_out([text] if not text.contains("\n") else [text, text.get_slice("\n", 1)])
+		if text.contains("\n"):  # a note of two lines (note_of): its first goes before what repairs it
+			var last: String = text.get_slice("\n", 1)
+			c.reword(text, last)
+			if height_of(c, rows_of(c).size()) <= most:
+				return
+			text = last
+		c.leave_out([text])
 
 
 static func _better(by: int) -> Color:
