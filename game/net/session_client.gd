@@ -1093,6 +1093,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	var n: int = shot_msgs.get(e.map, 0)
 	shot_msgs[e.map] = n + 1
 	combat.on_shots(e)
+	for note: NetProtocol.ShotEvent in combat.told:
+		s.told.emit(note.sub, note.cell, note.count, note.id)
+	combat.told.clear()
 
 
 ## M9c: the own skill state as the host has it (cooldowns, the class meter; the HUD's skill row and this machine's refusals read

@@ -381,7 +381,7 @@ static func _copy_event(e: NetProtocol.ShotEvent) -> NetProtocol.ShotEvent:
 
 
 func _check_casts_codec() -> void:
-	check_eq([NetProtocol.ShotEvent.Kind.CAST, NetProtocol.ShotEvent.Kind.CAST_MARK, NetProtocol.ShotEvent.Kind.size()], [24, 25, 26], "the last two shot events")
+	check_eq([NetProtocol.ShotEvent.Kind.CAST, NetProtocol.ShotEvent.Kind.CAST_MARK, NetProtocol.ShotEvent.Kind.NOTE], [24, 25, 28], "the last shot events")
 	var codes: Dictionary[int, bool] = {}
 	for id: StringName in Config.CHOICE_ROWS:
 		var code: int = Skills.choice_code(id)

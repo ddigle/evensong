@@ -1933,6 +1933,7 @@ func _setup_combat() -> void:
 		var a: Arena = Arena.new()
 		a.setup(w.data, w.data.world_seed)
 		a.logging = true
+		a.told.connect(tell.bind(map))
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
@@ -2095,6 +2096,24 @@ func _send_enemies(batch_tick: bool) -> void:
 				for peer: int in peers_on(map):
 					s.send_enemy_keyframe(peer, payload)
 					enemy_keyframes_sent += 1
+
+
+## Words of map `map` (Arena.told: NetProtocol.Note, its tile, a number of its own) for every member there, this machine's too; `everywhere`: for those on
+## the other maps as well. They go out with the tick's shot events; who arrives later is not told.
+func tell(note: int, cell: Vector2i, n: int, map: int, everywhere: bool = false) -> void:
+	s.log_event("told", "map=%d note=%d at=%d,%d n=%d" % [map, note, cell.x, cell.y, n])
+	for on: int in arenas:
+		if on != map and not everywhere:
+			continue
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.NOTE
+		e.sub = note
+		e.id = map
+		e.cell = cell
+		e.count = n
+		arenas[on].shot_events.append(e)
+		if s.local != null and s.local.map_id == on:
+			s.told.emit(note, cell, n, map)
 
 
 ## A member who just arrived on map `map` (welcome, map entry): its enemies as a reliable keyframe and the
