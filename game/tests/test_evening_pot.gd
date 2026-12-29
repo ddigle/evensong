@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## The evening's pot (EveningPot): when it is hung, the crystal once a day, a soup for each in the light once an evening; and in the game
+## The evening's pot (EveningPot): when it is hung, the crystal once a day (its mark over a save: tests/test_save_main.gd), a soup for each who comes up to it once an evening; and in the game
 ## alone: its picture, the two notes and the last line of the innkeeper's table. In a session: tests/test_net_day.gd (_check_pot).
 
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
@@ -75,13 +75,13 @@ func _check_fed() -> void:
 	var d: WorldData = _world(1)
 	_serve_all(d)
 	var near: Player = _player(d, Villagers.feet(EveningPot.places(d)[0]))
-	var far: Player = _player(d, near.sim_position + Vector2(0, WorldProgress.radius_px(d) + 3 * Config.TILE))
+	var far: Player = _player(d, near.sim_position + Vector2(0, 2 * Config.TILE))
 	var all: Array[Player] = [near, far]
 	check(EveningPot.feed(d, EveningPot.FROM - 1, all).is_empty() and near.meal.soup == 0, "nothing before the dusk")
 	near.meal.soup = Config.SOUP_AGAIN_TICKS + 1
 	check(EveningPot.feed(d, EveningPot.FROM, all).is_empty(), "well fed yet: his waits")
 	near.meal.soup = Config.SOUP_AGAIN_TICKS
-	check_eq(EveningPot.feed(d, EveningPot.FROM, all), [near] as Array[Player], "then who stands in the light has his, not who is out in the night")
+	check_eq(EveningPot.feed(d, EveningPot.FROM, all), [near] as Array[Player], "then who comes up to it has his, not who stands two tiles away")
 	check(near.meal.soup == Config.SOUP_TICKS and far.meal.soup == 0, "a whole soup")
 	near.meal.soup = 0
 	check(EveningPot.feed(d, EveningPot.FROM + 9, all).is_empty(), "one an evening")
@@ -139,6 +139,12 @@ func _check_main() -> void:
 	var pot: Sprite2D = main.evening_pot.view.get_child(0)
 	check(Cards3D.bodies().has(pot.texture), "a solid in the 3D picture")
 	check(d.drops.size() == before + 1 and main.player.meal.soup > 0, "the crystal by it, a soup for the player")
+	main.world.visible = false
+	main._look_for_pot()
+	check(main.evening_pot.view == null, "down in a dungeon: no picture")
+	main.world.visible = true
+	main._look_for_pot()
+	check(is_instance_valid(main.evening_pot.view), "back up: there again")
 	var notes: int = main.hud._note_texts.size()
 	main.step_day()
 	main._look_for_pot()

@@ -1,13 +1,15 @@
 class_name EveningPot
 extends RefCounted
 ## The evening's pot (docs/design/life.md "모두의 것", ○): on a day on which everybody who lives in the village got what they asked for, they hang a pot before
-## the altar at dusk and lay a crystal of an element by it. Whoever stands in the altar's light while it hangs, till dawn, gets one soup out of it (Meal),
-## be it the one who served them all or another. In a session the host lays the crystal and gives the soups; the pot itself each machine sees by the day's served
+## the altar at dusk and lay a crystal of an element by it. Whoever comes up to it while it hangs, till dawn, gets one soup out of it (Meal), be it the one who
+## served them all or another; who keeps a vow that forbids a soup (Vow.holding) stays away from it. In a session the host lays the crystal and gives the soups; the pot itself each machine sees by the day's served
 ## and the clock, so nothing new is sent. Saved is that the crystal was laid (WorldProgress.MARK_POT, one of the day's marks).
 
 ## PROVISIONAL: when it is hung (the dusk's start), and with how many living there at the least (the farmer alone hangs none: from the altar's first tier on).
 const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
 const LEAST: int = 2
+## How near one comes up to it (px): the tiles round its own.
+const REACH: float = 1.5 * Config.TILE
 ## Its tile and the crystal's, from the altar's middle one: before it, inside the dancers' ring (Feast.RADIUS). The first that are open.
 const TILES: Array[Vector2i] = [Vector2i(0, 2), Vector2i(1, 2), Vector2i(-1, 2), Vector2i(2, 1), Vector2i(-2, 1), Vector2i(2, 0), Vector2i(-2, 0)]
 const NOWHERE: Vector2i = Vector2i(-1, -1)
@@ -64,7 +66,7 @@ static func crystal(world_seed: int, day: int) -> StringName:
 	return Element.CRYSTALS[mini(int(Weather.chance(world_seed, day, 0, "pot") * Element.CRYSTALS.size()), Element.CRYSTALS.size() - 1)]
 
 
-## Alone and on a session's host, every tick: a soup for each of `players` (those on the surface) in the altar's light, once an evening. One well fed yet
+## Alone and on a session's host, every tick: a soup for each of `players` (those on the surface) by the pot, once an evening. One well fed yet
 ## (Meal.WHY_FED) gets his when that is used up. Returns those who got one now.
 static func feed(data: WorldData, ticks: int, players: Array[Player]) -> Array[Player]:
 	var out: Array[Player] = []
@@ -74,9 +76,9 @@ static func feed(data: WorldData, ticks: int, players: Array[Player]) -> Array[P
 		return p.meal.potted != data.progress.day and p.vitals.alive() and p.meal.soup <= Config.SOUP_AGAIN_TICKS)
 	if due.is_empty() or not hangs(data, ticks):
 		return out
-	var light: SafeZone = SafeZone.for_world(data)
+	var c: Vector2i = places(data)[0]
 	for p: Player in due:
-		if light.is_in_safe_zone(p.sim_position):
+		if c != NOWHERE and p.sim_position.distance_to(Villagers.feet(c)) <= REACH:
 			p.meal.potted = data.progress.day
 			p.meal.fill()
 			out.append(p)

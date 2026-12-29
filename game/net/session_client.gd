@@ -1245,6 +1245,7 @@ func _keep_collection(data: WorldData) -> void:
 	if collection == null:
 		collection = data.collection if data.collection != null else Collection.new()
 		collection.take_fresh()  # what came with the welcome's snapshot is no news; the message after it tells what is
+		collection.counts_here = false
 	data.collection = collection
 
 
@@ -1284,14 +1285,14 @@ func _keep_calls() -> void:
 ## said twice). What the first message after the welcome brings, the world had already.
 func _tell_collection() -> void:
 	var news: Array[StringName] = []
-	for row: Dictionary in Config.COLLECTION_ENTRIES:
-		var id: StringName = row["id"]
+	for row: int in Collection.all_rows():
+		var id: StringName = Collection.row_at(row)["id"]
 		if collection.has(id) and not _told.has(id):
 			_told[id] = true
 			news.append(id)
 	if rows_msgs > 1:
 		for i: int in news.size():
-			s.collection_grew.emit(news[i], collection.count() - news.size() + 1 + i)
+			s.collection_grew.emit(news[i], collection.count_with(news, i))
 
 
 ## format-29: the collection message: the world's collection as the host has it now (its kills and chosen skills, and the rows the message

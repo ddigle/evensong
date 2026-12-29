@@ -31,8 +31,8 @@ func _go() -> void:
 	for id: StringName in VillagerTalk.IDS:
 		p.serve(id)
 	var before: Vector2i = EveningPot.places(_main.world.data)[0]
-	me.teleport(Villagers.feet(before + Vector2i(-2, 1)))
-	me.aim_sector = Aim.sector(Vector2(2, -1))
+	me.teleport(Villagers.feet(before + Vector2i(-1, 1)))
+	me.aim_sector = Aim.sector(Vector2(1, -1))
 	_main.camera.follow()
 	await _wait(30)
 	await _shot("served")

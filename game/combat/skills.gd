@@ -752,6 +752,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.target = t
 			r.healed = t.heal_hp(num_i(HEAL, "heal_hp"))
 			p.skills.on_heal_done(p.class_id(), r.healed)
+			Collection.deed(p, &"heal", r.healed)
 			arena.heal_threat(p.get_instance_id(), t, r.healed, party)
 			arena.add_burst(Arena.BurstKind.HEAL, t.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, t.get_instance_id(),
 				p.get_instance_id())
