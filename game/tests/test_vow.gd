@@ -197,7 +197,9 @@ func _check_played() -> void:
 	f.record.add(id, FightRecord.Did.BLOWS, most)
 	main._physics_process(TICK)
 	check(main.vow.taken == FEW and main.hud.vow_line.contains("%d/%d" % [most, most]), "the last it allows: %s" % main.hud.vow_line)
-	check(main.hud.notes_at().y >= Hud.BOSS_BAR_TOP + Hud.BOSS_BAR.y + UiText.LINE, "the notes stand under the line")
+	var plate: Rect2i = Hud.note_plate(main.hud.vow_line_at(), main.hud.vow_line, true)
+	check(plate.position.y > Hud.BOSS_BAR_TOP + Hud.BOSS_BAR.y and not plate.intersects(Hud.note_plate(main.hud.notes_at(), "가".repeat(40), false)),
+		"the line's plate stands between his bar and the notes'")
 	f.record.add(id, FightRecord.Did.BLOWS)
 	main._physics_process(TICK)
 	check(main.vow.taken.is_empty() and main.hud.vow_line.is_empty() and f.called and f.sim.awake(), "broken, the fight goes on")

@@ -1478,6 +1478,10 @@ static func boss_bar_at(view: Vector2i) -> Vector2i:
 	return Vector2i((view.x - BOSS_BAR.x) / 2, BOSS_BAR_TOP)
 
 
+func vow_line_at() -> Vector2i:
+	return Vector2i(view_size().x / 2 - UiText.width(vow_line) / 2, BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER)
+
+
 func _draw_boss_bar() -> void:
 	var w: int = boss_fill(boss_ratio)
 	if w < 0:
@@ -1490,7 +1494,9 @@ func _draw_boss_bar() -> void:
 	UiText.draw(canvas, Vector2i(name_x, BOSS_NAME_TOP), named)
 	UiText.draw(canvas, Vector2i(name_x + UiText.width(named) + BOSS_STATE_GAP, BOSS_NAME_TOP), state, UiText.GOLD if boss_exposed and not boss_warded else UiText.DIM)
 	if not vow_line.is_empty():
-		UiText.draw(canvas, Vector2i(view_size().x / 2 - UiText.width(vow_line) / 2, BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER), vow_line, UiText.GOLD)
+		var line_at: Vector2i = vow_line_at()
+		canvas.draw_rect(Rect2(note_plate(line_at, vow_line, true)), Color(FILL, REFUSED_PLATE))  # as a note's: the new dungeon's walls are bright
+		UiText.draw(canvas, line_at, vow_line, UiText.GOLD)
 	canvas.draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(BOSS_BAR + Vector2i(2, 2))), BOSS_EXPOSED if boss_exposed else FRAME_DARK)
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:

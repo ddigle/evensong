@@ -401,9 +401,10 @@ static func boss_called(id: StringName) -> String:
 
 
 ## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
-const VOWS: Dictionary[StringName, String] = {&"few_wounds": "드문 상처의", &"stepped_aside": "비켜선"}
+const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기"}
+const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
@@ -469,7 +470,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
 static func recipe_label(r: Crafting.Recipe) -> String:
 	if not r.vow.is_empty():
-		return VOWS[r.vow]
+		return VOW_ROW % VOWS[r.vow]
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call].get_slice(" ", 1) + " 부르기"
 	if r.is_upgrade():
