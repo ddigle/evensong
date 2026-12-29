@@ -477,9 +477,13 @@ func _check_played() -> void:
 	main._physics_process(TICK)
 	check(main.vow.taken == FEW and main.vow.names.is_empty(), "taken in another world: it is still that one's")
 
-	# Kept: the name, at once and in the file; its row is gone.
+	# Kept: the name, at once and in the file; its row is gone. Another class called him: the second to pay takes a vow as the first would.
 	p.teleport(f.sim.home + Vector2(0, 2000))
+	var progress: WorldProgress = main.world_progress()
+	check(progress.pay_call(Config.CALL_LEADER, "archer") and f.called, "an archer called him")
 	_call(main, FEW)
+	check_eq([progress.call_refusal(Config.CALL_LEADER, "paladin"), main.vow.taken], [Crafting.WHY_CALL_PAID, FEW], "the second pays, with a vow")
+	check(_said(main, NamesKo.vow_asks(FEW, "paladin")), "what it asks is said to him too")
 	p.teleport(f.sim.home + Vector2(0, 60))
 	_wake(main, f)
 	f.record.add(id, FightRecord.Did.BLOWS, most)

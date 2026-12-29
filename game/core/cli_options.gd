@@ -20,7 +20,7 @@ extends RefCounted
 ##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
-##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
+##   --sfx-tour[=<event>,...]     2-3: instead of the game, every sound effect (or those named) one after another by name (core/sfx_tour.gd)
 ##   --transport=<enet|steam>     session transport (default enet; steam is a placeholder in M1)
 ##   --bot=<script>               scripted input for the local player (net/net_bot.gd)
 ## Session test flags (tests/test_net_session.gd uses them; a human does not need them):
@@ -252,6 +252,7 @@ var map_new: bool = false
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
+var sfx_tour_only: Array[StringName] = []
 var keep_running: bool = false
 var transport: String = Transports.DEFAULT_KIND
 var bot: String = ""
@@ -527,6 +528,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.dummies = true
 			"sfx-tour":
 				o.sfx_tour = true
+				for ev: String in value.split(",", false):
+					o.sfx_tour_only.append(StringName(ev))
+					if not SfxTable.EVENTS.has(StringName(ev)):
+						o.errors.append("%s: no sound %s (core/sfx_table.gd)" % [raw, ev])
 			"keep-running":
 				o.keep_running = true
 			"test-perturb-generator":

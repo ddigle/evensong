@@ -29,7 +29,7 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.open = true
-	events.assign(SfxTable.EVENTS.keys())
+	events.assign(SfxTable.EVENTS.keys() if CliOptions.current().sfx_tour_only.is_empty() else CliOptions.current().sfx_tour_only)
 	print("EVENSONG_SFX_TOUR events=%d files=%d sec=%d" % [events.size(), SfxLevels.OF.size(), roundi(total_sec())])
 	go(0)
 

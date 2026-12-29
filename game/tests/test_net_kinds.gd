@@ -43,6 +43,8 @@ class Wire:
 	var tick: int = 999
 	## The client's newest host time is this many ticks old (half the round trip).
 	var behind: int = 0
+	## Batches of the host's no guest would take.
+	var refused: int = 0
 
 	func _init(host_data: WorldData, client_data: WorldData, lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1) -> void:
 		host = KindsTest.kind_arena(host_data)
@@ -72,6 +74,7 @@ class Wire:
 		var now_ms: int = tick * 50 / 3
 		if host.attacks_started > 0 or tick % (Config.NET_TICK_RATE / Config.NET_STATE_HZ) == 0:
 			var batch: PackedByteArray = NetProtocol.encode_enemies(tick, host.map_id, host.shrine_hp_now(), host.enemy_states(tick))
+			refused += int(not NetProtocol.decode_enemies(batch).ok)
 			link.pass_through(func() -> void: nc.on_batch(NetProtocol.decode_enemies(batch), batch, false), now_ms)
 		if not events.is_empty():
 			var shots: PackedByteArray = NetProtocol.encode_shots(host.map_id, events)
@@ -174,20 +177,33 @@ static func same_things(a: Array, b: Array) -> String:
 
 # --- every kind as the host has it ------------------------------------------------------------------------------------
 
-## Each kind, plain and elite, fights a player standing in its reach over a link without loss: at the client's newest time, after every tick, the
+## Each kind, plain, elite and a named elite (HereticSim.trick; the root sinks, the flagellant swears at half its HP, the priest has a fallen one to raise),
+## fights a player standing in its reach over a link without loss: at the client's newest time, after every tick, the
 ## wind-up is the host's to the tick with its aim and spot and as long, a charging body is where the host has it, a killed bloated one swells
 ## on time; its bolts, spits, bottles, fires and pools are the host's list. Half way the heretic is killed, so a bloated one's body bursts.
 func _check_every_kind() -> void:
 	for kind: StringName in Config.HERETIC_KINDS:
-		for elite: bool in [false, true]:
-			var label: String = "%s%s" % ["elite " if elite else "", kind]
+		for sort: String in ["", "elite ", "named "]:
+			var elite: bool = not sort.is_empty()
+			var named: bool = sort == "named "
+			var label: String = sort + kind
 			var w: Wire = wire()
 			var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), kind, elite)
+			h.trick = named
 			var hurt: HereticSim = null
 			if kind == HereticSim.PRIEST:
 				hurt = w.host.spawn_heretic(CombatTest.feet(Vector2i(14, 10)))
 				hurt.hp = 10
-			w.players = [_player(w.host.data, h.pos + Vector2(48, 20))]
+			if named and kind == HereticSim.PRIEST:
+				w.host.hit_heretic(hurt, 100)
+			if named and kind == HereticSim.ROOT:
+				w.host.spawn_cells = [Vector2i(14, 13), Vector2i(9, 9)] as Array[Vector2i]
+				for c: Vector2i in w.host.spawn_cells:
+					for d: WorldData in [w.host.data, w.nc.data] as Array[WorldData]:
+						d.set_value(WorldData.Layer.CORRUPTION, c, 1)
+			w.players = [_player(w.host.data, h.pos + (Vector2(30, 10) if named and kind == HereticSim.FIREBOMB else Vector2(48, 20)))]
+			var tricks: int = 0
+			var under: int = 0
 			var wrong: Dictionary[String, String] = {}
 			var attacks: int = 0
 			var swollen: int = 0
@@ -195,8 +211,11 @@ func _check_every_kind() -> void:
 			for t: int in 420:
 				if t == 300 and h.alive():
 					w.host.hit_heretic(h, 1000, w.players[0].get_instance_id())
+				if named and (kind == HereticSim.ROOT and t in [100, 200] or kind == HereticSim.FLAGELLANT and t == 70):
+					w.host.hit_heretic(h, h.max_hp() / (3 if kind == HereticSim.ROOT else 2) + 1)
 				w.players[0].vitals.hp = Config.PLAYER_HP_MAX
 				w.step()
+				under = under + 1 if h.sink_in > 0 and h.alive() else 0
 				var reused: String = reuse_wrong(w.nc)
 				if not reused.is_empty():
 					wrong["reuse"] = "t%d: %s" % [t, reused]
@@ -225,6 +244,24 @@ func _check_every_kind() -> void:
 					swollen += 1 if h.burst_in > 0 else 0
 					if s.alive() or s.burst_in != h.burst_in or not is_equal_approx(s.swell(), h.swell()):
 						wrong["swell"] = "t%d: %d, drawn %d" % [t, h.burst_in, s.burst_in]
+				if named and (h.sink_in == 0 or under >= 3):  # it goes under between two batches
+					var marks: Array[Vector3] = w.host.trick_marks(h)
+					var drawn_marks: Array[Vector3] = w.nc.arena.trick_marks(s)
+					tricks += marks.size() + int(h.oath and h.telegraphing())
+					var apart: float = 0.0
+					for i: int in mini(marks.size(), drawn_marks.size()):
+						var off: Vector3 = marks[i] - drawn_marks[i]
+						if kind == HereticSim.BLOATED:  # round its body, which is drawn a buffer later as it walks up
+							off -= Vector3(h.pos.x - s.pos.x, h.pos.y - s.pos.y, 0.0)
+						apart = maxf(apart, off.length())
+					if not s.trick or marks.size() != drawn_marks.size() or apart > WIRE_PX or not is_equal_approx(s.trick_fill(), h.trick_fill()) or s.sink_in != h.sink_in:
+						if w.tick % 3 == 0 or h.sink_in > 0 or h.state == HereticSim.State.ATTACK:
+							wrong["trick"] = "t%d: %s %.2f, drawn %s %.2f (%d, %d)" % [t, marks, h.trick_fill(), drawn_marks, s.trick_fill(), h.sink_in, s.sink_in]
+				if s.spent != h.spent and w.tick % 3 == 0:
+					wrong["spent"] = "t%d" % t
+				if h.kind == HereticSim.ROOT and s.pos.distance_to(h.pos) > WIRE_PX and not w.host.spawn_cells.is_empty() \
+						and not [CombatTest.feet(Vector2i(12, 10)), Arena.spawn_feet(Vector2i(14, 13)), Arena.spawn_feet(Vector2i(9, 9))].any(func(x: Vector2) -> bool: return s.pos.distance_to(x) <= WIRE_PX):
+					wrong["slides"] = "t%d: %s" % [t, s.pos]
 				if s.kind != kind or s.elite != elite or s.max_hp() != h.max_hp():
 					wrong["kind"] = s.describe()
 				if hurt != null and w.shown(hurt.id) != null and w.shown(hurt.id).shielded() != hurt.shielded() and w.tick % 3 == 0:
@@ -239,7 +276,14 @@ func _check_every_kind() -> void:
 				if w.host.data.pools.size() != w.nc.data.pools.size():
 					wrong["data.pools"] = "t%d" % t
 			w.link.clear()
+			check_eq(w.refused, 0, "%s: every batch of it is one a guest takes" % label)
 			check(attacks > 0 and wrong.is_empty(), "%s: drawn as the host has it, every tick (%d of its attacks) %s" % [label, attacks, wrong])
+			if named and kind in [HereticSim.FIREBOMB, HereticSim.FLAGELLANT, HereticSim.PRIEST, HereticSim.BLOATED, HereticSim.ROOT]:
+				check(tricks > 0, "%s: its trick was there to compare (%d)" % [label, tricks])
+			if named and kind == HereticSim.PRIEST:
+				check(h.spent and hurt.alive(), "%s: it raised one" % label)
+			if named and kind == HereticSim.ROOT:
+				check(h.sinks == 2, "%s: it sank twice (%d)" % [label, h.sinks])
 			if kind == HereticSim.BLOATED:
 				check(swollen > 0 or elite or w.host.stat("bodies_burst") > 0, "%s: its body burst (%d)" % [label, swollen])
 			if kind in [HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.ROOT, HereticSim.BLOATED]:
@@ -248,7 +292,7 @@ func _check_every_kind() -> void:
 
 # --- a charge's run ---------------------------------------------------------------------------------------------------
 
-## A flagellant's and a hound's charge, plain and elite, on a link with 100 ms of round trip, without loss and with 5 %: ended by its range, by
+## A flagellant's and a hound's charge, plain, elite and a named elite, on a link with 100 ms of round trip, without loss and with 5 %: ended by its range, by
 ## a wall, by the light and by the player it hits. While it runs the body is drawn within RUN_BOUND_PX of where the host had it at the client's
 ## newest time; from the crouch until the drawing time has caught up with its end it never steps back.
 func _check_charges() -> void:
@@ -256,7 +300,7 @@ func _check_charges() -> void:
 		for how: String in ["range", "wall", "light", "hit"]:
 			var r: Runs = Runs.new()
 			for kind: StringName in [HereticSim.FLAGELLANT, HereticSim.HOUND]:
-				for s: int in (3 if loss == 0.0 else 12):
+				for s: int in (4 if loss == 0.0 else 12):
 					_charge(r, kind, s % 2 == 1, how, loss, s)
 			var what: String = "a charge ended by %s, %d %% lost" % [how, loss]
 			note("%s: %d runs, at most %.2f px off (%s), %d of %d ticks past %.0f px; %.2f px past its end, %.2f px back in a tick" % [what, r.runs,
@@ -291,6 +335,9 @@ func _charge(r: Runs, kind: StringName, elite: bool, how: String, loss: float, p
 		for a: Arena in [w.host, w.nc.arena]:
 			a.safe = SafeZone.new(CombatTest.feet(Vector2i(22, 10)), 90.0)
 	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(10, 10)), kind, elite)
+	h.trick = p_seed % 4 == 3
+	if h.trick:
+		h.hp = h.max_hp() / 3  # the flagellant's oath: a shorter crouch
 	var reach: float = HereticSim.kind_num(kind, "charge_range_px") * 0.8
 	var p: Player = _player(w.host.data, h.pos + Vector2(reach, 3.0 * p_seed - 10.0))
 	w.players = [p]

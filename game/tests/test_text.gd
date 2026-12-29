@@ -508,8 +508,12 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
-	lines.append_array(NamesKo.CHAPEL.values())
-	lines.append_array(NamesKo.TOLD.values())
+	for note: int in NetProtocol.Note.values():
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+			for i: int in Config.CLASSES.size():
+				lines.append(NamesKo.told(note, i, map))
+			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
+	lines.append(NamesKo.CALL_EACH)
 	for turn: int in 8:
 		var toward: Vector2 = Vector2.RIGHT.rotated(TAU * turn / 8.0)
 		lines.append(NamesKo.procession_comes(toward))
