@@ -73,6 +73,9 @@ class Mesh:
 def grid(n, half): return -half + (np.arange(n) + .5) * 2 * half / n
 
 
+UNDER = -.8      # a face that looks further down than this is left out; -2 for a model that the game turns over
+
+
 def add_box(M, o, sway):
     h, R, c = o["h"], o["R"], o["c"]
     for a in range(3):
@@ -80,7 +83,7 @@ def add_box(M, o, sway):
         if v != 2 and a != 2: u, v = v, u
         for sg in (-1, 1):
             n = R[:, a] * sg
-            if n[2] < -.8: continue
+            if n[2] < UNDER: continue
             nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v])); gu, gv = np.meshgrid(grid(nu, h[u]), grid(nv, h[v])); p = np.zeros((nu * nv, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]
             t = AT.add(paint(o, np.full(len(p), a), p, (nv, nu))); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
             M.face(c + q @ R.T, n, [(0, 0), (nu, 0), (nu, nv), (0, nv)], t, float(o["glow"]), sway)
@@ -99,7 +102,7 @@ def add_round(M, o, sway):
         M.face(c + np.array(P) @ R.T, N, UV, t, float(o["glow"]), sway)
     for sg in ((-1,) if cone else (-1, 1)):
         nn = R[:, 2] * sg
-        if nn[2] < -.8: continue
+        if nn[2] < UNDER: continue
         m = max(1, round(2 * r)); gu, gv = np.meshgrid(grid(m, r), grid(m, r)); p = np.stack([gu.ravel(), gv.ravel(), np.full(m * m, sg * hz)], 1); t = AT.add(paint(o, np.full(len(p), 2), p, (m, m)))
         ring = [(math.cos(2 * math.pi * j / n) * r, math.sin(2 * math.pi * j / n) * r, sg * hz) for j in range(n)]; M.face(c + np.array(ring) @ R.T, nn, [((x + r) / (2 * r) * m, (y + r) / (2 * r) * m) for x, y, _ in ring], t, float(o["glow"]), sway)
 

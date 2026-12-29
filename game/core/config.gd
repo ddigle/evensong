@@ -1900,10 +1900,10 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
 ## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
-## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
-## HERETIC_DAY_LEAVE_PX.
+## leaves all the same. None leaves in anybody's picture: HOUND_PICTURE about the feet, to the sides the slanted camera's far corners (346 px off, 201 to
+## the north: MapCam) and a little more, to the north HERETIC_DAY_LEAVE_PX.
 const HOUND_OFF_TICKS: int = 30 * 60
-const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
+const HOUND_PICTURE: Rect2 = Rect2(-376.0, -HERETIC_DAY_LEAVE_PX, 752.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
