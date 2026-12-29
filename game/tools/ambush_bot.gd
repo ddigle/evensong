@@ -27,6 +27,9 @@ func _initialize() -> void:
 		var value: PackedStringArray = arg.get_slice("=", 1).split(",", false)
 		match arg.get_slice("=", 0):
 			"--dungeon":
+				if not value in [PackedStringArray(["1"]), PackedStringArray(["2"])]:
+					_wrong("%s: 1 or 2" % arg)
+					return
 				map = Config.MAP_DUNGEON2 if value == PackedStringArray(["2"]) else Config.MAP_DUNGEON
 			"--classes":
 				classes = value
@@ -35,12 +38,18 @@ func _initialize() -> void:
 			"--seeds":
 				seeds = value
 			"--wait":
+				if not value in [PackedStringArray(["middle"]), PackedStringArray(["corner"])]:
+					_wrong("%s: middle or corner" % arg)
+					return
 				corner = value == PackedStringArray(["corner"])
 			"--sweep":
 				sweep = true
 			_:
 				_wrong("there is no %s" % arg)
 				return
+	if classes.is_empty() or gears.is_empty() or seeds.is_empty():
+		_wrong("--classes, --gears and --seeds need one or more")
+		return
 	for c: String in classes:
 		if not c in Config.CLASSES:
 			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])
@@ -48,6 +57,10 @@ func _initialize() -> void:
 	for gear: String in gears:
 		if gear != "basic" and not Config.READY_GEAR.has(gear):
 			_wrong("--gears=%s is not one of basic, %s" % [gear, ", ".join(Config.READY_GEAR.keys())])
+			return
+	for text: String in seeds:
+		if not text.is_valid_int():
+			_wrong("--seeds=%s: whole numbers" % text)
 			return
 	_go.call_deferred()
 
