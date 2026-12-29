@@ -333,8 +333,10 @@ func _number(whose: CanvasItem, feet: Vector2, up: int, amount: int, tone: int) 
 		var last: Number = c as Number
 		if last != null and last.whose == whose.get_instance_id() and last.tone == tone and last.takes(feet):
 			_count(&"number")
+			var before: float = last.wide
 			last.add(amount)
-			_part()
+			if last.wide > before:
+				_part()
 			return
 	var n: Number = _word(feet, up, Number.said(amount, tone), tone)
 	if n != null:
@@ -353,28 +355,34 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
 	n.feet = feet
 	add_child(n)
-	n.position = n.rests()
 	_part()
+	n.show_up()
 	return n
 
 
-## No two numbers come to rest on each other: from the lowest up, each goes as far up as those under it need.
+## No two numbers lie on each other, neither where they are now nor once they have all risen: from the lowest up, each goes as far up as those
+## under it need.
 func _part() -> void:
 	var all: Array[Number] = []
 	for c: Node in get_children():
-		if c is Number and not c.is_queued_for_deletion():
-			all.append(c as Number)
+		var n: Number = c as Number
+		if n != null and not n.is_queued_for_deletion():
+			n.at = n.rests()
+			all.append(n)
 	all.sort_custom(func(a: Number, b: Number) -> bool:
-		return a.position.y > b.position.y or a.position.y == b.position.y and a.get_index() > b.get_index())
-	var at: PackedVector2Array = []
+		var lower: float = (a.at.y - a.risen / 2.0) - (b.at.y - b.risen / 2.0)
+		return lower > 0.0 or lower == 0.0 and a.get_index() > b.get_index())
 	for i: int in all.size():
-		at.append(all[i].rests())
+		var n: Number = all[i]
 		var under: int = 0
 		while under < i:
-			var off: Vector2 = at[i] - at[under]
-			if absf(off.x) < (all[i].wide() + all[under].wide()) / 2.0 and absf(off.y) < Config.NUMBER_LINE_PX - 0.01:
-				all[i].pushed += Config.NUMBER_LINE_PX + off.y
-				at[i].y = at[under].y - Config.NUMBER_LINE_PX
+			var m: Number = all[under]
+			var off: float = n.at.y - m.at.y
+			var ahead: float = m.risen - n.risen
+			var need: float = Config.NUMBER_LINE_PX + maxf(ahead, 0.0) + off
+			if need > 0.01 and off + minf(ahead, 0.0) < Config.NUMBER_LINE_PX and absf(n.at.x - m.at.x) < (n.wide + m.wide) / 2.0:
+				n.pushed += need
+				n.at.y -= need
 				under = 0
 			else:
 				under += 1
@@ -418,7 +426,11 @@ class Number:
 	const HOP_PX: float = 3.0
 	const HOP_MS: int = 120
 
-	var text: String = ""
+	var text: String = "":
+		set(to):
+			text = to
+			wide = UiText.width(to) + 2.0
+	var wide: float = 0.0
 	var tone: int = Feel.Tone.FOE
 	var start: Vector2 = Vector2.ZERO
 	var feet: Vector2 = Vector2.ZERO
@@ -427,6 +439,10 @@ class Number:
 	var amount: int = 0
 	## How far up the others under it need it (px; _part).
 	var pushed: float = 0.0
+	## How far it has risen by itself (px).
+	var risen: float = 0.0
+	## Where it comes to rest but for its rise, at the last _part.
+	var at: Vector2 = Vector2.ZERO
 	var _push: float = 0.0
 	var _born: int = Time.get_ticks_msec()
 	var _last: int = _born
@@ -449,12 +465,14 @@ class Number:
 		_last = Time.get_ticks_msec()
 		queue_redraw()
 
-	func wide() -> float:
-		return UiText.width(text) + 2.0
-
-	## Where it would be but for its rise, which they all have.
+	## Where it would be but for its rise.
 	func rests() -> Vector2:
 		return start - Vector2(0.0, pushed) - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+	## A new one starts where there is room, it does not slide there.
+	func show_up() -> void:
+		_push = pushed
+		position = rests()
 
 	func _process(delta: float) -> void:
 		var now: int = Time.get_ticks_msec()
@@ -463,10 +481,9 @@ class Number:
 			queue_free()
 			return
 		_push = lerpf(pushed, _push, exp(-delta * PUSH_RATE))
-		var up: float = Config.NUMBER_RISE_PX * (1.0 - pow(1.0 - minf(float(now - _born) / Config.NUMBER_MS, 1.0), 3.0))
-		if _last > _born:
-			up += HOP_PX * maxf(1.0 - float(now - _last) / HOP_MS, 0.0)
-		position = (start - Vector2(0.0, _push + up)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+		risen = Config.NUMBER_RISE_PX * (1.0 - pow(1.0 - minf(float(now - _born) / Config.NUMBER_MS, 1.0), 3.0))
+		var hop: float = HOP_PX * maxf(1.0 - float(now - _last) / HOP_MS, 0.0) if _last > _born else 0.0
+		position = (start - Vector2(0.0, _push + risen + hop)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 		modulate.a = clampf(float(ends - now) / (Config.NUMBER_MS * Config.NUMBER_FADE_SHARE), 0.0, 1.0)
 
 	func _draw() -> void:

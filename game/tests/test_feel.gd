@@ -46,11 +46,25 @@ func _blow(who: Node2D, amount: int, at: Vector2 = AT, poison: bool = false) -> 
 	Feel.foe_hit(who, at, amount, false, poison)
 
 
-## As if every number up now were `ms` older.
+## As if `ms` went by: drawn once more, those that are over gone.
 func _later(ms: int) -> void:
 	for n: Feel.Number in _numbers():
 		n._born -= ms
 		n._last -= ms
+		n._process(ms / 1000.0)
+		if n.is_queued_for_deletion():
+			_feel.remove_child(n)
+
+
+## How many pairs of the numbers are drawn on each other.
+func _covered() -> int:
+	var all: Array[Feel.Number] = _numbers()
+	var on: int = 0
+	for i: int in all.size():
+		for j: int in i:
+			var off: Vector2 = (all[i].position - all[j].position).abs()
+			on += int(off.x < (all[i].wide + all[j].wide) / 2.0 - 1.0 and off.y < Config.NUMBER_LINE_PX - 1.5)
+	return on
 
 
 func _check_joined() -> void:
@@ -58,8 +72,11 @@ func _check_joined() -> void:
 		_blow(_foe, cut)
 		_later(190)
 	check_eq(_said(), ["22"], "four cuts of a flurry: one number")
+	check(_numbers()[0].modulate.a == 1.0, "760 ms after the first of them it is still whole")
 	_blow(_other, 3)
 	check_eq(_said(), ["22", "3"], "another foe in the same place: its own")
+	_later(Config.NUMBER_STAYS_MS)
+	check_eq(_said(), ["3"], "then it goes")
 	_clear()
 	_blow(_foe, 9)
 	_later(400)
@@ -82,30 +99,38 @@ func _check_apart() -> void:
 	_blow(_foe, 9)
 	_later(400)
 	_blow(_foe, 8)
+	_later(100)
 	var both: Array[Feel.Number] = _numbers()
-	check(both[0].rests().y <= both[1].rests().y - Config.NUMBER_LINE_PX + 0.1 and both[1].pushed == 0.0, "the one before goes up a line, the new one starts over the head")
+	check(_covered() == 0 and both[0].position.y < both[1].position.y and both[1].pushed == 0.0, "the one before goes up a line, the new one starts over the head")
 	_clear()
 	_blow(_other, 7, AT + Vector2(0, 4))
 	_blow(_foe, 9, AT)
+	_later(100)
 	both = _numbers()
-	check(both[1].rests().y < both[0].rests().y and both[0].pushed == 0.0, "of two foes hit at once the one behind has the upper number")
+	check(_covered() == 0 and both[1].position.y < both[0].position.y and both[0].pushed == 0.0, "of two foes hit at once the one behind has the upper number")
+	_clear()
+	_blow(_foe, 7, AT)
+	_later(250)
+	_blow(_other, 9, AT - Vector2(0, 10))
+	for i: int in 4:
+		_later(100)
+		check(_covered() == 0, "the foe behind is hit 250 ms after the one before it: apart after %d ms" % (100 * (i + 1)))
 	_clear()
 
 
 func _check_crowd() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 7
-	for i: int in 40:
+	var most: int = 0
+	var on: int = 0
+	for i: int in 60:
 		var who: Node2D = add_node(Node2D.new()) as Node2D
 		_blow(who, rng.randi_range(1, 130), AT + Vector2(rng.randi_range(-40, 40), rng.randi_range(-30, 30)))
-		_later(20)
 		who.get_parent().remove_child(who)
 		who.free()
-	var all: Array[Feel.Number] = _numbers()
-	var on: int = 0
-	for i: int in all.size():
-		for j: int in i:
-			var off: Vector2 = (all[i].rests() - all[j].rests()).abs()
-			on += int(off.x < (all[i].wide() + all[j].wide()) / 2.0 and off.y < Config.NUMBER_LINE_PX - 0.1)
-	check(all.size() == 40 and on == 0, "forty numbers in one crowd: %d pairs lie on each other" % on)
+		if i % 3 == 2:
+			_later(120)
+			most = maxi(most, _numbers().size())
+			on += _covered()
+	check(most >= 15 and on == 0, "a crowd with %d numbers at once: %d pairs drawn on each other" % [most, on])
 	_clear()
