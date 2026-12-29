@@ -101,8 +101,6 @@ var _hitstop: int = 0
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
 var ash: float = 0.0
-## View only: about to strike, at the last show (Cards3D._yield).
-var winds_up: bool = false
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
 ## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
@@ -203,7 +201,6 @@ func show_trick(name_text: String, near: bool) -> void:
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
 	ash = h.ashen(ASH_TICKS)
-	winds_up = h.telegraphing()
 	var by_itself: bool = h.kind == HereticSim.BLOATED and not h.alive() and h.burst_in == 0  # R75: it burst, nobody hit it
 	if _snd_id == h.id and is_visible_in_tree() and not by_itself:
 		var lost: int = _snd_hp - h.hp

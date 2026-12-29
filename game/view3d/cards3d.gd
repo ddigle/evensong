@@ -21,11 +21,6 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
-## PROVISIONAL (to be picked from pictures, tools/desk-check/crowd/cover.gd): how much of a foe is left out where he hides the player. The dots go by
-## sixteenths: of 0.8 three of sixteen stay, of 0.9 two, of 0.95 one.
-const WINDOW: float = 0.8
-## PROVISIONAL (by eye): how long (s) a foe right before the player takes to thin out over him, and to be whole again when he is about to strike.
-const YIELD_SEC: float = 0.1
 ## PROVISIONAL (by eye): a foe this near before the player (px across, and down the picture) has his bar over the player's face; it goes under his own feet, so
 ## many px. Once there it stays till he is BAR_KEEP px farther.
 const BAR_NEAR: Vector2 = Vector2(14.0, 14.0)
@@ -101,8 +96,7 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
-	var yields: float = 0.0  # too
-	var low: bool = false  # his bar is under his feet
+	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -132,8 +126,6 @@ var paper: Rect2 = Rect2()
 var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
 var near: Rect2 = NEAR
-## The bar of a foe right before the player goes under that foe's feet (_put_bar).
-var low_bars: bool = true
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
 var _alive: Array[Card] = []
@@ -194,7 +186,6 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
-	_sheet_mat.set_shader_parameter(&"hollow", WINDOW)
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -658,7 +649,6 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.mesh.set_instance_shader_parameter(&"there", there)
 		c.mesh.visible = there > 0.02
 		if n is Heretic:
-			_yield(c, n as Heretic, delta)
 			_put_bar(c, n as Heretic)
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 		if embers != null and n is Heretic:
@@ -683,19 +673,11 @@ static func _marking() -> Shader:
 	return _marks
 
 
-## A foe right before the player thins out over him (window.gdshaderinc), so that he is not lost in a pack. Not while he is about to strike: his whole
-## figure warns of it, a knife's stab has no other sign (DeepWarn).
-func _yield(c: Card, h: Heretic, delta: float) -> void:
-	var much: float = move_toward(c.yields, 0.0 if h.winds_up else 1.0, delta / YIELD_SEC)
-	if much != c.yields:
-		c.yields = much
-		c.mesh.set_instance_shader_parameter(&"yields", much)
-
-
+## The bar of a foe right before the player goes under that foe's feet: over his head it lies on the player's face, for the player is the taller of the two.
 func _put_bar(c: Card, h: Heretic) -> void:
 	var off: Vector2 = c.at - hero_at
 	var more: float = BAR_KEEP if c.low else 0.0
-	c.low = low_bars and hero != null and hero.visible and absf(off.x) < BAR_NEAR.x + more and off.y > -1.0 - more and off.y < BAR_NEAR.y + more
+	c.low = hero != null and hero.visible and absf(off.x) < BAR_NEAR.x + more and off.y > -1.0 - more and off.y < BAR_NEAR.y + more
 	var y: int = LOW_BAR_Y if c.low else h.bar_y()
 	if h.bar.position.y != y:
 		h.bar.position.y = y

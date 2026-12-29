@@ -1,1 +1,0 @@
-script|cover.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
