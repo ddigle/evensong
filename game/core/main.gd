@@ -471,6 +471,7 @@ func _ready() -> void:
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.collection_grew.connect(_note_entry)  # loop 12-24
+		net.choice_filled.connect(_on_choice_filled)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -3031,7 +3032,7 @@ func toggle_collection() -> void:
 	if _praying_refuses("collection"):
 		return
 	hud.collection.open_for(col)
-	if _choice_plays():
+	if choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -3066,26 +3067,47 @@ func _collection_input(event: InputEvent) -> void:
 func choose_skill(id: StringName) -> void:
 	if id.is_empty() or not hud.choice.visible:
 		return
-	var why: String = Skills.choose_refusal(player, id, arenas.has(current_map) and arenas[current_map].in_light(player.sim_position))
+	var here: Arena = arena_here()
+	var why: String = Skills.choose_refusal(player, id, here != null and here.in_light(player.sim_position))
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
-	if why.is_empty() and keep_choice(player, id):
+	if why.is_empty() and _in_session():
+		var col: Collection = world_collection()
+		if col != null and col.chosen_at(Config.CLASSES.find(player.class_id())) != Skills.num_i(id, "number"):
+			ask_choice(Skills.num_i(id, "number"))
+	elif why.is_empty() and keep_choice(player, id):
 		Sfx.ui(&"equip")
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## Whether key 3's choice skills are in this game: played alone, with --test-choice. Without the flag nothing of them is: the slot is not
-## filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the game is not decided yet).
-## A session has none (no host takes a choice, choose_request), and a game begun as one never reads the flag (_apply_test_options is the
-## lone start's): a client that lost its host plays on with key 3 locked. The slot is filled where the flag is read and where he chooses.
-func _choice_plays() -> bool:
-	return choice_on and not _in_session()
+## Whether key 3's choice skills are in this game: with --test-choice, in a session the host's (NetSession.choice_on). Without the flag nothing
+## of them is: the slot is not filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the
+## game is not decided yet). Alone the slot is filled where the flag is read and where he chooses; in a session both sides fill it
+## (SessionHost._fill_choice, SessionClient._fill_choice), and a client that lost its host plays on with them.
+func choice_plays() -> bool:
+	return net.choice_on if _in_session() else choice_on
+
+
+## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).
+func arena_here() -> Arena:
+	if not _in_session():
+		return arenas.get(current_map, null)
+	if net.role == NetSession.Role.HOST:
+		return net.host.arenas.get(current_map, null) if net.host != null else null
+	var c: NetCombat = net.client.combat if net.client != null else null
+	return c.arena if c != null and c.map == current_map else null
+
+
+## The host has put choice skill `_id` on this player's key 3.
+func _on_choice_filled(_id: StringName) -> void:
+	if hud != null and hud.choice.visible:
+		Sfx.ui(&"equip")
 
 
 ## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
 ## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
-## whether the cell or the slot changed. Only where the choice skills play (_choice_plays): elsewhere false, and nothing changes.
+## whether the cell or the slot changed. Only where the choice skills play (choice_plays): elsewhere false, and nothing changes.
 func keep_choice(p: Player, id: StringName) -> bool:
-	if not _choice_plays() or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+	if _in_session() or not choice_on or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
 		return false
 	var was: StringName = p.skills.choice
 	var col: Collection = world_collection()
@@ -3102,18 +3124,15 @@ func kept_choice(p: Player) -> StringName:
 	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
 
 
-## Player `p`'s slot 3 where the choice skills play (_choice_plays: alone, with --test-choice): the skill his class has chosen in this world
+## Player `p`'s slot 3 where the choice skills play (choice_plays: alone, with --test-choice): the skill his class has chosen in this world
 ## (kept_choice), or with none chosen the first choice skill of his class, in his slot only (the flag by itself writes nothing a save keeps).
 ## Elsewhere his slot is left as it is (a run without the flag: empty, and the world's cell as the file had it; a session: Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
-	if not _choice_plays():
+	if _in_session() or not choice_on:
 		return
 	var kept: StringName = kept_choice(p)
-	var can: Array[StringName] = Skills.choices(p.class_id())
-	if not kept.is_empty():
-		p.skills.choice = kept
-	elif not can.has(p.skills.choice):
-		p.skills.choice = can[0] if not can.is_empty() else &""
+	if not kept.is_empty() or not Skills.choices(p.class_id()).has(p.skills.choice):
+		p.skills.choice = Skills.choice_of(p.class_id(), Skills.num_i(kept, "number"))
 
 
 func _log_edit(e: EditLog.WorldEdit) -> void:
@@ -4030,6 +4049,8 @@ func _go_offline_combat() -> void:
 	setup_shop()
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
+	choice_on = net.choice_on
+	_fill_choice(player)
 	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)
 	# M11b: and the snare (the world's collection came with setup_combat).
@@ -4893,7 +4914,7 @@ static func craft_request(recipe_index: int) -> NetProtocol.InputFrame:
 
 
 ## v29: a CHOOSE request for choice `n` of the sender's class (its choice skill's "number"; 0 = none), and the local player's asking the
-## host for it. Nothing in play asks yet: this build's host refuses every one (SessionHost.run_frame) and a session opens no choice panel.
+## host for it (SessionHost._choose; a session without the choice skills opens no panel to ask from).
 ## ask_choice sends none for a number that is no choice (review: the byte holds 0..255, a number past Collection.CHOICE_MAX does not decode
 ## and the whole packet it rides in is refused; a negative one would go out as 0, "none").
 static func choose_request(n: int) -> NetProtocol.InputFrame:
@@ -5246,7 +5267,7 @@ func _connect_skills(p: Player) -> void:
 
 
 func _has_mark(p: Player) -> bool:
-	var arena: Arena = arenas.get(current_map)
+	var arena: Arena = arena_here()
 	return arena != null and arena.casts.marked(p)
 
 

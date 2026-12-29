@@ -147,6 +147,9 @@ signal room_changed(joined: bool, name: String, class_id: String)
 signal death_bag(map: int, cell: Vector2i)
 ## loop 12-24: entry `id` is new in the world's collection, its `at`th: the host's own as it registers, a client's from the world message.
 signal collection_grew(id: StringName, at: int)
+## The local player's class chose choice skill `id`, on its key 3 from now on (the host's own as it is taken, a client's from the collection
+## message), also when it is the one that was there unchosen.
+signal choice_filled(id: StringName)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]
@@ -164,6 +167,8 @@ var role: Role = Role.OFFLINE
 ## generates them all; a client has the surface and an empty dungeon world it fills on entering).
 var world: GameWorld
 var worlds: Dictionary[int, GameWorld] = {}
+## Key 3 holds a choice skill in this session (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome.
+var choice_on: bool = false
 var options: CliOptions
 var transport: NetTransport
 ## Players by slot.
