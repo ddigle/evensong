@@ -269,10 +269,11 @@ var _held_until: int = 0
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
+var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
 ## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
-var _steady_told: bool = false
+var _armor_told: Dictionary[StringName, bool] = {}
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
@@ -300,6 +301,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
+## What is worn off all the gear of that bag.
+var _snd_gone: int = 0
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
@@ -620,19 +623,18 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
-## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
-func recount(head: String, text: String, last: bool = false) -> void:
-	for i: int in _note_texts.size():
-		if not _note_texts[i].begins_with(head):
-			continue
-		if last:
-			_note_texts.remove_at(i)
-			_note_until.remove_at(i)
-			break
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
+func recount(what: StringName, text: String, last: bool = false) -> void:
+	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
+	_counted[what] = text
+	if i >= 0 and not last:
 		_note_texts[i] = text
 		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
 		_redraw_soon()
 		return
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
 	note(text)
 
 
@@ -705,13 +707,16 @@ func set_hold(fill: float) -> void:
 		_redraw_soon()  # _text_key does not know it
 
 
-## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
+## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
 ## for one already worn at the first look).
 func _watch_armor() -> void:
 	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
-	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
-		_steady_told = true
-		note(NamesKo.STEADY_ARMOR_NOTE)
+	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
+		_armor_told[worn] = true
+		if Config.STEADY_ARMOR.has(worn):
+			note(NamesKo.STEADY_ARMOR_NOTE)
+		if Config.DASH_ARMOR.has(worn):
+			note(NamesKo.dash_armor_note(worn))
 	_armor_seen = true
 	_armor_worn = worn
 
@@ -1034,6 +1039,9 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var gone: int = 0
+	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
 		_relic_told.clear()
@@ -1045,11 +1053,14 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
+	_snd_gone = gone
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
@@ -2189,6 +2200,11 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 		_frame(r.grow(-1), DUR_LOW)
 
 
+## The stamina bar's colour: whether there is enough for a dash (Player.dash_cost).
+func stamina_color() -> Color:
+	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2196,8 +2212,7 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	var st_color: Color = STAMINA_FILL if v.stamina >= Config.DASH_STAMINA else STAMINA_LOW
-	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, st_color, FILL)
+	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():

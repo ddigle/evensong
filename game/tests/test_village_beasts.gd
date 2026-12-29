@@ -12,6 +12,7 @@ func run() -> Array[String]:
 	_check_built()
 	_check_stroked()
 	_check_f_order()
+	_check_follows()
 	_check_greets()
 	_check_greets_not()
 	_check_walks_in()
@@ -25,8 +26,8 @@ func run() -> Array[String]:
 	return failures
 
 
-func _world(world_seed: int, tier: int = 0) -> WorldData:
-	var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, Village.Kind.OAK)
+func _world(world_seed: int, tier: int = 0, village: int = Village.Kind.OAK) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, village)
 	d.progress = WorldProgress.new()
 	d.progress.altar_tier = tier
 	d.collection = Collection.new()
@@ -159,6 +160,129 @@ func _check_stroked() -> void:
 		all.step(owl.view.get_parent() as Node2D, d, 1, 175 + i, by)
 	check(not owl.view.glow.visible and not owl.flare.enabled, "and dozes off again")
 	p.free()
+
+
+## Stroked, each goes after him as he walks off: no jump, in the light, on open ground, near him, no nearer than MET_PX; then home. By day and by night.
+func _check_follows() -> void:
+	for k: StringName in VillageBeasts.KINDS:
+		for from: int in [100, _night(), -100]:
+			var village: int = Village.Kind.OAK if from > 0 else Village.Kind.RIVER
+			from = absi(from)
+			var here: String = "%s at %d, village %d" % [k, from, village]
+			var d: WorldData = _world(1, 0, village)
+			d.collection.note_capture(k)
+			var zone: SafeZone = SafeZone.for_world(d)
+			var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, from)
+			var b: VillageBeasts.Beast = all.beasts[0]
+			var seat: Vector2 = b.sim.pos
+			var ways: Dictionary[Vector2i, Vector2i] = VillageBeasts.reach(d, zone, seat)
+			# the way he walks: to a tile some way off, by the ways one can go
+			var far: Vector2i = Aim.feet_cell(seat)
+			for c: Vector2i in ways:
+				var off: float = Villagers.feet(c).distance_to(seat)
+				if off < 8.0 * Config.TILE and off > Villagers.feet(far).distance_to(seat):
+					far = c
+			var way: PackedVector2Array = VillageBeasts._straight(d, ways, far, seat)
+			var feet: Vector2 = seat.move_toward(way[1], 12.0)
+			all.stroke(b)
+			var bad: int = 0
+			var close: float = INF
+			var slow: float = 0.0
+			var stop: int = 1
+			for i: int in VillageBeasts.FOLLOW_TICKS - 1:
+				var was: Vector2 = b.sim.pos
+				all.step(b.view.get_parent() as Node2D, d, 1, from + 25, feet)
+				if i > 20 and stop < way.size():
+					feet = feet.move_toward(way[stop], Config.WALK_SPEED / Config.NET_TICK_RATE)
+					stop += 1 if feet == way[stop] else 0
+				if b.sim.pos.distance_to(was) > VillageBeasts.RUN_SPEED / Config.NET_TICK_RATE + 0.01 or not zone.is_in_safe_zone(b.sim.pos) or b.shown < 1.0 \
+						or not VillageBeasts._open(d, Vector2i((b.sim.pos / Config.TILE).floor())):
+					bad += 1
+				if b.led:
+					close = minf(close, b.sim.pos.distance_to(feet))
+					slow = maxf(slow, b.sim.pos.distance_to(feet))
+			check(bad == 0 and b.led, "%s: it goes after him, no jump, in the light, on open ground (%d)" % [here, bad])
+			check(b.sim.pos.distance_to(feet) <= VillageBeasts.MET_PX + 2.0 and close > VillageBeasts.STROKE_PX and slow < 4.0 * Config.TILE,
+				"%s: up to him, never in F's reach, never far behind (%.0f, %.0f..%.0f px)" % [here, b.sim.pos.distance_to(feet), close, slow])
+			check(b.view.glow.visible and b.sim.facing == RigData.facing_toward(b.sim.pos, feet), "%s: awake and turned to him" % here)
+			var least: float = 1.0
+			for i: int in 900:
+				all.step(b.view.get_parent() as Node2D, d, 1, from + 25, feet)
+				least = minf(least, b.shown)
+			check(least == 1.0 and b.sim.pos == seat and b.follows == 0 and b.run.is_empty(), "%s: then it walks home (%s, %s)" % [here, b.sim.pos, seat])
+	# he stays beside it: it minds him and that is all; he walks out of the light: it does not
+	var d: WorldData = _world(1)
+	d.collection.note_capture(&"silver_stag")
+	var zone: SafeZone = SafeZone.for_world(d)
+	var all: VillageBeasts = _all(d, add_node(Node2D.new()) as Node2D, 100)
+	var stag: VillageBeasts.Beast = all.beasts[0]
+	var parent: Node2D = stag.view.get_parent() as Node2D
+	var home: Vector2 = stag.sim.pos
+	all.stroke(stag)
+	for i: int in VillageBeasts.STROKE_TICKS + 2:
+		all.step(parent, d, 1, 125, home + Vector2(14, 0))
+	check(stag.follows == 0 and stag.sim.pos == home, "he stays beside it: nothing comes of it")
+	all.stroke(stag)
+	var out: Vector2 = Vector2.ZERO  # an open way out of the light
+	var inward: Vector2 = Vector2.ZERO  # and one that stays in it
+	for i: int in 64:
+		var way: Vector2 = Vector2.from_angle(i * TAU / 64.0)
+		if VillageBeasts._is_leg(d, home, home + way * 6.0 * Config.TILE) and not zone.is_in_safe_zone(home + way * 4.0 * Config.TILE):
+			out = way
+		if VillageBeasts._is_leg(d, home, home + way * 5.0 * Config.TILE) and zone.is_in_safe_zone(home + way * 5.0 * Config.TILE):
+			inward = way
+	if not check(out != Vector2.ZERO and inward != Vector2.ZERO, "open ways from the stag's seat"):
+		return
+	var feet: Vector2 = home
+	for i: int in 80:
+		feet += out * Config.WALK_SPEED / Config.NET_TICK_RATE
+		all.step(parent, d, 1, 125, feet)
+		if not zone.is_in_safe_zone(stag.sim.pos):
+			check(false, "out of the light after him, tick %d" % i)
+			break
+	check(not zone.is_in_safe_zone(feet), "he is out there")
+	# stroked again on the way: all of its time anew; a fight: home at once
+	all = _all(d, parent, 100)
+	stag = all.beasts[0]
+	all.stroke(stag)
+	feet = home + inward * 5.0 * Config.TILE
+	for i: int in 300:
+		all.step(parent, d, 1, 125, feet)
+	var by: Vector2 = stag.sim.pos + (feet - stag.sim.pos).limit_length(VillageBeasts.STROKE_PX - 4.0)
+	check(stag.led and all.near(by) == stag, "one step nearer and he strokes it again")
+	all.stroke(stag)
+	all.step(parent, d, 1, 125, by)
+	check(stag.led and stag.follows == VillageBeasts.FOLLOW_TICKS - 1, "and it goes on after him")
+	all.let_go()
+	all.step(parent, d, 1, 125, by)
+	check(stag.follows == 0 and stag.homeward and not stag.run.is_empty(), "a fight: home")
+	stag.run.clear()
+	stag.follows = 0
+	# he is gone; a wall put up right before it; the altar lifted
+	stag.follows = VillageBeasts.FOLLOW_TICKS
+	stag.led = true
+	all.step(parent, d, 1, 125)
+	check(stag.follows == 0, "he is gone from the map: over")
+	stag.run.clear()
+	all = _all(d, parent, 100)
+	stag = all.beasts[0]
+	all.stroke(stag)
+	feet = home + inward * 5.0 * Config.TILE
+	for i: int in 12:
+		all.step(parent, d, 1, 125, feet)
+	var ahead: Vector2i = Aim.feet_cell(stag.sim.pos.move_toward(feet, 2.5 * Config.TILE))
+	d.set_value(WorldData.Layer.WALL, ahead, Walls.pack(Walls.KIND_STONE, 0))
+	var into: int = 0
+	for i: int in 200:
+		all.step(parent, d, 1, 125, feet)
+		into += 1 if Aim.feet_cell(stag.sim.pos) == ahead else 0
+	check(into == 0 and stag.follows == 0, "a wall in its way: not into it (%d), home" % into)
+	d.set_value(WorldData.Layer.WALL, ahead, 0)
+	stag.run.clear()
+	all.stroke(stag)
+	d.altar_rect = Rect2i()
+	all.step(parent, d, 1, 125, feet)
+	check(stag.follows == 0, "the altar carried off: over")
 
 
 ## F's order: what lies there, a door and the ash go before the beast beside him.
@@ -558,6 +682,23 @@ func _check_flag() -> void:
 		CliOptions.current().test_greet = ""
 		fox = main.beasts.beasts[0]
 		check(main.beasts.near(main.player.sim_position) == fox and fox.flare.energy > VillageBeasts.FLARE * 0.9, "village %d: he is by it and it glows" % kind)
+		# F strokes it: it is to go after him; at a tool's work still, not once he is hit or at arms
+		var p: Player = main.player
+		p.data.set_value(WorldData.Layer.VEGETATION, p.action_cell, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value())
+		for row: Array in [[&"watering_can", &"", 0, true], [&"sickle", &"", 0, true], [&"", &"", 0, true], [&"sword", &"", 0, false], [&"", &"smite", 0, false],
+				[&"", &"", 5, false]] as Array[Array]:
+			fox.run.clear()
+			main.beasts.stroke(fox)
+			p.action_item = row[0]
+			p.action_skill = row[1]
+			p.vitals.hurt_ticks = row[2]
+			p.action_anim = -1 if p.action_item.is_empty() and p.action_skill.is_empty() else RigData.Anim.WATERING
+			main.step_beasts()
+			check_eq(fox.follows > 0, row[3], "village %d: it goes on after him: %s" % [kind, row])
+		p.action_anim = -1
+		p.action_item = &""
+		p.action_skill = &""
+		p.vitals.hurt_ticks = 0
 		main.queue_free()
 		await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
