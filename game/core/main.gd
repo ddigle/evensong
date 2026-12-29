@@ -1886,8 +1886,6 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
-	if id == Config.MAP_SURFACE:
-		a.procession = Procession.new()
 	a.told.connect(_on_told.bind(id))
 	a.third.on = true
 	a.road_on = true
@@ -3771,14 +3769,14 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
-## Dusk: whether a procession sets out tonight, and from where (Procession; alone only so far).
+## Dusk: whether a procession sets out tonight, and from where (Procession; in a session SessionHost._step_day).
 func _call_procession() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
 	if a == null or a.procession == null:
 		return
 	var from: Vector2 = a.procession.call_up(a.spread, world_seed(), sky_day())
 	if from != Vector2.ZERO:
-		hud.note(NamesKo.procession_comes(from), Config.NOTE_GOAL_MS)
+		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
 ## What a procession came to: said on any map.
@@ -3787,9 +3785,7 @@ func _note_procession() -> void:
 	if a == null or a.procession == null:
 		return
 	for e: StringName in a.procession.take_events():
-		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
-		if e == &"done" and current_map == Config.MAP_SURFACE:
-			Sfx.play(&"dark_prayer", a.procession.place)
+		_on_told(Procession.NOTES[e], a.procession.told_at(e), Procession.compass(a.procession.place - a.data.altar_center_px()), Config.MAP_SURFACE)
 
 
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
@@ -3833,7 +3829,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		Sfx.play(&"tomb_open", (Vector2(cell) + Vector2(Config.TOMB_FOOTPRINT) / 2.0) * Config.TILE)
 	elif note == NetProtocol.Note.CALL_STANDS:
 		Sfx.ui(&"boss_called")  # to everybody, wherever he is
-	elif note == NetProtocol.Note.CHAPEL_DONE and map == current_map:
+	elif note in [NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_DONE] and map == current_map:
 		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
 		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
@@ -3866,7 +3862,7 @@ func _update_trick_names() -> void:
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
-		if not h.elite or not h.alive() or h.devout:  # a procession's priest prays, he has no trick to tell
+		if not h.elite or not h.alive() or h.torch:  # a procession's priest prays, he has no trick to tell
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
