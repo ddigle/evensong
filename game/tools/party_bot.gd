@@ -152,7 +152,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		Main.give_start_weapon(ally, true)
 		ally.action_impact.connect(_impact.bind(main, a, ally, t))
 		players.append(ally)
-	var start: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center()) if at == "ambush" else a.boss.sim.home + Vector2(0, 56)
+	var start: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center()) if at == "ambush" else _beside(a)
 	var bots: Array[PlayerBot] = []
 	var paladin: PlayerBot = null
 	for i: int in players.size():
@@ -162,7 +162,11 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		if not why.is_empty():
 			_wrong("%s seed %d: %s" % [p.class_id(), world_seed, why])
 			return null
-		p.teleport(_near(a, start, i))
+		var place: Vector2 = _near(a, start, i)
+		if place == Vector2.INF:
+			_wrong("seed %d: no place for %d of them" % [world_seed, players.size()])
+			return null
+		p.teleport(place)
 		var bot: PlayerBot = BossBot.BossPlayer.new(main, a, p, "ordinary", gear, world_seed) if at != "ambush" else PlayerBot.new(main, a, p, "ordinary", gear, world_seed)
 		bot.react = react
 		if p.class_id() == "paladin":
@@ -246,10 +250,10 @@ func _count_taunt(a: Arena, p: Player, t: Tally) -> void:
 	t.boss += int(led)
 
 
-## The `i`th place to stand round `middle`, on its side of the walls and in the leader's room.
+## The `i`th place to stand round `middle`, on its side of the walls and in the leader's room (INF: there are not so many).
 static func _near(a: Arena, middle: Vector2, i: int) -> Vector2:
 	var n: int = 0
-	for ring: float in [0.0, 18.0, 30.0]:
+	for ring: float in [0.0, 18.0, 30.0, 42.0]:
 		for turn: int in 8:
 			var feet: Vector2 = middle + Vector2(ring, 0).rotated(turn * TAU / 8.0)
 			if Movement.can_stand(a.data, feet) and (ring > 0.0 or turn == 0) and Combat.line_clear(a.data, Combat.body_point(middle), Combat.body_point(feet)) \
@@ -257,4 +261,13 @@ static func _near(a: Arena, middle: Vector2, i: int) -> Vector2:
 				if n == i:
 					return feet
 				n += 1
-	return middle
+	return Vector2.INF
+
+
+## A place in the leader's room beside it, as boss2_bot.gd's player has.
+static func _beside(a: Arena) -> Vector2:
+	for turn: int in 16:
+		var feet: Vector2 = a.boss.sim.home + Vector2(0, 56).rotated(turn * TAU / 16.0)
+		if a.boss.room.holds(feet) and Movement.can_stand(a.data, feet):
+			return feet
+	return a.boss.sim.home
