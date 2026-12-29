@@ -1878,9 +1878,9 @@ const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## from there before a nearer one, and wait while somebody is within PROCESSION_HOLD_PX of it, PROCESSION_HOLD_LOOKS seconds at most. The first search
 ## for the way goes over PROCESSION_WAY_TILES at most (in vain that takes some 30 ms); a strayed one looks for it every PROCESSION_LOOK_TICKS, and
 ## after PROCESSION_LOOKS in vain no more. They count toward the night's cap, and come when it is full too.
-## Measured with tools/procession_bot.gd, which waits alone at the place, goes straight for the priest, never dodges and uses no skill or potion
-## (five classes, eight seeds each): it stopped 38 of 40 with the iron gear (no class fewer than 7 of 8) and 18 of 40 with the basic (the
-## paladin all, the archer none).
+## Measured with tools/procession_bot.gd (one player alone who waits at the very place, three potions; five classes, eight seeds): the novice, who never
+## dodges, stopped 38 of 40 with the basic gear (the archer 6 of 8) and all 40 with the iron, the ordinary hand all 80, in 7 to 20 seconds. What
+## there is to it is to find the place in time.
 const PROCESSION_FROM_DAY: int = 3
 const PROCESSION_EVERY_DAYS: int = 3
 const PROCESSION_GUARDS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"knife"]
