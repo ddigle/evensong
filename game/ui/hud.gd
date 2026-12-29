@@ -51,6 +51,8 @@ signal armor_clicked(part: int)
 signal slot_clicked(i: int)
 ## A Shift+click (the controller's X) on armour in the open bag: put it on where it lies.
 signal wear_clicked(i: int)
+## The weapon's row in the worn gear's panel: the next of its names (Vow.turn).
+signal name_clicked
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -1018,7 +1020,7 @@ func _text_key() -> String:
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
-				_held_name = NamesKo.item_of_deed(s.id, s.grade, deed, player.class_id() if player != null else "") if s != null else ""
+				_held_name = NamesKo.item_of_deed(s.id, s.grade, vow.shown(), player.class_id() if player != null else "") if s != null else ""
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
 	_sounds()
@@ -1316,6 +1318,8 @@ func card_now() -> InfoCard.Content:
 		return InfoCard.of_armor(Gear.frailest(inventory), from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
+	if Rect2(worn.named()).has_point(hover_point):
+		return InfoCard.of_names(vow, worn._weapon, player.class_id())
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
 	if shop.is_open():
@@ -1362,6 +1366,7 @@ func _refresh_worn() -> void:
 			or skill_slot_at(hover_point) >= 0:
 		worn.hide_panel()
 		return
+	worn.vow = vow
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1452,8 +1457,8 @@ func boss_key() -> String:
 
 ## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
 var vow_line: String = ""
-## The deed the player's silver weapon goes by (Vow.shown), said when it comes into the hand.
-var deed: StringName = &""
+## The deeds the player's silver weapon may go by (Main's own), the one it goes by said when it comes into the hand.
+var vow: Vow = Vow.new()
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;
@@ -2196,6 +2201,8 @@ func pad_targets() -> Array[Rect2i]:
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append_array(worn.slots())
+		if worn.named().has_area():
+			out.append(worn.named())
 		if player != null and is_instance_valid(player) and player.skills_on:
 			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
 				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
@@ -2297,6 +2304,9 @@ func _part_clicked(at: Vector2) -> bool:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(at):
 		var on: ItemStack = Gear.frailest(inventory)
 		armor_clicked.emit(Gear.part_of(on.id) if on != null else Gear.PART_TOP)
+		return true
+	if Rect2(worn.named()).has_point(at):
+		name_clicked.emit()
 		return true
 	var part: int = Gear.PARTS.find(worn.part_at(at))
 	if part < 0 or inventory.piece(part) == null:

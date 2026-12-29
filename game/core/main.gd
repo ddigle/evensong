@@ -949,7 +949,7 @@ func _bind(p: Player) -> void:
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
 			vow = character.vow.copy()
-			hud.deed = vow.shown()
+		hud.vow = vow
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -2816,6 +2816,12 @@ var vow: Vow = Vow.new()
 var _vow_unsaved: bool = false
 
 
+## The player's silver weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
+func turn_name() -> void:
+	vow.turn()
+	print("EVENSONG_VOW named %s of %d" % [vow.shown(), vow.known().size()])
+
+
 ## The vows that may be taken with a call here: offline, those not yet done.
 func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
@@ -2878,7 +2884,6 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 		return
 	print("EVENSONG_VOW kept %s" % vow.taken)
 	vow.keep()
-	hud.deed = vow.shown()
 	hud.vow_line = ""
 	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 
@@ -5278,6 +5283,7 @@ func _connect_gear(p: Player) -> void:
 		hud.armor_clicked.connect(unequip_armor)
 		hud.slot_clicked.connect(click_slot)
 		hud.wear_clicked.connect(wear_slot)
+		hud.name_clicked.connect(turn_name)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)

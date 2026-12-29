@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_rules()
 	_check_words()
 	_check_file()
+	await _check_named()
 	await _check_played()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
@@ -106,6 +107,62 @@ func _check_file() -> void:
 		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
 		if check(got.ok(), "deeds %s: opened (%s)" % [row[0], got.error]):
 			check_eq([got.character.vow.names.size(), got.character.vow.taken, got.fitted.is_empty()], [row[1], &"", false], "deeds %s: what reads of it, and a note" % [row[0]])
+
+
+## The weapon's row in the worn gear's panel: by its deed, and a click (the controller's too) takes the next of its names.
+func _check_named() -> void:
+	var v: Vow = Vow.new()
+	v.names.assign([&"of_later", FEW, ASIDE, &"of_later_too"])
+	var seen: Array[StringName] = []
+	for i: int in 3:
+		seen.append(v.shown())
+		v.turn()
+	check_eq([seen, v.names.size(), v.names.has(&"of_later")], [[ASIDE, FEW, ASIDE] as Array[StringName], 4, true], "each has its turn, a later build's stay")
+	for class_id: String in _classes():
+		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
+			for id: StringName in Config.VOWS:
+				var row: WornPanel = WornPanel.new()
+				var p: Player = Player.new()
+				p.setup(WorldData.new(), class_id, Vector2.ZERO)
+				row.visible = true
+				row._who = p
+				row._weapon = ItemStack.new(item, 1, 0)
+				check(not row.named().has_area() and row.called(row._weapon) == NamesKo.item(item, 0), "%s: no deed: its own name" % item)
+				row.vow.names.assign([id])
+				check(row.named().has_area() and row.called(row._weapon).begins_with(NamesKo.VOWS[id]) and UiText.width(row.called(row._weapon)) <= WornPanel.NAME_ROOM,
+					"%s by %s in its row: %s" % [item, id, row.called(row._weapon)])
+				row._weapon = ItemStack.new(StringName(String(Combat.class_weapon(class_id)) + "_t1"), 1, 0)
+				check(not row.named().has_area(), "%s: the iron one is not" % class_id)
+				row.free()
+				p.free()
+	var main: Main = await _open()
+	main.vow.names.assign([FEW])
+	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)
+	main.hud.set_open(true)
+	main.hud._process(TICK)
+	var at: Vector2 = Vector2(main.hud.worn.named().get_center())
+	main.hud.hover_at(at)
+	check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(FEW, "paladin")})) and not main.hud.card_now().says(NamesKo.hint("rename")), "one name: what it was, none to choose")
+	main.vow.names.assign([FEW, ASIDE])
+	check(main.hud.card_now().says(NamesKo.hint("rename")) and main.hud.card_now().says(NamesKo.DEED_OTHERS % NamesKo.VOWS[FEW]), "two: the other, and how")
+	main.hud._process(TICK)
+	var drawn: String = main.hud.worn._seen
+	check(main.hud._part_clicked(at) and main.vow.shown() == FEW, "a click takes the other")
+	main.hud._process(TICK)
+	check(main.hud.worn._seen != drawn and main.hud.worn.called(main.hud.worn._weapon).begins_with(NamesKo.VOWS[FEW]), "and its row is drawn again")
+	check(main.hud.pad_targets().has(main.hud.worn.named()), "the controller can stand on it")
+	Pad.on = true
+	main.hud._pad_stand(main.hud.worn.named())
+	main.hud.pad_click(false)
+	Pad.on = false
+	check_eq(main.vow.shown(), ASIDE, "and its press is a click")
+	check(main.save_now("test"), "saved")
+	_quit(main)
+	main = await _open()
+	check_eq(main.hud.vow.shown(), ASIDE, "opened again: the one chosen")
+	main.vow.names.clear()
+	main.save_now("test")
+	_quit(main)
 
 
 func _open() -> Main:
@@ -206,7 +263,7 @@ func _check_played() -> void:
 	check(_said(main, "%d번째로 맞았습니다" % (most + 1)), "and why is said: %s" % str(main.hud._note_texts))
 	f.hit(f.sim.hp, id)
 	main._physics_process(TICK)
-	check(main.vow.names.is_empty() and main.hud.deed.is_empty(), "won after that: no name")
+	check(main.vow.names.is_empty() and main.hud.vow.shown().is_empty(), "won after that: no name")
 
 	# The fight starts over: broken. So it is when he falls, and when the game was left in the middle of it.
 	for how: String in ["reset", "fell", "left"]:
@@ -265,7 +322,7 @@ func _check_played() -> void:
 	f.record.add(id, FightRecord.Did.BLOWS, most)
 	f.hit(f.sim.hp, id)
 	main._physics_process(TICK)
-	check_eq([main.vow.names, main.vow.taken, main.hud.deed, main.hud.vow_line], [[FEW] as Array[StringName], &"", FEW, ""], "kept")
+	check_eq([main.vow.names, main.vow.taken, main.hud.vow.shown(), main.hud.vow_line], [[FEW] as Array[StringName], &"", FEW, ""], "kept")
 	check(_said(main, NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin")), "and said: %s" % str(main.hud._note_texts))
 	p.teleport(f.sim.home + Vector2(0, 2000))
 	main.open_crafting(_bench())
@@ -275,7 +332,7 @@ func _check_played() -> void:
 	check(main.save_now("test"), "saved")
 	_quit(main)
 	main = await _open()
-	check_eq([main.vow.names, main.hud.deed], [[FEW] as Array[StringName], FEW], "opened again: his silver sword still goes by it")
+	check_eq([main.vow.names, main.hud.vow.shown()], [[FEW] as Array[StringName], FEW], "opened again: his silver sword still goes by it")
 	# A blow in the very tick he falls counts: the record is whole only then.
 	f = main.arenas[Config.MAP_DUNGEON].boss
 	p = main.player
