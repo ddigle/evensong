@@ -165,7 +165,7 @@ class BossPlayer:
 		return _pillar >= 0 or super()
 
 	func _may_stand(at: Vector2) -> bool:
-		return super(at) and (_f.room.holds(at) or not _f.room.holds(_p.sim_position))
+		return super(at) and (_down_one != null or _f.room.holds(at) or not _f.room.holds(_p.sim_position))
 
 	func _place_cost(at: Vector2) -> float:
 		return at.distance_to(_f.room.floor_px().get_center()) * 0.01

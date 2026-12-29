@@ -246,13 +246,14 @@ func _count_taunt(a: Arena, p: Player, t: Tally) -> void:
 	t.boss += int(led)
 
 
-## The `i`th place to stand round `middle`.
+## The `i`th place to stand round `middle`, on its side of the walls and in the leader's room.
 static func _near(a: Arena, middle: Vector2, i: int) -> Vector2:
 	var n: int = 0
 	for ring: float in [0.0, 18.0, 30.0]:
 		for turn: int in 8:
 			var feet: Vector2 = middle + Vector2(ring, 0).rotated(turn * TAU / 8.0)
-			if Movement.can_stand(a.data, feet) and (ring > 0.0 or turn == 0):
+			if Movement.can_stand(a.data, feet) and (ring > 0.0 or turn == 0) and Combat.line_clear(a.data, Combat.body_point(middle), Combat.body_point(feet)) \
+					and (a.boss == null or a.boss.room.holds(feet)):
 				if n == i:
 					return feet
 				n += 1

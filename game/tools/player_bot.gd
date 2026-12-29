@@ -465,13 +465,13 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		return Vector2i.ZERO
 	var goal: Vector2 = _down_one.sim_position if lifts else stay if waits else _feet()
 	var want: float = 0.0 if waits or lifts else _want()
-	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits or sees and (_has_foe() and _in_reach() or _far() <= want + 4.0)
+	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits and not lifts or sees and not lifts and (_in_reach() or _far() <= want + 4.0)
 	if gets_on:
 		_was = _p.sim_position
 		_was_at = _tick
 	if sees and _tick - _was_at > HUNG_TICKS:  # sight is a line, the body is not: he hangs on a corner before one he sees
 		_round_till = _tick + 3 * WAY_TICKS
-	if waits or sees and _tick >= _round_till:
+	if (waits or sees) and (_tick >= _round_till or waits and not lifts):
 		_way.clear()
 	else:  # round the corner
 		var to: Vector2i = Aim.feet_cell(goal)
