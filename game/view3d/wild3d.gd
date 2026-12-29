@@ -103,11 +103,19 @@ static func herd(data: WorldData, zone: SafeZone, q: Vector2i) -> Array[Variant]
 	var many: int = rng.randi_range(FLOCK[kind].x, FLOCK[kind].y)
 	for i: int in 10:
 		var c: Vector2i = q * SQUARE + Vector2i(rng.randi() % SQUARE, rng.randi() % SQUARE)
-		if not data.in_bounds(c) or not DecorView.free_grass(data, c) or Purify.is_corrupted(data, c):
+		if not data.in_bounds(c) or not (DecorView.free_grass(data, c) or kind == Kind.BIRD and by_houses(data, c)) or Purify.is_corrupted(data, c):
 			continue
 		if Vector2(c * Config.TILE).distance_to(zone.center) >= zone.radius + FROM_LIGHT[kind] * Config.TILE:
 			return [kind, many, c]
 	return []
+
+
+## Whether sparrows are at home on tile `c` among the houses: a village that has no grass of its own (R110's, all of it paving to the rules) had none
+## in it. Off the villagers' ways, and off the plots a house is to stand on.
+static func by_houses(data: WorldData, c: Vector2i) -> bool:
+	var kind: int = Village.kind_of(data)
+	return Village.grows(kind) and not Village.has_open_ground(kind) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE_FLOOR \
+		and not Village.keeps_clear(data, c)
 
 
 ## The fields of `data` with something ripe on them, each its ripe plots that are not withered; plots that touch, by a corner too, are one field.
@@ -144,21 +152,21 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 	var seen: float = view.length() * 0.5 * SHOWS
 	var r: Vector2 = Vector2.ONE * (seen + BEYOND)
 	var asleep: bool = hour > 0.6 or sky.rain > 0.2  # the birds: by night, or under the leaves
+	var who: Array[Vector2] = walkers.values()
 	var from: Vector2i = Vector2i(((middle - r) / (SQUARE * Config.TILE)).floor())
 	var to: Vector2i = Vector2i(((middle + r) / (SQUARE * Config.TILE)).floor())
 	for y: int in range(from.y, to.y + 1):
 		for x: int in range(from.x, to.x + 1):
 			var q: Vector2i = Vector2i(x, y)
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
-				_come(q, middle, seen, asleep)
-	var who: Array[Vector2] = walkers.values()
+				_come(q, middle, seen, asleep, who)
 	_to_fields(middle, seen, shown, who, asleep)
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
 			_scare(b, b.at - Vector2.from_angle(_rng.randf() * TAU) * 10.0, true)
 		_live(b, who, delta)
-		if b.there <= 0.0 and b.doing == Doing.FLEE or b.at.distance_to(middle) > seen + FORGET:
+		if b.there <= 0.0 and b.doing == Doing.FLEE or (b.home if b.doing == Doing.LAND else b.at).distance_to(middle) > seen + FORGET:
 			b.mesh.queue_free()
 			beasts.remove_at(i)
 			_near[b.herd] -= 1
@@ -169,8 +177,8 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 
 
 ## The herd of square `q` comes out, if this is its hour and its home lies just beyond the picture, which shows `seen` px from its `middle`: nobody sees
-## it come. At the first look it stands there.
-func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
+## it come. At the first look it stands there. Sparrows among houses come down in the picture too, as on a field: it shows the whole village at once.
+func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool, who: Array[Vector2]) -> void:
 	var h: Array[Variant] = herd(_data, SafeZone.for_world(_data), q)
 	if h.is_empty():
 		_away[q] = _now + AGAIN
@@ -183,15 +191,23 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 		return
 	var home: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, 8.0)
 	var far: float = home.distance_to(middle)
-	if far > seen + BEYOND or far < seen + UNSEEN and _now > 3.0:
+	var lands: bool = kind == Kind.BIRD and far < seen + UNSEEN and _now > 3.0 and by_houses(_data, c)
+	if far > seen + BEYOND or far < seen + UNSEEN and _now > 3.0 and not lands:
 		_away[q] = _now + 0.12
 		return
+	if lands and (sight.is_empty() or who.any(func(w: Vector2) -> bool: return w.distance_to(home) < CLEAR_OF)):
+		_away[q] = _now + LOOK
+		return
 	_near[q] = many
+	var from: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * LANDS_FROM.x if lands else Vector2.ZERO
 	for i: int in many:
 		var b: Beast = _new_beast(kind, q, home)
 		b.at = home + (Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(6.0, 34.0 if kind == Kind.DEER else 22.0) if i > 0 else Vector2.ZERO)
 		if not _free(b.at):
 			b.at = home
+		if lands:
+			b.home = b.at
+			_come_down(b, from)
 
 
 ## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
@@ -267,11 +283,16 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 			var b: Beast = _new_beast(Kind.BIRD, key, _perch(c) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0))
 			b.on_field = true
 			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
-				b.doing = Doing.LAND
-				b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
-				b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, sight) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
-				b.left = b.way.x > 0.0
-				_glide(b)
+				_come_down(b, from)
+
+
+## `b` comes in to its home from beyond the picture, from about the side `from` lies on.
+func _come_down(b: Beast, from: Vector2) -> void:
+	b.doing = Doing.LAND
+	b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
+	b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, sight) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
+	b.left = b.way.x > 0.0
+	_glide(b)
 
 
 ## How far a field is that is seen, its nearest plot; one that is not lies OUT farther than any.
