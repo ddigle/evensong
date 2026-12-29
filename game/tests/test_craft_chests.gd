@@ -417,7 +417,12 @@ func _check_main() -> void:
 		check(not panel.card(main.player).says(NamesKo.hint("craft")), "and the card does not say to press")
 		for k: int in full.size():
 			main.current_world().apply_edit(EditLog.WorldEdit.chest_slot(where, k, full[k]))  # as the host's edits come
+		panel._batch = Crafting.Batch.new()  # refresh() forgets it and draws again
 		main._redraw_chest()
+		check(panel._batch == null, "the open panel is gone over again")
+		panel._batch = Crafting.Batch.new()
+		main._redraw_chest()
+		check(panel._batch != null, "and with nothing new it is not")
 		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], "", "filled by another: nothing against it")
 		check(panel.card(main.player).says(NamesKo.hint("craft")), "and the card says to press")
 		var bag_was: String = inv.describe()
