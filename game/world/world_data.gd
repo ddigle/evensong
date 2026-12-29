@@ -98,10 +98,14 @@ const PLACEABLE_CIRCLE: int = 24
 ## R89 (items/dust.gd): the stream frozen and a tree burnt down, for a while; both are walked on, neither is ever saved.
 const PLACEABLE_ICE: int = 25
 const PLACEABLE_BURNT: int = 26
+## The second dungeon's sealed tomb (combat/tomb.gd): shut, opened and fought over, empty. All three block.
+const PLACEABLE_TOMB_SEALED: int = 27
+const PLACEABLE_TOMB_OPEN: int = 28
+const PLACEABLE_TOMB_EMPTY: int = 29
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle", "ice", "burnt"]
+	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
