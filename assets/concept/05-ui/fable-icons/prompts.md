@@ -110,3 +110,11 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 원소 결정 셋(`crystal_{fire,ice,earth}_f01.png`)과 마법진(`magic_circle_f01.png`)은 생성 도구 없이 `src/elements.py`가 글자 그림과 도형으로 찍는다. 색은 북극성의 돌 단계와 원소마다 네 단계. 같은 스크립트가 놓인 마법진(`../../04-env/fable-stations/magic_circle_f01.png`)도 만들고, `--copy`로 게임 폴더(두 그림 세트 모두 같은 그림)에 바이트 복사한다. 원소를 입힌 장비의 아이콘은 파일이 없다: `game/items/item_icons.gd`가 원래 아이콘 오른쪽 아래에 작은 보석을 얹는다.
 가루 주머니 셋(`dust_{fire,ice,earth}_f01.png`, 원소-지형)도 같은 스크립트가 찍는다. 언 냇물과 탄 자리는 파일 없이 `game/world/dust_view.gd`가 그린다.
 - 다시 만들기: `uv run -q assets/concept/05-ui/fable-icons/src/elements.py --copy` → Godot `--import`
+
+
+## 빈 부위 칸의 윤곽 (2026-12-29, 생성 0회)
+
+"내 장비" 창의 빈 부위 칸에 그리는 윤곽 여섯(`slot_{hat,armor,gloves,bottom,shoes,cloak}_f01.png`, 규격은 docs/design/gear.md "다른 항목에 넘길 것")은 생성 도구 없이 `src/slots.py`가 손으로 찍은 점 그대로 찍는다. 16x16, 그림은 가장자리 1px을 비운 14x14 안, 색은 `UiText.DIM`(#b8a88f) 하나, 알파는 0과 255만, 1px 선이고 면은 칠하지 않는다(`test_items`가 지킨다). 물건이 아니어서 `build.py`의 ICONS 표에는 없고, 게임은 부위 칸을 잇는 PR부터 읽는다.
+- 처음 보는 눈 셋에게 여섯을 섞어 보이니 모자·상의·장갑·하의·신발은 셋 다 바로 맞혔다. 장갑은 벙어리장갑, 신발은 목이 있는 장화로 읽힌다
+- 망토는 가운데 선이 있는 사다리꼴로 그렸을 때 하나만 볼 때 치마로도 읽혀(하의 칸과 헷갈림) 깃, 둥근 어깨, 걸쇠, 물결 단을 넣어 다시 그렸다. 그것 하나만 보이면 셋 가운데 둘이 망토로, 하나가 흉갑으로 읽었다(둘째로는 종, 가방). 여섯이 함께 있는 창에서는 남는 칸이라 갈린다
+- 다시 만들기: `python3 assets/concept/05-ui/fable-icons/src/slots.py --copy` → Godot `--import` (의존하는 것 없음)

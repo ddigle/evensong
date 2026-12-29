@@ -63,6 +63,7 @@ const R79_WEAPONS: Dictionary[StringName, StringName] = {&"sword_t2": &"sword", 
 func run() -> Array[String]:
 	_check_table()
 	_check_icons()
+	_check_slot_outlines()
 	_check_add_and_stack()
 	_check_grades()
 	_check_full()
@@ -260,6 +261,37 @@ func _check_table() -> void:
 	check_eq(ItemDB.normalize_grade(&"wild_buff"), ItemDB.Grade.COMMON, "herbs default to common")
 	check_eq(ItemDB.normalize_grade(&"wild_buff", ItemDB.Grade.FINE), ItemDB.Grade.FINE, "fine herb")
 	check_eq(ItemDB.normalize_grade(&"nothing"), -1, "unknown item has no grade")
+
+
+## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
+## fable-icons/, a line one dot thick in UiText.DIM alone, the outermost dots empty. They are no items: ItemIcons does not read them (the PR that
+## gives the parts their slots does).
+func _check_slot_outlines() -> void:
+	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
+	for part: String in ["hat", "armor", "gloves", "bottom", "shoes", "cloak"]:
+		var path: String = ItemIcons.FABLE_DIR + "slot_%s_f01.png" % part
+		var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+		if not check(tex != null, "the %s slot has its outline" % part):
+			continue
+		check(FileAccess.get_md5(path) == FileAccess.get_md5(src_dir.path_join(path.get_file())), "%s: a byte copy of fable-icons/%s" % [part, path.get_file()])
+		var img: Image = tex.get_image()
+		if not check_eq(img.get_size(), Vector2i(16, 16), "%s: 16x16" % part):
+			continue
+		var dots: int = 0
+		var odd: int = 0
+		var edge: int = 0
+		var blocks: int = 0
+		for y: int in 16:
+			for x: int in 16:
+				var c: Color = img.get_pixel(x, y)
+				if c.a8 == 0:
+					continue
+				dots += 1
+				odd += int(c.a8 != 255 or c.to_html(false) != UiText.DIM.to_html(false))
+				edge += int(x == 0 or y == 0 or x == 15 or y == 15)
+				blocks += int(x < 15 and y < 15 and img.get_pixel(x + 1, y).a8 > 0 and img.get_pixel(x, y + 1).a8 > 0 and img.get_pixel(x + 1, y + 1).a8 > 0)
+		check(dots >= 30, "%s: a drawing (%d dots)" % [part, dots])
+		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, the edge empty, a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
 
 
 ## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
