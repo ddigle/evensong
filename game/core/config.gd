@@ -1707,7 +1707,8 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ##              the elite's shield goes on up to elite_shields engaged ones in range at once
 ## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
 ##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
-##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice
+##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice;
+##              after its (last) lunge it stands where it is for `rest` ticks of its cooldown
 ##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up and every other heretic within burst_radius_px, and a
 ##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
 ##              its body swells death_swell ticks and bursts the same
@@ -1727,7 +1728,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 	&"hound": {"hp": 22, "damage": 10, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
 		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
-		"elite_gap": 14},
+		"rest": 36, "elite_gap": 14},
 	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
 		"burst_range_px": 24.0, "burst_radius_px": 32.0, "death_swell": 30, "pool_radius_px": 22.0, "elite_pool_radius_px": 34.0,
 		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4},

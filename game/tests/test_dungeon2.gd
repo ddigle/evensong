@@ -389,6 +389,46 @@ func _check_hound() -> void:
 		a3.step(none)
 	check(a3.stat("charge_walls") == 1 and not h3.stunned(), "into a wall: stopped, not stunned")
 	_check_hound_tripped()
+	_check_hound_rests()
+
+
+## Its leap over, a hound stands there for "rest" ticks, blow or stun or none, and leaps again no sooner nor later than it did (its cooldown stands
+## still while it is stunned or staggers); an elite after its second leap only, a flagellant never.
+func _check_hound_rests() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var rest: int = roundi(float(Config.HERETIC_KINDS[HereticSim.HOUND]["rest"]))
+	for row: Array in [["", HereticSim.HOUND, rest], ["elite", HereticSim.HOUND, rest], ["blow", HereticSim.HOUND, rest + HereticSim.hurt_ticks()],
+			["stun", HereticSim.HOUND, rest], ["", HereticSim.FLAGELLANT, 0]]:
+		var how: String = row[0]
+		var kind: StringName = row[1]
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), kind, how == "elite")
+		var p: Player = player(d, "paladin", h.pos + Vector2(40, 0))
+		var ps: Array[Player] = [p]
+		a._start_attack(h, Vector2.RIGHT)
+		p.sim_position += Vector2(0, 90)  # aside: it leaps past him
+		for i: int in 400:
+			K.ticks(a, ps, 1)
+			if h.lunged:
+				break
+		check(h.lunged and h.state == HereticSim.State.CHASE and a.stat("charges_again") == int(how == "elite"), "%s %s: the last leap is over" % [kind, how])
+		if how == "blow":
+			a.hit_heretic(h, 1)
+		elif how == "stun":
+			a.stun_heretic(h, 20)
+		var at: Vector2 = h.pos
+		var stood: int = 0
+		while h.pos == at and stood < 200:
+			K.ticks(a, ps, 1)
+			stood += 1
+		check_eq(stood - 1, row[2], "%s %s: it stands where it landed" % [kind, how])
+		p.sim_position = h.pos + Vector2(40, 0)
+		var waited: int = stood
+		while h.state != HereticSim.State.ATTACK and waited < 400:
+			K.ticks(a, ps, 1)
+			waited += 1
+		if kind == HereticSim.HOUND and (how == "" or how == "elite"):
+			check_eq(waited, h.cooldown_ticks(), "%s %s: and leaps again when it always did" % [kind, how])
 
 
 ## A hound under a wall's face, a hair too high to pass its end though it sees the player beyond: it walks out from there and bites (it leapt
@@ -810,6 +850,8 @@ func _check_poses() -> void:
 	a._end_charge(hound, false, none)
 	check_eq(HereticArt.pose(hound), ["attack", 6], "the lunge over: the bite")
 	hound.cooldown -= HereticArt.LAND_TICKS
+	check_eq(HereticArt.pose(hound), ["attack", 7], "it rests low on its legs")
+	hound.cooldown = hound.cooldown_ticks() - hound.num_i("rest")
 	check_eq(HereticArt.pose(hound), ["idle", hound.frame()], "then on its feet")
 	hound.has_target = true
 	a._start_attack(hound, Vector2.RIGHT)

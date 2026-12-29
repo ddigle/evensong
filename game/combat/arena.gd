@@ -1202,12 +1202,15 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 				h.state_ticks = 0
 				h.cooldown = h.cooldown_ticks()
 			return
+	var resting: int = h.rest_left()
 	if h.cooldown > 0:
 		h.cooldown -= 1
 	h.walking = false
 	if h.lit_out:
 		_walk_out_of_light(h)  # M12b: the altar's wider light reached it
 		return
+	if resting > 0:
+		return  # a hound where its leap ended
 	if h.state == HereticSim.State.RETURN:
 		_go_home(h)
 		return
@@ -2419,7 +2422,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	elif h.state == HereticSim.State.HURT:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
-	h.stun_ticks = maxi(h.stun_ticks, ticks)
+	h.stun_ticks = maxi(h.stun_ticks, maxi(ticks, h.rest_left()))  # a short one does not cut a hound's rest
 	h.walking = false
 	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")

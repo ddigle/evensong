@@ -283,6 +283,12 @@ func attack_len() -> int:
 	return telegraph() + num_i("recover")
 
 
+## How many ticks more a hound stands where its leap ended, the first of its cooldown ("rest"; an elite's after its last leap): the time to
+## strike back.
+func rest_left() -> int:
+	return maxi(num_i("rest") - (cooldown_ticks() - cooldown), 0) if lunged else 0
+
+
 ## 2-3: a charging flagellant (past its crouch). R75: or a lunging hound.
 func charging() -> bool:
 	return charges() and state == State.ATTACK and state_ticks > telegraph()
