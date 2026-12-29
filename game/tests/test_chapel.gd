@@ -87,6 +87,7 @@ func _stand_off(a: Arena, p: Player, tiles: int) -> bool:
 
 
 func _check_rooms() -> void:
+	var none: int = 0
 	for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
 		for s: int in range(1, 13):
 			var size: Vector2i = by.sizes[Config.MAP_DUNGEON]
@@ -94,10 +95,14 @@ func _check_rooms() -> void:
 			var d: WorldData = built[0]
 			var gen: DungeonGen.Layout = built[1]
 			var c: Rect2i = QuietRooms.chapel(s, size, Config.MAP_DUNGEON)
-			var ok: bool = c.has_area() and not c.intersects(BossRoom.for_seed(s, size).room) and not c.intersects(gen.rooms[gen.arrival_room])
+			if not c.has_area():
+				none += 1
+				continue
+			var ok: bool = not c.intersects(BossRoom.for_seed(s, size).room) and not c.intersects(gen.rooms[gen.arrival_room])
 			for r: Rect2i in QuietRooms.ambushes(s, size, Config.MAP_DUNGEON):
 				ok = ok and not r.intersects(c)
 			check(ok and not Arena.terrain_blocked(d, c.get_center()), "seed %d %s: its chapel %s, no other's room" % [s, size, c])
+	check_eq(none, 2, "two wide ones have none: the one room fit for it is the ambush's (tests/test_ambush.gd)")
 	check(not QuietRooms.chapel(1, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2).has_area(), "none in the second dungeon")
 
 

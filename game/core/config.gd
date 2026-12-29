@@ -324,8 +324,8 @@ const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
 ## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
-## THIEF_PACE. Reckoned with knives that come one at a time (12-30, the plain weapons, damage a second): stepping out of every blow he does 17.4 and a
-## paladin with his skill 17.3; out of none he does 12.4, a miner with his 14.5.
+## THIEF_PACE. Reckoned with knives that come one at a time (12-30, 32 runs of 20, the plain weapons, damage a second, standard error 0.13 at
+## most): stepping out of every blow he does 15.6 and a paladin with his skill 16.0; out of none he does 12.1, a miner with his 13.7.
 const THIEF_KIT: Array[StringName] = [&"slip_behind", &"flurry", &"", &"finisher"]
 const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	## 파고들기: past the foe nearest the cursor, within `range_px` of him, to `past_px` beyond it; there it is cut, if it is still within `reach_px`.

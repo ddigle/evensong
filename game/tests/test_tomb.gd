@@ -166,11 +166,11 @@ static func _index(gen: DungeonGen.Layout, floor: Rect2i) -> int:
 
 func _check_spot() -> void:
 	var size: Vector2i = DungeonSet.OLD.sizes[Config.MAP_DUNGEON2]
-	var rooms: Array[Rect2i] = QuietRooms.tombs(1, size, Config.MAP_DUNGEON2)
+	var rooms: Array[Rect2i] = QuietRooms.tombs(2, size, Config.MAP_DUNGEON2)
 	var first: Rect2i = Tomb.rect_in(rooms[0])
 	var next: Rect2i = Tomb.rect_in(rooms[1])
 	for what: String in ["torch beside it", "wall beside it", "somebody there", "a drop there", "a floor laid there"]:
-		var d: WorldData = DungeonGen.build(1, size, Config.MAP_DUNGEON2)[0]
+		var d: WorldData = DungeonGen.build(2, size, Config.MAP_DUNGEON2)[0]
 		check_eq(Tomb.spot(d, rooms, []), first, "in the first room")
 		var bodies: Array[Vector2] = []
 		match what:
