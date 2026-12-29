@@ -35,6 +35,30 @@ func show_name(name_text: String, near: bool) -> void:
 	visible = on
 
 
+## Of those of `tags` that show, only the one stays whose bearer is nearest to `feet` (world px); `was`, the last one, until another is `keep` px nearer.
+## Which it is (null: none shows).
+static func only_nearest(tags: Array[HeadName], feet: Vector2, was: HeadName, keep: float) -> HeadName:
+	var best: HeadName = null
+	var least: float = INF
+	for t: HeadName in tags:
+		var bearer: Node2D = t.get_parent() as Node2D if is_instance_valid(t) and t.visible else null
+		if bearer == null:
+			continue
+		var far: float = bearer.position.distance_to(feet) - (keep if t == was else 0.0)
+		if far < least:
+			least = far
+			best = t
+	only(tags, best)
+	return best
+
+
+## All of `tags` but `one` are hidden.
+static func only(tags: Array[HeadName], one: HeadName) -> void:
+	for t: HeadName in tags:
+		if is_instance_valid(t) and t != one:
+			t.visible = false
+
+
 ## Right above the head; `marks` over it: above those; the `altar` it carries or a prayer's mark (`prays`): at the top (TOP_Y).
 func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y

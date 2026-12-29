@@ -1,0 +1,85 @@
+extends "res://tests/base_test.gd"
+## tools/player_bot.gd, what the balance is measured with (docs/design/balance.md): what he sees coming is what the arena does. For every kind of foe that
+## strikes, from eight sides and with him stepped aside by so much: once he has had time to see it, a blow that lands is known on every tick
+## till it does, and when. What it does not hold: what he does about it.
+
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
+const PlayerBot := preload("res://tools/player_bot.gd")
+const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0}
+const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
+## The elites whose attack is one from its beginning (another's second blow, a pool: a new thing to see).
+const ELITES: Array[StringName] = [&"knife", &"crossbow", &"root"]
+const OFF: int = 3  # what PlayerBot._lands leaves
+
+
+## Of the attacks of one kind: how many landed, how many of those he did not know of on some tick or not when, and how many he feared that did not land.
+class Count:
+	extends RefCounted
+	var landed: int = 0
+	var unseen: int = 0
+	var off: int = 0
+	var feared: int = 0
+
+
+func run() -> Array[String]:
+	for kind: StringName in FAR:
+		_check_kind(kind, false, 0)
+	for kind: StringName in ELITES:
+		_check_kind(kind, true, 0)
+	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
+	_check_kind(HereticSim.BLOATED, false, 0, true)
+	return failures
+
+
+func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -> void:
+	var n: Count = Count.new()
+	for turn: int in 8:
+		for aside: float in ASIDE:
+			_blow(n, kind, elite, slow, dead, Vector2.RIGHT.rotated(turn * TAU / 8.0), aside)
+	var what: String = "%s%s%s%s" % [kind, " elite" if elite else "", " slowed" if slow > 0 else "", " dead" if dead else ""]
+	check(n.landed >= 8, "%s: %d of 40 land" % [what, n.landed])
+	check_eq(n.unseen, 0, "%s: he knows of every blow that lands" % what)
+	check_eq(n.off, 0, "%s: and when it does" % what)
+	check(n.feared <= 8, "%s: %d he feared did not land" % [what, n.feared])
+
+
+## One attack of a `kind`, `way` toward him, on him `aside` px to the side of where he stood when it began (`dead`: it is killed there instead).
+func _blow(n: Count, kind: StringName, elite: bool, slow: int, dead: bool, way: Vector2, aside: float) -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(Vector2(320, 320), kind, elite)
+	var p: Player = Player.new()
+	p.setup(d, "paladin", h.pos + way * FAR[kind])
+	p.inventory.add(&"sword", 1)
+	var wrong: String = PlayerBot.dress(p, "basic", {})
+	check(wrong.is_empty(), wrong)
+	var bot: PlayerBot = PlayerBot.new(null, a, p, "ordinary", "basic", 1)
+	if slow > 0:
+		a.slow_heretic(h, slow, 600)
+	if dead:
+		a.hit_heretic(h, h.hp)
+	else:
+		a._start_attack(h, p.sim_position - h.pos)
+	h.attack_at = p.sim_position
+	h.has_target = true
+	h.target_id = p.get_instance_id()
+	p.teleport(p.sim_position + way.orthogonal() * aside)
+	var due: PackedInt32Array = []
+	var hit: int = -1
+	var ps: Array[Player] = [p]
+	for t: int in 105:
+		due.append(bot.due_at(t))
+		a.step(ps)
+		if bot.fight.hurts > 0:
+			hit = t
+			break
+	p.free()
+	n.landed += int(hit >= 0)
+	n.feared += int(hit < 0 and due[PlayerBot.REACT] < 999)
+	var seen: PackedInt32Array = due.slice(PlayerBot.REACT, hit + 1) if hit >= 0 else PackedInt32Array()
+	n.unseen += int(seen.has(999))
+	for i: int in seen.size():
+		if seen[i] < 999 and absi(PlayerBot.REACT + i + seen[i] - hit) > OFF:
+			n.off += 1
+			break

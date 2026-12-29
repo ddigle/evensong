@@ -18,6 +18,8 @@ enum Look { LINE, NAMED }
 ## IMPL: the slots' steps in either (view px).
 const LINE_STEP: Vector2i = Vector2i(23, 22)
 const NAMED_STEP: Vector2i = Vector2i(71, 20)
+## What makes an outline (UiText.DIM) as bright as the words (UiText.INK): lent.
+const LENT: Color = Color(UiText.INK.r / UiText.DIM.r, UiText.INK.g / UiText.DIM.g, UiText.INK.b / UiText.DIM.b)
 
 var rect: Rect2i = Rect2i()
 var _pieces: Array[ItemStack] = []
@@ -118,7 +120,8 @@ func part_defence(part: StringName) -> int:
 ## The card of part `part`: its own numbers. Nothing of a click: none does anything here yet.
 func part_card(part: StringName) -> InfoCard.Content:
 	var s: ItemStack = _worn.get(part)
-	var c: InfoCard.Content = InfoCard.Content.new(NamesKo.PARTS[part] + (" 칸" if s == null else ""), s.id if s != null else &"")
+	var c: InfoCard.Content = InfoCard.Content.new(NamesKo.PARTS[part] + (" 칸" if s == null else ""), s.id if s != null and not lent(part) else &"")
+	c.picture = ItemIcons.outline_of(part) if lent(part) else null
 	if s == null:
 		c.line(NamesKo.PART_EMPTY, UiText.DIM)
 	elif part_defence(part) > 0:
@@ -219,18 +222,33 @@ func _draw() -> void:
 		at.y += UiText.LINE
 
 
-## Part `part`'s slot at `r`: what is worn there, or its first letter, dim (there are no outlines of the parts yet: a set of icons is the art's).
+## What part `part`'s slot shows: the icon of what is worn there, or the part's outline.
+func picture(part: StringName) -> Texture2D:
+	var s: ItemStack = _worn.get(part)
+	return ItemIcons.texture_for(s.id) if s != null and not lent(part) else ItemIcons.outline_of(part)
+
+
+## Whether a scene (test_worn) has a piece on part `part` that is no item yet: an armour's stack stands for it, and the part's outline, bright, for its
+## icon. A second armour's icon there read as two armours on.
+func lent(part: StringName) -> bool:
+	return test_worn.get(part) != null and part != &"armor"
+
+
+## What picture(part) is drawn through.
+func shade(part: StringName) -> Color:
+	return LENT if lent(part) else Color.WHITE
+
+
+## Part `part`'s slot at `r`.
 func _slot(r: Rect2i, part: StringName) -> void:
 	var s: ItemStack = _worn.get(part)
 	draw_rect(Rect2(r), Hud.FILL)
 	_frame(r, Hud.FRAME_DARK)
 	_frame(r.grow(-1), Hud.FRAME)
-	if s == null:
-		UiText.draw(self, r.position + Vector2i(r.size.x / 2, 3), NamesKo.PARTS[part].left(1), UiText.DIM, 1)
-	else:
-		var tex: Texture2D = ItemIcons.texture_for(s.id)
-		if tex != null:
-			draw_texture(tex, Vector2(r.position + Vector2i.ONE))
+	var tex: Texture2D = picture(part)
+	if tex != null:
+		draw_texture(tex, Vector2(r.position + Vector2i.ONE), shade(part))
+	if s != null:
 		if s.worn():
 			Hud.draw_durability(self, r.position, s.durability, s.max_durability())
 		else:

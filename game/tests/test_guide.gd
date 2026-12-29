@@ -119,6 +119,11 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.tier1_stage(inv, progress), Main.Tier1.ANVIL, "the anvil's stage (the surface's)")
 	# loop 12-23: the anvil's other inputs one by one, then its bench, then put down; the miner digs its own iron.
 	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], true)[1], NamesKo.next_anvil(1, iron_need, true), "the miner: from the wall")
+	var alone: Callable = func(miner: bool) -> String:
+		return Main.next_step(inv, true, progress, [] as Array[StringName], miner, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], false, false)[1]
+	check_eq(alone.call(false), NamesKo.next_anvil(1, iron_need, false, false), "no miner about: the merchant alone")
+	check(NamesKo.next_anvil(1, iron_need, false, false).contains("%d닢" % Shop.price_of(&"ore_iron")) and not NamesKo.next_anvil(1, iron_need, false, false).contains("광부"), "and his price")
+	check_eq(alone.call(true), NamesKo.next_anvil(1, iron_need, true), "who is the miner needs none about")
 	check(NamesKo.next_anvil(1, iron_need, true).contains("던전") and not NamesKo.next_anvil(1, iron_need, true).contains("광부"), "and nobody else named")
 	inv.add(&"ore_iron", 1)
 	var stones: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, Config.MINED_ROCK_ITEM)
@@ -140,6 +145,7 @@ func _check_tier1_steps() -> void:
 		if inv.stack_at(i) != null and inv.stack_at(i).id != &"stone_a":
 			inv.slots[i] = null
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil seen: the leader")
+	_check_weapon_step(inv, progress)
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
 	var away: PackedStringArray = Main.next_step(inv, true, progress, [], false, false, false, true)
@@ -154,7 +160,10 @@ func _check_tier1_steps() -> void:
 	# loop 12-23: the bench takes ingots its anvil lists no row for before the ore was once held, so the line names them.
 	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 0, copper,
-		NamesKo.ORE_ANYONE), "the relic in the bag: the bench's copper")
+		NamesKo.ore_bought(&"ore_copper")), "the relic in the bag: the bench's copper, bought by who has no pickaxe")
+	var digs: Inventory = Crafting.copy_of(inv)
+	digs.add(&"pickaxe_t1", 1)
+	check(Main.next_step(digs, true, progress)[1].ends_with(NamesKo.ORE_ANYONE), "with one: from the wall too")
 	inv.add(&"ore_copper", copper)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 0, copper),
 		"the ore there: smelt it")
@@ -323,6 +332,34 @@ func _check_bag_words() -> void:
 		"on the dungeon: the map, not a way across maps")
 
 
+## Before the leader each class is to have its better weapon, unless it had one; what he went in without is what he is told of.
+func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
+	for c: String in Config.CLASSES:
+		var first: Inventory = Inventory.new()
+		first.add(Combat.class_weapon(c), 1)
+		var want: StringName = Main.weapon_wanted(first, c)
+		check(Gear.base(want) == Combat.class_weapon(c) and Gear.tier(want) == 1 and Shop.price_of(want) > 0 and station_makes(want), "%s: %s, from the anvil or the merchant" % [c, want])
+		var line: String = Main.next_step(inv, true, progress, [] as Array[StringName], false, false, false, false, [] as Array[StringName],
+			{} as Dictionary[StringName, Array], false, true, want)[1]
+		check(line == NamesKo.next_weapon(want) and UiText.width(line) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "the line: %s" % line)
+		first.seen[want] = true
+		check_eq(Main.weapon_wanted(first, c), &"", "%s had one: none" % c)
+	var silver: Inventory = Inventory.new()
+	silver.add(&"sword_t2", 1)
+	check_eq(Main.weapon_wanted(silver, "paladin"), &"", "a silver one does")
+	check_eq(Main.weapon_wanted(silver, "archer"), &"bow_t1", "another class's does not")
+	var bag: Inventory = Inventory.new()
+	check_eq(NamesKo.hold_out(Main.lacks(bag)), "철 갑옷과 회복 물약을 챙기면 오래 버팁니다", "without either")
+	bag.add(&"potion_healing", 1)
+	check_eq(NamesKo.hold_out(Main.lacks(bag)), "철 갑옷을 챙기면 오래 버팁니다", "without armour")
+	bag.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check(Main.lacks(bag).is_empty(), "with both: nothing")
+
+
+static func station_makes(item: StringName) -> bool:
+	return Crafting.recipes_for(Crafting.ANVIL).any(func(r: Crafting.Recipe) -> bool: return r.output == item)
+
+
 ## The new lines fit the 480 px view (the next step with its key and plate, the notes, the down and dead lines).
 func _check_words_fit() -> void:
 	var lines: PackedStringArray = [NamesKo.next_step(NamesKo.NEXT_STONES, 1, 2), NamesKo.next_step(NamesKo.NEXT_LOGS, 3, 4),
@@ -340,6 +377,9 @@ func _check_words_fit() -> void:
 			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ORE_IRON),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ore_bought(&"ore_copper")),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ore_bought(&"ore_iron")),
+			NamesKo.next_anvil(10, 10, false, false),
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
@@ -348,6 +388,35 @@ func _check_words_fit() -> void:
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
+
+
+## Into the leader's room: the line is the leader's. A fall there (seconds after it too) is spoken of once, up again on the surface.
+func _check_leader_met(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var room: BossRoom.Layout = main.boss_fight().room
+	clear_notes(main)
+	p.sim_position = room.floor_px().get_center()
+	main._watch_leader()
+	main._update_next_step()
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "in his room: the leader")
+	p.sim_position = stood
+	main._watch_leader()
+	p.vitals.life = Vitals.Life.DOWN
+	main._watch_leader()
+	p.vitals.life = Vitals.Life.ALIVE
+	main._watch_leader()
+	check(main.hud._note_texts.is_empty(), "down there: nothing yet")
+	var map: int = main.current_map
+	main.current_map = Config.MAP_SURFACE
+	p.inventory.add(&"potion_healing", 1)
+	main._watch_leader()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.hold_out([&"armor_t1", &"potion_healing"] as Array[StringName])]), "up again: what he went in without")
+	clear_notes(main)
+	main._leader_fell = true
+	main._watch_leader()
+	check(main.hud._note_texts.is_empty(), "once")
+	main.current_map = map
 
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------------------------
@@ -393,6 +462,23 @@ func _check_next_step_line(main: Main) -> void:
 	hud.show_boss(0.5, 0, false)
 	check(not hud.next_step_shown(), "nor with a boss bar up")
 	hud.show_boss(-1.0, 0, false)
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	check(hud.record_now().size() == 3 and not hud.next_step_shown(), "nor with a won fight's record there")
+	hud.prayer_sent = 0
+	check(hud.record_now().is_empty(), "a prayer has the place before the record")
+	hud.prayer_sent = -1
+	hud._record_until = 1
+	check(hud.next_step_shown(), "back when its time is over")
+	# Won lying down: its time starts once the player is up to read it.
+	main.player.vitals.life = Vitals.Life.DOWN
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	hud._text_key()
+	check(hud.record_now().is_empty() and hud._record_until == 0, "down: the record waits")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	hud._text_key()
+	var left: int = hud._record_until - Time.get_ticks_msec()
+	check(hud.record_now().size() == 3 and left > Config.RECORD_MS - 1000 and left <= Config.RECORD_MS, "up again: all its time from now (%d)" % left)
+	hud._record_until = 1
 	# A note that reaches the middle pushes the line under it; a short one does not.
 	clear_notes(main)
 	var w: int = 120
@@ -421,7 +507,7 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 1)
 	# playtest2 dungeon1-2: put down, the line goes on to the tier-1 raise (it ended here before).
 	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron, false, false)]),
 		"put down: the anvil next")
 	# Iron in a chest beside that bench counts, in the dungeon too; not in a session, where the bench takes from the bag alone.
 	var bag: Inventory = main.player.inventory
@@ -430,7 +516,7 @@ func _check_next_step_line(main: Main) -> void:
 	bag.seen[&"ore_iron"] = true
 	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
 	ground.chests[beside] = box([ItemStack.new(&"ore_iron", 1, ItemDB.Grade.COMMON)])
-	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron)
+	var counted: String = NamesKo.next_anvil(bag.count_of(&"ore_iron") + 1, iron, false, false)
 	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	check_eq(hud.next_step[1], counted, "iron in the chest beside the bench: counted")
 	main.travel(Config.MAP_DUNGEON)
@@ -448,8 +534,15 @@ func _check_next_step_line(main: Main) -> void:
 	check(not main._station_chests.is_empty(), "setup: a chest by the bench")
 	main.net.role = NetSession.Role.HOST
 	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._station_chests = {}
 	main._stations_gone()
-	check(main._station_chests.is_empty(), "in a session: the bag alone")
+	check(not main._station_chests.is_empty(), "in a session: the chest too")
+	check(not main._digger_about(), "nobody there who digs iron")
+	var other: NetMember = NetMember.new()
+	other.class_id = Mining.MINER_CLASS
+	main.net.members[7] = other
+	check(main._digger_about(), "one who does")
+	main.net.members.erase(7)
 	main.net.role = NetSession.Role.OFFLINE
 	ground.chests.erase(beside)
 	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)
@@ -457,7 +550,7 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
 	main.travel(Config.MAP_DUNGEON)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron, false, false)]),
 		"R84: in the dungeon the anvil's step too (its iron is mined there)")
 	main.player.inventory.add(Crafting.ANVIL, 1)
 	PM.step_main(main, 1)
@@ -468,7 +561,9 @@ func _check_next_step_line(main: Main) -> void:
 			main.player.inventory.remove(i, 1)
 	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(4, 2), WorldData.PLACEABLE_ANVIL)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil put down: the leader, in the dungeon too")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_weapon(Main.weapon_wanted(main.player.inventory, main.player.class_id()))]),
+		"an anvil put down: a better weapon, in the dungeon too")
+	_check_leader_met(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)
 	var full: Inventory = main.player.inventory

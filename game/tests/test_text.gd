@@ -156,6 +156,8 @@ func _check_items() -> void:
 		check(NamesKo.item_does(&"potion_healing", g).contains(str(Config.POTION_HEAL_HP[g])), "the healing potion's number, grade %d" % g)
 	check(NamesKo.item_does(&"armor_t1").contains(str(Config.ARMOR_DEFENCE[&"armor_t1"])) and
 		NamesKo.item_does(&"armor_rare").contains(str(Config.ARMOR_DEFENCE[&"armor_rare"])), "an armour says its own defence")
+	for id: StringName in [&"armor_rare", &"armor_rare_fire", &"armor_rare_ice", &"armor_rare_earth"] as Array[StringName]:
+		check(NamesKo.item_does(id).contains("스태미나가 %d만" % Gear.dash_cost(ItemStack.new(id, 1, 0))) and Gear.dash_cost(ItemStack.new(id, 1, 0)) < Config.DASH_STAMINA, "%s says what a dash in it takes" % id)
 	check(NamesKo.item_does(&"sword_t1").begins_with("피해가 검의 "), "better gear is measured by the plain one: %s" % NamesKo.item_does(&"sword_t1"))
 	# What a card claims of a rule is the rule's: a click drinks the poison too, and who hunts the worn hide.
 	var warning: String = NamesKo.item_warns(&"potion_poison")
@@ -420,6 +422,8 @@ func _check_fits() -> void:
 	var rocks: String = InfoCard.of_skill("miner", Skills.Slot.SIGNATURE, null, digger).blocks[0][0][0]
 	check(rocks.contains("피해 48,"), "the rockfall's card with silver in the bag: %s" % rocks)
 	digger.free()
+	_check_rain_card()
+	_check_cards_tell()
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -500,8 +504,30 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.CHAPEL.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
+	for who: StringName in Config.VILLAGER_REQUESTS:
+		for row: Array in Config.VILLAGER_REQUESTS[who]:
+			var what: StringName = row[0]
+			var most: int = row[3]
+			lines.append(NamesKo.errand([who] as Array[StringName], what, most, most))
+			var asked: Array = wants.get_or_add(what, [])
+			for before: Array in asked.duplicate():
+				var them: Array = before[0]
+				var all: Array[StringName] = []
+				all.assign(them)
+				if not all.has(who):
+					all.append(who)
+					var n: int = before[1]
+					lines.append(NamesKo.errand(all, what, n + most, n + most))
+					asked.append([all, n + most])
+			asked.append([[who], most])
+	check_eq([Vector2i(6, 7), Vector2i(7, 7), Vector2i(9, 7)].map(func(n: Vector2i) -> String: return NamesKo.errand([&"farmer"] as Array[StringName], &"log", n.x, n.y)),
+		["농부의 부탁 · 통나무 6/7", "농부의 부탁 · 통나무 7/7 · 다 모았습니다", "농부의 부탁 · 통나무 7/7 · 다 모았습니다"], "an errand's count: up to what is wanted, and only then all of it")
+	check_eq([1, 2, 3, 4].map(func(n: int) -> String: return NamesKo.errand_of(VillagerTalk.IDS.slice(0, n))), ["농부의 부탁 · ", "농부와 여관 주인의 부탁 · ",
+		"농부 외 둘의 부탁 · ", "농부 외 셋의 부탁 · "], "whose errand it is")
 	lines.append_array(prayer)
 	var longest: String = "가".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
 	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
@@ -528,6 +554,7 @@ func _check_prompt_row() -> void:
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
+	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
 		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
 	var longest: String = ""
@@ -575,6 +602,53 @@ func _check_card_fold() -> void:
 
 
 ## Every row of card `c` inside its frame; returns its height.
+## The arrow rain's two numbers, with the least and all of the focus: they go with the best bow in the bag, and are what it does.
+func _check_rain_card() -> void:
+	var p: Player = Player.new()
+	p.setup(WorldData.new(Vector2i(8, 8)), "archer", Vector2(64, 64))
+	p.gear_on = true
+	for row: Array in [[&"", 10, 22], [&"bow_t1", 15, 33], [&"bow_t2", 20, 44]]:
+		var bow: StringName = row[0]
+		if not bow.is_empty():
+			p.inventory.add(bow, 1)
+		var told: String = InfoCard.of_skill("archer", Skills.Slot.SIGNATURE, null, p).blocks[0][0][0]
+		check(told.contains("피해 %d~%d." % [row[1], row[2]]), "the arrow rain's card with %s: %s" % [bow, told])
+		check_eq([Skills.class_damage(p, Skills.focus_damage(30)), Skills.class_damage(p, Skills.focus_damage(100))], [row[1], row[2]], "and that is what it does")
+	p.free()
+
+
+## What a skill's card has to tell, by its row's numbers (the cards looked over, 12-29): a number left out of the words fails here.
+const CARD_TELLS: Dictionary[StringName, Array] = {
+	&"taunt": ["pull_radius_px", "taunt_ticks"], &"piercing_arrow": ["damage"], &"heal": ["heal_hp"], &"ground_slam": ["damage"], &"potion_throw": [],
+	&"crushing_blow": ["damage", "stun_ticks"], &"fan_shot": ["damage", "arrows"], &"holy_burst": ["damage"], &"heavy_strike": ["damage"],
+	&"sweep": ["damage", "slow_ticks", "slow_pct"], &"guardian_oath": ["radius_px", "ward_ticks", "ward_pct"], &"arrow_rain": ["damage", "damage_most"],
+	&"blessing": ["radius_px", "duration_ticks", "interval_beat", "heal_hp"], &"rockfall": ["damage", "stun_ticks"],
+	&"healing_mist": ["duration_ticks", "interval_beat", "heal_hp"],
+	&"judgement": ["damage", "taunt_ticks"], &"upheaval": ["reach_px", "damage", "cover_ticks"], &"spirit_herd": ["reach_px", "damage"],
+	&"night_forest": ["damage", "slow_ticks", "slow_pct"], &"bulwark": ["radius_px", "delay_ticks", "damage"],
+	&"star_rain": ["marks_ticks", "most", "range_px", "damage"], &"evening_bell": ["radius_px", "tolls", "damage"],
+	&"rose_window": ["delay_ticks", "heal_every", "heal_hp", "damage"], &"bright_vein": ["radius_px", "damage", "endurance", "endurance_max"],
+	&"moon_caps": ["radius_px", "poison_ticks", "poison_boss_ticks", "poison_every", "damage"],
+}
+
+
+func _check_cards_tell() -> void:
+	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
+	infos.merge(NamesKo.CHOICE_INFO)
+	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
+	for id: StringName in infos:
+		for key: String in CARD_TELLS.get(id, ["?"]):
+			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
+		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
+		var rests: String = NamesKo.skill_rests(id)
+		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
+		var far: float = Skills.num_f(id, "range_px")
+		if far > 0.0:
+			check((rests + NamesKo.skill_does(id)).contains("%d칸" % roundi(far / Config.TILE)), "%s tells how far off it may be put: %s" % [id, rests])
+		for row: String in UiText.wrap(NamesKo.skill_does(id), InfoCard.row_width()):
+			check(not row.ends_with(UiText.WITH_NUMBER), "%s's card keeps the number by its word: %s" % [id, row])
+
+
 func _card_fits(c: InfoCard.Content, what: String) -> int:
 	var inside: int = InfoCard.WIDTH - 2 * InfoCard.PAD
 	check(18 + UiText.width(c.title) <= inside, "%s: the title '%s' fits" % [what, c.title])
@@ -866,6 +940,7 @@ func _check_main() -> void:
 	main.pick_up()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOTHING, "pickup"), "F with nothing there")
 	_check_f_words(main, p, d)
+	_check_ore_words(main)
 	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
 	p.aim_sector = Aim.Sector.SOUTH
 	main.demolish()
@@ -929,6 +1004,19 @@ func _check_main() -> void:
 		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
 		main.shop_buy(0)
 		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		check_eq(main.hud._note_texts[0], NamesKo.sells_how(&""), "and, an empty bag, what brings some")
+		check(Shop.pays_for(&"log") == Shop.pays_for(&"wild_healing") and Shop.pays_for(&"log") == Shop.pays_for(&"wild_buff"), "one price for all it names")
+		p.inventory.clear()
+		for of: Array in [[&"stone_a", 9], [&"mushroom_a", 3], [&"wild_healing", 2], [&"ore_iron", 3], [&"potion_healing", 3], [&"sword_t1", 1], [&"rare_essence", 2], [&"ingot_iron", 4]]:
+			var id: StringName = of[0]
+			var n: int = of[1]
+			p.inventory.add(id, n)
+		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		p.inventory.clear()
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.shop_buy(0)
+		check(main.hud._note_texts.is_empty(), "once a sitting")
 		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
 		p._press_taken = false
 		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
@@ -984,6 +1072,46 @@ func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
 		e.position = at
 		e.global_position = at
 		main.get_viewport().push_input(e, true)
+
+
+## An ore met without a pickaxe: F and a blow say what digs it and who sells one, a blow not again at once nor with a foe beside.
+func _check_ore_words(main: Main) -> void:
+	var cave: WorldData = M._cave(Vector2i(10, 10), [Rect2i(3, 3, 4, 4)])
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 4), Walls.ORE_COPPER)
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 5), Walls.ORE_IRON)
+	var who: Player = Player.new()
+	who.setup(cave, "paladin", M._feet(Vector2i(3, 4)))
+	add_node(who)
+	who.inventory.clear()
+	var keep: Player = main.player
+	main.player = who
+	var struck: Callable = func(item: StringName, at: Vector2i) -> String:
+		main.hud._refused_until = 0
+		main._say_ore(item, at)
+		return main.hud.refused_now()
+	var none: String = NamesKo.refusal(Mining.WHY_NO_PICK)
+	check(none.contains("상인") and Shop.price_of(&"pickaxe_t1") > 0, "who sells one")
+	check_eq(_request_words(main, who, Vector2i(2, 4)), none, "F on copper")
+	check_eq(_request_words(main, who, Vector2i(2, 5)), NamesKo.refusal(Mining.WHY_IRON), "F on iron: a pickaxe would not help")
+	check_eq(Main.nothing_here(who, Vector2i(2, 3)), "", "F on bare rock: the plain words")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"sword", Vector2i(2, 3)), "", "a sword on bare rock: nothing")
+	check_eq(struck.call(&"torch", Vector2i(2, 4)), "", "nor with what is no weapon")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), none, "a sword on copper")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "the next blow: not again")
+	main._ore_quiet_until = 0
+	who.inventory.add(&"pickaxe_t1", 1)
+	check_eq(struck.call(&"axe", Vector2i(2, 4)), NamesKo.refusal(Mining.WHY_PICK), "the axe, a pickaxe in the bag")
+	main._ore_quiet_until = 0
+	check_eq(struck.call(&"pickaxe_t1", Vector2i(2, 4)), "", "the pickaxe itself")
+	var arena: Arena = main.arenas[main.current_map]
+	var before: Array[HereticSim] = arena.heretics.duplicate()
+	arena.heretics.clear()
+	var foe: HereticSim = arena.spawn_heretic(who.sim_position + Vector2(30, 0))
+	check(foe != null, "setup: a foe")
+	check_eq(struck.call(&"sword", Vector2i(2, 4)), "", "a foe beside him: the blow was his")
+	arena.heretics.assign(before)
+	main.player = keep
 
 
 ## playtest (interact): what F says where "주울 것이 없습니다" misled, and a pick up done clearing an older refusal; a ripe crop's F and prompt.
@@ -1127,6 +1255,30 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	var dry: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
 	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 1).value())
 	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_DRY]), "sown and dry elsewhere: it wants water")
+	# watered: how long it needs, and the water's time while that is shorter; the HUD shows it with no key
+	main.ensure_farm(d.map_id)
+	var farm: Farm = main.farms[d.map_id]
+	farm.rain = false
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 0, true).value())
+	farm.sync_cell(dry)
+	check_eq(main.prompt_for(p), PackedStringArray(["", "익기까지 2분 40초 · 물은 1분"]), "watered: what it needs")
+	main._show_prompt()
+	check(main.hud.prompt.size() == 2 and Hud.prompt_rect("", main.hud.prompt[1], Config.HOTBAR_SLOTS, VIEW).size.x == UiText.width(main.hud.prompt[1]), "shown, the words alone")
+	farm.rain = true
+	check_eq(main.prompt_for(p)[1], "익기까지 2분 40초", "in the rain the water does not run out")
+	farm.rain = false
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true).value())
+	check_eq(main.prompt_for(p)[1], "익기까지 40초", "water enough: only how long")
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true, false, true).value())
+	check(main.prompt_for(p).is_empty() or not main.prompt_for(p)[1].contains("익기"), "withered: nothing of it")
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 3, true).value())
+	main.net.role = NetSession.Role.CLIENT
+	check(main.prompt_for(p).is_empty() or not main.prompt_for(p)[1].contains("익기"), "a session's guest does not know")
+	main.net.role = NetSession.Role.OFFLINE
+	d.set_value(WorldData.Layer.VEGETATION, dry, 0)
+	farm.sync_cell(dry)
+	main._show_prompt()
+	check(main.hud.prompt.is_empty() or not main.hud.prompt[1].contains("익기"), "and gone with it")
 	d.set_value(WorldData.Layer.VEGETATION, dry, 0)
 	main.hud._refused_until = 0
 

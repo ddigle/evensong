@@ -9,6 +9,9 @@ extends Node2D
 const PAD: Vector2i = Vector2i(6, 4)
 ## IMPL: the point under it, px high.
 const POINT: int = 4
+## PROVISIONAL (by eye): how far it leans to a speaker the bubble does not stand over, and so many px higher it is then.
+const LEAN: int = 12
+const LONGER: int = 3
 const PAPER: Color = Color8(0xef, 0xe3, 0xc6)
 const EDGE: Color = Color8(0x1a, 0x17, 0x14)
 const SHADE: Color = Color8(0xd2, 0xbf, 0x9a)
@@ -22,6 +25,8 @@ const SLIDE: float = 600.0
 
 var lines: PackedStringArray = []
 var left: float = 0.0
+## Whether the last line was there for all of its time (false: it is there still, or somebody or something cut it short).
+var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
@@ -38,9 +43,27 @@ func _init() -> void:
 	visible = false
 
 
+## Who spoke last, in any world: nobody else does while a new line comes up beside it (`say`).
+static var _last: SpeechBubble = null
+
+
+## Whether somebody who stands in `place` speaks: who has something to say of his own accord waits for that.
+static func anyone(place: Node) -> bool:
+	return is_instance_valid(_last) and _last.visible and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
+
+
+## Where the speaker stands (the world's entities).
+func _place() -> Node:
+	return get_parent().get_parent() if get_parent() != null else null
+
+
 func say(text: String) -> void:
+	if is_instance_valid(_last) and _last != self and _last._place() == _place():
+		_last.hush()
+	_last = self
 	lines = lines_of(text)
 	left = seconds_for(text)
+	told = false
 	_new = true
 	visible = not lines.is_empty()
 	modulate.a = 1.0
@@ -62,6 +85,7 @@ func _process(delta: float) -> void:
 	left -= delta
 	if left <= 0.0:
 		hush()
+		told = true
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
 	var screen: Rect2i = _screen()
@@ -120,6 +144,12 @@ static func aside(b: Rect2i, screen: Rect2i, him: Rect2i, side: int = 0) -> int:
 	return west + west_over if west_over < east_over else east - east_over
 
 
+## Where the point of a bubble at `b` leaves it and where it ends (x; the speaker's head is at 0): straight down over him, leaning to him from beside him.
+static func point_of(b: Rect2i) -> Vector2i:
+	var foot: int = clampi(0, b.position.x + POINT + 2, b.end.x - POINT - 3)
+	return Vector2i(foot, roundi(move_toward(foot, 0, LEAN)))
+
+
 ## The local player's figure as the 3D view shows it, in this node's space (empty: it is not on).
 func _him() -> Rect2i:
 	if View3D.live == null or not is_instance_valid(View3D.live.cards.hero):
@@ -164,12 +194,14 @@ func _draw() -> void:
 	draw_rect(Rect2i(b.position.x + 1, b.end.y - 2, b.size.x - 2, 1), SHADE)
 	# the point, under the bubble only (a bubble pushed down by the screen's top has none)
 	if b.end.y <= -POINT:
-		var x: int = clampi(0, b.position.x + POINT + 2, b.end.x - POINT - 3)
-		for i: int in POINT:
-			var half: int = POINT - 1 - i
+		var p: Vector2i = point_of(b)
+		var high: int = POINT + (LONGER if p.x != p.y else 0)
+		for i: int in high:
+			var half: int = (POINT - 1) * (high - 1 - i) / (high - 1)
+			var x: int = roundi(lerpf(p.x, p.y, i / float(high - 1)))
 			draw_rect(Rect2i(x - half - 1, b.end.y - 1 + i, half * 2 + 3, 1), EDGE)
 			draw_rect(Rect2i(x - half, b.end.y - 1 + i, half * 2 + 1, 1), PAPER)
-		draw_rect(Rect2i(x, b.end.y - 1 + POINT, 1, 1), EDGE)
+		draw_rect(Rect2i(p.y, b.end.y - 1 + high, 1, 1), EDGE)
 	for i: int in lines.size():
 		var at: Vector2i = b.position + PAD + Vector2i(0, i * UiText.LINE + UiText.ASCENT)
 		draw_string(UiText.FONT, at, lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, UiText.SIZE, INK)

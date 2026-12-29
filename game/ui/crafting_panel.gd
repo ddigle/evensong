@@ -73,7 +73,7 @@ var progress: WorldProgress = null
 ## 2-3: the surface's data, for the upgrade that needs the altar standing.
 var surface: WorldData = null
 var station: Crafting.StationAt
-## The storage chests beside it that what the bag lacks comes from (Crafting.chests_near; Main.open_crafting: none in a session).
+## The storage chests beside it that what the bag lacks comes from (Crafting.chests_near; Main.open_crafting).
 var chests: Array[WorldData.Chest] = []
 ## The recipe kept on the screen (Hud.pinned): its row's name is gold.
 var pinned: Crafting.Recipe = null

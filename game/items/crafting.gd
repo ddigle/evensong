@@ -419,6 +419,50 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	return out
 
 
+## What `id` is a material of, for a player of `class_id` with `inv`: [item, whether his class may and the materials are there
+## (with `chests` beside the station)], those first, each once. A full bag is not looked at (refusal copies the bag). A card asks
+## this every frame: it is counted again when the bag, what he has had, his class or the chests changed (_makes_key: what is in them, for a slot is also
+## written without Inventory.changed). The list is shared: not to be changed.
+## Only of the rows the stations show him (shown_recipes: unlocked), and of those what makes an item: no repair, enchant, raise or call.
+static func makes(id: StringName, class_id: String, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[Array]:
+	var key: Array = [id, class_id, inv.seen.hash()]
+	_note_slots(key, inv.slots)
+	for chest: WorldData.Chest in chests:
+		_note_slots(key, chest.slots)
+	if key == _makes_key:
+		return _makes
+	makes_counted += 1
+	var now: Dictionary[StringName, bool] = {}
+	for r: Recipe in recipes():
+		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or not unlocked(r, inv) \
+				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
+			continue
+		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
+	var out: Array[Array] = []
+	for can: bool in [true, false]:
+		for item: StringName in now:
+			if now[item] == can:
+				out.append([item, can])
+	_makes_key = key
+	_makes = out
+	return out
+
+
+static var _makes_key: Array = []
+static var _makes: Array[Array] = []
+## How many times it was counted (tests).
+static var makes_counted: int = 0
+
+
+static func _note_slots(key: Array, slots: Array[ItemStack]) -> void:
+	for s: ItemStack in slots:
+		if s != null:
+			key.append(s.id)
+			key.append(s.count)
+			key.append(s.grade)
+	key.append(-1)
+
+
 ## M7a: the hand "station" on map `map_id` (no fixture: Main.toggle_hand opens it, M7-fix's key C).
 static func hand_station(map_id: int) -> StationAt:
 	var at: StationAt = StationAt.new()
@@ -556,8 +600,8 @@ class Take:
 
 ## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
 ## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
-## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on (Main, offline); a
-## session's host and its clients pass none.
+## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on: Main offline, a
+## session's host for the station of the recipe's kind nearest the player (SessionHost._craft).
 static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
@@ -637,6 +681,35 @@ static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
 			if _does(s, i):
 				n += s.count
 	return n
+
+
+## The inputs of `r` (null: none) `inv` and `chests` have too little of.
+static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	if r != null and inv != null:
+		for i: Ingredient in r.inputs:
+			if have_input(inv, i, chests) < i.count:
+				out.append(i)
+	return out
+
+
+## The ore the bars of `short` (short_of) that are short melt from, as much as makes them good; none of it when `inv` and `chests` have that much. One
+## step back, and of bars alone: a plank's log is not told of; nor of a melting the furnace does not list yet (unlocked).
+static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	for i: Ingredient in short:
+		for r: Recipe in recipes():
+			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_") or not unlocked(r, inv):
+				continue
+			var ore: Ingredient = Ingredient.new(r.inputs[0].item, ceili(float(i.count - have_input(inv, i, chests)) / r.out_count) * r.inputs[0].count)
+			if have_input(inv, ore, chests) < ore.count:
+				out.append(ore)
+	return out
+
+
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
+static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
 
 
 ## Whether stack `s` of a chest does for input `i`.

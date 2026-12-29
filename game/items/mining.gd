@@ -31,6 +31,9 @@ const WHY_TOO_HARD: String = "too hard"
 const WHY_BUILT: String = "built, not mined"
 ## playtest2 dungeon1-3: the wall is iron ore above the class's cap (a non-miner's): the HUD names the other way to iron, the merchant.
 const WHY_IRON: String = "iron is too hard"
+## An ore met by something else than a pickaxe (unmined): he has one in the bag, or none.
+const WHY_PICK: String = "ore wants the pickaxe"
+const WHY_NO_PICK: String = "ore wants a pickaxe"
 
 
 ## What one swing did.
@@ -147,6 +150,25 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	if r.hit.is_empty():
 		r.why = too_hard(data, owner)
 	return r
+
+
+## Why the ore wall that tile `target` belongs to gives nothing to a player of `class_id` with bag `inv` who tries without a pickaxe (F, a sword, the
+## axe; "" = no ore there): the iron is another's to dig whatever he holds.
+static func unmined(data: WorldData, class_id: String, inv: Inventory, target: Vector2i) -> String:
+	var owner: Vector2i = Walls.owner_of(data, target)
+	if owner == Walls.NO_CELL or Walls.ore_at(data, owner) == Walls.ORE_NONE:
+		return ""
+	if Walls.hardness(data, owner) > hardness_cap(class_id):
+		return too_hard(data, owner)
+	return WHY_PICK if has_pick(inv) else WHY_NO_PICK
+
+
+static func has_pick(inv: Inventory) -> bool:
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.base(s.id) == PICKAXE:
+			return true
+	return false
 
 
 ## Why wall `owner`, above the swinger's hardness cap, did not break: iron ore (WHY_IRON), a built wall or door (WHY_BUILT:

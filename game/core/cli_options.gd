@@ -73,7 +73,7 @@ extends RefCounted
 ##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
-##   --test-no-spawns             no heretic spawns, no ambush springs (offline and host; the test heretics still come)
+##   --test-no-spawns             no heretic spawns, no ambush springs, no chapel gathers (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
 ## M5a (offline screenshot / test flag):
@@ -134,6 +134,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
@@ -185,7 +186,8 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs
+##   --test-room=<ambush|ambush2|chapel>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##                                or in sight of the first one's chapel, those in it gathered
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -281,7 +283,7 @@ var test_shrine_hp: int = 0
 var test_dungeon_heretics: Array[Vector2i] = []
 var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
-## --test-room: "", "ambush", "ambush2".
+## --test-room: "" or one of TEST_ROOMS.
 var test_room: String = ""
 var test_start_hp: Dictionary[String, int] = {}
 ## M5a test flag: [tile (Vector2i), crop kind (Farming.KIND_*), stage, wet, fast] per field.
@@ -328,6 +330,9 @@ var test_collection_kills: int = 0
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
+var test_bits_light: float = -1.0
+var test_bits_size: float = 1.0
 ## --test-hero-light (below 0: View3D.HERO_MOST).
 var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
@@ -425,7 +430,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -835,6 +840,14 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-bits":
+				var how: PackedStringArray = value.split(":")
+				if how.size() > 2 or not how[0].is_valid_float() or how[0].to_float() < 0.0 or how[0].to_float() > 1.0 \
+						or how.size() == 2 and (not how[1].is_valid_float() or how[1].to_float() < 0.1 or how[1].to_float() > 4.0):
+					o.errors.append("%s: expected --test-bits=<0..1>[:<0.1..4>]" % raw)
+				else:
+					o.test_bits_light = how[0].to_float()
+					o.test_bits_size = how[1].to_float() if how.size() == 2 else 1.0
 			"test-hero-light":
 				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
 					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
