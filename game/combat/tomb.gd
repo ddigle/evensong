@@ -25,6 +25,9 @@ var _looked: bool = false
 ## The packs still to come, and the ticks to the next.
 var _packs: int = Config.TOMB_PACKS
 var _next_in: int = Config.TOMB_RISE_TICKS
+## Hounds of the pack coming up still under the ground, and the ticks to the next of them.
+var _rising: int = 0
+var _rise_in: int = 0
 var _events: Array[StringName] = []
 
 
@@ -128,9 +131,13 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if here.is_empty():
 		return []
 	_drive(a, here)
+	if _rising > 0:
+		_rise_in -= 1
+		if _rise_in <= 0:
+			_rise(a, here)
 	if _packs == 0:
 		return []
-	if pack.all(func(h: HereticSim) -> bool: return not h.alive()):
+	if _rising == 0 and pack.all(func(h: HereticSim) -> bool: return not h.alive()):
 		_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
 	_next_in -= 1
 	if _next_in <= 0:
@@ -191,17 +198,24 @@ func _send(a: Arena, here: Array[Player]) -> void:
 		_came(a, root, here)
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 		a.count("tomb_roots")
-	var at: Array[Vector2] = _places(a, here, Config.TOMB_PACK * a.people_pct() / 100, false)
-	if at.is_empty():
+	if _places(a, here, 1, false).is_empty():
 		return
 	_next_in = Config.TOMB_PACK_TICKS
 	_packs -= 1
 	pack.clear()
-	for feet: Vector2 in at:
+	_rising = Config.TOMB_PACK * a.people_pct() / 100
+	_rise(a, here)
+
+
+## The next few of the pack: all five at once were one heap (and one bite).
+func _rise(a: Arena, here: Array[Player]) -> void:
+	_rise_in = Config.TOMB_STAGGER_TICKS
+	for feet: Vector2 in _places(a, here, mini(_rising, Config.TOMB_ABREAST), false):
 		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND)
-		h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (at.size() + 1)  # not all at once
+		h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (pack.size() + _rising + 1)  # not all at once
 		_came(a, h, here)
 		pack.append(h)
+		_rising -= 1
 
 
 func _came(a: Arena, h: HereticSim, here: Array[Player]) -> void:
@@ -211,7 +225,8 @@ func _came(a: Arena, h: HereticSim, here: Array[Player]) -> void:
 
 
 ## Up to `n` free feet points in the room: those off every player first (Config.TOMB_CLEAR_PX), of them the nearest to the tomb (`seen`: in somebody's
-## sight before that, or the root, which stays where it comes up, would meet nobody); then the farthest from the players.
+## sight before that, or the root, which stays where it comes up, would meet nobody); then the farthest from the players. While there is room none
+## within Config.TOMB_APART of another: a hound's picture is two tiles and a half wide.
 func _places(a: Arena, here: Array[Player], n: int, seen: bool) -> Array[Vector2]:
 	var rows: Array[Array] = []
 	var middle: Vector2 = Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) / 2.0
@@ -231,11 +246,21 @@ func _places(a: Arena, here: Array[Player], n: int, seen: bool) -> Array[Vector2
 				rows.append([int(seen and not Ambush._seen(a, here, feet)), feet.distance_to(middle), y, x])
 	rows.sort()
 	var out: Array[Vector2] = []
-	for row: Array in rows.slice(0, n):
-		var x: int = row[3]
-		var y: int = row[2]
-		out.append(Arena.spawn_feet(Vector2i(x, y)))
+	for apart: bool in [true, false] as Array[bool]:
+		for row: Array in rows:
+			var x: int = row[3]
+			var y: int = row[2]
+			var feet: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if out.size() < n and not out.has(feet) and (not apart or row[0] == 0 and _apart(a, out, Vector2i(x, y))):
+				out.append(feet)
 	return out
+
+
+static func _apart(a: Arena, out: Array[Vector2], c: Vector2i) -> bool:
+	var near: Callable = func(feet: Vector2) -> bool:
+		var d: Vector2i = (Aim.feet_cell(feet) - c).abs()
+		return d.x < Config.TOMB_APART.x and d.y < Config.TOMB_APART.y
+	return not out.any(near) and not a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and near.call(h.pos))
 
 
 ## Its root is dead: empty, and the reward on the floor before it, both in one go (so no file has one without the other). While the ground holds no
@@ -268,3 +293,4 @@ func emptied() -> void:
 	sure = 0
 	_packs = Config.TOMB_PACKS
 	_next_in = Config.TOMB_RISE_TICKS
+	_rising = 0

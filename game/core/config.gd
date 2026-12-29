@@ -1888,6 +1888,10 @@ const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
 const TOMB_PACKS: int = 3
+## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.
+const TOMB_ABREAST: int = 2
+const TOMB_STAGGER_TICKS: int = 20
+const TOMB_APART: Vector2i = Vector2i(3, 2)
 const TOMB_PACK_TICKS: int = 12 * 60
 const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]

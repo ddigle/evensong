@@ -16,12 +16,17 @@ var _nodes: Array[Node] = []
 var _dir: String = ""
 
 
+## From the first of a pack to its last.
+const LATE: int = Config.TOMB_STAGGER_TICKS * ((Config.TOMB_PACK - 1) / Config.TOMB_ABREAST)
+
+
 func run() -> Array[String]:
 	_check_rooms()
 	_check_spot()
 	for s: int in [1, 2, 3, 4]:
 		_check_opened(s)
 	_check_packs()
+	_check_apart()
 	_check_round()
 	_check_won()
 	_check_full_ground()
@@ -92,7 +97,7 @@ static func _open(a: Arena, players: Array[Player]) -> void:
 func _up(s: int) -> Made:
 	var made: Made = _made(s)
 	_open(made.a, made.ps)
-	_run(made.a, made.ps, Config.TOMB_RISE_TICKS)
+	_run(made.a, made.ps, Config.TOMB_RISE_TICKS + LATE)
 	check(_living(made.a, HereticSim.HOUND) == Config.TOMB_PACK and made.a.tomb.root == null, "seed %d: the first pack is up" % s)
 	return made
 
@@ -102,7 +107,7 @@ func _rooted(s: int) -> Made:
 	var made: Made = _up(s)
 	while made.a.tomb.root == null and made.a.tomb._packs > 0:
 		_kill(made.a, made.a.tomb.pack)
-		_run(made.a, made.ps, Config.TOMB_RISE_TICKS)
+		_run(made.a, made.ps, Config.TOMB_RISE_TICKS + LATE)
 	check(made.a.tomb.root != null and made.a.tomb.root.alive() and _living(made.a, HereticSim.HOUND) == Config.TOMB_PACK, "seed %d: the root is up with the last pack" % s)
 	return made
 
@@ -203,30 +208,32 @@ func _check_opened(s: int) -> void:
 	_run(a, ps, Config.TOMB_RISE_TICKS - 1)
 	check(a.heretics.is_empty(), "not before their time")
 	_run(a, ps, 1)
+	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_ABREAST, "the first of them")
+	_run(a, ps, LATE - 1)
+	check(_living(a, HereticSim.HOUND) < Config.TOMB_PACK, "one after the other")
+	_run(a, ps, 1)
 	check(_living(a, HereticSim.HOUND) == Config.TOMB_PACK and a.heretics.size() == Config.TOMB_PACK and a.elite_rest == 0, "seed %d: a pack" % s)
-	_check_places(made, s)
 	while t._packs > 1:
 		_kill(a, t.pack)
-		_run(a, ps, Config.TOMB_RISE_TICKS)
+		_run(a, ps, Config.TOMB_RISE_TICKS + LATE)
 	_kill(a, t.pack)
 	while a.trick_of(a.next_id) != (s % 2 == 0):
 		a.next_id += 1  # both ways the roll may fall
-	_run(a, ps, Config.TOMB_RISE_TICKS)
+	_run(a, ps, Config.TOMB_RISE_TICKS + LATE)
 	check(t.root != null and t.root.elite and t.root.kind == HereticSim.ROOT and not t.root.trick and not a.has_trick(t.root), "seed %d: an elite root, the one that spits" % s)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK, "with the last pack")
 	check(a.elite_rest > Config.HERETIC_ELITE_REST_TICKS - 2, "the elites rest from now on")
-	_check_places(made, s)
+	_check_place(made, s, t.root)
 	check(t.rect.grow(2).has_point(Aim.feet_cell(t.root.pos)) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(t.root.pos)), "seed %d: the root by the tomb, in his sight" % s)
 	var hp: int = p.vitals.hp
 	K.ticks(a, ps, 10 * 60)
 	check(p.vitals.hp < hp, "seed %d: they fight" % s)
 
 
-func _check_places(made: Made, s: int) -> void:
-	for h: HereticSim in made.a.heretics:
-		if h.alive():
-			check(made.a.tomb.floor.has_point(Aim.feet_cell(h.home)) and h.home.distance_to(made.p.sim_position) >= Config.TOMB_CLEAR_PX and h.home == Arena.spawn_feet(Aim.feet_cell(h.home)),
-				"seed %d: %s comes up in the room, not on him" % [s, h.kind])
+## `h` on the tick it came up.
+func _check_place(made: Made, s: int, h: HereticSim) -> void:
+	check(made.a.tomb.floor.has_point(Aim.feet_cell(h.home)) and h.home.distance_to(made.p.sim_position) >= Config.TOMB_CLEAR_PX and h.home == Arena.spawn_feet(Aim.feet_cell(h.home)),
+		"seed %d: %s comes up in the room, not on him" % [s, h.kind])
 
 
 func _check_packs() -> void:
@@ -234,10 +241,12 @@ func _check_packs() -> void:
 	var a: Arena = made.a
 	var t: Tomb = a.tomb
 	for n: int in range(2, Config.TOMB_PACKS + 1):
-		_run(a, made.ps, Config.TOMB_PACK_TICKS - 1)
+		_run(a, made.ps, Config.TOMB_PACK_TICKS - LATE - 1)
 		check(_living(a, HereticSim.HOUND) == (n - 1) * Config.TOMB_PACK and t.root == null, "pack %d waits its time" % n)
 		_run(a, made.ps, 1)
-		check_eq(_living(a, HereticSim.HOUND), n * Config.TOMB_PACK, "then it comes, dead or not the one before")
+		check_eq(_living(a, HereticSim.HOUND), (n - 1) * Config.TOMB_PACK + Config.TOMB_ABREAST, "then it comes, dead or not the one before")
+		_run(a, made.ps, LATE)
+		check_eq(_living(a, HereticSim.HOUND), n * Config.TOMB_PACK, "all of it")
 	check(t.root != null, "the root with the last")
 	_run(a, made.ps, 2 * Config.TOMB_PACK_TICKS)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACKS * Config.TOMB_PACK, "and no more")
@@ -250,7 +259,32 @@ func _check_packs() -> void:
 	_run(a, made.ps, Config.TOMB_RISE_TICKS - 1)
 	check_eq(_living(a, HereticSim.HOUND), 0, "the first dead: a breath")
 	_run(a, made.ps, 1)
-	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK, "and the second comes early")
+	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_ABREAST, "and the second comes early")
+	_kill(a, a.tomb.pack)
+	var left: int = a.tomb._packs
+	_run(a, made.ps, LATE)
+	check(a.tomb.pack.size() == Config.TOMB_PACK and a.tomb._packs == left, "the first of them dead before the others are up: they come, not the next pack")
+	_run(a, made.ps, 2 * Config.TOMB_RISE_TICKS)
+	check_eq(a.tomb._packs, left, "and that one waits for them")
+
+
+## Where they come up: apart from one another in every world, as long as nobody fills the room.
+func _check_apart() -> void:
+	for s: int in range(1, 13):
+		var made: Made = _made(s)
+		var a: Arena = made.a
+		_open(a, made.ps)
+		var at: Array[Vector2i] = []
+		for i: int in Config.TOMB_RISE_TICKS + LATE:
+			var seen: int = a.heretics.size()
+			_run(a, made.ps, 1)
+			for h: HereticSim in a.heretics.slice(seen):
+				at.append(Aim.feet_cell(h.pos))
+				_check_place(made, s, h)
+				for o: HereticSim in a.heretics:
+					var d: Vector2i = (Aim.feet_cell(o.pos) - Aim.feet_cell(h.pos)).abs()
+					check(o == h or d.x >= Config.TOMB_APART.x or d.y >= Config.TOMB_APART.y, "seed %d: %s comes up beside %s" % [s, Aim.feet_cell(h.pos), Aim.feet_cell(o.pos)])
+		check_eq(at.size(), Config.TOMB_PACK, "seed %d: all of them" % s)
 
 
 static func floor_has(made: Made, h: HereticSim) -> bool:
@@ -348,7 +382,7 @@ func _check_left() -> void:
 	check(t.root == null and _value(a.data, t.rect) == WorldData.PLACEABLE_TOMB_OPEN, "left: it stays open")
 	_run(a, made.ps, 1)
 	check(t.root == root and root.hp == hp and _living(a, HereticSim.ROOT) == 1, "back: the same root, as hurt as it was")
-	_run(a, made.ps, Config.TOMB_RISE_TICKS)
+	_run(a, made.ps, Config.TOMB_RISE_TICKS + LATE)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK, "and one pack more")
 	_kill(a, t.pack)
 	_run(a, made.ps, 2 * Config.TOMB_PACK_TICKS)
@@ -365,8 +399,19 @@ func _check_left() -> void:
 	_run(a, made.ps, 2 * Config.TOMB_RISE_TICKS)
 	check(_living(a, HereticSim.HOUND) == 1 and a.tomb.root == null, "back to the hound that was left: nobody new yet")
 	_kill(a, a.tomb.pack)
-	_run(a, made.ps, Config.TOMB_RISE_TICKS)
+	_run(a, made.ps, Config.TOMB_RISE_TICKS + LATE)
 	check(a.tomb.root != null and _living(a, HereticSim.HOUND) == Config.TOMB_PACK, "it dead: the root with the last pack")
+	# with the pack half up: the others of it do not come any more, one pack does
+	made = _made(4)
+	a = made.a
+	_open(a, made.ps)
+	_run(a, made.ps, Config.TOMB_RISE_TICKS)
+	a.idle_tick()
+	_run(a, made.ps, 2 * LATE)
+	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_ABREAST, "left with a few of the first pack up: those")
+	_kill(a, a.tomb.pack)
+	_run(a, made.ps, Config.TOMB_RISE_TICKS + LATE)
+	check(a.tomb.root != null and _living(a, HereticSim.HOUND) == Config.TOMB_PACK, "then the last pack and the root")
 	# before anyone was up
 	made = _made(2)
 	a = made.a
@@ -398,7 +443,7 @@ func _check_quiet() -> void:
 	check_eq(a.spawn_timer, 0, "and nowhere on the map while somebody is in there")
 	while t.root == null:
 		_kill(a, t.pack)
-		_run(a, made.ps, Config.TOMB_RISE_TICKS)
+		_run(a, made.ps, Config.TOMB_RISE_TICKS + LATE)
 	_kill(a, [t.root] as Array[HereticSim])
 	_run(a, made.ps, 2)
 	check(not a.kept_quiet(corner) and not t.fought(a, made.ps) and a.spawn_timer > 0, "empty: a room as any other")
@@ -415,11 +460,11 @@ func _check_party() -> void:
 		ps.append(q)
 	a.people = 4
 	_open(a, ps)
-	_run(a, ps, Config.TOMB_RISE_TICKS)
+	_run(a, ps, 2 * Config.TOMB_RISE_TICKS)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK * a.people_pct() / 100, "four: a bigger pack")
 	while a.tomb.root == null:
 		_kill(a, a.tomb.pack)
-		_run(a, ps, Config.TOMB_RISE_TICKS)
+		_run(a, ps, Config.TOMB_RISE_TICKS + LATE)
 	check(_living(a, HereticSim.HOUND) > Config.TOMB_PACK and _living(a, HereticSim.ROOT) == 1, "one root")
 
 
@@ -517,10 +562,10 @@ func _check_main() -> void:
 	check(main.hud._note_texts.has(NamesKo.TOMB[&"opened"]), "said")
 	check(fixtures.nodes[t.rect.position].name == &"TombOpen" and not fixtures.light_nodes.has(t.rect.position) and fixtures.verify()["mismatches"] == 0, "drawn open, its candles out")
 	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)), NamesKo.TOMB_OPEN, "F on it now")
-	_step(main, Config.TOMB_RISE_TICKS)
+	_step(main, Config.TOMB_RISE_TICKS + LATE)
 	while t.root == null and not t.pack.is_empty():
 		_kill(main.arenas[Config.MAP_DUNGEON2], t.pack)
-		_step(main, Config.TOMB_RISE_TICKS)
+		_step(main, Config.TOMB_RISE_TICKS + LATE)
 	check(t.root != null, "the root is up")
 	_kill(main.arenas[Config.MAP_DUNGEON2], [t.root] as Array[HereticSim])
 	_step(main, 2)
@@ -570,11 +615,11 @@ func _check_saved() -> void:
 	a.spawning = false
 	while not a.trick_of(a.next_id):
 		a.next_id += 1
-	_step(main, Config.TOMB_RISE_TICKS + 1)
+	_step(main, Config.TOMB_RISE_TICKS + LATE + 1)
 	check(t.root == null and _living(a, HereticSim.HOUND) == Config.TOMB_PACK, "and they come")
 	while t.root == null and not t.pack.is_empty():
 		_kill(a, t.pack)
-		_step(main, Config.TOMB_RISE_TICKS)
+		_step(main, Config.TOMB_RISE_TICKS + LATE)
 	# in the fight
 	a.hit_heretic(t.root, 10)
 	var hp: int = t.root.hp
@@ -589,7 +634,7 @@ func _check_saved() -> void:
 	t = _stand_at(main)
 	_step(main, 1)
 	check(t.root != null and t.root.id == id and t.root.hp == hp and not t.root.trick and _living(a, HereticSim.ROOT) == 1, "opened again in the fight: the same root, it still spits")
-	_step(main, Config.TOMB_RISE_TICKS)
+	_step(main, Config.TOMB_RISE_TICKS + LATE)
 	check_eq(_living(a, HereticSim.HOUND), Config.TOMB_PACK, "one pack more")
 	# killed, and written before the tomb knew
 	_kill(a, t.pack)
@@ -611,7 +656,7 @@ func _check_saved() -> void:
 	d = main.worlds[Config.MAP_DUNGEON2].data
 	a = main.arenas[Config.MAP_DUNGEON2]
 	t = _stand_at(main)
-	_step(main, 2 * Config.TOMB_RISE_TICKS)
+	_step(main, 2 * Config.TOMB_RISE_TICKS + LATE)
 	check(Tomb.on(d) == moved and _value(d, moved) == WorldData.PLACEABLE_TOMB_EMPTY and _tombs(a) == 0 and _on_ground(d, &"ore_silver") == ore, "opened again: empty for good, the reward once")
 	_quit(main)
 
