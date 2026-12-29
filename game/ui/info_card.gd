@@ -252,7 +252,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 
 ## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
 static func third_line(s: ItemStack, who: Player) -> String:
-	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on else ""
+	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on and not Thief.blades(who, s.id) else ""
 
 
 ## Beside the panel while the metal of a repair is hot (Hammer).
@@ -342,6 +342,8 @@ static func _better(by: int) -> Color:
 
 ## What a basic attack with weapon `s` does before the foe's side of it (the archer's with the collection's benefit).
 static func _damage(s: ItemStack, who: Player) -> int:
+	if Thief.blades(who, s.id):
+		return Thief.damage(s, 0)
 	var amount: int = Gear.attack_damage(s, Combat.attack_for(Gear.base(s.id)).damage)
 	return Collection.arrow_damage(amount, who) if Combat.attack_for(Gear.base(s.id)).kind == Combat.Kind.ARROW else amount
 
@@ -567,6 +569,11 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
 		return none
 	var id: StringName = Skills.kit_skill(class_id, slot)
+	if id.is_empty():
+		var later: Content = Content.new(NamesKo.THIEF_NO_SKILL)
+		later.picture = SkillIcons.lock_texture()
+		later.line(NamesKo.resource_how(class_id), UiText.DIM)
+		return later
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
 	var with_it: bool = slot == Skills.Slot.WEAPON and held != null and Gear.base(held.id) == Combat.class_weapon(class_id)

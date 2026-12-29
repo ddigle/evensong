@@ -218,7 +218,8 @@ var _respawn_waiting: Dictionary[int, bool] = {}
 const RESPAWN_LATE_TICKS: int = 60
 var _respawn_due: int = 0
 var _gave: bool = false
-## format-29: the recipe the character's file kept on the screen was put back (once, _bind): from then on the screen's is what a save writes.
+## format-29: the recipe the character's file kept on the screen was put back, and what is to stay in the bag (once, _bind): from then on the
+## screen's are what a save writes.
 var _pin_restored: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
@@ -933,6 +934,8 @@ func _bind(p: Player) -> void:
 		_pin_restored = true  # format-29: before the first save, which writes what the screen keeps
 		if character != null and character.class_id == p.class_id() and not character.pinned.is_empty():
 			hud.pin_saved(Crafting.recipe(character.pinned))
+		if character != null:
+			hud.chest.stays = character.stays.duplicate()
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -2641,9 +2644,13 @@ func _attack(p: Player, item: StringName) -> void:
 	# M7a: the stack that plays it (its tier-1 damage while not broken), then its use wear (M7c: the host's rule too).
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
+	var wears: bool = true
+	if Thief.blades(p, item):
+		damage = Thief.damage(stack, p.skills.resource)
+		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
 		Element.working(stack) if p.gear_on else &"")
-	if p.gear_on and stack != null and stack.max_durability() > 0:
+	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
 		if stack.broken() and not was_broken:
@@ -5150,6 +5157,7 @@ func _connect_gear(p: Player) -> void:
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
+		hud.chest.stay_requested.connect(chest_stay)
 
 
 ## A click with armour selected in hotbar slot `slot`: put it on (Gear.equip; the piece worn before goes to that slot).
@@ -5370,9 +5378,9 @@ func _chest_input(event: InputEvent) -> void:
 func chest_stow() -> void:
 	if not chest_open() or _in_session():
 		return
-	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays)
 	if m.items.is_empty():
-		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
 		if hud.card_now() != null:
 			say_refused(why)
 		else:
@@ -5380,6 +5388,22 @@ func chest_stow() -> void:
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
+
+
+## A right click on inventory slot `slot` while the chest is open: that item is to stay in the bag when chest_stow puts its like away, or no
+## longer. A click on it, half of it, a sale and a recipe take it all the same: there it is picked by hand. Where chest_stow does nothing (a session)
+## there is nothing to say.
+func chest_stay(slot: int) -> void:
+	if not chest_open() or _in_session():
+		return
+	var s: ItemStack = player.inventory.stack_at(slot)
+	if s == null:
+		return
+	if not Storage.stowable(s):
+		say_refused(Storage.WHY_STAYS_ANYWAY)
+		return
+	hud.toggle_stay(s.id)
+	print("EVENSONG_CHEST stay %s %s" % [s.id, hud.chest.stays.has(s.id)])
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -6646,6 +6670,9 @@ func _apply_test_options(options: CliOptions) -> void:
 			player.inventory.changed.emit()
 	if options.test_wear > 0:
 		equip_armor(options.test_wear - 1)
+	if player.class_id() == Thief.ID:
+		hud.trial = NamesKo.TRIAL
+		hud.note(NamesKo.THIEF_START, Config.NOTE_GOAL_MS)
 	if options.test_choice:
 		choice_on = true
 		_fill_choice(player)
@@ -7380,8 +7407,10 @@ func _character_part(why: String) -> SaveStore.Part:
 	# the gifts it has had and a later build's keys are the file's, and go on as they were read.
 	if hud != null and _pin_restored:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
+		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
 	elif before != null:
 		character.pinned = before.pinned
+		character.stays = before.stays.duplicate()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)

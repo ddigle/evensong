@@ -2,7 +2,8 @@ class_name QuietRooms
 extends RefCounted
 ## The rooms of a dungeon that something of their own happens in (docs/design/foes.md, 발굴): picked from the rooms as generated, by the world's
 ## seed, after everything else, like the boss's room (BossRoom), so every world has them and nothing is saved. Never the arrival's, the shrine's
-## or a boss's, nor one so near the arrival that no heretic spawns there (DungeonSet.spawn_from). Those deep enough for an elite first (● R70:
+## or a boss's, nor one so near the arrival that no heretic spawns there (DungeonSet.spawn_from), nor one the boss sees into from its place
+## (_boss_sees: whoever fought in there had woken it too). Those deep enough for an elite first (● R70:
 ## elites deep in; DungeonSet.elite_from), then dead ends (rooms without which every other room is still reached), then those far from the boss.
 
 ## How many ambush rooms a dungeon has.
@@ -62,7 +63,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var far_deep: bool = false
 	for i: int in gen.rooms.size():
 		var deep: int = BossRoom.room_distance(gen.rooms[i], from_arrival)
-		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss or deep < by.spawn_from:
+		if i == gen.arrival_room or i == gen.shrine_room or gen.rooms[i] == boss or deep < by.spawn_from or _boss_sees(data, map, boss, gen.rooms[i]):
 			continue
 		var way: int = BossRoom.room_distance(gen.rooms[i], from_boss)
 		var is_deep: bool = deep >= by.elite_from
@@ -84,6 +85,21 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
 	return out
+
+
+## Whether the boss of dungeon `map` at its place in room `boss` sees anybody on the floor of `room` (BossFight.can_target; the ground as generated, no
+## pillar in the way).
+static func _boss_sees(data: WorldData, map: int, boss: Rect2i, room: Rect2i) -> bool:
+	var home: Vector2 = Arena.spawn_feet(BossRoom.walk_of(boss).get_center())
+	var sight: float = Config.BOSS2["sight_px"] if map == Config.MAP_DUNGEON2 else Config.BOSS["sight_px"]
+	var floor: Rect2i = BossRoom.walk_of(room)
+	for y: int in range(floor.position.y, floor.end.y):
+		for x: int in range(floor.position.x, floor.end.x):
+			var feet: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if not Arena.terrain_blocked(data, Vector2i(x, y)) and feet.distance_to(home) <= sight \
+					and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet)):
+				return true
+	return false
 
 
 ## Of the rooms the ambushes left (`rows`: _pick's): those deep enough for an elite (● R70), in which one can walk round a tomb first, then dead ends,

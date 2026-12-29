@@ -305,6 +305,23 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
 	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
 }
+## PROVISIONAL, all of it (docs/design/combat.md "시프"; Thief, alone with --test-thief). THIEF_LOOK, THIEF_WEAPON: whose clothes he wears and which
+## weapon he holds till his own are drawn. One blade: its damage, its reach (the pickaxe's: a heretic stops at HERETIC_ATTACK_RANGE_PX, and with the 20
+## of the design a thief who stood his ground never touched one) and arc; his swing plays THIEF_PACE times as fast as the sword's. The run: what
+## a blade that meets somebody adds, the most of it, the percent of damage a point gives, how long it stays with nobody met, then a point gone
+## every THIEF_RUN_FADE_TICKS. THIEF_RUN_TOLD: a run of at least this much says that it broke.
+const THIEF_LOOK: String = "archer"
+const THIEF_WEAPON: StringName = &"sword"
+const THIEF_DAMAGE: int = 5
+const THIEF_REACH_PX: float = 22.0
+const THIEF_ARC_DEG: float = 110.0
+const THIEF_PACE: int = 2
+const THIEF_RUN_PER_BLADE: int = 5
+const THIEF_RUN_MOST: int = 100
+const THIEF_RUN_PCT: float = 0.6
+const THIEF_RUN_KEPT_TICKS: int = 240
+const THIEF_RUN_FADE_TICKS: int = 6
+const THIEF_RUN_TOLD: int = 20
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40

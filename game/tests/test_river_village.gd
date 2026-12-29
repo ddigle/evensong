@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_walks()
 	_check_widths()
 	_check_altar_away()
+	_check_astride()
 	_check_heights()
 	_check_seeds()
 	_check_saves()
@@ -588,6 +589,28 @@ func _check_trial_worlds() -> void:
 			main.get_parent().remove_child(main)
 			main.free()
 	SaveWorldTest._remove_dir(dir)
+
+
+## Laid out anew, a village whose altar stands across its edge (AltarMove lets it) has it at home again, whole and once.
+func _check_astride() -> void:
+	var want: WorldData = oak()
+	var tried: int = 0
+	for at: Vector2i in [Vector2i(59, 24), Vector2i(59, 33), Vector2i(3, 43), Vector2i(34, 43), Vector2i(43, 43), Vector2i(59, 43)] as Array[Vector2i]:
+		var d: WorldData = oak()
+		var o: Vector2i = Village.origin_of(d)
+		var home: Rect2i = d.altar_rect
+		NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+		d.refresh_altar_rect()
+		var rect: Rect2i = Rect2i(o + at, Config.ALTAR_FOOTPRINT)
+		if not AltarMove.place_refusal(d, rect).is_empty():
+			continue
+		tried += 1
+		NewWorldsTest.put(d, AltarMove.place_edits(rect))
+		NewWorldsTest.put(d, [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, o + Village.layout(kind).solid[0], WorldData.PLACEABLE_VILLAGE_FLOOR)] as Array[EditLog.WorldEdit])
+		d.refresh_altar_rect()
+		check(d.altar_rect == rect and Village.refit(d), "an altar at %s, and the village is laid out anew" % at)
+		check(d.altar_rect == home and d.layers[WorldData.Layer.PLACEABLE] == want.layers[WorldData.Layer.PLACEABLE], "the altar of %s is at home and nowhere else" % at)
+	check(tried >= 3, "%d places across the edge" % tried)
 
 
 func l_size() -> Vector2i:
