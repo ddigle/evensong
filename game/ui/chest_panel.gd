@@ -23,6 +23,10 @@ const SHARED: String = "모두 함께 씁니다"
 
 var inventory: Inventory
 var chest: WorldData.Chest
+## The player's class (Main), for the mark of gear better than their own.
+var class_id: String = ""
+## What the recipe kept on the screen is still short of (Hud.pin_needs): the slots that have some are marked.
+var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
 var rect: Rect2i = Rect2i()
 var map: int = Config.MAP_SURFACE
@@ -174,6 +178,23 @@ func _draw() -> void:
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in chest.slots.size():
 		_slot(slot_origin(i), chest.slots[i])
+		if better(i):
+			ShopPanel.draw_better(self, slot_origin(i))
+		if needed(i):
+			Hud.draw_needed(self, slot_origin(i))
+
+
+## Whether chest slot `i` has gear better than the player's own (the merchant's arrow, ShopPanel.better's rule).
+func better(i: int) -> bool:
+	return Gear.betters(inventory, chest.slots[i], class_id)
+
+
+## Whether chest slot `i` has what the recipe kept on the screen is still short of.
+func needed(i: int) -> bool:
+	if not needs.is_valid():
+		return false
+	var short: Array[Crafting.Ingredient] = needs.call()
+	return Crafting.does_any(chest.slots[i], short)
 
 
 func _slot(o: Vector2i, stack: ItemStack) -> void:

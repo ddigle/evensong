@@ -329,8 +329,10 @@ func _init() -> void:
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
+	chest.needs = pin_needs
 	add_child(chest)
 	shop = ShopPanel.new()
+	shop.needs = pin_needs
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
@@ -561,6 +563,8 @@ var peek: Dictionary[StringName, int] = {}
 var peeking: bool = false
 ## IMPL (px): how many, their icons' step, and the room left before the skill row and after the prompt.
 const PEEKS: int = 3
+## IMPL (px): the side of the gold corner on a slot with what the kept recipe is short of (draw_needed).
+const NEEDED: int = 6
 const PEEK_STEP: int = 18
 const PEEK_GAP: int = 6
 
@@ -770,6 +774,8 @@ func _pin(r: Crafting.Recipe) -> void:
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
 	_pin_seen = _pin_look()
 	crafting.queue_redraw()
+	chest.queue_redraw()
+	shop.queue_redraw()
 	_redraw_soon()
 
 
@@ -783,6 +789,22 @@ func _pin_look() -> Vector2i:
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
+
+
+## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
+func pin_needs() -> Array[Crafting.Ingredient]:
+	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	return short + Crafting.ores_of(short, inventory, pin_chests)
+
+
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
+static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in NEEDED:
+		var from: int = SLOT - 2 - NEEDED + y
+		ci.draw_rect(Rect2(Vector2(o + Vector2i(from, 2 + y)), Vector2.ONE), FRAME_DARK)
+		if y < NEEDED - 1:
+			ci.draw_rect(Rect2(Vector2(o + Vector2i(from + 1, 2 + y)), Vector2(NEEDED - 1 - y, 1)), SELECT)
 
 
 func _pin_full() -> bool:
@@ -1126,7 +1148,7 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -1137,7 +1159,7 @@ func card_now() -> InfoCard.Content:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
-		return InfoCard.of_armor(inventory.armor, from)
+		return InfoCard.of_armor(inventory.armor, from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
 	if crafting.is_open():
@@ -1628,8 +1650,18 @@ func _draw_hud() -> void:
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
+	for i: int in better_slots():
+		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or inventory.armor != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's arrow). None while it is shut: the hotbar is
+## looked at in a fight.
+func better_slots() -> Array[int]:
+	if not open or inventory == null or player == null or not is_instance_valid(player):
+		return []
+	return Gear.bettering(inventory, player.class_id(), Main.weapon_slot(inventory, player.class_id()))
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
