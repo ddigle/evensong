@@ -1,6 +1,6 @@
 class_name Runner
 extends RefCounted
-## The last one of a fight runs for help (docs/design/foes.md, 발굴; Config.RUNNER_*; the first dungeon, offline only so far): two of the heretics
+## The last one of a fight runs for help (docs/design/foes.md, 발굴; Config.RUNNER_*; the first dungeon): two of the heretics
 ## near each other fell within a short while and only a plain knife is left awake, so he leaves the players alone, shouts and runs to the nearest heretic
 ## who has seen nobody; those near that one then come to where he set out, he with them. Killed on the way he calls nobody; held up, or too long
 ## under way, he comes back and fights. Once a fight, and nobody who was called runs himself. Nobody new comes up for it. Nothing is saved.
@@ -15,13 +15,6 @@ var _now: int = 0
 var _fallen: Dictionary[int, Array] = {}  # id: [tick, feet]
 var _seeker: HereticSim = null
 var _map: WayMap = null
-var _events: Array[StringName] = []
-
-
-func take_events() -> Array[StringName]:
-	var out: Array[StringName] = _events
-	_events = []
-	return out
 
 
 func step(a: Arena) -> void:
@@ -100,7 +93,7 @@ func _set_out(a: Arena, h: HereticSim, to: HereticSim, way: PackedVector2Array) 
 	h.march.clear()
 	_way = way
 	h.stuck = 0
-	_events.append(&"runs")
+	a.told.emit(NetProtocol.Note.RUNNER_RUNS, origin, 0)
 	a.count("runners")
 	_forget()
 
@@ -116,7 +109,7 @@ func _step_run(a: Arena) -> void:
 	ticks += 1
 	if not him.alive() or not a.heretics.has(him):
 		if a.heretics.has(him):
-			_events.append(&"caught")
+			a.told.emit(NetProtocol.Note.RUNNER_CAUGHT, origin, 0)
 			a.count("runners_caught")
 		_over()
 	elif him.taunted():
@@ -145,7 +138,7 @@ func _call(a: Arena) -> void:
 		if h == him or _can_be_called(h) and h.pos.distance_to(him.pos) <= Config.RUNNER_NEAR_PX:
 			_send(h)
 			n += 1
-	_events.append(&"came")
+	a.told.emit(NetProtocol.Note.RUNNER_CAME, origin, 0)
 	a.count("runners_came")
 	a.count("runners_called", n - 1)
 	_over()

@@ -1972,6 +1972,8 @@ const RUNNER_SPEED: float = 64.0
 const RUNNER_SHOUT_TICKS: int = 75
 const RUNNER_TICKS: int = 20 * 60
 const RUNNER_THERE_PX: float = 2.0 * TILE
+## PROVISIONAL: a player so near where he set out (about half a screen) is of that fight, and hears of him.
+const RUNNER_HEARD_PX: float = 16.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

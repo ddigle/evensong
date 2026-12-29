@@ -1006,11 +1006,12 @@ const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬�
 const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
 	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
 ## The last one of a fight runs for help (Runner; 임시 글).
-const RUNNER: Dictionary[StringName, String] = {&"runs": "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요",
-	&"caught": "아무도 부르지 못했습니다", &"came": "불려 온 이단들이 이쪽으로 옵니다"}
+const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
+const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
+const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
-const TOMB_WARNED: String = "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 한 번 더 눌러 엽니다"
+const TOMB_WARNED: String = "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 다시 눌러 엽니다"
 ## The same on the others' screens: who pressed.
 const TOMB_FRIEND: String = "%s 님이 무덤을 열려고 합니다"
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
@@ -1022,7 +1023,8 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
-	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON}
+	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
+	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
