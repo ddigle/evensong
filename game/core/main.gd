@@ -3527,7 +3527,7 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 		Tier1.ANVIL:
 			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores, digger)])
 		Tier1.LEADER:
-			return PackedStringArray(["", NamesKo.NEXT_LEADER if weapon.is_empty() else NamesKo.next_weapon(weapon)])
+			return PackedStringArray(["", NamesKo.next_leader(inv.count_of(&"potion_healing")) if weapon.is_empty() else NamesKo.next_weapon(weapon)])
 		Tier1.RELIC_BENCH:
 			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
 		Tier1.RAISE:
@@ -3544,44 +3544,45 @@ static func weapon_wanted(inv: Inventory, class_id: String) -> StringName:
 	return StringName("%s_t1" % own)
 
 
-## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, and whether a fall there
-## is still to be spoken of or was.
+## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to
+## go to the leader with.
+const LEADER_POTIONS: int = 3
+## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
+## is still to be spoken of, and of what it was.
 const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
 var _leader_met: bool = false
 var _leader_until: int = -1
-var _leader_lacks: Array[StringName] = []
+var _leader_lack: StringName = &""
 var _leader_fell: bool = false
-var _leader_told: bool = false
+var _leader_told: Dictionary[StringName, bool] = {}
 
 
-## Up again from his first fall at the first dungeon's leader, he is told what would have helped, unless he had both.
+## Up again from a fall at the first dungeon's leader, he is told of one thing that would have helped, of each once.
 func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
-	if _leader_told or progress == null or progress.boss_defeated:
+	if progress == null or progress.boss_defeated:
 		return
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON else null
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
-				_leader_lacks = lacks(player.inventory)
+				_leader_lack = lacks(player.inventory)
 			_leader_met = true
 			_leader_until = _ticks_run + LEADER_FALL_TICKS
 		elif _leader_fell and current_map == Config.MAP_SURFACE:
-			_leader_told = true
-			if not _leader_lacks.is_empty():
-				hud.note(NamesKo.hold_out(_leader_lacks), Config.NOTE_GOAL_MS)
+			_leader_fell = false
+			if not _leader_lack.is_empty() and not _leader_told.has(_leader_lack):
+				_leader_told[_leader_lack] = true
+				hud.note(NamesKo.hold_out(_leader_lack), Config.NOTE_GOAL_MS)
 	elif _ticks_run <= _leader_until:
 		_leader_fell = true
 
 
-## Which of armour and a healing potion bag `inv` has not got.
-static func lacks(inv: Inventory) -> Array[StringName]:
-	var out: Array[StringName] = []
-	if inv.armor == null:
-		out.append(&"armor_t1")
-	if inv.count_of(&"potion_healing") == 0:
-		out.append(&"potion_healing")
-	return out
+## What bag `inv` wants the most for the leader: the potions, then armour (&"": it has both).
+static func lacks(inv: Inventory) -> StringName:
+	if inv.count_of(&"potion_healing") < LEADER_POTIONS:
+		return &"potion_healing"
+	return &"armor_t1" if inv.armor == null else &""
 
 
 ## loop 12-23: the boss's relic lies on the ground, its winner's bag being full.
