@@ -124,6 +124,12 @@ func _check_who() -> void:
 	check_eq(says.call(h, feet, 4, many), &"", "a tree between them")
 	for y: int in range(-4, 5):
 		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), 0)
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), WorldData.PLACEABLE_VILLAGE_WATER)
+	check_eq(says.call(h, feet, 5, many), &"farmer", "over the brook he does")
+	for y: int in range(-4, 5):
+		d.set_value(WorldData.Layer.PLACEABLE, wall + Vector2i(0, y), 0)
+	check_eq(says.call(VillagerHello.new(), feet, -1, many), &"farmer", "and under a clock that stands still")
 	# another speaks
 	var other: VillagerView = folk.views.filter(func(o: VillagerView) -> bool: return o != v and o.visible)[0]
 	other.bubble.set_process(false)

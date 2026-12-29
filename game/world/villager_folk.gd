@@ -214,7 +214,7 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
 		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
-		if far <= least and free and may.call(v.id) and VillagerHello.sees(data, v.position, player_feet):
+		if far <= least and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
 			least = far
 			best = v.id
 	return best

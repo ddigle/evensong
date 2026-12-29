@@ -5837,7 +5837,7 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
-## --test-hello: the local player three tiles from villager `id`, where the clock has it, in its sight: it says hello.
+## --test-hello: the local player three tiles from villager `id` (east of it, or north), where the clock has it, in its sight: it says hello.
 func put_test_hello(id: StringName) -> void:
 	raise_village(true)
 	step_folk()
@@ -5845,11 +5845,12 @@ func put_test_hello(id: StringName) -> void:
 	if folk != null and world.visible:
 		its.assign(folk.views.filter(func(v: VillagerView) -> bool: return v.id == id and v.visible))
 	for i: int in 16 if not its.is_empty() else 0:
-		var at: Vector2 = its[0].position + Vector2.from_angle(i * TAU / 16.0) * 3.0 * Config.TILE
+		var at: Vector2 = its[0].position + Vector2.from_angle(i * TAU / 16.0 - (PI / 2.0 if CliOptions.current().test_hello_north else 0.0)) * 3.0 * Config.TILE
 		var c: Vector2i = Aim.feet_cell(at)
-		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c) and VillagerHello.sees(world.data, its[0].position, at):
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c) and Combat.ground_clear(world.data, its[0].position, at):
 			player.teleport(at)
 			camera.follow()
+			hello._wait = 0  # before it walks on
 			print("EVENSONG_TEST_HELLO id=%s at=%s" % [id, c])
 			return
 	print("EVENSONG_TEST_HELLO none")

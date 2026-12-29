@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films a villager saying hello to the local player (VillagerHello): the turn, the hop and the words. For list.txt:
 ##   script|film.gd|--seed=8 --time=9000 --test-hello=farmer --test-no-spawns --test-no-creatures
-## Pictures: OUT/hello_<villager>_<ticks since it began>.png
+## Pictures: OUT/hello_<village>_<weather>_<day or dusk ..>_<villager>[_north]_<ticks since it began>.png
 const AGES: PackedInt32Array = [0, 4, 8, 12, 18, 60, 130]
 
 
@@ -16,22 +16,31 @@ func _go() -> void:
 	while not current_scene is Main or View3D.live == null and not blind:
 		await process_frame
 	var main: Main = current_scene
+	var id: StringName = CliOptions.current().test_hello
+	while main.folk == null:
+		await physics_frame
+	for i: int in main.folk.views.size():  # it may have begun before the picture was there
+		main.folk.views[i].bubble.hush()
+	main.folk._hails.clear()
+	main.hello = VillagerHello.new()
+	main.put_test_hello(id)
 	var ticks: int = 0
-	while main.folk == null or main.folk._hails.is_empty():
+	while main.folk._hails.is_empty():
 		await physics_frame
 		ticks += 1
 		if ticks > 600:
 			print("FILM no hello")
 			quit(1)
 			return
-	var id: StringName = CliOptions.current().test_hello
+	var what: String = "%s_%s_%s_%s%s" % [str(Village.Kind.keys()[Village.kind_of(main.world.data)]).to_lower(), Weather.NAMES[main.weather().kind()],
+		DayClock.PHASE_NAMES[main.day_clock.phase()], id, "_north" if CliOptions.current().test_hello_north else ""]
 	var shots: Dictionary[String, Image] = {}
 	var age: int = 0
 	for at: int in AGES:
 		while age < at:
 			await physics_frame
 			age += 1
-		var name: String = "hello_%s_%03d" % [id, at]
+		var name: String = "hello_%s_%03d" % [what, at]
 		print("FILM %s" % name)
 		if not blind:
 			await RenderingServer.frame_post_draw
