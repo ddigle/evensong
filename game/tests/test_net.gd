@@ -908,8 +908,8 @@ func _check_enemy_codec() -> void:
 ## 2-4a (v18): every kind idle, attacking and dead, ordinary and elite: its bytes, its tail, the round trip and what is refused.
 func _check_enemy_kinds_codec() -> void:
 	check(HereticSim.KINDS.size() <= 256, "format-29: the kinds fit their byte")
-	check_eq([NetProtocol.MARK_TRICK, NetProtocol.MARK_PRAYING, NetProtocol.MARKS_SPARE], [0x08, 0x10, 0x20], "format-29: the marks byte's bits 3-5, where the kind was")
-	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARK_TRICK | NetProtocol.MARK_PRAYING | NetProtocol.MARKS_SPARE | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED,
+	check_eq([NetProtocol.MARK_TRICK, NetProtocol.MARK_PRAYING, NetProtocol.MARK_TORCH], [0x08, 0x10, 0x20], "format-29: the marks byte's bits 3-5, where the kind was")
+	check_eq(NetProtocol.MARKS_SKILL | NetProtocol.MARK_TRICK | NetProtocol.MARK_PRAYING | NetProtocol.MARK_TORCH | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED,
 		0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
@@ -989,7 +989,7 @@ func _check_enemy_kinds_codec() -> void:
 
 ## format-29: the record's bytes written out by hand (an elite root, slowed, attacking: its kind in the 19th byte, nothing of it in the marks
 ## byte, its tail after the kind), each kind by its place in HereticSim.KINDS, and what the two bytes refuse: a kind the table has not, a
-## spare bit of the marks byte (bits 3-5: where the kind was until v28).
+## trick or a prayer in the marks byte (bits 3-5: where the kind was until v28) of one that has none.
 func _check_enemy_kind_byte() -> void:
 	var e: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
 	e.id = 0x01020304
@@ -1033,10 +1033,16 @@ func _check_enemy_kind_byte() -> void:
 		var unknown: PackedByteArray = plain.duplicate()
 		unknown[kind_at] = k
 		check(not NetProtocol.decode_enemies(unknown).ok, "format-29: kind %d, none of the table's, is refused" % k)
-	for bit: int in [0x08, 0x10, 0x20, 0x38]:
+	for bit: int in [0x08, 0x10, 0x18, 0x38]:
 		var spare: PackedByteArray = plain.duplicate()
 		spare[marks_at] = bit
-		check(not NetProtocol.decode_enemies(spare).ok, "format-29: the marks byte's spare bit, and a trick or a prayer of a plain knife (%d), are refused" % bit)
+		check(not NetProtocol.decode_enemies(spare).ok, "format-29: a trick or a prayer of a plain knife (%d) is refused" % bit)
+	var lit: PackedByteArray = plain.duplicate()
+	lit[marks_at] = NetProtocol.MARK_TORCH
+	var bearer: HereticSim = HereticSim.new()
+	bearer.torch = true
+	check(NetProtocol.decode_enemies(lit).enemies[0].torch and not NetProtocol.decode_enemies(plain).enemies[0].torch
+		and NetProtocol.enemy_of(bearer, 1).marks() == NetProtocol.MARK_TORCH and not NetProtocol.enemy_of(bearer, 1).same_as(knife), "a procession's torch is the bit left")
 	_check_enemy_tricks()
 	var marked: PackedByteArray = plain.duplicate()
 	marked[marks_at] = NetProtocol.MARKS_SKILL | NetProtocol.MARK_ELITE | NetProtocol.MARK_SHIELDED

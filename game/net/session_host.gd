@@ -2413,14 +2413,16 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world). Past its end the night's procession of the file is over and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
-## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on.
+## (_send_world). Past its end the night's procession is let go and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
 	day.step()
-	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
-		s.loaded.procession = null
+	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
+	var walk: Procession = sa.procession if sa != null else null
+	if walk != null and WorldProgress.day_began(before, day.ticks):
+		walk.night_over()
 	var progress: WorldProgress = world_progress()
 	if progress != null:
 		progress.people = s.members.size()
@@ -2433,6 +2435,13 @@ func _step_day() -> void:
 				_break_day(stood)
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
+		if walk != null and progress != null and day.phase() == DayClock.Phase.DUSK:
+			var from: Vector2 = walk.call_up(sa.spread, sa.data.world_seed, progress.day)
+			if from != Vector2.ZERO:
+				tell(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE, true)
+	if walk != null:
+		for e: StringName in walk.take_events():
+			tell(Procession.NOTES[e], Walls.NO_CELL, Procession.compass(walk.place - sa.data.altar_center_px()), Config.MAP_SURFACE, true)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w != null and w.data != null and not s.bots.finishing:
 		star.follow(w.data, s.sky_day(), day.ticks)
@@ -3961,6 +3970,8 @@ func _apply_loaded_combat() -> void:
 	for map: int in maps:
 		var rec: WorldSave.ArenaRecord = s.loaded.arenas.get(map, null)
 		WorldSave.apply_arena(arenas[map], rec)
+	if arenas.has(Config.MAP_SURFACE):
+		arenas[Config.MAP_SURFACE].procession.from_file(s.loaded.procession)
 	WorldSave.apply_herd(herd_on(Config.MAP_SURFACE), s.loaded.herd)
 	WorldSave.apply_boss(boss_fight(), s.loaded.boss)
 	WorldSave.apply_boss(boss_fight(Config.MAP_DUNGEON2), s.loaded.boss2)  # 2-4c (a file from before it: asleep, its pillars whole)
@@ -4004,8 +4015,9 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null and spread == null:
 		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
 	if s.loaded != null:
-		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss or a procession: the file's as they were
-		live.procession = s.loaded.procession  # (the procession until that night is over: _step_day)
+		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss: the file's as it was
+	if arenas.has(Config.MAP_SURFACE):
+		live.procession = arenas[Config.MAP_SURFACE].procession.record()
 	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
 
 
