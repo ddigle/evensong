@@ -316,6 +316,8 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
+		_prop(FixtureView.TOMB_SEALED, &"tomb_sealed")
+		_prop(FixtureView.TOMB_OPEN, &"tomb_open")
 		for id: String in ItemView.FABLE_WORLD:
 			if not id.begins_with("wild_"):
 				_prop(ItemView.world_picture(StringName(id)), StringName(id))

@@ -1,0 +1,251 @@
+class_name Tomb
+extends RefCounted
+## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice, once a
+## world. Then its candles go out, and an elite root and packs of hounds come up round it, inside its room; the root dead, the tomb is empty and its
+## reward lies before it. Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on the map.
+## All that is saved of it is what the map says (WorldData.PLACEABLE_TOMB_*): open means its root has not been killed yet. So the fight goes on by one
+## rule after a file was read and after its players fell and came back (_left_here): the root in the room is the tomb's (nobody else's comes
+## up there: Arena.kept_quiet), and one more pack comes; no root there, and it all begins anew.
+
+## A second F so soon after the first is the same press.
+const SURE_FROM_TICKS: int = 20
+const VALUES: Array[int] = [WorldData.PLACEABLE_TOMB_SEALED, WorldData.PLACEABLE_TOMB_OPEN, WorldData.PLACEABLE_TOMB_EMPTY]
+
+var rect: Rect2i = Rect2i()
+## Its room's floor.
+var floor: Rect2i = Rect2i()
+## Ticks left in which one more F opens it (0: the next only warns).
+var sure: int = 0
+var root: HereticSim = null
+var pack: Array[HereticSim] = []
+## Whether it was looked who of an earlier look at this fight is still there.
+var _looked: bool = false
+var _rise_in: int = Config.TOMB_RISE_TICKS
+var _packs: int = Config.TOMB_PACKS
+var _next_in: int = 0
+var _events: Array[StringName] = []
+
+
+## The tomb on map `d` (no area: none), in whichever state.
+static func on(d: WorldData) -> Rect2i:
+	var first: int = -1  # of all three: its edits come a tile at a time
+	for v: int in VALUES:
+		var i: int = d.layers[WorldData.Layer.PLACEABLE].find(v)
+		if i >= 0 and (first < 0 or i < first):
+			first = i
+	return Rect2i(Vector2i(first % d.size.x, first / d.size.x), Config.TOMB_FOOTPRINT) if first >= 0 else Rect2i()
+
+
+static func sealed_at(d: WorldData, c: Vector2i) -> bool:
+	return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TOMB_SEALED
+
+
+static func edits(at: Rect2i, value: int) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	for y: int in range(at.position.y, at.end.y):
+		for x: int in range(at.position.x, at.end.x):
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), value))
+	return out
+
+
+## Where it lies in a room with floor `room`: in the middle, the odd row before it.
+static func rect_in(room: Rect2i) -> Rect2i:
+	return Rect2i(room.position + (room.size - Config.TOMB_FOOTPRINT) / 2, Config.TOMB_FOOTPRINT)
+
+
+## Its place on map `d`: in the first of `rooms` where nothing lies or was built on its tiles or round them (so it shuts nobody's way) and none of
+## `bodies` (feet) stands there. No area: none.
+static func spot(d: WorldData, rooms: Array[Rect2i], bodies: Array[Vector2]) -> Rect2i:
+	var keep: Dictionary[Vector2i, bool] = SurfaceGen.shrine_keep_clear(d, bodies)
+	for id: int in d.drops:
+		keep[d.drops[id].pos / Config.TILE] = true
+	for room: Rect2i in rooms:
+		var at: Rect2i = rect_in(room)
+		var free: bool = true
+		for y: int in range(at.position.y - 1, at.end.y + 1):
+			for x: int in range(at.position.x - 1, at.end.x + 1):
+				var c: Vector2i = Vector2i(x, y)
+				if Movement.is_blocked(d, c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or (at.has_point(c) and keep.has(c)):
+					free = false
+		if free:
+			return at
+	return Rect2i()
+
+
+func setup(at: Rect2i, rooms: Array[Rect2i]) -> void:
+	rect = at
+	floor = at.grow(2)
+	for r: Rect2i in rooms:
+		if r.encloses(at):
+			floor = r
+
+
+func take_events() -> Array[StringName]:
+	var out: Array[StringName] = _events
+	_events = []
+	return out
+
+
+func is_open(a: Arena) -> bool:
+	return a.data.get_value(WorldData.Layer.PLACEABLE, rect.position) == WorldData.PLACEABLE_TOMB_OPEN
+
+
+## Whether nobody else's enemy comes up on tile `c`: in its room, until it is empty.
+func keeps(d: WorldData, c: Vector2i) -> bool:
+	return floor.has_point(c) and d.get_value(WorldData.Layer.PLACEABLE, rect.position) != WorldData.PLACEABLE_TOMB_EMPTY
+
+
+## Open, and somebody up in its room: no other enemy comes meanwhile.
+func fought(a: Arena, players: Array[Player]) -> bool:
+	return is_open(a) and not _here(players).is_empty()
+
+
+## F on it, shut: the first warns, one more within Config.TOMB_SURE_TICKS opens it (the edits to apply).
+func press() -> Array[EditLog.WorldEdit]:
+	if sure == 0:
+		sure = Config.TOMB_SURE_TICKS
+		_events.append(&"warned")
+		return []
+	if sure > Config.TOMB_SURE_TICKS - SURE_FROM_TICKS:
+		return []
+	emptied()
+	_looked = true
+	_events.append(&"opened")
+	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
+
+
+func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
+	sure = maxi(sure - 1, 0)
+	if not is_open(a):
+		return []
+	var here: Array[Player] = _here(players)
+	if not _looked:
+		_left_here(a)
+	if root == null:
+		if not here.is_empty():
+			_rise_in -= 1
+			if _rise_in <= 0:
+				_rise(a, here)
+		return []
+	if not root.alive():
+		return _won(a)
+	if _packs > 0 and not here.is_empty():
+		if pack.all(func(h: HereticSim) -> bool: return not h.alive()):
+			_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
+		_next_in -= 1
+		if _next_in <= 0:
+			_send(a, here)
+	return []
+
+
+func _here(players: Array[Player]) -> Array[Player]:
+	return players.filter(func(p: Player) -> bool: return p.vitals.alive() and floor.has_point(Aim.feet_cell(p.sim_position)))
+
+
+## The root and the hounds an earlier look at this fight left in the room (a dead root still lying there: it was killed, and the file written before
+## the tomb knew).
+func _left_here(a: Arena) -> void:
+	_looked = true
+	for h: HereticSim in a.heretics:
+		if h.kind == HereticSim.ROOT and h.elite and not h.trick and floor.has_point(Aim.feet_cell(h.pos)):
+			root = h
+	if root == null:
+		return
+	pack = a.heretics.filter(func(h: HereticSim) -> bool: return h.kind == HereticSim.HOUND and h.alive() and floor.has_point(Aim.feet_cell(h.home)))
+	_packs = 1
+	_next_in = Config.TOMB_PACK_TICKS
+
+
+func _rise(a: Arena, here: Array[Player]) -> void:
+	var at: Array[Vector2] = _places(a, here, 1, true)
+	if at.is_empty():
+		_rise_in = Config.TOMB_RISE_TICKS  # everything built over: looked at again
+		return
+	while a.tricks_on and a.trick_of(a.next_id):
+		a.next_id += 1  # the one that spits: the other goes under and comes up anywhere, and which it is comes from its number after a file was read too
+	root = a.spawn_heretic(at[0], HereticSim.ROOT, true)
+	root.cooldown = root.cooldown_ticks()
+	_came(a, root, here)
+	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	a.count("tombs")
+	_send(a, here)
+
+
+func _send(a: Arena, here: Array[Player]) -> void:
+	_next_in = Config.TOMB_PACK_TICKS
+	var at: Array[Vector2] = _places(a, here, Config.TOMB_PACK * a.people_pct() / 100, false)
+	if at.is_empty():
+		return
+	_packs -= 1
+	pack.clear()
+	for feet: Vector2 in at:
+		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND)
+		h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (at.size() + 1)  # not all at once
+		_came(a, h, here)
+		pack.append(h)
+
+
+func _came(a: Arena, h: HereticSim, here: Array[Player]) -> void:
+	h.alert_by = here[0].get_instance_id()
+	h.alert_ticks = Config.HERETIC_ALERT_TICKS
+	a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE))
+
+
+## Up to `n` free feet points in the room: those off every player first (Config.TOMB_CLEAR_PX), of them the nearest to the tomb (`seen`: in somebody's
+## sight before that, or the root, which stays where it comes up, would meet nobody); then the farthest from the players.
+func _places(a: Arena, here: Array[Player], n: int, seen: bool) -> Array[Vector2]:
+	var rows: Array[Array] = []
+	var middle: Vector2 = Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) / 2.0
+	for y: int in range(floor.position.y, floor.end.y):
+		for x: int in range(floor.position.x, floor.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			var feet: Vector2 = Arena.spawn_feet(c)
+			if not Movement.can_stand(a.data, feet) or Arena.in_doorway(a.data, feet) \
+					or a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and Aim.feet_cell(h.pos) == c):
+				continue
+			var off: float = INF
+			for p: Player in here:
+				off = minf(off, p.sim_position.distance_to(feet))
+			if off < Config.TOMB_CLEAR_PX:
+				rows.append([2, -off, y, x])
+			else:
+				rows.append([int(seen and not Ambush._seen(a, here, feet)), feet.distance_to(middle), y, x])
+	rows.sort()
+	var out: Array[Vector2] = []
+	for row: Array in rows.slice(0, n):
+		var x: int = row[3]
+		var y: int = row[2]
+		out.append(Arena.spawn_feet(Vector2i(x, y)))
+	return out
+
+
+## Its root is dead: empty, and the reward on the floor before it, both in one go (so no file has one without the other). While the ground holds no
+## more it waits.
+func _won(a: Arena) -> Array[EditLog.WorldEdit]:
+	if a.data.drops.size() + a.drops_due.size() + Config.TOMB_REWARD.size() > Config.MAX_DROPS:
+		return []
+	var out: Array[EditLog.WorldEdit] = edits(rect, WorldData.PLACEABLE_TOMB_EMPTY)
+	for i: int in Config.TOMB_REWARD.size():
+		var item: StringName = Config.TOMB_REWARD[i][0]
+		var n: int = Config.TOMB_REWARD[i][1]
+		var serial: int = a.data.new_drop_id()
+		if item == Config.ANY_CRYSTAL:
+			item = Element.elite_crystal(serial)
+		var tile: Vector2i = Vector2i(rect.position.x + i % rect.size.x, rect.end.y)
+		var free: Vector2i = WorldItems.bag_cell(a.data, Arena.spawn_feet(tile))
+		var centre: Vector2i = (tile if free == Walls.NO_CELL else free) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+		out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(serial, item, n, ItemDB.normalize_grade(item), centre)))
+	emptied()
+	_events.append(&"won")
+	a.count("tombs_won")
+	return out
+
+
+## The map's last player left, or this fight is over: who came is looked for again (_left_here).
+func emptied() -> void:
+	root = null
+	pack.clear()
+	_looked = false
+	sure = 0
+	_rise_in = Config.TOMB_RISE_TICKS
+	_packs = Config.TOMB_PACKS

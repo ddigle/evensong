@@ -8,11 +8,11 @@ extends RefCounted
 ## OUTSIDE: past the map's edge (the press is taken, and refused). NOTHING: the press is free to be the prayer's tap. STATION (R82 craft-5): a
 ## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
-## stroked (VillageBeasts), on this machine only too.
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST }
+## stroked (VillageBeasts), on this machine only too. TOMB: the second dungeon's tomb, shut (Tomb.press; not in a session yet).
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, TOMB }
 
 
-## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82),
+## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82), the tomb,
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
 ## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), one of `beasts` to stroke, else nothing.
 static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null) -> Does:
@@ -31,6 +31,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.DOOR
 	if Crafting.station_aimed(d, p.sim_position, c) != null:
 		return Does.STATION
+	if Tomb.sealed_at(d, c):
+		return Does.TOMB
 	var lies: String = WorldItems.pickup_check(d, p.sim_position, c)
 	if lies.is_empty() or take_cell(p, c) != c:
 		return Does.PICK_UP
