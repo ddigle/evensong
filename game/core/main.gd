@@ -1800,6 +1800,8 @@ func ensure_combat(id: int) -> bool:
 		a.tomb.setup(Tomb.on(w.data), QuietRooms.tombs(w.data.world_seed, w.data.size, id))
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
+	if id == Config.MAP_DUNGEON:
+		a.runner = Runner.new()
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -2949,6 +2951,8 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(by)
 	elif options.test_room == "chapel":
 		player.teleport(a.chapel.gather_for_test(a))
+	elif options.test_room == "runner":
+		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
@@ -3385,6 +3389,15 @@ func _note_procession() -> void:
 		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
 
 
+## The last one of a fight runs for help, is caught or has called them: said.
+func _note_runner() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.runner == null:
+		return
+	for e: StringName in a.runner.take_events():
+		hud.note(NamesKo.RUNNER[e], Config.NOTE_GOAL_MS)
+
+
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3455,6 +3468,7 @@ func _guide_tick() -> void:
 		return
 	_note_ambush()
 	_note_chapel()
+	_note_runner()
 	_note_tomb()
 	_note_procession()
 	_note_loaded_bag()
