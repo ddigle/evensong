@@ -15,6 +15,7 @@ const FAR: Dictionary[int, float] = {BossSim.Attack.CLEAVE: 27.0, BossSim.Attack
 ## Ticks from the player's click to the leader's beginning.
 const SWUNG: int = 5
 
+var _of: String = "leader"  # whose words
 var _log: FileAccess
 var _kept: Dictionary[String, Image] = {}
 var _main: Main
@@ -34,8 +35,17 @@ func _go() -> void:
 	var attack: int = f.test_attack
 	var kind: String = String(BossSim.ATTACK_NAMES[attack])
 	if not OS.get_environment("OUT").is_empty():
-		_log = FileAccess.open("%s/leader_%s.txt" % [OS.get_environment("OUT"), kind], FileAccess.WRITE)
+		_log = FileAccess.open("%s/%s_%s.txt" % [OS.get_environment("OUT"), _of, kind], FileAccess.WRITE)
 	var p: Player = _main.player
+	await _film(f, p, attack, kind)
+	for name: String in _kept:
+		_kept[name].save_png("%s/%s.png" % [OS.get_environment("OUT"), name])
+	print("LEADER done")
+	quit()
+
+
+func _film(f: BossFight, p: Player, attack: int, kind: String) -> void:
+	_main.first_dodge.knows = true  # the signs by themselves, without the word over him (word.gd)
 	for i: int in 200:
 		_keep(f, p)
 		await process_frame
@@ -59,10 +69,6 @@ func _go() -> void:
 					await physics_frame
 				await _shot("%s%s_%s_%02d" % [kind, "swing" if swing else "", side, tick], f, p)
 				from = Engine.get_physics_frames() - tick
-	for name: String in _kept:
-		_kept[name].save_png("%s/%s.png" % [OS.get_environment("OUT"), name])
-	print("LEADER done")
-	quit()
 
 
 ## Both where they are to be, till what was before is gone from the picture.
@@ -101,7 +107,7 @@ func _shot(name: String, f: BossFight, p: Player) -> void:
 		line += " way=%.3f,%.3f" % [d.x, d.y]
 	for c: BossFight.Circle in f.circles:
 		line += " circle=%.1f,%.1f,%.1f" % [c.pos.x, c.pos.y, c.radius]
-	line += " map=%d deep=%s signs=" % [_main.current_map, DeepWarn.tells]
+	line += " map=%d deep=%s word=%s signs=" % [_main.current_map, DeepWarn.tells, p.head_name.text if p.head_name != null and p.head_name.visible else ""]
 	for s: DeepSign in DeepWarn.signs(_main.arenas[_main.current_map]):
 		line += "%s%s:%.2f," % ["!" if s.great else "", DeepSign.Shape.keys()[s.shape], s.fill]
 	print(line)

@@ -1,3 +1,4 @@
 script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=cleave
 script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=volley
 script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn
+script|word.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=cleave
