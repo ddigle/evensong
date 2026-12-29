@@ -6,7 +6,7 @@ extends SceneTree
 const AGES: PackedInt32Array = [-1, 2, 6, 12, 20, 32]
 const KINS: Array[StringName] = [&"wild", &"mushroom", &"stone", &"field"]
 ## The place in the large picture: so many of the window's px about it.
-const PLACE: Vector2i = Vector2i(150, 150)
+const PLACE: Vector2i = Vector2i(220, 200)
 
 
 func _initialize() -> void:
@@ -59,6 +59,7 @@ func _go() -> void:
 				shots[name] = root.get_texture().get_image()
 				var view: View3D = View3D.live
 				var on: Vector2 = view.cam.unproject_position(view.ground.at((Vector2(c) + Vector2(0.5, 0.0)) * Config.TILE))
+				on *= Vector2(shots[name].get_size()) / root.get_visible_rect().size  # the camera speaks of the game's px, the picture has the window's
 				var part: Rect2i = Rect2i(Vector2i(on) - PLACE / 2, PLACE).intersection(Rect2i(Vector2i.ZERO, shots[name].get_size()))
 				if part.has_area():
 					var near: Image = shots[name].get_region(part)
