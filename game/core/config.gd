@@ -1752,7 +1752,7 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 ## measured again.
 const VOWS_IN_SESSION: Array[StringName] = [&"few_wounds", &"stepped_aside"]
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
-## damage dealt, HP healed and damage his ward took (FightRecord.given). Standing far off is no way to take no blow.
+## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
 ## PROVISIONAL: how near the boss's room, still outside it, one is told what would break his vow as he goes in (tiles).
 const VOW_TELL_TILES: int = 4

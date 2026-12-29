@@ -38,9 +38,10 @@ func of(id: int, what: Did) -> int:
 	return by[id][what] if by.has(id) else 0
 
 
-## All that `id` gave to it: what he took off the boss (by the pillars' debris and by poison too), what he healed, what his ward took.
+## All that `id` gave to it: what he took off the boss (by the pillars' debris too; poison is in DAMAGE already), what he healed, what his oath kept
+## from everyone.
 func given(id: int) -> int:
-	return of(id, Did.DAMAGE) + of(id, Did.DEBRIS) + of(id, Did.POISON) + of(id, Did.HEALED) + of(id, Did.WARDED)
+	return of(id, Did.DAMAGE) + of(id, Did.DEBRIS) + of(id, Did.HEALED) + of(id, Did.WARDED)
 
 
 ## A tick of the fight with `players` on its map. So BLOWS and WARDED are right while it goes on too, but for what this very tick brings.
@@ -73,7 +74,8 @@ func _count(p: Player) -> Vector2i:
 	var now: Vector2i = Vector2i(p.blows_taken, p.ward_saved)
 	var since: Vector2i = now - _seen.get(id, now)
 	add(id, Did.BLOWS, since.x)
-	add(id, Did.WARDED, since.y)
+	var keeper: int = _as.get("paladin", id)
+	add(keeper, Did.WARDED, since.y)  # the oath is the paladin's, whoever it stood before
 	return now
 
 

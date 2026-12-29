@@ -2958,7 +2958,7 @@ func _vow_world() -> String:
 	return world_name if net.role != NetSession.Role.CLIENT else "guest-%x" % (world.data.world_seed & 0xFFFFFFFF)
 
 
-## A guest's: he paid for the call of his vow since he came in, or heard that it stands. From then on its end is told him (Note.CALL_WON), and the host's
+## A guest's: he paid for the call of his vow since he came in, or heard that it stands and is paid by him. From then on its end is told him (Note.CALL_WON), and the host's
 ## bits, which may come before or after that word, say nothing of it.
 var _vow_stands: bool = false
 
@@ -2969,8 +2969,9 @@ func _forget_stale_vow() -> void:
 		return
 	if net.role == NetSession.Role.CLIENT:
 		var heard: int = world_progress().heard_calls if world_progress() != null else -1
-		if heard >= 0 and not _vow_stands:  # held from an earlier evening: does that call still stand?
-			_vow_stands = heard & (1 << WorldProgress.boss_of_call(Vow.boss_of(vow.taken))) != 0
+		if heard >= 0 and not _vow_stands:  # held from an earlier evening: does that call still stand, and is it one he paid for?
+			var boss: int = WorldProgress.boss_of_call(Vow.boss_of(vow.taken))
+			_vow_stands = heard & (1 << boss) != 0 and world_progress().paid_by(boss) & (1 << Config.CLASSES.find(player.class_id())) != 0
 			if not _vow_stands:
 				vow.drop()
 		return
@@ -3042,7 +3043,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 		return
 	if net.client != null and net.client.combat != null and net.client.combat.last_tick < 0:
 		return  # just come: nothing heard yet of how the host's boss is
-	if not f.sim.awake():
+	if not f.sim.awake() or f.sim.state == BossSim.State.RETURN:  # he walks home to begin anew: asleep for one tick only, which a guest may not see
 		_vow_here = true
 		if vow.begun:
 			_vow_broken("reset", null)

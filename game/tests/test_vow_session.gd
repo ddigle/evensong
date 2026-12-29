@@ -60,7 +60,7 @@ func _check_share() -> void:
 		var r: FightRecord = FightRecord.new()
 		r.people = 2
 		r.add(ME, did, 7)
-		check_eq(r.given(ME), 7 if did in [Did.DAMAGE, Did.DEBRIS, Did.POISON, Did.HEALED, Did.WARDED] else 0, "%s counts" % Did.keys()[did])
+		check_eq(r.given(ME), 7 if did in [Did.DAMAGE, Did.DEBRIS, Did.HEALED, Did.WARDED] else 0, "%s counts" % Did.keys()[did])
 	for given: int in [Vow.share(FEW, 2) - 1, Vow.share(FEW, 2)] as Array[int]:
 		var r: FightRecord = _record(given)
 		check_eq(Vow.missed(FEW, r, ME, "cleric"), "share" if given < Vow.share(FEW, 2) else "", "given %d" % given)
@@ -189,7 +189,7 @@ func _check_fought() -> void:
 
 ## Not there from the waking on: broken as he sees it, or at the boss's fall.
 func _check_absent() -> void:
-	for how: String in ["came late", "went and came back", "just come", "went home", "down", "elsewhere", "not seen", "another world's"]:
+	for how: String in ["came late", "went and came back", "just come", "went home", "walks home", "down", "elsewhere", "not seen", "another world's"]:
 		_main.vow = Vow.new()
 		_main.hud._note_texts.clear()
 		_takes(FEW)
@@ -219,6 +219,9 @@ func _check_absent() -> void:
 			elif how == "went home":
 				why = "reset"
 				_looks(BossSim.State.SLEEP)
+			elif how == "walks home":  # his one tick of sleep fell between two of the host's words
+				why = "reset"
+				_looks(BossSim.State.RETURN)
 			elif how == "down":
 				why = "fell"
 				_p.vitals.life = Vitals.Life.DOWN
@@ -247,21 +250,26 @@ func _check_file() -> void:
 	_main.vow = Vow.new()
 
 
-## A vow from an earlier evening: gone when the call it was taken with is, once the host has said so. One whose call was heard to stand waits for the
-## word of the win, whichever of the two comes first.
+## A vow from an earlier evening: gone when the call it was taken with is, once the host has said so, and when the one that stands now was paid by others
+## alone. One whose call was heard to stand waits for the word of the win, whichever of the two comes first.
 func _check_stale() -> void:
-	for stood: bool in [false, true] as Array[bool]:
+	var progress: WorldProgress = _main.world_progress()
+	var paid: int = progress.paid_by(WorldProgress.BOSS_LEADER)
+	for how: String in ["over", "another's", "his"] as Array[String]:
+		var stood: bool = how == "his"
+		progress.set_paid(WorldProgress.BOSS_LEADER, 1 << Config.CLASSES.find("archer" if how == "another's" else _p.class_id()))
 		_main.vow = Vow.new()
 		_main.vow.take(FEW, _main._vow_world())
 		_main._vow_stands = false
 		_main.world_progress().heard_calls = -1
 		_main._watch_vow_in_session(null)
 		check_eq(_main.vow.taken, FEW, "nothing heard yet: it is held")
-		_main.world_progress().heard_calls = 1 << WorldProgress.BOSS_LEADER if stood else 1 << WorldProgress.BOSS_SAINT
+		_main.world_progress().heard_calls = 1 << WorldProgress.BOSS_LEADER if how != "over" else 1 << WorldProgress.BOSS_SAINT
 		_main._watch_vow_in_session(null)
 		_main.world_progress().heard_calls = 0
 		_main._watch_vow_in_session(null)
-		check_eq(_main.vow.taken, FEW if stood else &"", "its call %s" % ("stood: the word of the win ends it" if stood else "is over"))
+		check_eq(_main.vow.taken, FEW if stood else &"", "the call that stands: %s" % how)
+	progress.set_paid(WorldProgress.BOSS_LEADER, paid)
 	_main.vow = Vow.new()
 	_takes(FEW)
 	_main._watch_vow_in_session(null)
