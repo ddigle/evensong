@@ -361,8 +361,9 @@ class Brain:
 
 	## The saint is about to start something, or just did and it has not seen what: a fighter beside it keeps ready instead of swinging (with
 	## the breath for a dash it still swings when the swing ends a dash before a slam started now would land).
+	## An archer or a cleric is ready the same way once it has come close, and walks off.
 	func _blow_soon() -> bool:
-		if not melee or f.sim.stunned():
+		if f.sim.stunned() or not melee and f.sim.pos.distance_to(p.sim_position) > 60.0:
 			return false
 		if f.sim.state == BossSim.State.ATTACK:
 			return f.sim.state_ticks < react
@@ -408,7 +409,7 @@ class Brain:
 				t4.at = f.pillars[i].centre()
 				t4.radius = f.pillars[i].fall_radius
 				out.append(t4)
-		for q: BossFight.Bolt in f.bolts:
+		for q: BossFight.Bolt in f.bolts + a.bolts + a.spits:
 			if q.done:
 				continue
 			var line: BossFight.Beam = BossFight.Beam.new()  # the leader's bolts: the way each still flies
