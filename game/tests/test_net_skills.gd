@@ -467,13 +467,13 @@ func _check_skills_message_codec() -> void:
 ## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
 func _check_choose_codec() -> void:
 	var op: int = NetProtocol.Op.CHOOSE
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 25],
-		"CHOOSE is request 23, of 25 (HAND came after it): its map and the choice (2 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 26],
+		"CHOOSE is request 23, of 26 (HAND and SWAP came after it): its map and the choice (2 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	# A request is its number on the wire: the names in their order, a new one at the end only.
 	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
-		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand"]),
-		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE and HAND after them")
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand", "swap"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE, HAND and SWAP after them")
 	var keys: PackedStringArray = []
 	for key: String in NetProtocol.Op.keys():
 		keys.append(key.to_lower())
@@ -508,15 +508,15 @@ func _check_choose_codec() -> void:
 		check(not NetProtocol.decode_inputs(b).ok, "a CHOOSE of %d is refused (the whole packet)" % past)
 	var none_such: PackedByteArray = good.duplicate()
 	none_such[at - 1] = NetProtocol.Op.size()
-	check(not NetProtocol.decode_inputs(none_such).ok, "request 25 is none yet")
+	check(not NetProtocol.decode_inputs(none_such).ok, "request 26 is none yet")
 
 
-## v29: the HAND request (a villager's request handed over): request 24, the last, 3 B: its map, the villager's place in VillagerTalk.IDS, the
+## v29: the HAND request (a villager's request handed over): request 24, 3 B: its map, the villager's place in VillagerTalk.IDS, the
 ## low byte of the day it was asked on.
 func _check_hand_codec() -> void:
 	var op: int = NetProtocol.Op.HAND
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 25],
-		"HAND is request 24, the last: its map, the villager and the day's low byte (3 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 26],
+		"HAND is request 24, before the last (SWAP): its map, the villager and the day's low byte (3 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 villager, u8 day
 	for i: int in VillagerTalk.IDS.size():

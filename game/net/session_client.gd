@@ -216,6 +216,9 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
+## The SWAP requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
 var _edits_since_tick: int = 0
@@ -743,8 +746,19 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 		if q.op == NetProtocol.Op.SELECT:
 			selected = q.slot
 	take_inventory(mine, inv, selected)
+	for asked: NetProtocol.InputFrame in swaps.keys():
+		if asked.seq <= inv.ack:
+			swaps.erase(asked)
 	if leaving and leave_seq > 0 and inv.ack >= leave_seq:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
+
+
+## Whether SWAP request `f` was sent and is not answered yet (NetSession.swap_waits).
+func swap_waits(f: NetProtocol.InputFrame) -> bool:
+	for asked: NetProtocol.InputFrame in swaps:
+		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
+			return true
+	return false
 
 
 ## The host's inventory `inv` into `mine` with hotbar slot `selected`. M6b: what it holds counts as had here (the
@@ -907,6 +921,8 @@ func tick(action: NetBot.Action) -> void:
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
+	elif frame != null and frame.op == NetProtocol.Op.SWAP:
+		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:

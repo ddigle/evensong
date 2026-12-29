@@ -355,6 +355,14 @@ func queue_op(op_frame: NetProtocol.InputFrame) -> void:
 	local_ops.append(op_frame)
 
 
+## Whether SWAP request `f` is under way already: waiting for a frame here, or sent and not answered yet (SessionClient.swaps). A swap
+## undoes itself, so a second click on the slot before the first is seen done would put everything back.
+func swap_waits(f: NetProtocol.InputFrame) -> bool:
+	if local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return q.same_request(f)):
+		return true
+	return client != null and client.swap_waits(f)
+
+
 func seconds_running() -> float:
 	return (Time.get_ticks_msec() - _start_ms) / 1000.0
 

@@ -224,8 +224,6 @@ var choice: ChoicePanel
 var card: InfoCard
 var worn: WornPanel
 var hover_point: Vector2 = NOWHERE
-## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
-var bag_swaps: bool = true
 var _selected_seen: Vector2i = Vector2i.ZERO
 ## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
 var _refused: String = ""
@@ -1112,7 +1110,7 @@ func card_now() -> InfoCard.Content:
 			return c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
-		if bag_swaps and slot >= inventory.hotbar_size:
+		if slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile

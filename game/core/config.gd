@@ -2303,6 +2303,9 @@ const NET_OP_BURST: int = 4
 ## IMPL (M2b): local requests (keys, --give) waiting for a frame (NetSession.queue_op); one beyond
 ## this is dropped and logged. A client's --give list of the debug kit's items fits.
 const NET_LOCAL_OPS_MAX: int = 64
+## PROVISIONAL (not in the docs): how long a client takes no second click on the bag slot it asked to change with its hand (2 s, as
+## NET_LEAVE_WAIT_TICKS): the answer comes within a round trip, and a request lost for good must not close the slot.
+const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## IMPL (M2b): the host logs a member's refused requests per reason: the first this many, then every
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
