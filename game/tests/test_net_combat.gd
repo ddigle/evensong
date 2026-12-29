@@ -1341,8 +1341,22 @@ func _dodge_try(d: int, react: int) -> Array:
 		if start >= 0 and r.s.tick > start + Config.HERETIC_TELEGRAPH_TICKS + 2:
 			break
 	var dodged: bool = m.player.vitals.hp == hp and start >= 0
+	_note_near_miss(r, c, m, dodged and react == Config.HERETIC_TELEGRAPH_TICKS - 1 - 2 * d, "delay %d, dashed %d after" % [d, react])
 	_free_rig(r)
 	return [dodged, seen - start if seen >= 0 and start >= 0 else -1]
+
+
+## combat.md "아슬아슬하게 비키기" in a session: the host alone judges the client's dash by the tick the knife came (`passed`: through it, not long gone);
+## the client hears of the stamina with the host's state, as of a hit, and is no prediction error for it.
+func _note_near_miss(r: Rig, c: Client, m: NetMember, passed: bool, label: String) -> void:
+	check_eq(r.host.arenas[Config.MAP_SURFACE].stat("near_misses"), int(passed), label + ": near misses the host counted")
+	check_eq(c.s.client.combat.arena.stat("near_misses"), 0, label + ": none of the client's own")
+	r.host.arenas[Config.MAP_SURFACE].heretics.clear()
+	_tick(r, 2 * r.delay + 6)
+	var mine: Vitals = c.s.client.prediction.sim.vit
+	var ahead: int = 1 + 2 * r.delay / Config.STAMINA_REGEN_TICKS  # the client is that much further in getting it back
+	check(absi(mine.stamina - m.player.vitals.stamina) <= ahead, label + ": the same stamina on both (%d, the host's %d)" % [mine.stamina, m.player.vitals.stamina])
+	check_prediction(label, c)
 
 
 # --- the host's clock for a silent client --------------------------------------------------------

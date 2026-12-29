@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## as it was; the parts' slots stand clear of the bag, the skill row and the notes, the controller walks to each and back, and their cards say no
 ## more than the panel knows (core/gear_show.gd: --test-gear=slots...).
 
-const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two"]
+const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad"]
 const WIDE: Array[Array] = [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]
 const INSIDE: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
 
@@ -53,7 +53,7 @@ func _check_show(what: String) -> void:
 	check(panel.visible and panel.many() and panel.slots().size() == (2 if what == "slots_two" else 6), "%s: its slots" % what)
 	check_eq(named, what.begins_with("slots_named") or what == "slots_two", "%s: the look" % what)
 	var filled: int = panel.test_worn.values().filter(func(s: ItemStack) -> bool: return s != null).size()
-	check_eq(filled, 0 if what == "slots_empty" else 6 if what.contains("full") or what == "slots_pad" else 2, "%s: how many are worn" % what)
+	check_eq(filled, 0 if what in ["slots_empty", "slots_pad_empty", "slots_named_empty", "slots_named_pad"] else 6 if what.contains("full") or what == "slots_pad" else 2, "%s: how many are worn" % what)
 	# The sum is the rules' own, and the parts' numbers come to it.
 	var sum: int = 0
 	for part: StringName in panel.shown():
@@ -62,6 +62,9 @@ func _check_show(what: String) -> void:
 	check_eq(str(panel._lines[0][0]), NamesKo.worn_sum(sum, Collection.defence_bonus(main.player.data)), "%s: the sum first, under the slots" % what)
 	if what == "slots_pad":
 		check(Pad.on and panel.part_at(hud.pad_at) == &"hat" and hud.card_now().title == NamesKo.PARTS[&"hat"], "pad: on the hat, its card")
+	if what in ["slots_pad_empty", "slots_named_pad"]:
+		check(Pad.on and panel.part_at(hud.pad_at) == &"cloak" and hud.card_now().says(NamesKo.PART_EMPTY), "%s: on the empty cloak's, its card" % what)
+	_check_pictures(panel, what)
 	_check_cards(hud, panel, what)
 	_check_walk(hud, panel, what)
 	var col_was: Collection = main.player.data.collection
@@ -113,6 +116,21 @@ func _check_place(hud: Hud, panel: WornPanel, what: String) -> void:
 	check(told == 0 or told == dying.size(), "%s: what a death wears is told whole or not at all" % what)
 	for row: Array in panel._lines:
 		check(UiText.width(str(row[0])) <= INSIDE, "%s: '%s' fits" % [what, row[0]])
+
+
+## What is worn shows its own icon, an empty part its own outline (test_items: the six files) and no other's.
+func _check_pictures(panel: WornPanel, what: String) -> void:
+	check(ItemIcons.outline_of(&"nose") == null, "no such part")
+	var had: Array[Texture2D] = []
+	for part: StringName in panel.shown():
+		var s: ItemStack = panel.test_worn[part]
+		var tex: Texture2D = panel.picture(part)
+		if s != null:
+			check(tex != null and tex == ItemIcons.texture_for(s.id), "%s: %s: what is worn there" % [what, part])
+			continue
+		check(tex != null and tex.resource_path.get_file() == "slot_%s_f01.png" % part and not had.has(tex), "%s: %s: its outline" % [what, part])
+		check(ItemIcons._cache.values().has(tex), "%s: %s: kept while it is drawn" % [what, part])
+		had.append(tex)
 
 
 func _check_cards(hud: Hud, panel: WornPanel, what: String) -> void:

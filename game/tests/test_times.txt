@@ -7,6 +7,7 @@ test_altar_move.gd 1807
 test_altar_tier.gd 337
 test_altar_upgrade.gd 1348
 test_bench.gd 5358
+test_better.gd 2941
 test_blocked.gd 20111
 test_boss.gd 9586
 test_boss2.gd 11720
@@ -39,6 +40,7 @@ test_items.gd 768
 test_kinds.gd 1446
 test_leader_art.gd 262
 test_light.gd 788
+test_makes.gd 13597
 test_map_cam.gd 1804
 test_mark_art.gd 145
 test_menu.gd 3370
@@ -67,6 +69,7 @@ test_net_keep.gd 67346
 test_net_keep2.gd 46294
 test_net_kinds.gd 8954
 test_net_leader.gd 62491
+test_net_life.gd 30305
 test_net_link.gd 44137
 test_net_litany.gd 43351
 test_net_maps.gd 2863
@@ -94,6 +97,7 @@ test_oak_village.gd 5538
 test_pad.gd 4256
 test_parallel.gd 15205
 test_pillars.gd 1848
+test_pin_finds.gd 1950
 test_potions.gd 909
 test_prayer.gd 970
 test_prayer_main.gd 2601
