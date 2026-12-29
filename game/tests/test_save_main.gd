@@ -921,7 +921,7 @@ func _check_choice_kept() -> void:
 
 ## format-29, commit 6: the foes' cells of the world file over a restart of the offline game. What its arenas and its progress hold (the
 ## elites' rest, a heretic's marks, the third boss's flag, who paid for a call) is written from them and taken back; what nothing here runs
-## (the third boss's fight, the procession: only a file has them) is handed back as the file had it. The save's guard (_world_part: never a
+## (the third boss's fight: only a file has it) is handed back as the file had it, and the procession goes on from it. The save's guard (_world_part: never a
 ## file its own reader would fit) lets every one of them through.
 func _check_foes_carried() -> void:
 	var a: Main = await _open(["--world=foes", "--character=warden", "--class=paladin"])
@@ -940,6 +940,7 @@ func _check_foes_carried() -> void:
 	arena.heretics[2].torch = true
 	arena.elite_rest = 1234
 	var pid: int = arena.heretics[0].id
+	var shrines: Array[int] = a.spread.standing_shrines()
 	a.world_progress().boss3_defeated = true
 	check(a.world_progress().set_paid(WorldProgress.BOSS_SAINT, 0x12) and a.world_progress().set_paid(WorldProgress.BOSS_THIRD, 0x01), "setup: two calls paid for")
 	_quit(a)
@@ -956,11 +957,16 @@ func _check_foes_carried() -> void:
 	check_eq([first["BOS3"], first["PROC"], first["DGEN"]], [PackedByteArray([1, 0]), none["PROC"], none["DGEN"]],
 		"the third boss killed (no fight of its own here), no procession, this game's generator")
 	# Only a file has a third boss's fight and a procession: put there by hand, they come back as they were.
+	var shrine: int = shrines[0]
 	var third: PackedByteArray = [1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 9, 0, 0, 0, 2, 77, 0, 0, 0, 5, 0, 0, 0, 2, 3, 0, 1, 0, 0, 0]
-	var walk: PackedByteArray = [1, 0, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x60, 0x09, 20, 0]
+	var walk: PackedByteArray = [1, shrine, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x60, 0x01, 3, 0]
+	var on: PackedByteArray = [1, shrine, pid & 0xFF, (pid >> 8) & 0xFF, 0, 0, 0x63, 0x01, 3, 0]
 	var hand: Dictionary[String, PackedByteArray] = first.duplicate()
 	hand["BOS3"] = third
 	hand["PROC"] = walk
+	var night: PackedByteArray = [0, 0, 0, 0]
+	night.encode_u32(0, Config.DAY_TICKS + 5)
+	hand["TIME"] = night
 	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
 	var b: Main = await _open(["--world=foes", "--character=warden"])
 	if not check(b.loaded != null and b.loaded.ok() and b.player != null, "the world with a third boss's fight and a procession opens"):
@@ -968,7 +974,7 @@ func _check_foes_carried() -> void:
 		return
 	check_eq(b.loaded.fitted, PackedStringArray(), "with nothing to fit (the spread has the shrine, the surface the priest)")
 	check(b.loaded.boss3 != null and b.loaded.boss3.clock == 77 and b.loaded.procession != null and b.loaded.procession.priest == pid
-		and b.loaded.procession.prayed == 2400, "the file's third boss and procession are kept as read")
+		and b.loaded.procession.prayed == 0x160, "the file's third boss and procession are kept as read")
 	var again: Arena = b.arenas[Config.MAP_SURFACE]
 	var live: PackedByteArray = []
 	for h: HereticSim in again.heretics:
@@ -978,8 +984,8 @@ func _check_foes_carried() -> void:
 	_step(b, 3)
 	_quit(b)
 	var second: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")))
-	check_eq([second.get("BOS3"), second.get("PROC"), second.get("CALL"), second.get("DGEN")], [third, walk, first["CALL"], none["DGEN"]],
-		"quitting wrote the third boss's fight, the procession and the calls as the file had them")
+	check_eq([second.get("BOS3"), second.get("PROC"), second.get("CALL"), second.get("DGEN")], [third, on, first["CALL"], none["DGEN"]],
+		"quitting wrote the third boss's fight and the calls as the file had them, and the procession three ticks of prayer on")
 	var kept: PackedByteArray = []
 	var arn: PackedByteArray = second.get("ARN0", PackedByteArray())
 	for place: int in SaveWorldTest.arena_marks_at(arn):
@@ -988,13 +994,14 @@ func _check_foes_carried() -> void:
 		kept, arn.decode_u32(arn.size() - 4) if arn.size() > 4 else -1])
 	var back: WorldSave.Saved = WorldSave.load_from(_world_file("foes"))
 	check(back.ok() and back.fitted.is_empty() and back.ticks == 3, "and that file reads exactly, three ticks on")
-	await _check_procession_night(walk, pid)
+	await _check_procession_night(PackedByteArray([1, shrine, 0, 0, 0, 0, 0, 0, 0, 0]), pid)
 
 
 ## format-29 (review 6): the file's procession is its night's. Set at dusk, it is alive through that dusk, the night and the dawn, and the
 ## world written then has it as the file had it; the moment the clock is past its end (a day begins: WorldProgress.day_began, the edge a
 ## day is counted on) there is none any more, whatever stands on the surface. An edge of the clock, never the hour it is: the dusk is no
-## night yet (DayClock.night), and a clock that stands still ends nothing. `walk`: the PROC of the world "foes", `pid` its priest.
+## night yet (DayClock.night), and a clock that stands still ends nothing. `walk`: one that has not set out (the elites' rest keeps it), put into
+## the world "foes", `pid` a priest there.
 func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
 	var order: PackedStringArray = []
 	var hand: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("foes")), order)
@@ -1003,6 +1010,7 @@ func _check_procession_night(walk: PackedByteArray, pid: int) -> void:
 	var time: PackedByteArray = [0, 0, 0, 0]
 	time.encode_u32(0, dusk + 5)
 	hand["TIME"] = time
+	hand["PROC"] = walk
 	SaveWorldTest._write(_world_file("foes"), SaveWorldTest.rebuild(hand, order))
 	var m: Main = await _open(["--world=foes", "--character=warden"])
 	if not check(m.loaded != null and m.loaded.ok() and m.loaded.fitted.is_empty() and m.loaded.procession != null and m.day_clock.ticks == dusk + 5

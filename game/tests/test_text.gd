@@ -505,6 +505,11 @@ func _check_milestone_fits() -> void:
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.CHAPEL.values())
+	for turn: int in 8:
+		var toward: Vector2 = Vector2.RIGHT.rotated(TAU * turn / 8.0)
+		lines.append(NamesKo.procession_comes(toward))
+		for event: StringName in NamesKo.PROCESSION:
+			lines.append(NamesKo.procession_said(event, toward))
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much

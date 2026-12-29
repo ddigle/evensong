@@ -99,9 +99,10 @@ extends RefCounted
 ##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
 ##         paid for that boss's call (WorldProgress.paid: bit i = Config.CLASSES[i]; a bit of a class this game has not is left out with
 ##         a note). Whether a boss is called is not here: BOSS, BOS2 and BOS3 say it (killed, and its record not dead: apply_boss).
-##   PROC  the night's procession (ProcessionRecord; nothing steps one yet, so a file's rides to the next save, Live.procession, until
-##         that night is over: it is set at dusk and alive to the dawn's end, and when the clock is past its end Main and a session's
-##         host let it go, WorldProgress.day_began; the day it was of is not written): u8 1,
+##   PROC  the night's procession (ProcessionRecord; alone combat/procession.gd's, record and from_file; a session's host steps none, there
+##         a file's rides to the next save, Live.procession, until that night is over: it is set at dusk and alive to the dawn's end at
+##         most, and when the clock is past its end Main and the host let it go, WorldProgress.day_began; the day it was of is not
+##         written): u8 1,
 ##         u8 the shrine it leaves from (its place in SPRD's sources; NO_PROCESSION 255: none tonight, and then the rest 0), u32 its
 ##         priest's heretic id on the surface (0: it has not left yet), u16 the ticks prayed (PROCESSION_PRAYED_MAX the most: cut with a
 ##         note), u8 the escorts that have left (PROCESSION_LEFT_MAX the most: cut with a note), u8 0. A shrine SPRD has not, a priest
@@ -168,8 +169,8 @@ const HERETIC_BEARER: int = 0x08
 const HERETIC_TORCH: int = 0x10
 const HERETIC_MARKS: int = 0x1F
 const SINKS_MAX: int = 2
-## format-29: PROC's "none tonight", the most ticks its priest prays and the most escorts that leave (docs/design/format.md; the procession
-## itself is foes' to make).
+## format-29: PROC's "none tonight", the most ticks its priest prays and the most escorts that leave (docs/design/format.md; its rules:
+## combat/procession.gd).
 const NO_PROCESSION: int = 255
 const PROCESSION_PRAYED_MAX: int = 2400
 const PROCESSION_LEFT_MAX: int = 20
@@ -205,7 +206,8 @@ class Live:
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
 	## format-29: the third boss's fight and the night's procession as the file that was opened had them (Saved.boss3, Saved.procession;
-	## null: none): nothing here runs either yet, so Main and a session's host hand them back (the procession until its night is over).
+	## null: none): nothing here runs the boss yet, nor a session's host the procession, so they are handed back (the procession until its night
+	## is over); alone the procession is the one under way (Procession.record).
 	var boss3: BossRecord = null
 	var procession: ProcessionRecord = null
 
