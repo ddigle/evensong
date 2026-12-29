@@ -243,12 +243,10 @@ func _check_welcome() -> void:
 	var here: Vector2 = folk.plans[0].at(0).pos
 	for met: int in [-1, 600] as Array[int]:
 		if met >= 0:
-			folk.step(met, [])
-			folk.greeted(&"smith")
-			check_eq(folk._waits, Config.VILLAGER_WELCOME_LAST, "%s: another's word is not his" % on)
-			folk.greeted(&"farmer")
-			folk.step(met + 900, [])
-			folk.greeted(&"farmer")  # he is spoken to again: that makes it no longer
+			var hello: VillagerHello = VillagerHello.new()
+			hello.greeted(met)
+			hello.greeted(met + 900)  # he is spoken to again: that makes it no longer
+			folk.first_day(true, player, hello.waits)
 		var p: Villagers.Plan = folk.plans[0]
 		var leaves: int = Config.VILLAGER_WELCOME_LAST if met < 0 else met + Config.VILLAGER_WELCOME_TICKS
 		check(p.at(leaves - 1).pos == here and p.at(leaves + 60).walking, "%s: he waits till %d" % [on, leaves])
@@ -1614,7 +1612,9 @@ func _check_main() -> void:
 	main.world_progress().day_tier = 0
 	main.step_folk()
 	main.talk_to(&"farmer")
-	check(main.folk._waits < Config.VILLAGER_WELCOME_LAST, "spoken to, he does not wait till the latest hour")
+	main._folk_data = null  # as back from the dungeon: the people are put up anew
+	main.step_folk()
+	check(main.folk._first and main.folk._waits == main.day_clock.ticks + Config.VILLAGER_WELCOME_TICKS, "spoken to, he does not wait till the latest hour, whatever he does meanwhile")
 	main.world_progress().day = 2
 	main.step_folk()
 	check(not main.folk._first and not main.folk.plans[0].at(0).outdoors, "the second morning: at home")

@@ -2207,7 +2207,7 @@ func step_folk() -> void:
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
 	folk.altar_at(world.data.altar_rect)
-	folk.first_day(_first_morning(), world.spawn_point(0))
+	folk.first_day(_first_morning(), world.spawn_point(0), hello.waits)
 	var stand: Array[StringName] = world.village.standing_plots()
 	_feast_wait -= 1
 	if _feast_wait < 0:
@@ -2292,7 +2292,7 @@ func _step_hello(here: bool) -> void:
 		func(who: StringName) -> bool: return p != null and not hello.is_known(who, p.day) and visit.brings(who, p, player.inventory))
 	if id.is_empty():
 		return
-	folk.greeted(id)
+	hello.greeted(day_clock.ticks)
 	if hello.brought:
 		hello.knows(id, p.day)
 		folk.hail(id, NamesKo.VILLAGER_BROUGHT[id])
@@ -2541,7 +2541,7 @@ func _favour_words(id: StringName, watered: int = 0) -> String:
 ## session by asking the host.
 func talk_to(id: StringName) -> void:
 	hello.met(id, visit.today)
-	folk.greeted(id)
+	hello.greeted(day_clock.ticks)
 	if _asked != null:
 		return  # what was handed over is on its way: the answer first
 	if hud != null:

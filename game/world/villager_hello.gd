@@ -23,6 +23,14 @@ var _met: Dictionary[StringName, int] = {}
 var _known: Dictionary[StringName, int] = {}
 ## What the last one had to say: that he brings what it asked for, no hello.
 var brought: bool = false
+## Till which tick of a new world's first day he is waited for by the altar (Villagers.welcome): a while from the first word with any of them on. Kept here:
+## the people are put up anew each time he comes back to the surface.
+var waits: int = Config.VILLAGER_WELCOME_LAST
+
+
+## A villager has greeted him or was spoken to at tick `ticks` of the clock.
+func greeted(ticks: int) -> void:
+	waits = mini(waits, ticks + Config.VILLAGER_WELCOME_TICKS)
 
 
 func met(id: StringName, day: int) -> void:

@@ -24,7 +24,7 @@ var _altar: Rect2i = Rect2i()
 var _ring: Array[int] = []
 ## When it rains today (Weather.rains).
 var _rains: Array[Vector2i] = []
-## Whether today is a new world's first, where its player came into it (village px), and till when those who live there wait for him (Villagers.welcome).
+## Whether today is a new world's first, where its player came into it (village px), and till when those who live there wait for him (VillagerHello.waits).
 var _first: bool = false
 var _player: Vector2 = Vector2.ZERO
 var _waits: int = Config.VILLAGER_WELCOME_LAST
@@ -104,21 +104,15 @@ func rain_at(rains: Array[Vector2i]) -> void:
 		_plan_all()
 
 
-## Whether today is a new world's first (`on`), whose player came into it at `player` (world px): asked every tick, new plans only when it changes.
-func first_day(on: bool, player: Vector2) -> void:
-	if on == _first:
+## Whether today is a new world's first (`on`), whose player came into it at `player` (world px) and is waited for till tick `until` (VillagerHello.waits):
+## asked every tick, new plans only when it changes.
+func first_day(on: bool, player: Vector2, until: int = Config.VILLAGER_WELCOME_LAST) -> void:
+	if on == _first and (until == _waits or not on):
 		return
 	_first = on
 	_player = player - origin
+	_waits = until
 	_plan_all()
-
-
-## Villager `id` has greeted this machine's player: on the first morning it goes to its work a while later.
-func greeted(id: StringName) -> void:
-	var until: int = _ticks + Config.VILLAGER_WELCOME_TICKS
-	if _first and until < _waits and plans.any(func(p: Villagers.Plan) -> bool: return p != null and p.id == id and p.group.is_empty()):
-		_waits = until
-		_plan_all()
 
 
 func _is_here(i: int, raised: Array[StringName]) -> bool:
