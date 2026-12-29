@@ -414,8 +414,8 @@ class Hold:
 	const JUMP_TICKS: int = 30
 
 	## The villager of `p` at tick `ticks` of the clock with this machine's player's feet at `near` (village px as Spot.pos; Vector2.INF: nobody to
-	## mind).
-	func step(p: Plan, ticks: int, near: Vector2 = Vector2.INF) -> Spot:
+	## mind). `reach`: from how near it minds them (px).
+	func step(p: Plan, ticks: int, near: Vector2 = Vector2.INF, reach: float = Config.VILLAGER_TALK_PX) -> Spot:
 		var moved: int = 0
 		if _last >= 0:
 			moved = posmod(ticks - _last + DayClock.cycle() / 2, DayClock.cycle()) - DayClock.cycle() / 2
@@ -428,7 +428,7 @@ class Hold:
 		if lag > 0 and p.at(ticks).dances:
 			lag = 0  # the ring does not wait (VillagerFolk fades it over to its place)
 		var s: Spot = p.at(ticks - lag)
-		var by: bool = s.outdoors and near.is_finite() and s.pos.distance_to(near) <= Config.VILLAGER_TALK_PX
+		var by: bool = s.outdoors and near.is_finite() and s.pos.distance_to(near) <= reach
 		if lag >= Config.VILLAGER_WAIT_TICKS:
 			tired = true
 		if by and s.dances:

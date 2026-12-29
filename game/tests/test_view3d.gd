@@ -1520,6 +1520,10 @@ func _check_takes(main: Main, view: View3D) -> void:
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, bare), ripe), Debris3D.LEAF, "harvested")
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, 0), bare).a, 0.0, "dried: nothing flies")
 	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, ripe), Farming.Field.new(Farming.KIND_HEALING, 3).value()).a, 0.0, "grown: nothing")
+	for wild: StringName in WorldItems.GATHERABLES:
+		var its: int = WorldItems.value_of(wild)
+		check(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, 0), its).a == 1.0, "%s picked: bits of it fly" % wild)
+		check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, its), 0).a, 0.0, "%s grown again in the morning: nothing" % wild)
 	t._took(p.position)
 	p.inventory.add(&"log", 9)
 	t.follow(p, 0.0)

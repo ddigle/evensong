@@ -553,6 +553,7 @@ const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{nee
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
 const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village, or the oak one with its open grass
+const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's green (Village.has_green)
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
@@ -569,6 +570,7 @@ const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
 const NEXT_PLACE: String = "{what} 들고 마을 밖 빈 땅을 클릭해 놓기"
 const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓기"
+const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
@@ -803,9 +805,9 @@ static func next_input(text: String, what: StringName, of: String, have: int, ne
 	return text.format({"what": item(what), "of": of, "have": have, "need": need, "from": from})
 
 
-## A station made and still in the bag: put it down (`village`: outside the start village).
-static func next_place(what: StringName, village: bool) -> String:
-	return (NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+## A station made and still in the bag: put it down (`village`: outside the start village; `green`: on that village's green).
+static func next_place(what: StringName, village: bool, green: bool = false) -> String:
+	return (NEXT_PLACE_GREEN if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
 
 
 static func next_enter2(way: Vector2i) -> String:
@@ -1103,6 +1105,12 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
+## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
+## that refuses too, so the green is named. PROVISIONAL words.
+const REFUSALS_GREEN: Dictionary[String, String] = {
+	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 남쪽 풀밭을 고르세요",
+	Storage.WHY_HOME: "제단 빛 안이나 광장 남쪽 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 남쪽 풀밭에 놓으세요",
+}
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
 const ONLY: String = " only"
 
@@ -1112,10 +1120,13 @@ static func knows_refusal(why: String) -> bool:
 	return REFUSALS.has(why) or not _only(why).is_empty()
 
 
-## 2-3: what the HUD says for a key refused for `why` while doing `what` ("" = anything). Never the log's string.
-static func refusal(why: String, what: String = "") -> String:
+## 2-3: what the HUD says for a key refused for `why` while doing `what` ("" = anything). Never the log's string. `green`: in a village with
+## a green (REFUSALS_GREEN).
+static func refusal(why: String, what: String = "", green: bool = false) -> String:
 	var here: Dictionary = REFUSALS_FOR.get(what, {})
-	var text: String = here.get(why, REFUSALS.get(why, ""))
+	var text: String = here.get(why, REFUSALS_GREEN.get(why, "") if green else "")
+	if text.is_empty():
+		text = REFUSALS.get(why, "")
 	if text.is_empty():
 		var only: String = _only(why)
 		text = only + ("만 만듭니다" if what == "recipe" else "만 할 수 있습니다") if not only.is_empty() else REFUSED_ANY
@@ -1605,6 +1616,44 @@ const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "고맙습니다. 이제 불을 다시 올려야겠군요."],
 	&"miller": ["고맙습니다. 손이 하얘서 은화에도 밀가루가 묻었네요.", "덕분에 풍차가 쉬지 않겠습니다. 받아 주세요."],
 }
+
+
+## What each says to a player it sees for the first time that day (VillagerHello): that it has a request (another one the next day), else a word in the
+## rain, by day, and from dusk on. PROVISIONAL words, all of them.
+const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?"],
+		&"rain": ["비 맞으셨네요! 이쪽으로 오세요."],
+		&"day": ["안녕하세요! 오늘도 부지런하시네요."],
+		&"late": ["이제 들어오세요? 고생하셨어요."],
+	},
+	&"innkeeper": {
+		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요."],
+		&"rain": ["어머, 다 젖으셨네요! 어서 오세요."],
+		&"day": ["어서 오세요! 잘 주무셨어요?"],
+		&"late": ["어서 오세요. 오늘도 무사히 오셨네요."],
+	},
+	&"smith": {
+		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다."],
+		&"rain": ["비가 옵니다. 쇠붙이는 닦아 두십시오."],
+		&"day": ["오셨습니까. 다친 데는 없으시지요?"],
+		&"late": ["늦으셨군요. 살펴 다니십시오."],
+	},
+	&"miller": {
+		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?"],
+		&"rain": ["비가 오네요. 밀가루가 젖지 않아야 할 텐데요."],
+		&"day": ["반갑습니다! 오늘 바람은 어떻던가요?"],
+		&"late": ["반갑습니다. 저녁 바람이 좋지요?"],
+	},
+}
+
+
+## `id`'s hello on day `day`, in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind); `asks`: it has a request to tell of.
+static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day: int) -> String:
+	var all: Dictionary = VILLAGER_HELLOS.get(id, {})
+	var when: StringName = &"asks" if asks else (&"rain" if sky == Weather.Kind.RAIN else (&"day" if phase == DayClock.Phase.DAY else &"late"))
+	var lines: Array = all.get(when, [""])
+	return lines[posmod(day, lines.size())]
 
 
 static func villager(id: StringName) -> String:
