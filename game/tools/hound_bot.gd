@@ -21,6 +21,9 @@ func _initialize() -> void:
 			_:
 				_wrong("there is no %s" % arg)
 				return
+	if classes.is_empty() or gears.is_empty() or seeds.is_empty():
+		_wrong("--classes, --gears and --seeds need one or more")
+		return
 	for c: String in classes:
 		if not c in Config.CLASSES:
 			_wrong("--classes=%s is not one of %s" % [c, ", ".join(Config.CLASSES)])

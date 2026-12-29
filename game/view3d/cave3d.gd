@@ -358,7 +358,8 @@ func clear(from: Vector3, to: Vector3) -> bool:
 		c.y = floori(g.y / Config.TILE)
 		if c != wall_at:
 			wall_at = c
-			foot = Walls3D.foot_of(data, c) if Walls3D.topped(data, c) else Rect2()
+			var wall: Vector2i = c if Walls3D.topped(data, c) else c + Vector2i.UP  # one stands over the tile below it too
+			foot = Walls3D.foot_of(data, wall) if Walls3D.topped(data, wall) else Rect2()
 		if high < Walls3D.HEIGHT and foot.has_point(g):
 			return false
 	return true

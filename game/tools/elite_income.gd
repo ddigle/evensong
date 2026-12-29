@@ -4,7 +4,8 @@ extends SceneTree
 ## the night's share of an hour (by day no elite comes). The real game offline, nothing written.
 ##   godot --headless --path game --script res://tools/elite_income.gd -- [--places=surface,dungeon,dungeon2] [--players=1,2,3,4,5]
 ##         [--seeds=1,2,3,4,5,6,7,8] [--maps=old|new] [--rest=30] [--rest-pct=0]
-## --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first. Prints the party's money an hour, the mean of the seeds
+## --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first
+## (up to HERETIC_PLAYERS_MAX, five: more are as five, like their foes). Prints the party's money an hour, the mean of the seeds
 ## with the lowest and the highest, and over that of the first number of players: what one has who takes it all.
 
 const HOUR: int = 60 * 60 * 60
@@ -30,15 +31,22 @@ func _initialize() -> void:
 				seeds = value.split(",", false)
 			"--maps":
 				maps = value
-			"--rest":
-				rest_sec = value.to_int()
-			"--rest-pct":
-				rest_pct = value.to_int()
+			"--rest", "--rest-pct":
+				if not value.is_valid_int() or value.to_int() < 0:
+					_wrong("%s: a whole number, 0 or more" % arg)
+					return
+				if arg.begins_with("--rest="):
+					rest_sec = value.to_int()
+				else:
+					rest_pct = value.to_int()
 			_:
 				_wrong("there is no %s" % arg)
 				return
 	if not maps in ["old", "new"]:
 		_wrong("--maps=%s: old or new" % maps)
+		return
+	if places.is_empty() or players.is_empty() or seeds.is_empty():
+		_wrong("--places, --players and --seeds need one or more")
 		return
 	for place: String in places:
 		if not PLACES.has(place):
