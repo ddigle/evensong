@@ -218,6 +218,14 @@ static func texture_for(id: StringName) -> Texture2D:
 	return _cache[id]
 
 
+## The outline an empty slot of worn part `part` (WornPanel.PARTS) shows: no item's icon (fable-icons/src/slots.py). Null for no such part.
+static func outline_of(part: StringName) -> Texture2D:
+	var id: StringName = StringName("slot_%s" % part)
+	if not _cache.has(id):  # kept: what is drawn holds no texture
+		_cache[id] = load(fable_path(id)) as Texture2D if ResourceLoader.exists(fable_path(id)) else null
+	return _cache[id]
+
+
 ## R89: a piece of gear with an element on it: its plain item's icon with the element's small stone at the bottom right.
 const ELEMENT_MARK: Array = [".kk.", "k21k", "k11k", "k10k", ".kk."]
 const ELEMENT_COLORS: Dictionary[StringName, Array] = {

@@ -147,6 +147,11 @@ func _check_others() -> void:
 	check_eq(q.vitals.stamina, left + Config.NEAR_MISS_STAMINA, "once")
 
 
+## How near a charge is when they dash at it: under the hound's charge_range_px (46, it starts no farther off), and under a dash's 40 px and
+## the 10 of hit_radius_px (the two meet before the dash is over).
+const MEET_PX: float = 45.0
+
+
 ## Who runs at them and is dashed through gives stamina and does not reel (it is past them already).
 func _check_charges() -> void:
 	for kind: StringName in [HereticSim.HOUND, HereticSim.FLAGELLANT] as Array[StringName]:
@@ -156,7 +161,7 @@ func _check_charges() -> void:
 		var p: Player = _player(d, h.pos + Vector2(70, 0))
 		var party: Array[Player] = [p]
 		for i: int in 300:
-			if h.state == HereticSim.State.ATTACK and h.state_ticks >= h.telegraph() - 1 and h.pos.distance_to(p.sim_position) < 45.0:
+			if h.state == HereticSim.State.ATTACK and h.state_ticks >= h.telegraph() - 1 and h.pos.distance_to(p.sim_position) < MEET_PX:
 				break
 			a.step(party)
 		check(h.state == HereticSim.State.ATTACK and p.vitals.hp == Config.PLAYER_HP_MAX, "%s: running at them (%s)" % [kind, h.describe()])
@@ -203,6 +208,8 @@ func _check_sound() -> void:
 		sfx.played.clear()
 		check(p.near_miss(), "it counts on either map")
 		check(sfx.played.has(&"near_miss") == seen, "heard only where it is seen (%s)" % seen)
+		check(sfx._voices.any(func(v: Sfx.Voice) -> bool: return v.ev == &"near_miss" and v.world.global_position == p.sim_position) == seen,
+			"and where they stand (%s)" % seen)
 
 
 ## What a client takes for the host's near miss: just the stamina one gives, in the dash's wait, and nothing else (Prediction.near_miss_event).
