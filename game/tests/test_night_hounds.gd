@@ -3,6 +3,8 @@ extends "res://tests/base_test.gd"
 ## that a night has no more of them for it, that none is an elite, and that they are gone by day.
 
 const K := preload("res://tests/test_kinds.gd")
+const C := preload("res://tests/test_combat.gd")
+const NoSpawnTest := preload("res://tests/test_no_spawn.gd")
 
 const TRIES: int = 2600
 
@@ -14,6 +16,7 @@ func run() -> Array[String]:
 	_check_share()
 	_check_room()
 	_check_day()
+	_check_kept()
 	for n: Node in _nodes:
 		n.free()
 	return failures
@@ -128,3 +131,60 @@ func _check_day() -> void:
 	a.spawn_heretic(Vector2(1100, 900), HereticSim.HOUND)
 	a.leave_by_day(ps)
 	check_eq(a.alive_heretics(), a.cap(), "with too many the others go down to the cap, no farther")
+
+
+## The rest of a pack, which on the surface takes any free ground, stays out of the altar's light, a shelter and the lit stretch of the pilgrims' road,
+## though its first one stands right beside.
+func _check_kept() -> void:
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)  # the road is a village's
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = 1
+	var a: Arena = K.game_arena(d, K.pinned("night"))
+	a.road_on = true
+	NoSpawnTest.light(d, PilgrimRoad.STRETCH)
+	var lamp: Vector2i = PilgrimRoad.posts(d)[0].lamp
+	var by_light: Array[Vector2i] = []
+	var by_road: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			var feet: Vector2 = Arena.spawn_feet(c)
+			if not a.spawn_ok(feet, [] as Array[Player]) or not Arena.terrain_can_stand(d, feet):
+				continue
+			if feet.distance_to(a.safe.center) < a.safe.radius + 2.0 * Config.TILE:
+				by_light.append(c)
+			if Vector2(c - lamp).length() < 9.0:
+				by_road.append(c)
+	_packs(a, by_light, "by the altar's light", func(feet: Vector2) -> bool: return not Combat.box_outside_light(d, a.safe, feet))
+	_packs(a, by_road, "by the lit road", func(feet: Vector2) -> bool: return PilgrimRoad.guards(d, feet))
+	# a shelter with an open door is none: its door shut, a first one inside gets nobody beside it
+	for lit: bool in [false, true]:
+		var room: WorldData = C.open_world(Vector2i(60, 40))
+		room.map_id = Config.MAP_SURFACE
+		var b: Arena = K.kind_arena(room)
+		for y: int in range(10, 15):
+			for x: int in range(9, 16):
+				if not Rect2i(10, 11, 5, 3).has_point(Vector2i(x, y)):
+					room.set_value(WorldData.Layer.WALL, Vector2i(x, y), Walls.pack(Walls.KIND_STONE, 0))
+		room.set_value(WorldData.Layer.WALL, Vector2i(12, 14), Walls.pack(Walls.KIND_DOOR, 0))
+		if lit:
+			room.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 13), WorldData.PLACEABLE_LANTERN)
+		var first: HereticSim = b.spawn_heretic(Arena.spawn_feet(Vector2i(13, 13)), HereticSim.HOUND)
+		check_eq(b.spawn_pack(first, [] as Array[Player]), 0 if lit else 2, "in a closed room, lit: %s" % lit)
+
+
+func _packs(a: Arena, from: Array[Vector2i], what: String, kept: Callable) -> void:
+	var came: int = 0
+	var beside: int = 0
+	var wrong: int = 0
+	for c: Vector2i in from:
+		a.heretics.clear()
+		came += a.spawn_pack(a.spawn_heretic(Arena.spawn_feet(c), HereticSim.HOUND), [] as Array[Player])
+		for r: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var near: bool = kept.call(Arena.spawn_feet(c + r))
+			beside += int(near)
+		for h: HereticSim in a.heretics:
+			var inside: bool = kept.call(h.pos)
+			wrong += int(inside)
+	a.heretics.clear()
+	check(beside > 0 and came > from.size() and wrong == 0, "%s: %d packs, %d came, %d places beside kept, %d in it" % [what, from.size(), came, beside, wrong])
