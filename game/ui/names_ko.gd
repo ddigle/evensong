@@ -737,6 +737,7 @@ const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
+const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
 ## The row under the line, dim: what the thing it asks for costs, his money, and what brings the rest; or that the merchant has none left
 ## (Main.Errand.hint). PROVISIONAL words, all of them.
 const HINT_BUY: String = "상인에게 하나 {price}닢 · 가진 돈 {money}닢"
@@ -1037,8 +1038,9 @@ static func next_anvil(have: int, need: int, miner: bool = false, digger: bool =
 	return next_step(NEXT_ANVIL, have, need)
 
 
-static func next_weapon(weapon: StringName) -> String:
-	return NEXT_WEAPON.format({"item": item(weapon)})
+## `bought`: before the anvil stands.
+static func next_weapon(weapon: StringName, bought: bool = false) -> String:
+	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
 ## The leader's line, with the potions while bag `inv` holds fewer than do. `way`: as next_anvil's.

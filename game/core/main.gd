@@ -4288,21 +4288,36 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
-			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores, digger, errand)])
+			var line: String = station_step(Crafting.ANVIL, inv, miner, stores, digger, errand)
+			if errand == null or not errand.must_wait():
+				return PackedStringArray(["", line])
+			if weapon.is_empty():
+				return PackedStringArray(["", leader_step(inv, there, errand)])
+			var ore: StringName = errand.wants
+			errand.ask(weapon, false)  # the merchant's needs no anvil: he has minutes to wait for the iron
+			if not errand.must_wait():
+				return PackedStringArray(["", NamesKo.next_weapon(weapon, true)])
+			errand.ask(ore, false)
+			return PackedStringArray(["", line])
 		Tier1.LEADER:
-			var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 			if not weapon.is_empty():
 				if errand != null:
 					errand.ask(weapon, true)
 				return PackedStringArray(["", NamesKo.next_weapon(weapon)])
-			if errand != null and potions < LEADER_POTIONS and errand.up:
-				errand.ask(&"potion_healing", true)
-			return PackedStringArray(["", NamesKo.next_leader(potions, errand.way if errand != null else "")])
+			return PackedStringArray(["", leader_step(inv, there, errand)])
 		Tier1.RELIC_BENCH:
 			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger, errand)])
 		Tier1.RAISE:
 			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
+
+
+## To the first dungeon's leader (`there`: in his room), with the potions for him; none to be had, or not the money, he goes without (Errand.hint).
+static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
+	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
+	if errand != null:
+		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
+	return NamesKo.next_leader(potions, errand.way if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4454,7 +4469,7 @@ class Errand:
 		others = p_others
 
 	func sold_out() -> bool:
-		return shop != null and shop.left_of(wants) <= 0
+		return shop != null and not wants.is_empty() and shop.left_of(wants) <= 0
 
 	## There is nothing to do for it now.
 	func must_wait() -> bool:

@@ -346,6 +346,23 @@ func _check_sold_out() -> void:
 	e.shop.stock[&"ore_iron"] = 1
 	Main.station_step(Crafting.ANVIL, Inventory.new(), false, none, false, e)
 	check(e.hint().begins_with("상인에게") or e.hint().begins_with("하나"), "one is in again: the price")
+	# Minutes to wait: his weapon needs no anvil, and with it the leader; that too gone, the line says when.
+	e.shop.stock[&"ore_iron"] = 0
+	e.fell.clear()
+	e.money = 24
+	var bench: Array[StringName] = [Crafting.WORKBENCH]
+	var fresh: WorldProgress = WorldProgress.new()
+	var goal: Callable = func(weapon: StringName, digger: bool, shut: Main.Errand) -> String:
+		return Main.tier1_step(inv, fresh, bench, false, false, false, [] as Array[StringName], none, digger, weapon, false, shut)[1]
+	check_eq([goal.call(&"bow_t1", false, e), e.hint()], [NamesKo.next_weapon(&"bow_t1", true), "상인에게 하나 24닢 · 가진 돈 24닢"], "the merchant's bow meanwhile")
+	check_eq([goal.call(&"", false, e), e.wants], [NamesKo.next_leader(0), &"potion_healing"], "with it: the leader")
+	inv.add(&"potion_healing", Main.LEADER_POTIONS)
+	check_eq([goal.call(&"", false, e), e.hint()], [NamesKo.next_leader(Main.LEADER_POTIONS), ""], "and his three potions: nothing left to buy, no word of the iron")
+	check_eq([goal.call(&"bow_t1", true, e), e.wants], [NamesKo.next_anvil(0, 2), &"ore_iron"], "someone digs: no waiting")
+	e.shop.stock[&"bow_t1"] = 0
+	check_eq([goal.call(&"bow_t1", false, e), e.hint()], [NamesKo.next_anvil(0, 2, false, false), NamesKo.hint_back_in(4)], "his bow sold too: when")
+	e.shop.stock[&"ore_iron"] = 1
+	check_eq([goal.call(&"bow_t1", false, e), e.wants], [NamesKo.next_anvil(0, 2, false, false), &"ore_iron"], "the iron is back: the anvil")
 	# The relic bench's copper, for who has no pickaxe.
 	e.shop.stock[&"ore_copper"] = 0
 	var line: String = Main.station_step(&"relic_bench", Inventory.new(), false, none, false, e)
@@ -641,7 +658,9 @@ func _check_live_hint(main: Main) -> void:
 	main._fell_ores = [&"ore_iron"]
 	check(main._fell_with(&"ore_iron", true) and not main._fell_with(&"ore_iron", false), "a guest up here: still there; alone: seen to be gone")
 	main.net.role = NetSession.Role.CLIENT
+	main._fell_ores = [&"ore_iron"]
 	var told: Main.Errand = main._errand()
+	check(told.fell.has(&"ore_iron"), "a guest's errand has the bag down there")
 	check(told.back_in == -1 and told.shop == shop and not told.way.is_empty() == not main._way_down().is_empty(), "a guest: his stock, not when it comes back")
 	main.net.role = NetSession.Role.OFFLINE
 	check_eq(main._errand().back_in, ceili(shop.back_in(main.world_collection()) / 3600.0), "alone: in so many minutes")
