@@ -99,6 +99,8 @@ var cave: Cave3D  # null on the surface
 var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
+var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
+static var _marks: Shader = null
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -169,6 +171,11 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
+		_sheet_mat.shader = _marking()
+		_behind = ShaderMaterial.new()
+		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
+		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
+		_behind.render_priority = 1
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -642,11 +649,23 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		embers.end()
 
 
-## The coal in the hand of heretic `h`, and its red on his card.
+## card.gdshader that marks its px in the stencil, for card_behind.gdshader. The folk's own cards alone have it: what writes there is drawn without the
+## depth pass before it, and a village of leaves would pay for that.
+static func _marking() -> Shader:
+	if _marks == null:
+		_marks = Shader.new()
+		_marks.code = View3D.shader("res://view3d/card.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, 1;").replace(
+			"#include \"", "#include \"res://view3d/")
+	return _marks
+
+
+## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
 func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> void:
 	var much: float = Embers3D.on(h)
 	var where: Vector2 = foot + Embers3D.place(h)
 	var brand: Vector3 = Vector3(where.x, where.y, much)
+	if c.mesh.material_overlay == null:
+		c.mesh.material_overlay = _behind
 	if brand != c.brand:
 		c.brand = brand
 		c.mesh.set_instance_shader_parameter(&"brand", brand)

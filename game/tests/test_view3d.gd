@@ -233,8 +233,15 @@ func _check_coal(main: Main, view: View3D) -> void:
 		var east: Vector2 = Embers3D.place(one)
 		one.facing = RigData.Dir.WEST
 		check(east.x > 0.0 and Embers3D.place(one) == Vector2(-east.x, east.y), "it hangs on the side he looks to (%s)" % east)
+		one.kind = HereticSim.FIREBOMB
+		var side: Vector2 = Embers3D.place(one)
+		one.facing = RigData.Dir.SOUTH
+		check(side == Vector2(-east.x, east.y) and Embers3D.place(one) == Vector2(Embers3D.TORCH.x, -Embers3D.TORCH.y),
+			"who throws fire has a coal only while his torch is not drawn (%s)" % side)
 		one.anim = HereticSim.Anim.DEATH
 		check_eq(Embers3D.on(one), 0.0, "the dead have none")
+		check(view.cards._of[one].mesh.material_overlay == view.cards._behind and view.cards._of[main.player].mesh.material_overlay == null
+			and not view.cards._sheet_mat.shader.code.contains("#include \"zone"), "where he is hidden his shape shows, over nobody's card")
 	a.heretics.assign(had)
 
 

@@ -1,10 +1,13 @@
 extends SceneTree
 ## What a heretic is seen by at night (Embers3D): the kinds that come to the surface, four of each round the player; then five and an elite coming on over the
-## field, with a mark of danger on the ground. For list.txt:
+## field, with a mark of danger on the ground;
+## then some behind the player, the altar and what stands there. For list.txt:
 ##   script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night    (and with --map=new, where the art of the new village is; and by day)
-## Pictures: OUT/coal_<round | come>_<old | new><_day>.png.
+## Pictures: OUT/coal_<round | come | behind>_<old | new><_day>.png.
 const KINDS: Array[StringName] = [HereticSim.KNIFE, HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.FLAGELLANT, HereticSim.PRIEST, HereticSim.HOUND]
 const COME: Array[Vector2] = [Vector2(80, 4), Vector2(-92, 26), Vector2(120, 50), Vector2(-46, -48), Vector2(34, 62), Vector2(-140, -30)]
+
+const BEHIND: Array[Vector2] = [Vector2(4, -14), Vector2(-6, -30), Vector2(3, -46), Vector2(70, -26), Vector2(58, -78), Vector2(96, -84)]
 
 
 func _initialize() -> void:
@@ -50,6 +53,15 @@ func _go() -> void:
 	a.add_pool(at + Vector2(-24.0, 34.0), 20.0, 9000, 9000, 0, true)
 	await _hold(foes, where, 12)
 	await _shoot("%s/coal_come_%s.png" % [out, name])
+	a.heretics.clear()
+	a.pools.clear()
+	foes.clear()
+	where.clear()
+	for i: int in BEHIND.size():
+		foes.append(a.spawn_heretic(at, KINDS[i % KINDS.size()]))
+		where.append(main.player.sim_position + BEHIND[i])
+	await _hold(foes, where, 130)
+	await _shoot("%s/coal_behind_%s.png" % [out, name])
 	print("COAL done ", name)
 	quit()
 
