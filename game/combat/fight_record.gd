@@ -38,6 +38,11 @@ func of(id: int, what: Did) -> int:
 	return by[id][what] if by.has(id) else 0
 
 
+## All that `id` gave to it: what he took off the boss (by the pillars' debris and by poison too), what he healed, what his ward took.
+func given(id: int) -> int:
+	return of(id, Did.DAMAGE) + of(id, Did.DEBRIS) + of(id, Did.POISON) + of(id, Did.HEALED) + of(id, Did.WARDED)
+
+
 ## A tick of the fight with `players` on its map. So BLOWS and WARDED are right while it goes on too, but for what this very tick brings.
 func step(players: Array[Player]) -> void:
 	ticks += 1
