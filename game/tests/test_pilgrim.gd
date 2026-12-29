@@ -242,20 +242,23 @@ func _check_silver_note(main: Main) -> void:
 	main.net.client = SessionClient.new(main.net)
 	main.net.client.hour = NetProtocol.WorldState.new()
 	main.net.client.hour.day = p.day
-	for night: Array in [[Pilgrim.SETS_OUT, false, true, silver], [0, false, true, []], [Pilgrim.SETS_OUT, true, true, []], [Pilgrim.SETS_OUT, false, false, []]]:
+	# [when he set out, when by the guest's clock the road's new place comes (0: it does not), whether the guest was here before he went, what it is told]
+	for night: Array in [[Pilgrim.SETS_OUT, 0, true, silver], [0, 0, true, []], [Pilgrim.SETS_OUT, Pilgrim.LEAVES + 2, true, []],
+			[Pilgrim.SETS_OUT, Pilgrim.LEAVES - 40, true, []], [Pilgrim.SETS_OUT, 0, false, []]]:
 		main.net.client.hour.set_out = night[0]
 		main._guest_night = 0
 		main._paid_seen = 0
 		main.pilgrim.paid = 0
 		main.hud._note_texts.clear()
-		for t: int in [Pilgrim.LEAVES - 5, Pilgrim.LEAVES + 2, Pilgrim.LEAVES + Main.THANKS_LATE_TICKS, Pilgrim.LEAVES + Main.THANKS_LATE_TICKS + 1] as Array[int]:
+		for t: int in [Pilgrim.LEAVES - 45, Pilgrim.LEAVES - 40, Pilgrim.LEAVES - 5, Pilgrim.LEAVES + 2, Pilgrim.LEAVES + Main.THANKS_LATE_TICKS,
+				Pilgrim.LEAVES + Main.THANKS_LATE_TICKS + 1, Pilgrim.LEAVES + 2 * Main.THANKS_LATE_TICKS] as Array[int]:
 			if t < Pilgrim.LEAVES and not night[2]:
 				continue
 			main.day_clock.set_ticks(t)
-			p.road += 1 if t == Pilgrim.LEAVES + 2 and night[1] else 0
+			p.road += 1 if t == night[1] else 0
 			main._note_thanks()
 		var told: Array = Array(main.hud._note_texts).filter(func(x: String) -> bool: return x == silver[0])
-		check_eq(told, night[3], "a guest: came %s, a lamp thanked for %s, here before he went %s" % [night[0] > 0, night[1], night[2]])
+		check_eq(told, night[3], "a guest: came %s, a lamp thanked for at %d, here before he went %s" % [night[0] > 0, night[1], night[2]])
 	main.net.client = null
 	main.net.role = was
 
