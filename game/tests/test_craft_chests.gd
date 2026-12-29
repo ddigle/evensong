@@ -71,7 +71,7 @@ func _check_about() -> void:
 	d.map_id = Config.MAP_DUNGEON
 	var at: Vector2i = Vector2i(20, 10)
 	var before: WorldData.Chest = chest(d, at - Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0))  # chests never touch (WorldData.footprint_at)
-	var shut: WorldData.Chest = chest(d, at + Vector2i(0, 3))
+	var shut: WorldData.Chest = chest(d, at + Vector2i(0, 4))  # not on the wall's face, where none can stand
 	var mine: WorldData.Chest = chest(d, at)
 	for x: int in range(at.x - 6, at.x + 9):
 		d.set_value(WorldData.Layer.WALL, Vector2i(x, at.y + 2), Walls.pack(Walls.KIND_STONE, 0))
@@ -86,6 +86,17 @@ func _check_about() -> void:
 	var m: Storage.Stowed = Storage.stow(inv, about)
 	check(mine.slots[0].count == most and before.slots[0].count == most and shut.slots[0].count == most - 3 and inv.count_of(&"planks") == 2 and m.full,
 		"the open one filled, then its neighbour; the rest stays in the bag")
+	# Past a wall's end the line from one chest crosses it and the line back does not: neither reaches the other.
+	d = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var up: Vector2i = Vector2i(15, 6)
+	var down: Vector2i = Vector2i(13, 8)
+	var a: WorldData.Chest = chest(d, up)
+	var b: WorldData.Chest = chest(d, down)
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a, b] and Crafting.chests_about(d, d.footprint_at(down)) == [b, a], "no wall: each reaches the other")
+	d.set_value(WorldData.Layer.WALL, Vector2i(14, 6), Walls.pack(Walls.KIND_STONE, 0))
+	check(Crafting._walled_off(d, d.footprint_at(up), d.footprint_at(down)) != Crafting._walled_off(d, d.footprint_at(down), d.footprint_at(up)), "setup: walled off one way alone")
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a] and Crafting.chests_about(d, d.footprint_at(down)) == [b], "a wall in one of the two ways: neither")
 
 
 func _check_near() -> void:

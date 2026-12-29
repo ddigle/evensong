@@ -4614,7 +4614,7 @@ func chest_stow() -> void:
 		return
 	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
 	if m.items.is_empty():
-		var why: String = Storage.WHY_CHEST_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
 		if hud.card_now() != null:
 			say_refused(why)
 		else:

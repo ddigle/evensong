@@ -23,6 +23,7 @@ const WHY_CHEST_FULL: String = "chest full"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
 const WHY_NOTHING_ALIKE: String = "nothing alike in the bag"
+const WHY_ALIKE_FULL: String = "chests with its like full"
 const WHY_REACH: String = "out of reach"
 
 
@@ -194,10 +195,12 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 const STOWED: Array[ItemDB.Kind] = [ItemDB.Kind.MATERIAL, ItemDB.Kind.GATHERABLE, ItemDB.Kind.SEED, ItemDB.Kind.BUILD]
 
 
-## What stow did: how many of which item went over, in the bag's order, and whether some stayed for want of room.
+## What stow did: how many of which item went over, in the bag's order, whether any went into another chest than the first, and whether some
+## stayed for want of room.
 class Stowed:
 	extends RefCounted
 	var items: Dictionary[StringName, int] = {}
+	var beside: bool = false
 	var full: bool = false
 
 
@@ -218,6 +221,7 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 			if n > 0:
 				done.items[s.id] = done.items.get(s.id, 0) + n
 				inv.remove(slot, n)
+				done.beside = done.beside or chest != chests[0]
 			if not done.full:
 				break
 		short = short or done.full
