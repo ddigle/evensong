@@ -17,7 +17,7 @@ PAL = {
     "n": "a8693c", "m": "7d4a2b", "z": "5a3526",  # shoes: lit, plain, the far one
     "c": "322f39", "P": "3b383a",  # dark greys
     "U": "ab8d40", "V": "b6983e", "X": "6d5924", "a": "322e1d", "b": "483b19",  # olive shirt, belt
-    # what the hands hold: the item icons' colours (05-ui/fable-icons)
+    # what the hands hold: the colours the item icons had (05-ui/fable-icons; their plain metal is bronze since 12-30, this is steel still)
     "1": "d3d5d8", "2": "a1a0a0", "3": "6f7171", "4": "453f4b",  # steel
     "5": "bc8440", "6": "8c521d", "7": "5d2708",  # wood
     "8": "d8a943", "9": "ad6500",  # brass

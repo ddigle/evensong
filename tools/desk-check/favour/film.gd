@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films a villager's request handed over in a session, on the host's screen and on a guest's at the same time. For list.txt, two lines that start together:
-##   script|film.gd|--host=24657 --net-start=1 --class=paladin --village=oak --seed=8 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+##   script|film.gd|--host=24657 --net-start=1 --class=paladin --map=new --seed=8 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
 ##   script|film2.gd|--join=127.0.0.1:24657 --class=archer --weather=clear --bot=wait:99999
 ## First the guest brings the farmer his things (who waters the garden), then the host the smith's, whose request the guest had heard too.
 ## Pictures: OUT/<host | guest>_<villager>_<ticks since it was served here>.png, written once the turn is over.

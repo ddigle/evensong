@@ -170,13 +170,24 @@ func _check_foes() -> void:
 	var a: Arena = _arena(d)
 	var p: Player = _one(d, 50)
 	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(9 * 16, 0), HereticSim.KNIFE, true)
+	var seen: Arena = Arena.mirror(d)  # a guest's
+	seen.heretics.append(h)
+	h.has_target = true
 	for state: int in HereticSim.State.values():
 		h.state = state
+		check_eq(Meal.foes_by(p, seen), state in [HereticSim.State.CHASE, HereticSim.State.ATTACK, HereticSim.State.HURT] and h.alive(), "in sight of it, %s" % state)
+		h.has_target = false
+		check_eq(Meal.foes_by(p, seen), state == HereticSim.State.ATTACK, "after nobody that is known, %s: only one that strikes" % state)
+		h.has_target = true
 		check_eq(Meal.foes_by(p, a), state in [HereticSim.State.CHASE, HereticSim.State.ATTACK, HereticSim.State.HURT] and h.alive(),
 			"nine tiles off, %s" % HereticSim.State.keys()[state])
 	h.state = HereticSim.State.CHASE
 	h.pos = p.sim_position + Vector2(11 * 16, 0)
 	check(not Meal.foes_by(p, a), "eleven tiles off: none of his")
+	h.pos = p.sim_position + Vector2(5 * 16, 0)
+	h.has_target = false
+	check(not Meal.foes_by(p, a), "one that runs for help, or goes by on its way")
+	h.has_target = true
 	h.pos = p.sim_position + Vector2(5 * 16, 0)
 	check_eq(_eat(p, Meal.ROAST), "", "before it is seen")
 	h.stun_ticks = 900

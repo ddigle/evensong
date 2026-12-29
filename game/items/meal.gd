@@ -21,6 +21,8 @@ const WHY_FOES: String = "a foe is after someone here"
 const WHY_HURT: String = "hurt a moment ago"
 const WHY_EATING: String = "the last one still works"
 const WHY_FED: String = "well fed yet"
+## In the order of their numbers in a MEAL_REFUSED note (SessionHost._say_meal): only ever added to, at the end.
+const WHYS: Array[String] = [WHY_FOES, WHY_HURT, WHY_EATING, WHY_FED]
 
 ## Ticks left of the roast and of the soup.
 var roast: int = 0
@@ -81,8 +83,9 @@ func look(p: Player, a: Arena) -> void:
 		foes = foes_by(p, a)
 
 
-## Whether a foe that is after somebody is near player `p` on the map of arena `a` (a guest's: the mirror's, which knows no more than what each one does,
-## not whom it is after): a boss awake in the room he is in, or an enemy that chases or strikes. One that waits at the light's edge or goes home is none.
+## Whether a foe that is after somebody is near player `p` on the map of arena `a`: a boss awake in the room he is in, or an enemy that chases or strikes.
+## One that waits at the light's edge, goes home, runs for help (Runner) or walks past on a way of its own is none. A guest's mirror knows what each one
+## does, not whom it is after: there only one that strikes counts, and of the others the host tells (SessionHost._say_meal).
 static func foes_by(p: Player, a: Arena) -> bool:
 	if a == null or not p.vitals.alive():
 		return false
@@ -92,7 +95,8 @@ static func foes_by(p: Player, a: Arena) -> bool:
 			and (b.room != null and b.room.holds(p.sim_position) or b.sim.pos.distance_to(p.sim_position) <= reach):
 		return true
 	for h: HereticSim in a.heretics:
-		if h.alive() and h.state in [HereticSim.State.CHASE, HereticSim.State.ATTACK, HereticSim.State.HURT] and h.pos.distance_to(p.sim_position) <= reach:
+		if h.alive() and h.pos.distance_to(p.sim_position) <= reach and (h.state == HereticSim.State.ATTACK
+				or h.state in [HereticSim.State.CHASE, HereticSim.State.HURT] and h.has_target):
 			return true
 	return false
 

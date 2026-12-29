@@ -1500,6 +1500,16 @@ func _check_handed(main: Main, progress: WorldProgress) -> void:
 		"paid for on the evening before: thanked in the morning (%s)" % [main.hud._note_texts])
 	progress.day = day
 	progress.served.clear()
+	# another brings it while he still says what he wants
+	r = main.visit.open_request(&"farmer", progress)
+	var farmer: VillagerView = _view(main, &"farmer")
+	for text: String in [NamesKo.villager_ask(&"farmer", r.item, r.count, r.reward), "..."] as Array[String]:
+		farmer.say(text)
+		progress.serve(&"farmer")
+		main._served_seen.clear()
+		main._note_served()
+		check_eq(farmer.bubble.talking(), text == "...", "served by another: he asks no more, anything else he says to its end")
+		progress.served.clear()
 	main.net.local_ops.clear()
 
 

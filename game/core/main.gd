@@ -2551,6 +2551,8 @@ func _show_served(id: StringName) -> void:
 	for v: VillagerView in folk.views:
 		if v.id != id or not v.visible:
 			continue
+		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(NamesKo.villager_ask(id, r.item, r.count, r.reward)):
+			v.bubble.hush()  # it has what it asks for
 		var giver: Player = null
 		for q: Player in players_on(Config.MAP_SURFACE):
 			if q != player and q.position.distance_to(v.position) <= BROUGHT_PX and (giver == null or q.position.distance_to(v.position) < giver.position.distance_to(v.position)):
@@ -2920,6 +2922,9 @@ func _log_boss(a: Arena) -> void:
 var vow: Vow = Vow.new()
 ## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
 var _vow_unsaved: bool = false
+## A session's favour not in the world's file yet, and how many were served that day when last looked (_tick_progress_saves).
+var _favour_unsaved: bool = false
+var _served_saved: int = 0
 
 
 ## The player's silver weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
@@ -3646,6 +3651,10 @@ func _on_told(note: int, cell: Vector2i, n: int, _map: int) -> void:
 	if note == NetProtocol.Note.RUNNER_RUNS:
 		_runner_ours = player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
 	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours:
+		return
+	if note == NetProtocol.Note.MEAL_REFUSED:
+		if net.local != null and net.local.slot == n:
+			say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
 		return
 	var words: String = NamesKo.TOLD[note]
 	if note == NetProtocol.Note.TOMB_WARNED:
@@ -7541,13 +7550,13 @@ func _has_saves() -> bool:
 func save_now(why: String) -> bool:
 	if not _has_saves():
 		return false
-	var background: bool = why in ["autosave", "vow"] and Config.SAVE_AUTOSAVE_BACKGROUND
+	var background: bool = why in ["autosave", "vow", "favour"] and Config.SAVE_AUTOSAVE_BACKGROUND
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
 	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
 	# perf [13]: a save under way says it when its files are in place (_end_save).
-	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow"]):
+	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow", "favour"]):
 		hud.note("저장했습니다" if ok else _unsaved_words())
 	return ok
 
@@ -7634,7 +7643,7 @@ func _end_save(wait: bool, note: bool = true) -> void:
 	_save_job = null
 	job.write_ms = _save_write_ms
 	var ok: bool = _said_save(job, _save_err)
-	if note and hud != null and not (ok and job.why == "vow"):  # nothing over the fight that just began
+	if note and hud != null and not (ok and job.why in ["vow", "favour"]):  # nothing over the fight that just began, nor over a villager's thanks
 		hud.note("저장했습니다" if ok else _unsaved_words())  # 2-1a
 
 
@@ -7763,7 +7772,8 @@ func _tick_saves() -> void:
 
 ## M13 review: offline and on a host the world (and the character) is written as soon as the world's progress changes (Config.SAVE_ON_PROGRESS:
 ## the boss killed, the altar raised); a client writes its character as soon as the host's inventory raised its relics
-## (Config.SAVE_CLIENT_ON_RELIC). The first tick only takes the values (a loaded world's, a test's flags).
+## (Config.SAVE_CLIENT_ON_RELIC). The first tick only takes the values (a loaded world's, a test's flags). A host's also once a villager was served, beside
+## the game: a guest keeps the silver in a file of his own, and a host that is killed would open the day with that request unanswered.
 func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
@@ -7777,10 +7787,17 @@ func _tick_progress_saves() -> void:
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
 	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
+	if _progress_seen >= 0 and net.is_host() and progress.served.size() > _served_saved:
+		_favour_unsaved = true
+	_served_saved = progress.served.size()
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
+		_favour_unsaved = false
 	elif _vow_unsaved:
 		save_now("vow")
+	elif _favour_unsaved and _save_task < 0:
+		save_now("favour")
+		_favour_unsaved = false
 	_vow_unsaved = false
 	_progress_seen = now
 

@@ -1227,9 +1227,16 @@ func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = WHY_BUSY
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
+		_say_meal(m, st.id, why)
 		return
 	frame.anim = Config.DRINK_ANIM
 	frame.item = st.id
+
+
+## Why member `m` cannot eat dish `item` now, for his own machine to say: it let him begin, not knowing whom a foe is after, nor of a blow under way.
+func _say_meal(m: NetMember, item: StringName, why: String) -> void:
+	if Meal.is_dish(item) and Meal.WHYS.has(why):
+		tell(NetProtocol.Note.MEAL_REFUSED, Vector2i(Meal.WHYS.find(why), 0), m.slot, m.map_id)
 
 
 ## M6b: THROW (the skill key 1): the selected potion, the thrower's class (Potions.throw_refusal), in reach (the
@@ -1331,6 +1338,7 @@ func _potion(m: NetMember) -> void:
 		var n: int = m.count_refused(r.why)
 		s.log_event("potion_refused", "slot=%d %s item=%s: %s n=%d" % [m.slot, "throw" if r.thrown else "drink", item,
 			r.why, n])
+		_say_meal(m, item, r.why)
 		return
 	if p.skills_on and p.action_skill == Skills.POTION_THROW:
 		p.skills.start_cooldown(Skills.Slot.IDENTITY, Skills.cooldown_ticks(Skills.POTION_THROW))  # M9c: committed (0: M6's rate)
