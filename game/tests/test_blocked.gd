@@ -56,7 +56,8 @@ const GOLDEN_DUNGEON1_FIGHT: String = "500fd683b414325cd01941c864f89d7f/6/6"
 ## Taken again when a bloated one's burst began to hurt its own pack (Config.BURST_HURTS_FOES): with that off the old one (2b0afb9c) comes back.
 ## Then ● spine.md 2: a hound bites for 10, not 8; was 7a0a9e109a6803a7e5039c6ae9b51fb5 (the same with that one number back, checked).
 ## Then a hound leaps only where its body gets through (Arena._leap_fits); was 05d70a053613a3d2d96e997624612d23 (the same with that off, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "ce5d05130eeafe673f8736842660e862/8/9"
+## Then a hound stands where its leap ended (its row's "rest"); was ce5d05130eeafe673f8736842660e862 (the same with that at 0, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "1b5f1a627c5a38de15bed0d943424cdc/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

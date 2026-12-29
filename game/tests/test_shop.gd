@@ -37,6 +37,7 @@ func run() -> Array[String]:
 	await _check_stock()
 	_check_buy()
 	_check_sell()
+	_check_day()
 	_check_money_item()
 	_check_walks()
 	return failures
@@ -391,6 +392,62 @@ func _check_sell() -> void:
 		and room.stack_at(1).count == 396 - Config.STACK_MONEY, "396 money in two stacks (%s)" % room.describe())
 	# Selling never touches the stock.
 	check_eq(s.describe(), Shop.new().describe(), "what he buys never joins his stock")
+
+
+## The day's money of a lane (Config.SHOP_LANES, SHOP_DAY_BUYS): shared by its things, spent by a sale, whole again at dawn; never more lost than sold.
+func _check_day() -> void:
+	for id: StringName in ItemDB.ids():
+		var lanes: Array = Config.SHOP_LANES.keys().filter(func(l: StringName) -> bool: return Config.SHOP_LANES[l].has(Element.plain(id)))
+		check_eq(lanes.size(), 1 if Shop.pays_for(id) > 0 else 0, "%s: one lane if he buys it" % id)
+	check_eq(Config.SHOP_LANES.keys(), [&"stone", &"mushroom", &"herb", &"potion", &"wood", &"ore", &"hunt"],
+		"the lanes' names and order (files and messages): only ever added to, at the end")
+	var s: Shop = Shop.new()
+	var day: WorldProgress = WorldProgress.new()
+	var cap: int = Config.SHOP_DAY_BUYS[0]
+	var inv: Inventory = Inventory.new()
+	inv.add(&"log", 80)
+	inv.add(&"planks", 5)
+	inv.add(&"wild_healing", 5)
+	var d: Shop.Deal = s.sell(inv, 0, true, day)
+	check(d.ok() and d.cut and d.money == cap and d.count == cap / 2 and inv.count_of(&"log") == 80 - cap / 2 and Shop.money_in(inv) == cap,
+		"a stack past the day's money: as much as it buys, the rest stays")
+	check_eq(day.bought, {&"wood": cap} as Dictionary[StringName, int], "written down")
+	var was: String = inv.describe()
+	for slot: int in [0, 1]:
+		check_eq(s.sell(inv, slot, slot == 0, day).why, Shop.WHY_DAY, "no more of that lane today (slot %d)" % slot)
+	check_eq(inv.describe(), was, "nothing taken")
+	d = s.sell(inv, 2, true, day)
+	check(d.ok() and not d.cut and d.money == 10, "another lane has its own")
+	check(s.sell(inv, 0, false).ok() and day.bought[&"wood"] == cap, "without a day (a session): no end, nothing written")
+	day.altar_tier = 1
+	check_eq(Shop.still_buys(&"planks", day), Config.SHOP_DAY_BUYS[1] - cap, "a raise: more at once")
+	day.altar_tier = Config.ALTAR_TIER_MAX
+	check_eq(Shop.still_buys(&"planks", day), Config.SHOP_DAY_BUYS[-1] - cap, "a tier past the table: the last")
+	day.altar_tier = 0
+	day.pass_time(1, 0)
+	check_eq(Shop.still_buys(&"log", day), cap, "dawn: whole again")
+	# The last thing is bought at its price with a coin's worth left, and only that one.
+	var gear: Inventory = Inventory.new()
+	for i: int in 3:
+		gear.add(&"sword_t1", 1)
+	day.bought[&"ore"] = cap - 1
+	d = s.sell(gear, 0, true, day)
+	check(d.ok() and not d.cut and d.money == Shop.pays_for(&"sword_t1") and day.bought[&"ore"] == cap - 1 + d.money, "the last at its price")
+	check_eq(s.sell(gear, 1, true, day).why, Shop.WHY_DAY, "then no more")
+	var dearest: int = 0
+	for id: StringName in Config.SHOP_BUYS:
+		dearest = maxi(dearest, Shop.pays_for(id))
+	check(2 * 4 * (cap + dearest - 1) <= 900 and 2 * 4 * (Config.SHOP_DAY_BUYS[1] + dearest - 1) <= 1800,
+		"two lanes, four days an hour: under the most one kind of work may earn (docs/design/spine.md)")
+	# A purse with no room for it all: what the purse stops is not the day's doing.
+	var purse: Inventory = Inventory.new()
+	purse.slots[0] = ItemStack.new(ItemDB.MONEY, Config.STACK_MONEY - 4, 0)
+	for i: int in range(1, purse.size()):
+		purse.slots[i] = ItemStack.new(&"log", 50, 0)
+	var other: WorldProgress = WorldProgress.new()
+	d = s.sell(purse, 1, false, other)
+	d = s.sell(purse, 1, true, other)
+	check(d.ok() and d.count == 49 and not d.cut and other.bought[&"wood"] == 100, "the slot it leaves takes the money")
 
 
 ## Money is an item: half of every money stack (R81: rounded down) falls in the death bag; the chest keeps it; a drop and the inventory's

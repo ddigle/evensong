@@ -423,6 +423,15 @@ func _check_casts_codec() -> void:
 		check(back.events[i].same_as(events[i]), "event %d as it was sent" % i)
 	for n: int in bytes.size():
 		check(not NetProtocol.decode_shots(bytes.slice(0, n)).ok, "cut to %d B: refused" % n)
+	var many: NetProtocol.ShotEvent = _copy_event(events[1])
+	many.angle = 0.5
+	for i: int in NetProtocol.CAST_SPOTS_MAX:
+		many.spots.append(Vector2(100 + i, 200))
+	var most: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [many] as Array[NetProtocol.ShotEvent])
+	check(NetProtocol.decode_shots(most).ok, "as many spots as there may be")
+	most[2 + 21] += 1
+	most.append_array(most.slice(most.size() - NetProtocol.CAST_SPOT_SIZE))
+	check(not NetProtocol.decode_shots(most).ok, "one more, all of it there: refused")
 	var star: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [events[2]] as Array[NetProtocol.ShotEvent])
 	var marked: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [mark] as Array[NetProtocol.ShotEvent])
 	var nan: PackedByteArray = PackedFloat32Array([NAN]).to_byte_array()

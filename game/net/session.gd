@@ -147,8 +147,8 @@ signal room_changed(joined: bool, name: String, class_id: String)
 signal death_bag(map: int, cell: Vector2i)
 ## loop 12-24: entry `id` is new in the world's collection, its `at`th: the host's own as it registers, a client's from the world message.
 signal collection_grew(id: StringName, at: int)
-## The local player's key 3 holds choice skill `id` from now on, for its class chose it (the host's own as it is taken, a client's from the
-## collection message).
+## The local player's class chose choice skill `id`, on its key 3 from now on (the host's own as it is taken, a client's from the collection
+## message), also when it is the one that was there unchosen.
 signal choice_filled(id: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)

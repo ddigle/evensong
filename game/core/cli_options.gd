@@ -93,6 +93,8 @@ extends RefCounted
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
+##   --test-scarecrow             the morning after the farmer's seventh favour (VillageTales): his new scarecrow, its seed, the note, and the
+##                                local player before them
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
 ##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
 ##                                Nothing when he starts on another map
@@ -190,8 +192,8 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|chapel>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
-##                                or in sight of the first one's chapel, those in it gathered
+##   --test-room=<ambush|ambush2|chapel|procession>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##                                or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -318,6 +320,7 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
 var test_sown: bool = false
+var test_scarecrow: bool = false
 var test_dance: bool = false
 var test_dance_px: float = 0.0
 var test_tracks: bool = false
@@ -434,7 +437,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -757,6 +760,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_ring = true
 			"test-sown":
 				o.test_sown = true
+			"test-scarecrow":
+				o.test_scarecrow = true
 			"test-dance":
 				o.test_dance = true
 				o.test_dance_px = value.to_float()

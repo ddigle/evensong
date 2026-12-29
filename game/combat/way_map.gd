@@ -5,6 +5,7 @@ extends RefCounted
 
 var root: Vector2i
 var key: int  ## Arena.dungeon_terrain_key when it was begun
+var safe: SafeZone  ## the light it keeps out of (null: none)
 var asked: bool = true  ## somebody waits for it
 var rest: int = 0  ## ticks since somebody did
 var _next: Dictionary[Vector2i, Vector2i] = {}
@@ -12,8 +13,9 @@ var _queue: Array[Vector2i] = []
 var _i: int = 0
 
 
-func _init(to: Vector2i, terrain: int) -> void:
+func _init(to: Vector2i, terrain: int, light: SafeZone = null) -> void:
 	root = to
+	safe = light
 	key = terrain
 	_next[to] = to
 	_queue.append(to)
@@ -28,7 +30,8 @@ func grow(data: WorldData, tiles: int) -> int:
 		_i += 1
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
-			if not _next.has(n) and data.in_bounds(n) and Movement.can_stand(data, middle_of(n)) and Movement.passes(data, n, c):
+			if not _next.has(n) and data.in_bounds(n) and Movement.can_stand(data, middle_of(n)) and Movement.passes(data, n, c) \
+				and (safe == null or Combat.box_outside_light(data, safe, middle_of(n))):
 				_next[n] = c
 				_queue.append(n)
 	return tiles

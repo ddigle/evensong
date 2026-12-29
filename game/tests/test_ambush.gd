@@ -784,6 +784,7 @@ func _check_maps() -> void:
 	for end: Vector2i in ends:
 		var h: HereticSim = a.spawn_heretic(DungeonGen.arrival_point(d), &"knife")
 		h.march = PackedVector2Array([WayMap.middle_of(end)])
+		h.march_by = end
 		a._march_on(h)
 		hs.append(h)
 	var most: int = 0

@@ -3241,10 +3241,12 @@ func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return
-	collection().choose(Config.CLASSES.find(m.class_id), frame.slot)
+	var changed: bool = collection().choose(Config.CLASSES.find(m.class_id), frame.slot)
 	m.count_done("choose")
 	s.log_event("choice", "slot=%d class=%s skill=%s" % [m.slot, m.class_id, id])
 	_fill_choice(m)
+	if changed and m == s.local:
+		s.choice_filled.emit(id)
 
 
 ## Key 3 of member `m` is what his class chose in this world (Skills.choice_of), where the choice skills play.
@@ -3252,10 +3254,7 @@ func _fill_choice(m: NetMember) -> void:
 	m.player.choice_shared = s.choice_on
 	if not s.choice_on or collection() == null:
 		return
-	var was: StringName = m.player.skills.choice
 	m.player.skills.choice = Skills.choice_of(m.class_id, collection().chosen_at(Config.CLASSES.find(m.class_id)))
-	if m == s.local and was != m.player.skills.choice:
-		s.choice_filled.emit(m.player.skills.choice)
 
 
 ## Whether a star of member `m` had anybody to fall on now.
