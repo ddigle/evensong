@@ -245,9 +245,9 @@ func _check_same_errand(main: Main, spend: Callable) -> void:
 		main.visit.world_seed = its_seed + i / 40
 		a = main.visit.open_request(&"farmer", p)
 		b = main.visit.open_request(&"miller", p)
-		if a.item == b.item and a.count > 1:
+		if a.item == b.item and a.count > 1 and b.count > a.count:
 			break
-	check_eq(a.item, b.item, "a day two want the same")
+	check(a.item == b.item and b.count > a.count, "a day two want the same, the miller more of it: %d, %d" % [a.count, b.count])
 	spend.call(a)
 	var both: Array[StringName] = [&"farmer", &"miller"]
 	var last: Callable = func() -> String:
@@ -274,7 +274,58 @@ func _check_same_errand(main: Main, spend: Callable) -> void:
 	check(main.visit.talk(&"miller", p, bag, DayClock.Phase.DAY).gave != null, "he has his")
 	spend.call(b)
 	p.served.clear()
+	_check_one_after_another(main, a, b, spend)
 	main.visit.world_seed = its_seed
+
+
+## The same two on the same day, `a` the farmer's and `b` the miller's: the one hears nothing of what was gathered after the other was served; and as who
+## waits for it changes, the one note changes where it is.
+func _check_one_after_another(main: Main, a: VillagerTalk.Request, b: VillagerTalk.Request, spend: Callable) -> void:
+	var p: WorldProgress = main.world_progress()
+	var bag: Inventory = main.player.inventory
+	var hud: Hud = main.hud
+	var thing: String = NamesKo.wanted(a.item)
+	var clear: Callable = func() -> void:
+		main.visit._told.clear()
+		main._note_errands()
+		hud._note_texts.clear()
+		hud._note_until.clear()
+	clear.call()
+	main.visit._told[&"farmer"] = p.day
+	main._note_errands()
+	bag.add(a.item, a.count)
+	main._note_errands()
+	check_eq(hud._note_texts, PackedStringArray(["농부의 부탁 · %s %d/%d · 다 모았습니다" % [thing, a.count, a.count]]), "all of the farmer's")
+	check(main.visit.talk(&"farmer", p, bag, DayClock.Phase.DAY).gave != null, "he has his")
+	main._note_errands()
+	bag.add(a.item, b.count)
+	main._note_errands()
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	main.visit._told[&"miller"] = p.day
+	main._note_errands()
+	check_eq(hud._note_texts, PackedStringArray(), "the miller asks for what is in the bag by then: no news")
+	spend.call(b)
+	p.served.clear()
+	clear.call()
+	main.visit._told[&"farmer"] = p.day
+	main._note_errands()
+	bag.add(a.item, a.count - 1)
+	main._note_errands()
+	check_eq(hud._note_texts, PackedStringArray(["농부의 부탁 · %s %d/%d" % [thing, a.count - 1, a.count]]), "one short: not all of it")
+	main.visit._told[&"miller"] = p.day
+	main._note_errands()
+	bag.add(a.item, 1)
+	main._note_errands()
+	check_eq(hud._note_texts, PackedStringArray(["농부와 방앗간 주인의 부탁 · %s %d/%d" % [thing, a.count, a.count + b.count]]), "two want it now: the same note")
+	check(main.visit.talk(&"farmer", p, bag, DayClock.Phase.DAY).gave != null, "the farmer has his")
+	main._note_errands()
+	bag.add(a.item, b.count + 2)
+	main._note_errands()
+	check_eq(hud._note_texts, PackedStringArray(["방앗간 주인의 부탁 · %s %d/%d · 다 모았습니다" % [thing, b.count, b.count]]), "the miller alone: that note still, no more than he wants")
+	spend.call(b)
+	p.served.clear()
+	clear.call()
 
 
 func _check_main() -> void:
@@ -402,3 +453,32 @@ func _check_one_name(main: Main) -> void:
 		if t.visible:
 			on.append(t.text)
 	check_eq(on, [NamesKo.beast(&"lamp_fox")] as Array[String], "the nearest's name alone")
+	# whom F is for
+	var farmer: VillagerView = main.folk.views[0]
+	var fox: VillageBeasts.Beast = main.beasts.beasts[0]
+	var sector: int = main.player.aim_sector
+	var shown: Callable = func(speaks: bool = false) -> String:
+		farmer.bubble.visible = speaks
+		farmer.show_name(true, feet)
+		fox.tag.show_name(NamesKo.beast(fox.kind), true)
+		main._name_one()
+		return " ".join(tags.filter(func(t: HeadName) -> bool: return t.visible).map(func(t: HeadName) -> String: return t.text))
+	var toward: Callable = func(at: Vector2) -> void:
+		main.player.aim_sector = Aim.sector(at - main.player.sim_position)
+	fox.greets_at = feet + Vector2(0, 14)
+	farmer.position = feet + Vector2(0, -20)
+	fox.sim.pos = feet + Vector2(0, 14)
+	fox.view.position = fox.sim.pos
+	toward.call(farmer.position)
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "F would speak to the farmer: his, the fox nearer or not")
+	toward.call(fox.sim.pos)
+	check_eq(shown.call(), NamesKo.beast(&"lamp_fox"), "F would stroke the fox: its own")
+	farmer.position = feet + Vector2(0, 10)
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "both there: the villager first, as F has it")
+	SpeechBubble._last = farmer.bubble
+	check_eq(shown.call(true), "", "he speaks: none, not the fox's")
+	# he looks away from both, who are as near as before
+	toward.call(feet + Vector2(0, -20))
+	check_eq(shown.call(true), NamesKo.beast(&"lamp_fox"), "F for neither: the nearest that shows")
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "and when he has spoken his again: the nearer")
+	main.player.aim_sector = sector

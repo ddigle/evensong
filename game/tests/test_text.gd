@@ -520,6 +520,8 @@ func _check_milestone_fits() -> void:
 					lines.append(NamesKo.errand(all, what, n + most, n + most))
 					asked.append([all, n + most])
 			asked.append([[who], most])
+	check_eq([Vector2i(6, 7), Vector2i(7, 7), Vector2i(9, 7)].map(func(n: Vector2i) -> String: return NamesKo.errand([&"farmer"] as Array[StringName], &"log", n.x, n.y)),
+		["농부의 부탁 · 통나무 6/7", "농부의 부탁 · 통나무 7/7 · 다 모았습니다", "농부의 부탁 · 통나무 7/7 · 다 모았습니다"], "an errand's count: up to what is wanted, and only then all of it")
 	check_eq([1, 2, 3, 4].map(func(n: int) -> String: return NamesKo.errand_of(VillagerTalk.IDS.slice(0, n))), ["농부의 부탁 · ", "농부와 여관 주인의 부탁 · ",
 		"농부 외 둘의 부탁 · ", "농부 외 셋의 부탁 · "], "whose errand it is")
 	lines.append_array(prayer)

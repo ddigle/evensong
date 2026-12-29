@@ -191,7 +191,13 @@ class Visit:
 	## what it had as the first of them was told.
 	func gathered(p: WorldProgress, inv: Inventory) -> Array[Errand]:
 		var out: Array[Errand] = []
-		for e: Errand in errands(p) if inv != null else [] as Array[Errand]:
+		if inv == null:
+			return out
+		var open: Array[Errand] = errands(p)
+		for item: StringName in _had_on.keys():
+			if not open.any(func(e: Errand) -> bool: return e.item == item):
+				_had_on.erase(item)  # nobody waits for it now: the next who asks for it starts anew
+		for e: Errand in open:
 			e.have = VillagerTalk.held(inv, e.item)
 			var had: int = _had.get(e.item, 0)
 			if _had_on.get(e.item, -1) == p.day and e.have > had and had < e.need:

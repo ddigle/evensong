@@ -317,7 +317,7 @@ func _check_lines(main: Main) -> void:
 		p.step(parent, d, p.day, t, p.view.position + Vector2(0, 30 if by else 110))
 		if p._said > was:
 			at.append(t)
-			p.view.bubble.hush()
+			p.view.bubble._process(100.0)
 	check(at.size() == Pilgrim.SAYS_MOST, "%d lines in a night: at %s" % [Pilgrim.SAYS_MOST, at])
 	for i: int in range(1, at.size()):
 		check(at[i] - at[i - 1] >= Pilgrim.SAYS_AGAIN, "a minute between two: %s" % at)
@@ -339,6 +339,29 @@ func _check_lines(main: Main) -> void:
 	check(p.view.bubble.talking(), "then he does")
 	other.say("...")
 	check(other.bubble.talking() and not p.view.bubble.talking(), "who is spoken to speaks at once, and he is silent")
+	# the tale was cut: from its beginning at the next coming, as often as it takes; the other lines are had once
+	var off: Vector2 = near + Vector2(0, 90)
+	var tale: PackedStringArray = p.view.bubble.lines
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 97, near)
+	check(not p.view.bubble.talking(), "not to one who only stays there")
+	other.bubble.hush()
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 96, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 95, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines == tale and p._said == 1, "cut short: the whole tale again")
+	p.hide()
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 94, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 93, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines == tale, "gone below in the middle of it: again")
+	p.view.bubble._process(100.0)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 92, off)
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 91, near)
+	check(not p.view.bubble.talking() and p._said == 1, "heard to its end: not again")
+	p._said_at -= Pilgrim.SAYS_AGAIN
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 90, near)
+	check(p.view.bubble.talking() and p.view.bubble.lines != tale and p._said == 2, "a minute after it a short line")
+	other.say("...")
+	p.step(parent, d, p.day, Pilgrim.LEAVES - 89, near)
+	check_eq(p._said, 2, "that one cut short is said all the same")
 	other.free()
 
 
@@ -385,6 +408,16 @@ func _check_main() -> void:
 	main.player.teleport(main.pilgrim.view.position + Vector2(0, 20))
 	main.step_road()
 	check(main.pilgrim.view.bubble.talking(), "he tells who comes near")
+	var his: HeadName = main.pilgrim.view.tag
+	var farmer: VillagerView = main.folk.views[0]
+	var stood: Vector2 = farmer.position
+	for by: float in [200.0, 5.0]:
+		farmer.position = main.player.sim_position + Vector2(by, 0)
+		his.show_name(NamesKo.PILGRIM, true)
+		farmer.tag.show_name("...", true)
+		main._name_one()
+		check(his.visible == (by > 100.0) and farmer.tag.visible != his.visible, "one name, his among them (%d)" % by)
+	farmer.position = stood
 	_check_lines(main)
 	var before: int = d.drops.size()
 	main.world.visible = false

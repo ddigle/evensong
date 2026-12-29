@@ -175,6 +175,15 @@ func tags() -> Array[HeadName]:
 	return out
 
 
+## Villager `id`'s name shown in place of the nearest's, as that would be (not while it speaks, nor in the ring), to a player at `player_feet` (world px).
+func name_him(id: StringName, player_feet: Vector2) -> HeadName:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			views[i].show_name(_last[i] == null or not _last[i].dances, player_feet)
+			return views[i].tag
+	return null
+
+
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.
 func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)

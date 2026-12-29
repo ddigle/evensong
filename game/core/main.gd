@@ -1965,7 +1965,7 @@ func _note_errands() -> void:
 	if visit == null or hud == null or p == null:
 		return
 	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
-		hud.recount(NamesKo.errand_of(e.who), NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
+		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
 		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
 
 
@@ -2042,7 +2042,8 @@ func _step_dance_too(there: bool) -> void:
 	_along_too = now
 
 
-## One name at a time of those who live or stay in the village (its people, the pilgrim, the creatures): the nearest's. Side by side they lay over each other.
+## One name at a time of those who live or stay in the village (its people, the pilgrim, the creatures): whom F would speak to or stroke, with nobody
+## there the nearest's. Side by side they lay over each other.
 func _name_one() -> void:
 	var tags: Array[HeadName] = []
 	if folk != null:
@@ -2051,7 +2052,30 @@ func _name_one() -> void:
 		tags.append(pilgrim.view.tag)
 	if beasts != null:
 		tags.append_array(beasts.tags())
-	_named = HeadName.only_nearest(tags, player.sim_position, _named if is_instance_valid(_named) else null, VillagerFolk.NAME_KEEP_PX)
+	var best: HeadName = _f_name()
+	if best != null:
+		HeadName.only(tags, best)
+	else:
+		best = HeadName.only_nearest(tags, player.sim_position, _named if is_instance_valid(_named) else null, VillagerFolk.NAME_KEEP_PX)
+	if world == null or not SpeechBubble.anyone(world.entities):  # who speaks shows no name: his is not another's for that
+		_named = best
+
+
+## The name of the villager or the creature that F is for now (FKey.press), shown unless it speaks; null: F is for neither.
+func _f_name() -> HeadName:
+	if player.data == null or not player.vitals.alive():
+		return null
+	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+	var who: StringName = FKey.villager(player, cell, folk)
+	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+	if who.is_empty() and creature == null:
+		return null
+	match FKey.press(player, cell, folk, beasts):
+		FKey.Does.VILLAGER:
+			return folk.name_him(who, player.sim_position)
+		FKey.Does.BEAST:
+			return creature.tag
+	return null
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.

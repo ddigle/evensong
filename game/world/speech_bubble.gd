@@ -25,6 +25,8 @@ const SLIDE: float = 600.0
 
 var lines: PackedStringArray = []
 var left: float = 0.0
+## Whether the last line was there for all of its time (false: it is there still, or somebody or something cut it short).
+var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
@@ -61,6 +63,7 @@ func say(text: String) -> void:
 	_last = self
 	lines = lines_of(text)
 	left = seconds_for(text)
+	told = false
 	_new = true
 	visible = not lines.is_empty()
 	modulate.a = 1.0
@@ -82,6 +85,7 @@ func _process(delta: float) -> void:
 	left -= delta
 	if left <= 0.0:
 		hush()
+		told = true
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
 	var screen: Rect2i = _screen()

@@ -412,6 +412,14 @@ func _check_view() -> void:
 	folk.say(&"farmer", "셋.")
 	folk.say(&"farmer", "넷.")
 	check(farmer.bubble.talking() and SpeechBubble.anyone(farmer.get_parent()) and not SpeechBubble.anyone(self.tree.root), "twice the same one: it speaks on")
+	var elsewhere: Node2D = add_node(Node2D.new()) as Node2D
+	var other: VillagerView = VillagerView.new()
+	elsewhere.add_child(other)
+	other.say("다섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "in another place another may speak")
+	folk.say(&"farmer", "여섯.")
+	check(farmer.bubble.talking() and other.bubble.talking(), "and he here: that one speaks on")
+	elsewhere.queue_free()
 	farmer.bubble.hush()
 	# of all the names one
 	var tags: Array[HeadName] = []

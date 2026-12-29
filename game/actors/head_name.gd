@@ -48,10 +48,15 @@ static func only_nearest(tags: Array[HeadName], feet: Vector2, was: HeadName, ke
 		if far < least:
 			least = far
 			best = t
-	for t: HeadName in tags:
-		if is_instance_valid(t) and t != best:
-			t.visible = false
+	only(tags, best)
 	return best
+
+
+## All of `tags` but `one` are hidden.
+static func only(tags: Array[HeadName], one: HeadName) -> void:
+	for t: HeadName in tags:
+		if is_instance_valid(t) and t != one:
+			t.visible = false
 
 
 ## Right above the head; `marks` over it: above those; the `altar` it carries or a prayer's mark (`prays`): at the top (TOP_Y).

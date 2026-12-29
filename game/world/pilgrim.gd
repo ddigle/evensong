@@ -35,6 +35,7 @@ var _tried: Array[Vector2i] = []  # the lamps no way led along
 var _spoke: bool = false
 var _said: int = 0
 var _said_at: int = 0
+var _telling: bool = false  # his first line of the night, the tale, is up
 
 
 ## One tick on surface `data`, shown or not: whether and by which way he comes tonight. Day `p_day` (-1: none) stands at `ticks`.
@@ -85,6 +86,10 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 		view = PilgrimView.new()
 		parent.add_child(view)
 	view.show_spot(spot(data, ticks), Vector2.ZERO)
+	if _telling and not view.bubble.talking():
+		_telling = false
+		if not view.bubble.told:
+			_said = 0  # cut short (another was spoken to, he went below): whoever comes by again hears it from its beginning
 	var far: float = view.position.distance_to(me)
 	view.show_name(far <= Config.HEAD_NAME_RANGE_PX, me)
 	if far > FORGETS_PX:
@@ -94,6 +99,7 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 		_spoke = true
 		_said_at = ticks
 		view.say(NamesKo.pilgrim_line((day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY, _said))
+		_telling = _said == 0
 		_said += 1
 
 
@@ -155,4 +161,5 @@ func clear() -> void:
 	_at = -1
 	_tried = []
 	_spoke = false
+	_telling = false
 	_said = 0
