@@ -535,7 +535,11 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Skills.class_damage(who, Skills.num_i(id, "damage"))  # the best weapon of his class in the bag
 	if id == Skills.PIERCING_ARROW or id == Skills.FAN_SHOT:
 		hurts = Collection.arrow_damage(hurts if hurts >= 0 else Skills.num_i(id, "damage"), who)
-	c.line(NamesKo.skill_does(id, hurts))
+	var most: int = -1
+	if id == Skills.ARROW_RAIN:
+		hurts = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.signature_cost(class_id))), who)
+		most = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.resource_cap(class_id))), who)
+	c.line(NamesKo.skill_does(id, hurts, most))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:
@@ -547,10 +551,12 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		else:
 			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
 		c.line(NamesKo.resource_how(class_id), UiText.DIM)
-	var cool: int = Skills.cooldown_ticks(id)
-	if cool > 0:
-		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
+	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
+
+
+static func _with_best(who: Player, damage: int) -> int:
+	return Skills.class_damage(who, damage) if who != null else damage
 
 
 ## Choice skill `id` as player `who` would do it.
@@ -558,7 +564,7 @@ static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
 	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
-	c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(Skills.cooldown_ticks(id)), UiText.DIM)
+	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
 
 
