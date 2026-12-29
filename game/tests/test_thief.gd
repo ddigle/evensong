@@ -390,10 +390,12 @@ func _check_slip() -> void:
 	check(p.action_skill == Thief.SLIP and p.sim_position == from and p.vitals.invulnerable() and p.skills.cooldown(0) == 0, "it starts where he stands")
 	var before: float = p.sim_position.x
 	var steps: Array[float] = []
+	var drawn: bool = true
 	while landed.is_empty() and steps.size() < 60:
 		check(not Thief.sliding(p) or p.take_hit(10) == 0, "on his way nothing lands on him")
 		_tick(p, _over(h), -1, true)
 		steps.append(p.sim_position.x - before)
+		drawn = drawn and p.drawn_between()
 		before = p.sim_position.x
 	check(steps.size() == 12 and steps.all(func(by: float) -> bool: return is_equal_approx(by, steps[0])), "twelve even steps, a dash pressed on the way does not end it (%s)" % [steps])
 	check_eq(p.sim_position, h.pos + Vector2(Skills.num_f(Thief.SLIP, "past_px"), 0), "behind it")
@@ -401,6 +403,8 @@ func _check_slip() -> void:
 	check(h.state == HereticSim.State.HURT and h.pos.x == from.x + 80.0, "it staggers where it stands")
 	check(p.skills.resource == 55 and p.skills.cooldown(0) == Skills.cooldown_ticks(Thief.SLIP), "a blade that met somebody; the rest begins")
 	check_eq(p.facing, RigData.Dir.WEST, "he looks back at it")
+	p.update_draw(0.5)
+	check(drawn and is_equal_approx(p.position.x, roundf(p.sim_position.x - steps[-1] / 2.0)), "he is seen on every bit of the way, the last too")
 	p.vitals.invuln_ticks = 0
 	check(p.take_hit(10) != 0, "there he is as open as ever")
 	# it falls on the way: he arrives all the same

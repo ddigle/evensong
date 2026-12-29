@@ -156,6 +156,11 @@ static func sliding(p: Player) -> bool:
 	return p.action_skill == SLIP and p.action_anim >= 0 and p.action_tick < Skills.impact_tick(SLIP)
 
 
+## Whether his last tick was one of that way, the one that ends it too.
+static func slid(p: Player) -> bool:
+	return p.action_skill == SLIP and p.action_anim >= 0 and p.action_tick > 0 and p.action_tick <= Skills.impact_tick(SLIP)
+
+
 ## One tick of that way (Player.step_frame, after the tick itself: his feet are locked in it): he is there on the tick that lands, and looks at the foe.
 static func slide(p: Player) -> void:
 	var land_at: int = Skills.impact_tick(SLIP)

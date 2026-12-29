@@ -287,7 +287,7 @@ var _snd_hp: int = -1
 var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
-var _snd_dash: bool = false
+var _snd_dash: bool = false  ## and one that slips past a foe (Thief): it sounds and dusts the same
 ## A blow has passed them by in this dash already (near_miss).
 var _near_missed: bool = false
 ## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
@@ -1267,10 +1267,15 @@ func teleport(feet: Vector2) -> void:
 ## client's frames at once while it catches up) is drawn where it ended: the straight line between
 ## its ends could cut a corner the steps went around (through the altar, for instance).
 func update_draw(fraction: float) -> void:
-	if smooth_draw and tick_from.distance_to(sim_position) <= MAX_DRAWN_STEP_PX:
+	if drawn_between():
 		position = draw_position(tick_from, sim_position, fraction)
 	else:
 		position = sim_position.round()
+
+
+## Whether the last tick's way is drawn, or just its end (update_draw): one that slips past a foe goes far, but on a line his feet could walk.
+func drawn_between() -> bool:
+	return smooth_draw and (tick_from.distance_to(sim_position) <= MAX_DRAWN_STEP_PX or Thief.slid(self))
 
 
 ## Whole-pixel point `fraction` (clamped to 0..1) of the way from `from` to `to`.
@@ -1352,7 +1357,7 @@ func _sounds() -> void:
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
-		if vitals.dashing() and not _snd_dash:
+		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
@@ -1376,7 +1381,7 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
-	_snd_dash = vitals.dashing()
+	_snd_dash = vitals.dashing() or Thief.sliding(self)
 	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim
 	_snd_tick = action_tick
