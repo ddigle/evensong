@@ -331,6 +331,9 @@ const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까�
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
 ## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
 ## first time it shows (PROMPT_NOTES, Hud.show_prompt).
+const PROMPT_CHEST: String = "창고"
+## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
+const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
@@ -348,11 +351,11 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
 	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
-	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기",
+	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
 ## A click on a bag slot in a session (Main.click_slot).
@@ -841,6 +844,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## An ambush was sprung (Ambush; 임시 글).
+const AMBUSHED: String = "발소리가 다가옵니다"
+const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
@@ -1056,7 +1062,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
-	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다",
+	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
@@ -1206,14 +1212,19 @@ static func tempered(left: int) -> String:
 	return "앞으로 %d번은 안 닳음" % left
 
 
-## What went into the chests at once (Storage.stow): the first two by name.
+## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.
 static func stowed(m: Storage.Stowed) -> String:
 	var parts: PackedStringArray = []
 	for id: StringName in m.items:
-		if parts.size() < 2:
+		if parts.size() < (1 if m.beside and m.full else 2):
 			parts.append("%s %d" % [item(id), m.items[id]])
 	var more: int = m.items.size() - parts.size()
-	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" · 창고 참" if m.full else "")
+	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" · 곁 창고" if m.beside else "") + (" · 일부 남음" if m.full else "")
+
+
+## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
+static func batch(b: Crafting.Batch, tight: bool = false) -> String:
+	return hint("craft_or_n" if tight else "craft_n_spares" if b.spares else "craft_n").format({"n": b.times})
 
 
 ## What a recipe's card adds to a material's line: how many of it come out of the chests beside the station (Crafting.plan).

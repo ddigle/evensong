@@ -813,6 +813,7 @@ func _check_game() -> void:
 	await _check_props(main, view)
 	_check_jetty(view)
 	_check_ice(view)
+	await _check_key_aim(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()
@@ -1612,6 +1613,62 @@ func _check_casts(main: Main, view: View3D) -> void:
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
 		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
+	# a skill held back shows its place, one strip for a line, and nothing once it is let go
+	SkillAim.on = true
+	for id: StringName in [Skills.JUDGEMENT, Skills.SPIRIT_HERD, Skills.EVENING_BELL] as Array[StringName]:
+		p.skills.choice = id
+		p.aim.slot = Skills.Slot.CHOICE
+		view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+		var lit: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+		check(lit.size() == 1 and view.casts._shows.is_empty(), "%s: its place is shown (%d)" % [id, lit.size()])
+		p.aim.slot = -1
+		view.casts.show_aim(p, a, p.sim_position)
+		check(not view.casts._aims[0].visible, "%s: and gone" % id)
+	p.skills.choice = Skills.JUDGEMENT
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(view.casts._aims[0].visible, "setup: held")
+	view.casts.show_aim(p, Arena.new(), p.sim_position)
+	check(view.casts._aims.all(func(n: MeshInstance3D) -> bool: return not n.visible), "gone to another map with the key down: nothing left of it on this one")
+	p.aim.slot = Skills.Slot.SIGNATURE
+	view.casts.show_aim(p, null, p.sim_position)
+	check(view.casts._aims[0].visible == SkillAim.has_place(p.aim.skill(p)), "in a session too, where Main has no arena")
+	p.skills.choice = Skills.STAR_RAIN
+	p.aim.slot = Skills.Slot.CHOICE
+	view.casts.show_aim(p, a, p.sim_position)
+	check(not view.casts._aims[0].visible, "stars with nobody marked: nothing to show")
+	var marked: Array[HereticSim] = []
+	for i: int in 3:
+		marked.append(a.spawn_heretic(p.sim_position + Vector2(20 + 12 * i, 0)))
+		a.casts.note(p.get_instance_id(), marked[i])
+	view.casts.show_aim(p, a, p.sim_position)
+	var under: Array = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible).map(func(n: MeshInstance3D) -> Vector3: return n.position)
+	check(under.size() == 3 and marked.all(func(h: HereticSim) -> bool: return under.has(view.casts.over(h.pos, 0.04))), "three marked: a light under each (%s)" % [under])
+	var spot: MeshInstance3D = view.casts._aims[0]
+	var small: float = Casts3D.AIM_FOE_PX * Casts3D.PX
+	check_eq(spot.get_instance_shader_parameter(&"reach"), small, "a marked foe's light")
+	check(spot.scale.is_equal_approx(Vector3(small * 2.1, 1.0, small * 2.1 / Ground3D.A)), "small, on a sheet that holds it (%s)" % spot.scale)
+	for h: HereticSim in marked:
+		a.heretics.erase(h)
+	a.casts.clear()
+	# a line: one strip from its first point to its last, as wide as it hits, cut where it ends
+	p.skills.choice = Skills.SPIRIT_HERD
+	view.casts.show_aim(p, a, p.sim_position + Vector2(60, 0))
+	var herd: ChoiceCasts.Cast = a.casts.plan(Skills.SPIRIT_HERD, p, Skills.point_for(p, Skills.SPIRIT_HERD, p.sim_position + Vector2(60, 0)))
+	var strip: MeshInstance3D = view.casts._aims[0]
+	var mid: Vector2 = (herd.spots[0] + herd.spots[-1]) / 2.0
+	check(herd.spots.size() > 1 and strip.position.is_equal_approx(view.casts.over(mid, 0.04)), "the strip lies on the middle of the line")
+	check_eq(strip.get_instance_shader_parameter(&"kind"), CastFx.Mark.AIM, "its own look")
+	check_eq(strip.get_instance_shader_parameter(&"mid"), strip.global_position, "drawn round there")
+	check_eq(strip.get_instance_shader_parameter(&"reach"), herd.radius * Casts3D.PX, "as wide as it hits")
+	check_eq(strip.get_instance_shader_parameter(&"along"), (herd.spots[-1] - herd.spots[0]) * Casts3D.PX, "from the first point to the last")
+	var long: Vector2 = ((herd.spots[-1] - herd.spots[0]) * Casts3D.PX).abs() + Vector2.ONE * herd.radius * Casts3D.PX * 2.1
+	check(strip.scale.is_equal_approx(Vector3(long.x, 1.0, long.y / Ground3D.A)), "its sheet holds all of it (%s)" % strip.scale)
+	var cut_at: float = strip.get_instance_shader_parameter(&"cut")
+	check(is_equal_approx(cut_at, (herd.reach - (mid - herd.from).dot(herd.dir)) * Casts3D.PX), "and cut where nobody is hit any more")
+	p.aim.slot = -1
+	SkillAim.on = false
+	p.skills.choice = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true
@@ -1628,6 +1685,32 @@ func _check_casts(main: Main, view: View3D) -> void:
 	check(is_equal_approx(view.sun.light_energy, was.x * 0.7), "the light goes down")
 	view._darken(0.0)
 	check(Vector2(view.sun.light_energy, view.env.ambient_light_energy).is_equal_approx(was), "and comes back as it was")
+
+
+## The game running, the key itself down (SkillAim): one light on the ground, where the skill would come down.
+func _check_key_aim(main: Main, view: View3D) -> void:
+	var p: Player = main.player
+	var was: Array = [p.local_input, p.test_aim, p.skills.choice, p.controls]
+	SkillAim.on = true
+	p.skills.choice = Skills.JUDGEMENT
+	p.local_input = true
+	p.controls = true
+	p.test_aim = Vector2(50, 10)
+	Input.action_press(&"skill_3")
+	for i: int in 3:
+		await tree.physics_frame
+	await await_frames(2)
+	var on_ground: Array[MeshInstance3D] = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
+	check(on_ground.size() == 1 and on_ground[0].position.is_equal_approx(view.casts.over(Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world()), 0.04)),
+		"key 3 down in the running game: one light, where it would come down (%d)" % on_ground.size())
+	p.aim.slot = -1  # nothing is cast here
+	Input.action_release(&"skill_3")
+	await tree.physics_frame
+	SkillAim.on = false
+	p.local_input = was[0]
+	p.test_aim = was[1]
+	p.skills.choice = was[2]
+	p.controls = was[3]
 
 
 func _check_glints(main: Main, view: View3D) -> void:

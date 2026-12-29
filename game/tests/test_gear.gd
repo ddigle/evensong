@@ -54,6 +54,7 @@ func run() -> Array[String]:
 	_check_broken()
 	await _check_main()
 	await _check_shows()
+	await _check_shows_on_the_new_map()
 	await _check_main_mining()
 	_check_session()
 	_check_determinism()
@@ -1111,6 +1112,23 @@ func _check_betters() -> void:
 		"nothing over itself, nor a plank")
 
 
+## The anvil's pictures are there on --map=new too: its village lets nothing be put within 23 tiles of the altar (Altar2Start.FARS).
+func _check_shows_on_the_new_map() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=compare", "--frames=1"])))
+	await await_frames(GearShow.AFTER + 3)
+	var d: WorldData = main.world.data
+	check(Village.kind_of(d) == Village.Kind.RIVER and not Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "setup: outside the new village")
+	check(Movement.can_stand(d, main.player.sim_position) and main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
 ## --test-gear (core/gear_show.gd): the pictures it is for are there.
 func _check_shows() -> void:
 	for what: String in GearShow.SHOWS:
@@ -1126,6 +1144,28 @@ func _check_shows() -> void:
 			"pin", "pinned":
 				check(main.hud.pinned != null and main.hud.pinned.output == &"armor_t2" and main.crafting_open() == (what == "pinned"), "%s: kept" % what)
 				check((main.hud.pin_line().size() == 2) == (what == "pin"), "%s: the line on the screen" % what)
+			"batch":
+				var row: Crafting.Recipe = main.hud.crafting.selected_recipe()
+				check(main.crafting_open() and row.id == &"ingot_silver" and main.hud.card_now().says(NamesKo.batch(main.hud.crafting.batch_now())) and main.hud.crafting.batch_now().times == 3, "batch: three, said (%d)" % main.hud.crafting.batch_now().times)
+				var up: InputEventKey = InputEventKey.new()
+				up.keycode = KEY_SHIFT
+				up.physical_keycode = KEY_SHIFT
+				Input.parse_input_event(up)
+			"stow":
+				var bag: Inventory = main.player.inventory
+				var from: int = bag.hotbar_size
+				check(main.chest_open() and bag.slots[from] == null and bag.slots[from + 1].count == 7 and bag.slots[from + 2].count == 7, "stow: the silver in, the hide and the planks not")
+			"peek":
+				check(not main.chest_open() and main.hud.prompt.size() == 2 and main.hud.prompt[1] == NamesKo.PROMPT_CHEST and main.hud.peeking, "peek: the chest aimed at, shut: %s" % main.hud.prompt)
+				var three: Array[StringName] = main.hud.peek.keys()
+				check(three.size() == Hud.PEEKS and three[0] == &"stone_a" and main.hud.peek[&"stone_a"] == 80, "peek: its three, the stones first: %s" % main.hud.peek)
+			"beside":
+				var past: int = main.player.inventory.hotbar_size
+				check(main.chest_open() and main.player.inventory.slots[past] == null and main.player.inventory.slots[past + 1].count == 7 and main.player.inventory.slots[past + 2] == null
+					and " / ".join(main.hud._note_texts).contains(" · 곁 창고"), "beside: the silver in, the planks into the other: %s" % main.hud._note_texts)
+			"mend":
+				var mend: Crafting.Recipe = Crafting.recipe(&"repair_sword_t1")
+				check(main.crafting_open() and main.hud.crafting.selected_recipe() == mend and main.hud.crafting.mends_from_chest(mend, mend.inputs[0].item), "mend: the row, its iron the chest's")
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)

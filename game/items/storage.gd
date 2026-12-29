@@ -23,6 +23,7 @@ const WHY_CHEST_FULL: String = "chest full"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
 const WHY_NOTHING_ALIKE: String = "nothing alike in the bag"
+const WHY_ALIKE_FULL: String = "chests with its like full"
 const WHY_REACH: String = "out of reach"
 
 
@@ -194,10 +195,12 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 const STOWED: Array[ItemDB.Kind] = [ItemDB.Kind.MATERIAL, ItemDB.Kind.GATHERABLE, ItemDB.Kind.SEED, ItemDB.Kind.BUILD]
 
 
-## What stow did: how many of which item went over, in the bag's order, and whether some stayed for want of room.
+## What stow did: how many of which item went over, in the bag's order, whether any went into another chest than the first, and whether some
+## stayed for want of room.
 class Stowed:
 	extends RefCounted
 	var items: Dictionary[StringName, int] = {}
+	var beside: bool = false
 	var full: bool = false
 
 
@@ -218,12 +221,31 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 			if n > 0:
 				done.items[s.id] = done.items.get(s.id, 0) + n
 				inv.remove(slot, n)
+				done.beside = done.beside or chest != chests[0]
 			if not done.full:
 				break
 		short = short or done.full
 		done.full = false
 	done.full = short
 	return done
+
+
+## The `n` items `chest` holds most of, every stack and grade of one together, the most first (as many: in the order they lie). None
+## of a chest not there (null).
+static func most_of(chest: WorldData.Chest, n: int) -> Dictionary[StringName, int]:
+	var all: Dictionary[StringName, int] = {}
+	var out: Dictionary[StringName, int] = {}
+	if chest == null:
+		return out
+	for s: ItemStack in chest.slots:
+		if s != null:
+			all[s.id] = all.get(s.id, 0) + s.count
+	var ids: Array[StringName] = all.keys()
+	var lie: Array[StringName] = ids.duplicate()
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return all[a] > all[b] or (all[a] == all[b] and lie.find(a) < lie.find(b)))
+	for id: StringName in ids.slice(0, n):
+		out[id] = all[id]
+	return out
 
 
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).
