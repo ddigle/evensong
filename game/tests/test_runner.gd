@@ -58,7 +58,7 @@ func _go(n: int) -> void:
 
 ## Until he sets out (or not, after the longest look).
 func _until_out() -> bool:
-	for i: int in Config.RUNNER_LOOK_TILES / Config.MARCH_MAP_STEP + 60:
+	for i: int in Config.RUNNER_LOOK_TILES / Config.RUNNER_LOOK_STEP + 60:
 		_go(1)
 		if _a.runner.him != null:
 			return true

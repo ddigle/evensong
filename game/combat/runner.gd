@@ -73,7 +73,7 @@ func _look(a: Arena) -> void:
 		_seeker = null
 		_map = null
 		return
-	_map.grow(a.data, Config.MARCH_MAP_STEP)
+	_map.grow(a.data, Config.RUNNER_LOOK_STEP)
 	var best: PackedVector2Array = []
 	var to: HereticSim = null
 	for h: HereticSim in a.heretics:

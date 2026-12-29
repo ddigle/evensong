@@ -1890,12 +1890,13 @@ const PROCESSION_TORCH_RADIUS_PX: int = 40
 const PROCESSION_TORCH_ENERGY: float = 0.8
 ## PROVISIONAL (○ docs/design/foes.md, 발굴; offline only so far): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
 ## RUNNER_FELL_TICKS and RUNNER_NEAR_PX of him make it a fight; he looks for somebody who has seen nobody at most RUNNER_WAY_TILES of walking away
-## (over RUNNER_LOOK_TILES tiles, some a tick), stands for RUNNER_SHOUT_TICKS (the time to go for him), runs at RUNNER_SPEED (a player: WALK_SPEED) for RUNNER_TICKS at most and calls those within
+## (over RUNNER_LOOK_TILES tiles, RUNNER_LOOK_STEP a tick), stands for RUNNER_SHOUT_TICKS (the time to go for him), runs at RUNNER_SPEED (a player: WALK_SPEED) for RUNNER_TICKS at most and calls those within
 ## RUNNER_NEAR_PX of him once he is RUNNER_THERE_PX from the one he ran to.
 const RUNNER_FELL_TICKS: int = 20 * 60
 const RUNNER_NEAR_PX: float = 12.0 * TILE
 const RUNNER_WAY_TILES: int = 60
 const RUNNER_LOOK_TILES: int = 4000
+const RUNNER_LOOK_STEP: int = 60
 const RUNNER_SPEED: float = 64.0
 const RUNNER_SHOUT_TICKS: int = 75
 const RUNNER_TICKS: int = 20 * 60
