@@ -5842,6 +5842,7 @@ func _apply_test_options(options: CliOptions) -> void:
 ## Nothing for one who is not on the surface, here and in put_test_sown.
 func put_test_ring() -> void:
 	if player.data != world.data:
+		print("EVENSONG_TEST_RING surface only")
 		return
 	var d: WorldData = world.data
 	var from: Vector2i = Aim.feet_cell(player.sim_position)
@@ -5869,6 +5870,7 @@ func put_test_ring() -> void:
 ## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
 func put_test_sown() -> void:
 	if player.data != world.data or world_progress() == null:
+		print("EVENSONG_TEST_SOWN surface only")
 		return
 	var day: int = world_progress().day + 1
 	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
