@@ -1822,7 +1822,7 @@ const AMBUSH_WAY_TILES: int = 900
 ## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
 const AMBUSH_SHUT_OUT: int = 3
 ## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
-## at once): at a corner that hid and showed him by turns it stood for good. No two losses are counted nearer together than this.
+## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
 const AMBUSH_BLIND_TICKS: int = 60
 ## Having lost it so many times without a blow of its own between, it goes to where it last saw it instead, with eyes for nobody farther off for so
 ## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any

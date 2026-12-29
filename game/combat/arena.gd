@@ -1209,7 +1209,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
 		if lost and (h.seeking or not h.march.is_empty()):
-			if h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
+			if not h.stirred or h.clock - h.lost_at >= Config.AMBUSH_BLIND_TICKS:  # hit again and again from hiding it is not soon tired of it
 				h.lost_at = h.clock
 				h.losses += 1
 			if h.losses >= 2 * Config.AMBUSH_LOSSES:
@@ -1242,6 +1242,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	if not lost:
+		h.stirred = h.blind_ticks > 0
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position

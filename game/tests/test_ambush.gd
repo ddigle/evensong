@@ -551,7 +551,6 @@ func _check_losses() -> void:
 	h.march_by = room.get_center()
 	h.post = room.get_center()
 	for n: int in range(1, 2 * Config.AMBUSH_LOSSES + 1):
-		h.clock += Config.AMBUSH_BLIND_TICKS
 		h.march = PackedVector2Array([middle + Vector2(-32, 0)])
 		h.seeking = n > Config.AMBUSH_LOSSES
 		h.home = middle + Vector2(0, -30)
@@ -574,22 +573,28 @@ func _check_losses() -> void:
 		if h.state == HereticSim.State.ATTACK:
 			break
 	check(h.state == HereticSim.State.ATTACK and h.losses == 0, "a blow: anew")
-	# hit from hiding twice a second it loses him each time: no more than one of those a second counts
-	h.state = HereticSim.State.CHASE
-	h.losses = 0
-	h.lost_at = h.clock - Config.AMBUSH_BLIND_TICKS
-	var counted: PackedInt32Array = []
-	for t: int in 4 * Config.AMBUSH_BLIND_TICKS:
-		h.march = PackedVector2Array([middle + Vector2(-32, 0)])
-		if t % 30 == 0:
-			h.has_target = true
-			h.look_now = false
-			h.blind_ticks = 0
-		var had: int = h.losses
-		a._step_heretic(h, [] as Array[Player])
-		if h.losses > had:
-			counted.append(t)
-	check(counted == PackedInt32Array([0, 60, 120, 180]), "losses count a second apart: %s" % counted)
+	# hit from hiding twice a second it looks up and loses him each time: no more than one of those a second counts; seen by itself, every one
+	h.kind = &"knife"
+	ps[0].sim_position = middle
+	var none: Array[Player] = []
+	for hit: bool in [true, false]:
+		h.pos = middle + Vector2(40, 0)
+		h.state = HereticSim.State.CHASE
+		h.has_target = false
+		h.losses = 0
+		h.lost_at = h.clock - Config.AMBUSH_BLIND_TICKS
+		h.cooldown = 1000
+		var counted: PackedInt32Array = []
+		for t: int in 90:
+			h.march = PackedVector2Array([middle + Vector2(-32, 0)])
+			h.march_by = room.get_center()
+			h.blind_ticks = 100 if hit and not h.has_target else 0
+			h.look_now = t % 30 == 0
+			var had: int = h.losses
+			a._step_heretic(h, ps if t % 30 == 0 else none)
+			if h.losses > had:
+				counted.append(t)
+		check(counted == (PackedInt32Array([1, 61]) if hit else PackedInt32Array([1, 31, 61])), "%s: the losses that count: %s" % ["hit from hiding" if hit else "seen by itself", counted])
 	h.losses = 2
 	h.kind = &"crossbow"
 	a._start_attack(h, Vector2.RIGHT)
@@ -633,7 +638,6 @@ func _check_sought_in_vain() -> void:
 		check(h.seeking and Aim.feet_cell(h.march[-1]) == by, "lost: there")
 		if struck:
 			h.has_target = true  # as if it had: a blow, and the eyes for him open that
-			h.clock += Config.AMBUSH_BLIND_TICKS
 			h.losses = 0
 			h.blind_ticks = 0
 			a._step_heretic(h, none)

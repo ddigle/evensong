@@ -114,10 +114,11 @@ var astray: bool = false
 ## Its own place in the wave's room ((-1, -1): none, or it gave up), which stays its home however often it is drawn off a little; and whether it is off its march to look where it last saw its prey (Arena._seek): then back there.
 var post: Vector2i = Vector2i(-1, -1)
 var seeking: bool = false
-## How often it lost sight of its prey on its march since it last struck (once in Config.AMBUSH_BLIND_TICKS at most: when, by its clock, it last
-## counted), and where it last saw it.
+## How often it lost sight of its prey on its march since it last struck, and where it last saw it. When, by its clock, that last counted, and whether
+## only a blow had it look up from its blind walk: then no loss counts within Config.AMBUSH_BLIND_TICKS of the one before.
 var losses: int = 0
 var lost_at: int = -Config.AMBUSH_BLIND_TICKS
+var stirred: bool = false
 var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
