@@ -958,7 +958,7 @@ func _check_requests() -> void:
 			_finished(NamesKo.villager_tale(id, at), "%s's tale at %d" % [id, at])
 	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
 		NamesKo.FAVOUR_NO_ORE]
-	favours.append_array(NamesKo.FAVOUR_WEATHER)
+	favours.append_array(NamesKo.FAVOUR_WEATHER + NamesKo.FAVOUR_WEATHER_AFTER)
 	for i: int in 8:
 		for text: String in [NamesKo.FAVOUR_SHRINE, NamesKo.FAVOUR_IRON, NamesKo.FAVOUR_COPPER] as Array[String]:
 			favours.append(NamesKo.favour_side(text, Vector2.RIGHT.rotated(i * PI / 4.0)))

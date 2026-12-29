@@ -3,32 +3,39 @@ extends RefCounted
 ## A villager's tale (docs/design/life.md "이야기줄", ○): so many favours (WorldProgress.tales, saved and sent already) and it begins, so many more and
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
 ## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
-## not wear for its next uses; and lantern posts). The words: NamesKo.VILLAGER_TALES.
+## not wear for its next uses; and lantern posts), and the miller's but for its end (his pinwheel tells tomorrow morning's weather). The words:
+## NamesKo.VILLAGER_TALES.
 ## Played alone only, as the requests are; in a session the things are to be seen and the rest waits for the session's days.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3
 const GIVES: int = 7
 const ENDS: int = 12
-## PROVISIONAL: what each gives as its tale ends, in the hand-over itself (VillagerTalk.hand_over: no room for it, no hand-over).
+## PROVISIONAL: what each gives as its tale ends, in the hand-over itself (VillagerTalk.hand_over: no room for it, no hand-over). Whoever is not here has
+## no end yet, and his number waits before it (most): the world that is there first misses nothing.
 const GIFTS: Dictionary[StringName, Array] = {
 	&"farmer": [[&"seed_healing", 3], [&"seed_buff", 3]],
 	&"smith": [[&"lantern", 3]],
 }
 ## What lies by the scarecrow of a morning, day about (the poison herb's seed is the herbalist's, ● R37).
 const SEEDS: Array[StringName] = [&"seed_healing", &"seed_buff"]
-## Whose things stand in the village: the model each takes the place of where the village has that among its pieces, and where it stands in the river
-## village (tiles from the middle of its scene): the farmer's in its old one's place, the smith's before the smithy, where there was none.
+## Whose things stand in the village: the model each takes the place of where the village has that among its pieces, else its tile there (NEW_AT: by the
+## kind of village, in the village's own tiles), and where it stands in the river village (tiles from the middle of its scene): the farmer's in its old one's
+## place, the others' where there was none, on a tile that stays open (Village._is_stale takes back what shuts one there).
+const THINGS: Array[StringName] = [&"farmer", &"smith", &"miller"]
 const OLD_MODEL: Dictionary[StringName, StringName] = {&"farmer": &"scare", &"smith": &"grind"}
-const RIVER_AT: Dictionary[StringName, Vector2] = {&"farmer": Vector2(-25.6, 9.3), &"smith": Vector2(24.0, 0.0)}
+const NEW_AT: Dictionary[StringName, Dictionary] = {&"miller": {Village.Kind.OAK: Vector2i(39, 9), Village.Kind.NEAR: Vector2i(15, 21)}}
+const RIVER_AT: Dictionary[StringName, Vector2] = {&"farmer": Vector2(-25.6, 9.3), &"smith": Vector2(24.0, 0.0), &"miller": Vector2(-10.0, -7.0)}
 ## The plot a thing belongs to: not before that stands.
-const PLOT: Dictionary[StringName, StringName] = {&"smith": &"smithy"}
+const PLOT: Dictionary[StringName, StringName] = {&"smith": &"smithy", &"miller": &"mill"}
+## Those F does something at (FKey).
+const PRESSED: Array[StringName] = [&"smith", &"miller"]
 ## PROVISIONAL (by eye): a seed lies on one of the nearest free tiles to its foot, one before it (south) taken for so much nearer: so many of them count, no
 ## further than so many tiles.
 const BEFORE: float = 0.5
 const SPOTS: int = 4
 const REACH: int = 5
-## IMPL: how far to each side of its foot (px) the grindstone takes up a tile, so that where it stands astride two either is it.
+## IMPL: how far to each side of its foot (px) a thing takes up a tile, so that where it stands astride two either is it.
 const HALF_WIDTH: int = 4
 ## Why the grindstone does nothing (hone_refusal); none of them takes the day's turn.
 const WHY_SESSION: String = "the grindstone is not for a session yet"
@@ -44,6 +51,11 @@ static func gifts(id: StringName, n: int) -> Array:
 	return GIFTS.get(id, []) if n == ENDS else []
 
 
+## How far `id`'s number goes: one short of the end while there is none yet (GIFTS).
+static func most(id: StringName) -> int:
+	return WorldProgress.TALE_MAX if GIFTS.has(id) else ENDS - 1
+
+
 ## Whether what the village has of `id` stands: from the dawn after the favour that brings it. `alone`: played alone; a session's host passes no
 ## day, and its clients know nothing of who was served, so there it stands at once.
 static func stands(p: WorldProgress, id: StringName, alone: bool = true) -> bool:
@@ -57,10 +69,10 @@ static func chapter(p: WorldProgress, id: StringName) -> int:
 	return GIVES if stands(p, id) else BEGINS
 
 
-## Those of OLD_MODEL whose thing stands in the world of `p`.
+## Those of THINGS whose thing stands in the world of `p`.
 static func standing(p: WorldProgress, alone: bool = true) -> Array[StringName]:
 	var out: Array[StringName] = []
-	for id: StringName in OLD_MODEL:
+	for id: StringName in THINGS:
 		if stands(p, id, alone):
 			out.append(id)
 	return out
@@ -72,18 +84,24 @@ static func foot(data: WorldData, id: StringName) -> Vector2:
 	var l: Village.Layout = Village.layout(kind)
 	if kind == Village.Kind.RIVER:
 		return (Vector2(Village.origin_of(data)) + l.land.middle + Vector2(0.5, 0.5) + RIVER_AT[id]) * Config.TILE
-	for e: Variant in l.pieces:
+	var its: Dictionary = NEW_AT.get(id, {})
+	if its.has(kind):
+		var tile: Vector2i = its[kind]
+		return (Vector2(Village.origin_of(data) + tile) + Vector2(0.5, 0.5)) * Config.TILE
+	var old: String = OLD_MODEL.get(id, &"")
+	for e: Variant in l.pieces if not old.is_empty() else []:
 		var piece: Dictionary = e
-		if str(piece["solid"]).get_file() == String(OLD_MODEL[id]):
+		if str(piece["solid"]).get_file() == old:
 			return Vector2(Village.origin_of(data) * Config.TILE) + Vector2(Village.num(piece["x"]), Village.num(piece["y"]))
 	return Vector2.INF
 
 
-## The tiles the smith's grindstone takes up (none: that village has none, or no smithy yet).
-static func stone_tiles(data: WorldData) -> Array[Vector2i]:
+## The tiles `id`'s thing takes up (none: that village has none, or its plot does not stand yet).
+static func tiles(data: WorldData, id: StringName) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var at: Vector2 = foot(data, &"smith")
-	if not at.is_finite() or not Village.raised(data, PLOT[&"smith"]):
+	var at: Vector2 = foot(data, id)
+	var plot: StringName = PLOT.get(id, &"")
+	if not at.is_finite() or not Village.raised(data, plot):
 		return out
 	for off: int in [-HALF_WIDTH, HALF_WIDTH] as Array[int]:
 		var c: Vector2i = Vector2i(((at + Vector2(off, 0.0)) / Config.TILE).floor())
