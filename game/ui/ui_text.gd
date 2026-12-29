@@ -2,7 +2,7 @@ class_name UiText
 extends RefCounted
 ## 2-1a (game-concept §14): the Korean pixel font for code-drawn UI. Galmuri9 by Lee Minseo (SIL OFL 1.1, art/fonts/OFL.txt;
 ## every modern Hangul syllable). Drawn at its own pixel size with no antialiasing (the import sets it), so on the 480x270 canvas
-## (● R31) each glyph pixel is one screen pixel. Every string gets a 1 px dark rim (four offsets) so it reads on lit grass and on
+## (● R31) each glyph pixel is one screen pixel. Every string gets a 1 px dark rim (four offsets; `corners` adds four) so it reads on lit grass and on
 ## the evening dark alike.
 
 const FONT: FontFile = preload("res://art/fonts/Galmuri9.ttf")
