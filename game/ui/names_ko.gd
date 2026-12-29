@@ -406,7 +406,7 @@ const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"step
 	&"dry_flask": "목마른", &"remembers_iron": "소박한"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
-	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "마시거나 먹거나 던지지 않고 이기기", &"remembers_iron": "철 장비만 지니고 이기기"}
+	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기"}
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
