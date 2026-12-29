@@ -1465,6 +1465,10 @@ const VILLAGERS: Dictionary[StringName, String] = {
 const TALK: String = "말 걸기"
 const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
+## The note as the bag comes to hold more of what `who` asked for (errand), and what follows with all of it. PROVISIONAL words.
+const ERRAND: String = "{who}의 부탁 · "
+const ERRAND_COUNT: String = "{item} {have}/{need}"
+const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
@@ -1704,6 +1708,15 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
+
+
+## How the note on `id`'s request begins (Hud.recount: one note for each), and the whole of it with `have` of the `need` things in the bag.
+static func errand_of(id: StringName) -> String:
+	return ERRAND.format({"who": villager(id)})
+
+
+static func errand(id: StringName, item_id: StringName, have: int, need: int) -> String:
+	return errand_of(id) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.
