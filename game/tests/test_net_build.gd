@@ -1379,7 +1379,7 @@ func _check_craft_from_two() -> void:
 	var data: WorldData = r.surface.data
 	var near: Vector2i = Vector2i(65, 51)
 	var other: Vector2i = Vector2i(66, 53)
-	var far: Vector2i = Vector2i(68, 51)
+	var far: Vector2i = Vector2i(62, 46)
 	var anvil: Rect2i = Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT)
 	data.put_placeable(anvil, WorldData.PLACEABLE_ANVIL)
 	for key: Vector2i in [near, other, far] as Array[Vector2i]:
@@ -1402,7 +1402,7 @@ func _check_craft_from_two() -> void:
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(data, ma.player.sim_position, Crafting.ANVIL)
 	var reached: Array[WorldData.Chest] = Crafting.chests_near(data, at)
 	if not check(iron > 1 and iron <= 2 * (iron - 1) and Crafting.tiles_to(far, anvil) == Config.CRAFT_CHEST_TILES + 1 and reached.size() == 2
-			and reached[0] == data.chests[near] and reached[1] == data.chests[other], "setup: two in reach, the third a tile too far (%d)" % reached.size()):
+			and _chest_text(data, far).contains("ingot_iron x%d" % (9 * iron)) and reached[0] == data.chests[near] and reached[1] == data.chests[other], "setup: two in reach, the third a tile too far (%d)" % reached.size()):
 		_free_rig(r)
 		return
 	var plenty: String = _chest_text(data, far)
