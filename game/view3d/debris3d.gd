@@ -33,7 +33,7 @@ const PICKED: Dictionary[StringName, Color] = {&"wild_healing": LEAF, &"wild_buf
 ## PROVISIONAL (by eye): what is picked or cut throws so many, so much lighter than the thing itself (0..1 of the way to white: on bare ground its own
 ## colour is lost), from so far up (units), for so long (s). They are up as the thing itself has left for the hand (Takes3D).
 const TAKEN_BITS: int = 12
-const TAKEN_LIGHT: float = 0.35
+const TAKEN_LIGHT: float = 0.2
 const TAKEN_UP: float = 0.3
 const TAKEN_SEC: float = 0.6
 ## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
@@ -125,7 +125,7 @@ static func field_colour(e: EditLog.WorldEdit, was: int) -> Color:
 
 ## Whether edit `e` picks or cuts what grew or lay there.
 static func takes(e: EditLog.WorldEdit, was: int) -> bool:
-	return e.layer == WorldData.Layer.VEGETATION and Takes3D._grows(was) and not Takes3D._grows(e.value) and field_colour(e, was).a > 0.0
+	return e.layer == WorldData.Layer.VEGETATION and Takes3D.grows(was) and not Takes3D.grows(e.value) and field_colour(e, was).a > 0.0
 
 
 ## The colour of the bits of a thing that is `c` itself.
