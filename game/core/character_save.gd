@@ -41,6 +41,9 @@ extends RefCounted
 ##   GIFTS_MAX: anything else is refused, since a gift forgotten is a gift given twice)
 ##   optional "pinned": "<recipe id>"  (the recipe kept on the screen, Hud.pinned; written only while there is one. One this build does
 ##   not know, or its class may not keep, is dropped with a note, never a refusal)
+##   optional "stays": ["<item id>", ...]  (what is to stay in the bag when the chest's key puts its like away, ChestPanel.stays; written only while
+##   there is one. Added after version 2 was fixed, so the number is the same: a build without it carries the key as it is. A name this
+##   build has no item for is kept and written back, without a note; what cannot be an item's name is left out with one, never a refusal)
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty.
 ## An unknown id in "seen" is skipped.
@@ -62,12 +65,14 @@ const KEY_TEMPERED: String = "tempered"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
-	"place", "worn", "hide_hat", "pinned", "gifts"]
+	"place", "worn", "hide_hat", "pinned", "gifts", "stays"]
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
 ## format-29: the most gifts a file names and the longest name. PROVISIONAL (the hat is the only one yet).
 const GIFTS_MAX: int = 64
+## The most names in "stays". PROVISIONAL (there are at most 254 items: docs/design/format.md).
+const STAYS_MAX: int = 256
 const HAT_GIFT: String = "hat"
 const GIFT_NAME_MAX: int = 32
 
@@ -103,6 +108,8 @@ class Sheet:
 	var hide_hat: bool = false
 	## format-29: the recipe kept on the screen (Hud.pinned; &"" = none). The screen's, not the inventory's: Main carries it.
 	var pinned: StringName = &""
+	## What is to stay in the bag (ChestPanel.stays), by item name, as marked. The screen's too.
+	var stays: Array[StringName] = []
 	## format-29: the once-only gifts it has had, by name, as the file wrote them (give_hat).
 	var gifts: PackedStringArray = []
 	## format-29: the file's keys this build has no word for, as they were read (written back after its own: encode).
@@ -259,6 +266,8 @@ static func encode(c: Sheet) -> PackedByteArray:
 	}
 	if not c.pinned.is_empty():
 		root["pinned"] = String(c.pinned)  # format-29
+	if not c.stays.is_empty():
+		root["stays"] = c.stays.slice(0, STAYS_MAX).map(func(id: StringName) -> String: return String(id))
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
 		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
 	if c.hp < Config.PLAYER_HP_MAX:
@@ -609,6 +618,7 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 		else:
 			fitted.append("pinned %s is no recipe this game's %s may keep on the screen: none is kept" % [str(pinned_v).left(GIFT_NAME_MAX),
 				c.class_id])
+	c.stays = _read_stays(root.get("stays", []), fitted)
 	var gifts_v: Variant = root.get("gifts", [])
 	if typeof(gifts_v) != TYPE_ARRAY:
 		return "gifts is not a list"
@@ -623,7 +633,29 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 	return ""
 
 
-## format-29: whether `name` can be a gift's name in a file: 1..GIFT_NAME_MAX of a-z, 0-9 and _.
+## The names in "stays", each once, in the file's order, those this build has no item for among them (written back: a later build's item is still
+## to stay there). Only a list the player made for ease: a bad one never keeps a character out.
+static func _read_stays(v: Variant, fitted: PackedStringArray) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if typeof(v) != TYPE_ARRAY:
+		fitted.append("stays is not a list: nothing is to stay")
+		return out
+	var list: Array = v
+	var dropped: int = 0
+	for name: Variant in list:
+		if typeof(name) != TYPE_STRING or not gift_name(str(name)):
+			dropped += 1
+		elif not out.has(StringName(str(name))):
+			if out.size() < STAYS_MAX:
+				out.append(StringName(str(name)))
+			else:
+				dropped += 1
+	if dropped > 0:
+		fitted.append("stays: %d entries left out (no item's name, or past the first %d)" % [dropped, STAYS_MAX])
+	return out
+
+
+## format-29: whether `name` can be a gift's name in a file (or an item's: "stays"): 1..GIFT_NAME_MAX of a-z, 0-9 and _.
 static func gift_name(name: String) -> bool:
 	if name.is_empty() or name.length() > GIFT_NAME_MAX:
 		return false

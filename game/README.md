@@ -139,7 +139,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | X | 무기 ↔ 마지막에 든 다른 것 |
 | G / Shift+G | 고른 칸 내려놓기 / 반만 (R83) |
 | Space | 대시. 휘두르기·마시기·스킬 동작 중에도 끊고 나간다(대시 캔슬) |
-| F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반, G = 가방의 재료를 같은 것이 든 이 창고와 곁의 창고로 모두, 패드 Y: `Storage.stow`, 혼자 하는 판. 겨누기만 해도 안내 글 옆에 가장 많이 든 것 셋이 보인다: `Storage.most_of`, 세션에서도), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
+| F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반, G = 가방의 재료를 같은 것이 든 이 창고와 곁의 창고로 모두, 패드 Y: `Storage.stow`, 혼자 하는 판. 가방 칸 우클릭, 패드 LT = 그때 남겨 둘 것: `ChestPanel.stays`. 겨누기만 해도 안내 글 옆에 가장 많이 든 것 셋이 보인다: `Storage.most_of`, 세션에서도), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |
 | F 2초 (제단을 겨눔) | 제단 들기, 들고 좌클릭 = 내려놓기 |
 | Tab | 인벤토리, 작업대 2칸 안이면 그 제작 창. 열린 가방 칸을 클릭하면 손에 든 칸과 바뀐다(세션에서는 호스트의 답이 온 뒤에, `SWAP`), 핫바 칸은 든다. 갑옷에 Shift+클릭 = 바로 입기(세션에서도, 창고 앞에서는 옮기기, 상인 앞에서는 아무 일도 없다). 모루 곁의 안내는 내구가 절반 아래인 장비를 센다(`Gear.to_repair`. 던전 입구의 안내도 같다). 은 장비를 하나도 지니지 않고 만들면 불꽃과 종이 울린다(`Gear.first_silver`, 혼자 하는 판). 가방에 모자란 재료는 그 제작대에서 4칸 안, 벽이나 문 너머가 아닌 창고에서 꺼내 쓴다(`Crafting.chests_near`·`plan`, 세션에서는 호스트가 꺼낸다: `SessionHost._craft`. 장비와 제단에 올릴 성유물은 꺼내지 않는다. 위쪽의 다음 할 일도 그 창고를 센다: `Main.count_with`). 재료·물약·건설 조각은 Shift를 누르고 만들면 다섯 번까지 한꺼번에 만든다(`Main.craft_many`, 혼자 하는 판. Shift를 누르고 있으면 카드가 그 묶음의 횟수와 재료 합을 보인다: `Crafting.batch`. 제 등급의 재료가 떨어지면 상급으로 넘어가기 전에 멈춘다) |
@@ -166,7 +166,9 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 앞의 한 사람: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`, 솜씨와 반응은 아래의 개 봇과 같음)
 "$GODOT" --headless --path game --script res://tools/hound_bot.gd -- --where=night --gears=iron --seeds=1,2,3   # 개 셋 앞의 한 사람 (`--where=dungeon2|night`, 솜씨 `--hands=novice,ordinary`, 반응 `--react=20`, 물약 `--potions=3`, 약초사의 독 `--poison=3`)
-"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리를 기본 공격만으로 다 잡는 시간 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, `--gear=iron`, 스킬 하나를 쓰게 하려면 `--skill=ground_slam`)
+"$GODOT" --headless --path game --script res://tools/pack_bot.gd -- --classes=archer --seeds=1,2,3 --where=room   # 이단자 무리 앞의 한 사람 (`--where=night|room`, 너비x높이의 닫힌 방에 가두려면 `--where=7x7`, 맞을 때마다 나아 시간만 견주려면 `--heal`, 스킬 하나만 쓰게 하려면 `--only=ground_slam`)
+"$GODOT" --headless --path game --script res://tools/party_bot.gd -- --at=ambush --seeds=1,2,3 --taunts=guard   # 여럿이 한 아레나에서 (`--at=ambush|leader|saint`, `--party=paladin,cleric`): 팔라딘의 도발이 동료에게 붙은 적을 떼어 내는 횟수
+"$GODOT" --headless --path game --script res://tools/hour_bot.gd -- --where=dungeon --minutes=20 --gears=iron --classes=paladin --seeds=1   # 쉬지 않고 싸울 때 닳는 무기와 갑옷, 잡은 수 (`--where=dungeon|dungeon2|night`)
 "$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
@@ -352,7 +354,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(이단자 무리의 `pack_bot.gd`, 한 사람처럼 노는 봇 `player_bot.gd`(초보는 피하지 않고 보통은 예고를 보고 피한다. 나머지는 같다)와 그것으로 싸움을 벌이고 표를 찍는 틀 `fight_bot.gd`, 그 틀로 지도자나 성자와 싸우는 `boss2_bot.gd`, 개 무리의 `hound_bot.gd`, 마지막 하나를 쫓는 `runner_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`, 예배 방의 사제에게 가는 `chapel_bot.gd`), 행렬을 막는 `procession_bot.gd`, 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(한 사람처럼 노는 봇 `player_bot.gd`(초보는 피하지 않고 보통은 예고를 보고 피한다. 나머지는 같다)와 그것으로 싸움을 벌이고 표를 찍는 틀 `fight_bot.gd`, 그 틀로 지도자나 성자와 싸우는 `boss2_bot.gd`, 개 무리의 `hound_bot.gd`, 마지막 하나를 쫓는 `runner_bot.gd`, 이단자 무리의 `pack_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`, 예배 방의 사제에게 가는 `chapel_bot.gd`, 쉬지 않고 싸우는 `hour_bot.gd`, 그 사람 여럿을 한 아레나에 세우는 `party_bot.gd`), 행렬을 막는 `procession_bot.gd`, 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
@@ -407,6 +409,7 @@ func run() -> Array[String]:
 - 망치질(`items/hammer.gd`): 모루에서 고친 뒤 가장 밝을 때 한 번 더 누르면 그 물건은 다음 10번은 닳지 않는다. 세션에서는 화면을 보여 준 기계가 판정해 맞힌 것만 보내고(`CRAFT`의 맨 위 비트, `InputFrame.blow`), 호스트가 제 틱으로 앞뒤 12틱까지 받는다(`SessionHost._strike`). 망치질은 어느 쪽에서도 만들거나 고치거나 재료를 쓰지 않는다
 - 갑옷의 재주(`Gear.steady_piece`, `Gear.dash_cost`): 은은 오염 웅덩이에 움찔하지 않고, 희귀는 대시에 스태미나가 35 대신 28 든다. 부서지면 없다. 대시의 값은 전송하지 않는다: 호스트와 손님의 예측이 저마다 가방에서 읽는다(`Player.dash_cost`). 그래서 모두 새 빌드여야 맞는다: 옛 v28 빌드와 만나면 대시마다 스태미나가 7씩 어긋나고, 28~34에서는 대시가 되돌려진다(형식 29가 갈라 놓는다). 보기: `--test-gear=light`, `light_on`
 - 기본 공격의 셋째 타(`combat/third_hit.gd`, `config.gd` `THIRD_HITS`; 세션에서는 호스트가 세고 손님은 그 빛만 받는다): 앞의 타와 150틱 안에 이어서 셋째로 맞힌 기본 공격이 무기마다 다르게 든다(밀침, 뒤의 적 하나까지, 옆의 적 둘까지 절반, 비틀거림, 느려짐). 우두머리는 세기만 하고 희귀 동물은 세지도 않는다. 맵을 떠나면 처음부터
+- 시프의 시험 판(`combat/thief.gd`, `config.gd` `THIEF_*`, `--test-thief`, 혼자만): `Config.CLASSES`에 없는 클래스라 저장, 전송, 메뉴, 봇이 모른다. 깃발을 주면 아무것도 저장하지 않고 화면 왼쪽 아래에 그 말이 늘 있으며, 세션·월드·캐릭터·클래스 깃발과 함께 주면 시작하지 않는다. 검을 들고 두 배 빠르기로 베고(`Player.pace`), 휘두른 수로 세어 둘째 칼질만 적을 비틀거리게 하고 밀며 검을 닳게 한다(대상이 바뀌어도 이어 센다). 맞힌 칼질마다 연계(자원 칸)가 5씩 차고 체력이 깎이는 공격을 맞으면 0이다(독, 웅덩이, 불바닥은 빼고). 셋째 타와 스킬은 없다. 옷과 검은 빌린 것이고 `THIEF_LOOK`, `THIEF_WEAPON` 둘만 바꾸면 된다
 - 들고 있는 도구는 휘두를 때만 보인다(걷기·idle의 도구 레이어는 ○ concept-art-brief §5.6 2단계)
 - 보스: 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
 
