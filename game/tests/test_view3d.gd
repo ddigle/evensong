@@ -918,6 +918,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
 	var trunk: Node3D = view.solids.shown[felled]
@@ -2012,3 +2013,18 @@ func _check_new_steps(view: View3D, win: Window) -> void:
 	view._wait_label.queue_free()
 	view._wait_label = null
 	view._waited = 0.0
+
+
+## The local player went a round with the village's dance: one more light and motes as they rest, once for each round.
+func _check_danced(view: View3D) -> void:
+	var middle: Vector2 = view.world.data.altar_center_px()
+	var rest: int = Feast.TURNS_FROM + Feast.TURN_TICKS + Feast.round_ticks()
+	view.feast.follow(true, rest, middle, 0.016)
+	var kids: int = view.rite.get_child_count()
+	view.feast.follow(true, rest + 1, middle, 0.016, 1)
+	check_eq(view.rite.get_child_count(), kids + 2, "a round danced: a light and its motes")
+	view.feast.follow(true, rest + 2, middle, 0.016, 1)
+	check_eq(view.rite.get_child_count(), kids + 2, "once")
+	view.feast.follow(false, rest + 3, middle, 0.016)
+	view.feast.follow(true, rest + 4, middle, 0.016, 0)
+	check(view.feast._rounds == 0, "the next evening from the start")

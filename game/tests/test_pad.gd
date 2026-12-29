@@ -373,11 +373,11 @@ func _check_main() -> void:
 	await await_frames(2)
 	# Y keeps the framed recipe on the screen and lets it go; not where the player put a window's own button on Y (it closes the panel).
 	var kept_one: Crafting.Recipe = main.hud.crafting.selected_recipe()
-	check_eq(main.hud.crafting.pin_hint(), "%s: 고정" % Pad.label(Pad.PIN), "the header names Y")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에 두기" % Pad.label(Pad.PIN), "the header names Y")
 	ear.heard.clear()
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == kept_one and kept_one != null and ear.heard.is_empty(), "Y: kept, and the world hears no skill")
-	check_eq(main.hud.crafting.pin_hint(), "%s: 풀기" % Pad.label(Pad.PIN), "the header: how it goes")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에서 빼기" % Pad.label(Pad.PIN), "the header: how it goes")
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == null and main.crafting_open(), "again: kept no more, the panel stays")
 	var c_was: String = Pad.binds[&"craft_hand"]
