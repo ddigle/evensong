@@ -1810,6 +1810,17 @@ const AMBUSH_SHUT_OUT: int = 3
 ## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
 ## hid and showed him by turns it stood for good.
 const AMBUSH_BLIND_TICKS: int = 60
+## Having lost it so many times without a blow between, it goes to where it last saw it instead, with eyes for nobody farther off for so long; after
+## twice as many it goes no farther and is as any other from there on.
+const AMBUSH_LOSSES: int = 3
+const AMBUSH_SEEK_TICKS: int = 180
+## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
+## wide dungeon has 6,120), and from the wave's middle to its own place at most MARCH_LAST_TILES.
+const MARCH_MAP_STEP: int = 250
+const MARCH_MAP_TILES: int = 8000
+const MARCH_LAST_TILES: int = 100
+## A map nobody has asked for so long is dropped.
+const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
