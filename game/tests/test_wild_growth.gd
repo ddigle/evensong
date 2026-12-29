@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_kept()
 	_check_sown()
+	_check_sown_waits()
 	_check_open_land()
 	_check_rain()
 	await _check_ring_told()
@@ -303,6 +304,43 @@ func _check_sown() -> void:
 	check(seen >= 30 and spots.size() >= 5, "often enough, and not always there: %d on %d plots" % [seen, spots.size()])
 
 
+## What keeps the wind's sprout away from the one bare plot there is, and what does not.
+func _check_sown_waits() -> void:
+	var d: WorldData = _world(1)
+	var soil: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL)
+	var windy: Array[int] = []
+	for w: int in range(2, 60):
+		if WildGrowth.blew_on(d.world_seed, w - 1):
+			windy.append(w)
+	var cells: Dictionary[Vector2i, bool] = {}
+	for w: int in windy:
+		cells[WildGrowth.sown(d, w)[0].cell] = true
+	check(cells.size() >= 4, "in one world another plot another day: %d over %d mornings" % [cells.size(), windy.size()])
+	for c: Vector2i in soil:
+		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2).value())
+	var bare: Vector2i = soil[0]
+	d.set_value(WorldData.Layer.VEGETATION, bare, 0)
+	var day: int = windy[0]
+	check_eq(WildGrowth.sown(d, day).size(), 1, "the one bare plot")
+	var middle: Vector2 = (Vector2(bare) + Vector2(0.5, 0.5)) * Config.TILE
+	for off: Vector2 in [Vector2.RIGHT, Vector2.UP] as Array[Vector2]:
+		var near: Array[Vector2] = [middle + off * 1.9 * Config.TILE]
+		var clear: Array[Vector2] = [middle + off * 2.1 * Config.TILE]
+		check(WildGrowth.sown(d, day, near).is_empty() and not WildGrowth.sown(d, day, clear).is_empty(), "not within two tiles of somebody (%s)" % off)
+	var id: int = d.new_drop_id()
+	d.drops[id] = WorldData.Drop.new(id, &"log", 1, ItemDB.Grade.NONE, bare * Config.TILE + Vector2i(8, 8))
+	check(WildGrowth.sown(d, day).is_empty(), "something lies on it: none")
+	d.drops.erase(id)
+	# stage, wet, withered: whether the wind still sows
+	for row: Array in [[0, false, false, false], [0, true, false, true], [1, false, false, false], [1, true, false, true], [1, false, true, true],
+			[2, false, false, true], [4, false, false, true], [4, false, true, true]] as Array[Array]:
+		var stage: int = row[0]
+		var wet: bool = row[1]
+		var withered: bool = row[2]
+		d.set_value(WorldData.Layer.VEGETATION, soil[1], Farming.Field.new(1, stage, wet, false, withered).value())
+		check_eq(not WildGrowth.sown(d, day).is_empty(), row[3], "beside a crop at stage %d, wet %s, withered %s" % [stage, wet, withered])
+
+
 func _same(a: Array[EditLog.WorldEdit], b: Array[EditLog.WorldEdit]) -> bool:
 	return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return a[i].cell == b[i].cell and a[i].value == b[i].value)
 
@@ -341,6 +379,27 @@ func _check_kept_told() -> void:
 	check_eq(main.farms[Config.MAP_SURFACE].plots.size(), 1, "the farm has it among its plots")
 	for c: Vector2i in WildGrowth._cells_of(d, Terrain.SOIL):
 		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	# he stands by the only bare plot as the day begins: none before his eyes
+	var plots: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL)
+	for c: Vector2i in plots:
+		d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2).value() if c != plots[0] else 0)
+	var stood: Vector2 = main.player.sim_position
+	main.player.sim_position = (Vector2(plots[0]) + Vector2(0.5, 0.5)) * Config.TILE
+	main._grow_wild(blown)
+	check_eq(d.get_value(WorldData.Layer.VEGETATION, plots[0]), 0, "not where he stands")
+	main.player.sim_position = stood
+	main._grow_wild(blown)
+	check(d.get_value(WorldData.Layer.VEGETATION, plots[0]) != 0, "he went: there it is")
+	for c: Vector2i in plots:
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	# the two flags leave one who is on another map where he is
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	main.hud._note_texts.clear()
+	main.put_test_sown()
+	main.put_test_ring()
+	check(main.player.sim_position == stood and main.hud._note_texts.is_empty() and plots.all(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.VEGETATION, c) == 0),
+		"--test-sown, --test-ring: nothing for one below")
+	main.player.data = d
 	main.put_test_sown()
 	var sprouts: Array[Vector2i] = WildGrowth._cells_of(d, Terrain.SOIL).filter(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.VEGETATION, c) != 0)
 	check(sprouts.size() == 1 and (sprouts[0] - Aim.feet_cell(main.player.sim_position)).length() <= 2.0, "--test-sown: he stands beside the one: %s" % [sprouts])

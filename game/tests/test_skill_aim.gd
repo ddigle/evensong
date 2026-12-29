@@ -43,6 +43,9 @@ func _tick(p: Player, pressed: int, down: bool, dash: bool = false) -> int:
 
 func _check_off() -> void:
 	check(not GameSettings.new().aim_skills, "a player who picked nothing: at the press")
+	var fresh: GDScript = GDScript.new()  # as the game starts, before any settings are read
+	fresh.source_code = FileAccess.get_file_as_string("res://actors/skill_aim.gd").replace("class_name SkillAim\n", "")
+	check_eq([fresh.reload(), fresh.get(&"on")], [OK, false], "and before the settings are read")
 	var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
 	for slot: int in [Skills.Slot.WEAPON, Skills.Slot.CHOICE, Skills.Slot.SIGNATURE] as Array[int]:
 		check_eq(_tick(p, slot, true), slot, "off: slot %d goes in the very tick of its press" % slot)
@@ -114,6 +117,8 @@ func _check_blow() -> void:
 	var q: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
 	q.vitals.hurt_ticks = 5
 	check_eq([_tick(q, S, true), q.aim.slot, q.aim.skill(q)], [-1, S, &""], "pressed while staggered: held, shown once he stands")
+	check_eq([_tick(q, -1, true, true), q.aim.slot], [-1, S], "a dash pressed while staggered does not start: still held")
+	check_eq([_tick(q, S, false), q.aim.slot], [S, -1], "a tap within one tick while staggered: the press goes on, to be refused aloud")
 
 
 ## Only a dash that starts calls it off: pressed, or waiting in the buffer.
@@ -136,6 +141,10 @@ func _check_dash() -> void:
 	check_eq([_tick(q, -1, true), q.aim.slot], [-1, S], "a dash that waits: not yet")
 	q.vitals.dash_cooldown = 1
 	check_eq([_tick(q, -1, true), q.aim.slot], [-1, -1], "in the tick it starts: called off")
+	q.clear_input_buffer()
+	for had: int in [-1, Skills.Slot.SIGNATURE] as Array[int]:
+		q.aim.slot = had
+		check_eq([_tick(q, S, true, true), q.aim.slot], [-1, S], "pressed in the very tick a dash starts: held like any press (before: %d)" % had)
 
 
 ## What is shown would go if it were let go now, but for an action under way; the other slots are held as slot 3 is.

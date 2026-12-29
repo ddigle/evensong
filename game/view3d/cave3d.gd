@@ -30,6 +30,8 @@ const FALLEN_STEP: int = 2
 const FALLEN_MIDDLE: float = 0.26
 const FALLEN_OUT: float = 9.0
 
+const LOOK_PX: float = 1.0  # clear() looks this often
+
 static var _bulges: Dictionary[int, PackedFloat32Array] = {}  # by picture: FALLEN's grid
 ## How high the rock is (px).
 static var up: float:
@@ -322,6 +324,45 @@ func _past() -> void:
 func solid(g: Vector2) -> bool:
 	var c: Vector2i = Vector2i(floori(g.x / Config.TILE), floori((g.y - RISE) / Config.TILE))
 	return rock(data, c) and g.y < south_of(data, c)
+
+
+## Whether nothing that throws a shadow in the lamps' light stands between `from` and `to` (view space), the rock and what is built: what is set up there
+## hides no lamp in the picture either, or only by a hand's breadth. Only the part of the line that is lower than the rock is looked at.
+func clear(from: Vector3, to: Vector3) -> bool:
+	var top: float = up * Ground3D.PX
+	var low: Vector3 = from if from.y < to.y else to
+	var far: Vector3 = to if from.y < to.y else from
+	if low.y >= top:
+		return true
+	var way: Vector3 = (far - low) * (minf((top - low.y) / (far.y - low.y), 1.0) if far.y > low.y else 1.0)
+	var g: Vector2 = Ground3D.px_of(low)
+	var by: Vector2 = Ground3D.px_of(low + way) - g
+	var steps: int = maxi(ceili(by.length() / LOOK_PX), 1)
+	by /= steps
+	var rise: float = way.y / Ground3D.PX / steps
+	var high: float = low.y / Ground3D.PX
+	var rock_at: Vector2i = Vector2i.MIN
+	var south: float = -INF
+	var wall_at: Vector2i = Vector2i.MIN
+	var foot: Rect2 = Rect2()
+	for i: int in steps:
+		g += by
+		high += rise
+		var x: int = floori(g.x / Config.TILE)
+		var c: Vector2i = Vector2i(x, floori((g.y - RISE) / Config.TILE))
+		if c != rock_at:  # as solid(), but asked once a tile
+			rock_at = c
+			south = south_of(data, c) if rock(data, c) else -INF
+		if g.y < south:
+			return false
+		c.y = floori(g.y / Config.TILE)
+		if c != wall_at:
+			wall_at = c
+			var wall: Vector2i = c if Walls3D.topped(data, c) else c + Vector2i.UP  # one stands over the tile below it too
+			foot = Walls3D.foot_of(data, wall) if Walls3D.topped(data, wall) else Rect2()
+		if high < Walls3D.HEIGHT and foot.has_point(g):
+			return false
+	return true
 
 
 ## Where in the 3D view the flat game's px `p` lies: on a face, on a top, on the floor; the normal there.
