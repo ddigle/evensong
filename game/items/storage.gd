@@ -231,8 +231,8 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 
 
 ## The `n` items `chest` holds most of, every stack and grade of one together, the most first (as many: in the order they lie). None
-## of a chest not there (null).
-static func most_of(chest: WorldData.Chest, n: int) -> Dictionary[StringName, int]:
+## of a chest not there (null). What does for one of `needs` (Crafting.short_of: the kept recipe's) comes before the most, in their order.
+static func most_of(chest: WorldData.Chest, n: int, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
 	var all: Dictionary[StringName, int] = {}
 	var out: Dictionary[StringName, int] = {}
 	if chest == null:
@@ -243,8 +243,17 @@ static func most_of(chest: WorldData.Chest, n: int) -> Dictionary[StringName, in
 	var ids: Array[StringName] = all.keys()
 	var lie: Array[StringName] = ids.duplicate()
 	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return all[a] > all[b] or (all[a] == all[b] and lie.find(a) < lie.find(b)))
-	for id: StringName in ids.slice(0, n):
-		out[id] = all[id]
+	for i: Crafting.Ingredient in needs:
+		var does: Dictionary[StringName, bool] = {}
+		for s: ItemStack in chest.slots:
+			if s != null and Crafting.does_any(s, [i] as Array[Crafting.Ingredient]):
+				does[s.id] = true
+		for id: StringName in ids if not does.is_empty() else [] as Array[StringName]:
+			if out.size() < n and not out.has(id) and does.has(id):
+				out[id] = all[id]
+	for id: StringName in ids:
+		if out.size() < n:
+			out[id] = all[id]
 	return out
 
 

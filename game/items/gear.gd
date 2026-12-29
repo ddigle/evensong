@@ -319,7 +319,31 @@ static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
 static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
 	if inv == null or stack == null or (not is_armor(stack.id) and base(stack.id) != Combat.class_weapon(class_id)):
 		return false
-	var mine: ItemStack = rival(inv, stack)
+	return _over(stack, rival(inv, stack), inv)
+
+
+## The slots of `inv` with gear that betters what a player of `class_id` wears or fights with. Not rival's best of the others for a weapon carried:
+## with a tool in hand their only sword would better the first one beside it, or none. It is set against the one of their class in hand, else the
+## one X takes (`fights`, its slot; Main.weapon_slot).
+static func bettering(inv: Inventory, class_id: String, fights: int) -> Array[int]:
+	var out: Array[int] = []
+	if inv == null:
+		return out
+	var kind: StringName = Combat.class_weapon(class_id)
+	var mine: ItemStack = inv.stack_at(inv.selected)
+	if mine == null or base(mine.id) != kind:
+		mine = inv.stack_at(fights)
+		if mine != null and base(mine.id) != kind:
+			mine = null
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and (is_armor(s.id) and _over(s, inv.armor, inv) or base(s.id) == kind and s != mine and _over(s, mine, inv)):
+			out.append(i)
+	return out
+
+
+## Whether `stack` does more than `mine` (null: nothing) in its place; what is worn or in hand is no better than itself.
+static func _over(stack: ItemStack, mine: ItemStack, inv: Inventory) -> bool:
 	if is_armor(stack.id):
 		return inv.armor != stack and defence_of(stack) > (defence_of(mine) if mine != null else 0)
 	return inv.stack_at(inv.selected) != stack and attack_damage(stack, 100) > (attack_damage(mine, 100) if mine != null else 0)

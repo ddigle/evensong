@@ -219,18 +219,22 @@ func _draw() -> void:
 		at.y += UiText.LINE
 
 
-## Part `part`'s slot at `r`: what is worn there, or its first letter, dim (there are no outlines of the parts yet: a set of icons is the art's).
+## What part `part`'s slot shows: the icon of what is worn there, or the part's outline.
+func picture(part: StringName) -> Texture2D:
+	var s: ItemStack = _worn.get(part)
+	return ItemIcons.texture_for(s.id) if s != null else ItemIcons.outline_of(part)
+
+
+## Part `part`'s slot at `r`.
 func _slot(r: Rect2i, part: StringName) -> void:
 	var s: ItemStack = _worn.get(part)
 	draw_rect(Rect2(r), Hud.FILL)
 	_frame(r, Hud.FRAME_DARK)
 	_frame(r.grow(-1), Hud.FRAME)
-	if s == null:
-		UiText.draw(self, r.position + Vector2i(r.size.x / 2, 3), NamesKo.PARTS[part].left(1), UiText.DIM, 1)
-	else:
-		var tex: Texture2D = ItemIcons.texture_for(s.id)
-		if tex != null:
-			draw_texture(tex, Vector2(r.position + Vector2i.ONE))
+	var tex: Texture2D = picture(part)
+	if tex != null:
+		draw_texture(tex, Vector2(r.position + Vector2i.ONE))
+	if s != null:
 		if s.worn():
 			Hud.draw_durability(self, r.position, s.durability, s.max_durability())
 		else:
