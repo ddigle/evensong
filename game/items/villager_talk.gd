@@ -23,6 +23,8 @@ const WHY_SESSION: String = "no requests in a session"
 const WHY_SHORT: String = "not enough to hand over"
 ## The purse does not fit the bag even with the things out (the shop's reason and words).
 const WHY_FULL: String = Shop.WHY_FULL
+## It does, but not what else he has for this one (VillageTales.gifts).
+const WHY_FULL_GIFT: String = "no room for the gift"
 
 
 ## What a villager asks for on one day.
@@ -40,6 +42,9 @@ class Reply:
 	var text: String = ""
 	var gave: Request = null
 	var why: String = ""
+	## Its tale ended with this (VillageTales): `text` is that, whatever else it did in return, and these came into the bag.
+	var ends: bool = false
+	var gifts: Array = []
 
 
 ## This run's talks with the villagers (not saved): who told its request today and how far its remarks went. One for the open world.
@@ -83,6 +88,8 @@ class Visit:
 	var _lines: Dictionary[String, int] = {}
 	## The day each told something in return for its request that it has not said again yet (VillageFavour).
 	var _tells: Dictionary[StringName, int] = {}
+	## The part of its tale each told last (VillageTales.chapter). Not saved: after a load it tells the one it is at once more.
+	var _chapters: Dictionary[StringName, int] = {}
 	## What the bag had of each thing asked for at the last look (gathered), and the day of that.
 	var _had: Dictionary[StringName, int] = {}
 	var _had_on: Dictionary[StringName, int] = {}
@@ -226,9 +233,11 @@ class Visit:
 			out.why = VillagerTalk.hand_over(id, r, inv, p)
 			if out.why.is_empty():
 				out.gave = r
-				out.text = NamesKo.villager_thanks(id, p.day)
+				out.ends = p.tale(id) == VillageTales.ENDS and NamesKo.VILLAGER_TALES.has(id)
+				out.gifts = VillageTales.gifts(id, p.tale(id))
+				out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else NamesKo.villager_thanks(id, p.day)
 			else:
-				out.text = NamesKo.VILLAGER_BAG_FULL
+				out.text = NamesKo.VILLAGER_BAG_FULL if out.why == WHY_FULL else NamesKo.VILLAGER_BAG_FULL_GIFT
 			return out
 		var turn: int = _turns.get(id, 0)
 		_turns[id] = turn + 1
@@ -240,7 +249,9 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		out.text = _notice(id, p)
+		out.text = _chapter(id, p)
+		if out.text.is_empty():
+			out.text = _notice(id, p)
 		if not out.text.is_empty():
 			_turns[id] = turn  # it takes no remark's turn
 			return out
@@ -252,6 +263,15 @@ class Visit:
 		var from: int = _since.get(id, 0)
 		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast, requests)
 		return out
+
+
+	## The part of its tale `id` has not told yet ("": none, or they dance).
+	func _chapter(id: StringName, p: WorldProgress) -> String:
+		var now: int = VillageTales.chapter(p, id) if requests and not feast else 0
+		if now == 0 or _chapters.get(id, 0) == now:
+			return ""
+		_chapters[id] = now
+		return NamesKo.villager_tale(id, now)
 
 
 	## What `id` says today of something the players did ("": nothing now).
@@ -302,7 +322,9 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 	for row: Array in rows:
 		var text: String = row[0]
 		var when: Dictionary = row[1]
-		if when.has("feast") and not feast or when.has("alone") and not alone or not _holds(when, phase, p, data, sky):
+		var favours: int = when.get("tale", 0)
+		if when.has("feast") and not feast or when.has("alone") and not alone or favours > 0 and (p == null or p.tale(id) < favours) \
+				or not _holds(when, phase, p, data, sky):
 			continue
 		if when.is_empty():
 			ever.append(text)
@@ -410,25 +432,39 @@ static func held(inv: Inventory, item: StringName) -> int:
 	return n
 
 
-## Why `inv` may not hand request `r` over ("" = it may): enough of it, and room for the whole reward once it is out.
-static func refusal(r: Request, inv: Inventory) -> String:
+## Why `inv` may not hand request `r` over ("" = it may): enough of it, and room for the whole reward and `gifts` (VillageTales.gifts) once it is out.
+static func refusal(r: Request, inv: Inventory, gifts: Array = []) -> String:
 	if held(inv, r.item) < r.count:
 		return WHY_SHORT
 	var trial: Inventory = Crafting.copy_of(inv)
 	_take(trial, r)
-	return WHY_FULL if trial.room_for(ItemDB.MONEY) < r.reward else ""
+	if trial.add(ItemDB.MONEY, r.reward) > 0:
+		return WHY_FULL
+	return "" if _give(trial, gifts) == 0 else WHY_FULL_GIFT
 
 
-## Hands request `r` of villager `id` over from `inv`, all or nothing: the things leave, the silver comes in, `id` is served for today.
+## Puts `gifts` into `inv`; how many found no room.
+static func _give(inv: Inventory, gifts: Array) -> int:
+	var missed: int = 0
+	for row: Array in gifts:
+		var item: StringName = row[0]
+		var n: int = row[1]
+		missed += inv.add(item, n)
+	return missed
+
+
+## Hands request `r` of villager `id` over from `inv`, all or nothing: the things leave, the silver comes in, `id` is served for today. What its tale ends
+## with comes in the same: that favour is had once, so without room for it nothing is handed over, and it can be another day.
 ## Returns why not ("" = done).
 static func hand_over(id: StringName, r: Request, inv: Inventory, p: WorldProgress) -> String:
 	if p.served.has(id):
 		return WHY_SERVED
-	var why: String = refusal(r, inv)
+	var gifts: Array = VillageTales.gifts(id, p.tale(id) + 1)
+	var why: String = refusal(r, inv, gifts)
 	if not why.is_empty():
 		return why
 	_take(inv, r)
-	var missed: int = inv.add(ItemDB.MONEY, r.reward)
+	var missed: int = inv.add(ItemDB.MONEY, r.reward) + _give(inv, gifts)
 	assert(missed == 0, "refusal checked the room")
 	p.serve(id)
 	return ""

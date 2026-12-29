@@ -67,6 +67,8 @@ var shield_fx: Node2D
 var heal_fx: Node2D
 ## 2-3 R73: the stars looping round a stunned heretic's head (SkillVfx stun_stars, unshaded).
 var stun_stars: Sprite2D
+## The torch of one in a procession (HereticSim.torch), made when first lit.
+var torch: PointLight2D = null
 var bar: Node2D
 ## 2-3: the weapon sign of a kind without sheets (code-drawn, unshaded), and what is shown.
 var kind_sign: Node2D
@@ -79,6 +81,8 @@ var shielded: bool = false
 ## 2-3: the picture shown (tests read it): the manifest's anim and the sheet's column.
 var fable_anim: String = ""
 var fable_column: int = 0
+## The halo of one at prayer (show_prayer), made when first needed, right over the bar's place; the marks and the name go over it.
+var halo: PrayerHalo = null
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
@@ -146,6 +150,23 @@ func _init() -> void:
 	add_child(stun_stars)
 
 
+## How far its prayer has come (0..1; below 0: none is under way), as a halo over its head. Before show_sim, which puts the marks over it.
+func show_prayer(fill: float) -> void:
+	if halo == null:
+		if fill < 0.0:
+			return
+		halo = PrayerHalo.new()
+		add_child(halo)
+	if halo.visible != (fill >= 0.0):
+		_shown_key = -1
+	halo.show_fill(fill, CombatView.steps)
+
+
+## The lower edge of what stands over the bar, or over the halo.
+func _marks_y() -> int:
+	return bar_y() - 2 - (PrayerHalo.HEIGHT if halo != null and halo.visible else 0)
+
+
 ## Named elites: `name_text` over its head while `near` (Main).
 func show_trick(name_text: String, near: bool) -> void:
 	if trick_name == null:
@@ -153,7 +174,7 @@ func show_trick(name_text: String, near: bool) -> void:
 			return
 		trick_name = HeadName.new()
 		add_child(trick_name)
-	var bottom: int = bar_y() - 2 - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
+	var bottom: int = _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
 	trick_name.position.y = float(bottom - UiText.LINE - HeadName.TOP_Y)
 	trick_name.show_name(name_text, near)
 
@@ -173,6 +194,7 @@ func show_sim(h: HereticSim) -> void:
 	elif _snd_id != h.id:
 		_hitstop = 0
 		_lift = -1.0
+	_show_torch(h.torch and h.alive())
 	_snd_id = h.id
 	_snd_hp = h.hp
 	_snd_alive = h.alive()
@@ -226,7 +248,9 @@ func show_sim(h: HereticSim) -> void:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)
 	bar.position.y = bar_y()
-	marks.put_bottom(bar_y() - 2)
+	marks.put_bottom(_marks_y())
+	if halo != null:
+		halo.put_bottom(bar_y() - 2)
 	if ratio != hp_ratio:
 		hp_ratio = ratio
 		bar.queue_redraw()
@@ -262,6 +286,17 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		glow.position = body.position
 		glow.modulate = body.modulate
 	_show_effects(h)
+
+
+func _show_torch(on: bool) -> void:
+	if on == (torch != null):
+		return
+	if on:
+		torch = TorchLight.small(Config.PROCESSION_TORCH_RADIUS_PX, Config.PROCESSION_TORCH_ENERGY, Vector2(0.0, -Config.SHOT_DRAW_LIFT_PX))
+		add_child(torch)
+	else:
+		torch.queue_free()
+		torch = null
 
 
 ## 2-3: a priest's shield and heal on `h`.
