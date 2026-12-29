@@ -72,6 +72,9 @@ class Visit:
 	var _lines: Dictionary[String, int] = {}
 	## The day each told something in return for its request that it has not said again yet (VillageFavour).
 	var _tells: Dictionary[StringName, int] = {}
+	## What the bag had of each told request's thing at the last look (gathered), and the day of that request.
+	var _had: Dictionary[StringName, int] = {}
+	var _had_on: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
@@ -155,6 +158,22 @@ class Visit:
 	func brings(id: StringName, p: WorldProgress, inv: Inventory) -> bool:
 		var r: Request = open_request(id, p) if told(id, p) and inv != null else null
 		return r != null and VillagerTalk.held(inv, r.item) >= r.count
+
+	## Who told of a request that bag `inv` has come to hold more for since the last look (asked now and then), up to all of it: more than that is no news,
+	## nor what it had as the request was told.
+	func gathered(p: WorldProgress, inv: Inventory) -> Array[StringName]:
+		var out: Array[StringName] = []
+		for id: StringName in IDS:
+			var r: Request = open_request(id, p) if told(id, p) and inv != null else null
+			if r == null:
+				continue
+			var have: int = VillagerTalk.held(inv, r.item)
+			var had: int = _had.get(id, 0)
+			if _had_on.get(id, -1) == p.day and have > had and had < r.count:
+				out.append(id)
+			_had[id] = have
+			_had_on[id] = p.day
+		return out
 
 	## What F says it does at `id` with bag `inv`: "말 걸기", once the request is known with how much of it is in the bag, and with enough "건네기 · ...".
 	func prompt(id: StringName, p: WorldProgress, inv: Inventory) -> String:

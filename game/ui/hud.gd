@@ -620,6 +620,22 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_redraw_soon()  # _text_key has only how many there are
 
 
+## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
+func recount(head: String, text: String, last: bool = false) -> void:
+	for i: int in _note_texts.size():
+		if not _note_texts[i].begins_with(head):
+			continue
+		if last:
+			_note_texts.remove_at(i)
+			_note_until.remove_at(i)
+			break
+		_note_texts[i] = text
+		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		_redraw_soon()
+		return
+	note(text)
+
+
 ## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it
 ## lying down reads it once up again.
 func show_record(lines: PackedStringArray) -> void:

@@ -502,6 +502,11 @@ func _check_milestone_fits() -> void:
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	for who: StringName in Config.VILLAGER_REQUESTS:
+		for row: Array in Config.VILLAGER_REQUESTS[who]:
+			var what: StringName = row[0]
+			var most: int = row[3]
+			lines.append(NamesKo.errand(who, what, most, most))
 	lines.append_array(prayer)
 	var longest: String = "가".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
 	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
