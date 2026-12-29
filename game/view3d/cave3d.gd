@@ -40,7 +40,7 @@ static var up: float:
 
 var data: WorldData
 var cave: CaveView
-var _drawn: Material
+var drawn: ShaderMaterial
 var _stone: ShaderMaterial
 var _stone_size: Vector2
 var _parts: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -105,13 +105,13 @@ func _init() -> void:
 	name = &"Cave3D"
 
 
-## `drawn`: the floor's material (UV in the flat game's px).
-func setup(p_cave: CaveView, drawn: Material) -> void:
+## `p_drawn`: the floor's material (UV in the flat game's px).
+func setup(p_cave: CaveView, p_drawn: ShaderMaterial) -> void:
 	cave = p_cave
 	data = cave.data
-	_drawn = drawn
+	drawn = p_drawn
 	_stone = ShaderMaterial.new()
-	_stone.shader = load("res://view3d/solid.gdshader") as Shader
+	_stone.shader = View3D.shader("res://view3d/solid.gdshader")
 	var png: Texture2D = load(STONE_PNG[data.map_id]) as Texture2D
 	_stone_size = png.get_size()
 	_stone.set_shader_parameter(&"atlas", png)
@@ -131,6 +131,26 @@ func leave() -> void:
 		cave.faced.disconnect(_faced)
 		for s: Sprite2D in cave.faces.values():
 			s.visibility_layer = 1
+
+
+## It is kept while another map is shown: the flat game's pictures are given back, what is dug meanwhile is heard of.
+func rest() -> void:
+	if not is_instance_valid(cave):
+		return
+	for s: Sprite2D in cave.faces.values():
+		s.visibility_layer = 1
+
+
+## Shown again: only what was dug meanwhile is built.
+func come() -> void:
+	for s: Sprite2D in cave.faces.values():
+		s.visibility_layer = _layer_of(s)
+	follow()
+
+
+## The layer of what the flat game hangs in a face: a fallen niche's picture is still seen, all else stands there as a solid.
+static func _layer_of(s: Sprite2D) -> int:
+	return 1 if int(s.region_rect.position.x) / Config.TILE < HOLES.size() and s.region_rect.position.y > 0.0 else Flat3D.NOWHERE
 
 
 func _edited(c: Vector2i) -> void:
@@ -183,7 +203,7 @@ func _make(k: Vector2i) -> void:
 			if Walls.is_natural(data, Vector2i(x, y)):
 				_rock(Vector2i(x, y), _parts[k])
 	var m: ArrayMesh = ArrayMesh.new()
-	_a.into(m, _drawn)
+	_a.into(m, drawn)
 	_b.into(m, _stone)
 	_parts[k].mesh = m
 
@@ -222,7 +242,7 @@ func _face(c: Vector2i, at: Vector2, part: Node3D) -> void:
 	var pick: int = int(s.region_rect.position.x) / Config.TILE
 	var fell: bool = s.region_rect.position.y > 0.0
 	var niche: bool = pick < HOLES.size()
-	s.visibility_layer = 1 if niche and fell else Flat3D.NOWHERE
+	s.visibility_layer = _layer_of(s)
 	if not niche:
 		_piece(at, whole)
 	else:
@@ -313,7 +333,7 @@ func _past() -> void:
 	_top(-PAST, RISE, 0.0, s.y + RISE)
 	_top(s.x, RISE, s.x + PAST, s.y + RISE)
 	var m: ArrayMesh = ArrayMesh.new()
-	_a.into(m, _drawn)
+	_a.into(m, drawn)
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

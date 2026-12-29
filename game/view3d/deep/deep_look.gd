@@ -63,7 +63,7 @@ func color(two: Array[Color]) -> Color:
 
 static func material(shader: String, with: Dictionary[StringName, Variant] = {}) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader") as Shader
+	m.shader = View3D.shader(SHADERS + shader + ".gdshader")
 	for k: StringName in with:
 		m.set_shader_parameter(k, with[k])
 	return m

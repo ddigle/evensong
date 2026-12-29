@@ -408,7 +408,7 @@ func lay(flat: Flat3D) -> void:
 	var again: bool = _laid != null
 	if not again:
 		_laid = ShaderMaterial.new()
-		_laid.shader = load("res://view3d/town/laid.gdshader") as Shader
+		_laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
 		_laid.set_shader_parameter(&"nearer", NEARER)
 	_laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())

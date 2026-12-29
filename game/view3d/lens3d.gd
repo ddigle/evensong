@@ -38,7 +38,7 @@ func _init() -> void:
 
 static func _material(path: String) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = load(path) as Shader
+	m.shader = View3D.shader(path)
 	return m
 
 
