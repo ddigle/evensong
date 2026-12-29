@@ -135,6 +135,8 @@ var stay: Vector2 = Vector2.INF
 var seeks_from: int = 0
 ## When a paladin taunts: "never", "ready" (as soon as it is and somebody is near) or "guard" (when somebody near is after another).
 var taunts: String = "never"
+## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
+var cancels: bool = false
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -299,6 +301,9 @@ func _act() -> void:
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
+	if cancels and not dash and ready and _p.action_anim >= 0 and lands_in <= 0 and _has_foe():
+		dash = true
+		dir = _cut_dir(threats)
 	fight.dashes += int(dash)
 	var lifts: bool = _down_one != null and not dash and _danger(threats) > LIFT_TICKS and _down_one.sim_position.distance_to(_p.sim_position) <= Config.REVIVE_REACH_PX - 4.0
 	if lifts and _p.action_anim < 0:
@@ -559,6 +564,25 @@ func _dash_dir(threats: Array[Threat]) -> Vector2i:
 			cost += 4.0 if fire.pos.distance_to(to) <= fire.radius else 0.0
 		for h: HereticSim in _a.heretics:
 			cost += maxf(CROWD_PX - h.pos.distance_to(to), 0.0) * 0.05 if h.alive() else 0.0
+		if cost < best_cost:
+			best_cost = cost
+			best = d
+	return best
+
+
+## Where a dash that only cuts a swing goes: with a bow or the light away, else to where he is still beside his foe after it, clear of what is coming.
+func _cut_dir(threats: Array[Threat]) -> Vector2i:
+	var best: Vector2i = Vector2i.ZERO
+	var best_cost: float = INF
+	for d: Vector2i in DIRS.slice(1):
+		var to: Vector2 = _p.sim_position + Vector2(d).normalized() * DASH_PX
+		if not _may_stand(to):
+			continue
+		var cost: float = absf(to.distance_to(_feet()) - _want()) + _place_cost(to)
+		for t: Threat in threats:
+			cost += t.cost * 10.0 if t.hurts(to) else 0.0
+		for fire: Arena.Fire in _a.fires + _a.pools:
+			cost += 40.0 if fire.pos.distance_to(to) <= fire.radius else 0.0
 		if cost < best_cost:
 			best_cost = cost
 			best = d
