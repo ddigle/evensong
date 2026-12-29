@@ -27,12 +27,13 @@ extends Node
 ##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone
 ##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
-##            controller on it; _many the planks', more than a row holds
+##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
+##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
 ##   cost     a worn sword's card with what mends it, one ingot of two in the bag; _worn the armour's, on
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two",
-	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "cost", "cost_worn"]
+	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -107,8 +108,14 @@ func set_up() -> void:
 						p.inventory.slots[slot] = null
 				p.inventory.add(by.item, 1)
 			main.hud.set_open(true)
-		"makes", "makes_pad", "makes_many":
+		"makes", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own":
 			_silver_for_a_blade()
+			if what == "makes_named":
+				InfoCard.test_label = "만드는 것"
+			InfoCard.test_own = what == "makes_log_own"
+			if what.begins_with("makes_log"):
+				p.inventory.add(&"log", 2)
+				p.inventory.add(&"hide_worn", 1)
 			main.hud.set_open(true)
 		"makes_chest":
 			var beside: Array[Rect2i] = _chests_by_the_anvil()
@@ -316,7 +323,7 @@ func _moment() -> void:
 		if what == "makes_pad":
 			Pad.on = true
 			main.hud.relabel()
-		_hover(&"planks" if what == "makes_many" else &"ingot_silver")
+		_hover(&"planks" if what == "makes_many" else &"log" if what.begins_with("makes_log") else &"ingot_silver")
 		if what == "makes_pad":
 			main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), main.hud.hover_point))
 			main.hud.pad_enter()
@@ -379,6 +386,8 @@ func _six_parts() -> void:
 
 
 func _exit_tree() -> void:
+	InfoCard.test_label = ""
+	InfoCard.test_own = false
 	if what == "slots_pad" or what == "makes_pad":
 		Pad.on = false
 
