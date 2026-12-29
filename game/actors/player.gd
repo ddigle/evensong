@@ -287,6 +287,8 @@ var _snd_hp: int = -1
 var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
+var _snd_husk: int = 0  ## a thief's husk: the ticks it had left, and how many a blow had met
+var _snd_sheds: int = 0
 var _snd_dash: bool = false  ## and one that slips past a foe (Thief): it sounds and dusts the same
 ## A blow has passed them by in this dash already (near_miss).
 var _near_missed: bool = false
@@ -839,7 +841,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		# M10a: a meditating player standing still faces the altar (a move breaks the meditation, Prayer).
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
-		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.sliding(self), frame.interact, frame.aim,
+		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.bound(self), frame.interact, frame.aim,
 			frame.channel, dash_cost())
 	load_sim(st)
 	if events & PlayerSim.STARTED:
@@ -860,7 +862,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_slot = -1
 		action_skill_target = 0
 		action_capture = 0
-	Thief.slide(self)
+	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
 	if skills_on:
@@ -978,12 +980,15 @@ func load_sim(st: PlayerSim) -> void:
 
 
 ## M4a: a hit of `amount` (PlayerSim.hurt: nothing while down, dead or invulnerable). Returns the
-## PlayerSim event bits (HURT, DOWNED; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
+## PlayerSim event bits (HURT, DOWNED; SHED: a thief's husk took it; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
 ## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
 ## some of them the same way (Gear.firm_against).
 func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE) -> int:
+	if armored and skills_on and Thief.sheds(self, pool):  # armoured: a foe's, all of them
+		Feel.shed(self)
+		return PlayerSim.SHED
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
 	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy()))
@@ -1172,7 +1177,7 @@ func dash_cost() -> int:
 
 
 func _dash_ready() -> bool:
-	return not vitals.dashing() and not Thief.sliding(self) and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (not mid_action()
+	return not vitals.dashing() and not Thief.bound(self) and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (not mid_action()
 		or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
 
 
@@ -1361,6 +1366,10 @@ func _sounds() -> void:
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
+		if skills.sheds != _snd_sheds:
+			Sfx.play(&"shield_break", sim_position)
+		elif (skills.husk > 0) != (_snd_husk > 0):
+			Sfx.play(&"mist" if skills.husk > 0 else &"fire_out", sim_position)  # borrowed, as the cuts' sound is
 		if action_anim >= 0:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
@@ -1384,6 +1393,8 @@ func _sounds() -> void:
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
 	_snd_dash = vitals.dashing() or Thief.sliding(self)
+	_snd_husk = skills.husk
+	_snd_sheds = skills.sheds
 	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim
 	_snd_tick = action_tick

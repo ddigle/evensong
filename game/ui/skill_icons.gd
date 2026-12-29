@@ -14,8 +14,7 @@ static var _textures: Dictionary[StringName, Texture2D] = {}
 
 
 static func path_of(id: StringName) -> String:
-	var shown: StringName = Config.THIEF_PICTURES.get(id, id)
-	return FABLE_DIR + String(shown) + "_f01.png"
+	return FABLE_DIR + String(id) + "_f01.png"
 
 
 ## The picture of skill `id` (or LOCK_ID); null when it has none (cached either way).

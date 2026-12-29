@@ -1,0 +1,97 @@
+class_name Vow
+extends RefCounted
+## docs/design/gear-late.md "나": a boss may be called back with one condition on the fight (Config.VOWS, one row of the relic bench each). Kept from its
+## waking to its fall, the player's silver weapon goes by that deed's name from then on: the name is the character's, not the weapon's, so none is lost with a
+## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. Nothing here adds
+## damage or defence. Offline Main's only (Main._watch_vow, _vow_won); the character file keeps it (CharacterSave "deeds").
+
+## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
+var names: Array[StringName] = []
+## The one taken with a call and neither kept nor broken yet (&"" = none), the world it was taken in, and whether its fight has begun: opened again after
+## that the boss sleeps whole, so the vow is broken (nobody gets a second try by leaving).
+var taken: StringName = &""
+var world: String = ""
+var begun: bool = false
+
+
+func take(id: StringName, world_name: String) -> void:
+	taken = id
+	world = world_name
+	begun = false
+
+
+## It is over, kept or not.
+func drop() -> void:
+	take(&"", "")
+
+
+## The taken one was kept: its name is the character's.
+func keep() -> void:
+	names.erase(taken)
+	names.append(taken)
+	drop()
+
+
+## Those this build has a name for.
+func known() -> Array[StringName]:
+	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id))
+
+
+func shown() -> StringName:
+	var all: Array[StringName] = known()
+	return all[-1] if not all.is_empty() else &""
+
+
+## The next of its names is the one shown: the one not shown for the longest, so that each has its turn.
+func turn() -> void:
+	var all: Array[StringName] = known()
+	if all.size() > 1:
+		names.erase(all[0])
+		names.append(all[0])
+
+
+func copy() -> Vow:
+	var v: Vow = Vow.new()
+	v.names = names.duplicate()
+	v.take(taken, world)
+	v.begun = begun
+	return v
+
+
+## The boss vow `id` is for (Config.CALL_LEADER; &"" = this build has no such vow).
+static func boss_of(id: StringName) -> StringName:
+	return Config.VOWS[id]["boss"] if Config.VOWS.has(id) else &""
+
+
+## Number `what` of vow `id` for a player of `class_id` ("blows": the most taken, "near": the fewest dashed through, "ticks": the longest it may last; 0 = it
+## asks nothing of that kind).
+static func number(id: StringName, what: String, class_id: String) -> int:
+	var own: Dictionary = Config.VOW_CLASS.get(id, {})
+	var mine: Dictionary = own.get(class_id, {})
+	var all: Dictionary = Config.VOWS.get(id, {})
+	return mine.get(what, all.get(what, 0))
+
+
+## What of vow `id` fight `r` has already broken for the player with node instance id `who` ("blows", "ticks"; "" = nothing). While the fight goes on too:
+## of the blows, but for this tick's (FightRecord.step).
+static func broken(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
+	var blows: int = number(id, "blows", class_id)
+	if blows > 0 and r.of(who, FightRecord.Did.BLOWS) > blows:
+		return "blows"
+	var ticks: int = number(id, "ticks", class_id)
+	return "ticks" if ticks > 0 and r.ticks > ticks else ""
+
+
+## The same of a fight that is won (its record finished): what it still lacks too ("near").
+static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
+	var why: String = broken(id, r, who, class_id)
+	return "near" if why.is_empty() and r.of(who, FightRecord.Did.NEAR) < number(id, "near", class_id) else why
+
+
+## Whether `item` goes by a deed's name in the hands of `class_id`: its own silver weapon, whatever element is on it.
+static func names_it(item: StringName, class_id: String) -> bool:
+	return not item.is_empty() and Element.plain(item) == silver(class_id)
+
+
+static func silver(class_id: String) -> StringName:
+	return StringName(String(Combat.class_weapon(class_id)) + "_t2")

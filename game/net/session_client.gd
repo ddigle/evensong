@@ -199,6 +199,10 @@ var progress: WorldProgress
 var tier_changes: int = 0
 ## 2-4a: the surface's hour as the last world message had it (null: none came yet).
 var hour: NetProtocol.WorldState = null
+## The hour message whose day's cells are in the progress (_run_day; null: none yet).
+var _day_from: NetProtocol.WorldState = null
+## How much came up wild on the surface since Main last looked (Morning.look), by family: only a morning's edits put any there.
+var sprung: Dictionary[StringName, int] = {}
 ## The hour message the clock last ran from (null: none yet) and the clock it showed then (unwrapped: _run_clock's hold).
 var _clock_hour: NetProtocol.WorldState = null
 var _clock_shown: int = 0
@@ -666,6 +670,10 @@ func on_edit(payload: PackedByteArray) -> void:
 		s.note_edit(edit, map)
 		if w.data.altar_rect != altar and combat != null and combat.arena != null and combat.arena.data == w.data:
 			combat.arena.safe = SafeZone.for_world(w.data)  # lifted or put down: the bolts and charges drawn here stop at its light now
+		if map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.VEGETATION \
+				and not WorldItems.gatherable_for(edit.value).is_empty():
+			var kin: StringName = WildGrowth.family(WorldItems.gatherable_for(edit.value))
+			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
 			crept_tiles += 1
@@ -707,7 +715,10 @@ func _show_crept() -> void:
 ## host's time passes it. Review (12-12): a new hour message too (the host sends one at each phase's edge, so the late batch's frame can bring
 ## it), the step measured round the day (the dawn's end wraps the host's clock to 0); a longer step back is taken, and a pinned clock as it is.
 func _run_clock() -> void:
-	if s.day == null or hour == null:
+	if hour == null:
+		return
+	_run_day()
+	if s.day == null:
 		return
 	s.day.pinned = hour.pinned
 	var at: int = hour.clock + (0 if hour.pinned else host_now() - hour.tick)
@@ -717,6 +728,37 @@ func _run_clock() -> void:
 	_clock_hour = hour
 	_clock_shown = at
 	s.day.set_ticks(at)
+
+
+## The day of the world, into this client's copy of the progress (what the sky, the villagers and the merchant go by here): the one last told and
+## the dawns since, by the host's time, so that it changes as the clock turns over and not with a message that is on its way. It never goes back
+## (host_now does by a tick or two). What the host told of that day (who was served, the money spent) is taken once it is that day here.
+func _run_day() -> void:
+	if progress == null:
+		return
+	progress.people = s.members.size()
+	var now: int = day_at(hour, host_now())
+	if now > progress.day:
+		progress.begin_day(now)
+	if hour == _day_from or hour.day != progress.day:
+		return
+	_day_from = hour
+	progress.day_tier = hour.day_tier
+	progress.served.clear()
+	for i: int in VillagerTalk.IDS.size():
+		if (hour.served & (1 << i)) != 0:
+			progress.served.append(VillagerTalk.IDS[i])
+	progress.bought.clear()
+	for i: int in hour.bought.size():
+		if hour.bought[i] > 0:
+			progress.bought[Config.SHOP_LANES.keys()[i]] = hour.bought[i]
+	progress.revision += 1
+
+
+## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
+static func day_at(told: NetProtocol.WorldState, now: int) -> int:
+	var gone: int = 0 if told.pinned else now - told.tick
+	return clampi(told.day + floori((told.clock + gone) / float(DayClock.cycle())), 1, WorldProgress.DAY_MAX)
 
 
 ## The own inventory as the host has it after frame `ack`; hotbar selections the host has not handled
@@ -1211,12 +1253,7 @@ func _keep_progress(data: WorldData) -> void:
 
 
 ## format-29: what world message `c` says of the villagers' favours and the pilgrim road, into this client's copy of the progress
-## (WorldProgress.tales, road). Nothing in the game reads either yet, so nothing is to be redrawn (no revision). The cells something reads
-## stay out of the progress, beside the clock they came with (`hour`: its day, day_tier, served, bought), so that what a session shows and
-## decides is what it was: the villagers' remarks begin at a line of the progress' day (VillagerTalk.lines_for), which stays the first here,
-## and a client that plays on alone after its host is lost is asked the requests of the progress' day, tier and served (VillagerTalk.Visit),
-## which stay a new world's. A client's day is the day it was told and the dawns since (docs/design/life.md), life's to count when a host
-## passes one; the money bought today has no lane's name to be kept under.
+## (WorldProgress.tales, road). The day and what goes with it: _run_day.
 func _keep_tales(c: NetProtocol.WorldState) -> void:
 	progress.road = c.road
 	if progress.paid != c.paid or progress.heard_calls != c.called:

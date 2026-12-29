@@ -444,6 +444,17 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	return c
 
 
+## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, and the other names it may have.
+static func of_names(vow: Vow, weapon: ItemStack, class_id: String) -> Content:
+	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, vow.shown(), class_id), weapon.id)
+	c.line(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(vow.shown(), class_id)}))
+	var others: Array = vow.known().filter(func(id: StringName) -> bool: return id != vow.shown()).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
+	if not others.is_empty():
+		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
+		c.line(NamesKo.hint("rename"), UiText.DIM)
+	return c
+
+
 ## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
 static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, chests: Array[WorldData.Chest] = []) -> Content:
 	if worn == null:
@@ -489,7 +500,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if batch != null and batch.times == 0:
 		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
-	c.line(NamesKo.recipe_does(r))
+	c.line(NamesKo.recipe_does(r, class_id))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
 		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
@@ -610,7 +621,11 @@ static func _with_best(who: Player, damage: int) -> int:
 static func of_choice(id: StringName, who: Player) -> Content:
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
+	if id == Thief.CHAIN:
+		var blows: PackedInt32Array = Thief.chain_blows(who)
+		c.line(NamesKo.skill_does(id, blows[0], blows[-1]))
+	else:
+		c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	return c
 

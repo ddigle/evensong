@@ -419,7 +419,7 @@ func _check_day() -> void:
 	check_eq(inv.describe(), was, "nothing taken")
 	d = s.sell(inv, 2, true, day)
 	check(d.ok() and not d.cut and d.money == 10, "another lane has its own")
-	check(s.sell(inv, 0, false).ok() and day.bought[&"wood"] == cap, "without a day (a session): no end, nothing written")
+	check(s.sell(inv, 0, false).ok() and day.bought[&"wood"] == cap, "without a day: no end, nothing written")
 	day.altar_tier = 1
 	check_eq(Shop.still_buys(&"planks", day), Config.SHOP_DAY_BUYS[1] - cap, "a raise: more at once")
 	day.altar_tier = Config.ALTAR_TIER_MAX
@@ -427,6 +427,12 @@ func _check_day() -> void:
 	day.altar_tier = 0
 	day.pass_time(1, 0)
 	check_eq(Shop.still_buys(&"log", day), cap, "dawn: whole again")
+	var by_people: Array[int] = []
+	for n: int in range(1, Config.MAX_PLAYERS + 1):
+		day.people = n
+		by_people.append(Shop.still_buys(&"log", day))
+	check_eq(by_people, [100, 125, 150, 175, 200, 225, 250, 275, 300] as Array[int], "a quarter more for each who plays with him")
+	day.people = 1
 	# The last thing is bought at its price with a coin's worth left, and only that one.
 	var gear: Inventory = Inventory.new()
 	for i: int in 3:

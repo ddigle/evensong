@@ -156,7 +156,13 @@ static func still_buys(item: StringName, day: WorldProgress) -> int:
 	if day == null:
 		return NO_LIMIT
 	var spent: int = day.bought.get(lane_of(item), 0)
-	return maxi(Config.SHOP_DAY_BUYS[clampi(day.altar_tier, 0, Config.SHOP_DAY_BUYS.size() - 1)] - spent, 0)
+	return maxi(day_money(day) - spent, 0)
+
+
+## The money he has for one lane on a day in the world of `day`: by the altar's tier and how many play there now (WorldProgress.people).
+static func day_money(day: WorldProgress) -> int:
+	var one: int = Config.SHOP_DAY_BUYS[clampi(day.altar_tier, 0, Config.SHOP_DAY_BUYS.size() - 1)]
+	return one * (100 + Config.SHOP_DAY_PER_PLAYER_PCT * (maxi(day.people, 1) - 1)) / 100
 
 
 ## How many things at `each` he takes with `still` money for them: the last may cost more than what is left.
@@ -257,6 +263,12 @@ static func sellable(inv: Inventory, slot: int, want: int, each: int, still: int
 		if k * each <= fits:
 			return k
 	return 0
+
+
+## Whether the day's money ends before the stack in `slot` of `inv` does (a sale of all of it is cut short: Deal.cut).
+static func cuts(inv: Inventory, slot: int, day: WorldProgress) -> bool:
+	var s: ItemStack = inv.stack_at(slot)
+	return s != null and pays_for_stack(s) > 0 and takes(still_buys(s.id, day), pays_for_stack(s)) < s.count
 
 
 ## Why the stack in `slot` of `inv` may not be sold now (one, or `whole`: "" = it may): an empty slot, an item he does not buy,

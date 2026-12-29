@@ -49,23 +49,36 @@ func _check_smooth() -> void:
 
 
 ## The host asks with its own clock and tick, a guest with the hour it was told at some tick before: the same day, however the session began.
+## A guest's day (SessionClient.day_at) is the host's (WorldProgress.pass_time) at every tick, however old the hour he goes by; and so its sky is.
 func _check_session() -> void:
 	var cycle: int = DayClock.cycle()
-	for began: int in [0, 1, 500, 20000, 36000, cycle - 1]:
-		var last: int = -1
-		var days: int = 0
-		for now: int in range(0, cycle * 3, 1777):
-			var clock: int = (began + now) % cycle
-			var host: int = Weather.session_key(clock, now, now)
-			var heard: int = maxi(now - 9000, 0)
-			check_eq(Weather.session_key((began + heard) % cycle, heard, now), host, "the guest's day at tick %d (began at %d)" % [now, began])
-			check(host > 100000, "a session's days are none of the world's own")
-			days += 1 if host != last else 0
-			last = host
-		check(days >= 3 and days <= 4, "the days go by (%d in three, began at %d)" % [days, began])
-	for s: int in 40:
-		check_eq(Weather.kind_of(s, Weather.session_key(0, 0, 3000), 0), Weather.Kind.CLEAR, "a new world's first morning is clear in a session too (%d)" % s)
-	check_eq(Weather.session_key(cycle - 1, 0, 0), Weather.session_key(0, 0, 0), "an hour told a tick apart at the day's edge is the same session's")
+	for began: int in [0, 1, 20000, cycle - 1]:
+		var host: WorldProgress = WorldProgress.new()
+		host.day = 7
+		var clock: int = began
+		var told: Array[NetProtocol.WorldState] = []
+		var wrong: int = 0
+		for now: int in cycle * 2 + 2:
+			if now % 9000 == 0:
+				var w: NetProtocol.WorldState = NetProtocol.WorldState.new()
+				w.day = host.day
+				w.clock = clock
+				w.tick = now
+				told.append(w)
+			for w: NetProtocol.WorldState in told.slice(-3):
+				wrong += int(SessionClient.day_at(w, now) != host.day)
+			var next: int = (clock + 1) % cycle
+			host.pass_time(clock, next)
+			clock = next
+		check(wrong == 0 and host.day >= 9, "the guest's day is the host's, from an hour told up to two messages ago (began at %d: %d wrong, day %d)" % [began, wrong, host.day])
+	var still: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	still.day = 3
+	still.clock = cycle - 1
+	still.pinned = true
+	check_eq(SessionClient.day_at(still, cycle * 4), 3, "a clock that stands still brings no day")
+	still.pinned = false
+	still.day = WorldProgress.DAY_MAX
+	check_eq(SessionClient.day_at(still, cycle * 4), WorldProgress.DAY_MAX, "nor is there one after the last")
 
 
 func _check_farm() -> void:

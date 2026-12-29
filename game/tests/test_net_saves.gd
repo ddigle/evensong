@@ -348,7 +348,7 @@ func _check_host_opens_world() -> void:
 	check(drift.is_empty(), "the host's file opened by a host again writes the same file (drift: %s)" % ", ".join(drift))
 	note("a host opening the rich world: %d B in, %d B out" % [file.size(), first.size()])
 	# format-29 (review 6): the file's procession is its night's, for a host as alone: through the dusk, the night and the dawn the host
-	# writes it as the file had it, and when its clock is past its end (WorldProgress.day_began: the host counts no day, its clock goes
+	# writes it as the file had it, and when its clock is past its end (WorldProgress.day_began: its clock goes
 	# round all the same) it writes none. An edge of the clock, never the hour it is.
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var cycle: int = DayClock.cycle()
@@ -370,7 +370,7 @@ func _check_host_opens_world() -> void:
 	var day_was: int = r2.host.world_progress().day
 	r2.host._step_day()
 	var ended: Dictionary[String, PackedByteArray] = host_file.call()
-	check(r2.host.day.ticks == 0 and r2.host.world_progress().day == day_was, "format-29: the host's clock is past its end (it counts no day)")
+	check(r2.host.day.ticks == 0 and r2.host.world_progress().day == day_was + 1, "the host's clock is past its end: the next day, as alone")
 	check_eq(ended["PROC"], none["PROC"], "format-29: the procession was that night's: the host writes none from here")
 	check_eq(ended["ARN0"], c["ARN0"], "format-29: the surface's heretics as before: its priest is there, the torch a heretic carries stays its own")
 	_free_rig(r2)

@@ -1,7 +1,9 @@
 # 2-3 새 화풍 스킬 아이콘(● R73 "아이콘은 새 화풍으로"). 입력은 src/raw/(PixelLab 후보 a0..a63, id는 ../prompts.md), 출력은 ../<skill id>_f01.png
 # (16x16, 자물쇠는 lock_f01.png).
-# 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py [icons|choice|all] [--copy]   (all = 아이콘 + 대조표)
+# 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py [icons|choice|thief|all] [--copy]   (all = 아이콘 + 대조표)
 # choice: 선택 스킬 열 개(3번 키)만. 손으로 찍은 지도 src/choice.py -> ../<skill id>_f01.png와 대조표 ../contact_choice_f01.png.
+# thief: 시프의 스킬 다섯만(같은 src/choice.py의 THIEF: 1, 2, R과 3번에서 고를 둘). 대조표 ../contact_thief_f01.png(그의 스킬 줄, 전에 빌려 쓰던
+#   그림과 나란히).
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/로 복사한다(--copy, test_skill_art가 md5 확인).
 # sheet: 클래스마다 HUD의 스킬 줄(1 2 3 R) 그대로, 기존(코드 지도, game/ui/skill_icons.gd) 대 새 아이콘 ../contact_f01.png (4배 + 1배).
 # /// script
@@ -13,7 +15,7 @@ import re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-from choice import CHOICE
+from choice import CHOICE, THIEF
 
 SRC = Path(__file__).parent
 OUT = SRC.parent
@@ -128,13 +130,13 @@ def icons():
     return done
 
 
-def choice_icons():
-    """The choice skills in their own colours, not snapped to PAL."""
+def choice_icons(maps=CHOICE):
+    """The choice skills (or the thief's) in their own colours, not snapped to PAL."""
     done = {}
-    for sid, (pal, rows) in CHOICE.items():
+    for sid, (pal, rows) in maps.items():
         done[sid] = hand(sid, rows, pal)
         done[sid].save(OUT / f"{sid}_f01.png")
-    print("wrote", len(done), "choice icons to", OUT.relative_to(REPO))
+    print("wrote", len(done), "hand-drawn icons to", OUT.relative_to(REPO))
     return done
 
 
@@ -254,6 +256,20 @@ def choice_sheet(done):
     print("wrote", p.relative_to(REPO))
 
 
+def thief_sheet(done):
+    """The thief's HUD row at 8x, 3x and 1x: the pictures he borrowed at first, and his own with each of the two to choose from on key 3."""
+    lent = {i: Image.open(OUT / f"{i}_f01.png").convert("RGBA") for i in ("piercing_arrow", "crushing_blow", "judgement", "lock")}
+    kit, choice = list(done)[:3], list(done)[3:]
+    rows = [(lent, ["piercing_arrow", "crushing_blow", "judgement"], "lock")] + [(lent | done, kit, third) for third in choice]
+    out = Image.new("RGBA", (78 * 12 + 40, len(rows) * 154), (30, 28, 26, 255))
+    for i, (known, ids, third) in enumerate(rows):
+        for scale, x in ((8, 5), (3, 78 * 8 + 15), (1, 78 * 11 + 25)):
+            out.alpha_composite(row(known, ids, scale, third, 0), (x, 5 + i * 154))
+    p = OUT / "contact_thief_f01.png"
+    out.save(p)
+    print("wrote", p.relative_to(REPO))
+
+
 def copy(ids):
     """Byte copies of the icons into game/art/fable/skills/ (test_skill_art compares md5)."""
     GAME.mkdir(parents=True, exist_ok=True)
@@ -264,11 +280,14 @@ def copy(ids):
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
-    built = icons() if what != "choice" else {}
+    built = icons() if what not in ("choice", "thief") else {}
     if what in ("sheet", "all"):
         sheet(built)
     chosen = choice_icons() if what in ("choice", "all") else {}
     if chosen:
         choice_sheet(chosen)
+    his = choice_icons(THIEF) if what in ("thief", "all") else {}
+    if his:
+        thief_sheet(his)
     if "--copy" in sys.argv:
-        copy([*built, *chosen])
+        copy([*built, *chosen, *his])

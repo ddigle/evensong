@@ -1325,6 +1325,14 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
 		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest"] else 0, "%s: its chests, none left over" % what)
 		match what:
+			"vow":
+				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now() != null, "vow: its row's card")
+			"vow_names":
+				check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.hint("rename")), "vow_names: the card of the weapon's row")
+			"vow_fight", "vow_broken":
+				check(main.boss_fight().sim.awake() and main.hud.vow_line.is_empty() == (what == "vow_broken"), "%s: the line under his bar (%s)" % [what, main.hud.vow_line])
+			"vow_kept":
+				check(main.vow.shown() == &"few_wounds" and main.hud._held_name.begins_with(NamesKo.VOWS[&"few_wounds"]), "vow_kept: the weapon in hand by its name (%s)" % main.hud._held_name)
 			"chest":
 				var silver: Crafting.Recipe = main.hud.crafting.selected_recipe()
 				check(main.crafting_open() and silver != null and silver.output == &"armor_t2" and Crafting.from_chests(main.player.inventory, silver.inputs[0], main.hud.crafting.chests) > 0, "chest: the row, its silver the chest's")

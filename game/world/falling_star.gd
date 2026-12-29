@@ -5,7 +5,6 @@ extends RefCounted
 ## The night, the hour and the element follow from the world's seed and the day (Main.sky_day), as the weather does; the tile from them and from how the
 ## world is as the star begins to fall: then it is chosen once (follow), and the note, the picture and the landing keep to it. Only what it leaves is in
 ## the world: a loose drop, put there by the host (or the lone player's game) in the tick it lands. What one sees of it is Star3D's.
-## A session's days are not the lone game's (Weather.session_key): a world opened as a session in the middle of a night may see another star that night.
 
 ## PROVISIONAL, all of these: how many nights of 100 have one, when in the night it lands (shares of it), the crystals it leaves (least, most).
 const CHANCE: int = 40
