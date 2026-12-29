@@ -331,6 +331,9 @@ const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까�
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
 ## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
 ## first time it shows (PROMPT_NOTES, Hud.show_prompt).
+const PROMPT_CHEST: String = "창고"
+## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
+const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
@@ -837,6 +840,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## An ambush was sprung (Ambush; 임시 글).
+const AMBUSHED: String = "발소리가 다가옵니다"
+const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"

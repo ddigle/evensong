@@ -286,6 +286,8 @@ var people: int = 1
 ## starts with the whole rest (WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+## The dungeon's ambush rooms (Main: offline only so far; null: none).
+var ambush: Ambush = null
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
@@ -819,8 +821,11 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			staying.append(h)
 	heretics = staying
 	if spawning and not players.is_empty():
-		spawn_timer += 1
 		elite_rest = maxi(elite_rest - 1, 0)
+		if ambush != null:
+			ambush.step(self, players)
+	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
+		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
 		elif spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
@@ -939,6 +944,8 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	if ambush != null:
+		ambush.emptied()
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
@@ -1138,12 +1145,24 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_go_home(h)
 		return
 	if h.pos.distance_to(h.home) > Config.HERETIC_LEASH_PX:
-		_set_state(h, HereticSim.State.RETURN)
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a
+		if not h.march.is_empty():
+			h.home = h.pos  # one of a wave (Ambush) does not turn back to where it first saw him: on to the room from here
+			_march_on(h)
+			return
+		_set_state(h, HereticSim.State.RETURN)
 		_go_home(h)
 		return
+	if h.blind_ticks > 0 and players.any(func(p: Player) -> bool: return h.pos.distance_to(p.sim_position) <= Config.AMBUSH_CLOSE_PX and can_target(h, p)):
+		h.blind_ticks = 0
+		h.look_now = true
+	if h.blind_ticks > 0 and not h.look_now and not h.march.is_empty():
+		h.blind_ticks -= 1
+		_march(h)
+		return
+	var lost: bool = h.has_target
 	var t: Player = _target_now(h, players)
 	if t == null:
 		var watched: Player = _watched_in_light(h, players)
@@ -1166,6 +1185,11 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
+		if not h.march.is_empty():
+			if lost:
+				_march_on(h)
+			_march(h)
+			return
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
 			_set_state(h, HereticSim.State.IDLE)
 			_wander(h)  # R83: round its home at night
@@ -3282,7 +3306,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist > h.num("keep_max_px") and not pulled:
 				_move_toward(h, t.sim_position)
 				return
-			if dist < h.num("keep_min_px") and not pulled and _move_away(h, t.sim_position):
+			if dist < h.num("keep_min_px") and not pulled and _back_off(h, t):
 				return
 			if h.cooldown == 0:
 				_start_attack(h, d)
@@ -3412,6 +3436,35 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
+## `h` lost whom it was after on its march: from where that took it, the way to the same end, for a while with no eyes for anybody.
+func _march_on(h: HereticSim) -> void:
+	var end: Vector2i = Aim.feet_cell(h.march[-1])
+	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
+	if not way.is_empty():
+		h.march = way
+	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
+
+
+## One step of `h` along its march (Ambush): its home comes along with it, so that its leash is measured from where it left its way; held up
+## for HERETIC_HOME_STUCK_TICKS it gives it up.
+func _march(h: HereticSim) -> void:
+	var dir: Vector2i = Movement.along(h.march, h.pos)
+	if dir == Vector2i.ZERO:
+		return
+	var next: Vector2 = Movement.step(data, h.pos, dir, Config.NET_TICK, heretic_speed(h))
+	h.facing = Movement.facing_for(dir, h.facing)
+	if next == h.pos or not (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, next)):
+		h.stuck += 1
+		if h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
+			h.stuck = 0
+			h.march.clear()
+		return
+	h.stuck = 0
+	h.pos = next
+	h.home = next
+	h.walking = true
+
+
 ## 2-3: one step of heretic `h` straight away from `from` (the walk's rules: walls, never into the light), still facing it. Returns
 ## whether it moved (cornered: no).
 func _move_away(h: HereticSim, from: Vector2) -> bool:
@@ -3421,6 +3474,19 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 	var moved: bool = _move_toward(h, h.pos + away.normalized() * Config.HERETIC_BACK_OFF_AIM_PX)
 	h.facing = RigData.facing_toward(h.pos, from)
 	return moved
+
+
+## _move_away for one that shoots: one of a wave (Ambush) does not back off round a corner, where it would lose sight of `t` and come on again
+## for good: it stands there as if cornered.
+func _back_off(h: HereticSim, t: Player) -> bool:
+	var was: Vector2 = h.pos
+	if not _move_away(h, t.sim_position):
+		return false
+	if h.march.is_empty() or _in_sight(h, t):
+		return true
+	h.pos = was
+	h.walking = false
+	return false
 
 
 ## Named elites: one tick of the knife's leap back from its slash (it faces on; a wall and the light stop it).
@@ -4181,14 +4247,14 @@ func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
-	if not kinds_on or not h.elite:
+	if not kinds_on or not (h.elite or h.bearer):
 		return
-	count("elite_kills")
+	count("elite_kills" if h.elite else "bearer_kills")
 	var c: Vector2i = WorldItems.bag_cell(data, h.pos)
 	if c == Walls.NO_CELL:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var rows: Array = Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS  # R75
+	var rows: Array = Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
 	var n: int = rows.size()
 	for i: int in n:
 		if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:
