@@ -128,13 +128,17 @@ func _play(c: String, gear: String, world_seed: int) -> String:
 			left = near.hp
 			if not hit:
 				go = Movement.along(way, p.sim_position)
-				if p.sim_position != was:
+				if p.sim_position.distance_to(was) > Config.TILE / 2.0:
 					moved = t
-				elif t - moved > 30:  # half a pixel off the middle of a passage one tile wide
-					p.sim_position = WayMap.middle_of(Vector2i((p.sim_position / Config.TILE).floor()))
+					was = p.sim_position
+				elif t - moved > 60:  # hung on a corner: put on its way's next tile
+					var i: int = 0
+					while i < way.size() - 1 and way[i].distance_to(p.sim_position) < Config.TILE / 2.0:
+						i += 1
+					if not way.is_empty():
+						p.sim_position = way[i]
 					again = 0
 					moved = t
-				was = p.sim_position
 			else:
 				moved = t
 		p.tick_controls(go, aim, true, hit and t % 6 == 0, hit, TICK)

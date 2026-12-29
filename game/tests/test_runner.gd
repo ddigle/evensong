@@ -157,6 +157,12 @@ func _check_never() -> void:
 	for i: int in 2:
 		_a.hit_heretic(_a.spawn_heretic(C.feet(HERE + Vector2i(14, i)), HereticSim.KNIFE), 9999, _ps[0].get_instance_id())
 	check(not _until_out(), "nor two that fell far from him")
+	_fight(1)
+	_a.hit_heretic(_a.spawn_heretic(C.feet(HERE + Vector2i(14, 0)), HereticSim.KNIFE), 9999, _ps[0].get_instance_id())
+	check(not _until_out(), "nor one beside him and one far off")
+	_fight()
+	_last.called = true
+	check(not _until_out(), "nor one that ran or was called before")
 
 
 func _check_called_who() -> void:
@@ -205,6 +211,13 @@ func _check_taunted() -> void:
 	_last.taunt_ticks = 120
 	_go(3)
 	check(_a.runner.him == null and _last.has_target, "taunted, he turns to the paladin")
+	_fight()
+	_until_out()
+	_go(Config.RUNNER_SHOUT_TICKS + 20)
+	_last.taunt_by = _ps[0].get_instance_id()
+	_last.taunt_ticks = 120
+	_go(3)
+	check(_a.runner.him == null and _last.has_target, "and so while he runs")
 
 
 func _check_friend_gone() -> void:
@@ -215,6 +228,16 @@ func _check_friend_gone() -> void:
 	var third: HereticSim = _a.spawn_heretic(C.feet(FRIEND + Vector2i(0, 5)), HereticSim.KNIFE)
 	_go(Config.RUNNER_TICKS)
 	check(_a.runner.him == null and not third.called and K.stat(_a, "runners_turned") == 1, "the one he ran to is dead: he calls nobody")
+	_fight()
+	_until_out()
+	third = _a.spawn_heretic(C.feet(FRIEND + Vector2i(0, 5)), HereticSim.KNIFE)
+	for i: int in Config.RUNNER_TICKS:
+		_go(1)
+		if _last.pos.distance_to(_friend.pos) <= Config.RUNNER_THERE_PX + Config.TILE:
+			break
+	_a.hit_heretic(_friend, 9999, _ps[0].get_instance_id())
+	_go(60)
+	check(not third.called, "nor when he falls just before")
 
 
 ## He loses sight of the player while he looks: he looks again once he sees somebody, as long as it is the same fight.
