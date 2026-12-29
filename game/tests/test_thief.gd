@@ -87,15 +87,17 @@ func _check_swing() -> void:
 		check(landed.size() >= 4 and apart.all(func(n: int) -> bool: return n == every), "%s with a %s: a blow every %d ticks (%s)" % [who, item, every, apart])
 
 
-## Drawn, the second blade goes back up the way the first came down, its arc on the tick that lands; the frame where one ends is the frame where the
-## next begins. A paladin's are all the same.
+## Drawn, the second blade goes back up the way the first came down, and on the tick that lands its arc is another one, turned; where one ends the next
+## begins. A paladin's are all the same.
 func _check_drawn() -> void:
 	for who: String in [Thief.ID, "paladin"]:
 		var p: Player = _player(C.open_world(), Vector2(160, 160), who)
 		p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
 		var seen: Array[PackedInt32Array] = []
+		var lands: Array[Array] = []
 		p.action_started.connect(func(_i: StringName, _a: int, _c: Vector2i) -> void: seen.append(PackedInt32Array()))
 		p.action_impact.connect(func(_i: StringName, _a: int, _c: Vector2i) -> void:
+			lands.append([p.character.frame, p.character.body.texture == ThiefArt.sheet_up()])
 			if who == Thief.ID:
 				Thief.swung(p.skills, false))
 		while seen.size() < 5:
@@ -104,13 +106,20 @@ func _check_drawn() -> void:
 			if not seen.is_empty() and (seen[-1].is_empty() or seen[-1][-1] != p.character.frame):
 				seen[-1].append(p.character.frame)
 		var down: PackedInt32Array = [0, 1, 2, 3, 4, 5, 6, 7]
-		if who != Thief.ID:
-			check(seen.slice(0, 4).all(func(f: PackedInt32Array) -> bool: return f == down), "a paladin's four: down (%s)" % [seen])
-			continue
-		var up: PackedInt32Array = [5, 4, 2, 1, 0]
-		check(seen[0] == down and seen[2] == down and seen[1] == up and seen[3] == up, "down, up, down, up (%s)" % [seen])
-		check_eq([Thief.UP_FRAMES.size(), Thief.UP_FRAMES[Combat.attack_for(&"sword").hit_frame]], [RigData.frame_count(RigData.Anim.SWORD), Combat.attack_for(&"sword").hit_frame],
-			"as many frames, the arc on the one that lands")
+		var up: PackedInt32Array = [5, 4, 1, 0] if who == Thief.ID else down
+		check_eq(str(seen.slice(0, 4)), str([down, up, down, up]), "%s: which frames" % who)
+		var cut: Array = [ThiefArt.ARC, false]
+		check_eq(lands.slice(0, 4), [cut, [ThiefArt.RAISED, true], cut, [ThiefArt.RAISED, true]] if who == Thief.ID else [cut, cut, cut, cut], "%s: what lands" % who)
+		p.tick_controls(Vector2i.ZERO, p.sim_position, false, false, false, TICK)
+		while p.action_anim >= 0:
+			p.tick_controls(Vector2i.ZERO, p.sim_position, false, false, false, TICK)
+		check(p.character.body.texture == RigData.sheet(RigData.Anim.IDLE, Thief.look(who)), "%s: his own sheet again" % who)
+	var from: Image = RigData.sheet(RigData.Anim.SWORD, Config.THIEF_LOOK).get_image()
+	from.convert(Image.FORMAT_RGBA8)
+	for row: int in 3:
+		var n: int = ThiefArt.arc(from, row).size()
+		var up_cell: Image = ThiefArt.sheet_up().get_image().get_region(RigData.body_rect(row, ThiefArt.RAISED, RigData.Anim.SWORD))
+		check(n > 60 and up_cell.get_data() != from.get_region(RigData.body_rect(row, ThiefArt.RAISED, RigData.Anim.SWORD)).get_data(), "row %d has its arc (%d px) turned" % [row, n])
 
 
 ## The first blade of two hurts and no more, the second staggers and pushes, whoever it falls on.

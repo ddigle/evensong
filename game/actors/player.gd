@@ -298,8 +298,8 @@ var _snd_hurt: int = 0
 var _snd_invuln: int = 0
 var _hold: int = 0
 var _held_frame: int = -1
-## The swing under way is the second of a thief's pair: seen from below upward (Thief.UP_FRAMES). View only.
-var _swings_up: bool = false
+## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
+var _plays: StringName = &""
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
@@ -835,7 +835,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
-		_swings_up = frame.skill.is_empty() and Thief.blades(self, frame.item) and Thief.second(skills)
+		_plays = &"up" if frame.skill.is_empty() and Thief.blades(self, frame.item) and Thief.second(skills) else &""
 		# M6a: which stack it plays (a potion's grade) and where a throw lands.
 		action_slot = frame.slot
 		var played: ItemStack = inventory.stack_at(frame.slot)
@@ -1288,10 +1288,11 @@ func _sync_view() -> void:
 	elif action_anim >= 0:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
 		_held_frame = f
-		if _swings_up:
-			f = Thief.UP_FRAMES[f]
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
-		character.show_action(action_anim, f)
+		if _plays.is_empty():
+			character.show_action(action_anim, f)
+		else:
+			ThiefArt.show(character, _plays, f)
 	elif channel_tick > 0:
 		character.hands_lit = true
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped

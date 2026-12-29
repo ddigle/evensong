@@ -42,6 +42,8 @@ var frame: int = 0:
 var anim: int = RigData.Anim.IDLE
 ## The body action shown (a RigData action anim), or -1 for walk / idle.
 var action: int = -1
+## In the place of the body's own sheet while an action is shown (null: its own; ThiefArt).
+var own_sheet: Texture2D = null
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0
@@ -149,12 +151,13 @@ func set_frame(value: int) -> void:
 
 
 ## Shows frame `p_frame` (clamped to the action's frames) of body action `p_anim` (a RigData action;
-## M4a: or a pose, hurt / death).
-func show_action(p_anim: int, p_frame: int) -> void:
+## M4a: or a pose, hurt / death), out of `p_sheet` if one is given.
+func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null) -> void:
 	if not RigData.is_action(p_anim) and not RigData.is_pose(p_anim):
 		push_error("Character: %d is not a body action" % p_anim)
 		return
 	action = p_anim
+	own_sheet = p_sheet
 	anim = p_anim
 	_time = 0.0
 	frame = clampi(p_frame, 0, RigData.frame_count(p_anim) - 1)
@@ -165,6 +168,7 @@ func end_action() -> void:
 	if action < 0:
 		return
 	action = -1
+	own_sheet = null
 	anim = RigData.Anim.WALK if walking else RigData.Anim.IDLE
 	_time = 0.0
 	frame = 0
@@ -193,7 +197,7 @@ func _refresh() -> void:
 		return
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
-	var sheet: Texture2D = RigData.sheet(anim, Thief.look(class_id))
+	var sheet: Texture2D = own_sheet if own_sheet != null else RigData.sheet(anim, Thief.look(class_id))
 	if body.texture != sheet:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
