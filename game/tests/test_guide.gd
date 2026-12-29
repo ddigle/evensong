@@ -145,6 +145,7 @@ func _check_tier1_steps() -> void:
 		if inv.stack_at(i) != null and inv.stack_at(i).id != &"stone_a":
 			inv.slots[i] = null
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil seen: the leader")
+	_check_weapon_step(inv, progress)
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
 	var away: PackedStringArray = Main.next_step(inv, true, progress, [], false, false, false, true)
@@ -331,6 +332,34 @@ func _check_bag_words() -> void:
 		"on the dungeon: the map, not a way across maps")
 
 
+## Before the leader each class is to have its better weapon, unless it had one; what he went in without is what he is told of.
+func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
+	for c: String in Config.CLASSES:
+		var first: Inventory = Inventory.new()
+		first.add(Combat.class_weapon(c), 1)
+		var want: StringName = Main.weapon_wanted(first, c)
+		check(Gear.base(want) == Combat.class_weapon(c) and Gear.tier(want) == 1 and Shop.price_of(want) > 0 and station_makes(want), "%s: %s, from the anvil or the merchant" % [c, want])
+		var line: String = Main.next_step(inv, true, progress, [] as Array[StringName], false, false, false, false, [] as Array[StringName],
+			{} as Dictionary[StringName, Array], false, true, want)[1]
+		check(line == NamesKo.next_weapon(want) and UiText.width(line) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "the line: %s" % line)
+		first.seen[want] = true
+		check_eq(Main.weapon_wanted(first, c), &"", "%s had one: none" % c)
+	var silver: Inventory = Inventory.new()
+	silver.add(&"sword_t2", 1)
+	check_eq(Main.weapon_wanted(silver, "paladin"), &"", "a silver one does")
+	check_eq(Main.weapon_wanted(silver, "archer"), &"bow_t1", "another class's does not")
+	var bag: Inventory = Inventory.new()
+	check_eq(NamesKo.hold_out(Main.lacks(bag)), "철 갑옷과 회복 물약을 챙기면 오래 버팁니다", "without either")
+	bag.add(&"potion_healing", 1)
+	check_eq(NamesKo.hold_out(Main.lacks(bag)), "철 갑옷을 챙기면 오래 버팁니다", "without armour")
+	bag.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check(Main.lacks(bag).is_empty(), "with both: nothing")
+
+
+static func station_makes(item: StringName) -> bool:
+	return Crafting.recipes_for(Crafting.ANVIL).any(func(r: Crafting.Recipe) -> bool: return r.output == item)
+
+
 ## The new lines fit the 480 px view (the next step with its key and plate, the notes, the down and dead lines).
 func _check_words_fit() -> void:
 	var lines: PackedStringArray = [NamesKo.next_step(NamesKo.NEXT_STONES, 1, 2), NamesKo.next_step(NamesKo.NEXT_LOGS, 3, 4),
@@ -359,6 +388,35 @@ func _check_words_fit() -> void:
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
+
+
+## Into the leader's room: the line is the leader's. A fall there (seconds after it too) is spoken of once, up again on the surface.
+func _check_leader_met(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var room: BossRoom.Layout = main.boss_fight().room
+	clear_notes(main)
+	p.sim_position = room.floor_px().get_center()
+	main._watch_leader()
+	main._update_next_step()
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "in his room: the leader")
+	p.sim_position = stood
+	main._watch_leader()
+	p.vitals.life = Vitals.Life.DOWN
+	main._watch_leader()
+	p.vitals.life = Vitals.Life.ALIVE
+	main._watch_leader()
+	check(main.hud._note_texts.is_empty(), "down there: nothing yet")
+	var map: int = main.current_map
+	main.current_map = Config.MAP_SURFACE
+	p.inventory.add(&"potion_healing", 1)
+	main._watch_leader()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.hold_out([&"armor_t1", &"potion_healing"] as Array[StringName])]), "up again: what he went in without")
+	clear_notes(main)
+	main._leader_fell = true
+	main._watch_leader()
+	check(main.hud._note_texts.is_empty(), "once")
+	main.current_map = map
 
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------------------------
@@ -503,7 +561,9 @@ func _check_next_step_line(main: Main) -> void:
 			main.player.inventory.remove(i, 1)
 	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(4, 2), WorldData.PLACEABLE_ANVIL)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil put down: the leader, in the dungeon too")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_weapon(Main.weapon_wanted(main.player.inventory, main.player.class_id()))]),
+		"an anvil put down: a better weapon, in the dungeon too")
+	_check_leader_met(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)
 	var full: Inventory = main.player.inventory
