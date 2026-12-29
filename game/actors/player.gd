@@ -293,6 +293,7 @@ var _snd_walked: float = 0.0
 ## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
 ## held by the hit pause (hold_pose) and the action frame it holds.
 var _snd_hurt: int = 0
+var _snd_invuln: int = 0
 var _hold: int = 0
 var _held_frame: int = -1
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
@@ -1290,6 +1291,7 @@ func entered() -> void:
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
+	_snd_invuln = vitals.invuln_ticks
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
@@ -1308,7 +1310,8 @@ func _sounds() -> void:
 		if channel_tick > 0 and not _snd_channel:
 			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
-			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt, downed)
+			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
+			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
@@ -1332,6 +1335,7 @@ func _sounds() -> void:
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
+	_snd_invuln = vitals.invuln_ticks
 	_snd_dash = vitals.dashing()
 	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim

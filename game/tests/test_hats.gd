@@ -4,6 +4,8 @@ extends "res://tests/test_steady.gd"
 ## one up), the silver one whatever he does by what flies at him. The blow hurts, wears and gives its moment of invulnerability all the same. A
 ## character from before them is given one, once. On the screen: the two parts' places beside the bag, a click takes that part off.
 
+const B := preload("res://tests/test_boss.gd")
+const B2 := preload("res://tests/test_boss2.gd")
 const HOWS: Array[Element.Hit] = [Element.Hit.BLOW, Element.Hit.SHOT, Element.Hit.NONE]
 
 
@@ -12,6 +14,8 @@ func run() -> Array[String]:
 	_check_holds()
 	_check_revive_holds()
 	_check_blow()
+	_check_what_flies()
+	await _check_shown()
 	_check_wear()
 	_check_elements()
 	_check_given()
@@ -155,6 +159,71 @@ func _check_blow() -> void:
 	check(s.p.vitals.staggered(), "no gear in this game: no hat's hold")
 
 
+## The three things that fly, from who sends them (Element.Hit at their own take_hit): a crossbow's bolt, the leader's three, the saint's cross. A bow
+## half drawn goes on in silver and not in iron.
+func _check_what_flies() -> void:
+	for what: String in ["bolt", "volley", "cross"]:
+		for hat: StringName in [&"hat_t1", &"hat_t2"] as Array[StringName]:
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20))) if what == "bolt" else B.fight_on(B.open_dungeon(), B.test_room()) if what == "volley" else B2.saint_on()
+			var p: Player = Player.new()
+			p.setup(a.data, "archer", C.feet(Vector2i(16, 10)) if what == "bolt" else B.near_home(a, Vector2(-70, 0)))
+			_nodes.append(p)
+			p.gear_on = true
+			p.inventory.wear(ItemStack.new(hat, 1, 0))
+			p.inventory.add(&"bow", 1)
+			p.inventory.select(p.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"bow"))
+			p.begin_tick()
+			p.step_frame(p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(40, 0), true, true, true), TICK)
+			check(p.action_anim == RigData.Anim.BOW, "setup: %s: the bow is being drawn" % what)
+			var all: Array[Player] = [p]
+			if what == "bolt":
+				a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.CROSSBOW)
+			else:
+				a.boss.wake(all)
+				a.boss.begin_attack(BossSim.Attack.VOLLEY if what == "volley" else BossSim.Attack.CROSS, p, all)
+				a.boss.sim.recover = 9999
+			for i: int in 240:  # he is held at that moment of his action
+				if p.vitals.hp < Config.PLAYER_HP_MAX:
+					break
+				a.step(all)
+			check(p.vitals.hp < Config.PLAYER_HP_MAX, "setup: %s: it hit" % what)
+			check_eq(_goes_on("shoot", p), hat == &"hat_t2", "%s, %s: the shot goes on" % [what, hat])
+
+
+## Feel.player_hp: a blow the hat held against looks like any other (the red number, the spark), not like poison.
+func _check_shown() -> void:
+	for row: Array in [["drink", &"", Element.Hit.BLOW], ["drink", &"hat_t1", Element.Hit.BLOW], ["stand", &"hat_t1", Element.Hit.SHOT], ["stand", &"hat_t2", Element.Hit.SHOT],
+			["poison", &"hat_t2", Element.Hit.NONE]]:
+		var hat: StringName = row[1]
+		var how: Element.Hit = row[2]
+		var poison: bool = row[0] == "poison"
+		var s: InPool = _doing("stand" if poison else str(row[0]), "paladin", hat)
+		s.a.pools.clear()
+		_nodes.erase(s.p)
+		var root: Node2D = add_node(Node2D.new()) as Node2D
+		var feel: Feel = Feel.new()
+		root.add_child(feel)
+		root.add_child(s.p)
+		await await_frames(2)
+		Arena.ground_frame = Engine.get_physics_frames() - 100
+		s.p.teleport(s.p.sim_position)
+		feel.played.clear()
+		var before: Array[Node] = feel.get_children()  # (the health _doing set)
+		if poison:
+			s.p.vitals.hp -= 3
+		else:
+			s.p.take_hit(Config.HERETIC_DAMAGE, true, false, how)
+		s.p.teleport(s.p.sim_position)
+		var tones: Array[Color] = []
+		for n: Node in feel.get_children():
+			if n is Feel.Number and not before.has(n):
+				tones.append((n as Feel.Number).colour)
+		check_eq(tones, [Feel.TONE_COLOURS[Feel.Tone.POISON if poison else Feel.Tone.HURT]] as Array[Color], "%s with '%s': the number's colour" % [row[0], hat])
+		check_eq(feel.played.get(&"player_hurt", 0), 0 if poison else 1, "%s with '%s': the spark and the shake" % [row[0], hat])
+		root.queue_free()
+		await await_frames(2)
+
+
 ## A hit wears both pieces, a death both; one that is broken gives nothing and wears no more. The hat that breaks of a blow still held against it.
 func _check_wear() -> void:
 	var s: InPool = _doing("drink", "paladin", &"hat_t1")
@@ -192,6 +261,14 @@ func _check_elements() -> void:
 	check(not Element.glows(inv), "no fire: no wider light")
 	inv.wear(ItemStack.new(&"hat_t1_fire", 1, 0))
 	check(Element.glows(inv), "fire on the hat: it lights")
+	# Put on the hat while both are on: the armour is no hat, and the piece stays where it is.
+	inv.wear(ItemStack.new(&"armor_t1", 1, 0, 40))
+	inv.wear(ItemStack.new(&"hat_t1", 1, 0, 30))
+	inv.add(Element.crystal(Element.ICE), 9)
+	var ice: Crafting.Recipe = Crafting.recipe(&"hat_t1_ice")
+	check_eq(Crafting.have_input(inv, ice.inputs[0]), 1, "both on: the hat is there to put it on")
+	check(Crafting.craft(ice, "miner", inv).ok(), "and it is put on")
+	check_eq([inv.piece(Gear.PART_HAT).id, inv.piece(Gear.PART_HAT).durability, inv.armor.id, inv.armor.durability], [&"hat_t1_ice", 30, &"armor_t1", 40], "the hat alone, as worn as it was")
 
 
 ## CharacterSave.give_hat: a file from before the hats. What Main does with it: test_save_main.gd.
@@ -308,8 +385,46 @@ func _check_screen() -> void:
 	check(not Main.has_silver_gear(inv), "an iron hat is no silver gear")
 	inv.wear(ItemStack.new(&"hat_t2", 1, 0))
 	check(Main.has_silver_gear(inv), "a silver one on is")
+	_check_with_hat(main)
+	# A blow closes the panel that holds the move keys, one the hat held against too.
+	for hurt_by: Element.Hit in [Element.Hit.BLOW, Element.Hit.SHOT] as Array[Element.Hit]:
+		p.vitals.reset()
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		main.toggle_collection()
+		main._check_crafting()
+		check(main.collection_open(), "setup: open, and it stays open")
+		p.gear_on = true
+		p.take_hit(5, true, false, hurt_by)
+		check_eq(p.vitals.staggered(), hurt_by == Element.Hit.BLOW, "setup: the silver hat holds what flies")
+		main._check_crafting()
+		check(not main.collection_open(), "hit (%d): the panel closes" % hurt_by)
 	main.queue_free()
 	await await_frames(2)
+
+
+## Every card an armour is on tells its defence with the hat, until one is on: the anvil's, the merchant's, the bag's, the worn one's.
+func _check_with_hat(main: Main) -> void:
+	var inv: Inventory = Inventory.new()
+	for row: Array in [[&"armor_t1", "철 모자까지 입으면 방어 4"], [&"armor_rare", "은 모자까지 입으면 방어 5"], [&"armor_t2_fire", "은 모자까지 입으면 방어 5"]]:
+		var id: StringName = row[0]
+		var s: ItemStack = ItemStack.new(id, 1, 0)
+		var line: String = row[1]
+		check(UiText.width(line) <= InfoCard.row_width(), "'%s' on one line" % line)
+		for hat: ItemStack in [null, ItemStack.new(&"hat_t1", 1, 0)] as Array[ItemStack]:
+			inv.put_on(Gear.PART_HAT, hat)
+			var cards: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, main.player), InfoCard.of_armor(s, "", inv), InfoCard.of_sale(s, inv, main.player)]
+			if Element.of(s.id).is_empty():
+				cards.append(InfoCard.of_recipe(Crafting.recipe(s.id), "paladin", inv, null))
+			for i: int in Shop.offers().size():
+				if Shop.offer_at(i).item == s.id:
+					cards.append(InfoCard.of_offer(main.world_shop(), inv, i, 0, main.player))
+			for i: int in cards.size():
+				if s.id != &"armor_rare" or i != 3:  # (its card at the anvil has no row left)
+					check_eq(cards[i].says(line), hat == null, "%s, card %d, a hat on: %s" % [s.id, i, hat != null])
+				check(InfoCard.height_of(cards[i], InfoCard.rows_of(cards[i]).size()) <= (InfoCard.BESIDE_MAX_H if i == 3 and Element.of(s.id).is_empty() else InfoCard.BAG_MAX_H), "%s, card %d fits" % [s.id, i])
+	inv.put_on(Gear.PART_HAT, null)
+	check(InfoCard.with_hat(ItemStack.new(&"armor_t1", 1, 0, 0), inv).is_empty() and InfoCard.with_hat(ItemStack.new(&"hat_t1", 1, 0), inv).is_empty()
+		and InfoCard.with_hat(ItemStack.new(&"sword_t1", 1, 0), inv).is_empty(), "nothing on a broken one's, a hat's or a sword's")
 
 
 func _click(at: Vector2) -> void:

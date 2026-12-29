@@ -795,6 +795,8 @@ func _check_drink_under_a_hat() -> void:
 		for i: int in 12:
 			_tick(r)
 			cut += int(c.s.client.prediction.sim.action != Config.DRINK_ANIM and m.player.action_anim == Config.DRINK_ANIM)
+		if not hat.is_empty():  # nothing else has changed in the bag yet: the wear alone is sent
+			check_eq([m.player.inventory.piece(Gear.PART_HAT).durability, mine.inventory.piece(Gear.PART_HAT).durability], [99, 99], "the guest sees the hat wear, with no armour on")
 		tick_until(r, func() -> bool: return m.player.action_anim < 0, 90)
 		_tick(r, 6)
 		check(hurt < 40 and cut == 0, "'%s': the blow hurts, and the guest's screen shows no other than the host has (%d ticks)" % [hat, cut])

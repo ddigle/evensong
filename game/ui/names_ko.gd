@@ -370,7 +370,7 @@ const HINTS: Dictionary[String, String] = {
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
-const WEAR_FROM_BAG: String = "가방 갑옷에"
+const WEAR_FROM_BAG: String = "가방에서"
 
 
 ## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
@@ -1110,7 +1110,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
 	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
-	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
+	Gear.WHY_NOT_ARMOR: "입는 것이 아닙니다", Gear.WHY_NO_ARMOR: "입은 것이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
 	# The altar (AltarMove, Prayer).
 	AltarMove.WHY_NO_ALTAR: "제단이 없습니다", AltarMove.WHY_SURFACE: "제단은 지상에만 둡니다",
 	AltarMove.WHY_CARRYING: "제단을 든 채로는 할 수 없습니다", AltarMove.WHY_NOT_OPEN: "제단을 놓을 빈 땅이 아닙니다",
@@ -1283,6 +1283,10 @@ const WORN_KNIFE: String = "이단의 칼"
 const WORN_SHOT: String = "석궁"
 const WORN_HALF: String = "절반"
 const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
+
+
+## On an armour's card while no hat is on (InfoCard.with_hat).
+const WITH_HAT: String = "{hat}까지 입으면 방어 {n}"
 
 
 ## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.

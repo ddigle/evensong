@@ -498,9 +498,9 @@ func _check_parts() -> void:
 		"emptied: nothing worn on any part (that the hat is hidden is no thing: it stays)")
 
 
-## The armour on a heretic's knife (Player.take_hit with `armored`): every class takes 12 - 4 = 8 and it wears 1; without
+## The armour on a heretic's knife (Player.take_hit with `armored`): every class takes 12 - 3 = 9 and it wears 1; without
 ## armour 12; broken armour 12 and no wear; a hit that does not land (invulnerable) no wear; gear_on off (a session) 12.
-## In an arena: the knife lands 8 on the armoured player. Poison is not lessened.
+## In an arena: the knife lands 9 on the armoured player. Poison is not lessened.
 func _check_defence() -> void:
 	for c: String in Config.CLASSES:
 		var d: WorldData = open_world()
@@ -537,7 +537,7 @@ func _check_defence() -> void:
 	check_eq([Gear.after_armor(8, inv), Gear.after_armor(9, inv), Gear.after_armor(7, inv)], [4, 5, 4], "4 with its hat: all of it from a hit of 8 on")
 	check_eq(Gear.after_armor(4, inv), 2, "a pool's pulse (4): 2")
 	check_eq(Gear.after_armor(0, inv), 0, "nothing stays nothing")
-	# The arena: a heretic next to an armoured player outside any light lands its knife for 8.
+	# The arena: a heretic next to an armoured player outside any light lands its knife for 9.
 	var d2: WorldData = open_world()
 	var arena: Arena = Arena.new()
 	arena.setup(d2, 1)
@@ -1671,6 +1671,7 @@ func _check_worn_panel(main: Main) -> void:
 				for s: ItemStack in [WornPanel.weapon(p)] as Array[ItemStack]:
 					check(maxi(UiText.width(NamesKo.item(s.id)), UiText.width(WornPanel.said(p, s))) <= inside - Hud.SLOT - 4, "%s's lines fit" % s.id)
 		note("the worn gear's panel: %d px at the most of %d (wide key names: %s), what a death wears told in %d of %d" % [tallest, at.y - Hud.notes_end(), wide, with_death, looks])
+		check(wide or with_death == looks, "what a death wears: always with the usual key names")
 		check(at.y - tallest >= Hud.notes_end(), "it leaves the notes their place (wide key names: %s)" % wide)
 	p.data.collection = col_was
 	hud.set_open(false)
