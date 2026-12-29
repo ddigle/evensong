@@ -309,8 +309,8 @@ func _check_slot_outlines() -> void:
 		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, two dots of edge empty (the slot's inner frame runs over the outer one), a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
 
 
-## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
-## their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
+## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones
+## but mushroom_d are their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
 ## cool grey (B > R) anywhere.
 func _check_icons() -> void:
 	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
