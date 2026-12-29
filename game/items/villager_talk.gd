@@ -193,7 +193,7 @@ class Visit:
 			_skies[id] = under
 			_since[id] = said if under != Weather.Kind.CLEAR else 0
 		var from: int = _since.get(id, 0)
-		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
+		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast, requests)
 		return out
 
 
@@ -230,14 +230,14 @@ static func knows(id: StringName) -> bool:
 
 ## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
 static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
-		feast: bool = false) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast)
+		feast: bool = false, alone: bool = true) -> String:
+	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast, alone)
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
-## Every line of `id` that is true now, those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
+## Every line of `id` that is true now (`alone`: played alone; what grows of a morning grows only there), those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
 static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
-		feast: bool = false) -> PackedStringArray:
+		feast: bool = false, alone: bool = true) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])
 	var over: PackedStringArray = []
 	var now: PackedStringArray = []
@@ -245,7 +245,7 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 	for row: Array in rows:
 		var text: String = row[0]
 		var when: Dictionary = row[1]
-		if when.has("feast") and not feast or not _holds(when, phase, p, data, sky):
+		if when.has("feast") and not feast or when.has("alone") and not alone or not _holds(when, phase, p, data, sky):
 			continue
 		if when.is_empty():
 			ever.append(text)

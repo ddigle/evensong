@@ -117,6 +117,199 @@ func _check_calm(main: Main, view: View3D) -> void:
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
 
 
+## Only a lamp that throws shadows is behind something, and only behind the rock; what comes of a step out of its shadow takes a moment.
+func _check_shade(main: Main, view: View3D, map: int) -> void:
+	var d: WorldData = view.world.data
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var up: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	for id: int in view._lamps:
+		var n: Node = instance_from_id(id) as Node
+		if n == null:  # freed: it dies down
+			continue
+		var from: Node = n.get_parent()
+		check(view._deeds.has(id) == (view.cards.lights().has(n) and not from is Player and not from.has_meta(&"shrine_rect")),
+			"dungeon %d: a lamp or a deed: %s" % [map, from.name])
+	var shrines: Array[Node] = view.world.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_meta(&"shrine_rect") and n.has_node(^"FireLight"))
+	if check(shrines.size() == (1 if map == Config.MAP_DUNGEON else 0), "setup: the first dungeon's shrine (%d)" % shrines.size()) and not shrines.is_empty():
+		var shrine: Node2D = shrines[0]
+		var light: Node2D = shrine.get_node(^"FireLight")
+		var off: Vector2 = light.global_position - shrine.global_position
+		var fire: Vector3 = view.ground.at(shrine.position, maxf(-off.y, View3D.LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5)  # as _light has it
+		var base: Vector2 = Ground3D.px_of(fire)
+		var stood: int = 0
+		var hid: PackedVector2Array = []
+		for y: int in range(-10, 11):
+			for x: int in range(-10, 11):
+				var p: Vector2 = base + Vector2(x, y) * 4.0
+				if Movement.can_stand(d, p) and not Combat.line_clear(d, p, base, Rect2i(Aim.cell_of(base), Vector2i.ONE)):
+					stood += 1
+					if not view.cave.clear(view.ground.at(p) + up, fire):
+						hid.append(p)
+		check(stood > 10 and hid.is_empty(), "its stand hides its fire from nobody round it (%d places, hidden: %s)" % [stood, hid.slice(0, 4)])
+	# a lamp low behind rock
+	var at: Vector2 = Vector2.INF
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			var c: Vector2i = Vector2i(x, y)
+			if at == Vector2.INF and not Movement.is_blocked(d, c) and Movement.can_stand(d, Arena.spawn_feet(c)) and range(1, 4).all(func(i: int) -> bool: return Walls.is_natural(d, c + Vector2i(i, 0)) \
+				and Walls.is_natural(d, c + Vector2i(i, -1)) and Walls.is_natural(d, c + Vector2i(i, 1))):
+				at = Arena.spawn_feet(c)
+	if not check(at != Vector2.INF, "setup: a place with rock to its east"):
+		return
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.position = view.ground.at(at + Vector2(44, 0)) + up
+	var bare: float = view.light_on(at).x
+	view._lamps[-1] = lamp
+	check(view.light_on(at).x > bare + 0.2, "a lamp with no shadow shines through the rock, as the picture has it")
+	lamp.shadow_enabled = true
+	check(is_equal_approx(view.light_on(at).x, bare), "one with a shadow does not (%.2f, %.2f)" % [view.light_on(at).x, bare])
+	lamp.position.y = Cave3D.up * Ground3D.PX + 4.0
+	check(view.light_on(at).x > bare, "but over it")
+	lamp.position.y = view.ground.at(at).y + View3D.CHEST
+	var was: Vector2 = card.at
+	card.at = at
+	view._calm_folk()
+	lamp.position = view.ground.at(at) + up + Vector3(0.0, 0.0, 1.5)
+	if view.cave.clear(view.ground.at(at) + up, lamp.position):
+		view._calm_folk(View3D.SHADE_SEC / 5.0)
+		var some: float = card.shares[-1].x
+		view._calm_folk()
+		check(some < 0.21 and card.shares[-1].x == 1.0, "out of the shadow it comes over him by and by (%.2f)" % some)
+		var whole: float = view.light_on(at).x
+		for frames: int in [1, 4, 9]:  # of a sixtieth: 0.15 s in all
+			card.shares[-1] = Vector2.ZERO
+			for i: int in frames:
+				view._calm_folk(1.0 / 60.0)
+			var has: float = lerpf(bare, whole, minf(frames / 9.0, 1.0))
+			var asked: float = CliOptions.current().test_hero_light
+			check(whole > View3D.HERO_MOST and absf(_calm_of(card) - View3D.calm(has, view.light_on(at).y, asked if asked >= 0.0 else View3D.HERO_MOST)) < 0.01,
+				"after %d frames his card has %.2f of %.2f" % [frames, has, whole])
+		card.shares[-1] = Vector2.ZERO
+		card.shared_at = at + Vector2(40, 0)
+		view._calm_folk(0.001)
+		check(card.shares[-1].x == 1.0, "put somewhere else, at once")
+	else:
+		check(false, "setup: open ground south of %s" % (at / Config.TILE))
+	card.at = was
+	card.shares.clear()
+	view._lamps.erase(-1)
+	lamp.free()
+	# who is no player keeps all of his light
+	var a: Arena = main.arenas[map]
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(20, 0), &"knife")
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var folk: Array[Cards3D.Card] = view.cards._alive.filter(func(c: Cards3D.Card) -> bool: return is_instance_valid(c.node) and c.node is Heretic)
+	check(not folk.is_empty() and folk.all(func(c: Cards3D.Card) -> bool: return _calm_of(c) == 1.0), "a heretic beside him takes all of it (%d)" % folk.size())
+	a.heretics.erase(h)
+
+
+## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
+func _check_wall_shade(view: View3D) -> void:
+	var d: WorldData = view.world.data
+	var c: Vector2i = Vector2i(-1, -1)
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			var free: bool = c.x < 0
+			for dy: int in range(-2, 4):
+				for dx: int in range(-2, 3):
+					free = free and not Movement.is_blocked(d, Vector2i(x + dx, y + dy)) and not Cave3D.rock(d, Vector2i(x + dx, y + dy))
+			c = Vector2i(x, y) if free else c
+	if not check(c.x >= 0, "setup: open ground for a wall"):
+		return
+	var kept: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	var up: Vector3 = Vector3(0.0, View3D.CHEST, 0.0)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	view._lamps[-1] = lamp
+	var wrong: PackedStringArray = []
+	var foot: Rect2 = Rect2()
+	for built: bool in [false, true]:
+		if built:
+			d.layers[WorldData.Layer.WALL][c.y * d.size.x + c.x] = Walls.KIND_STONE
+			foot = Walls3D.foot_of(d, c)
+		for y: int in range(c.y * Config.TILE - 8, (c.y + 2) * Config.TILE + 9, 2):
+			var here: Vector2 = Vector2(c.x * Config.TILE - 9.0, y + 0.5)
+			lamp.position = view.ground.at(here + Vector2(34.0, 0.0)) + up
+			view._lamps.erase(-1)
+			var bare: float = view.light_on(here).x
+			view._lamps[-1] = lamp
+			var hidden: bool = view.light_on(here).x < bare + 0.01
+			if hidden != (built and y + 0.5 > foot.position.y and y + 0.5 < foot.end.y):
+				wrong.append("%d %s" % [y - c.y * Config.TILE, "hidden" if hidden else "lit"])
+	check(foot.size.y > Config.TILE and wrong.is_empty(), "a wall hides the lamp over its %.0f px, no more and no less (wrong: %s)" % [foot.size.y, wrong])
+	d.layers[WorldData.Layer.WALL] = kept
+	view._lamps.erase(-1)
+	lamp.free()
+
+
+## Of five players three at most are looked at a frame, and each of them within two frames; between, his light still moves on.
+func _check_crowd(main: Main, view: View3D) -> void:
+	view.set_process(false)
+	var card: Cards3D.Card = view.cards._of[main.player]
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.omni_range = 6.0
+	lamp.light_energy = 6.0
+	lamp.shadow_enabled = true
+	lamp.position = view.ground.at(card.at) + Vector3(0.0, View3D.CHEST, 1.5)
+	view._lamps[-1] = lamp
+	var friends: Array[Player] = []
+	for i: int in 4:
+		var friend: Player = Player.new()
+		friend.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(friend)
+		friend.setup(view.world.data, "miner", main.player.position)
+		view.cards._dress(friend)
+		view.cards._of[friend].at = card.at
+		friends.append(friend)
+	var folk: Array[Player] = view.cards.folk()
+	check(folk.size() == 5, "setup: five of them (%d)" % folk.size())
+	view._calm_folk()
+	var looks: Dictionary[Player, int] = {}
+	var most: int = 0
+	var still: int = 0
+	for frame: int in 4:
+		await await_frames(1)
+		for p: Player in folk:
+			view.cards._of[p].shares[-1] = Vector2(0.0, 0.5)  # what no look gives: the lamp is seen whole, or by thirds
+		view._calm_folk(0.015)
+		var now: int = 0
+		for p: Player in folk:
+			var share: Vector2 = view.cards._of[p].shares[-1]
+			now += int(share.y != 0.5)
+			looks[p] = looks.get(p, 0) + int(share.y != 0.5)
+			still += int(not is_equal_approx(share.x, 0.1))
+		most = maxi(most, now)
+	check(most <= 3 and folk.all(func(p: Player) -> bool: return looks[p] == 2), "looked at in turn (%d at most, %s in four frames)" % [most, looks.values()])
+	check(still == 0, "all of them move on every frame (%d did not)" % still)
+	for friend: Player in friends:
+		friend.free()
+	view._lamps.erase(-1)
+	card.shares.clear()
+	lamp.free()
+	view.set_process(true)
+
+
+## Every 3D light there is a lamp of the map (View3D's own, the town's, a wide dungeon's) or one of DEEDS: a new one that is neither would not count.
+func _check_grouped(view: View3D) -> void:
+	var lost: PackedStringArray = []
+	for n: Node in view.find_children("*", "OmniLight3D", true, false):
+		var l: OmniLight3D = n as OmniLight3D
+		if l != view.near_lamp and l != view.altar_lamp and not view._lamps.values().has(l) and not l.is_in_group(View3D.DEEDS) and not l.is_queued_for_deletion() \
+			and (view.town == null or not view.town.is_ancestor_of(l)) and (view.delve == null or not view.delve.is_ancestor_of(l)):
+			lost.append(str(view.get_path_to(l)))
+	check(lost.is_empty(), "every light is a lamp or a deed (not: %s)" % ", ".join(lost))
+	# and where one is made only for a moment, by the code
+	for file: String in DirAccess.get_files_at("res://view3d"):
+		if file.ends_with(".gd") and not file in ["view3d.gd", "town3d.gd"]:
+			var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
+			check(code.count("OmniLight3D.new()") == code.count("add_to_group(View3D.DEEDS)"), "%s puts each light it makes in DEEDS" % file)
+
+
 static func _calm_of(c: Cards3D.Card) -> float:
 	var v: Variant = c.mesh.get_instance_shader_parameter(&"calm")
 	if v == null:
@@ -954,6 +1147,10 @@ func _check_game() -> void:
 	view.set_process(true)
 	await await_frames(2)
 	check(View3D.live == view, "on again")
+	_check_grouped(view)
+	view._calm_folk()
+	check(view._deeds.is_empty() and _calm_of(view.cards._of[main.player]) == 1.0 and view.light_on(main.player.position).x < 1.0,
+		"by day above ground nothing of him is taken (%s)" % view.light_on(main.player.position))
 	CliOptions.current().weather = Weather.Kind.RAIN
 	await await_frames(2)
 	check(view._sky.damp > 0.0 and view._sky.rain > 0.0, "rain over the surface")
@@ -963,6 +1160,7 @@ func _check_game() -> void:
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(View3D.live == view and view.cave == null and view.world == world and view.sun.visible, "and the surface in 3D again")
+	check(view._deeds.keys().all(func(id: int) -> bool: return view._lamps.has(id)), "nothing kept of the dungeon's fires")
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
@@ -1044,6 +1242,10 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_casts(main, view)
 	_check_takes(main, view)
 	_check_calm(main, view)
+	_check_shade(main, view, map)
+	_check_wall_shade(view)
+	await _check_crowd(main, view)
+	_check_grouped(view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
