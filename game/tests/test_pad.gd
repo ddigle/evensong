@@ -254,10 +254,30 @@ func _check_main() -> void:
 	for i: int in 3:
 		await tree.physics_frame
 	check(Skills.busy(p) and p.action_target == place and place.x > p.sim_position.x, "let go: cast where the stick had it (%s, %s)" % [p.action_target, place])
-	SkillAim.on = false
-	stick(true, Vector2.ZERO)
 	while p.action_anim >= 0:
 		await tree.physics_frame
+	stick(true, Vector2.ZERO)
+	# The keys: each its own slot; a dash with one down, and what is held shows one light at its place.
+	p.skills.cooldowns.fill(0)
+	p.skills.resource = Skills.signature_cost("paladin")
+	for key: Array in [[&"skill_3", Skills.Slot.CHOICE], [&"skill_signature", Skills.Slot.SIGNATURE]]:
+		var name_: StringName = key[0]
+		Input.action_press(name_)
+		for i: int in 3:
+			await tree.physics_frame
+		check_eq([p.aim.slot, Skills.busy(p)], [key[1], false], "%s down: its slot is held" % name_)
+		p.vitals.stamina = Config.DASH_STAMINA
+		p.vitals.dash_cooldown = 0
+		Input.action_press(&"dash")
+		await tree.physics_frame
+		await tree.physics_frame
+		Input.action_release(&"dash")
+		check(p.aim.slot < 0 and p.vitals.dashing(), "%s: a dash calls it off" % name_)
+		Input.action_release(name_)
+		for i: int in Config.DASH_TICKS + Config.INPUT_BUFFER_TICKS:
+			await tree.physics_frame
+			check(p.action_anim < 0, "%s: and nothing goes when it comes up" % name_)
+	SkillAim.on = false
 	p.local_input = false
 	p.skills.choice = &""
 	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)

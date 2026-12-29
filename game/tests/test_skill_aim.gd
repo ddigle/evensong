@@ -1,12 +1,12 @@
 extends "res://tests/base_test.gd"
 ## docs/design/combat.md "겨누어 보기": off (as it comes) a skill's key goes at the press, not a tick later. On, a skill with a place on the ground waits
-## for its key to come up, shows the very place its cast then takes, and is called off by a dash, a window, a fall: then nothing goes.
+## for its key to come up, shows the very place its cast then takes, and is called off by a dash, a window, a fall: then nothing goes. A blow only
+## hides it; what would be refused now is not shown.
 
 const K := preload("res://tests/test_kinds.gd")
 const C := preload("res://tests/test_combat.gd")
 
 var _nodes: Array[Node] = []
-var _down: bool = false
 
 
 func run() -> Array[String]:
@@ -16,7 +16,11 @@ func run() -> Array[String]:
 	SkillAim.on = true
 	_check_hold()
 	_check_called_off()
+	_check_blow()
+	_check_dash()
+	_check_would_go()
 	_check_place()
+	_check_session()
 	SkillAim.on = was
 	for n: Node in _nodes:
 		n.free()
@@ -80,7 +84,6 @@ func _check_called_off() -> void:
 		"the altar is on his back": func(p: Player) -> void: p.carrying_altar = true,
 		"he prays": func(p: Player) -> void: p.prayer_role = Prayer.Role.PRAYING,
 		"the window of the game loses the hand": func(p: Player) -> void: p.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT),
-		"a blow staggers him": func(p: Player) -> void: p.vitals.hurt_ticks = 10,
 		"another map": func(p: Player) -> void: p.set_world(C.open_world(), p.sim_position),
 		"another character": func(p: Player) -> void: p.setup(p.data, "paladin", p.sim_position),
 	}
@@ -95,6 +98,104 @@ func _check_called_off() -> void:
 	check_eq([_tick(q, -1, true, true), _tick(q, -1, true), _tick(q, -1, false)], [-1, -1, -1], "a dash: called off, though the key stays down")
 	q.ui_locked = true
 	check_eq([_tick(q, S, true), q.aim.slot], [S, -1], "pressed under a window: refused as ever, nothing aimed")
+
+
+## A blow that staggers him hides the place; still held when it is over, it is there again. Let go meanwhile: nothing goes.
+func _check_blow() -> void:
+	const S: int = Skills.Slot.CHOICE
+	for let_go: bool in [false, true]:
+		var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+		_tick(p, S, true)
+		p.vitals.hurt_ticks = Config.HURT_TICKS
+		check_eq([p.aim.skill(p), _tick(p, -1, not let_go)], [&"", -1], "staggered: no place shown, nothing goes")
+		p.vitals.hurt_ticks = 0
+		check_eq([_tick(p, -1, not let_go), p.aim.skill(p)], [-1, &"" if let_go else Skills.JUDGEMENT], "over: aimed again if it is still held (%s)" % not let_go)
+		check_eq(_tick(p, -1, false), -1 if let_go else S, "and it goes when the key comes up then")
+	var q: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+	q.vitals.hurt_ticks = 5
+	check_eq([_tick(q, S, true), q.aim.slot, q.aim.skill(q)], [-1, S, &""], "pressed while staggered: held, shown once he stands")
+
+
+## Only a dash that starts calls it off: pressed, or waiting in the buffer.
+func _check_dash() -> void:
+	const S: int = Skills.Slot.CHOICE
+	var no: Dictionary[String, Callable] = {
+		"no stamina": func(p: Player) -> void: p.vitals.stamina = Config.DASH_STAMINA - 1,
+		"it rests": func(p: Player) -> void: p.vitals.dash_cooldown = Config.DASH_COOLDOWN_TICKS,
+	}
+	for what: String in no:
+		var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+		_tick(p, S, true)
+		no[what].call(p)
+		check_eq([_tick(p, -1, true, true), p.aim.skill(p)], [-1, Skills.JUDGEMENT], "a dash refused (%s): still aimed" % what)
+		check_eq(_tick(p, -1, false, true), S, "%s: and let go it goes" % what)
+	var q: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+	_tick(q, S, true)
+	q.vitals.dash_cooldown = 5
+	q._buffer_dash = Config.INPUT_BUFFER_TICKS
+	check_eq([_tick(q, -1, true), q.aim.slot], [-1, S], "a dash that waits: not yet")
+	q.vitals.dash_cooldown = 1
+	check_eq([_tick(q, -1, true), q.aim.slot], [-1, -1], "in the tick it starts: called off")
+
+
+## What is shown would go if it were let go now, but for an action under way; the other slots are held as slot 3 is.
+func _check_would_go() -> void:
+	const S: int = Skills.Slot.CHOICE
+	var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+	p.start_action(RigData.Anim.SWORD)
+	check(Skills.busy(p), "setup: a swing under way")
+	check_eq([_tick(p, S, true), p.aim.skill(p)], [-1, Skills.JUDGEMENT], "pressed in a swing: held and shown")
+	p.skills.start_cooldown(S, 100)
+	check_eq([p.aim.skill(p), p.aim.slot], [&"", S], "a slot that rests: held, not shown, a swing or none")
+	check_eq(_tick(p, -1, false), S, "let go: the press goes on, to be refused aloud")
+	check_eq([_tick(p, S, true), p.aim.slot], [S, -1], "pressed so in a swing: at once, as with no swing")
+	p.skills.cooldowns.fill(0)
+	p.skills_on = false
+	check_eq([_tick(p, S, true), p.aim.slot], [S, -1], "no skills in this game: the press goes by")
+	p.skills_on = true
+	_tick(p, S, true)
+	SkillAim.on = false
+	check_eq(p.aim.skill(p), &"", "the setting off again: nothing shown")
+	SkillAim.on = true
+	p.skills.choice = Skills.STAR_RAIN
+	p.mark_provider = func() -> bool: return true
+	_tick(p, S, true)
+	check_eq(p.aim.skill(p), Skills.STAR_RAIN, "stars: aimed")
+	p.mark_provider = func() -> bool: return false
+	check_eq(p.aim.skill(p), &"", "the last of his marked foes gone: not shown")
+	var c: Player = _player(C.open_world(), "cleric")
+	Main.give_start_weapon(c, true)
+	c.inventory.select(Config.START_WEAPON_SLOT)
+	c.skills.resource = Skills.signature_cost("cleric")
+	for slot: int in [Skills.Slot.WEAPON, Skills.Slot.SIGNATURE] as Array[int]:
+		check_eq([_tick(c, slot, true), _tick(c, -1, true), c.aim.skill(c)], [-1, -1, Skills.kit_skill("cleric", slot)], "the cleric's slot %d: held" % slot)
+		check_eq([_tick(c, -1, false), _tick(c, -1, false)], [slot, -1], "and goes once")
+	_tick(c, Skills.Slot.SIGNATURE, true)
+	c.skills.resource -= 1
+	check_eq(c.aim.skill(c), &"", "too little faith: not shown")
+	_tick(c, Skills.Slot.WEAPON, true)
+	check_eq(c.aim.skill(c), Skills.HOLY_BURST, "setup: aimed")
+	c.inventory.select(Config.START_WEAPON_SLOT - 1)
+	check_eq(c.aim.skill(c), &"", "another thing in his hand: not shown")
+
+
+## A session's local action asks the same (SessionBots): held back, and sent when the key comes up.
+func _check_session() -> void:
+	const S: int = Skills.Slot.CHOICE
+	var p: Player = _player(C.open_world(), "paladin", Skills.JUDGEMENT)
+	p.controls = true
+	p.test_aim = Vector2(40, 0)
+	var s: NetSession = NetSession.new()
+	_nodes.append(s)
+	s.local = NetMember.new()
+	s.local.player = p
+	p.aim.slot = S
+	Input.action_press(&"skill_3")
+	check_eq([s.bots.local_action().skill_slot, p.aim.slot], [-1, S], "a session: held")
+	Input.action_release(&"skill_3")
+	p.aim.slot = Skills.Slot.SIGNATURE
+	check_eq([s.bots.local_action().skill_slot >= 0, p.aim.slot], [true, -1], "and sent")
+	p.aim.slot = -1
 
 
 ## What is shown is where it goes: the same spots, open ground, by a wall and out of range.
@@ -119,6 +220,11 @@ func _check_place() -> void:
 				check(prep.ok() and c != null and c.spots == shown.spots and c.radius == shown.radius and c.reach == shown.reach and c.marks == shown.marks,
 					"%s toward %s: it comes down where it was shown" % [id, off])
 				check(SkillAim.has_place(id), "%s has a place" % id)
+				if id == Skills.STAR_RAIN:
+					check(not a.casts.marked(p) and a.casts.plan(id, p, mouse).marks.is_empty(), "stars: the marks are spent")
+	var j: Player = _player(C.open_world(Vector2i(60, 20)), "paladin", Skills.JUDGEMENT)
+	var drawn: Vector2 = K.kind_arena(j.data).casts.plan(Skills.JUDGEMENT, j, Skills.point_for(j, Skills.JUDGEMENT, j.sim_position + Vector2(400, 0))).spots[0]
+	check(absf(drawn.distance_to(j.sim_position) - Skills.num_f(Skills.JUDGEMENT, "range_px")) < 2.0, "aimed past its range: shown at its range (%s)" % drawn)
 	_check_old_skills()
 
 

@@ -615,11 +615,10 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		clear_input_buffer()
 	else:
 		var act_ready: bool = not vitals.dashing() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
-		var dash_ready: bool = not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA 			and (action_anim < 0 or action_tick + 1 >= action_ticks(action_anim) 				or (Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK))
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
 		if dash:
 			_buffer_dash = hold
-		dash = _buffer_fires(_buffer_dash, dash_ready)
+		dash = _buffer_fires(_buffer_dash, _dash_ready())
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
 		if use_pressed:
 			_buffer_use = hold
@@ -1090,6 +1089,16 @@ func clear_input_buffer() -> void:
 	_buffer_dash = 0
 	_buffer_skill = 0
 	_buffer_skill_key = -1
+
+
+func _dash_ready() -> bool:
+	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA and (action_anim < 0
+		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
+
+
+## Whether the dash pressed now (`dash`) or waiting in the buffer starts in this tick's frame (SkillAim asks before make_frame).
+func dash_goes(dash: bool) -> bool:
+	return (dash or _buffer_dash > 0) and not vitals.staggered() and _dash_ready()
 
 
 ## 2-1b: a held press with `left` ticks goes through now: it can start (`ready`), or this is its last tick.
