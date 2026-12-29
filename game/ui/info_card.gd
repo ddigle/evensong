@@ -536,6 +536,9 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	if id == Skills.PIERCING_ARROW or id == Skills.FAN_SHOT:
 		hurts = Collection.arrow_damage(hurts if hurts >= 0 else Skills.num_i(id, "damage"), who)
 	c.line(NamesKo.skill_does(id, hurts))
+	var ripostes: bool = id == Skills.CRUSHING_BLOW and who != null and who.riposte_on
+	if ripostes:
+		c.line(NamesKo.RIPOSTE_HOW)
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:
@@ -549,7 +552,7 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		c.line(NamesKo.resource_how(class_id), UiText.DIM)
 	var cool: int = Skills.cooldown_ticks(id)
 	if cool > 0:
-		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
+		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool) + (NamesKo.RIPOSTE_REST % NamesKo.span(cool * Config.RIPOSTE_REST_PCT / 100) if ripostes else ""), UiText.DIM)
 	return c
 
 

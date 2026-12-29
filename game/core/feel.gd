@@ -210,6 +210,15 @@ static func near_miss(p: Player) -> void:
 	_live._number(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
+## Player `p` met a blow with their own (Player.takes_on): the same spark, and its word.
+static func riposte(p: Player) -> void:
+	if not shown(p):
+		return
+	_live._count(&"riposte")
+	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_NEAR_MISS, 1.0, p.sim_position)
+	_live._number(p.sim_position, HEAD_UP, NamesKo.RIPOSTE, Tone.FOE)
+
+
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
 ## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
 ## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse

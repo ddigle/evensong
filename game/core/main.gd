@@ -659,6 +659,7 @@ func _physics_process(delta: float) -> void:
 	_update_head_names()  # R84
 	_update_trick_names()
 	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
+	player.riposte_on = not _in_session()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through

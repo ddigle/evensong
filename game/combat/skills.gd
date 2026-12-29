@@ -741,7 +741,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.why = WHY_NO_SKILL
 			return r
 	var slot: int = p.action_skill_slot if p.action_skill_slot >= 0 else (Slot.CHOICE if is_choice(id) else slot_of(p.class_id(), id))
-	p.skills.start_cooldown(slot, cooldown_ticks(id))
+	p.skills.start_cooldown(slot, cooldown_ticks(id) * (Config.RIPOSTE_REST_PCT if id == CRUSHING_BLOW and p.riposted else 100) / 100)
 	return r
 
 

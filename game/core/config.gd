@@ -279,6 +279,10 @@ const DASH_INVULNERABLE: bool = true
 ## (a leader and one that charges or shoots do not).
 const NEAR_MISS_STAMINA: int = 20
 const NEAR_MISS_STUN_TICKS: int = 40
+## PROVISIONAL (docs/design/combat.md "맞받아치기"): a blow struck with the body (Element.Hit.BLOW) that lands on a paladin between the press of the
+## crushing blow and its impact (12 ticks: Player.takes_on) does this much of its damage, does not cut the blow, and that rests this much of its time.
+const RIPOSTE_TAKEN_PCT: int = 50
+const RIPOSTE_REST_PCT: int = 50
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).

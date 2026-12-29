@@ -526,7 +526,8 @@ static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String,
 	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
 		r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR)]]
 	match class_id:
-		"paladin": out.append("멈춰 세움 %d · 맹세가 막은 피해 %d" % [r.of(id, FightRecord.Did.STUNS), r.of(id, FightRecord.Did.WARDED)])
+		"paladin": out.append("멈춰 세움 %d · 받아침 %d · 맹세가 막은 피해 %d" % [r.of(id, FightRecord.Did.STUNS), r.of(id, FightRecord.Did.RIPOSTES),
+			r.of(id, FightRecord.Did.WARDED)])
 		"archer": out.append("맞힌 공격 %d · 1초에 피해 %d" % [r.of(id, FightRecord.Did.HITS),
 			roundi(r.of(id, FightRecord.Did.DAMAGE) * float(Config.NET_TICK_RATE) / maxi(r.ticks, 1))])
 		"cleric": out.append("채운 체력 %d · 지운 웅덩이 %d" % [r.of(id, FightRecord.Did.HEALED), r.of(id, FightRecord.Did.POOLS)])
@@ -889,6 +890,10 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
+## Met a blow with the crushing blow (Feel.riposte; PROVISIONAL).
+const RIPOSTE: String = "받아쳤다"
+const RIPOSTE_HOW: String = "치켜든 사이 몸으로 치는 공격은 절반만 맞습니다"
+const RIPOSTE_REST: String = " · 받아치면 %s"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).

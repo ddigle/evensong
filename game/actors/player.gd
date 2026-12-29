@@ -227,6 +227,8 @@ var effect_marks: EffectMarks
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
+## Their crushing blow meets a blow (takes_on). Main: played alone; a session waits for its messages.
+var riposte_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -281,9 +283,12 @@ var _snd_tick: int = 0
 var _snd_dash: bool = false
 ## A blow has passed them by in this dash already (near_miss).
 var _near_missed: bool = false
+## The crushing blow under way has met a blow (takes_on): it rests less when it lands (Skills.land).
+var riposted: bool = false
 ## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
 var blows_taken: int = 0
 var ward_saved: int = 0
+var ripostes: int = 0
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -961,7 +966,10 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
 	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
 	var cut_slot: int = action_skill_slot
-	var events: int = st.hurt(amount, steady, pool)
+	var meets: bool = takes_on(how) and amount > 0
+	if meets:
+		amount = maxi(amount * Config.RIPOSTE_TAKEN_PCT / 100, 1)
+	var events: int = st.hurt(amount, steady or meets, pool)
 	if events == 0:
 		return 0
 	blows_taken += 1
@@ -969,6 +977,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
 	load_sim(st)
+	if meets and vitals.alive():
+		_riposte()
 	if skills_on:
 		skills.on_hurt(class_id(), hp_before - vitals.hp)  # M9a: the paladin's conviction grows with the damage taken
 	_sync_view()
@@ -978,6 +988,24 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
+
+
+## Whether a blow that comes as `how` now is met by the crushing blow on its way down.
+func takes_on(how: Element.Hit) -> bool:
+	return how == Element.Hit.BLOW and riposte_on and skills_on and action_anim >= 0 and action_skill == Skills.CRUSHING_BLOW \
+		and action_tick < impact_tick_of(action_item, action_anim)
+
+
+## It met one: they stand, for a moment nothing else lands (as after any blow), and it shows, once a swing.
+func _riposte() -> void:
+	vitals.invuln_ticks = Config.HURT_INVULN_TICKS
+	if riposted:
+		return
+	riposted = true
+	ripostes += 1
+	if is_visible_in_tree():
+		Sfx.play(&"shield_hit", sim_position)
+	Feel.riposte(self)
 
 
 ## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
@@ -1231,6 +1259,7 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 
 func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
+	riposted = riposted and action_anim >= 0 and action_skill == Skills.CRUSHING_BLOW
 	position = sim_position.round()
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
