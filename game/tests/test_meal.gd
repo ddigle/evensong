@@ -185,6 +185,12 @@ func _check_played() -> void:
 	check_eq(main.hud.signs()[0][0] if not main.hud.signs().is_empty() else "", "든든함 10분", "its time")
 	p.meal.wait = 10
 	check_eq(main.hud.signs()[0][1] if not main.hud.signs().is_empty() else Color.BLACK, UiText.DIM, "dim after a blow")
+	p.meal.wait = 0
+	var left: int = p.meal.soup
+	check(main.travel(Config.MAP_DUNGEON) and main.current_map == Config.MAP_DUNGEON and main.player.meal.soup == left, "down the stairs with it")
+	for t: int in 10:
+		main._physics_process(1.0 / 60.0)
+	check_eq(main.player.meal.soup, left - 10, "and it goes on down there")
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
