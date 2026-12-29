@@ -923,6 +923,9 @@ func _check_drink_under_a_hat() -> void:
 		check_eq(m.player.vitals.hp > hurt, not hat.is_empty(), "'%s': the potion heals after it" % hat)
 		check_eq(c.s.client.prediction.sim.vit.hp, m.player.vitals.hp, "'%s': the guest's HP is the host's" % hat)
 		check_eq(mine.inventory.count_of(&"potion_healing"), 1 if hat.is_empty() else 0, "'%s': and its bag" % hat)
+		give(m, ItemDB.MONEY, 1)  # the bag is sent for another thing, soon after
+		_tick(r, 6)
+		check(mine.inventory.count_of(ItemDB.MONEY) == 1, "'%s': setup: the bag has come again" % hat)
 		check_eq([m.player.bottles_used, mine.bottles_used], [0, 0] if hat.is_empty() else [1, 1], "'%s': and the bottles each has counted: one broken off is none" % hat)
 		_free_rig(r)
 
