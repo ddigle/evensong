@@ -279,6 +279,11 @@ var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
 var _snd_dash: bool = false
+## A blow has passed them by in this dash already (near_miss).
+var _near_missed: bool = false
+## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
+var blows_taken: int = 0
+var ward_saved: int = 0
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -818,7 +823,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash, frame.interact, frame.aim,
-			frame.channel)
+			frame.channel, dash_cost())
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
@@ -945,10 +950,13 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
 	var steady: bool = pool and gear_on and Gear.steady(inventory)
+	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
 	if skills_on:
+		var whole: int = amount
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
+		saved = whole - amount
 	var hp_before: int = vitals.hp
 	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
 	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
@@ -956,6 +964,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var events: int = st.hurt(amount, steady, pool)
 	if events == 0:
 		return 0
+	blows_taken += 1
+	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
 	load_sim(st)
@@ -968,6 +978,18 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
+
+
+## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
+func near_miss() -> bool:
+	if _near_missed or not vitals.alive() or not vitals.dashing() or Config.NEAR_MISS_STAMINA <= 0:
+		return false
+	_near_missed = true
+	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
+	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there
+		Sfx.play(&"near_miss", sim_position)
+	Feel.near_miss(self)
+	return true
 
 
 ## M4a: a revive (combat/arena.gd) gets a downed player up with Config.REVIVE_HP.
@@ -1093,8 +1115,13 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 
 
+## What a dash takes of this player now: by the armour worn (Gear.dash_cost), never sent (the host and a client's prediction each read their bag).
+func dash_cost() -> int:
+	return Gear.dash_cost(inventory.armor) if gear_on else Config.DASH_STAMINA
+
+
 func _dash_ready() -> bool:
-	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA and (action_anim < 0
+	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (action_anim < 0
 		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
 
 
@@ -1203,6 +1230,7 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 
 
 func _sync_view() -> void:
+	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle

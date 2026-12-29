@@ -24,7 +24,7 @@ extends RefCounted
 ##   named yet; written only then, a bad one is dropped; no version step)
 ##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; no version step)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
-## format-29 (version 2, docs/design/format.md; made piece by piece on one branch: more keys come with its later commits): a stack of an item
+## format-29 (version 2, docs/design/format.md): a stack of an item
 ## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
 ## one; missing = none, and so is a written 0 for "rune" or "tempered", on any item; "element2" has no word for none: an empty or null one
 ## is refused; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of

@@ -175,6 +175,9 @@ func _check_beasts() -> void:
 		var gone: float = c.pos.x - p.sim_position.x - east.x
 		check(absf(gone - maxf(ThirdHit.num(item, "push_px"), Config.HIT_PUSH_PX)) < 0.1, "%s: pushed %.1f px" % [item, gone])
 		check_eq([c.stun_ticks, c.slow_pct], [roundi(ThirdHit.num(item, "stun_ticks")), roundi(ThirdHit.num(item, "slow_pct"))], "%s: dazed, slowed" % item)
+		var at: Vector2 = a.bursts.back().pos
+		check(a.bursts.size() == 1 and (at == c.pos or item != &"pickaxe"), "%s: shown, the stars over the animal" % item)
+		a.bursts.clear()
 		a.herd.list.erase(c)
 		for class_id: String in ["paladin", Config.HUNTER_CLASS] as Array[String]:  # refused, and hurt
 			var by: Player = _player(a.data, class_id, Vector2(160, 160))
@@ -243,7 +246,8 @@ func _check_pickaxe() -> void:
 	h.pos = p.sim_position + Vector2(6, 0)
 	_strike(a, p, &"pickaxe", 1)
 	check_eq(a.bursts.map(func(b: Arena.Burst) -> Vector2: return b.pos), [h.pos, other.pos], "the stars over each it stunned, where he stands")
-	check(a.bursts.all(func(b: Arena.Burst) -> bool: return b.blow and b.kind == Arena.BurstKind.DAZE), "a basic blow's")
+	check(a.bursts.all(func(b: Arena.Burst) -> bool: return b.blow and b.kind == Arena.BurstKind.DAZE and b.radius == Config.SKILL_HEAL_SHOW_RADIUS_PX),
+		"a basic blow's, as big as any daze's")
 
 
 func _check_sickle() -> void:
@@ -269,20 +273,22 @@ func _check_sickle() -> void:
 		check_eq(foe.slow_next, mine if left < mine.y else Vector2i.ZERO, "the third's waits only when it outlasts it")
 
 
-## A priest's shield that takes the whole third blow takes what comes with it; one that breaks under it does not. It is a blow all the same.
+## A priest's shield that takes the whole third blow takes what comes with it, whether it breaks just then or stands; one the blow goes through does
+## not. It is a blow all the same.
 func _check_shield() -> void:
 	for item: StringName in [&"sword", &"pickaxe", &"sickle"] as Array[StringName]:
-		for holds: bool in [true, false]:
+		for over: int in [16, 0, -1] as Array[int]:  # how much more than the blow it takes
+			var holds: bool = over >= 0
 			var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
 			var p: Player = _player(a.data, "paladin", Vector2(160, 160))
 			var h: HereticSim = _foe(a, p.sim_position + Vector2(6, 0))
 			_strike(a, p, item, 2)
-			h.shield = Combat.attack_for(item).damage - int(not holds)
+			h.shield = Combat.attack_for(item).damage + over
 			h.shield_ticks = 600
 			var was: Vector2 = h.pos
 			a.bursts.clear()
 			_strike(a, p, item, 1)
-			var said: String = "%s on a shield that %s" % [item, "holds" if holds else "breaks"]
+			var said: String = "%s on a shield that %s" % [item, "takes %+d" % over]
 			check_eq(a.stat("third_hits"), 1, said + ": the third")
 			var thrown: bool = h.pos.x - was.x > Config.HIT_PUSH_PX + 0.1
 			check_eq(thrown or h.stun_ticks > 0 or h.slow_pct > 0, not holds, said + ": felt or not")
@@ -301,6 +307,7 @@ func _check_bow() -> void:
 	check_eq(foes.map(func(h: HereticSim) -> int: return 1000 - h.hp), [2 * dmg, 0, 0], "two arrows stop at the first")
 	_strike(a, p, &"bow", 1)
 	check_eq(foes.map(func(h: HereticSim) -> int: return 1000 - h.hp), [3 * dmg, dmg, 0], "the third goes on to one more, each hit once")
+	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.RAIN and a.bursts[0].blow, "and shows where it went through")
 	_strike(a, p, &"bow", 2)
 	check_eq(a.stat("third_hits"), 1, "what it met behind was no blow of its own")
 
@@ -326,6 +333,7 @@ func _check_holy_light() -> void:
 		first.pos = p.sim_position + Vector2(40, 0)
 		_strike(a, p, &"holy_light", 1)
 		check(1000 - first.hp == 3 * dmg and 1000 - near.hp == dmg / 2, "the third spreads by half (%d)" % (1000 - near.hp))
+		check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.HOLY and a.bursts[0].blow and a.bursts[0].radius == wide, "and shows how far")
 		check_eq([far.hp, 1000 - behind.hp], [1000, 0 if walled else dmg / 2], "not farther, nor through a wall (%s)" % walled)
 
 

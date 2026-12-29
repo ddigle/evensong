@@ -134,6 +134,13 @@ func _check_counted() -> void:
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv), "the stack grown")
 	inv.slots[3] = null
 	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "the slot emptied")
+	var herbs: Inventory = _all_seen()
+	herbs.slots[0] = ItemStack.new(&"wild_healing", 2, ItemDB.Grade.COMMON)
+	var common: Array[Array] = Crafting.makes(&"wild_healing", "herbalist", herbs).duplicate()
+	n = Crafting.makes_counted
+	herbs.slots[0].grade = ItemDB.Grade.FINE
+	Crafting.makes(&"wild_healing", "herbalist", herbs)
+	check(Crafting.makes_counted == n + 1 and not common.is_empty(), "another grade: counted again")
 	inv.seen.erase(&"planks")
 	check_eq(_named(Crafting.makes(SILVER, "paladin", inv)), [&"armor_t2"] as Array[StringName], "had other things")
 
@@ -194,6 +201,8 @@ func _check_mending() -> void:
 	_nodes.append(who)
 	var told: int = 0
 	var gone: int = 0
+	var on_its_own: int = 0
+	var cut: int = 0
 	for id: StringName in ItemDB.ids():
 		var most: int = Gear.max_durability(id)
 		var old: String = NamesKo.item_note(id)
@@ -219,23 +228,33 @@ func _check_mending() -> void:
 				for left: int in [most - 1, most / 2, 1, 0] as Array[int]:
 					var s: ItemStack = ItemStack.new(id, 1, 0, left)
 					var note_now: String = InfoCard.note_of(s, inv)
-					check(note_now.ends_with(". 모루 수리: %s %d/%d" % [by, held, row.inputs[0].count]), "%s: %s" % [id, note_now])
+					var mends: String = "모루 수리: %s %d/%d" % [by, held, row.inputs[0].count]
+					check(note_now.ends_with(". " + mends) or note_now.ends_with(".\n" + mends), "%s: %s" % [id, note_now])
 					var longer: int = UiText.wrap(note_now, InfoCard.row_width()).size() - UiText.wrap(old, InfoCard.row_width()).size()
-					check(longer <= 0, "%s: as many rows as before: %s" % [id, note_now])
+					check(longer <= 0 or longer == 1 and UiText.wrap(note_now, InfoCard.row_width())[-1] == mends, "%s: as many rows as before, or one of its own: %s" % [id, note_now])
+					check(note_now.contains("\n") == (UiText.wrap(note_now.replace("\n", " "), InfoCard.row_width()).size() > UiText.wrap(old, InfoCard.row_width()).size()), "%s: on its own only where it would run over: %s" % [id, note_now])
+					on_its_own += int(longer == 1)
 					var after: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
 					Gear.repair_on = false
 					var before: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
 					Gear.repair_on = true
 					for k: int in 2:
-						told += int(after[k].says(note_now))
-						gone += int(not after[k].says(note_now))
+						var short: String = note_now.get_slice("\n", note_now.get_slice_count("\n") - 1)
+						told += int(after[k].says(short) or after[k].says(note_now))
+						gone += int(not after[k].says(short) and not after[k].says(note_now))
+						cut += int(short != note_now and after[k].says(short))
 						check(InfoCard.height_of(after[k], InfoCard.rows_of(after[k]).size()) <= InfoCard.BAG_MAX_H, "%s: it fits" % id)
 						check(not before[k].says(note_now), "setup: no repairs, the old words")
 						after[k].reword(note_now, old)
-						check_eq(after[k].blocks, before[k].blocks, "%s (%d left): the other lines as they were" % [id, left])
+						after[k].reword(short, old)
+						var lost: Array[Array] = before[k].blocks.filter(func(b: Array) -> bool: return not after[k].blocks.has(b))
+						check(lost.is_empty() or note_now.contains("\n") and lost.size() == 1 and str(lost[0][0][0]) == InfoCard.third_line(s, who),
+							"%s (%d left): every other line is still there, but the third blow's, the first to go: %s" % [id, left, lost])
+						check(note_now.contains("\n") or after[k].blocks == before[k].blocks, "%s (%d left): and no more of them" % [id, left])
 					if Gear.is_armor(id):
 						check(InfoCard.of_armor(s, "", inv).says(note_now), "%s worn: said too" % id)
-	note("what repairs it: on %d cards, no room for the note on %d" % [told, gone])
+	note("what repairs it: on %d cards, no room for the note on %d; on a line of its own in %d notes, alone on %d cards" % [told, gone, on_its_own, cut])
+	check(on_its_own > 0 and cut > 0, "setup: some notes run over, and some cards have room for what repairs it alone")
 	check(told > gone, "it is there on most")
 	var store: WorldData.Chest = WorldData.Chest.new()
 	Storage.put_in(store.slots, ItemStack.new(SILVER, 5, 0), 5)
@@ -268,6 +287,20 @@ func _check_shows() -> void:
 			var on: Vector2 = Vector2(Hud.slot_origin(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SILVER), bag.hotbar_size, main.hud.view_size())) + Vector2(5, 5)
 			main.hud.hover_at(on)
 			check(main.crafting_open() and [&"armor_t2", true] in _icons_in(main.hud.card_now()), "at the anvil: with the chest's silver")
+			# A worn piece's card counts the same chest: a silver sword's in the bag, a silver armour's on.
+			bag.wear(ItemStack.new(&"armor_t2", 1, 0, 9))
+			var free: int = bag.slots.find(null)
+			bag.slots[free] = ItemStack.new(&"sword_t2", 1, 0, 9)
+			var held: int = bag.count_of(SILVER)
+			var with_chest: int = Crafting.have_input(bag, Crafting.recipe(&"repair_sword_t2").inputs[0], main.hud.crafting.chests)
+			var view: Vector2i = main.hud.view_size()
+			for at: Vector2i in [Hud.slot_origin(free, bag.hotbar_size, view), Hud.armor_slot_origin(bag.hotbar_size, view)] as Array[Vector2i]:
+				main.hud.hover_at(Vector2(at) + Vector2(5, 5))
+				var worn: InfoCard.Content = main.hud.card_now()
+				check(worn.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return str(seg[0]).contains(" %d/1" % with_chest))), "at the anvil: %s is mended with the chest's silver too: %s" % [worn.icon, worn.blocks])
+			check(free >= 0 and with_chest > held, "setup: %d in the bag, %d with the chest's" % [held, with_chest])
+			bag.wear(null)
+			bag.slots[free] = null
 			main.close_crafting()
 			main.hud.set_open(true)
 			main.hud.hover_at(on)

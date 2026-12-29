@@ -239,30 +239,40 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 
 
 ## The `n` items `chest` holds most of, every stack and grade of one together, the most first (as many: in the order they lie). None
-## of a chest not there (null). What does for one of `needs` (Crafting.short_of: the kept recipe's) comes before the most, in their order.
+## of a chest not there (null). What does for `needs` (Crafting.short_of: the kept recipe's) comes before the most, with how much of it does: one
+## item for each need in their order, then the others that do.
 static func most_of(chest: WorldData.Chest, n: int, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
-	var all: Dictionary[StringName, int] = {}
 	var out: Dictionary[StringName, int] = {}
 	if chest == null:
 		return out
-	for s: ItemStack in chest.slots:
-		if s != null:
-			all[s.id] = all.get(s.id, 0) + s.count
-	var ids: Array[StringName] = all.keys()
-	var lie: Array[StringName] = ids.duplicate()
-	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return all[a] > all[b] or (all[a] == all[b] and lie.find(a) < lie.find(b)))
+	var does: Array[Dictionary] = []
 	for i: Crafting.Ingredient in needs:
-		var does: Dictionary[StringName, bool] = {}
-		for s: ItemStack in chest.slots:
-			if s != null and Crafting.does_any(s, [i] as Array[Crafting.Ingredient]):
-				does[s.id] = true
-		for id: StringName in ids if not does.is_empty() else [] as Array[StringName]:
-			if out.size() < n and not out.has(id) and does.has(id):
-				out[id] = all[id]
-	for id: StringName in ids:
-		if out.size() < n:
-			out[id] = all[id]
+		does.append(_counted(chest, [i] as Array[Crafting.Ingredient]))
+	for one_each: bool in [true, false]:
+		for counts: Dictionary[StringName, int] in does:
+			if not one_each or not counts.keys().any(func(id: StringName) -> bool: return out.has(id)):
+				_add_most(out, counts, mini(n, out.size() + 1) if one_each else n)
+	_add_most(out, _counted(chest), n)
 	return out
+
+
+## How much of each item `chest` holds, in the order they lie; with `needs`, of what does for one of them.
+static func _counted(chest: WorldData.Chest, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
+	var all: Dictionary[StringName, int] = {}
+	for s: ItemStack in chest.slots:
+		if s != null and (needs.is_empty() or Crafting.does_any(s, needs)):
+			all[s.id] = all.get(s.id, 0) + s.count
+	return all
+
+
+## The most of `counts` not in `out` yet, till that has `n`.
+static func _add_most(out: Dictionary[StringName, int], counts: Dictionary[StringName, int], n: int) -> void:
+	var lie: Array[StringName] = counts.keys()
+	var ids: Array[StringName] = lie.duplicate()
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return counts[a] > counts[b] or (counts[a] == counts[b] and lie.find(a) < lie.find(b)))
+	for id: StringName in ids:
+		if out.size() < n and not out.has(id):
+			out[id] = counts[id]
 
 
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).

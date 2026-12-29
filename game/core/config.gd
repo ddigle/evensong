@@ -274,6 +274,11 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
+## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
+## (a leader and one that charges or shoots do not).
+const NEAR_MISS_STAMINA: int = 20
+const NEAR_MISS_STUN_TICKS: int = 40
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
@@ -1143,8 +1148,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
 	## PROVISIONAL (○ combat.md §3), 광부 대지 융기: rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
 	## line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+	## The rocks stand `cover_ticks` after the last of them and stop what the heretics and the leaders shoot (no arrow of a player's, and nobody's step).
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
-		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20, "cover_ticks": 2 * 60},
 	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
 	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
@@ -1179,6 +1185,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 105
+## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink and
+## their dust to settle (0.9 s).
+const CHOICE_SINK_TICKS: int = 56
 ## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
 const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
@@ -1507,7 +1516,7 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 5, &"armor_t2": 5}  # ● R79 the silver 5, ● R116 the rare 5
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -1826,11 +1835,12 @@ const AMBUSH_ABREAST: int = 4
 const AMBUSH_WAY_TILES: int = 900
 ## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
 const AMBUSH_SHUT_OUT: int = 3
-## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
-## hid and showed him by turns it stood for good.
+## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
+## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
 const AMBUSH_BLIND_TICKS: int = 60
-## Having lost it so many times without a blow between, it goes to where it last saw it instead, with eyes for nobody farther off for so long; after
-## twice as many it goes no farther and is as any other from there on.
+## Having lost it so many times without a blow of its own between, on its march or at rest in the room, it goes to where it last saw it instead, with eyes for nobody farther off for so
+## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any
+## march. After twice as many it goes no farther and is as any other from there on.
 const AMBUSH_LOSSES: int = 3
 const AMBUSH_SEEK_TICKS: int = 180
 ## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
@@ -1842,6 +1852,20 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
+## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
+## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
+## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 29 of 40 with the basic (the cleric 2 of 8, the archer 5);
+## the prayer was done in 2 of the 80, else the priest was dead after 3 to 11 seconds.
+const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
+const CHAPEL_RING_PX: float = 26.0
+const CHAPEL_WAKE_PX: float = 3.0 * TILE
+const CHAPEL_SEEN_PX: float = 12.0 * TILE
+const CHAPEL_PRAYER_TICKS: int = 12 * 60
+const CHAPEL_LOST_TICKS: int = 3 * 60
+const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -1864,6 +1888,15 @@ const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
 const HERETIC_NIGHT_WANDER_WALK_TICKS: int = 3 * 60
 const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
+## ● R116 (사람이 정함): from when the second entrance opens until the corrupted saint is dead a pack of hounds is among the surface's night. PROVISIONAL
+## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
+## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
+const NIGHT_PACK_ONE_IN: int = 11
+## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
+## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
+## HERETIC_DAY_LEAVE_PX.
+const HOUND_OFF_TICKS: int = 30 * 60
+const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2052,6 +2085,8 @@ const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
 ## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
 ## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
 const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
+const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
 ## whole set of one class (a weapon and the armour) takes 10 ore.
 const SILVER_RECIPES: Array = [
@@ -2567,6 +2602,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
+const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

@@ -95,6 +95,9 @@ const REFUSED_PLATE: float = 0.72
 ## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
 ## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
 const NOTE_PAD: int = 3
+## IMPL: the record of a won fight: its top (Config.NOTES_SHOWN notes end over it) and its margin.
+const RECORD_TOP: int = 58
+const RECORD_PAD: int = 4
 ## PROVISIONAL (playtest 12-11): px between the first note and what stands at the top middle over it (notes_at): the boss bar's frame,
 ## or the down bars' words and the respawn count.
 const NOTES_UNDER: int = 3
@@ -264,10 +267,13 @@ var _held_until: int = 0
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
-## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
+var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
+var _under_way: Dictionary[StringName, bool] = {}  # of those: not all of it yet
+var _note_long: Dictionary[String, int] = {}  # msec: the notes said to stay another time than Config.NOTE_MS
+## R79 (_watch_armor): the armour whose trait worked at the last look (&"": none, or broken), whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
-var _steady_told: bool = false
+var _armor_told: Dictionary[StringName, bool] = {}
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
@@ -295,6 +301,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
+## What is worn off all the gear of that bag.
+var _snd_gone: int = 0
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
@@ -386,6 +394,9 @@ func bind_player(p: Player) -> void:
 var _skill_text: String = ""
 var _skill_text_refused: bool = false
 var _skill_text_until: int = 0
+## show_record: its lines and until when (ms; 0: not seen yet, its time starts when the place is free).
+var _record: PackedStringArray = []
+var _record_until: int = 0
 
 
 func _on_skill_started(_slot: int, id: StringName) -> void:
@@ -440,7 +451,7 @@ func show_next_step(words: String, key: String = "") -> void:
 		_redraw_soon()
 
 
-## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
 	return not next_step.is_empty() and _top_middle_free()
@@ -449,7 +460,7 @@ func next_step_shown() -> bool:
 func _top_middle_free() -> bool:
 	if open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
 		return false
-	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() or not record_now().is_empty():
 		return false
 	return player == null or not is_instance_valid(player) or player.vitals.alive()
 
@@ -589,10 +600,10 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		o.x += PEEK_STEP
 
 
-## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
+## 2-1a: shows what key `key` does here (`words`); with neither the prompt hides, words without a key stand alone (a crop that grows).
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
-	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
@@ -604,12 +615,96 @@ func show_prompt(key: String, words: String = "") -> void:
 ## to go next stays Config.NOTE_GOAL_MS; each stands on a dark plate (_draw_text).
 func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	Sfx.ui(&"note")
+	while _note_texts.size() >= Config.NOTES_SHOWN:
+		var out: int = _note_to_drop()
+		_note_texts.remove_at(out)
+		_note_until.remove_at(out)
+	for gone: String in _note_long.keys():
+		if not _note_texts.has(gone):
+			_note_long.erase(gone)
+	if ms == Config.NOTE_MS:
+		_note_long.erase(text)
+	else:
+		_note_long[text] = ms
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + ms)
-	if _note_texts.size() > Config.NOTES_SHOWN:
-		_note_texts.resize(Config.NOTES_SHOWN)
-		_note_until.resize(Config.NOTES_SHOWN)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
+## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
+## The older of two alike.
+func _note_to_drop() -> int:
+	var counts: Array[String] = []
+	for what: StringName in _under_way:
+		counts.append(_counted[what])
+	var now: int = Time.get_ticks_msec()
+	var out: int = -1
+	var out_counts: bool = false
+	var least: float = INF
+	for i: int in range(_note_texts.size() - 1, -1, -1):
+		var c: bool = counts.has(_note_texts[i])
+		var left: float = float(_note_until[i] - now) / _note_long.get(_note_texts[i], Config.NOTE_MS)
+		if out < 0 or (c and not out_counts) or (c == out_counts and left < least):
+			out = i
+			out_counts = c
+			least = left
+	return out
+
+
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
+func recount(what: StringName, text: String, last: bool = false) -> void:
+	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
+	_counted[what] = text
+	if last:
+		_under_way.erase(what)
+	else:
+		_under_way[what] = true
+	if i >= 0 and not last:
+		_note_texts[i] = text
+		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		_redraw_soon()
+		return
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
+	note(text)
+
+
+## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it
+## lying down reads it once up again.
+func show_record(lines: PackedStringArray) -> void:
+	_record = lines
+	_record_until = 0
+	_redraw_soon()
+
+
+## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar, a prayer or while the player is down (they have the place).
+func record_now() -> PackedStringArray:
+	if (_record_until > 0 and Time.get_ticks_msec() >= _record_until) or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+			or boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() \
+			or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return PackedStringArray()
+	return _record
+
+
+## Where it stands in a view of `view` px: under four notes, over the player's head.
+static func record_rect(lines: PackedStringArray, view: Vector2i) -> Rect2i:
+	var w: int = 0
+	for line: String in lines:
+		w = maxi(w, UiText.width(line))
+	return Rect2i((view.x - w) / 2 - RECORD_PAD, RECORD_TOP, w + 2 * RECORD_PAD, lines.size() * UiText.LINE + RECORD_PAD)
+
+
+func _draw_record(view: Vector2i, now: int) -> void:
+	var lines: PackedStringArray = record_now()
+	if lines.is_empty():
+		return
+	var a: float = clampf(float(_record_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0) if _record_until > 0 else 1.0
+	var at: Rect2i = record_rect(lines, view)
+	canvas.draw_rect(Rect2(at), Color(FILL, REFUSED_PLATE * a))
+	for i: int in lines.size():
+		UiText.draw(canvas, Vector2i(view.x / 2, at.position.y + RECORD_PAD / 2 + i * UiText.LINE), lines[i], Color(UiText.GOLD if i == 0 else UiText.INK, a), 1)
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
@@ -645,13 +740,19 @@ func set_hold(fill: float) -> void:
 		_redraw_soon()  # _text_key does not know it
 
 
-## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
-## for one already worn at the first look).
+## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
+## for one already worn at the first look). While it does it: a broken one says nothing till it is mended (Gear.steady_piece, Gear.dash_cost).
 func _watch_armor() -> void:
-	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
-	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
-		_steady_told = true
-		note(NamesKo.STEADY_ARMOR_NOTE)
+	var on: ItemStack = inventory.armor
+	var steady: bool = Gear.steady_piece(on)
+	var light: bool = Gear.dash_cost(on) < Config.DASH_STAMINA
+	var worn: StringName = Element.plain(on.id) if steady or light else &""  # R89: with an element or not
+	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
+		_armor_told[worn] = true
+		if steady:
+			note(NamesKo.STEADY_ARMOR_NOTE)
+		if light:
+			note(NamesKo.dash_armor_note(worn))
 	_armor_seen = true
 	_armor_worn = worn
 
@@ -757,13 +858,15 @@ func _pin_look() -> Vector2i:
 
 
 ## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
-## (draw_needed) and is first in the look at a shut chest (Main.peek_for).
-func pin_needs() -> Array[Crafting.Ingredient]:
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for). Nothing in chest `at` beside its station: that line has counted it.
+func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
+	if at != null and pin_chests.has(at):
+		return []
 	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (bottom left) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
@@ -885,7 +988,12 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return " ".join(pin_line()) + (str(peek) if peeking else "") + "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
+	var record: int = record_now().size()
+	if record > 0 and _record_until == 0:
+		_record_until = now + Config.RECORD_MS
+	if record > 0 and _record_until - now < Config.NOTE_FADE_MS:
+		anim = true
+	return " ".join(pin_line()) + (str(peek) if peeking else "") + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -975,6 +1083,9 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var gone: int = 0
+	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
 		_relic_told.clear()
@@ -986,11 +1097,14 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
+	_snd_gone = gone
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
@@ -1000,10 +1114,10 @@ func _draw_text() -> void:
 	if inventory != null and not open:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
-			var key: String = key_tag(prompt[0])
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
-			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
-			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if not prompt[0].is_empty():
+				UiText.draw(canvas, Vector2i(x, y), key_tag(prompt[0]), UiText.GOLD)
+			UiText.draw(canvas, Vector2i(x + _key_width(prompt[0]), y), prompt[1])
 			if peeking:
 				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
@@ -1028,6 +1142,7 @@ func _draw_text() -> void:
 		UiText.draw(canvas, note_at, rows[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
+	_draw_record(view, now)
 
 
 ## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
@@ -1046,8 +1161,13 @@ func _draw_hold_bar() -> void:
 ## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
 ## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
-	var w: int = UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width(words)
+	var w: int = _key_width(key) + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## How far the words stand from the line's left: past the key and its gap (0 without a key).
+static func _key_width(key: String) -> int:
+	return 0 if key.is_empty() else UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP
 
 
 ## Review (12-12): key `key` as the prompt and the next step's line show it: in [ ], or in < > when its name has a bracket (GameSettings.
@@ -1617,12 +1737,12 @@ func _draw_hud() -> void:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's arrow). None while it is shut: the hotbar is
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
 ## looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id(), Main.weapon_slot(inventory, player.class_id()))
+	return Gear.bettering(inventory, player.class_id())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
@@ -2124,6 +2244,11 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 		_frame(r.grow(-1), DUR_LOW)
 
 
+## The stamina bar's colour: whether there is enough for a dash (Player.dash_cost).
+func stamina_color() -> Color:
+	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2131,8 +2256,7 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	var st_color: Color = STAMINA_FILL if v.stamina >= Config.DASH_STAMINA else STAMINA_LOW
-	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, st_color, FILL)
+	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():

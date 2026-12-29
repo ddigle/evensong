@@ -30,6 +30,9 @@ const DARKEST: float = 0.7
 const DARK_SEC: float = 0.15
 const DARK_STAYS: float = 0.2
 const SPIRES: int = 6
+## PROVISIONAL (by eye): the last ticks the rocks give cover they flash, so long lit and so long not, before they sink.
+const ROCKS_WARN: int = 40
+const ROCKS_FLASH: int = 7
 ## PROVISIONAL (by eye): the light on the place a skill is aimed at.
 const AIM_FOE_PX: float = 10.0  # under a marked foe
 const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
@@ -183,6 +186,8 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		stars_wait(c, s)
 	elif c.skill == Skills.BULWARK:
 		bulwark_struck(c, s)
+	elif c.skill == Skills.UPHEAVAL:
+		_rocks_stand(c, s)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -243,7 +248,7 @@ func _fall(c: ChoiceCasts.Cast, s: Show) -> void:
 
 # --- the upheaval -------------------------------------------------------------------------------------------------------------------------
 
-## The next spot's rocks break out of the ground, higher from one to the next, the last the highest; all sink back a while after it.
+## The next spot's rocks break out of the ground, higher from one to the next, the last the highest; they stand while they give cover (_rocks_stand).
 func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 	var i: int = s.done - 1
 	var last: bool = s.done == c.spots.size()
@@ -276,11 +281,29 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 	shock(at, wide * 2.0, AMBER * 1.1, 0.4)
 	ease_to(s.glow, ^"light_energy", 0.0, 0.8, Tween.TRANS_QUAD)
 	drop(s.glow, 0.85)
+
+
+## What broke on them chips them; shortly before their cover ends they flash, and with it they sink back.
+func _rocks_stand(c: ChoiceCasts.Cast, s: Show) -> void:
+	while s.seen < c.broken.size():
+		var here: Vector2 = c.broken[s.seen]
+		s.seen += 1
+		bits(over(here, 0.5), 14, EARTH, 0.5, {"slow": 1.0, "fast": 4.5, "spread": 80.0, "g": -14.0, "size": 2.2, "solid": true})
+		_shake(here, SHAKE_SMALL)
+	var left: int = c.cover_left()
+	if left > ROCKS_WARN:
+		return
+	if left > 0:
+		for rock: MeshInstance3D in s.rocks:
+			look(rock, 0.0, AMBER * 1.2 if left / ROCKS_FLASH % 2 == 1 else Vector3.ZERO)
+		return
 	for rock: MeshInstance3D in s.rocks:
-		var t: Tween = rock.create_tween()
-		t.tween_interval(0.5 + rng.randf() * 0.15)
-		t.tween_property(rock, ^"position:y", rock.position.y - 3.4, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		t.tween_callback(rock.queue_free)
+		look(rock, 0.0)
+		ease_to(rock, ^"position:y", rock.position.y - 3.4, 0.45 + rng.randf() * 0.1, Tween.TRANS_QUAD, Tween.EASE_IN)
+		drop(rock, 0.56)
+	if not s.rocks.is_empty():
+		dust(over(c.spots[c.spots.size() / 2], 0.1), 16, Vector3(2.0, 0.05, 0.6))
+	s.rocks.clear()
 
 
 # --- the herd of spirits ------------------------------------------------------------------------------------------------------------------

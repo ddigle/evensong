@@ -53,9 +53,10 @@ static func burst(host: CanvasItem, feet: Vector2, kind: int, radius: float, blo
 		View3D.live.glints.flash(feet, 8.0, c, BURSTS[kind] * share(kind, radius, blow), BURST_SEC)
 
 
-## How much of its light a burst has: one drawn smaller than its strip has as much less.
+## How much of its light a burst has: one drawn smaller than its strip has as much less, a skill's too (a small pool cleansed: 16 of 20 px, 0.8).
 static func share(kind: int, radius: float, blow: bool) -> float:
-	return minf(SkillVfx.scale_for(SkillVfx.burst_sheet(kind, radius), radius), BLOW_MOST if blow else 1.0)
+	var sheet: StringName = SkillVfx.burst_sheet(kind, radius)
+	return minf(SkillVfx.scale_for(sheet, radius) if sheet != &"" else 1.0, BLOW_MOST if blow else 1.0)
 
 
 ## A thrown potion with effect `effect` breaks at `feet`.

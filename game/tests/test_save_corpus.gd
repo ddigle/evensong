@@ -19,9 +19,12 @@ const NAME: String = "corpus"
 ## The world format that brought the second dungeon (world_save.gd, R75): a file before it gets the second entrance, one more spread
 ## source, when it opens.
 const DUNGEON2_FORMAT: int = 4
-## format-29: the world format and the character version the branch is making (see run()).
-const FORMAT_29_WORLD: int = 7
-const FORMAT_29_CHARACTER: int = 2
+## format-29: the world format that brought the wider cells (docs/design/format.md): a file before it opens with none of them set
+## (NO_WIDER_CELLS: what save_corpus_state.gd says of a game without them).
+const WIDER_FORMAT: int = 7
+const NO_WIDER_CELLS: Dictionary = {"marked": [], "hide_hat": false, "worn": [], "pinned": "", "gifts": [], "kept": {}, "boss3_defeated": false,
+	"paid": [0, 0, 0], "bought": [], "tales": [], "marks": 0, "road": 0, "served_unknown": "[]", "counts": [],
+	"chosen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "boss3": [], "procession": []}
 
 var _dir: String = ""
 
@@ -63,16 +66,10 @@ func run() -> Array[String]:
 			last_version = v.to_int()
 		if not tags.is_empty():
 			versions.append(v.to_int())
-	# format-29 (docs/design/format.md "고른 것" 7): world format 7 and character version 2 are made over several commits of one branch, and their
-	# shape changes with each, so their corpus files come with the last of them (which puts the two checks back as they were: up to
-	# FORMAT_VERSION, and CharacterSave.VERSION itself). Until then: every format before them, and no file of theirs.
-	for want: int in range(WorldSave.FORMAT_VERSION_MIN, FORMAT_29_WORLD):
+	for want: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_VERSION + 1):
 		check(versions.has(want), "the corpus has a world of format %d (a new format adds its folder: tools/save-corpus)" % want)
-	check(characters.has(FORMAT_29_CHARACTER - 1),
-		"the corpus has a character of version %d (a new version adds a fixture: tools/save-corpus)" % (FORMAT_29_CHARACTER - 1))
-	check(WorldSave.FORMAT_VERSION == FORMAT_29_WORLD and CharacterSave.VERSION == FORMAT_29_CHARACTER and not versions.has(FORMAT_29_WORLD)
-		and not characters.has(FORMAT_29_CHARACTER), "format-29: no world of format %d and no character of version %d in the corpus before the branch's last commit"
-		% [FORMAT_29_WORLD, FORMAT_29_CHARACTER])
+	check(characters.has(CharacterSave.VERSION),
+		"the corpus has a character of version %d (a new version adds a fixture: tools/save-corpus)" % CharacterSave.VERSION)
 	if not last.is_empty():
 		await _check_fit_listed(last_version, last)
 	SaveWorldTest._remove_dir(_dir)
@@ -118,9 +115,9 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 		out.append("this build does not open the world and the character")
 		return out
 	var first: Dictionary = State.describe(a, cells)
-	var marked: Array = first.get("marked", [])
-	if version < FORMAT_29_WORLD and not marked.is_empty():
-		out.append("a file from before a piece's cells (format-29) opens with a rune, a second element or tempered uses: %s" % [marked])
+	if version < WIDER_FORMAT:
+		for line0: String in State.differences(NO_WIDER_CELLS, first):
+			out.append("a file from before the wider cells (format-29) opens with none set: " + line0)
 	var grow: Dictionary = {"/spread/sources": 1} if version < DUNGEON2_FORMAT else {}
 	for line: String in State.differences(want, first, "", PackedStringArray(["/made", "/fitted"]), grow):
 		out.append("keeps " + line)
