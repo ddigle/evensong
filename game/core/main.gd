@@ -948,6 +948,8 @@ func _bind(p: Player) -> void:
 			hud.pin_saved(Crafting.recipe(character.pinned))
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
+			vow = character.vow.copy()
+			hud.deed = vow.shown()
 	marker.player = p
 	marker.map_cells = current_world().data.size
 	marker.refresh()
@@ -2805,10 +2807,86 @@ func _log_boss(a: Arena) -> void:
 		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
+	_watch_vow(a.boss)
+
+
+## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
+var vow: Vow = Vow.new()
+## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
+var _vow_unsaved: bool = false
+
+
+## The vows that may be taken with a call here: offline, those not yet done.
+func _vows_open() -> Array[StringName]:
+	var out: Array[StringName] = []
+	if not _in_session():
+		out.assign(Config.VOWS.keys().filter(func(id: StringName) -> bool: return not vow.names.has(id)))
+	return out
+
+
+## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one.
+func _take_vow(r: Crafting.Recipe) -> void:
+	if _in_session():
+		return
+	if vow.world == world_name and Vow.boss_of(vow.taken) == r.call:
+		vow.drop()
+	if r.vow.is_empty():
+		return
+	vow.take(r.vow, world_name)
+	print("EVENSONG_VOW taken %s" % r.vow)
+	hud.note(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(r.vow, player.class_id())}), Config.NOTE_GOAL_MS)
+
+
+## Each step of `f`'s arena, after its fight's word (_log_boss): whether the vow taken with its call still holds, and the line that says how it stands.
+func _watch_vow(f: BossFight) -> void:
+	if vow.taken.is_empty() or _in_session() or player == null or hud == null or vow.world != world_name \
+			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+		return
+	if not f.called:  # killed since in a build that only carried the key
+		vow.drop()
+		return
+	var awake: bool = f.sim != null and f.sim.awake() and f.record != null
+	var why: String = ""
+	if not awake:
+		why = "reset" if vow.begun else ""
+	else:
+		if not vow.begun:
+			vow.begun = true
+			_vow_unsaved = true
+		why = "fell" if player.vitals.life != Vitals.Life.ALIVE else Vow.broken(vow.taken, f.record, player.get_instance_id(), player.class_id())
+	if not why.is_empty():
+		_vow_broken(why, f.record)
+	else:
+		hud.vow_line = NamesKo.vow_now(vow.taken, f.record, player.get_instance_id(), player.class_id()) if awake else ""
+
+
+func _vow_broken(why: String, r: FightRecord) -> void:
+	print("EVENSONG_VOW broken %s: %s" % [vow.taken, why])
+	hud.note(NamesKo.vow_broken(vow.taken, why, r, player.get_instance_id(), player.class_id()), Config.NOTE_GOAL_MS)
+	hud.vow_line = ""
+	vow.drop()
+
+
+## A called boss fell to the player: `r`, whole now, says whether the vow was kept (the blow of the last tick too).
+func _vow_won(r: FightRecord, saint: bool) -> void:
+	if vow.taken.is_empty() or _in_session() or not r.called or vow.world != world_name \
+			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if saint else Config.CALL_LEADER):
+		return
+	var why: String = "fell" if player.vitals.life != Vitals.Life.ALIVE else Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
+	if not why.is_empty():
+		_vow_broken(why, r)
+		return
+	print("EVENSONG_VOW kept %s" % vow.taken)
+	vow.keep()
+	hud.deed = vow.shown()
+	hud.vow_line = ""
+	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 
 
 ## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
 func _on_fight_won(r: FightRecord, saint: bool) -> void:
+	if player != null and hud != null:
+		_vow_won(r, saint)
 	if player != null and hud != null:
 		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
 
@@ -4876,6 +4954,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
 	hud.crafting.many = not _in_session()
+	hud.crafting.vows = _vows_open()
 	hud.crafting.chests = _craft_chests(at)
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -4996,6 +5075,7 @@ func craft_row(i: int) -> void:
 	elif o.ok() and not r.call.is_empty():
 		print("EVENSONG_CRAFT called recipe=%s" % r.id)
 		hud.note(NamesKo.boss_called(r.call), Config.NOTE_GOAL_MS)
+		_take_vow(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
@@ -7345,13 +7425,13 @@ func _has_saves() -> bool:
 func save_now(why: String) -> bool:
 	if not _has_saves():
 		return false
-	var background: bool = why == "autosave" and Config.SAVE_AUTOSAVE_BACKGROUND
+	var background: bool = why in ["autosave", "vow"] and Config.SAVE_AUTOSAVE_BACKGROUND
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
 	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
 	# perf [13]: a save under way says it when its files are in place (_end_save).
-	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic"]):
+	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow"]):
 		hud.note("저장했습니다" if ok else _unsaved_words())
 	return ok
 
@@ -7438,7 +7518,7 @@ func _end_save(wait: bool, note: bool = true) -> void:
 	_save_job = null
 	job.write_ms = _save_write_ms
 	var ok: bool = _said_save(job, _save_err)
-	if note and hud != null:
+	if note and hud != null and not (ok and job.why == "vow"):  # nothing over the fight that just began
 		hud.note("저장했습니다" if ok else _unsaved_words())  # 2-1a
 
 
@@ -7515,9 +7595,11 @@ func _character_part(why: String) -> SaveStore.Part:
 	if hud != null and _pin_restored:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
+		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
+		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)
@@ -7581,6 +7663,9 @@ func _tick_progress_saves() -> void:
 	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
+	elif _vow_unsaved:
+		save_now("vow")
+	_vow_unsaved = false
 	_progress_seen = now
 
 
