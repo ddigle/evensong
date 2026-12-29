@@ -64,6 +64,7 @@ func _init(p_settings: GameSettings) -> void:
 	_aim = MenuTheme.button("", _toggle_aim, 36)
 	_aim.name = &"Aim"
 	aim_row.add_child(_aim)
+	_low.focus_neighbor_bottom = _low.get_path_to(_aim)  # it stands at the other end of its row
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)

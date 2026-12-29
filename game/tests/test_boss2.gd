@@ -1163,6 +1163,8 @@ func _check_called_back() -> void:
 		check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_CALLED, "not twice")
 		f.wake([main.player] as Array[Player])
 		f.hit(50, main.player.get_instance_id())
+		f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)
+		check(f.called and f.pillars[0].fallen and not BossFight.awaited_ground(f.data, f.pillars[0].tile), "rubble of the fight itself waits for nothing")
 		f.reset("test")
 		check(f.called and f.sim.hp == f.sim.hp_max and f.stat("resets") == resets + 1, "lost: it waits, whole")
 		main.save_now("test")
@@ -1231,8 +1233,18 @@ func _check_called_back() -> void:
 		while f.data.drops.size() < Config.MAX_DROPS:
 			EditLog.apply_to_data(f.data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(f.data.new_drop_id(), &"stone_b", 1, ItemDB.normalize_grade(&"stone_b"), Vector2i(8, 8))))
 		var displaced: int = f.stat("drops_displaced")
+		var plain: Array[int] = []
+		for drop: WorldData.Drop in f.data.drops.values():
+			if drop.item != Config.BOSS_RELIC and drop.item != Config.SAINT_RELIC:
+				plain.append(drop.id)
+		plain.sort()
 		f.hit(f.sim.hp_max, main.player.get_instance_id())
-		check(f.stat("drops_displaced") == displaced + 2 and f.pending_edits.size() == 4, "a full floor: the two oldest go for the reward (%d edits)" % f.pending_edits.size())
+		check(f.stat("drops_displaced") == displaced + 2 and f.pending_edits.size() == 4, "a full floor: two go for the reward (%d edits)" % f.pending_edits.size())
+		var gone: Array[int] = []
+		for e: EditLog.WorldEdit in f.pending_edits:
+			if e.kind == EditLog.Kind.DROP_REMOVE:
+				gone.append(e.drop_id)
+		check(gone == plain.slice(0, 2), "the oldest two that are no relic (%s of %s)" % [gone, plain.slice(0, 3)])
 		f.pending_edits.clear()
 		main.save_now("test")
 		_quit(main)

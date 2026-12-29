@@ -143,8 +143,8 @@ static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, ste
 		var stopped: bool = not Combat.ground_clear(data, from, from + dir * float(k))
 		if stopped and k - 1 > last or not stopped and k - last >= step:
 			last = k - 1 if stopped else k
-			var back: float = last  # a whole px may lie in the wall's own column, where it reaches nobody
-			while back > 0.0 and not Combat.ground_clear(data, from, (from + dir * back).round()):
+			var back: float = last  # a whole px may lie in the wall's own column, where it reaches nobody (his sight of it is no matter)
+			while back > 0.0 and not Combat.ground_clear(data, (from + dir * back).round(), (from + dir * back).round()):
 				back -= 1.0
 			out.append((from + dir * back).round())
 		if stopped:

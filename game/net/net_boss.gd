@@ -619,4 +619,4 @@ func to_dict() -> Dictionary:
 		"who": String(fight.id), "flashes": flashes_seen, "warded": warded_bodies, "crosses": crosses_seen,
 		"drawn": BossSim.STATE_NAMES[fight.sim.state] if fight.sim != null else "none",
 		"boss": last.describe() if last != null else "none", "hp": last.hp if last != null else -1,
-		"hp_max": last.hp_max if last != null else -1, "state": BossSim.STATE_NAMES[last.state] if last != null else "none"}
+		"hp_max": last.hp_max if last != null else -1, "drawn_hp_max": fight.sim.hp_max if fight.sim != null else -1, "state": BossSim.STATE_NAMES[last.state] if last != null else "none"}
