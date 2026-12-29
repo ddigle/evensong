@@ -18,7 +18,7 @@ func _wait(n: int) -> void:
 
 
 func _go() -> void:
-	while not current_scene is Main:
+	while not current_scene is Main or View3D.live == null and DisplayServer.get_name() != "headless":
 		await process_frame
 	var main: Main = current_scene
 	var out: String = OS.get_environment("OUT")
