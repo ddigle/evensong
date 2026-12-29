@@ -149,7 +149,7 @@ def outline_out(im, colour=TOOL_OUTLINE):
 # bronze, tier 1 the iron armour's grey, tier 2 silver's blue. (The plain ones were steel too: only the star told iron from them.)
 # Tier 1 (the anvil's 쇠 weapons, Config.GEAR_T1_BASE; ● R21 the body keeps the base's look, only the icon tells them apart): the base
 # icon with its metal and its wood on IRON, a few gold fittings (GOLD1), and a small gold diamond at the top left like the old set's
-# tier mark (holy light has no wood or iron: its gold goes a step lighter).
+# tier mark. Holy light has no metal: its eight rays (_ray) are taken for it, round a gold heart that stays.
 IRON = [(50, 45, 45), (81, 77, 73), (111, 113, 113), (152, 154, 150), (183, 185, 186), (230, 229, 224)]  # src/redrawn.py's armor_t1
 GOLD1 = {"pickaxe": {(10, 3): (208, 153, 2), (11, 3): (246, 189, 19), (12, 3): (208, 153, 2)},
          "bow": {(4, 1): (208, 153, 2), (5, 1): (246, 189, 19), (4, 13): (208, 153, 2), (4, 14): (168, 122, 8), (10, 7): (246, 189, 19),
@@ -183,6 +183,10 @@ def _brightest_metal(im):
     return max([_lum(c) for c in im.get_flattened_data() if c[3] and _is_metal(c)] or [255])
 
 
+def _ray(x, y):
+    return max(abs(x - 7.5), abs(y - 7.5)) > 2.6
+
+
 def tier1(base_id, base):
     im = base.copy()
     px = im.load()
@@ -194,9 +198,8 @@ def tier1(base_id, base):
                 continue
             lum = _lum(c)
             if base_id == "holy_light":
-                h, s, v = _hsv(c[:3])
-                if s > 0.3 and v > 0.6:
-                    px[x, y] = nearest(tuple(min(255, int(k + (255 - k) * 0.35)) for k in c[:3])) + (255,)
+                if _ray(x, y):
+                    px[x, y] = _ramp(IRON, (lum - 30) / 200) + (255,)
             elif lum < 42:
                 pass  # the outline stays
             elif _is_metal(c):
@@ -219,7 +222,7 @@ def tier1(base_id, base):
 BRONZE = [(52, 28, 20), (85, 57, 35), (114, 78, 56), (156, 108, 75), (206, 150, 94), (199, 164, 130)]
 GLEAM = (241, 221, 179)
 GLEAMS = {"sword": [], "dagger": [], "pickaxe": [(7, 2), (9, 3), (12, 6)], "sickle": [(13, 5), (13, 6), (13, 7)],
-          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)]}
+          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)], "holy_light": []}
 GRIP0 = {"sword": [(52, 28, 20), (68, 31, 14), (93, 39, 8), (127, 57, 7)], "sickle": [(52, 28, 20), (101, 49, 10), (127, 57, 7), (145, 66, 7)]}
 GRIP0["dagger"] = GRIP0["sword"]
 
@@ -233,7 +236,10 @@ def bronze(item, im):
             c = px[x, y]
             if not c[3]:
                 continue
-            if c[:3] in FULLER and item != "axe":
+            if item == "holy_light":
+                if _ray(x, y):
+                    px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / 190) + (255,)
+            elif c[:3] in FULLER and item != "axe":
                 px[x, y] = GLEAM + (255,)
             elif _is_metal(c):
                 px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / (top - 20) * 0.99) + (255,)
@@ -269,7 +275,7 @@ def tier2(base_id, base):
                 continue
             lum = _lum(c)
             if base_id == "holy_light":
-                if max(abs(x - 7.5), abs(y - 7.5)) > 2.6:
+                if _ray(x, y):
                     px[x, y] = _ramp(SILVER, (lum - 60) / 175) + (255,)
             elif base_id == "bow":
                 px[x, y] = (_ramp(SILVER, (lum + 25) / 185) if lum >= 45 else SILVER[0]) + (255,)
