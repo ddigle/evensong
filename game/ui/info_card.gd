@@ -238,9 +238,10 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
 	if s.max_durability() > 0:
-		c.line(_left_line(s), BAD if _low(s) else UiText.INK)
+		var left: Array = [[_left_line(s), BAD if _low(s) else UiText.INK]]
 		if s.tempered > 0 and not s.broken():
-			c.line(NamesKo.tempered(s.tempered), UiText.GOLD)
+			left.append([NamesKo.tempered(s.tempered), UiText.GOLD])  # on the same row: with one of its own the longest cards ran over
+		c.blocks.append(left)
 	return c
 
 
