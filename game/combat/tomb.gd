@@ -1,11 +1,11 @@
 class_name Tomb
 extends RefCounted
 ## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice, once a
-## world. Then its candles go out, and an elite root and packs of hounds come up round it, inside its room; the root dead, the tomb is empty and its
-## reward lies before it. Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on the map.
+## world. Then its candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is
+## empty and its reward lies before it. Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on the map.
 ## All that is saved of it is what the map says (WorldData.PLACEABLE_TOMB_*): open means its root has not been killed yet. So the fight goes on by one
-## rule after a file was read and after its players fell and came back (_left_here): the root in the room is the tomb's (nobody else's comes
-## up there: Arena.kept_quiet), and one more pack comes; no root there, and it all begins anew.
+## rule after a file was read and after its players fell and came back (_left_here): the root and the hounds in the room are the tomb's (nobody
+## else's come up there: Arena.kept_quiet) and one more pack comes, the root with it if it is not up; nobody there, and it all begins anew.
 
 ## A second F so soon after the first is the same press.
 const SURE_FROM_TICKS: int = 20
@@ -20,9 +20,9 @@ var root: HereticSim = null
 var pack: Array[HereticSim] = []
 ## Whether it was looked who of an earlier look at this fight is still there.
 var _looked: bool = false
-var _rise_in: int = Config.TOMB_RISE_TICKS
+## The packs still to come, and the ticks to the next.
 var _packs: int = Config.TOMB_PACKS
-var _next_in: int = 0
+var _next_in: int = Config.TOMB_RISE_TICKS
 var _events: Array[StringName] = []
 
 
@@ -118,23 +118,18 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	sure = maxi(sure - 1, 0)
 	if not is_open(a):
 		return []
-	var here: Array[Player] = _here(players)
 	if not _looked:
 		_left_here(a)
-	if root == null:
-		if not here.is_empty():
-			_rise_in -= 1
-			if _rise_in <= 0:
-				_rise(a, here)
-		return []
-	if not root.alive():
+	if root != null and not root.alive():
 		return _won(a)
-	if _packs > 0 and not here.is_empty():
-		if pack.all(func(h: HereticSim) -> bool: return not h.alive()):
-			_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
-		_next_in -= 1
-		if _next_in <= 0:
-			_send(a, here)
+	var here: Array[Player] = _here(players)
+	if _packs == 0 or here.is_empty():
+		return []
+	if pack.all(func(h: HereticSim) -> bool: return not h.alive()):
+		_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
+	_next_in -= 1
+	if _next_in <= 0:
+		_send(a, here)
 	return []
 
 
@@ -147,35 +142,36 @@ func _here(players: Array[Player]) -> Array[Player]:
 func _left_here(a: Arena) -> void:
 	_looked = true
 	for h: HereticSim in a.heretics:
-		if h.kind == HereticSim.ROOT and h.elite and not h.trick and floor.has_point(Aim.feet_cell(h.pos)):
+		if not floor.has_point(Aim.feet_cell(h.home)):
+			continue
+		if h.kind == HereticSim.ROOT and h.elite and not h.trick:
 			root = h
-	if root == null:
-		return
-	pack = a.heretics.filter(func(h: HereticSim) -> bool: return h.kind == HereticSim.HOUND and h.alive() and floor.has_point(Aim.feet_cell(h.home)))
-	_packs = 1
-	_next_in = Config.TOMB_PACK_TICKS
+		elif h.kind == HereticSim.HOUND and h.alive():
+			pack.append(h)
+	if root != null or not pack.is_empty():
+		_packs = 1
+	if not pack.is_empty():
+		_next_in = Config.TOMB_PACK_TICKS
 
 
-func _rise(a: Arena, here: Array[Player]) -> void:
-	var at: Array[Vector2] = _places(a, here, 1, true)
-	if at.is_empty():
-		_rise_in = Config.TOMB_RISE_TICKS  # everything built over: looked at again
-		return
-	while a.tricks_on and a.trick_of(a.next_id):
-		a.next_id += 1  # the one that spits: the other goes under and comes up anywhere, and which it is comes from its number after a file was read too
-	root = a.spawn_heretic(at[0], HereticSim.ROOT, true)
-	root.cooldown = root.cooldown_ticks()
-	_came(a, root, here)
-	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
-	a.count("tombs")
-	_send(a, here)
-
-
+## The next pack, the root before the last of them. Everything built over: looked at again a little later.
 func _send(a: Arena, here: Array[Player]) -> void:
-	_next_in = Config.TOMB_PACK_TICKS
+	_next_in = Config.TOMB_RISE_TICKS
+	if _packs == 1 and root == null:
+		var by: Array[Vector2] = _places(a, here, 1, true)
+		if by.is_empty():
+			return
+		while a.tricks_on and a.trick_of(a.next_id):
+			a.next_id += 1  # the one that spits: the other goes under and comes up anywhere, and which it is comes from its number after a file was read too
+		root = a.spawn_heretic(by[0], HereticSim.ROOT, true)
+		root.cooldown = root.cooldown_ticks()
+		_came(a, root, here)
+		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+		a.count("tomb_roots")
 	var at: Array[Vector2] = _places(a, here, Config.TOMB_PACK * a.people_pct() / 100, false)
 	if at.is_empty():
 		return
+	_next_in = Config.TOMB_PACK_TICKS
 	_packs -= 1
 	pack.clear()
 	for feet: Vector2 in at:
@@ -247,5 +243,5 @@ func emptied() -> void:
 	pack.clear()
 	_looked = false
 	sure = 0
-	_rise_in = Config.TOMB_RISE_TICKS
 	_packs = Config.TOMB_PACKS
+	_next_in = Config.TOMB_RISE_TICKS

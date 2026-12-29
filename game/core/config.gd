@@ -1873,9 +1873,10 @@ const MARCH_LAST_TILES: int = 100
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5; offline only so far): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later an elite root and TOMB_PACK hounds for one
-## player (more: HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room, TOMB_PACKS times in all: the
-## next when the one before is dead or TOMB_PACK_TICKS later. The root dead, it is won, and TOMB_REWARD lies before the tomb.
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (more:
+## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
+## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD
+## lies before the tomb.
 const TOMB_FOOTPRINT: Vector2i = Vector2i(3, 2)
 const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
