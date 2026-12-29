@@ -72,7 +72,7 @@ func _initialize() -> void:
 			_:
 				_wrong("there is no %s" % arg)
 				return
-	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES)
+	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES and c != Thief.ID)
 	if not PlayerBot.HANDS.has(hand) or not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or Array(party).count("paladin") > 1 or gear != "basic" and not Config.READY_GEAR.has(gear) \
 			or not Array(habits).all(func(h: String) -> bool: return h in ["never", "ready", "guard"]):
 		_wrong("--at=%s, --party=%s (two or more, one paladin at most), --gear=%s, --hand=%s or --taunts=%s" % [at, ",".join(party), gear, hand, ",".join(habits)])
@@ -130,7 +130,8 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			order.insert(0, c)
 			break
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--world=PartyBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % order[0], "--weather=clear",
+	var who: PackedStringArray = ["--test-thief"] if order[0] == Thief.ID else ["--world=PartyBot", "--class=%s" % order[0]]
+	main.save_flags = CliOptions.parse(who + PackedStringArray(["--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_party_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -154,6 +155,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		for on: StringName in [&"potions_on", &"gear_on", &"purify_on", &"third_on"] as Array[StringName]:
 			ally.set(on, main.player.get(on))
 		ally.party_provider = main.player.party_provider
+		ally.arena_provider = main.player.arena_provider
 		ally.mark_provider = main._has_mark.bind(ally)
 		Main.give_start_weapon(ally, true)
 		ally.action_impact.connect(_impact.bind(main, a, ally, t))

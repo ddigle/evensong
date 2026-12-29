@@ -29,6 +29,7 @@ const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in a
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
 const SWITCH_PX: float = 12.0  # he turns to another foe when it is this much nearer
+const FINISH_FROM: int = 80  # a thief spends his run on whoever stays up from here on
 const FIRST_PX: float = 120.0
 const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
@@ -189,7 +190,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 	dodges = HANDS[hand].has("dodges")
 	_rng.seed = hash([world_seed, p.class_id()])
 	_weapon = p.inventory.selected_stack().id
-	_blow = Combat.attack_for(_weapon)
+	_blow = Combat.attack_of(p, _weapon)
 	_potions_at_first = p.inventory.count_of(&"potion_healing")
 	fight.class_id = p.class_id()
 	fight.gear = gear
@@ -199,7 +200,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 		fight.taken += amount
 		fight.hurts += 1)
 	p.action_impact.connect(func(item: StringName, _anim: int, _target: Vector2i) -> void:
-		if not Skills.row_of(item).is_empty() or item == &"potion_poison":
+		if (not Skills.row_of(item).is_empty() or item == &"potion_poison") and (item != Thief.FLURRY or p.action_tick == Skills.impact_tick(item)):  # four cuts, one cast
 			fight.cast[item] = fight.cast.get(item, 0) + 1)
 
 
@@ -291,7 +292,7 @@ func _act() -> void:
 	var skill: int = -1
 	var dash: bool = false
 	var ready: bool = _p.dash_goes(true)  # pressed before it can go it would wait, and go off when nothing is coming any more
-	var lands_in: int = Player.impact_tick_of(_p.action_item, _p.action_anim) - _p.action_tick if _p.action_anim >= 0 else 0
+	var lands_in: int = (Player.impact_tick_of(_p.action_item, _p.action_anim) - _p.action_tick) / _p.pace() if _p.action_anim >= 0 else 0
 	for t: Threat in threats:
 		if dash or not ready or not t.hurts(_p.sim_position) or t.left > LATE and not (_p.action_anim < 0 and _walk_ticks(t) > t.left):
 			continue
@@ -332,7 +333,7 @@ func _act() -> void:
 				mouse = use
 			elif skill >= 0:
 				mouse = _skill_mouse(Skills.slot_skill(_p, skill))
-			elif sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due):
+			elif sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
 				click = true
 				mouse = _at()
 	_p.tick_controls(dir, mouse, true, click, click, TICK, dash, false, false, skill)
@@ -346,10 +347,11 @@ func _means_to_dash(t: Threat) -> bool:
 
 
 ## What takes `ticks` to land has landed before the blow due in `due` ticks, with time to be off: a dash cuts what is left of body action `anim`, without
-## one it has to end first.
-func _lands(ticks: int, anim: int, due: int) -> bool:
+## one it has to end first. `pace`: so many of the action's ticks go by in one.
+func _lands(ticks: int, anim: int, due: int, pace: int = 1) -> bool:
+	ticks /= pace
 	var dashes: bool = _off_by_dash and _p.vitals.stamina >= _p.dash_cost() and _p.vitals.dash_cooldown <= ticks
-	return due > (ticks + LATE + 2 if dashes else Player.action_ticks(anim) + WALK_OFF_TICKS)
+	return due > (ticks + LATE + 2 if dashes else Player.action_ticks(anim) / pace + WALK_OFF_TICKS)
 
 
 func _clear(feet: Vector2) -> bool:
@@ -390,6 +392,10 @@ func _stays() -> bool:
 
 func _takes_poison() -> bool:
 	return _foe.poison_ticks <= 0 and _foe.hp > Gear.attack_damage(_p.inventory.selected_stack(), _blow.damage)
+
+
+func _falls_to(damage: int) -> bool:
+	return _foe.hp <= damage
 
 
 ## Whether he may begin something of his own now.
@@ -733,9 +739,14 @@ func _throws(sees: bool) -> bool:
 func _skill(sees: bool, due: int) -> int:
 	for slot: int in [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE, Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
 		var id: StringName = Skills.slot_skill(_p, slot)
-		if (only.is_empty() or id == only) and not never.has(id) and Skills.refusal(_p, slot).is_empty() and _worth(id, sees) and _lands(Skills.impact_tick(id), Skills.anim(id), due):
+		if (only.is_empty() or id == only) and not never.has(id) and Skills.refusal(_p, slot).is_empty() and _worth(id, sees) and _lands(_skill_ticks(id), Skills.anim(id), due, maxi(Skills.num_i(id, "pace"), 1)):
 			return slot
 	return -1
+
+
+## The tick of its action by which skill `id` has done what it does (a thief's flurry: its last cut).
+func _skill_ticks(id: StringName) -> int:
+	return Skills.impact_tick(id) + maxi(Skills.num_i(id, "cuts") - 1, 0) * Skills.num_i(id, "cut_ticks")
 
 
 func _worth(id: StringName, sees: bool) -> bool:
@@ -754,6 +765,13 @@ func _worth(id: StringName, sees: bool) -> bool:
 			return sees and far <= Skills.num_f(id, "range_px")
 		&"ground_slam", &"bright_vein", &"evening_bell", &"bulwark":
 			return sees and far <= Skills.num_f(id, "radius_px") - 4.0
+		Thief.SLIP:  # past his foe and out of what is coming, when there is a way
+			var slip: Skills.Prepared = Skills.Prepared.new()
+			if sees:
+				Thief.pick(_p, _aim(), slip)
+			return sees and slip.ok()
+		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
+			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource)))
 		&"star_rain":
 			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _a.casts.marked(_p, h))
 	var reach: float = Skills.num_f(id, "reach_px")
@@ -817,6 +835,8 @@ func _skill_mouse(id: StringName) -> Vector2:
 			return _p.sim_position
 		&"rockfall", &"arrow_rain", &"judgement", &"night_forest", &"moon_caps":  # it comes down a while later: on who stays where he is, else where they are all coming to
 			return _feet() if _stays() else _feet().lerp(_p.sim_position, 0.6)
+		Thief.SLIP:
+			return _aim()
 		&"holy_burst", &"spirit_herd", &"upheaval":
 			return _feet()
 	return _at()

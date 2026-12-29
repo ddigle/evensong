@@ -136,6 +136,9 @@ class BossPlayer:
 	func _takes_poison() -> bool:
 		return super() if _foe != null else _at_leader() and _f.sim.awake() and _f.sim.poison_ticks <= 0 and not _f.warded()
 
+	func _falls_to(damage: int) -> bool:
+		return super(damage) if _foe != null else _at_leader() and _f.sim.hp <= damage
+
 	func _in_reach() -> bool:
 		if _foe != null or not _melee():
 			return super()
@@ -205,7 +208,7 @@ class BossPlayer:
 			return false
 		if _f.sim.state == BossSim.State.ATTACK:
 			return _f.sim.state_ticks < react
-		var swing: int = Player.action_ticks(ItemDB.get_def(_weapon).action)
+		var swing: int = Player.action_ticks(ItemDB.get_def(_weapon).action) / (Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1)
 		var spare: int = BossSim.strike_tick(_own_blow()) - 14 if _p.vitals.stamina >= _p.dash_cost() else 12
 		return _f.sim.state == BossSim.State.CHASE and _f.sim.recover < swing - spare
 
