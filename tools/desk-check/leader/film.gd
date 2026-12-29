@@ -62,13 +62,16 @@ func _film(f: BossFight, p: Player, attack: int, kind: String) -> void:
 					await physics_frame
 				Input.action_release(&"use_item")
 			f.begin_attack(attack, p, [p])
-			var from: int = Engine.get_physics_frames()
 			for tick: int in AT[attack]:
-				while Engine.get_physics_frames() < from + tick:
+				while _age(f) < tick:
 					_whole(f, p)
 					await physics_frame
 				await _shot("%s%s_%s_%02d" % [kind, "swing" if swing else "", side, tick], f, p)
-				from = Engine.get_physics_frames() - tick
+
+
+## How long the warning has been there, by the fight's own count (a picture holds the game up a tick).
+static func _age(f: BossFight) -> int:
+	return f.circles[0].age if not f.circles.is_empty() else f.sim.state_ticks
 
 
 ## Both where they are to be, till what was before is gone from the picture.
