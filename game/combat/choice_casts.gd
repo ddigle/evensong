@@ -86,33 +86,41 @@ func note(by: int, what: Object) -> void:
 ## where he stands. Null: there is nobody for it.
 func begin(id: StringName, p: Player, damage: int) -> Cast:
 	var a: Arena = _arena.get_ref()
-	var c: Cast = Cast.new()
+	var c: Cast = plan(id, p, p.action_target)
 	c.id = a.next_id
-	a.next_id += 1
+	a.next_id += 1  # taken though nobody is found: what the arena makes next is by its number
+	if id == Skills.STAR_RAIN and c.marks.is_empty():
+		return null
+	c.damage = damage
+	if id == Skills.STAR_RAIN:
+		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
+	list.append(c)
+	a.count("casts")
+	return c
+
+
+## Where it would come down with `target` for its point (Skills.point_for): nothing is spent or begun (the picture of its aim, Casts3D).
+func plan(id: StringName, p: Player, target: Vector2) -> Cast:
+	var c: Cast = Cast.new()
 	c.skill = id
 	c.owner_id = p.get_instance_id()
 	c.from = p.sim_position
 	c.radius = Skills.num_f(id, "radius_px")
-	c.damage = damage
 	c.delay = Skills.num_i(id, "delay_ticks")
 	c.every = Skills.num_i(id, "step_ticks")
 	if Skills.at_point(id):
-		c.spots.append(p.action_target)
+		c.spots.append(target)
 	elif id == Skills.STAR_RAIN:
 		_mark(c)
-		if c.marks.is_empty():
-			return null
 	elif Skills.num_f(id, "reach_px") <= 0.0:
 		for i: int in maxi(Skills.num_i(id, "tolls"), 1):
 			c.spots.append(c.from)
 	else:
 		# over the ground, not from the hand: from between the feet and the body, for the mouse is on the ground or on a foe's body
-		var way: Vector2 = p.action_target - (c.from + Combat.body_point(c.from)) / 2.0
+		var way: Vector2 = target - (c.from + Combat.body_point(c.from)) / 2.0
 		c.dir = way.normalized() if way.length() > 1.0 else Combat.aim_vector(p.action_aim)
 		c.reach = Skills.num_f(id, "reach_px") + Config.CHOICE_PAST_PX
-		c.spots = line(a.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
-	list.append(c)
-	a.count("casts")
+		c.spots = line(p.data, c.from, c.dir, Skills.num_f(id, "reach_px"), Skills.num_f(id, "step_px"))
 	return c
 
 
@@ -124,7 +132,10 @@ static func line(data: WorldData, from: Vector2, dir: Vector2, reach: float, ste
 		var stopped: bool = not Combat.ground_clear(data, from, from + dir * float(k))
 		if stopped and k - 1 > last or not stopped and k - last >= step:
 			last = k - 1 if stopped else k
-			out.append((from + dir * last).round())
+			var back: float = last  # a whole px may lie in the wall's own column, where it reaches nobody (his sight of it is no matter)
+			while back > 0.0 and not Combat.ground_clear(data, (from + dir * back).round(), (from + dir * back).round()):
+				back -= 1.0
+			out.append((from + dir * back).round())
 		if stopped:
 			break
 	if out.is_empty():
@@ -158,8 +169,6 @@ func _mark(c: Cast) -> void:
 		var pos: Vector2 = row[3]
 		c.marks.append(foe)
 		c.spots.append(pos)
-	if not c.marks.is_empty():
-		_hit.erase(c.owner_id)  # spent; with nobody near enough they stay, for a step closer
 
 
 ## Where the live foe with instance id `foe` of this map stands (INF: it is dead or gone).

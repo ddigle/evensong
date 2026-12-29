@@ -30,8 +30,8 @@ func grow(data: WorldData, tiles: int) -> int:
 		_i += 1
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
-			if not _next.has(n) and data.in_bounds(n) and Movement.can_stand(data, _middle(n)) and Movement.passes(data, n, c) \
-				and (safe == null or Combat.box_outside_light(data, safe, _middle(n))):
+			if not _next.has(n) and data.in_bounds(n) and Movement.can_stand(data, middle_of(n)) and Movement.passes(data, n, c) \
+				and (safe == null or Combat.box_outside_light(data, safe, middle_of(n))):
 				_next[n] = c
 				_queue.append(n)
 	return tiles
@@ -59,12 +59,12 @@ func way(data: WorldData, pos: Vector2, end: Vector2i) -> PackedVector2Array:
 	var c: Vector2i = first(data, pos)
 	if c.x < 0:
 		return out
-	out.append(_middle(c))
+	out.append(middle_of(c))
 	while c != root:
 		c = _next[c]
-		out.append(_middle(c))
+		out.append(middle_of(c))
 	if end != root:
-		var last: PackedVector2Array = Movement.way_to(data, _middle(root), func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.MARCH_LAST_TILES)
+		var last: PackedVector2Array = Movement.way_to(data, middle_of(root), func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.MARCH_LAST_TILES)
 		for i: int in range(last.size() - 1, -1, -1):
 			if out.has(last[i]):  # it has come by there already
 				out.resize(out.find(last[i]))
@@ -76,5 +76,5 @@ func way(data: WorldData, pos: Vector2, end: Vector2i) -> PackedVector2Array:
 	return out
 
 
-static func _middle(c: Vector2i) -> Vector2:
+static func middle_of(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE

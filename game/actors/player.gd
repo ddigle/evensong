@@ -212,6 +212,8 @@ const BUFFER_KEY_1: int = -2
 var _press_taken: bool = false
 ## The tick after which a closing window took the keys' presses (take_presses; -1: none).
 var _keys_taken: int = -1
+## The skill held back while its key is down (the settings' choice).
+var aim: SkillAim = SkillAim.new()
 var _hold_taken: bool = false
 ## F has been down since before this player went down (make_frame).
 var _f_from_before: bool = false
@@ -223,6 +225,8 @@ var effect_marks: EffectMarks
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
+## ThirdHit works where he is (Main), so his weapon's card tells of it.
+var third_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -328,6 +332,7 @@ func setup(p_data: WorldData, class_id: String, feet: Vector2, p_facing: int = R
 	action_capture = 0
 	skill_aim_target = null
 	skill_aim_refused = false
+	aim.slot = -1
 	prayer_role = Prayer.Role.NONE
 	prayer_mark.show_mark(PrayerMark.Kind.NONE)
 	_sync_view()
@@ -343,9 +348,14 @@ func _physics_process(delta: float) -> void:
 		if controls:
 			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
-				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), pressed_skill_slot())
+				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self))
 		else:
 			apply_input(read_input(), delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and aim != null:
+		aim.slot = -1  # the engine lets every key go there: nobody's hand did
 
 
 func _input(event: InputEvent) -> void:
@@ -418,7 +428,7 @@ func mouse_aiming() -> bool:
 func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, delta: float,
 		dash: bool = false, interact: bool = false, skill: bool = false, skill_slot: int = -1) -> void:
 	if ui_locked:
-		if skills_on and (skill or skill_slot >= 0) and not _presses_gone():
+		if skills_on and (skill or skill_slot >= 0) and not presses_gone():
 			var slot: int = skill_slot if skill_slot >= 0 else Skills.Slot.IDENTITY
 			_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 		input = Vector2i.ZERO
@@ -530,7 +540,7 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
-	if skills_on and slot >= 0 and not _presses_gone():
+	if skills_on and slot >= 0 and not presses_gone():
 		_refuse_skill(slot, Skills.slot_skill(self, slot), Skills.WHY_PANEL)
 
 
@@ -592,7 +602,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if _presses_gone():
+		if presses_gone():
 			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
@@ -607,11 +617,10 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		clear_input_buffer()
 	else:
 		var act_ready: bool = not vitals.dashing() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
-		var dash_ready: bool = not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA 			and (action_anim < 0 or action_tick + 1 >= action_ticks(action_anim) 				or (Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK))
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
 		if dash:
 			_buffer_dash = hold
-		dash = _buffer_fires(_buffer_dash, dash_ready)
+		dash = _buffer_fires(_buffer_dash, _dash_ready())
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
 		if use_pressed:
 			_buffer_use = hold
@@ -1063,7 +1072,7 @@ func take_presses() -> void:
 
 
 ## A window took the presses this tick would see (take_presses): they do nothing here, and nothing is said about them.
-func _presses_gone() -> bool:
+func presses_gone() -> bool:
 	return _keys_taken >= 0 and Engine.get_physics_frames() <= _keys_taken + 1
 
 
@@ -1082,6 +1091,16 @@ func clear_input_buffer() -> void:
 	_buffer_dash = 0
 	_buffer_skill = 0
 	_buffer_skill_key = -1
+
+
+func _dash_ready() -> bool:
+	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA and (action_anim < 0
+		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
+
+
+## Whether the dash pressed now (`dash`) or waiting in the buffer starts in this tick's frame (SkillAim asks before make_frame).
+func dash_goes(dash: bool) -> bool:
+	return (dash or _buffer_dash > 0) and not vitals.staggered() and _dash_ready()
 
 
 ## 2-1b: a held press with `left` ticks goes through now: it can start (`ready`), or this is its last tick.
@@ -1156,6 +1175,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
+	aim.slot = -1
 	teleport(feet)
 
 

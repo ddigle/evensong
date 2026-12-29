@@ -97,6 +97,8 @@ class Shot:
 	## creature's id negated, the two count from 1 apart).
 	var pierce: bool = false
 	var pierced: Dictionary[int, bool] = {}
+	## ThirdHit: the foe it flew on through (its instance id; 0: none).
+	var through: int = 0
 	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
 	var element: StringName = &""
 
@@ -283,6 +285,7 @@ var people: int = 1
 ## Ticks until an elite may spawn here again (Config.HERETIC_ELITE_REST_TICKS). Stands still while the map is empty; not saved: a loaded map
 ## starts with the whole rest (WorldSave.apply_arena).
 var elite_rest: int = 0
+var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).
 var ambush: Ambush = null
 ## The first dungeon's chapel (as ambush; null: none).
@@ -301,7 +304,8 @@ const TRICK_MARK_PX: float = 12.0
 var shrine_hp: int = 0
 var shrine_flash: int = 0
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
-## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
+## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
 var spawn_cells: Array[Vector2i] = []:
 	get:
 		if _spawn_cells_due:
@@ -315,6 +319,7 @@ var _spawn_cells_due: bool = false
 ## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
 var _grounds: Array[Dictionary] = []
 var _grounds_ways: int = 0
+var _ground_due: bool = false  ## somebody came in the last tick
 var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
@@ -782,6 +787,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
+	if spawning and map_id != Config.MAP_SURFACE and not players.is_empty():
+		# the two walks over the map its first spawn try needs (some 5 ms each in a wide dungeon): as somebody comes in, one a tick, not seconds
+		# later in the middle of it
+		if not occupied:
+			_ground_due = true
+			if kinds_on:
+				deep_cells()
+		elif _ground_due:
+			_ground_due = false
+			_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
@@ -816,6 +831,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
 	casts.step(players)
+	third.clock += 1
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
@@ -957,6 +973,7 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	third.forget()
 	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
@@ -1206,17 +1223,20 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if lost and not h.march.is_empty():
+		if lost and (h.seeking or not h.march.is_empty()):
 			h.losses += 1
 			if h.losses >= 2 * Config.AMBUSH_LOSSES:
 				h.march.clear()
+				h.seeking = false
 				h.home = h.pos
+			elif h.losses >= Config.AMBUSH_LOSSES:
+				_seek(h)
 			else:
+				if h.seeking:  # it struck meanwhile
+					_to_post(h)
 				_march_on(h)
-				if h.losses >= Config.AMBUSH_LOSSES:
-					h.march = PackedVector2Array([h.seen_at])
-					h.march_by = Vector2i(-1, -1)
-					h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+		elif h.seeking and h.march.is_empty():
+			_to_post(h)  # nobody there
 		if not h.march.is_empty():
 			_march(h)
 			return
@@ -1234,6 +1254,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
+	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
 	h.target_id = t.get_instance_id()
 	h.seen_at = t.sim_position
 	_set_state(h, HereticSim.State.CHASE)
@@ -1892,9 +1913,9 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 
 ## The heretic a shot at ground point `point` hits (Combat.shot_hits_body: the drawn shot inside its
 ## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null.
-func heretic_at(point: Vector2) -> HereticSim:
+func heretic_at(point: Vector2, but: int = 0) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos):
+		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but:
 			return h
 	return null
 
@@ -1906,9 +1927,9 @@ func hunted() -> Array[CreatureSim]:
 
 ## M11a: the creature a shot at ground point `point` hits (Creatures.shot_hits: inside its kind's drawn box), the first in the list,
 ## or null.
-func creature_at(point: Vector2) -> CreatureSim:
+func creature_at(point: Vector2, but: int = 0) -> CreatureSim:
 	for c: CreatureSim in hunted():
-		if c.alive() and Creatures.shot_hits(point, c):
+		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but:
 			return c
 	return null
 
@@ -1977,18 +1998,25 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		var struck: Array[HereticSim] = []
+		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
+				struck.append(h)
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
+				if not c.rare():
+					beasts.append(c)  # a rare one feels no third, nor is it one of the three (_step_shot: the same)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
+		if (foes_met > 0 or not beasts.is_empty()) and third.landed(p.get_instance_id()):
+			third.swing(p, item, dir, struck, beasts)
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
@@ -2694,6 +2722,14 @@ func ward_events(players: Array[Player], tick: int) -> Array[NetProtocol.ShotEve
 	return out
 
 
+## A weapon's shot `s` struck foe `foe` at `at`: whether it flies on (ThirdHit; what it meets behind is no blow of its own).
+func _third(s: Shot, foe: int, at: Vector2) -> bool:
+	if s.through != 0 or not third.landed(s.owner_id) or not third.shot(s, foe, at):
+		return false
+	s.through = foe
+	return true
+
+
 func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	if s.done:
@@ -2758,23 +2794,29 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				boss.hit(s.damage, s.owner_id)
 				count("pierce_hits")
 			continue
-		var h: HereticSim = heretic_at(s.pos)
+		var h: HereticSim = heretic_at(s.pos, s.through)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
+				if _third(s, h.get_instance_id(), h.pos):
+					continue
 			_stop(s, "heretic")
 			return edits
-		var cr: CreatureSim = creature_at(s.pos)  # M11a
+		var cr: CreatureSim = creature_at(s.pos, s.through)  # M11a
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
+				if not cr.rare() and _third(s, cr.get_instance_id(), cr.pos):
+					continue
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
 			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
+			if not Skills.ALL.has(s.item) and s.through == 0:
+				third.landed(s.owner_id)
 			_stop(s, "boss")
 			return edits
 		if Config.FRIENDLY_FIRE:
@@ -3036,7 +3078,7 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
-	var cells: Array[Vector2i] = spawn_cells  # sorted
+	var cells: Array[Vector2i] = spawn_cells
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
@@ -3475,11 +3517,29 @@ func _march_on(h: HereticSim) -> void:
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
 
 
+## `h` lost it again and again: to where it last saw it.
+func _seek(h: HereticSim) -> void:
+	_march_on(h)
+	h.seeking = true
+	h.march = PackedVector2Array([h.seen_at])
+	h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+
+
+## `h` looked in vain: back to its own place in the room, so that whoever has beaten the others need not go and look for it. One of no room stays.
+func _to_post(h: HereticSim) -> void:
+	h.seeking = false
+	h.blind_ticks = 0
+	h.march.clear()
+	if h.post.x >= 0:
+		h.march.append(WayMap.middle_of(h.post))
+		h.astray = true
+
+
 ## The way back for `h` that was drawn off its march, from its wave's map (WayMap). While that has not grown as far as here it waits, some ticks
 ## at most: false. With no way there at all its march is over. One of no wave (march_by) goes back to the nearest place of its march and on along it.
 func _way_back(h: HereticSim) -> bool:
 	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var root: Vector2i = h.march_by
+	var root: Vector2i = h.march_by if not h.seeking else Vector2i(-1, -1)
 	var rest: PackedVector2Array = []
 	if root.x < 0:
 		var near: int = 0
