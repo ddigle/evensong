@@ -289,9 +289,17 @@ func _check_favours() -> void:
 	own.player.teleport(home)
 	own.player.inventory.clear()
 	own.player.inventory.add(want.item, want.count)
+	m.player.teleport(home)
+	m.player.inventory.clear()
+	m.player.inventory.add(want.item, want.count)
+	var paid: int = own.refused(VillagerTalk.WHY_SERVED)
 	_ask(r, own, _brings(&"smith", p.day & 0xFF))
+	r.host.run_frame(m, _brings(&"smith", p.day & 0xFF))  # both in one tick
 	_tick(r, 2 * r.delay + 4)
-	check(p.served == ([&"smith"] as Array[StringName]) and its.served == p.served and money_of(own) == want.reward, "the host's own, to the smith (%s)" % [own.ops_refused])
+	check(p.served == ([&"smith"] as Array[StringName]) and its.served == p.served and money_of(own) == want.reward and own.refused(VillagerTalk.WHY_SERVED) == paid,
+		"the host's own, to the smith (%s)" % [own.ops_refused])
+	check(m.refused(VillagerTalk.WHY_SERVED) == 1 and money_of(m) == 0 and m.player.inventory.count_of(want.item) == want.count, "the guest in the same tick: one is paid, the other keeps his (%s)" % [
+		m.ops_refused])
 	check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)
 

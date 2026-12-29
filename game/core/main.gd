@@ -2473,6 +2473,7 @@ func _ask_hand(id: StringName, r: VillagerTalk.Request) -> void:
 	_asked = VillagerTalk.Asked.new()
 	_asked.id = id
 	_asked.r = r
+	_asked.day = world_progress().day
 	_asked.money = Shop.money_in(player.inventory)
 	_asked.dry = VillageFavour.dry_plots(world.data).size()
 	_asked.until = _ticks_run + BLOW_WAIT_TICKS
@@ -2485,11 +2486,13 @@ func _await_hand() -> void:
 		return
 	var a: VillagerTalk.Asked = _asked
 	var p: WorldProgress = world_progress()
-	if p.served.has(a.id) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
+	var over: bool = p.day != a.day  # the night ended on the way back: who was served on that day is no longer known here, the silver is
+	if (over or p.served.has(a.id)) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
 		_asked = null
-		_served_seen.append(a.id)
+		if not over:
+			_served_seen.append(a.id)
 		_thanked(a.id, VillagerTalk.given(a.id, a.r, p), _favour_words(a.id, a.dry) if current_map == Config.MAP_SURFACE else "")
-	elif p.served.has(a.id):
+	elif not over and p.served.has(a.id):
 		a.late += 1
 		_asked = null if a.late > SILVER_LATE_TICKS else a  # _note_served tells of it
 	elif _ticks_run >= a.until:

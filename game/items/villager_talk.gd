@@ -58,6 +58,7 @@ class Asked:
 	extends RefCounted
 	var id: StringName = &""
 	var r: Request = null
+	var day: int = 0
 	var money: int = 0
 	var dry: int = 0
 	var until: int = 0

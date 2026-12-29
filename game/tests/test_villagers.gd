@@ -1486,6 +1486,20 @@ func _check_handed(main: Main, progress: WorldProgress) -> void:
 	main.hud._note_texts.clear()
 	main._note_served()
 	check(main.hud._note_texts.is_empty(), "one who had not told him anything: no word of it")
+	# the night ends while the answer is on its way
+	progress.served.clear()
+	var day: int = progress.day
+	r = main.visit.open_request(&"farmer", progress)
+	main.visit._told[&"farmer"] = day
+	inv.add(r.item, r.count)
+	main.talk_to(&"farmer")
+	VillagerTalk.hand_over(&"farmer", r, inv, progress)
+	progress.begin_day(day + 1)
+	main._served_seen.clear()
+	main._await_hand()
+	check(main._asked == null and main.hud._note_texts.has(NamesKo.VILLAGER_PAID.format({"money": r.reward})) and not main._served_seen.has(&"farmer"),
+		"paid for on the evening before: thanked in the morning (%s)" % [main.hud._note_texts])
+	progress.day = day
 	progress.served.clear()
 	main.net.local_ops.clear()
 
