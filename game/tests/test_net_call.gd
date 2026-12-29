@@ -4,6 +4,7 @@ extends "res://tests/test_net_boss.gd"
 ## each once; whoever paid gets a reward at its fall, there or not, nobody else does; a call and its payments go through the host's file.
 
 const LEADER: StringName = Config.CALL_LEADER
+const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const LEADER_BIT: int = 1 << WorldProgress.BOSS_LEADER
 
 ## What each machine was told, by peer (0: the host's): [note, tile, number, map].
@@ -211,24 +212,32 @@ func _check_gone() -> void:
 	_free_rig(r)
 
 
-## Paid, written and opened again by another host: it still waits, who paid is known, another class may pay.
+## Paid, the world written to its file, closed and opened by a host again: it still waits, who paid is known, another class may pay.
 func _check_reopened() -> void:
 	var r: Rig = _bench_rig([PALADIN])
 	_pays(r, [r.clients[0]])
-	var f: BossFight = r.host.boss_fight()
-	var rec: WorldSave.BossRecord = WorldSave.boss_record(f)
-	var paid: PackedInt32Array = r.host.world_progress().paid.duplicate()
-	check(rec.state == WorldSave.BOSS_ASLEEP and paid[WorldProgress.BOSS_LEADER] == _bit(PALADIN), "written: asleep, killed before, paid for")
+	var file: PackedByteArray = WorldSave.capture(r.host.live_world("rig", 1))
 	_free_rig(r)
-	r = _bench_rig([PALADIN, ARCHER])
-	f = r.host.boss_fight()
-	check(not f.called, "setup: a world with it dead")
-	r.host.world_progress().paid = paid
-	WorldSave.apply_boss(f, rec)
+	var saved: WorldSave.Saved = WorldSave.read(file)
+	if not check(saved.ok(), "the file reads (%s)" % saved.error):
+		return
+	var opener: NetSavesTest = NetSavesTest.new()
+	opener.tree = tree
+	r = opener._rig_with(MINER, saved, null)
+	var f: BossFight = r.host.boss_fight()
+	f.frozen = true
+	check(f.called and f.sim.state == BossSim.State.SLEEP and f.pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole()) and r.host.world_progress().paid == PackedInt32Array([_bit(PALADIN), 0, 0]),
+		"opened: it waits in its room, and who paid is known (%s, %s)" % [BossSim.STATE_NAMES[f.sim.state], r.host.world_progress().paid])
+	var bench: Vector2i = r.surface.data.altar_rect.position + Vector2i(-1, 6)
+	var who: Array[String] = [PALADIN, ARCHER]
+	for i: int in who.size():
+		var c: Client = _join(r, 101 + i, who[i], Arena.spawn_feet(bench + Vector2i(i, 1)))
+		hm(r, c).player.inventory.add(ItemDB.MONEY, 100)
+		hm(r, c).inventory_dirty = true
 	_tick(r, 2 * r.delay + 6)
-	check(f.called and f.sim.state == BossSim.State.SLEEP, "opened: it waits in its room")
 	_pays(r, r.clients.duplicate())
-	check(_money(hm(r, r.clients[0]).player) == 100 and _money(hm(r, r.clients[1]).player) == 60, "the paladin has paid, the archer pays now")
+	check(_money(hm(r, r.clients[0]).player) == 100 and _money(hm(r, r.clients[1]).player) == 60, "the paladin has paid, the archer pays now (%d, %d)" % [
+		_money(hm(r, r.clients[0]).player), _money(hm(r, r.clients[1]).player)])
 	_kill(r, [r.s.local, hm(r, r.clients[0]), hm(r, r.clients[1])])
 	check(_reward(hm(r, r.clients[0]).player) == [4, 1] and _reward(hm(r, r.clients[1]).player) == [4, 1], "both have their reward")
 	_free_rig(r)

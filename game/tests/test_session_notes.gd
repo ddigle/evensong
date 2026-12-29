@@ -155,6 +155,14 @@ func _check_call(main: Main, p: Player) -> void:
 	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
 	main._say_fall(false)
 	check_eq(main.hud._note_texts.size(), 1, "its fall is said once, seen or told")
+	_clear_notes(main)
+	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)
+	var seen: BossFight = BossFight.mirror(Arena.mirror(main.worlds[Config.MAP_DUNGEON].data), main.arenas[Config.MAP_DUNGEON].boss.site(), false)
+	seen.sim.state = BossSim.State.DEAD
+	seen.called = true
+	main._say_watched_fall(seen, false)
+	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.told(NetProtocol.Note.CALL_WON, 0, Config.MAP_DUNGEON)]), "seen before it is told: once too")
 	main.net.members.clear()
 	main.net.local = null
 	# An open bench follows what the host's word changes: the row comes with the first word of a host, here.

@@ -2811,7 +2811,7 @@ func _say_fall(saint: bool) -> void:
 
 
 func _say_watched_fall(f: BossFight, was_dead: bool) -> void:
-	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD:
+	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD and not f.called:  # a called one's: the host's word (CALL_WON) is on its way
 		_say_fall(f.saint())
 
 

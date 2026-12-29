@@ -45,13 +45,18 @@ func _play() -> void:
 		_main.world_progress().paid])
 	if _who == "host":
 		await _wait(60)
-		host.move_to_map(_main.net.members[1], Config.MAP_SURFACE)
+		_up_again()
 		await _wait(120)
 		var f2: BossFight = host.boss_fight()
 		f2.wake(host.players_on(Config.MAP_DUNGEON))
 		f2.hit(f2.sim.hp, _main.player.get_instance_id())
 	await _film(NetProtocol.Note.CALL_WON, "won", [10, 90])
 	print("FILM %s: ore %d, money %d, paid %s" % [_who, _main.player.inventory.count_of(&"ore_iron"), _main.player.inventory.count_of(ItemDB.MONEY), _main.world_progress().paid])
+
+
+## The guest who paid goes up before it falls.
+func _up_again() -> void:
+	_main.net.host.move_to_map(_main.net.members[1], Config.MAP_SURFACE)
 
 
 func _down(who: Array[NetMember]) -> void:
