@@ -175,6 +175,8 @@ var _round_till: int = 0
 ## The health of the one he is at, and since when it has not gone down though he strikes.
 var _foe_hp: int = 0
 var _foe_hp_at: int = 0
+## Till then he only walks nearer (what he shoots catches on a corner).
+var _nearer_till: int = 0
 var _tick: int = 0
 var _potions_at_first: int = 0
 ## Threats he decided to dash through or not (key -> yes).
@@ -342,8 +344,8 @@ func _act() -> void:
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin() or _down_one != null or burning:
-			pass  # to the one who is down first, or out of the fire: a swing holds him where he stands
+		elif not _may_begin() or _down_one != null or burning or _tick < _nearer_till:
+			pass  # to the one who is down first, or out of the fire, or nearer: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
@@ -475,7 +477,7 @@ func _hold(item: StringName) -> void:
 func _pick() -> HereticSim:
 	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX:
 		return first
-	if roams and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick and not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _clear(h.pos)):
+	if roams and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick and not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and _clear(h.pos)):
 		return _foe
 	var best: HereticSim = null
 	var least: float = INF
@@ -509,10 +511,12 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 	if sees and _tick - _was_at > HUNG_TICKS:  # sight is a line, the body is not: he hangs on a corner before one he sees
 		_round_till = _tick + 3 * WAY_TICKS
 	if _foe == null or _foe.hp != _foe_hp or not sees or _p.action_anim < 0 and not _in_reach():
+		_nearer_till = _nearer_till if _foe != null and _foe.hp == _foe_hp else 0
 		_foe_hp = _foe.hp if _foe != null else 0
 		_foe_hp_at = _tick
 	elif _tick - _foe_hp_at > NOTHING_TICKS:  # what he shoots goes into a corner that his eye is past: nearer
 		_round_till = _tick + 3 * WAY_TICKS
+		_nearer_till = _round_till
 		_foe_hp_at = _tick
 	if (waits or sees) and (_tick >= _round_till or waits and not lifts):
 		_way.clear()
