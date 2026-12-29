@@ -93,10 +93,15 @@ extends RefCounted
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
+##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
+##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
+##                                Nothing when he starts on another map
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
 ##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
+##   --test-hello=<villager>[:north]   the local player three tiles from that villager (as --test-favour's), who says hello to him (VillagerHello);
+##                                :north: behind it, where its words may lie over him
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
 ##                                The fox is put in the world's collection for it: with --save it is saved so
@@ -311,9 +316,13 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
 var test_sown: bool = false
+var test_dance: bool = false
+var test_dance_px: float = 0.0
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
 var test_favour: StringName = &""
+var test_hello: StringName = &""
+var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
@@ -743,6 +752,9 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_ring = true
 			"test-sown":
 				o.test_sown = true
+			"test-dance":
+				o.test_dance = true
+				o.test_dance_px = value.to_float()
 			"test-tracks":
 				o.test_tracks = true
 				o.test_tracks_of = StringName(value)
@@ -752,6 +764,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_favour = StringName(value)
 				if not VillagerTalk.knows(o.test_favour):
 					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
+			"test-hello":
+				o.test_hello = StringName(value.trim_suffix(":north"))
+				o.test_hello_north = value.ends_with(":north")
+				if not VillagerTalk.knows(o.test_hello):
+					o.errors.append("%s: expected --test-hello=<farmer|innkeeper|smith|miller>[:north]" % raw)
 			"test-greet":
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:

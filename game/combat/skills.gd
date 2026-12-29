@@ -317,11 +317,14 @@ static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 		return WHY_PANEL
 	if busy(p):
 		return WHY_BUSY
+	return not_ready(p, slot)
+
+
+## Why slot `slot` itself is not ready, whatever its player does ("" = it is).
+static func not_ready(p: Player, slot: int) -> String:
 	if p.skills.cooldown(slot) > 0:
 		return WHY_COOLDOWN
-	if slot == Slot.SIGNATURE and not can_spend_signature(p):
-		return WHY_RESOURCE
-	return ""
+	return WHY_RESOURCE if slot == Slot.SIGNATURE and not can_spend_signature(p) else ""
 
 
 ## M9 review: the stack in hotbar slot `hotbar_slot` of player `p` (-1 = the selected one; a slot past the hotbar = none).
@@ -601,11 +604,15 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
 	if r.id == STAR_RAIN and not p.has_mark():
 		r.why = WHY_NO_MARK
-	elif at_point(r.id):
-		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST and r.id != ROSE_WINDOW)  # M9b
-	elif is_choice(r.id):
-		r.throw_to = cursor.round()  # its line runs over the ground toward it (ChoiceCasts.begin)
+	elif at_point(r.id) or is_choice(r.id):
+		r.throw_to = point_for(p, r.id, cursor)
 	return r
+
+
+## Where a skill aimed at a point comes down with the cursor there (M9b); a choice skill of another shape: the cursor, its line runs over the
+## ground toward it (ChoiceCasts.plan).
+static func point_for(p: Player, id: StringName, cursor: Vector2) -> Vector2:
+	return reach_point(p.data, p.sim_position, cursor, num_f(id, "range_px"), id != HEALING_MIST and id != ROSE_WINDOW) if at_point(id) else cursor.round()
 
 
 # --- landing ------------------------------------------------------------------------------------------------
