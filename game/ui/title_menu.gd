@@ -130,6 +130,7 @@ func _ready() -> void:
 	if DriverPick.leaving:
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
+	ItemDB.set_trial(false)
 	var options: CliOptions = options_override if options_override != null else CliOptions.current()
 	if not _booted:
 		_booted = true

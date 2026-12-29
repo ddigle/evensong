@@ -58,11 +58,13 @@ func _check_rules() -> void:
 	r.ticks += 1
 	check_eq(Vow.broken(ASIDE, r, 7, "paladin"), "ticks", "a tick late")
 	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)  # his blades are in his own game's table only
 		var silver: StringName = Vow.silver(class_id)
 		check(ItemDB.has(silver) and Vow.names_it(silver, class_id) and Vow.names_it(StringName(String(silver) + "_fire"), class_id), "%s: his silver one, an element on it or not" % class_id)
 		for other: StringName in [StringName(String(Combat.class_weapon(class_id)) + "_t1"), &"armor_t2", &"hat_t2", &"planks", &""] as Array[StringName]:
 			check(not Vow.names_it(other, class_id), "%s: not %s" % [class_id, other])
 	check(not Vow.names_it(&"sword_t2", "archer"), "not another class's")
+	ItemDB.set_trial(false)
 
 
 func _check_words() -> void:
@@ -119,6 +121,7 @@ func _check_named() -> void:
 		v.turn()
 	check_eq([seen, v.names.size(), v.names.has(&"of_later")], [[ASIDE, FEW, ASIDE] as Array[StringName], 4, true], "each has its turn, a later build's stay")
 	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
 		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
 			for id: StringName in Config.VOWS:
 				var row: WornPanel = WornPanel.new()
@@ -135,6 +138,7 @@ func _check_named() -> void:
 				check(not row.named().has_area(), "%s: the iron one is not" % class_id)
 				row.free()
 				p.free()
+	ItemDB.set_trial(false)
 	var main: Main = await _open()
 	main.vow.names.assign([FEW])
 	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)

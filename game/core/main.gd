@@ -411,6 +411,7 @@ var _spread_entrance_noted: bool = false
 
 
 func _ready() -> void:
+	ItemDB.set_trial((save_flags if save_flags != null else CliOptions.current()).test_thief)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()
@@ -806,8 +807,9 @@ func _bot_tick(delta: float) -> void:
 		toggle_tab()  # M6a
 	if a.collection:
 		toggle_collection()  # M11b
-	if a.craft_row >= 0:
-		craft_row(a.craft_row)
+	var row: int = bot_row(a.craft_row, a.craft)
+	if row >= 0:
+		craft_row(row)
 	if a.store_slot >= 0:
 		chest_store(a.store_slot)  # M7a
 	if a.take_slot >= 0:
@@ -5227,13 +5229,24 @@ func ask_choice(n: int) -> void:
 
 
 ## M6b: a bot's Tab / craft row in a session (NetSession.bot_ui, before the frame is built).
-func _on_bot_ui(tab: bool, row: int) -> void:
+func _on_bot_ui(tab: bool, row: int, id: StringName) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if tab:
 		toggle_tab()
-	if row >= 0:
-		craft_row(row)
+	var at: int = bot_row(row, id)
+	if at >= 0:
+		craft_row(at)
+
+
+## The row a bot presses in the open panel: `row`, or that of recipe `id` (&"": none named). -1: none.
+func bot_row(row: int, id: StringName) -> int:
+	if id.is_empty():
+		return row
+	var at: int = hud.crafting.recipes.find(Crafting.recipe(id)) if crafting_open() else -1
+	if at < 0:
+		print("EVENSONG_CRAFT bot: no row for %s" % id)
+	return at
 
 
 func _crafting_input(event: InputEvent) -> void:

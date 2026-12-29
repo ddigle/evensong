@@ -126,7 +126,7 @@ static func price_of(item: StringName) -> int:
 
 ## What the merchant pays for one `item` when new / full (0: he does not buy it). R89: the element on a piece is worth nothing to him.
 static func pays_for(item: StringName) -> int:
-	return Config.SHOP_BUYS.get(Element.plain(item), 0)
+	return Config.SHOP_BUYS.get(Gear.like(item), 0)
 
 
 ## What the merchant pays for one of `stack` as it is: pays_for(), scaled by the durability left for an item with durability
@@ -146,7 +146,7 @@ static func pays_for_stack(stack: ItemStack) -> int:
 ## The lane of `item` (Config.SHOP_LANES; &"": he does not buy it).
 static func lane_of(item: StringName) -> StringName:
 	for lane: StringName in Config.SHOP_LANES:
-		if Config.SHOP_LANES[lane].has(Element.plain(item)):
+		if Config.SHOP_LANES[lane].has(Gear.like(item)):
 			return lane
 	return &""
 

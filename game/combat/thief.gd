@@ -4,7 +4,7 @@ extends RefCounted
 ## menu or bot knows him; what is his own stands here and in Config's THIEF_ rows, and the lookups a class goes through (Combat.class_weapon, attack_of,
 ## Skills.kit_skill, resource_cap, NamesKo.class_name_of) ask here first.
 ##
-## His blades: the swords of the game in his hand (no item of his own yet) cut twice as often (Config.THIEF_PACE) and less each. Blades are counted by
+## His blades (Config.THIEF_GEAR: the plain ones, the iron and the silver) cut twice as often as a sword (Config.THIEF_PACE) and less each. Blades are counted by
 ## the swing, whether it meets anybody or not, and the count goes on from one foe to the next: only every second one staggers and pushes what it cuts
 ## (a priest's shield and an elite's body alike) and wears the blade, or whoever he cuts could hardly move. A leader feels neither, as ever.
 ## The run (연계) is his meter (SkillState.resource): every blade that meets somebody adds to it and each point of it makes the next blades cut deeper;
@@ -42,7 +42,7 @@ static func attack() -> Combat.Attack:
 		_attack.damage = Config.THIEF_DAMAGE
 		_attack.reach = Config.THIEF_REACH_PX
 		_attack.arc_deg = Config.THIEF_ARC_DEG
-		_attack.hit_frame = Combat.attack_for(Config.THIEF_WEAPON).hit_frame
+		_attack.hit_frame = Combat.attack_for(Config.THIEF_GEAR[Config.THIEF_WEAPON]).hit_frame  # he plays its swing
 	return _attack
 
 
