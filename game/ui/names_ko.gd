@@ -619,6 +619,7 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
+const SCARECROW_NEW: String = "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭"
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
@@ -722,6 +723,10 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func scarecrow_new(way: Vector2) -> String:
+	return SCARECROW_NEW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func ring_kept(way: Vector2) -> String:
@@ -1185,6 +1190,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
+	VillagerTalk.WHY_FULL_GIFT: "선물을 받을 자리가 가방에 모자랍니다",
 	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
@@ -1584,8 +1590,19 @@ const SOLD_PART: String = "오늘은 여기까지 삽니다 · 남은 것은 내
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
+const TALE_GIFT: String = "선물로 {items}를 받았습니다"
+const VILLAGER_BAG_FULL_GIFT: String = "오늘은 따로 드릴 것도 있는데 가방에 자리가 모자라네요. 두어 칸 비우고 다시 말씀해 주세요."
+## A villager's tale (VillageTales), by the number of favours it takes. PROVISIONAL words, all of them, and what they say of his past is the
+## person's to settle (life.md, what is to be chosen).
+const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		VillageTales.BEGINS: "재가 밭을 덮던 해에 고향을 떠났습니다. 손에 쥔 건 씨앗 한 줌뿐이었지요.",
+		VillageTales.GIVES: "낡은 허수아비를 새로 세웠습니다. 아침마다 그 곁에 씨앗 하나를 놓아둘게요.",
+		VillageTales.ENDS: "고향에서 가져온 흙을 오늘 여기 밭에 섞었습니다. 이제 여기가 제 밭이에요. 이 씨앗도 받아 주세요.",
+	},
+}
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
-## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then).
+## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
 ## [the line, the deed of the players it is of (VillageDeeds; a creature by its kind)]. PROVISIONAL words, all of them.
@@ -1637,6 +1654,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
 		["발이 꼬여도 아무도 안 웃어요. 같이 도시지요.", {"feast": true, "at": _LATE}],
+		["그때 쥐고 온 씨앗이 아직도 이 밭에서 돌고 있습니다.", {"tale": VillageTales.BEGINS, "alone": true}],
+		["허수아비 옷은 제가 입던 거예요. 새들이 저인 줄 알더군요.", {"tale": VillageTales.GIVES + 1, "alone": true}],
+		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS, "alone": true}],
 	],
 	&"innkeeper": [
 		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
@@ -1855,6 +1875,21 @@ const FAVOUR_NO_ORE: String = "고맙습니다. 던전 벽에는 이제 남은 �
 
 static func favour_side(text: String, way: Vector2) -> String:
 	return text.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## What `id` tells as its tale comes to favour number `at` (VillageTales; "": it has none).
+static func villager_tale(id: StringName, at: int) -> String:
+	var its: Dictionary = VILLAGER_TALES.get(id, {})
+	return its.get(at, "")
+
+
+## What the note says of a tale's gifts (VillageTales.gifts).
+static func tale_gift(gifts: Array) -> String:
+	var its: PackedStringArray = []
+	for row: Array in gifts:
+		var id: StringName = row[0]
+		its.append("%s %d개" % [item(id), row[1]])
+	return TALE_GIFT.format({"items": ", ".join(its)})
 
 
 ## `id`'s thanks (another one the next day).

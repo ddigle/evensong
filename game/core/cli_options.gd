@@ -93,6 +93,8 @@ extends RefCounted
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
 ##                                on another map)
+##   --test-scarecrow             the morning after the farmer's seventh favour (VillageTales): his new scarecrow, its seed, the note, and the
+##                                local player before them
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
 ##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
 ##                                Nothing when he starts on another map
@@ -318,6 +320,7 @@ var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
 var test_sown: bool = false
+var test_scarecrow: bool = false
 var test_dance: bool = false
 var test_dance_px: float = 0.0
 var test_tracks: bool = false
@@ -757,6 +760,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_ring = true
 			"test-sown":
 				o.test_sown = true
+			"test-scarecrow":
+				o.test_scarecrow = true
 			"test-dance":
 				o.test_dance = true
 				o.test_dance_px = value.to_float()

@@ -186,6 +186,18 @@ func sync() -> void:
 		_heard[k] = false
 
 
+## Whose prayer is under way (null: nobody's): the chapel's priest or the procession's. His are the ring on the floor and the halo (PrayerHalo).
+static func at_prayer(a: Arena) -> HereticSim:
+	if a.chapel != null:
+		return a.chapel.priest if a.chapel.ring_px() > 0.0 else null
+	return a.procession.priest if a.procession != null and a.procession.ring_px() > 0.0 else null
+
+
+## How far it has come (0..1).
+static func prayer(a: Arena) -> float:
+	return a.chapel.fill() if a.chapel != null else a.procession.fill() if a.procession != null else 0.0
+
+
 ## The ring drawn here round the priest at prayer (px; 0: none, or DeepWarn draws it).
 func prayer_ring() -> float:
 	if DeepWarn.tells:
@@ -402,7 +414,7 @@ func _draw_ground() -> void:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
 	var prayer: float = prayer_ring()
 	if prayer > 0.0:
-		var by: Vector2 = arena.chapel.priest.pos if arena.chapel != null else arena.procession.priest.pos
+		var by: Vector2 = at_prayer(arena).pos
 		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
 		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
 		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)

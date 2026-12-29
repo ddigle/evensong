@@ -871,6 +871,7 @@ func _check_lines() -> void:
 			for tier: int in Config.ALTAR_TIER_MAX + 1:
 				for bosses: int in 3:
 					var p: WorldProgress = _progress(tier, bosses > 0, bosses > 1)
+					p.tales[id] = VillageTales.ENDS
 					for sky: int in Weather.Kind.values():
 						var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, null, sky)
 						check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
@@ -951,6 +952,10 @@ func _check_requests() -> void:
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	_finished(NamesKo.VILLAGER_BAG_FULL_GIFT, "a full bag, with a gift")
+	for id: StringName in NamesKo.VILLAGER_TALES:
+		for at: int in NamesKo.VILLAGER_TALES[id]:
+			_finished(NamesKo.villager_tale(id, at), "%s's tale at %d" % [id, at])
 	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
 		NamesKo.FAVOUR_NO_ORE]
 	favours.append_array(NamesKo.FAVOUR_WEATHER)
