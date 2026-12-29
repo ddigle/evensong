@@ -386,6 +386,12 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
 	for l: PointLight2D in carried:
 		var c: Cards3D.Card = carried[l]
+		var p: Player = c.node as Player
+		if p != null and l == p.body_light:  # no lamp here: DeepLamps.own, View3D.bears
+			c.mesh.layers = View3D.CARRIER if p == cards.hero else 1
+			if p == cards.hero:
+				lamps.own_wide = float(l.texture.get_width()) / TorchLight.texture_for(Config.BODY_LIGHT_RADIUS_PX).get_width()
+			continue
 		if not View3D.is_on(l) or shrine_has(c.node):
 			continue
 		var at: Vector3 = ground.at(c.at if c.at != Vector2.INF else c.node.position)

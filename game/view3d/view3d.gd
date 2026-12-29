@@ -45,6 +45,9 @@ const HERO_MOST: float = 1.5
 ## The same in a wide dungeon's own picture (Deep3D), where nothing gets brighter than white: whoever is near the player has 1.6 to 2.7 of it everywhere, and
 ## white cloth was one yellow patch. PROVISIONAL: chosen blind by three, 12-30, of 0.8 to 1.5 and all there is.
 const DEEP_MOST: float = 1.25
+## And the least there: what the lamps leave to it he has of himself, in this colour. PROVISIONAL, as DeepLamps' own light.
+const DEEP_LEAST: float = 1.05
+const DEEP_BODY: Color = Color("#ffdcb0")
 ## The lights of what somebody does (a skill's flash, a burst, a star's fall) are in this group: they shine on him whole.
 const DEEDS: StringName = &"deed_lights"
 const CHEST: float = 0.8  ## where it is measured, over his feet
@@ -1463,11 +1466,11 @@ func _mark_lamps() -> void:
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
 ## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. In a wide dungeon's
-## own picture (Deep3D) it is DEEP_MOST. That is what he shows of it, `lift` and all.
+## own picture (Deep3D) it is DEEP_MOST, and no less than DEEP_LEAST. That is what he shows of it, `lift` and all.
 func _calm_folk(delta: float = INF) -> void:
 	var asked: float = CliOptions.current().test_hero_light
 	var most: float = (asked if asked >= 0.0 else HERO_MOST if delve == null else DEEP_MOST) / lift
-	if most <= 0.0:
+	if most <= 0.0 and delve == null:
 		return
 	var deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS)
 	var turn: int = Engine.get_process_frames()
@@ -1479,8 +1482,11 @@ func _calm_folk(delta: float = INF) -> void:
 		if c.at.distance_to(c.shared_at) > Config.TILE:  # new, or put somewhere else
 			c.shares.clear()
 		c.shared_at = c.at
-		var light: Vector2 = light_on(c.at, deeds, c.shares, delta / SHADE_SEC, delta == INF or turn % turns == 0)
-		c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
+		var light: Vector2 = light_on(c.at, deeds, c.shares, delta / SHADE_SEC, delta == INF or turn % turns == 0, p == cards.hero)
+		if most > 0.0:
+			c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
+		if delve != null:
+			c.mesh.set_instance_shader_parameter(&"body", bears((light.x + light.y) * lift))
 
 
 ## What is left of a card's colours so that of `lamps` it shows `most`, and of `deeds` all.
@@ -1488,15 +1494,22 @@ static func calm(lamps: float, deeds: float, most: float) -> float:
 	return (most + deeds) / (lamps + deeds) if lamps > most else 1.0
 
 
+## The light a player has of himself in a wide dungeon where he takes `has` of what falls on him: the flat game's body light, on nobody but him, whichever way he looks.
+static func bears(has: float) -> Vector3:
+	var c: Color = DEEP_BODY.srgb_to_linear() * maxf(DEEP_LEAST - has, 0.0)
+	return Vector3(c.r, c.g, c.b)
+
+
 ## The light on the chest of who stands at `p` (world px), as the renderer has it on a card (its fall, and diffuse_lambert_wrap on the card's normal):
 ## x of the lamps, y of the rest (`deeds`: DEEDS' and _deeds'). A lamp that throws shadows (_shadows) counts by how much of the card it reaches past
 ## the rock: `shares` has what that was, and it moves by at most `step` toward what the last `look` saw. One that throws none shines through everything, in the picture too.
+## `mine`: on the player himself, whose own light in a wide dungeon is not on him.
 func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS), shares: Dictionary[int, Vector2] = {},
-		step: float = INF, look: bool = true) -> Vector2:
+		step: float = INF, look: bool = true, mine: bool = false) -> Vector2:
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
 	var sum: Vector2 = Vector2(falls(near_lamp, near_lamp.position, at) + falls(altar_lamp, altar_lamp.position, at), 0.0)
 	if delve != null:
-		sum += delve.lamps.on_card(at)
+		sum += delve.lamps.on_card(at, mine)
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
 		var much: float = falls(l, l.position, at)

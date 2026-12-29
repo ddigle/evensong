@@ -192,7 +192,7 @@ func _check_shown(map: int) -> void:
 	var under: Vector2 = view.ground_under(view.on_screen(here))
 	check(under.distance_to(here) < 2.0 * Config.TILE, "map %d: the mouse finds the ground (%s, not %s)" % [map, under, here])
 	_check_over(main, view)
-	_check_calm(main, view, map)
+	await _check_calm(main, view, map)
 	_check_hit(delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
@@ -223,7 +223,8 @@ func _check_card_light() -> void:
 	var paint: ShaderMaterial = ShaderMaterial.new()
 	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 	var alone: Vector2 = l.on_card(chest)
-	check(alone.x > 0.5 and alone.y == 0.0, "in the dark his own light alone (%s)" % alone)
+	check(alone.x > 0.5 and alone.y == 0.0 and l.on_card(chest, true) == Vector2.ZERO, "in the dark his own light alone, on a friend and not on him (%s)" % alone)
+	check(l.own.light_cull_mask & View3D.CARRIER == 0 and l.own.shadow_caster_mask & View3D.CARRIER == 0, "nor does it throw his shadow")
 	var flat: PointLight2D = PointLight2D.new()
 	flat.texture = PlaceholderTexture2D.new()
 	(flat.texture as PlaceholderTexture2D).size = Vector2.ONE * Config.WALL_TORCH_LIGHT_RADIUS_PX * 2.0
@@ -234,7 +235,7 @@ func _check_card_light() -> void:
 		l.done(DeepLamps.OUT_SEC)
 		l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 		var lit: Vector2 = l.on_card(chest)
-		check(l.shining == 1 and (lit.y > 0.2 if deed else lit.y == 0.0 and lit.x > alone.x), "beside a fire, a deed: %s (%s)" % [deed, lit])
+		check(l.shining == 1 and (lit.y > 0.2 if deed else lit.y == 0.0 and l.on_card(chest, true).x > 0.2), "beside a fire, a deed: %s (%s)" % [deed, lit])
 	l.begin()
 	l.of_boss(flat, Vector3(1.0, 0.0, 0.5))
 	l.done(DeepLamps.OUT_SEC)
@@ -244,13 +245,31 @@ func _check_card_light() -> void:
 	l.queue_free()
 
 
-## Every player takes DEEP_MOST of the lamps and all of a deed; the lamps stay as they are.
+## Every player shows DEEP_LEAST to DEEP_MOST of light and all of a deed; the lamps stay as they are. What he carries himself is no lamp: with eight friends the
+## walls' own still burn.
 func _check_calm(main: Main, view: View3D, map: int) -> void:
 	var card: Cards3D.Card = view.cards._of[main.player]
+	var lamps: DeepLamps = view.delve.lamps
+	var friend: Player = main.add_ally("miner", false)
+	await await_frames(3)
+	check(friend.body_light.enabled and view.cards.lights().has(friend.body_light) and not [main.player, friend].any(func(p: Player) -> bool: return lamps._burns.has(p.body_light.get_instance_id())),
+		"map %d: nobody's own light takes a lamp's place" % map)
+	check(is_equal_approx(lamps.own.omni_range, DeepLamps.OWN_REACH), "map %d: it reaches as far as it should (%.2f)" % [map, lamps.own.omni_range])
+	check(card.mesh.layers == View3D.CARRIER and view.cards._of[friend].mesh.layers == 1, "map %d: his own light passes him by, not the friend" % map)
+	for c: Cards3D.Card in [card, view.cards._of[friend]] as Array[Cards3D.Card]:
+		view._calm_folk()
+		var some: Vector2 = view.light_on(c.at, [], {}, INF, true, c == card)
+		var body: Vector3 = c.mesh.get_instance_shader_parameter(&"body")
+		check(body.is_equal_approx(View3D.bears((some.x + some.y) * view.lift)) and (body.x > 0.0) == (some.x < View3D.DEEP_LEAST), "map %d: in the dark he shows himself (%s, %s)" % [map, some, body])
+	var by_him: DeepLamps.Lamp = DeepLamps.Lamp.new(view.ground.at(card.at) + Vector3(0.0, 1.0, 1.0), Color.WHITE, 6.0, 9.0)
+	lamps.lamps.append(by_him)
+	lamps.follow(view.ground.at(card.at), view.ground.at(card.at), ShaderMaterial.new(), false)
 	view._calm_folk()
-	var has: Vector2 = view.light_on(card.at)
+	var has: Vector2 = view.light_on(card.at, [], {}, INF, true, true)
 	var calm: float = card.mesh.get_instance_shader_parameter(&"calm")
 	check(has.x > View3D.DEEP_MOST and is_equal_approx(calm * has.x, View3D.DEEP_MOST), "map %d: he takes %.2f of %.2f" % [map, calm * has.x, has.x])
+	var left: Vector3 = card.mesh.get_instance_shader_parameter(&"body")
+	check(left == Vector3.ZERO, "map %d: and needs none of his own there" % map)
 	var flash: OmniLight3D = OmniLight3D.new()
 	flash.omni_range = 6.0
 	flash.light_energy = 5.0
@@ -258,10 +277,11 @@ func _check_calm(main: Main, view: View3D, map: int) -> void:
 	view.add_child(flash)
 	flash.position = view.ground.at(card.at) + Vector3(0.0, 1.5, 1.0)
 	view._calm_folk()
-	var both: Vector2 = view.light_on(card.at)
+	var both: Vector2 = view.light_on(card.at, view.get_tree().get_nodes_in_group(View3D.DEEDS), {}, INF, true, true)
 	calm = card.mesh.get_instance_shader_parameter(&"calm")
 	check(both.y > 1.0 and is_equal_approx(calm * (both.x + both.y), View3D.DEEP_MOST + both.y), "map %d: and all of a flash (%s)" % [map, both])
 	flash.free()
+	lamps.lamps.erase(by_him)
 
 
 ## What a fight draws over the figures lies before its place on the ground, near him and far: a bolt is where it hurts.
