@@ -264,7 +264,7 @@ static func _build_chain() -> void:
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
 	_add_rows(Config.FARM_RECIPES)
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
-	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT))
+	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT and not Config.THIEF_GEAR.has(id)))
 	_add_rows(Config.DUST_RECIPES)
 	var before: int = _recipes.size()
 	_add_rows(Config.CALL_RECIPES)
@@ -287,6 +287,30 @@ static func _build_chain() -> void:
 		_recipes[-1].call = _recipes[plain].call
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
+	if ItemDB.trial():
+		_build_blades()
+
+
+## The thief's blades, after everything else: made, mended and enchanted as the swords whose rows they go by (Config.THIEF_GEAR).
+static func _build_blades() -> void:
+	var better: Array[StringName] = Element.gear().filter(func(id: StringName) -> bool: return Config.THIEF_GEAR.has(id))
+	for row: Array in Config.STATION_RECIPES + Config.SILVER_RECIPES:
+		for id: StringName in better:
+			if Config.THIEF_GEAR[id] == row[1]:
+				var own: Array = row.duplicate()
+				own[1] = id
+				_add_rows([own])
+	for id: StringName in better:
+		var mend: Recipe = _recipes[_recipes.find_custom(func(r: Recipe) -> bool: return r.repair == Config.THIEF_GEAR[id])]
+		_add_repair(id, mend.inputs[0].item, mend.inputs[0].count)
+	_add_enchants(better)
+
+
+## The item table changed (ItemDB.set_trial): the rows are made anew.
+static func forget() -> void:
+	_recipes.clear()
+	_makes_key.clear()
+	_makes.clear()
 
 
 ## R89: one enchant per piece of `pieces` and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and

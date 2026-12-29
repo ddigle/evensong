@@ -64,7 +64,8 @@ static func attack_for(item: StringName) -> Attack:
 			a.hit_frame = row[4]
 			a.speed = row[5]
 			_attacks[id] = a
-	return _attacks.get(Gear.base(item), null)
+	var kind: StringName = Gear.base(item)
+	return Thief.attack() if kind == Config.THIEF_WEAPON else _attacks.get(kind, null)
 
 
 ## The basic attack of `item` in the hand of player `p`: the weapon's, but a thief's blades are his own.

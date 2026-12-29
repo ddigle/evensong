@@ -182,7 +182,7 @@ const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단�
 
 ## The name of item `id` (with 상급 for a FINE one); an id without one shows as itself.
 static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
-	var n: String = ITEMS.get(Element.plain(id), String(id))
+	var n: String = ITEMS.get(Element.plain(id), THIEF_ITEMS.get(Element.plain(id), String(id)))
 	if not Element.of(id).is_empty():
 		return n + " · " + ELEMENTS[Element.of(id)]  # R89: "철 검 · 불"
 	return n + " · " + GRADE_FINE if grade == ItemDB.Grade.FINE else n
@@ -190,7 +190,7 @@ static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 
 ## 2-3: what item `id` (at `grade`: a potion's numbers) does ("" for an unknown id).
 static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
-	var row: Array = ITEM_INFO.get(Element.plain(id), ["", ""])
+	var row: Array = ITEM_INFO.get(Element.plain(id), THIEF_ITEM_INFO.get(Element.plain(id), ["", ""]))
 	var text: String = row[0]
 	if not Element.of(id).is_empty():
 		text += " " + element_does(id)
@@ -214,7 +214,7 @@ static func element_does(id: StringName) -> String:
 
 ## 2-3: who uses item `id`, or where it comes from ("" for an unknown id).
 static func item_note(id: StringName) -> String:
-	var row: Array = ITEM_INFO.get(Element.plain(id), ["", ""])
+	var row: Array = ITEM_INFO.get(Element.plain(id), THIEF_ITEM_INFO.get(Element.plain(id), ["", ""]))
 	var text: String = row[1]
 	if id == Building.LANTERN:
 		text += " " + (LANTERN_ROAD if road_on else LANTERN_ROOM)
@@ -1053,6 +1053,13 @@ const THIEF_INFO: Dictionary[StringName, String] = {
 	&"finisher": "앞의 적 하나를 내리쳐 피해 {damage}~{damage_most}. 쓰러뜨리면 쓴 연계가 돌아옵니다.",
 	&"shadow_chain": "그림자가 마우스 가까운 적부터 {link_px} 안의 다음 적으로 다섯까지 이어 벱니다. 피해 {damage}~{damage_most}, 뒤로 갈수록 깊습니다. 베는 동안 다치지 않습니다.",
 	&"shed_skin": "{husk_ticks} 동안 맞는 첫 공격을 허물이 대신 맞습니다. 연계가 끊기지 않고, 곁의 적이 멈칫합니다. 불과 독, 웅덩이는 막지 못합니다.",
+}
+## His blades (● game-concept §3: 쌍검), ITEMS' and ITEM_INFO's way.
+const THIEF_ITEMS: Dictionary[StringName, String] = {&"dagger": "쌍검", &"dagger_t1": "철 쌍검", &"dagger_t2": "은 쌍검"}
+const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
+	&"dagger": ["앞을 짧고 빠르게 벱니다.", "시프가 처음 드는 무기"],
+	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
+	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
 const THIEF_SPENDS: String = "연계를 모두 씁니다 (%d 이상)"
 const THIEF_RUN_NAME: String = "연계"
