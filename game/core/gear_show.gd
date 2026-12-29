@@ -15,6 +15,7 @@ extends Node
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
+##   peek     that chest aimed at, shut: what it holds most of stands beside the prompt
 ##   beside   the same with a second chest near, planks in it: the bag's planks went there
 ##   mend     a worn sword's repair, its iron in a chest beside the anvil and none in the bag: the chest's mark on the row
 ##   many     the silver ingot's row after a Shift+click: five made at once
@@ -23,7 +24,7 @@ extends Node
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -76,6 +77,14 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"peek":
+			var there: Rect2i = _chest_by_the_anvil()
+			var kept: WorldData.Chest = main.current_world().data.chest_at(there.position)
+			for id: StringName in [&"planks", &"stone_a", &"stone_a", &"hide_fine"] as Array[StringName]:
+				Storage.put_in(kept.slots, ItemStack.new(id, 40, 0), 40)
+			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
+			main.camera.follow()
+			p.test_aim = Vector2(0, -16)
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
 			for slot: int in p.inventory.size():
