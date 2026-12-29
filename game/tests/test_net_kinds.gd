@@ -262,7 +262,8 @@ func _check_charges() -> void:
 			note("%s: %d runs, at most %.2f px off (%s), %d of %d ticks past %.0f px; %.2f px past its end, %.2f px back in a tick" % [what, r.runs,
 				r.worst, r.where, r.past, r.ticks, RUN_BOUND_PX, r.over, r.back])
 			check(r.runs > 0 and r.worst <= RUN_BOUND_PX, "%s: the running body within %.0f px of the host's (%.2f)" % [what, RUN_BOUND_PX, r.worst])
-			check(r.back <= NetCombat.FoeSlip.PX_PER_TICK, "%s: no step back (%.2f px)" % [what, r.back])
+			# the slip's own speed, whole on a hound at rest where its leap ended (0.500009: the last digits of the places are rounded)
+			check(r.back <= NetCombat.FoeSlip.PX_PER_TICK + 0.001, "%s: no step back (%.2f px)" % [what, r.back])
 
 
 ## What was measured of some charges.
