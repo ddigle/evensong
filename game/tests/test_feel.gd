@@ -141,7 +141,7 @@ func _check_crowd() -> void:
 	_clear()
 
 
-## The spark of full size on a foe is the hollow one: from its second frame on nothing is drawn where the body is.
+## The spark of full size on a foe is the hollow one: from its second frame on nothing is drawn within 3 px of its middle.
 func _check_sparks() -> void:
 	_blow(_foe, 9)
 	var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark
@@ -156,20 +156,29 @@ func _check_sparks() -> void:
 	_clear()
 
 
-## A heretic's number starts just over its own bar, however tall its kind stands.
+## A heretic's number starts just over what is over its head: its own bar, however tall its kind stands, or the marks and the name over that.
 func _check_heads() -> void:
 	for kind: StringName in Heretic.STAND_TOPS:
-		var h: HereticSim = HereticSim.new()
-		h.kind = kind
-		h.hp = h.max_hp()
-		h.pos = AT
-		var view: Heretic = add_node(Heretic.new()) as Heretic
-		view.show_sim(h)
-		h.hp -= 5
-		_feel._frame = -1
-		view.show_sim(h)
-		var over: float = view.bar_y() - (_numbers()[0].start.y - AT.y) if _numbers().size() == 1 else INF
-		check(over == Feel.OVER_BAR_PX, "%s: its number starts %.0f px over its bar" % [kind, over])
-		view.get_parent().remove_child(view)
-		view.free()
-		_clear()
+		for crowned: bool in [false, true] as Array[bool]:
+			var h: HereticSim = HereticSim.new()
+			h.kind = kind
+			h.hp = h.max_hp()
+			h.pos = AT
+			var view: Heretic = add_node(Heretic.new()) as Heretic
+			if crowned:
+				h.slow_ticks = 60
+				h.slow_pct = 50
+			view.show_sim(h)
+			var top: float = view.bar.position.y - 2.0
+			if crowned:
+				view.show_trick("x", true)
+				top = view.trick_name.position.y + HeadName.TOP_Y
+				check(not view.marks.shown.is_empty() and top < view.bar.position.y - UiText.LINE - EffectMarks.FABLE_SIZE, "setup: %s has a mark and a name over its bar" % kind)
+			h.hp -= 5
+			_feel._frame = -1
+			view.show_sim(h)
+			var over: float = view.position.y + top - _numbers()[0].start.y if _numbers().size() == 1 else INF
+			check(over == Feel.OVER_HEAD_PX, "%s%s: its number starts %.0f px over it" % [kind, " with a mark and a name" if crowned else "", over])
+			view.get_parent().remove_child(view)
+			view.free()
+			_clear()
