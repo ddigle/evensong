@@ -1,5 +1,5 @@
-"""The corrupted's pool, painted over the workbench's strips (their outline, size and frames stay): dark inside, bubbles that swell and burst, a thin bright rim.
-Its own flat olive was the floor's mould's (prompts.md §4). `paint` for the pool lying there, `clearing` for the one that is cleaned away."""
+"""The corrupted's pool, painted over the workbench's strips (their outline, size and frames stay): dark inside, bubbles that swell and burst, a bright rim 3 px wide, cream to olive.
+Its own flat olive was close to the floor's mould (prompts.md §4). `paint` for the pool lying there, `clearing` for the one that is cleaned away."""
 import random
 from PIL import Image
 

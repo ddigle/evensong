@@ -21,7 +21,8 @@ const STAIR_LIGHT: Color = Color("#ffdca0")
 const STAIR: Vector2 = Vector2(4.6, 0.45)
 const SHRINE_LIGHT: Color = Color("#ff6a34")
 const SHRINE: Vector2 = Vector2(5.4, 2.0)
-## Over ground that is only sick: dust and the colour of its veins. The bright olive is what hurts (fable-corrupted/prompts.md), so none of it drifts here.
+## Over ground that is only sick: dust and the colour of its veins. The bright olive is what hurts (fable-corrupted/prompts.md), so none of it
+## drifts here. (The pods' own light is still green: DeepAir.SICK_LIGHT.)
 const SPORES: Array[Color] = [Color(0.36, 0.29, 0.36), Color(0.36, 0.16, 0.42)]
 ## The room one comes into, by how far (tiles) from the stairs' first one.
 const WELCOME: Array[Dictionary] = [

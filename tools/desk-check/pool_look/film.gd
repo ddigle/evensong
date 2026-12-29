@@ -1,12 +1,13 @@
 extends SceneTree
-## The corrupted's pools as they lie, small and an elite's, on the second dungeon's floor (sick ground and clean), then one cleaned away. For list.txt:
+## The corrupted's pools as they lie, small and an elite's, on four open floors of the second dungeon (seed 8: sick ground and clean),
+## then both cleaned away. The first line needs a build with the new dungeon's art: without it the old floor would be taken for the new. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --time=day
 ##   script|film.gd|--seed=8 --class=paladin --test-no-spawns --test-no-creatures --time=day
-## Pictures: OUT/pool_<new|old>_<room>_<0..3>.png (a quarter of the loop between them), pool_<new|old>_gone_<0..3>.png.
+## Pictures: OUT/pool_<new|old>_<room>_<0..3>.png (about a quarter of the loop between them, at 60 frames a second), pool_<new|old>_gone_<0..3>.png.
 const SMALL: Vector2 = Vector2(-62, -6)
 const LARGE: Vector2 = Vector2(66, -10)
 const ROOMS: int = 4
-const APART: int = 12  # ticks
+const APART: int = 12  # frames
 
 
 func _initialize() -> void:
@@ -30,6 +31,10 @@ func _go() -> void:
 	await _wait(120)
 	var a: Arena = main.arenas[main.current_map]
 	var which: String = "new" if a.data.size == DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2] else "old"
+	if which == "new" and View3D.live.delve == null:
+		print("POOL new: this build has no art of the new dungeon: nothing taken")
+		quit()
+		return
 	var made: int = 0
 	var last: Vector2 = Vector2.ZERO
 	for y: int in range(4, a.data.size.y - 4):
