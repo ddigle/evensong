@@ -808,6 +808,7 @@ func _check_farming_flow() -> void:
 	_tick(r, PlayerSim.action_ticks(RigData.Anim.SICKLE) + 2)
 	check_eq(hp.inventory.count_of(&"wild_healing", ItemDB.Grade.FINE), Config.CROP_HARVEST_HERBS,
 		"the herbalist host cut the paladin's crop: %d FINE healing herbs" % Config.CROP_HARVEST_HERBS)
+	check_eq(r.host.collection().progress_of(&"herbalist_gather"), Config.CROP_HARVEST_HERBS, "counted for the herbalist's page")
 	press(r, null, c, _select(slot_of(inv, &"sickle")))
 	press(r, null, c, click_at(centre_of(HOST_FIELD)))
 	_tick(r, PlayerSim.action_ticks(RigData.Anim.SICKLE) + 3)
@@ -869,6 +870,7 @@ func _check_channel_flow() -> void:
 	_tick(r, 3)
 	check_eq(r.host.purified, want.size(), "the host purified the disc's %d corrupted tiles" % want.size())
 	check_eq(Purify.corrupted_count(data), corrupted - want.size(), "nothing else")
+	check_eq(r.host.collection().progress_of(&"paladin_purify"), mini(want.size(), 100), "counted for the paladin's page")
 	check(arena.spawn_cells.size() < ring, "the heretics' spawn ring shrank on the host (%d -> %d)" % [ring, arena.spawn_cells.size()])
 	for x: Client in [c, o]:
 		check_eq(x.surface.data.content_hash(), data.content_hash(), "%s: the purified world = the host's" % x.s.local_class())

@@ -606,6 +606,8 @@ func call_back() -> void:
 	if sim != null and not sim.alive():
 		sim.hp_max = sim.own_hp_for(1)  # not what those who killed it had made of it; its next wake counts them again
 		reset("called")
+		if data.collection != null:
+			data.collection.meet_anew(sim)
 
 
 ## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: a session host's, offline and a client's mirror; 2-4c: the saint's on its
