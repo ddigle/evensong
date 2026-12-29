@@ -19,11 +19,16 @@ extends Node
 ##   beside   the same with a second chest near, planks in it: the bag's planks went there
 ##   mend     a worn sword's repair, its iron in a chest beside the anvil and none in the bag: the chest's mark on the row
 ##   many     the silver ingot's row after a Shift+click: five made at once
+##   batch    the silver ingot's row with Shift held: how many times, and what all of them take, some of it out of a chest
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
+##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
+##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
+##            a top alone
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "stow", "beside", "mend", "peek", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
+	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -78,12 +83,16 @@ func set_up() -> void:
 			main.hud.set_open(true)
 		"peek":
 			var there: Rect2i = _chest_by_the_anvil()
+			if not there.has_area():
+				return
 			var kept: WorldData.Chest = main.current_world().data.chest_at(there.position)
 			for id: StringName in [&"planks", &"stone_a", &"stone_a", &"hide_fine"] as Array[StringName]:
 				Storage.put_in(kept.slots, ItemStack.new(id, 40, 0), 40)
 			p.teleport(Arena.spawn_feet(Vector2i(there.get_center().x, there.end.y)))
 			main.camera.follow()
 			p.test_aim = Vector2(0, -16)
+		"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two":
+			_six_parts()
 		"mend":
 			var iron: StringName = Crafting.recipe(&"repair_sword_t1").inputs[0].item
 			for slot: int in p.inventory.size():
@@ -94,6 +103,8 @@ func set_up() -> void:
 			open_on(&"repair_sword_t1")
 		"stow", "beside":
 			var rect: Rect2i = _chest_by_the_anvil()
+			if not rect.has_area():
+				return
 			if what == "beside":
 				var other: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil().position)
 				if other != null:
@@ -112,6 +123,16 @@ func set_up() -> void:
 			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
 				p.inventory.add(i.item, i.count * (Config.CRAFT_MANY + 2))
 			open_on(&"ingot_silver")
+		"batch":
+			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
+				for slot: int in p.inventory.size():
+					if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == i.item:
+						p.inventory.slots[slot] = null
+				p.inventory.add(i.item, i.count)
+			var ores: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil(&"ingot_silver").position)
+			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
+				Storage.put_in(ores.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
+			open_on(&"ingot_silver")
 		"chest":
 			_chest_by_the_anvil()
 			open_on(&"armor_t2")
@@ -121,6 +142,10 @@ func set_up() -> void:
 		"hint", "door":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
+			if what == "hint":
+				var anvil: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.ANVIL)
+				if anvil != null:
+					p.test_aim = Vector2(anvil.rect.get_center() * Config.TILE) - p.sim_position  # else the mouse's place on the screen says which bench
 			if what == "door":
 				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
 				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
@@ -159,6 +184,7 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		if Crafting.chests_near(d, at).has(chest):
 			return d.footprint_at(c)
+	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # on --map=new, whose light falls on the village's own ground
 	return Rect2i()
 
 
@@ -207,9 +233,20 @@ func _moment() -> void:
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
 	elif what == "wear":
 		_hover(&"armor_t2")
+	elif what == "slots_pad" and not main.hud.worn.slots().is_empty():
+		Pad.on = true
+		main.hud.relabel()
+		main.hud._pad_stand(main.hud.worn.slots()[0])
+		main.hud.pad_enter()
 	var panel: CraftingPanel = main.hud.crafting
 	if (what == "stow" or what == "beside") and main.chest_open():
 		main.chest_stow()
+	if what == "batch":
+		var shift: InputEventKey = InputEventKey.new()
+		shift.keycode = KEY_SHIFT
+		shift.physical_keycode = KEY_SHIFT
+		shift.pressed = true
+		Input.parse_input_event(shift)
 	if what == "many" and panel.is_open():
 		main.craft_many(panel.selected)
 	if what == "first" and panel.is_open():
@@ -220,6 +257,31 @@ func _moment() -> void:
 			panel.hammer.step()
 		if what == "hammered":
 			main.craft_row(panel.selected)
+
+
+## The parts' slots before there are any: the defence is what the design splits today's armour into, so the sum and the blows are the rules' own.
+func _six_parts() -> void:
+	var inv: Inventory = main.player.inventory
+	var panel: WornPanel = main.hud.worn
+	var full: bool = what in ["slots_full", "slots_pad", "slots_named_full"]
+	inv.wear(ItemStack.new(&"armor_t2_ice" if full else &"armor_t1", 1, 0, 60))
+	if what == "slots_empty":
+		inv.armor = null
+	for part: StringName in ([&"hat", &"armor"] if what == "slots_two" else WornPanel.PARTS) as Array[StringName]:
+		panel.test_worn[part] = null
+	panel.test_worn[&"armor"] = inv.armor
+	if inv.armor != null:
+		panel.test_worn[&"hat"] = ItemStack.new(&"armor_t2" if full else &"armor_t1", 1, 0, 90)
+		panel.test_defence = {&"hat": 2 if full else 1, &"armor": 3}
+	for part: StringName in ([&"gloves", &"bottom", &"shoes", &"cloak"] if full else []) as Array[StringName]:
+		panel.test_worn[part] = ItemStack.new(&"armor_rare", 1, 0)
+	panel.look = WornPanel.Look.NAMED if what.begins_with("slots_named") or what == "slots_two" else WornPanel.Look.LINE
+	main.hud.set_open(true)
+
+
+func _exit_tree() -> void:
+	if what == "slots_pad":
+		Pad.on = false
 
 
 ## The mouse on the bag's slot of `item`.

@@ -286,6 +286,20 @@ const INPUT_BUFFER_TICKS: int = 12
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
+## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
+## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
+## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
+const THIRD_GAP_TICKS: int = 150
+## PROVISIONAL: how many the third bolt spreads to, the nearest first (with no end to it five in a heap gave the cleric two thirds more).
+const THIRD_SPREAD_MOST: int = 2
+const THIRD_HITS: Dictionary[StringName, Dictionary] = {
+	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
+	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
+	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 14.0, "show_at_px": 16.0},
+	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
+}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -1818,7 +1832,8 @@ const AMBUSH_BLIND_TICKS: int = 60
 const AMBUSH_LOSSES: int = 3
 const AMBUSH_SEEK_TICKS: int = 180
 ## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
-## wide dungeon has 6,120), and from the wave's middle to its own place at most MARCH_LAST_TILES.
+## wide dungeon has 6,120; a wave shares one map and waits 10 ticks at most, but each that seeks where it last saw its prey has its own, one after
+## the other: five of them in the widest wait up to 44), and from the wave's middle to its own place at most MARCH_LAST_TILES.
 const MARCH_MAP_STEP: int = 250
 const MARCH_MAP_TILES: int = 8000
 const MARCH_LAST_TILES: int = 100

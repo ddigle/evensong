@@ -175,12 +175,13 @@ func _frame(r: Rect2i, color: Color) -> void:
 # --- what the cards say ------------------------------------------------------------------------------------------------------
 
 ## An item stack: what it does, who or where, the stations that take it, how worn it is.
-static func of_stack(s: ItemStack) -> Content:
+static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
 	if s.broken() and (Gear.is_armor(s.id) or Config.GEAR_DAMAGE_PCT.has(Element.plain(s.id))):
 		c.line(NamesKo.gear_broken(s.id), BAD)  # what it does now, not what it did
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
+	c.line(third_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
@@ -191,16 +192,23 @@ static func of_stack(s: ItemStack) -> Content:
 	return c
 
 
+## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
+static func third_line(s: ItemStack, who: Player) -> String:
+	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on else ""
+
+
 ## Beside the panel while the metal of a repair is hot (Hammer).
 static func of_hammer(h: Hammer) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(h.recipe), h.piece.id)
-	c.line(NamesKo.hammer_how())
+	c.line(NamesKo.HAMMER_MENDED)
 	return c
 
 
 static func _used_line(s: ItemStack) -> String:
 	var at: String = NamesKo.used_at(s.id)
-	return "재료로 쓰는 곳: " + at if not at.is_empty() else ""
+	if at.is_empty():
+		return ""
+	return ("원소를 입히는 곳: " if ItemDB.get_def(s.id) != null and s.max_durability() > 0 else "재료로 쓰는 곳: ") + at  # gear is no material: it comes back
 
 
 static func _left_line(s: ItemStack) -> String:
@@ -265,20 +273,23 @@ static func _damage(s: ItemStack, who: Player) -> int:
 
 
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
-## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: who
-## uses it goes first, then the item's own words.
+## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: the
+## third blow goes first (third_line), then who uses it, then the item's own words.
 static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
-	var c: Content = of_stack(s)
+	var c: Content = of_stack(s, who)
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
+	var spare: PackedStringArray = [third_line(s, who)]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
-		c.blocks.append(rows)
-		_fit(c, BAG_MAX_H - 2 * UiText.LINE, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY)  # its own words above say that one
+		c.blocks.append(bare if bare.size() > 1 else rows)
+		spare.append_array([NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
 	return c
 
 
@@ -339,10 +350,13 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
-## (compare; `who`: as of_skill's).
+## (compare; `who`: as of_skill's). `batch`: how many times that would be now, said in place of the most it may be; `sums`: the materials as all
+## of them together take.
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false) -> Content:
 	chests = Crafting.stores(r, chests)
+	if batch != null and batch.times == 0:
+		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -358,7 +372,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not change.is_empty():
 		c.blocks.append(change)
 	var block: Array = []
-	for i: Crafting.Ingredient in r.inputs:
+	for one: Crafting.Ingredient in r.inputs:
+		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
 		var color: Color = UiText.INK if have >= i.count else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
@@ -388,7 +403,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# the saint's relic: where it comes from.
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty():
-		extras = [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.item_warns(r.output), BAD], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():
@@ -401,10 +416,12 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
 	if many and why.is_empty() and Crafting.makes_many(r):
-		c.line(NamesKo.hint("craft_many"), UiText.DIM)
+		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
-			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many"))
+			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, not (sums and batch.spares)))  # Shift held: why it leaves off before what one click does
+	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
+		c.leave_out([NamesKo.recipe_does(r)])
 	return c
 
 
@@ -499,14 +516,14 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> 
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 		return c
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
-	_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [third_line(s, who), NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 
