@@ -210,6 +210,9 @@ func _check_played() -> void:
 	for how: String in ["reset", "fell", "left"]:
 		p.teleport(f.sim.home + Vector2(0, 2000))
 		_call(main, FEW)
+		main._physics_process(TICK)  # the call's own save
+		main._join_save()
+		main.hud._note_texts.clear()
 		p.teleport(f.sim.home + Vector2(0, 60))
 		_wake(main, f)
 		check_eq(main.vow.taken, FEW, "%s: setup" % how)
@@ -223,6 +226,7 @@ func _check_played() -> void:
 			p.vitals.life = life
 		else:
 			main._join_save()
+			check(not _said(main, "저장"), "left: it is written as the fight begins, and nothing said of it")
 			main.vow = Vow.new()
 			main._quit_saved = true  # closed by force: only what the fight's first tick wrote
 			_quit(main)
