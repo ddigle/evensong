@@ -1481,8 +1481,9 @@ const CREATURE_SPAWN_MIN_PLAYER_PX: float = 160.0
 ## healing potion (Config.POTION_HEAL_HP).
 const MEAT_HEAL_HP: int = 12
 ## PROVISIONAL (docs/design/life.md "요리와 사육", ○; items/meal.gd): the three dishes, made at the workbench by anyone (STATION_RECIPES' form; the herb
-## of any grade, a common one first). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a loss of HP, and the soup rests
-## for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
+## of any grade, a common one first). None is eaten while a foe that is after somebody is within MEAL_FOE_TILES (three roasts eaten between the leader's
+## blows did over half of what three potions do: measured 12-30). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a
+## loss of HP either, and the soup rests for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
 const FOOD_RECIPES: Array = [
 	["workbench", &"roast_meat", 1, [[&"meat", 1], [&"wild_healing", 1]]],
 	["workbench", &"mushroom_soup", 1, [[MUSHROOMS, 2], [&"meat", 1]]],
@@ -1491,6 +1492,7 @@ const FOOD_RECIPES: Array = [
 ## Any of them does. Not the corrupted land's (&"mushroom_ash"): what grew there heals nobody.
 const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 const MEAL_WAIT_TICKS: int = 5 * 60
+const MEAL_FOE_TILES: int = 10
 const ROAST_HEAL_HP: int = 20
 const ROAST_TICKS: int = 10 * 60
 const SOUP_TICKS: int = 10 * 60 * 60

@@ -302,21 +302,18 @@ func _check_dishes() -> void:
 	var me: Player = c.s.local.player
 	var near: Player = r.s.local.player
 	near.teleport(feet_in(WEST))
-	m.player.inventory.clear()
-	m.player.inventory.add(Meal.STEW, 2)
-	m.player.inventory.add(Meal.ROAST, 1)
-	m.player.inventory.select(0)
+	stock_up(m, 0, [[Meal.STEW, 2], [Meal.ROAST, 1]])
 	_tick(r, 2 * r.delay + 4)
 	var taken: int = c.s.client.prayer_net.taken
-	_eats(r, c, 0)
+	_eats(r, c, Meal.STEW)
 	check(m.player.meal.soup > 0 and absi(me.meal.soup - m.player.meal.soup) <= 2 * r.delay + 2 and near.meal.soup > 0 and m.player.inventory.count_of(Meal.STEW) == 1,
 		"a stew: his machine counts it down too (%d, %d), and the host beside him is fed" % [m.player.meal.soup, me.meal.soup])
 	_tick(r, 120)
 	check(c.s.client.prayer_net.taken == taken + 1 and absi(me.meal.soup - m.player.meal.soup) <= 2 * r.delay + 2, "told of it once; two seconds on they still agree")
 	check(Potions.drink_refusal(Meal.STEW, 0, me.vitals, me.meal) == Meal.WHY_FED and NamesKo.fed(me.meal.soup) == NamesKo.fed(m.player.meal.soup), "no second one yet, and he can tell why")
-	var again: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, 0)
+	var again: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, slot_of(m.player.inventory, Meal.STEW))
 	again.map = m.map_id
-	again.cell = Aim.feet_cell(m.player.sim_position)
+	again.cell = Aim.feet_cell(m.player.sim_position) + Vector2i.DOWN
 	r.host.run_frame(m, again)
 	check_eq(m.refused(Meal.WHY_FED), 1, "nor does the host let him begin it")
 	m.player.vitals.hp = 40
@@ -324,9 +321,18 @@ func _check_dishes() -> void:
 	_tick(r, 2 * r.delay + 4)
 	check(me.vitals.hp >= 40 and me.vitals.hp < 45, "setup: hurt (%d)" % me.vitals.hp)
 	me.meal.wait = 0
-	_eats(r, c, 1)
+	_eats(r, c, Meal.ROAST)
 	check(m.player.meal.roast > 0 and absi(me.meal.roast - m.player.meal.roast) <= 2 * r.delay + 2 and me.meal.soup > 0, "a roast beside it (%d, %d; %s)" % [m.player.meal.roast,
 		me.meal.roast, m.ops_refused])
+	m.player.teleport(Arena.spawn_feet(south_of_altar(r, 24)))
+	var h: HereticSim = r.host.arenas[Config.MAP_SURFACE].spawn_heretic(m.player.sim_position + Vector2(5 * Config.TILE, 0), HereticSim.KNIFE, true)
+	h.state = HereticSim.State.CHASE
+	h.stun_ticks = 900
+	_tick(r, 2 * r.delay + 30)
+	c.s.client.combat.sample(r.s.tick - r.delay, 2.0)  # as each frame it draws does
+	_tick(r, Meal.LOOK_TICKS + 1)
+	check(m.player.meal.foes and me.meal.foes and not near.meal.foes and Potions.drink_refusal(Meal.ROAST, 0, me.vitals, me.meal) == Meal.WHY_FOES,
+		"a foe after him: both machines know that nobody eats now (%s, %s)" % [m.player.meal.foes, me.meal.foes])
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	_tick(r, 2 * r.delay + 6)
 	check(m.player.meal.soup == 0 and me.meal.soup == 0 and me.meal.roast == 0, "down: over, on his machine too")
@@ -334,9 +340,10 @@ func _check_dishes() -> void:
 	_free_rig(r)
 
 
-## The guest `c` eats what lies in his slot `slot`, to its end.
-func _eats(r: Rig, c: Client, slot: int) -> void:
+## The guest `c` eats dish `id` of his bag, to its end.
+func _eats(r: Rig, c: Client, id: StringName) -> void:
 	var me: Player = c.s.local.player
+	var slot: int = slot_of(me.inventory, id)
 	hm(r, c).player.inventory.select(slot)
 	me.inventory.select(slot)
 	var click: NetBot.Action = NetBot.Action.new()

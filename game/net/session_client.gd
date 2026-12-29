@@ -952,6 +952,7 @@ func tick(action: NetBot.Action) -> void:
 	# same copy, _send_skills).
 	_run_skills_copy(me)
 	me.meal.follow(me, host_now())
+	me.meal.look(me, s.bots.arena_here())
 	prayer_net.tick(s, host_now())  # M10b: the prayer's ages, the meditations, every player's zeal
 	_run_clock()  # 2-4a
 	_show_crept()
