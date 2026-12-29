@@ -71,6 +71,7 @@ func run() -> Array[String]:
 	await _check_craft_from_chest()
 	await _check_craft_from_two()
 	await _check_gear_flow()
+	await _check_worn_flow()  # format-29
 	await _check_chop_flow()
 	await _check_four_builders()
 	await _check_floor_flow()
@@ -249,7 +250,7 @@ func _check_m7_codec() -> void:
 	var store: NetProtocol.InputFrame = chest_req(Vector2i(63, 44), false, Config.INVENTORY_SLOTS - 1)
 	var take: NetProtocol.InputFrame = chest_req(Vector2i(65, 44), true, Config.CHEST_SLOTS - 1)
 	cases.append_array([d, door, on, off, store, take])
-	var sizes: Array[int] = [6, 5, 1, 1, 7, 7]  # M7-rf review: DEMOLISH 5 -> 6 (the piece seen)
+	var sizes: Array[int] = [6, 5, 2, 2, 7, 7]  # M7-rf review: DEMOLISH 5 -> 6 (the piece seen); format-29: ARMOR 1 -> 2 (what, value)
 	for i: int in cases.size():
 		var f: NetProtocol.InputFrame = cases[i]
 		f.seq = 10
@@ -278,8 +279,11 @@ func _check_m7_codec() -> void:
 	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2] = Config.MAP_COUNT
 	bad["DOOR on map %d" % Config.MAP_COUNT] = b
 	b = NetProtocol.encode_inputs([on] as Array[NetProtocol.InputFrame])
-	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2] = Config.HOTBAR_SLOTS
-	bad["ARMOR slot %d (outside the hotbar, not 255)" % Config.HOTBAR_SLOTS] = b
+	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2] = Config.INVENTORY_SLOTS
+	bad["ARMOR slot %d (format-29: outside the bag, not 255 or 254; a bag slot past the hotbar is one now)" % Config.INVENTORY_SLOTS] = b
+	b = NetProtocol.encode_inputs([on] as Array[NetProtocol.InputFrame])
+	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 1] = 1
+	bad["ARMOR from a slot with a value (format-29: 0 there)"] = b
 	b = NetProtocol.encode_inputs([store] as Array[NetProtocol.InputFrame])
 	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 5] = 4  # R83: 2 and 3 are the half moves
 	bad["CHEST move 4"] = b
@@ -309,23 +313,33 @@ func _check_inventory_codec_v8() -> void:
 	inv.stack_at(2).durability = 0
 	Gear.equip(inv, 3)  # the armour on (the slot is empty again)
 	inv.armor.durability = 61
+	# format-29: a piece's inscription (a rune, a second element) and tempered uses ride after its durability.
+	inv.stack_at(0).rune = ItemStack.RUNE_MAX
+	inv.stack_at(0).element2 = ItemStack.ELEMENT2_MAX
+	inv.stack_at(0).tempered = Config.HAMMER_KEEPS
+	inv.armor.rune = 2
+	inv.armor.tempered = 1
 	inv.select(2)
 	var bytes: PackedByteArray = NetProtocol.encode_inventory(inv, 12345)
-	check_eq(bytes.size(), NetProtocol.INVENTORY_HEADER + 3 * (Config.INVENTORY_SLOTS + 1) + 2 * 3 + 1 + NetProtocol.seen_bytes(),
-		"inventory = 6 + 3 B x (24 slots + armour) + 2 B durability for each of the sword, the bow and the armour + (M13b) the seen bits")
+	check_eq(NetProtocol.GEAR_SLOT_BYTES, 7, "a slot that wears is 7 B: item, count, grade, durability (2), inscription, tempered uses")
+	check_eq(bytes.size(), NetProtocol.INVENTORY_HEADER + 3 * (Config.INVENTORY_SLOTS + 6) + 4 * 3 + 1 + 1 + NetProtocol.seen_bytes(),
+		"inventory = 6 + 3 B x (24 slots + format-29: six worn parts, the armour the first) + 4 B (durability; format-29: inscription, tempered uses) for each of the sword, the bow and the armour + format-29: the worn flags + (M13b) the seen bits")
 	var back: NetProtocol.InventoryState = NetProtocol.decode_inventory(bytes)
 	check(back.ok and back.ack == 12345 and back.selected == 2, "the inventory decodes")
 	if back.ok:
 		check(back.stacks[0].id == &"sword_t1" and back.stacks[0].durability == 77 and back.stacks[2].durability == 0
 			and back.stacks[1].count == 40 and back.stacks[1].durability == 0, "durability rides with each gear stack (77, 0)")
 		check(back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 61, "the armour worn and its 61")
+		check(back.stacks[0].rune == ItemStack.RUNE_MAX and back.stacks[0].element2 == ItemStack.ELEMENT2_MAX and back.stacks[0].tempered == Config.HAMMER_KEEPS
+			and not back.stacks[1].marked() and not back.stacks[2].marked() and back.armor.rune == 2 and back.armor.element2 == 0 and back.armor.tempered == 1,
+			"format-29: rune 15, second element 3 and tempered uses ride with the sword, the armour's too; the bow has none (%s | %s)" % [back.stacks[0], back.armor])
 		var mine: Inventory = Inventory.new()
 		SessionClient.take_inventory(mine, back, back.selected)
-		check(mine.describe() == inv.describe() and Gear.describe(mine.armor) == Gear.describe(inv.armor),
-			"a client takes it whole (%s | %s)" % [mine.describe(), Gear.describe(mine.armor)])
+		check(mine.describe() == inv.describe() and Gear.describe(mine.armor) == Gear.describe(inv.armor) and Storage.same_stack(mine.armor, inv.armor)
+			and Storage.same_stack(mine.stack_at(0), inv.stack_at(0)), "a client takes it whole (%s | %s)" % [mine.describe(), mine.armor])
 	var empty: Inventory = Inventory.new()
-	check_eq(NetProtocol.encode_inventory(empty, 0).size(), NetProtocol.INVENTORY_HEADER + 3 * (Config.INVENTORY_SLOTS + 1) + 1 + NetProtocol.seen_bytes(),
-		"an empty inventory: no durability bytes (M13b: the seen bits)")
+	check_eq(NetProtocol.encode_inventory(empty, 0).size(), NetProtocol.INVENTORY_HEADER + 3 * (Config.INVENTORY_SLOTS + 6) + 1 + 1 + NetProtocol.seen_bytes(),
+		"an empty inventory: no durability bytes (M13b: the seen bits; format-29: six worn parts and their flags)")
 	var short_ok: int = 0
 	for n: int in bytes.size():
 		if NetProtocol.decode_inventory(bytes.slice(0, n)).ok:
@@ -338,6 +352,17 @@ func _check_inventory_codec_v8() -> void:
 	b = bytes.duplicate()
 	b.append(0)
 	cases["a byte after the armour slot"] = b
+	# format-29: the sword's inscription is the byte after its durability (header + 5), its tempered uses the next.
+	for bit: int in [0x40, 0x80]:
+		b = bytes.duplicate()
+		b[NetProtocol.INVENTORY_HEADER + 5] |= bit
+		cases["a sword's inscription with bit 0x%x set" % bit] = b
+	b = bytes.duplicate()
+	b[NetProtocol.INVENTORY_HEADER + 6] = Config.HAMMER_KEEPS + 1
+	cases["a sword tempered %d times over" % (Config.HAMMER_KEEPS + 1)] = b
+	b = bytes.duplicate()
+	b[NetProtocol.INVENTORY_HEADER + 6] = 255
+	cases["a sword tempered 255 times over"] = b
 	var stone_armour: Inventory = Inventory.new()
 	stone_armour.armor = ItemStack.new(&"stone_a", 3, ItemDB.Grade.NONE)
 	cases["stones in the armour slot"] = NetProtocol.encode_inventory(stone_armour, 0)
@@ -346,14 +371,24 @@ func _check_inventory_codec_v8() -> void:
 
 
 func _check_chest_edit_codec() -> void:
-	var e: EditLog.WorldEdit = EditLog.WorldEdit.chest_slot(Vector2i(62, 44), 15, ItemStack.new(&"sword_t1", 1, 0, 33))
+	var put: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 33)
+	put.rune = 9  # format-29: the slot's last two bytes: the inscription (a rune, a second element) and the tempered uses
+	put.element2 = 2
+	put.tempered = 4
+	var e: EditLog.WorldEdit = EditLog.WorldEdit.chest_slot(Vector2i(62, 44), 15, put)
 	var bytes: PackedByteArray = EditLog.encode_one(e, 9, Config.MAP_SURFACE)
-	check_eq(bytes.size(), 16, "a chest slot edit is 16 B")
+	check_eq(bytes.size(), 18, "a chest slot edit is 18 B (format-29: 16 before the two bytes of a piece's cells)")
+	check(EditLog.STACK_BYTES == 7 and bytes[EditLog.HEADER_SIZE + 11] == (9 | 2 << 4) and bytes[EditLog.HEADER_SIZE + 12] == 4,
+		"a chest slot is 7 B; the inscription byte is rune | element << 4, the tempered uses after it")
 	var back: Array = EditLog.decode_one(bytes)
 	var be: EditLog.WorldEdit = back[1]
 	var idx: int = back[0]
 	check(idx == 9 and be != null and be.kind == EditLog.Kind.CHEST and be.cell == Vector2i(62, 44) and be.value == 15
 		and be.stack != null and be.stack.id == &"sword_t1" and be.stack.durability == 33, "the chest slot edit round trips")
+	check(be != null and be.stack != null and be.stack.rune == 9 and be.stack.element2 == 2 and be.stack.tempered == 4 and Storage.same_stack(be.stack, put),
+		"with its rune, second element and tempered uses")
+	var plain_edit: PackedByteArray = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(62, 44), 15, ItemStack.new(&"sword_t1", 1, 0, 33)), 9, Config.MAP_SURFACE)
+	check(plain_edit.size() == 18 and plain_edit[EditLog.HEADER_SIZE + 11] == 0 and plain_edit[EditLog.HEADER_SIZE + 12] == 0, "a piece with none: both bytes 0")
 	var empty_e: Array = EditLog.decode_one(EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, null), 0))
 	var ee: EditLog.WorldEdit = empty_e[1]
 	var eidx: int = empty_e[0]
@@ -377,6 +412,22 @@ func _check_chest_edit_codec() -> void:
 	b = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, ItemStack.new(&"stone_a", 5, 0)), 0)
 	b.encode_u16(EditLog.HEADER_SIZE + 9, 4)
 	cases["durability on stones"] = b
+	for bit: int in [0x40, 0x80]:  # format-29
+		b = bytes.duplicate()
+		b[EditLog.HEADER_SIZE + 11] |= bit
+		cases["an inscription with bit 0x%x set" % bit] = b
+	b = bytes.duplicate()
+	b[EditLog.HEADER_SIZE + 12] = Config.HAMMER_KEEPS + 1
+	cases["%d tempered uses (the most is %d)" % [Config.HAMMER_KEEPS + 1, Config.HAMMER_KEEPS]] = b
+	for at: int in [11, 12]:
+		b = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, ItemStack.new(&"stone_a", 5, 0)), 0)
+		b[EditLog.HEADER_SIZE + at] = 1
+		cases["%s on stones" % ("an inscription" if at == 11 else "tempered uses")] = b
+		b = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, null), 0)
+		b[EditLog.HEADER_SIZE + at] = 1
+		cases["%s in an emptied slot" % ("an inscription" if at == 11 else "tempered uses")] = b
+	check_eq(bytes.slice(0, bytes.size() - 2).size(), 16, "the edit of the builds before format-29 was two bytes shorter")
+	cases["a chest slot edit of 16 B (the old size)"] = bytes.slice(0, bytes.size() - 2)
 	for label: String in cases:
 		var got: Array = EditLog.decode_one(cases[label])
 		check_eq(got[0], -1, "chest slot edit refused: %s" % label)
@@ -402,6 +453,11 @@ func _check_snapshot_chests() -> void:
 	data.put_placeable(Rect2i(60, 52, 3, 1), WorldData.PLACEABLE_CHEST)  # an empty one: not carried
 	data.chest_at(Vector2i(62, 44)).slots[0] = ItemStack.new(&"stone_a", 99, ItemDB.Grade.NONE)
 	data.chest_at(Vector2i(62, 44)).slots[15] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 17)
+	var plain_hash: String = data.content_hash()
+	data.chest_at(Vector2i(62, 44)).slots[15].rune = ItemStack.RUNE_MAX  # format-29: a piece's cells in a chest
+	data.chest_at(Vector2i(62, 44)).slots[15].element2 = ItemStack.ELEMENT2_MAX
+	data.chest_at(Vector2i(62, 44)).slots[15].tempered = Config.HAMMER_KEEPS
+	check(data.content_hash() != plain_hash, "format-29: a rune, a second element and tempered uses in a chest are in the world hash")
 	data.chest_at(Vector2i(66, 44)).slots[4] = ItemStack.new(&"wild_healing", 3, ItemDB.Grade.FINE)
 	data.chest_at(Vector2i(60, 52))
 	var raw: PackedByteArray = WorldSnapshot.raw_bytes(data)
@@ -413,6 +469,9 @@ func _check_snapshot_chests() -> void:
 	if back != null:
 		check(back.chests.size() == 2 and back.chest_at(Vector2i(62, 44)).slots[15].durability == 17,
 			"two chests back, the armour's 17 kept")
+		check(Storage.same_stack(back.chest_at(Vector2i(62, 44)).slots[15], data.chest_at(Vector2i(62, 44)).slots[15])
+			and back.chest_at(Vector2i(62, 44)).slots[15].rune == ItemStack.RUNE_MAX and back.chest_at(Vector2i(62, 44)).slots[15].tempered == Config.HAMMER_KEEPS
+			and not back.chest_at(Vector2i(62, 44)).slots[0].marked(), "format-29: and its rune, second element and tempered uses")
 	var packed: WorldSnapshot.Packed = WorldSnapshot.encode(data)
 	var un: WorldData = WorldSnapshot.unpack(packed.bytes, packed.raw_size)
 	check(un != null and un.content_hash() == data.content_hash(), "packed and unpacked: the same")
@@ -430,6 +489,21 @@ func _check_snapshot_chests() -> void:
 	b = raw.duplicate()
 	b[at + 2 + 4 + 1] = 100
 	cases["100 stones in a slot"] = b
+	var armour_at: int = at + 2 + 4 + EditLog.STACK_BYTES * 15  # format-29: the first chest's last slot (the armour): 7 B, the cells its last two
+	check(raw[armour_at] == ItemDB.index_of(&"armor_t1") + 1 and raw[armour_at + 5] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4)
+		and raw[armour_at + 6] == Config.HAMMER_KEEPS and raw[at + 2 + 4 + 5] == 0 and raw[at + 2 + 4 + 6] == 0, "the armour's cells are where the test expects them")
+	b = raw.duplicate()
+	b[armour_at + 5] |= 0x80
+	cases["an inscription with bit 7 set"] = b
+	b = raw.duplicate()
+	b[armour_at + 6] = Config.HAMMER_KEEPS + 1
+	cases["%d tempered uses" % (Config.HAMMER_KEEPS + 1)] = b
+	b = raw.duplicate()
+	b[at + 2 + 4 + 5] = 1
+	cases["an inscription on stones"] = b
+	b = raw.duplicate()
+	b[at + 2 + 4 + 6] = 1
+	cases["tempered uses on stones"] = b
 	b = raw.duplicate()
 	for i: int in WorldSnapshot.CHEST_BYTES - 4:
 		b[at + 2 + WorldSnapshot.CHEST_BYTES + 4 + i] = 0
@@ -1225,18 +1299,39 @@ func _check_chest_flow() -> void:
 	ma.player.inventory.add(&"sword_t1", 1)
 	var sword: int = slot_of(ma.player.inventory, &"sword_t1")
 	ma.player.inventory.stack_at(sword).durability = 55
+	# format-29 (review): the piece is a marked one (nothing in the game cuts a rune yet): its cells go with it through the inventory message,
+	# the CHEST request, the chest slot edit, a late joiner's snapshot and back out of the chest.
+	ma.player.inventory.stack_at(sword).rune = 9
+	ma.player.inventory.stack_at(sword).element2 = 2
+	ma.player.inventory.stack_at(sword).tempered = 7
+	var piece: ItemStack = ma.player.inventory.stack_at(sword).copy()
 	ma.inventory_dirty = true
 	_tick(r, 3)
+	check(Storage.same_stack(a.s.local.player.inventory.stack_at(sword), piece) and a.s.local.player.inventory.stack_at(sword).rune == 9,
+		"format-29: the client holds the piece with its rune, second element and tempered uses (%s)" % a.s.local.player.inventory.stack_at(sword))
 	press(r, null, a, chest_click(key, false, sword))
 	press(r, null, b, chest_click(key, false, slot_of(b.s.local.player.inventory, &"stone_a")))
 	_tick(r, 4)
 	var held: String = data.chests[key].describe()
 	check(held.contains("sword_t1 x1 [55/120]") and held.contains("stone_a x69"), "the chest holds the worn sword and the stones (%s)" % held)
 	check(worlds_agree(r), "the clients' chests = the host's (%s)" % _chest_text(a.surface.data, key))
+	var lies: int = -1
+	for i: int in data.chests[key].slots.size():
+		if data.chests[key].slots[i] != null and data.chests[key].slots[i].id == &"sword_t1":
+			lies = i
+	if check(lies >= 0 and ma.player.inventory.stack_at(sword) == null, "format-29: the piece left the bag for a chest slot (%d)" % lies):
+		var on_host: ItemStack = data.chests[key].slots[lies]
+		check(Storage.same_stack(on_host, piece) and on_host.rune == 9 and on_host.element2 == 2 and on_host.tempered == 7 and on_host.durability == 55,
+			"format-29: stored through a CHEST request it lies in the host's chest with rune 9, element 2, 7 tempered uses (%s)" % on_host)
+		check(Storage.same_stack(a.surface.data.chest_at(key).slots[lies], piece) and Storage.same_stack(b.surface.data.chest_at(key).slots[lies], piece)
+			and a.surface.data.content_hash() == data.content_hash() and b.surface.data.content_hash() == data.content_hash(),
+			"format-29: and in both clients' chests (the chest slot edit carries the cells); the three worlds hash the same (%s)" % a.surface.data.chest_at(key).slots[lies])
 	# A late joiner: the chest's contents in its snapshot.
 	var late: Client = _join(r, 103, "cleric", feet_in(Vector2i(58, 50)), false)
 	check(late.s.active and late.surface.data.content_hash() == data.content_hash(), "the late joiner has the host's world")
 	check_eq(_chest_text(late.surface.data, key), held, "with the chest's contents")
+	check(lies >= 0 and Storage.same_stack(late.surface.data.chest_at(key).slots[maxi(lies, 0)], piece),
+		"format-29: the late joiner's snapshot has the piece with its cells (%s)" % _chest_text(late.surface.data, key))
 	# Quality 12-11 (review): at the chest beside a downed friend Main sends no PICKUP (test_storage), so the client's F held there is only the
 	# revive: the host gets up in Config.REVIVE_TICKS, the client's chest panel is never wanted and the chest is as it was. The same client's
 	# PICKUP at the chest (no one down) does want it.
@@ -1279,6 +1374,105 @@ func _check_chest_flow() -> void:
 	a.action = null
 	_tick(r, 2)
 	check_eq(wanted[0], 1, "a PICKUP at the chest with no one down wants its panel")
+	# format-29 (review): taken back out, it is the one piece with its cells, in the host's copy of the bag and in the client's.
+	press(r, null, a, chest_click(key, true, maxi(lies, 0)))
+	_tick(r, 4)
+	var got: int = slot_of(ma.player.inventory, &"sword_t1")
+	check(got >= 0 and Storage.same_stack(ma.player.inventory.stack_at(got), piece) and Storage.same_stack(a.s.local.player.inventory.stack_at(got), piece)
+		and ma.player.inventory.count_of(&"sword_t1") == 1 and data.chests[key].slots[maxi(lies, 0)] == null,
+		"format-29: taken back it is the one piece with its cells on both sides (%s | %s)" % [ma.player.inventory.stack_at(maxi(got, 0)),
+		a.s.local.player.inventory.stack_at(maxi(got, 0))])
+	check(worlds_agree(r) and late.surface.data.content_hash() == data.content_hash() and data.chests[key].describe().contains("stone_a x69"),
+		"format-29: and every world hashes as the host's again, the stones still in the chest")
+	_free_rig(r)
+
+
+## format-29 (docs/design/format.md, the row of commit 3): a client wears armour out of the bag's last slot (the ARMOR request names any
+## slot of the bag), hides and shows its hat (ARMOR_HAT) and, with one piece called a hat for the length of the test (no item of this build
+## is one), wears it on its own part and takes it off by that part: at each step the client's inventory is the host's. Then the worn look.
+## Nothing in play changes one (Gear.look_of is 0), so looks are put on the members by hand: the host tells everyone what it reckons (0)
+## with the worn message, and a joined's info brings the look it names.
+func _check_worn_flow() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", feet_in(Vector2i(63, 52)), false)
+	var m: NetMember = hm(r, c)
+	var hinv: Inventory = m.player.inventory
+	var cinv: Inventory = c.s.local.player.inventory
+	var last: int = Config.INVENTORY_SLOTS - 1
+	hinv.clear()
+	hinv.slots[last] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 44)
+	m.inventory_dirty = true
+	_tick(r, 3)
+	check(cinv.stack_at(last) != null and cinv.armor == null and last >= cinv.hotbar_size, "setup: the client holds armour in the bag's last slot")
+	var on: NetBot.Action = NetBot.Action.new()
+	on.op = Main.request(NetProtocol.Op.ARMOR, last)
+	press(r, null, c, on)
+	_tick(r, 3)
+	check(hinv.armor != null and hinv.armor.durability == 44 and hinv.stack_at(last) == null and cinv.armor != null and cinv.armor.durability == 44
+		and cinv.stack_at(last) == null, "armour in the bag's last slot goes on (ARMOR names any slot), on both")
+	var done: int = m.ops_done.get("armor_hat", 0)
+	for hide: int in [1, 0]:
+		var hat: NetBot.Action = NetBot.Action.new()
+		hat.op = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_HAT, hide)
+		press(r, null, c, hat)
+		_tick(r, 3)
+		check_eq([hinv.hide_hat, cinv.hide_hat, hinv.armor != null and cinv.armor != null], [hide == 1, hide == 1, true],
+			"the hat %s (ARMOR_HAT), on both; nothing else moved" % ("hidden" if hide == 1 else "shown again"))
+	check_eq(m.ops_done.get("armor_hat", 0), done + 2, "both counted")
+	var def: ItemDB.ItemDef = ItemDB.get_def(&"armor_t2")
+	def.part = Gear.PART_HAT
+	hinv.slots[12] = ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE, 31)
+	m.inventory_dirty = true
+	_tick(r, 3)
+	var wear: NetBot.Action = NetBot.Action.new()
+	wear.op = Main.request(NetProtocol.Op.ARMOR, 12)
+	press(r, null, c, wear)
+	_tick(r, 3)
+	check(hinv.piece(Gear.PART_HAT) != null and hinv.piece(Gear.PART_HAT).durability == 31 and hinv.armor != null and hinv.stack_at(12) == null
+		and cinv.piece(Gear.PART_HAT) != null and cinv.piece(Gear.PART_HAT).durability == 31 and cinv.armor != null and cinv.armor.durability == 44
+		and cinv.stack_at(12) == null, "a hat goes on its own part, the top still on, on both")
+	var none_before: int = m.refused(Gear.WHY_NO_ARMOR)
+	var gloves: NetBot.Action = NetBot.Action.new()
+	gloves.op = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_GLOVES)
+	press(r, null, c, gloves)
+	_tick(r, 3)
+	check(m.refused(Gear.WHY_NO_ARMOR) == none_before + 1 and hinv.piece(Gear.PART_HAT) != null and hinv.armor != null, "taking off gloves it does not wear: refused, nothing moved")
+	var off: NetBot.Action = NetBot.Action.new()
+	off.op = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
+	press(r, null, c, off)
+	_tick(r, 3)
+	check(hinv.piece(Gear.PART_HAT) == null and cinv.piece(Gear.PART_HAT) == null and cinv.count_of(&"armor_t2") == 1 and cinv.armor != null
+		and hinv.armor != null, "taken off by its part: into the bag, the top still on, on both")
+	def.part = Gear.PART_TOP
+	# The worn look.
+	var host_slot: int = r.s.local.slot
+	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look, Gear.look_of(hinv)], [0, 0, 0, 0, 0],
+		"nothing to show of what anyone wears: every worn look is 0, on the host and as the client has it")
+	var bad_before: int = c.s.bad_messages
+	m.worn_look = 0x1234
+	r.s.local.worn_look = 0xBEEF
+	c.s.members[m.slot].worn_look = 7
+	c.s.members[host_slot].worn_look = 7
+	check_eq([m.info().worn, r.s.local.info().worn], [0x1234, 0xBEEF], "(by hand: a member's info names the look it has)")
+	_tick(r, 3)
+	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look], [0, 0, 0, 0],
+		"a look that is not what the host reckons: it tells everyone its own (the worn message), the client's own player's and the host's")
+	_tick(r, 3)
+	check_eq(c.s.bad_messages, bad_before, "none of it a bad message")
+	c.s.client.on_worn(NetProtocol.encode_worn(host_slot, 0x0A0B))
+	check_eq(c.s.members[host_slot].worn_look, 0x0A0B, "a worn message is taken as it says (any look: its bits are gear's to name)")
+	for bad: PackedByteArray in [PackedByteArray([host_slot, 1]), NetProtocol.encode_worn(Config.MAX_PLAYERS - 1, 5), NetProtocol.encode_worn(Config.MAX_PLAYERS, 5)]:
+		c.s.client.on_worn(bad)
+	check_eq([c.s.bad_messages, c.s.members[host_slot].worn_look, c.s.members.has(Config.MAX_PLAYERS - 1)], [bad_before + 3, 0x0A0B, false],
+		"one cut short, one of a player who is not here, one of a slot there is none of: counted and dropped")
+	var info: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
+	info.class_index = 1
+	info.worn = 0xC0DE
+	info.state.slot = Config.MAX_PLAYERS - 1
+	info.state.pos = feet_in(Vector2i(66, 52))
+	c.s.client.on_joined(NetProtocol.encode_info(info))
+	check(c.s.members.has(info.state.slot) and c.s.members[info.state.slot].worn_look == 0xC0DE, "a joined's info brings the look it names")
 	_free_rig(r)
 
 
@@ -1869,11 +2063,13 @@ func _measure_build_traffic() -> void:
 		var was2: int = before.get(k2, 0)
 		own += r.bytes_by_kind.get(k2, 0) - was2
 	var own_rate: float = own * float(Config.NET_TICK_RATE) / (12 * 20)
-	check(r.host.chest_moves >= moves - 2 and own_rate < 800.0 and chest_rate < 3000.0,
+	# format-29: 800 -> 900 B/s. A move sends the mover its inventory, which carries five more worn slots and their flags (16 B: 96 B/s of the
+	# 894 here; the rest is as it was, 798).
+	check(r.host.chest_moves >= moves - 2 and own_rate < 900.0 and chest_rate < 3000.0,
 		"a chest session: %.0f B/s to two clients for %d moves, of which the chest's own (edits + inventories) %.0f B/s" % [
 		chest_rate, r.host.chest_moves, own_rate])
-	note("one chest slot edit = 16 B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % (
-		NetProtocol.encode_inventory(hm(r, a).player.inventory, 0).size()))
+	note("one chest slot edit = %d B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % [
+		EditLog.HEADER_SIZE + 1 + EditLog.CHEST_EDIT_SIZE, NetProtocol.encode_inventory(hm(r, a).player.inventory, 0).size()])
 	check(worlds_agree(r), "traffic: worlds agree")
 	note("M7c traffic, one process, ENet payload bytes host -> two clients: %s" % "; ".join(lines))
 	_free_rig(r)

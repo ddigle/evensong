@@ -28,6 +28,11 @@ func run() -> Array[String]:
 	_check_marks_codec()
 	_check_events_codec()
 	_check_skills_message_codec()
+	_check_choose_codec()
+	await _check_choose_refused()
+	_check_hand_codec()
+	await _check_hand_refused()
+	await _check_day_cells()
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_ally_after_travel()
@@ -38,6 +43,7 @@ func run() -> Array[String]:
 	await _check_late_join_skills()
 	await _check_four_skills()
 	await _check_v10_refused()
+	await _check_welcome_generator()
 	return failures
 
 
@@ -203,7 +209,9 @@ func _check_marks_codec() -> void:
 	var e: NetProtocol.EnemyState = NetProtocol.enemy_of(h, 500)
 	check(e.stunned and e.slowed and e.taunted and e.marks() == NetProtocol.MARKS_SKILL, "a stunned, slowed, taunted heretic's marks")
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(500, Config.MAP_SURFACE, 0, [e] as Array[NetProtocol.EnemyState])
-	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + 18, "18 B a heretic (the marks byte)")
+	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + 19, "19 B a heretic (the marks byte, and v29's byte for its kind after it)")
+	check_eq([bytes[NetProtocol.ENEMY_HEADER + 17], bytes[NetProtocol.ENEMY_HEADER + 18]], [NetProtocol.MARKS_SKILL, 0],
+		"the three marks in the byte at +17, the kind (a knife: 0) at +18")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
 	check(b.ok and b.enemies.size() == 1 and b.enemies[0].same_as(e), "the marks round trip")
 	var nc: NetCombat = NetCombat.new()
@@ -376,24 +384,61 @@ func _check_skills_message_codec() -> void:
 	st.resource = 77
 	st.start_cooldown(Skills.Slot.IDENTITY, 12)
 	st.start_cooldown(Skills.Slot.WEAPON, 345)
-	st.start_cooldown(Skills.Slot.SIGNATURE, Skills.max_cooldown())
+	st.start_cooldown(Skills.Slot.SIGNATURE, 678)
 	st.since_hurt = 120
 	st.decay_tick = 7
 	st.focus_tick = 3
 	st.was_moving = true
+	# v29: the choice slot's cooldown rides too (16 B before, the slots 0, 1 and 3 only), so the longest skill is the longest of both tables.
+	var longest_kit: int = 0
+	for id: StringName in Config.SKILLS:
+		longest_kit = maxi(longest_kit, Skills.cooldown_ticks(id))
+	var longest_choice: int = 0
+	for id: StringName in Config.CHOICE_ROWS:
+		longest_choice = maxi(longest_choice, Skills.cooldown_ticks(id))
+	check_eq(Skills.max_cooldown(), maxi(longest_kit, longest_choice), "the message's limit is the longest rest of both tables")
+	check(longest_choice > longest_kit, "setup: a choice skill rests longest (%d ticks over %d), so its cell tells whether the limit counts them" % [
+		longest_choice, longest_kit])
+	st.start_cooldown(Skills.Slot.CHOICE, longest_choice)
 	var bytes: PackedByteArray = NetProtocol.encode_skills(4321, st, true, false)
-	check_eq(bytes.size(), NetProtocol.SKILLS_SIZE, "the skills message is 16 B")
+	check_eq([bytes.size(), NetProtocol.SKILLS_SIZE], [18, 18], "the skills message is 18 B")
+	check_eq([NetProtocol.SKILLS_TICK_AT, NetProtocol.SKILLS_RESOURCE_AT, NetProtocol.SKILLS_COOLDOWNS_AT, NetProtocol.SKILLS_SINCE_HURT_AT,
+		NetProtocol.SKILLS_DECAY_AT, NetProtocol.SKILLS_FOCUS_AT, NetProtocol.SKILLS_FLAGS_AT], [0, 4, 5, 13, 15, 16, 17], "its cells")
+	var cooldowns: Array[int] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		cooldowns.append(bytes.decode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot))
+	check_eq(cooldowns, [12, 345, longest_choice, 678] as Array[int], "a u16 a slot in the slots' order, the choice slot's third")
 	var k: NetProtocol.SkillsState = NetProtocol.decode_skills(bytes)
 	check(k.ok and k.tick == 4321 and k.state.same_clock(st) and k.moving and not k.alive, "the skills message round trips")
+	# review: all 18 bytes by hand. Tick 4321, the meter 77, the four slots resting 12, 345, 1800 and 678 ticks, 120 ticks since hurt,
+	# decay 7, focus 3, moved the tick before, moving, not alive.
+	var by_hand: PackedByteArray = PackedByteArray([0xE1, 0x10, 0x00, 0x00, 0x4D, 0x0C, 0x00, 0x59, 0x01, 0x08, 0x07, 0xA6, 0x02, 0x78, 0x00, 0x07, 0x03, 0x03])
+	check_eq(longest_choice, 1800, "setup: the longest choice skill rests 1800 ticks")
+	check_eq(bytes, by_hand, "the skills message's 18 bytes")
+	var read: NetProtocol.SkillsState = NetProtocol.decode_skills(by_hand)
+	var rests: Array[int] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		rests.append(read.state.cooldown(slot))
+	check(read.ok and read.tick == 4321 and read.state.resource == 77 and read.state.since_hurt == 120 and read.state.decay_tick == 7
+		and read.state.focus_tick == 3 and read.state.was_moving and read.moving and not read.alive, "and those bytes read as that")
+	check_eq(rests, [12, 345, 1800, 678] as Array[int], "each slot's rest in its cell")
+	check_eq(k.state.cooldown(Skills.Slot.CHOICE), longest_choice, "the longest choice skill's rest in the choice slot's cell is taken")
 	for n: int in bytes.size():
 		if NetProtocol.decode_skills(bytes.slice(0, n)).ok:
 			check(false, "the skills message cut to %d B is refused" % n)
-	var bad: Array[Array] = [[4, 1, Skills.max_resource() + 1, "a meter past the largest cap"],
-		[5, 2, Skills.max_cooldown() + 1, "a cooldown past the longest skill's"],
-		[11, 2, Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS + 1, "a paladin waiting past the fade's delay"],
-		[13, 1, Config.PALADIN_CONVICTION_DECAY_TICKS, "a fade rhythm past its rule"],
-		[14, 1, maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) + 1, "a focus rhythm past its rule"],
-		[15, 1, 0x08, "an unknown flag"]]
+	for slot: int in SkillState.SLOT_COUNT:
+		var past: PackedByteArray = bytes.duplicate()
+		past.encode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot, Skills.max_cooldown() + 1)
+		check(not NetProtocol.decode_skills(past).ok, "slot %d resting a tick past the longest skill's is refused" % slot)
+		var most: PackedByteArray = bytes.duplicate()
+		most.encode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * slot, Skills.max_cooldown())
+		check(NetProtocol.decode_skills(most).ok, "slot %d resting the longest skill's is taken" % slot)
+	var bad: Array[Array] = [[NetProtocol.SKILLS_RESOURCE_AT, 1, Skills.max_resource() + 1, "a meter past the largest cap"],
+		[NetProtocol.SKILLS_SINCE_HURT_AT, 2, Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS + 1, "a paladin waiting past the fade's delay"],
+		[NetProtocol.SKILLS_DECAY_AT, 1, Config.PALADIN_CONVICTION_DECAY_TICKS, "a fade rhythm past its rule"],
+		[NetProtocol.SKILLS_FOCUS_AT, 1, maxi(Config.ARCHER_FOCUS_GAIN_TICKS, Config.ARCHER_FOCUS_DRAIN_TICKS) + 1, "a focus rhythm past its rule"],
+		[NetProtocol.SKILLS_FLAGS_AT, 1, 0x08, "an unknown flag"]]
+	check(NetProtocol.decode_skills(bytes).ok, "(what the rows below spoil is taken whole)")
 	for row: Array in bad:
 		var b: PackedByteArray = bytes.duplicate()
 		var at: int = row[0]
@@ -417,6 +462,301 @@ func _check_skills_message_codec() -> void:
 		client_copy.tick(ARCHER, false, true)
 	check(host_copy.same_clock(client_copy) and client_copy.resource == 10 + 300 / Config.ARCHER_FOCUS_GAIN_TICKS,
 		"an archer's copy standing still: %d focus on both, no message" % client_copy.resource)
+
+
+## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
+func _check_choose_codec() -> void:
+	var op: int = NetProtocol.Op.CHOOSE
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 25],
+		"CHOOSE is request 23, of 25 (HAND came after it): its map and the choice (2 B)")
+	check(NetProtocol.op_has_map(op), "it names its map")
+	# A request is its number on the wire: the names in their order, a new one at the end only.
+	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE and HAND after them")
+	var keys: PackedStringArray = []
+	for key: String in NetProtocol.Op.keys():
+		keys.append(key.to_lower())
+	check(keys == NetProtocol.OP_NAMES and NetProtocol.OP_SIZES.size() == keys.size(), "the enum, the names and the sizes agree")
+	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 choice
+	for n: int in Collection.CHOICE_MAX + 1:
+		var f: NetProtocol.InputFrame = Main.choose_request(n)
+		f.seq = 50
+		f.map = Config.MAP_DUNGEON
+		var bytes: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		check_eq([bytes.size(), bytes[at], bytes[at + 1]], [at + 2, Config.MAP_DUNGEON, n], "a CHOOSE of %d: its two bytes" % n)
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
+		check(p.ok and p.frames.size() == 1 and p.frames[0].op == op and p.frames[0].map == Config.MAP_DUNGEON and p.frames[0].slot == n
+			and p.frames[0].same_request(f), "a CHOOSE of %d round trips" % n)
+		var other: NetProtocol.InputFrame = Main.choose_request((n + 1) % (Collection.CHOICE_MAX + 1))
+		other.map = f.map
+		check(not f.same_request(other), "another choice is another request")
+		check_eq(f.describe_op(), "choose map=%d choice=%d" % [Config.MAP_DUNGEON, n], "its log line")
+	var whole: NetProtocol.InputFrame = Main.choose_request(2)
+	var good: PackedByteArray = NetProtocol.encode_inputs([whole] as Array[NetProtocol.InputFrame])
+	check(NetProtocol.decode_inputs(good).ok, "(what is spoiled below is taken whole)")
+	check(not NetProtocol.decode_inputs(good.slice(0, good.size() - 1)).ok, "a CHOOSE a byte short is refused")
+	var long: PackedByteArray = good.duplicate()
+	long.append(0)
+	check(not NetProtocol.decode_inputs(long).ok, "a CHOOSE a byte long is refused")
+	var no_map: PackedByteArray = good.duplicate()
+	no_map[at] = Config.MAP_COUNT
+	check(not NetProtocol.decode_inputs(no_map).ok, "a CHOOSE naming no map is refused")
+	for past: int in [Collection.CHOICE_MAX + 1, 255]:
+		var b: PackedByteArray = good.duplicate()
+		b[at + 1] = past
+		check(not NetProtocol.decode_inputs(b).ok, "a CHOOSE of %d is refused (the whole packet)" % past)
+	var none_such: PackedByteArray = good.duplicate()
+	none_such[at - 1] = NetProtocol.Op.size()
+	check(not NetProtocol.decode_inputs(none_such).ok, "request 25 is none yet")
+
+
+## v29: the HAND request (a villager's request handed over): request 24, the last, 3 B: its map, the villager's place in VillagerTalk.IDS, the
+## low byte of the day it was asked on.
+func _check_hand_codec() -> void:
+	var op: int = NetProtocol.Op.HAND
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 25],
+		"HAND is request 24, the last: its map, the villager and the day's low byte (3 B)")
+	check(NetProtocol.op_has_map(op), "it names its map")
+	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 villager, u8 day
+	for i: int in VillagerTalk.IDS.size():
+		var day: int = [1, 255, 256, 0x1234][i % 4]
+		var f: NetProtocol.InputFrame = Main.request(op, i, day)
+		f.seq = 50
+		f.map = Config.MAP_SURFACE if i % 2 == 0 else Config.MAP_DUNGEON
+		var bytes: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		check_eq([bytes.size(), bytes[at], bytes[at + 1], bytes[at + 2]], [at + 3, f.map, i, day & 0xFF], "a HAND to villager %d on day %d: its three bytes" % [i, day])
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
+		check(p.ok and p.frames.size() == 1 and p.frames[0].op == op and p.frames[0].map == f.map and p.frames[0].slot == i
+			and p.frames[0].count == day & 0xFF, "a HAND to villager %d round trips, its day as the low byte" % i)
+		check_eq(p.frames[0].describe_op() if p.ok else "", "hand map=%d villager=%d day=%d" % [f.map, i, day & 0xFF], "its log line")
+		var other: NetProtocol.InputFrame = Main.request(op, (i + 1) % VillagerTalk.IDS.size(), day)
+		other.map = f.map
+		var later: NetProtocol.InputFrame = Main.request(op, i, day + 1)
+		later.map = f.map
+		check(not f.same_request(other) and not f.same_request(later), "another villager's, another day's: another request")
+	var literal: NetProtocol.InputFrame = Main.request(op, 2, 0x0A0B)
+	literal.map = Config.MAP_SURFACE
+	var good: PackedByteArray = NetProtocol.encode_inputs([literal] as Array[NetProtocol.InputFrame])
+	check_eq(good.slice(at - 1), PackedByteArray([24, 0, 2, 0x0B]), "a HAND on the surface to villager 2 on day 0x0A0B: 24, 0, 2, 0x0B")
+	check(NetProtocol.decode_inputs(good).ok, "(what is spoiled below is taken whole)")
+	check(not NetProtocol.decode_inputs(good.slice(0, good.size() - 1)).ok, "a HAND a byte short is refused")
+	var long: PackedByteArray = good.duplicate()
+	long.append(0)
+	check(not NetProtocol.decode_inputs(long).ok, "a HAND a byte long is refused")
+	var no_map: PackedByteArray = good.duplicate()
+	no_map[at] = Config.MAP_COUNT
+	check(not NetProtocol.decode_inputs(no_map).ok, "a HAND naming no map is refused")
+	for past: int in [VillagerTalk.IDS.size(), 255]:
+		var b: PackedByteArray = good.duplicate()
+		b[at + 1] = past
+		check(not NetProtocol.decode_inputs(b).ok, "a HAND to villager %d, whom the table has not, is refused (the whole packet)" % past)
+	for day: int in [0, 255]:
+		var b2: PackedByteArray = good.duplicate()
+		b2[at + 2] = day
+		check(NetProtocol.decode_inputs(b2).ok, "any day's low byte is one (%d)" % day)
+
+
+## v29: a session's villagers ask for nothing, so the host refuses every HAND with that (VillagerTalk.WHY_SESSION), whoever it names,
+## whatever day it says and however its sender stands; nobody is served, no favour is counted, no world message goes out for it.
+func _check_hand_refused() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	var am: NetMember = hm(r, ac)
+	_tick(r, 4)
+	var progress: WorldProgress = r.host.world_progress()
+	if not check(progress != null and progress.served.is_empty() and progress.tales.is_empty(), "setup: the session's world has its progress, nobody served"):
+		_free_rig(r)
+		return
+	var revision: int = progress.revision
+	var told: int = ac.s.client.tally_msgs
+	var why: String = VillagerTalk.WHY_SESSION
+	var refused: int = am.refused(why)
+	ac.s.queue_op(Main.request(NetProtocol.Op.HAND, 2, progress.day))
+	_tick(r, 2 * r.delay + 4)
+	check_eq(am.refused(why) - refused, 1, "a client's HAND reaches the host and is refused: a session's villagers ask for nothing")
+	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d hand map=%d villager=2 day=%d: %s" % [
+		am.slot, Config.MAP_SURFACE, progress.day & 0xFF, why])), "said so in the host's log, with the villager and the day it named")
+	var own: int = r.s.local.refused(why)
+	r.s.queue_op(Main.request(NetProtocol.Op.HAND, 0, progress.day))
+	_tick(r, 4)
+	check_eq(r.s.local.refused(why) - own, 1, "the host's own HAND too")
+	# Every one: each villager, another day's, another map's, a downed player's. That answer comes before any other.
+	refused = am.refused(why)
+	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
+	var budget: int = am.op_budget
+	var sent: int = 0
+	for i: int in VillagerTalk.IDS.size():
+		r.host.run_frame(am, _hand(Config.MAP_SURFACE, i, progress.day))
+		sent += 1
+	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day + 1))
+	r.host.run_frame(am, _hand(Config.MAP_DUNGEON, 1, progress.day))
+	am.player.take_hit(Config.PLAYER_HP_MAX)
+	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day))
+	sent += 3
+	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(why) - refused == sent
+		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
+		"each villager, another day's, another map's, a downed player's: that answer each time, never another, no budget spent (%s)" % [am.ops_refused])
+	_tick(r, 2 * r.delay + 4)
+	check(progress.served.is_empty() and progress.tales.is_empty() and progress.revision == revision and ac.s.client.tally_msgs == told,
+		"nothing changed: nobody served, no favour counted, the progress' revision, no world message for it")
+	_free_rig(r)
+
+
+## A HAND request on map `map` to villager `i` of VillagerTalk.IDS, asked on day `day`.
+static func _hand(map: int, i: int, day: int) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, i, day)
+	f.map = map
+	return f
+
+
+## v29: the day's cells of the world message in a session. A world played alone to its fifth day, with villagers served, favours counted, a
+## pilgrim road repaid and the day marked, is hosted: the joiner is told all of it but the marks, keeps the favours and the road in its
+## progress, and the day, its tier and who was served beside its clock only: its progress stays a new world's there, so its villagers say
+## what they said before these cells were sent. A favour more on the host (none can be done in a session: set here) is one message more;
+## a mark is none.
+func _check_day_cells() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var p: WorldProgress = r.host.world_progress()
+	if not check(p != null and p.day == 1, "setup: the session's world has its progress"):
+		_free_rig(r)
+		return
+	p.day = 5
+	p.day_tier = 1
+	p.serve(&"farmer")
+	p.serve(&"miller")
+	p.tales[&"farmer"] = 3
+	p.tales[&"miller"] = 255
+	p.tales[&"baker"] = 4
+	p.bought[&"stone"] = 120
+	p.set_road_place(0, 2)
+	p.set_road_place(1, 20)
+	p.set_road_place(3, 0)  # the fourth road: the cell's high byte
+	p.mark(WorldProgress.MARK_LAMPS)
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	_tick(r, 2 * r.delay + 4)
+	var c: SessionClient = ac.s.client
+	var hour: NetProtocol.WorldState = c.hour
+	if not check(hour != null and hour.ok and c.progress != null and c.bad_tally == 0, "the joiner took the world message"):
+		_free_rig(r)
+		return
+	check(hour.day == 5 and hour.day_tier == 1 and hour.served == 0b1001 and hour.bought.is_empty() and hour.tales == PackedByteArray([3, 0, 0, 255])
+		and hour.road == p.road and p.road == 0xF01D, "it was told the day, its tier, the farmer and the miller served, their favours, the roads' two bytes (%d %d %d %s %d)" % [
+		hour.day, hour.day_tier, hour.served, hour.tales, hour.road])
+	check(c.progress.tales == ({&"farmer": 3, &"miller": 255} as Dictionary[StringName, int]) and c.progress.road == 0xF01D
+		and c.progress.road_place(0) == 2 and c.progress.road_place(1) == WorldProgress.ROAD_PLACE_MAX and c.progress.road_place(2) == -1 and c.progress.road_place(3) == 0,
+		"its progress keeps the favours of the villagers the table has and the road (%s %d)" % [c.progress.tales, c.progress.road])
+	check(c.progress.day == 1 and c.progress.day_tier == 0 and c.progress.served.is_empty() and c.progress.bought.is_empty()
+		and c.progress.marks == 0 and c.progress.marks_yesterday == 0,
+		"and is a new world's in what something reads: the first day, tier 0, nobody served; nothing bought, no marks")
+	# What that keeps as it was: a villager's lines begin at a line of the progress' day, so with the host's day they would begin elsewhere.
+	var fresh: WorldProgress = WorldProgress.new()
+	var told: WorldProgress = WorldProgress.new()
+	told.day = hour.day
+	var differ: int = 0
+	for id: StringName in VillagerTalk.IDS:
+		check_eq(VillagerTalk.lines_for(id, DayClock.Phase.DAY, c.progress, ac.s.world.data, Weather.Kind.CLEAR, false, false),
+			VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false), "%s says to the joiner what it said to one before" % id)
+		if VillagerTalk.lines_for(id, DayClock.Phase.DAY, told, ac.s.world.data, Weather.Kind.CLEAR, false, false) \
+				!= VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false):
+			differ += 1
+	check(differ > 0, "(with the day taken into the progress %d of them would begin at another line: why it is not)" % differ)
+	if ac.s.day == null:
+		ac.s.day = DayClock.new()  # this rig's joiner has no clock of its own, and without one no sky
+	check(ac.s.sky_day() == Weather.session_key(hour.clock, hour.tick, c.host_now()) and ac.s.sky_day() >= Weather.SESSION_DAYS,
+		"the joiner's sky goes by the session's key as before (%d), not by the day it was told" % ac.s.sky_day())
+	# Later: a favour more is a message more (the progress moved), a mark is none (the host's alone).
+	var msgs: int = c.tally_msgs
+	p.mark(WorldProgress.MARK_LED)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(c.tally_msgs, msgs, "a mark of the day sends nothing")
+	p.served.clear()
+	p.serve(&"smith")
+	p.tales.erase(&"miller")
+	_tick(r, 2 * r.delay + 4)
+	check(c.tally_msgs == msgs + 1 and c.hour.served == 0b0100 and c.hour.tales == PackedByteArray([3, 0, 1])
+		and c.progress.tales == ({&"farmer": 3, &"smith": 1} as Dictionary[StringName, int]) and c.progress.served.is_empty(),
+		"the smith served and the miller's favours gone on the host: one message, the joiner's favours follow (%s)" % [c.progress.tales])
+	check(p.set_road_place(0, -1) and p.road_place(0) == -1, "setup: the first road's repaid place taken back")
+	_tick(r, 2 * r.delay + 4)
+	check(c.tally_msgs == msgs + 2 and c.progress.road == p.road and c.progress.road_place(0) == -1 and c.progress.road_place(1) == 14 and c.progress.road_place(3) == 0,
+		"the road too")
+	check_eq(c.bad_tally, 0, "no world message was refused")
+	_free_rig(r)
+
+
+## v29: no host takes a choice yet. A world whose classes chose while it was played alone is hosted with those cells as they are; nobody's
+## key 3 holds a skill there; a CHOOSE, the host's own or a client's, whatever it names and however its sender stands, is refused as key 3 is
+## and changes nothing; the cooldown every skills message carries for that slot is 0.
+func _check_choose_refused() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var col: Collection = r.host.collection()
+	var paladin: int = Config.CLASSES.find(PALADIN)
+	var archer: int = Config.CLASSES.find(ARCHER)
+	check(col != null and col.choose(paladin, 2) and col.choose(archer, 1), "setup: the world's paladin and archer chose their skills, alone")
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
+	var am: NetMember = hm(r, ac)
+	_tick(r, 4)
+	var cells: PackedByteArray = col.chosen()
+	check(ac.s.client.collection.chosen() == cells and cells[paladin] == 2 and cells[archer] == 1, "the client has the world's chosen skills")
+	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
+		"and nobody's key 3 holds one: the host's player, its player of the client, the client's own")
+	# Whatever stands in the slot on the host, key 3 starts nothing and the slot never rests: the client's player there, and the host's own
+	# with the very skill its class chose in this world.
+	var locked: int = 0
+	for m: NetMember in [am, r.s.local]:
+		var cls: String = m.player.class_id()
+		m.player.skills.choice = Skills.choice_numbered(cls, col.chosen_at(Config.CLASSES.find(cls)))
+		locked = m.refused(Skills.WHY_LOCKED)
+		skill_frame(r, m, _skill(Config.MAP_SURFACE, beside(m), Skills.Slot.CHOICE, m.player.sim_position + Vector2(0, 80)))
+		check(Skills.is_choice(m.player.skills.choice) and m.refused(Skills.WHY_LOCKED) == locked + 1 and m.player.action_anim < 0
+			and m.player.skills.cooldown(Skills.Slot.CHOICE) == 0, "key 3 with the %s's chosen skill put into the host's slot: locked all the same" % cls)
+		m.player.skills.choice = &""
+	# A client's CHOOSE and the host's own, through their frames.
+	var revision: int = col.revision
+	var sent: int = r.host.collection_msgs_sent
+	locked = am.refused(Skills.WHY_LOCKED)
+	ac.s.queue_op(Main.choose_request(2))
+	_tick(r, 2 * r.delay + 4)
+	check_eq(am.refused(Skills.WHY_LOCKED) - locked, 1, "a client's CHOOSE reaches the host and is refused as key 3 is")
+	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d choose map=%d choice=2: %s" % [
+		am.slot, Config.MAP_SURFACE, Skills.WHY_LOCKED])), "said so in the host's log, with the choice it named")
+	var own: int = r.s.local.refused(Skills.WHY_LOCKED)
+	r.s.queue_op(Main.choose_request(1))
+	_tick(r, 4)
+	check_eq(r.s.local.refused(Skills.WHY_LOCKED) - own, 1, "the host's own CHOOSE too")
+	# Every one: none (0), a choice the class has not (3), another map's, a downed player's. Locked comes before any other answer.
+	locked = am.refused(Skills.WHY_LOCKED)
+	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
+	var budget: int = am.op_budget
+	for n: int in [0, 3]:
+		r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, n))
+	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_DUNGEON, Vector2i.ZERO, 2))
+	am.player.take_hit(Config.PLAYER_HP_MAX)
+	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, 2))
+	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(Skills.WHY_LOCKED) - locked == 4
+		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
+		"none, a third choice, another map's, a downed player's: locked each time, never another answer, no budget spent (%s)" % [am.ops_refused])
+	_tick(r, 2 * r.delay + 4)
+	check(col.chosen() == cells and col.revision == revision and r.host.collection_msgs_sent == sent
+		and ac.s.client.collection.chosen() == cells, "nothing changed: the chosen skills, the collection's revision, no message of it")
+	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
+		"nor anybody's key 3")
+	# The skills messages of all this: 18 B each, the choice slot's cooldown 0 on the host and on the client's copy.
+	var msg: PackedByteArray = NetProtocol.encode_skills(r.s.tick, am.player.skills, false, am.player.vitals.alive())
+	var skills_bytes: int = r.bytes_by_kind.get("skills", 0)
+	check(r.host.skills_msgs_sent > 0 and skills_bytes == r.host.skills_msgs_sent * NetProtocol.SKILLS_SIZE,
+		"setup: the client got its skills messages (%d of %d B)" % [r.host.skills_msgs_sent, NetProtocol.SKILLS_SIZE])
+	check_eq([am.player.skills.cooldown(Skills.Slot.CHOICE), msg.decode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * Skills.Slot.CHOICE),
+		ac.s.local.player.skills.cooldown(Skills.Slot.CHOICE), r.s.local.player.skills.cooldown(Skills.Slot.CHOICE)], [0, 0, 0, 0],
+		"the choice slot never rests in a session: 0 on the host, in its message, on the client, for the host's own player")
+	_free_rig(r)
 
 
 # --- the host against a malicious client --------------------------------------------------------------------
@@ -940,6 +1280,47 @@ static func _cycle(t: int, offset: int, slot: int, skill_at: Vector2, foe: Vecto
 ## Which turn of three a player whose cycle starts `offset` ticks late is in at tick `t`.
 static func _turn(t: int, offset: int) -> int:
 	return posmod(floori((t - offset) / 120.0), 3)
+
+
+## format-29: the welcome names the generator the host's dungeons were made by (the world file's DGEN). A client takes none that names
+## a generator this build has not: it ends as on any bad welcome, before it looks at the world that came. (With this game's number the same
+## welcome goes on to the world, which this bare client never got: another end, so the first is the number's.)
+func _check_welcome_generator() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	r.host.on_hello(171, NetProtocol.encode_hello(NetProtocol.class_index(MINER)))
+	if not check(r.host.streams.has(171), "setup: the host sends its world to the joiner"):
+		_free_rig(r)
+		return
+	var welcome: PackedByteArray = NetProtocol.encode_welcome(r.host._welcome_for(r.host.streams[171]))  # what it gets once its world has come
+	if not check(NetProtocol.decode_welcome(welcome).ok and welcome[NetProtocol.WELCOME_DUNGEON_GEN_AT] == WorldSave.DUNGEON_GEN,
+			"the host's welcome reads and names this game's generator (%d B)" % welcome.size()):
+		_free_rig(r)
+		return
+	var ends: Array[String] = []
+	for gen: int in [WorldSave.DUNGEON_GEN, WorldSave.DUNGEON_GEN + 1]:
+		var payload: PackedByteArray = welcome.duplicate()
+		payload[NetProtocol.WELCOME_DUNGEON_GEN_AT] = gen
+		var c: Client = Client.new()
+		c.s = CaptureSession.new()
+		add_node(c.s)
+		c.s.set_physics_process(false)
+		c.s.set_process(false)
+		c.s.role = NetSession.Role.CLIENT
+		c.s.options = CliOptions.new()
+		c.s.client = SessionClient.new(c.s)
+		var codes: Array[int] = []
+		c.s.ended.connect(func(_reason: String, code: int) -> void: codes.append(code))
+		c.s.client.on_welcome(payload)
+		await await_frames(2)
+		ends.append("%s %s" % [c.s.end_reason, codes])
+		check(c.s.over and c.s.local == null and c.s.members.is_empty(), "a welcome naming generator %d: this bare client ends, nobody made (%s)" % [gen, c.s.end_reason])
+		_owned_nodes.erase(c.s)
+		c.s.get_parent().remove_child(c.s)
+		c.s.free()
+	check_eq(ends[1], "failed: bad welcome %s" % [[NetSession.EXIT_FAILED] as Array[int]], "format-29: a generator this game has not: the welcome is no welcome")
+	check(ends[0] != ends[1] and ends[0].begins_with("world mismatch:"), "(this game's generator: the welcome is taken, and it is the world that is missing: %s)" % ends[0])
+	_free_rig(r)
 
 
 ## A hello of version 10 (an M8 build) is refused with `version`; that client ends cleanly.

@@ -1125,4 +1125,14 @@ func _check_call_and_wipe_on_rig() -> void:
 	check(ca.pools.is_empty() and _up_of(ca, adds) == 0, "no pool or one it called left on the client (%d pools, %d up)" % [ca.pools.size(),
 		_up_of(ca, adds)])
 	check(mirror != null and mirror.pillars[0].whole() and c.dungeon2.data.blockers.has(tile), "the pillar stands whole again there and blocks")
+	# format-29: a call kept on the saint's fight is the world message's second boss's cell (the leader's stays 0), and the client's
+	# mirror of the saint takes it.
+	var told: int = c.s.client.tally_msgs
+	f.call_back()
+	check(f.called and r.host.called_bits() == 1 << WorldProgress.BOSS_SAINT, "the saint called: the host's second call bit")
+	_ticks_drawn(r, c, r.delay * 2 + 4)
+	mirror = _mirror2(r, c)
+	var hour: NetProtocol.WorldState = c.s.client.hour
+	check(c.s.client.tally_msgs == told + 1 and hour != null and hour.called == 2 and hour.called_at(WorldProgress.BOSS_SAINT)
+		and not hour.called_at(WorldProgress.BOSS_LEADER) and mirror != null and mirror.called, "one world message says so, and the saint's mirror is called")
 	_free_rig(r)

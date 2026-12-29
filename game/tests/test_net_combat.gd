@@ -35,6 +35,13 @@ var rig_dungeon2: bool = false
 class CaptureSession:
 	extends NetSession
 	var wire: Array[Array] = []
+	## format-29 (review): every entry this machine said (collection_grew) from its first message on, as "id place". A listener a test connects
+	## after _join misses what the welcome's own messages would have said.
+	var grew: PackedStringArray = []
+
+	func _init() -> void:
+		super()
+		collection_grew.connect(func(id: StringName, at: int) -> void: grew.append("%s %d" % [id, at]))
 
 	func send_world(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "world", payload])
@@ -96,6 +103,12 @@ class CaptureSession:
 
 	func send_tally(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "tally", payload])
+
+	func send_world_rows(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "rows", payload])  # format-29: the collection message
+
+	func send_worn(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "worn", payload])  # format-29: a player's worn look
 
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
@@ -605,6 +618,10 @@ func _deliver(c: Client, kind: String, payload: PackedByteArray) -> void:
 			c.s.client._apply_wild(payload, kind == "wild_key")  # M11c
 		"tally":
 			c.s.client.on_tally(payload)
+		"rows":
+			c.s.client.on_world_rows(payload)  # format-29
+		"worn":
+			c.s.client.on_worn(payload)  # format-29
 		"roster":
 			c.s.client.on_roster(payload)  # v21
 		"stash":

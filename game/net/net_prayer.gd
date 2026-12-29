@@ -106,6 +106,8 @@ static func _role(p: Player, role: int, face: int = -1, from: int = -1) -> void:
 ## `on_surface`: this client's map is the surface).
 func apply(s: NetSession, events: Array[NetProtocol.PrayerEvent], local_tick: int, on_surface: bool) -> void:
 	for e: NetProtocol.PrayerEvent in events:
+		if e.kind == NetProtocol.PrayerEvent.Kind.FOOD:
+			continue  # format-29: on the wire, played by nothing yet (no host sends one)
 		if e.kind == NetProtocol.PrayerEvent.Kind.ZEAL:
 			if e.pct > 0:
 				zeal[e.slot] = Vector2i(e.pct, e.tick + e.ticks)

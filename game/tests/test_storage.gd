@@ -206,6 +206,27 @@ func _check_transfer() -> void:
 	check(m.ok() and back != null and back.durability == 33 and chest.slots[4] == null, "taken back worn (33)")
 	check_eq(Storage.take(chest, inv, 4).why, Storage.WHY_EMPTY, "an empty chest slot: nothing")
 	check_eq(Storage.take(chest, inv, 99).why, Storage.WHY_EMPTY, "outside the chest: nothing")
+	# format-29 (review): a marked piece goes in and comes out with all that is its own (Storage.moved: its rune, second element and tempered
+	# uses beside its durability). Before, only a session's test said so.
+	var marked_chest: WorldData.Chest = WorldData.Chest.new()
+	var marked_inv: Inventory = Inventory.new()
+	marked_inv.add(&"sword_t1", 1)
+	var piece: ItemStack = marked_inv.stack_at(0)
+	piece.durability = 21
+	piece.rune = 9
+	piece.element2 = 2
+	piece.tempered = 3
+	var words: String = str(piece)
+	m = Storage.store(marked_chest, marked_inv, 0)
+	var held: ItemStack = marked_chest.slots[0]
+	check(m.ok() and marked_inv.stack_at(0) == null and held != null and held.marked(), "a marked sword goes in")
+	check_eq([str(held), held.rune, held.element2, held.tempered, held.durability], [words, 9, 2, 3, 21],
+		"in the chest it has its rune, second element, tempered uses and durability")
+	m = Storage.take(marked_chest, marked_inv, 0)
+	var out: ItemStack = marked_inv.stack_at(0)
+	check(m.ok() and marked_chest.slots[0] == null and out != null, "and comes out")
+	check_eq([str(out), out.rune, out.element2, out.tempered, out.durability], [words, 9, 2, 3, 21], "with them all, as it went in")
+	check(words.contains("rune=9") and words.contains("element2=2") and words.contains("tempered=3"), "(its words name the three: %s)" % words)
 	# A full chest refuses, nothing changes.
 	var full: WorldData.Chest = WorldData.Chest.new()
 	for i: int in full.slots.size():

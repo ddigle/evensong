@@ -14,7 +14,7 @@
 
 ## 지금
 - 2026-12-28, main `12d6ab40`에서 읽었다. 상수는 `game/core/config.gd`, 규칙은 `game/items/gear.gd`와 `element.gd`다
-- 입는 것은 갑옷 한 칸이다. 철 4, 은 5, 희귀 5(`ARMOR_DEFENCE`). 무기는 철 150%, 은 200%(`GEAR_DAMAGE_PCT`)
+- 입는 칸은 여섯이고(형식 29) 지금 있는 물건은 상의뿐이다. 철 4, 은 5, 희귀 5(`ARMOR_DEFENCE`). 무기는 철 150%, 은 200%(`GEAR_DAMAGE_PCT`)
 - 적의 공격은 모두 갑옷을 거친다(`Player.take_hit`의 `armored`). 거치지 않는 것은 아군 공격(`FRIENDLY_FIRE`)과 시험, 독뿐이다
 - 재료: 은 한 벌은 무기 4 + 갑옷 6 = 주괴 10(`SILVER_RECIPES`), 철 갑옷은 철 3 + 구리 1(`STATION_RECIPES`), 희귀 갑옷은 희귀 정수 3 + 고운 가죽 2(`COLLECTION_RECIPES`, 만들기는 누구나, 재료는 아처만). 닳은 장비는 바닥에 버릴 수 없다(`WorldItems.drop_refusal`). 남에게 주려면 새것이거나 상자를 거쳐야 한다
 - 문서끼리, 또는 문서와 코드가 다른 곳
