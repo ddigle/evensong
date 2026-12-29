@@ -2,13 +2,13 @@
 """Four icons that people who did not know them could not name, drawn anew by hand: no generation. armor_t1 (a face, a bug), wild_healing (a face), snare (the letter Q),
 hide_worn (planks, a stump).
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
-The cuirass has the cut of armor_t2's with an open neck and dull gold; the herb has its leaves apart and its berries under them, as on the seed's bag; the
+The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
 snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
 hide_fine's, with a bite out of one side and no hole (with one it is a stump)."""
 from hats import draw
 
 REDRAWN = {
-    "armor_t1": ({"k": "1a1319", "n": "3a3d44", "N": "5a5d63", "i": "7f8385", "I": "a8aba9", "J": "d3d5d0", "y": "a06a1e", "Y": "d69a34", "W": "f6d27a", "b": "5a3318"}, """
+    "armor_t1": ({"k": "1a1319", "n": "322d2d", "N": "6f7171", "i": "989a96", "I": "b7b9ba", "J": "e6e5e0", "y": "a87a08", "Y": "d09902", "W": "f6bd13", "b": "514d49"}, """
 ................
 ...kkk....kkk...
 ..kiIIkkkkiiNk..
