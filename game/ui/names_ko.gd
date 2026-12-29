@@ -851,11 +851,22 @@ static func ore_bought(ore: StringName) -> String:
 	return ORE_BOUGHT.format({"price": Shop.price_of(ore)})
 
 
-## What silver is to be had for, said the first time it is short: `id` from his own bag, or (empty) what lies outside.
-static func sells_how(id: StringName) -> String:
+## What silver is to be had for, said the first time it is short: `id` from his own bag, or (empty) what lies outside of the lanes he still buys
+## today (`outside`; "": none of them).
+static func sells_how(id: StringName, outside: Array[StringName] = [&"herb", &"wood"]) -> String:
 	if id.is_empty():
-		return SELLS_NONE.format({"price": Shop.pays_for(&"log")})
+		var things: PackedStringArray = []
+		for lane: StringName in outside:
+			things.append(SELLS_OUTSIDE[lane])
+		if things.is_empty():
+			return ""
+		var last: String = josa(things[-1], "을", "를")
+		return SELLS_NONE.format({"things": last if things.size() == 1 else josa(things[0], "이나 ", "나 ") + last, "price": Shop.pays_for(&"log")})
 	return SELLS_HOW.format({"item": josa(item(id), "을", "를"), "price": Shop.pays_for(id)})
+
+
+static func still_buys(lane: StringName, left: int) -> String:
+	return (STILL_BUYS if left > 0 else SOLD_TODAY).format({"lane": LANES[lane], "left": left})
 
 
 ## `text` (a NEXT_INPUT line) for input `of` of station `what`.
@@ -1160,6 +1171,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# The merchant and the storage chest.
 	Shop.WHY_MONEY: "은화가 모자랍니다", Shop.WHY_SOLD_OUT: "다 팔렸습니다 · 나중에 다시 들어옵니다", Shop.WHY_FULL: "가방이 가득 찼습니다",
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
+	Shop.WHY_DAY: "오늘은 이런 물건을 더 사지 않습니다 · 내일 다시 삽니다",
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
@@ -1554,7 +1566,14 @@ const ERRAND_COUNT: String = "{item} {have}/{need}"
 const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The merchant's price is past his silver for the first time (Main._say_what_sells). PROVISIONAL words.
 const SELLS_HOW: String = "{item} 팔면 하나 {price}닢 · 가방에서 그 칸을 고르세요"
-const SELLS_NONE: String = "들의 약초나 통나무를 가져오면 상인이 하나 {price}닢에 삽니다"
+const SELLS_NONE: String = "들의 {things} 가져오면 상인이 하나 {price}닢에 삽니다"
+const SELLS_OUTSIDE: Dictionary[StringName, String] = {&"herb": "약초", &"wood": "통나무"}
+## What the merchant still buys today of a lane (Config.SHOP_LANES), and the note when his day's money ended within a stack. PROVISIONAL words.
+const LANES: Dictionary[StringName, String] = {&"stone": "돌", &"mushroom": "버섯", &"herb": "약초", &"potion": "약제", &"wood": "나무",
+	&"ore": "광물과 장비", &"hunt": "사냥감"}
+const STILL_BUYS: String = "{lane} · 오늘 {left}닢어치 더 삽니다"
+const SOLD_TODAY: String = "{lane} · 오늘은 더 사지 않습니다 · 내일 다시 삽니다"
+const SOLD_PART: String = "오늘은 여기까지 삽니다 · 남은 것은 내일 다시 삽니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
