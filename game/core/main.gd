@@ -1808,6 +1808,8 @@ func step_day() -> void:
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 		_grow_wild(world_progress().day)
+		if shop_open():
+			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land != null and land.data != null:
 		star.follow(land.data, sky_day(), day_clock.ticks)
@@ -4382,6 +4384,7 @@ func open_shop(tile: Vector2i) -> void:
 	var col: Collection = world_collection()
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
 	hud.shop.class_id = player.class_id()
+	hud.shop.day = sale_day()
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -4412,20 +4415,33 @@ var _sells_told: bool = false
 func _say_what_sells(why: String) -> void:
 	if why != Shop.WHY_MONEY or _sells_told:
 		return
+	var outside: Array[StringName] = []
+	for id: StringName in [&"wild_healing", &"log"] as Array[StringName]:
+		if Shop.still_buys(id, sale_day()) > 0:
+			outside.append(Shop.lane_of(id))
+	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day()), outside)
+	if text.is_empty():
+		return  # none of it today
 	_sells_told = true
-	hud.note(NamesKo.sells_how(best_to_sell(player.inventory)), Config.NOTE_GOAL_MS)
+	hud.note(text, Config.NOTE_GOAL_MS)
+
+
+## The progress of the world whose day the merchant buys by (Config.SHOP_DAY_BUYS); null, he buys without an end, in a session: its host counts no
+## day yet, and what was spent would never come back.
+func sale_day() -> WorldProgress:
+	return null if _in_session() else world_progress()
 
 
 ## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
-## (&"": none): never what is hard to come by.
-static func best_to_sell(inv: Inventory) -> StringName:
+## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys).
+static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringName:
 	var out: StringName = &""
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
 			continue
-		var brings: int = Shop.pays_for(s.id) * inv.count_of(s.id)
+		var brings: int = mini(Shop.pays_for(s.id) * inv.count_of(s.id), Shop.still_buys(s.id, day))
 		if brings > most:
 			most = brings
 			out = s.id
@@ -4483,13 +4499,18 @@ func shop_sell(slot: int, whole: bool) -> void:
 			return
 		_shop_request(NetProtocol.Op.SELL, slot, whole, hint)
 		return
-	var d: Shop.Deal = shop.sell(player.inventory, slot, whole)
+	var d: Shop.Deal = shop.sell(player.inventory, slot, whole, sale_day())
 	if d.ok():
+		if d.cut:
+			hud.note(NamesKo.SOLD_PART, Config.NOTE_GOAL_MS)
 		print("EVENSONG_SHOP sell item=%s count=%d got=%d left=%d money=%d" % [d.item, d.count, d.money, d.left,
 			Shop.money_in(player.inventory)])
 	else:
 		hud.shop.flash(d.why, -1, slot)
-		say_refused(d.why)
+		if d.why == Shop.WHY_DAY:
+			say_refused_text(NamesKo.still_buys(Shop.lane_of(d.item), 0))
+		else:
+			say_refused(d.why)
 		print("EVENSONG_SHOP sell refused slot=%d item=%s: %s" % [slot, d.item, d.why])
 	hud.shop.queue_redraw()
 

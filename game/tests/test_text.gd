@@ -320,6 +320,10 @@ func _check_fits() -> void:
 			var held: InfoCard.Content = InfoCard.of_stack(stack)
 			held.line(NamesKo.hint("store"))
 			tallest = maxi(tallest, maxi(_card_fits(held, "%s %d" % [id, g]), _card_fits(InfoCard.of_sale(stack), "%s %d sold" % [id, g])))
+			for spent: int in [0, Config.SHOP_DAY_BUYS[0] - 1, Config.SHOP_DAY_BUYS[0]] as Array[int]:
+				var day: WorldProgress = WorldProgress.new()
+				day.bought[Shop.lane_of(id)] = spent
+				tallest = maxi(tallest, _card_fits(InfoCard.of_sale(stack, null, null, day), "%s %d, %d spent today" % [id, g, spent]))
 	var inv: Inventory = Inventory.new()
 	var shop: Shop = Shop.new()
 	for i: int in Shop.offers().size():
@@ -1017,11 +1021,31 @@ func _check_main() -> void:
 			var n: int = of[1]
 			p.inventory.add(id, n)
 		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		var today: WorldProgress = main.sale_day()
+		check(today != null and today == main.world_progress() and main.hud.shop.day == today, "alone the merchant's day is the world's")
+		today.bought[&"herb"] = Config.SHOP_DAY_BUYS[0]
+		check_eq(Main.best_to_sell(p.inventory, today), &"mushroom_a", "the herbs' money spent: the next best")
+		check(NamesKo.sells_how(&"", [&"herb"]).begins_with("들의 약초를 ") and NamesKo.sells_how(&"", [&"wood"]).begins_with("들의 통나무를 ")
+			and NamesKo.sells_how(&"", []).is_empty(), "what lies outside: only the lanes he still buys")
+		check_eq(NamesKo.LANES.keys(), Config.SHOP_LANES.keys(), "every lane has its name")
 		p.inventory.clear()
 		main.hud._note_texts.clear()
 		main.hud._note_until.clear()
 		main.shop_buy(0)
 		check(main.hud._note_texts.is_empty(), "once a sitting")
+		# The day's money: a stack cut short says so, the next click is refused with tomorrow, the card says the same.
+		p.inventory.add(&"log", 60)
+		var logs: int = _slot_of(p.inventory, &"log")
+		var card: InfoCard.Content = InfoCard.of_sale(p.inventory.stack_at(logs), p.inventory, p, today)
+		check(card.says(NamesKo.still_buys(&"wood", Config.SHOP_DAY_BUYS[0])) and card.says("50개에 100"), "the card: what he still buys, and what the stack brings today")
+		main.shop_sell(logs, true)
+		check(p.inventory.count_of(&"log") == 10 and today.bought[&"wood"] == Config.SHOP_DAY_BUYS[0] and main.hud._note_texts.has(NamesKo.SOLD_PART), "sold in part, and told why")
+		main.shop_sell(logs, false)
+		check_eq(main.hud.refused_now(), NamesKo.still_buys(&"wood", 0), "no more today")
+		check(p.inventory.count_of(&"log") == 10 and InfoCard.of_sale(p.inventory.stack_at(logs), p.inventory, p, today).says(NamesKo.still_buys(&"wood", 0)), "and the card")
+		today.bought.clear()
+		main.hud._refused_until = 0
+		p.inventory.clear()
 		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
 		p._press_taken = false
 		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))

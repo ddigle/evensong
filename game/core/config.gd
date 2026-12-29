@@ -1014,6 +1014,21 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
 }
+## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
+## past the last: the last's). One purse for the whole world, full again at dawn (WorldProgress.bought); the thing that reaches the end of it is still
+## bought at its price. Every SHOP_BUYS item is in one lane. The names are in the world files (SOLD) and their order is the lanes' numbers: only ever
+## added to, at the end.
+const SHOP_LANES: Dictionary[StringName, Array] = {
+	&"stone": [&"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould"],
+	&"mushroom": [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d", &"mushroom_ash"],
+	&"herb": [&"wild_healing", &"wild_buff", &"wild_poison"],
+	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
+	&"wood": [&"log", &"planks"],
+	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
+}
+const SHOP_DAY_BUYS: Array[int] = [100, 200]
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
 ## rounded down (a sword_t1 at 60 / 120 sells for 4); one that comes to 0 (broken, or nearly) is refused (Shop.WHY_WORN_OUT).
 ## False = a worn item is refused, only a full one sells.
