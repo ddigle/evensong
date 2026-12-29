@@ -3010,7 +3010,9 @@ func _check_character_kept_keys(hand: Dictionary) -> void:
 		["many keys that together are too much", {"a": "x".repeat(3000), "b": "y".repeat(3000), "c": "z".repeat(3000)}, false],
 	]
 	# Short as one line, but each number stands behind twenty tabs in the file: it would be over CHARACTER_FILE_MAX_BYTES, and never be saved again.
-	var deep: Array = range(3900)
+	var deep: Array = []
+	deep.resize(3900)
+	deep.fill(0)
 	for i: int in 20:
 		deep = [deep]
 	cases.append(["a list twenty lists deep, larger than a file once it is written", {"deep": deep}, false])
