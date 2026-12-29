@@ -1,8 +1,10 @@
 extends "res://tests/base_test.gd"
-## The merchant's arrow (gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better), and that
+## The merchant's triangle (the "arrow" below: gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better), and that
 ## the card of the same slot says so too.
 
 const C := preload("res://tests/test_combat.gd")
+## Where a better weapon's icon has its tier's stars, one or two over each other (fable-icons/src/build.py), in the slot's px.
+const TIER_STARS: Rect2i = Rect2i(1, 1, 4, 8)
 const CLASSES: Array[String] = ["paladin", "archer", "cleric", "miner", "herbalist"]
 
 
@@ -153,17 +155,35 @@ func _check_every_piece() -> void:
 	check(marked > 100, "setup: some are better: %d" % marked)
 
 
-## The arrow's place is no other mark's: a FINE dot stands there, which no gear has.
+## The arrow's place is no other mark's, and its shape no cross: each row of its colour wider than the one over it.
 func _check_corner() -> void:
-	var arrow: Rect2i = Rect2i(Vector2i(2, 2), Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
+	var arrow: Rect2i = Rect2i(ShopPanel.BETTER_AT, Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
 	check(not arrow.intersects(Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
+	var last: int = 0
+	for y: int in ShopPanel.BETTER.size() - 1:
+		var row: String = ShopPanel.BETTER[y]
+		var wide: int = row.count("g")
+		check(wide == last if y == 0 else wide > last, "row %d: %d wide under %d: no stem" % [y, wide, last])
+		check(wide == 0 or row.contains("g".repeat(wide)), "row %d: filled" % y)
+		last = wide
+		for x: int in row.length():
+			check(row[x] == "." or not TIER_STARS.has_point(ShopPanel.BETTER_AT + Vector2i(x, y)), "(%d, %d): off the tier's stars" % [x, y])
+	var starred: int = 0
+	for id: StringName in ItemDB.ids():
+		if Config.WEAPON_ATTACKS.has(Gear.base(id)) and Element.of(id).is_empty() and id != Gear.base(id):
+			starred += 1
+			var img: Image = ItemIcons.texture_for(id).get_image()
+			check(img.get_pixelv(Vector2i(2, 2)).get_luminance() > 0.7 and img.get_pixelv(Vector2i(1, 2)).a8 == 255 and img.get_pixelv(Vector2i(3, 2)).a8 == 255, "%s: its tier's star is where TIER_STARS says" % id)
+	check(starred >= 10, "setup: %d with stars" % starred)
 	var stone: int = ItemIcons.ELEMENT_MARK.size()
 	check(not arrow.intersects(Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
 	for id: StringName in ItemDB.ids():
 		if Gear.max_durability(id) <= 0:
 			continue
 		var each: int = Shop.pays_for_stack(ItemStack.new(id, 1, 0))
-		check(arrow.end.x <= Hud.SLOT - 3 - (str(each).length() * 4 - 1), "%s: clear of its price, %d" % [id, each])
+		var digits: int = str(each).length() * 4 - 1
+		check(not arrow.intersects(Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
+		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - arrow.end.x + 1), "%s: clear of how many he has" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(Gear.max_durability(r.output) <= 0 or r.out_grade != ItemDB.Grade.FINE, "%s: no gear is FINE" % r.id)
 

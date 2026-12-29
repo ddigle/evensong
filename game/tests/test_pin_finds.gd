@@ -141,7 +141,7 @@ func _ores(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = 
 
 func _check_corner() -> void:
 	var corner: Rect2i = Rect2i(Vector2i(Hud.SLOT - 2 - Hud.NEEDED, 2), Vector2i(Hud.NEEDED, Hud.NEEDED))
-	var arrow: Rect2i = Rect2i(Vector2i(2, 2), Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
+	var arrow: Rect2i = Rect2i(ShopPanel.BETTER_AT, Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
 	check(not corner.intersects(arrow) and corner.end.x <= Hud.SLOT - 2, "clear of the arrow, inside the frame")
 	check(corner.end.y <= Hud.SLOT - 3 - 5 + 1, "and of the count under it")
 

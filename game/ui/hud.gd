@@ -759,7 +759,7 @@ func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
-## A gold corner, top right, on the slot at `o` of `ci`: clear of the arrow of better gear (top left) and of a count (bottom right).
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the triangle of better gear (bottom left) and of a count (bottom right).
 static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
 	for y: int in NEEDED:
 		var from: int = SLOT - 2 - NEEDED + y
@@ -1613,7 +1613,7 @@ func _draw_hud() -> void:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's arrow). None while it is shut: the hotbar is
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green triangle). None while it is shut: the hotbar is
 ## looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
