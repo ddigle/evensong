@@ -57,17 +57,54 @@ func _check_only_here() -> void:
 	check(not Deep3D.is_drawn(WorldData.new(Vector2i(80, 60))), "the surface has not")
 
 
-## The sheet that brings pools and fires over the floor lies on all of it, in triangles too small to go on behind the camera (Deep3D.PIECE).
+## The sheet that brings pools and fires over the floor lies on all of it, and wherever the player stands it is drawn as much nearer as it is asked to be
+## (Deep3D.NEARER), all over the picture: where it is not, the floor hides what lies on it. By laid.gdshader's reckoning, for headless draws nothing.
 func _check_sheet() -> void:
-	for size: Vector2i in [Vector2i(90, 68), Vector2i(7, 9)] as Array[Vector2i]:
+	var cam: MapCam = MapCam.CAVE
+	var view: Vector2 = cam.view_of(Vector2(1920, 1080))
+	var lens: Projection = Projection.create_perspective(cam.fov, view.x / view.y, 4.0, 160.0)  # View3D's
+	for map: int in MAPS:
+		var size: Vector2i = DungeonSet.WIDE.sizes[map]
 		var at: PackedVector3Array = Deep3D.sheet_over(size).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var covered: float = 0.0
-		var widest: float = 0.0
 		for i: int in range(0, at.size(), 3):
 			covered += (at[i + 1] - at[i]).cross(at[i + 2] - at[i]).length() / 2.0
-			widest = maxf(widest, maxf(at[i].distance_to(at[i + 1]), maxf(at[i + 1].distance_to(at[i + 2]), at[i + 2].distance_to(at[i]))))
 		check(is_equal_approx(covered, size.x * size.y), "%s: the sheet lies on all of the floor (%.1f)" % [size, covered])
-		check(widest < 8.0, "%s: in small pieces (%.1f)" % [size, widest])
+		var least: float = INF
+		var most: float = -INF
+		for z: int in range(3, size.y, 7):
+			for x: int in [size.x / 4, size.x / 2, size.x * 3 / 4] as Array[int]:
+				var foot: Vector3 = Vector3(x + 0.5, 0.0, z + 0.5)
+				var eye: Transform3D = Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), foot + cam.lift(view.y) + cam.back() * cam.away(view.y)).affine_inverse()
+				var seen: Rect2 = cam.reach(view, 0.0)
+				for i: int in 24:
+					var spot: Vector2 = Vector2(foot.x, foot.z) + (seen.position + seen.size * Vector2(0.3 + i % 3 * 0.2, (i / 3 + 0.5) / 8.0)) * Ground3D.PX
+					var pull: float = _pull(at, spot, eye, lens)
+					if not is_nan(pull):
+						least = minf(least, pull)
+						most = maxf(most, pull)
+		check(least > Deep3D.NEARER * 0.9 and most < Deep3D.NEARER * 1.2, "%s: and is drawn over it everywhere (%.2f to %.2f nearer)" % [size, least, most])
+
+
+## How much nearer to the camera than it is the sheet of the triangles `at` is drawn at `spot` (NAN: it has nothing there).
+static func _pull(at: PackedVector3Array, spot: Vector2, eye: Transform3D, lens: Projection) -> float:
+	for i: int in range(0, at.size(), 3):
+		var a: Vector2 = Vector2(at[i].x, at[i].z)
+		var b: Vector2 = Vector2(at[i + 1].x, at[i + 1].z)
+		var c: Vector2 = Vector2(at[i + 2].x, at[i + 2].z)
+		if not Geometry2D.point_is_inside_triangle(spot, a, b, c):
+			continue
+		var share: Vector3 = Vector3((b - spot).cross(c - spot), (c - spot).cross(a - spot), (a - spot).cross(b - spot)) / (b - a).cross(c - a)
+		var depth: Vector2 = Vector2.ZERO  # z and w, as they come out between the corners
+		var deep: float = 0.0
+		for k: int in 3:
+			var v: Vector3 = eye * at[i + k]
+			var q: Vector4 = lens * Vector4(v.x, v.y, v.z + Deep3D.NEARER, 1.0)
+			var w: float = -v.z
+			depth += Vector2(q.z / q.w * w, w) * share[k]
+			deep += w * share[k]
+		return deep - lens.w.z / (depth.x / depth.y + lens.z.z)
+	return NAN
 
 
 func _check_files() -> void:
