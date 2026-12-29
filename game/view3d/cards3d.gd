@@ -97,6 +97,7 @@ class Card:
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
+	var calm: float = 1.0  # too: a heretic's (View3D._calm_foes)
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -749,6 +750,15 @@ func folk() -> Array[Player]:
 	for c: Card in _alive:
 		if is_instance_valid(c.node) and c.node is Player:
 			out.append(c.node as Player)
+	return out
+
+
+## The cards of the heretics there are to see.
+func foes() -> Array[Card]:
+	var out: Array[Card] = []
+	for c: Card in _alive:
+		if c.mesh.visible and is_instance_valid(c.node) and c.node is Heretic:
+			out.append(c)
 	return out
 
 
