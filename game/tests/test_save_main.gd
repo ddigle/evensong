@@ -172,6 +172,7 @@ func _check_restart() -> void:
 	a.world_progress().bought[&"stone"] = 60  # format-29: the day's cells nothing in play sets yet (the favour's count is the farmer's, above)
 	a.world_progress().mark(WorldProgress.MARK_LAMPS | 0x80)
 	a.world_progress().set_road_place(1, 3)
+	a.world_progress().set_road_place(3, 5)  # the fourth road: the cell's high byte
 	a.note_collection()
 	var spot: Vector2i = a.world.data.altar_rect.position + Vector2i(-6, 6)
 	a.world.apply_edit(Building.edit_for(&"stone_wall", spot))
@@ -203,8 +204,8 @@ func _check_restart() -> void:
 	check_eq(on_disk.ticks, 32, "with its 32 ticks of play")
 	var first_file: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(_world_file("keep")))
 	check_eq(first_file.get("TALE"), PackedByteArray([1, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 1]), "format-29: the favour done is in the file: TALE, 'farmer' 1")
-	check_eq([first_file.get("SOLD"), first_file.get("LIFE")], [PackedByteArray([1, 1, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 60, 0]), PackedByteArray([1, 0x82, 0xC0])],
-		"format-29: with the money bought today (SOLD) and the day's marks and the pilgrim road (LIFE)")
+	check_eq([first_file.get("SOLD"), first_file.get("LIFE")], [PackedByteArray([1, 1, 5, 0x73, 0x74, 0x6F, 0x6E, 0x65, 60, 0]), PackedByteArray([1, 0x82, 0xC0, 0xA0])],
+		"format-29: with the money bought today (SOLD) and the day's marks and the pilgrim roads (LIFE: the second's place 3, the fourth's 5)")
 	var b: Main = await _open(["--world=keep", "--character=hero"])
 	if not check(b.loaded != null and b.player != null, "the world and the character open again"):
 		_quit(b)
@@ -219,7 +220,8 @@ func _check_restart() -> void:
 	check(b.world_progress() == b.worlds[Config.MAP_DUNGEON].data.progress, "one progress on both maps again")
 	var wp: WorldProgress = b.world_progress()
 	check(wp.tales == ({&"farmer": 1} as Dictionary[StringName, int]) and wp.bought == ({&"stone": 60} as Dictionary[StringName, int])
-		and wp.marks == (WorldProgress.MARK_LAMPS | 0x80) and wp.road_place(1) == 3 and wp.road_place(0) == -1,
+		and wp.marks == (WorldProgress.MARK_LAMPS | 0x80) and wp.road_place(1) == 3 and wp.road_place(0) == -1 and wp.road_place(3) == 5 and wp.road_place(2) == -1
+		and wp.road == 0xA0C0,
 		"format-29: the farmer's one favour, the money bought today, the day's marks and the pilgrim road survived the restart (%s %s %d %d)" % [
 		wp.tales, wp.bought, wp.marks, wp.road])
 	var fb: BossFight = b.boss_fight()

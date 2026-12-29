@@ -1108,9 +1108,22 @@ func _welcome_sample() -> NetProtocol.Welcome:
 func _check_welcome_codec() -> void:
 	var w: NetProtocol.Welcome = _welcome_sample()
 	var bytes: PackedByteArray = NetProtocol.encode_welcome(w)
-	check_eq(bytes.size(), 73 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 73 B + players")
+	check_eq(bytes.size(), 74 + 1 + 2 * NetProtocol.INFO_SIZE, "welcome = 74 B + players (format-29: the dungeons' generator after the generator md5)")
+	check_eq([NetProtocol.WELCOME_FIXED, NetProtocol.WELCOME_DUNGEON_GEN_AT, WorldSave.DUNGEON_GEN], [74, 73, 0], "its fixed part, where the generator's number is, this game's number")
 	var back: NetProtocol.Welcome = NetProtocol.decode_welcome(bytes)
 	check(back.ok, "welcome decodes")
+	# format-29: the dungeons' generator (the world file's DGEN). This game's number is taken; any other refuses the welcome, as the file is refused.
+	check(back.dungeon_gen == WorldSave.DUNGEON_GEN and bytes[NetProtocol.WELCOME_DUNGEON_GEN_AT] == WorldSave.DUNGEON_GEN and bytes[72] == 0xff,
+		"the welcome names this game's generator, in the byte after the generator md5's last")
+	for gen: int in [1, 2, 0x80, 255]:
+		var other: PackedByteArray = bytes.duplicate()
+		other[NetProtocol.WELCOME_DUNGEON_GEN_AT] = gen
+		var other_read: NetProtocol.Welcome = NetProtocol.decode_welcome(other)
+		check(not other_read.ok and other_read.dungeon_gen == gen, "format-29: a welcome naming generator %d, which this game has not, is refused" % gen)
+		w.dungeon_gen = gen
+		check_eq(NetProtocol.encode_welcome(w), other, "(a welcome made with generator %d: that byte and no other)" % gen)
+	w.dungeon_gen = WorldSave.DUNGEON_GEN
+	check_eq(NetProtocol.encode_welcome(w), bytes, "(and with this game's again: the first bytes)")
 	check(back.slot == 3 and back.max_players == 4 and back.tick == 77 and back.bots_started and back.edit_position == 2,
 		"welcome fields")
 	check(back.raw_size == w.raw_size and back.packed_size == w.packed_size and back.chunk_count == w.chunk_count

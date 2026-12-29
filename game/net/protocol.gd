@@ -131,7 +131,9 @@ extends RefCounted
 ##               u32 edit position (edits already in the world snapshot; later ones follow as edits),
 ##               snapshot: u32 raw size, u32 packed size, u32 chunk count, 16 B packed md5,
 ##               16 B world md5, diagnostic: 16 B generator md5 (the host's generator's world for
-##               the seed in the snapshot header, before any edit), u8 player count + player infos
+##               the seed in the snapshot header, before any edit), format-29: u8 the dungeons' generator
+##               (the world file's DGEN, WorldSave.DUNGEON_GEN: one this build has not refuses the
+##               welcome), u8 player count + player infos. WELCOME_FIXED 74 B before the count
 ## Refused       u8 reason (Refusal). M13b (v15): CLASS_TAKEN + u16 the classes connected players hold now (bit i = Config.CLASSES[i]),
 ##               CHARACTER + u8 length + the reason (ASCII, at most Config.NET_REFUSAL_WHY_MAX); every other reason stays 1 B (a VERSION
 ##               refusal is what an older or newer build must still read)
@@ -368,8 +370,8 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u8 the pilgrim road (WorldProgress.road): WORLD_SIZE_MIN 29 B + 2 n + m (nine of them the bosses' cells
-## before the clock, below; 20 B before them). The day's marks are the host's alone
+## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits): WORLD_SIZE_MIN 30 B + 2 n + m (nine of
+## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
 ## refuse it. No lane has a number yet, so this build sends n = 0 (a message that names some is walked and taken as its numbers). A new
@@ -387,8 +389,11 @@ extends RefCounted
 ## (DEFEATED_THIRD; bits 3-7 refuse). The clock and all after it are those nine bytes further on (WORLD_TICK_AT 11). The host sends the
 ## message when a fight's call changes too (SessionHost.called_bits: no revision counts it); a client puts the bit on the fight it mirrors
 ## (SessionClient._keep_calls: on the message, and when it makes the mirror), which is what its preview of a torch on a called boss's
-## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. No wire byte says which generator made the
-## dungeons (the file's DGEN): a snapshot's first bytes are the file's map bytes.
+## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. Which generator made the dungeons (the
+## file's DGEN) is a byte of the welcome, after the generator md5 (WELCOME_DUNGEON_GEN_AT 73; the welcome's fixed part is 74 B): a
+## welcome that names another than this build's (WorldSave.DUNGEON_GEN, 0) is refused, and the client ends as on any bad welcome. It is
+## not in a snapshot: a snapshot's bytes are the file's map bytes and are hashed, and the seed they begin with is every dungeon's alike.
+## The pilgrim road is a u16 (four roads of four bits) in the world message as in the file's LIFE.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -575,9 +580,12 @@ const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
 const WORLD_DAY_TIER_AT: int = WORLD_DAY_AT + 4
 const WORLD_SERVED_AT: int = WORLD_DAY_TIER_AT + 1
 const WORLD_LANES_AT: int = WORLD_SERVED_AT + 2
-const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 3
-## format-29: the last day a world message names (the world file's FOLK has the same end).
-const WORLD_DAY_MAX: int = 0x7FFFFFFF
+## format-29: the road's bytes at the message's end (a u16: WorldProgress.ROADS roads of four bits), and the least message: the two
+## counts and the road after WORLD_LANES_AT.
+const WORLD_ROAD_SIZE: int = 2
+const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_ROAD_SIZE
+## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
+const WORLD_DAY_MAX: int = WorldProgress.DAY_MAX
 const CLOCK_PINNED: int = 0x80000000
 const DEFEATED_LEADER: int = 0x01
 const DEFEATED_SAINT: int = 0x02
@@ -636,7 +644,9 @@ const SHOT_STOPS: PackedStringArray = ["spent", "wall", "heretic", "shrine", "pl
 ## M6b: why a thrown potion broke (Arena.Flask.stopped_by), by wire index.
 const FLASK_STOPS: PackedStringArray = ["landed", "wall"]
 const HELLO_SIZE: int = 3
-const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16
+const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1
+## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
+const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 1
 const INVENTORY_HEADER: int = 6
 ## The map entry with an at-rest state (+ VITALS_SIZE with a vitals block, M4b).
 const MAP_ENTRY_SIZE: int = 1 + 4 + 4 + 4 + 4 + 16 + 16 + STATE_SIZE
@@ -892,6 +902,9 @@ class Welcome:
 	## Diagnostic only: hash of the world the host's generator makes from the seed (no edits). The
 	## seed itself is in the snapshot header (WorldData.world_seed).
 	var generator_md5: PackedByteArray = PackedByteArray()
+	## format-29: the generator the host's dungeons were made by (the world file's DGEN). Not a diagnostic: a client that has not that
+	## generator takes no welcome (decode_welcome), so that nothing it makes from the seed can differ from the host's.
+	var dungeon_gen: int = WorldSave.DUNGEON_GEN
 	var players: Array[PlayerInfo] = []
 
 
@@ -2224,6 +2237,7 @@ static func encode_welcome(w: Welcome) -> PackedByteArray:
 	_put_md5(out, 25, w.packed_md5)
 	_put_md5(out, 41, w.world_md5)
 	_put_md5(out, 57, w.generator_md5)
+	out.encode_u8(WELCOME_DUNGEON_GEN_AT, w.dungeon_gen)
 	out.append(w.players.size())
 	for info: PlayerInfo in w.players:
 		out.append_array(encode_info(info))
@@ -2246,6 +2260,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	w.packed_md5 = bytes.slice(25, 41)
 	w.world_md5 = bytes.slice(41, 57)
 	w.generator_md5 = bytes.slice(57, 73)
+	w.dungeon_gen = bytes.decode_u8(WELCOME_DUNGEON_GEN_AT)
 	var at: int = WELCOME_FIXED
 	var count: int = bytes.decode_u8(at)
 	at += 1
@@ -2263,7 +2278,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	# Chunk size is the host's (WorldSnapshot.chunk_bytes): the receiver checks the exact count.
 	w.ok = w.slot < Config.MAX_PLAYERS and w.max_players >= 1 and w.max_players <= Config.MAX_PLAYERS \
 		and w.packed_size > 0 and w.chunk_count >= WorldSnapshot.chunks_for(w.packed_size, Config.NET_SNAPSHOT_CHUNK_BYTES) \
-		and w.chunk_count <= w.packed_size
+		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN
 	return w
 
 
@@ -3758,7 +3773,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	for i: int in tales.size():
 		out.encode_u8(at + 1 + i, tales[i])
 	at += 1 + tales.size()
-	out.encode_u8(at, progress.road if progress != null else 0)
+	out.encode_u16(at, progress.road if progress != null else 0)
 	return out
 
 
@@ -3793,17 +3808,17 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var at: int = WORLD_LANES_AT
 	var lanes: int = bytes.decode_u8(at)
 	at += 1
-	if at + 2 * lanes + 2 > bytes.size():
+	if at + 2 * lanes + 1 + WORLD_ROAD_SIZE > bytes.size():
 		return w  # not the lanes it counts, the villagers' count and the road
 	for i: int in lanes:
 		w.bought.append(bytes.decode_u16(at + 2 * i))
 	at += 2 * lanes
 	var villagers: int = bytes.decode_u8(at)
 	at += 1
-	if at + villagers + 1 != bytes.size():
+	if at + villagers + WORLD_ROAD_SIZE != bytes.size():
 		return w  # not the villagers it counts and the road, or a byte after it
 	w.tales = bytes.slice(at, at + villagers)
-	w.road = bytes.decode_u8(at + villagers)
+	w.road = bytes.decode_u16(at + villagers)
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \

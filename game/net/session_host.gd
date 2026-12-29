@@ -770,6 +770,7 @@ func _welcome_for(st: Stream) -> NetProtocol.Welcome:
 	w.packed_md5 = st.snapshot.packed_md5
 	w.world_md5 = st.snapshot.world_md5
 	w.generator_md5 = s.generator_hash.hex_decode()
+	w.dungeon_gen = WorldSave.DUNGEON_GEN  # format-29: the world's (a file that names another is not opened: WorldSave._read_dungeon_gen)
 	for slot: int in s.slots():
 		w.players.append(s.members[slot].info())
 	return w

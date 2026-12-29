@@ -43,6 +43,7 @@ func run() -> Array[String]:
 	await _check_late_join_skills()
 	await _check_four_skills()
 	await _check_v10_refused()
+	await _check_welcome_generator()
 	return failures
 
 
@@ -633,6 +634,7 @@ func _check_day_cells() -> void:
 	p.bought[&"stone"] = 120
 	p.set_road_place(0, 2)
 	p.set_road_place(1, 20)
+	p.set_road_place(3, 0)  # the fourth road: the cell's high byte
 	p.mark(WorldProgress.MARK_LAMPS)
 	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
 	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
@@ -643,10 +645,10 @@ func _check_day_cells() -> void:
 		_free_rig(r)
 		return
 	check(hour.day == 5 and hour.day_tier == 1 and hour.served == 0b1001 and hour.bought.is_empty() and hour.tales == PackedByteArray([3, 0, 0, 255])
-		and hour.road == p.road and p.road == 0x1D, "it was told the day, its tier, the farmer and the miller served, their favours, both roads (%d %d %d %s %d)" % [
+		and hour.road == p.road and p.road == 0xF01D, "it was told the day, its tier, the farmer and the miller served, their favours, the roads' two bytes (%d %d %d %s %d)" % [
 		hour.day, hour.day_tier, hour.served, hour.tales, hour.road])
-	check(c.progress.tales == ({&"farmer": 3, &"miller": 255} as Dictionary[StringName, int]) and c.progress.road == 0x1D
-		and c.progress.road_place(0) == 2 and c.progress.road_place(1) == WorldProgress.ROAD_PLACE_MAX,
+	check(c.progress.tales == ({&"farmer": 3, &"miller": 255} as Dictionary[StringName, int]) and c.progress.road == 0xF01D
+		and c.progress.road_place(0) == 2 and c.progress.road_place(1) == WorldProgress.ROAD_PLACE_MAX and c.progress.road_place(2) == -1 and c.progress.road_place(3) == 0,
 		"its progress keeps the favours of the villagers the table has and the road (%s %d)" % [c.progress.tales, c.progress.road])
 	check(c.progress.day == 1 and c.progress.day_tier == 0 and c.progress.served.is_empty() and c.progress.bought.is_empty()
 		and c.progress.marks == 0 and c.progress.marks_yesterday == 0,
@@ -681,7 +683,8 @@ func _check_day_cells() -> void:
 		"the smith served and the miller's favours gone on the host: one message, the joiner's favours follow (%s)" % [c.progress.tales])
 	check(p.set_road_place(0, -1) and p.road_place(0) == -1, "setup: the first road's repaid place taken back")
 	_tick(r, 2 * r.delay + 4)
-	check(c.tally_msgs == msgs + 2 and c.progress.road == p.road and c.progress.road_place(0) == -1 and c.progress.road_place(1) == 14, "the road too")
+	check(c.tally_msgs == msgs + 2 and c.progress.road == p.road and c.progress.road_place(0) == -1 and c.progress.road_place(1) == 14 and c.progress.road_place(3) == 0,
+		"the road too")
 	check_eq(c.bad_tally, 0, "no world message was refused")
 	_free_rig(r)
 
@@ -1277,6 +1280,47 @@ static func _cycle(t: int, offset: int, slot: int, skill_at: Vector2, foe: Vecto
 ## Which turn of three a player whose cycle starts `offset` ticks late is in at tick `t`.
 static func _turn(t: int, offset: int) -> int:
 	return posmod(floori((t - offset) / 120.0), 3)
+
+
+## format-29: the welcome names the generator the host's dungeons were made by (the world file's DGEN). A client takes none that names
+## a generator this build has not: it ends as on any bad welcome, before it looks at the world that came. (With this game's number the same
+## welcome goes on to the world, which this bare client never got: another end, so the first is the number's.)
+func _check_welcome_generator() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	r.host.on_hello(171, NetProtocol.encode_hello(NetProtocol.class_index(MINER)))
+	if not check(r.host.streams.has(171), "setup: the host sends its world to the joiner"):
+		_free_rig(r)
+		return
+	var welcome: PackedByteArray = NetProtocol.encode_welcome(r.host._welcome_for(r.host.streams[171]))  # what it gets once its world has come
+	if not check(NetProtocol.decode_welcome(welcome).ok and welcome[NetProtocol.WELCOME_DUNGEON_GEN_AT] == WorldSave.DUNGEON_GEN,
+			"the host's welcome reads and names this game's generator (%d B)" % welcome.size()):
+		_free_rig(r)
+		return
+	var ends: Array[String] = []
+	for gen: int in [WorldSave.DUNGEON_GEN, WorldSave.DUNGEON_GEN + 1]:
+		var payload: PackedByteArray = welcome.duplicate()
+		payload[NetProtocol.WELCOME_DUNGEON_GEN_AT] = gen
+		var c: Client = Client.new()
+		c.s = CaptureSession.new()
+		add_node(c.s)
+		c.s.set_physics_process(false)
+		c.s.set_process(false)
+		c.s.role = NetSession.Role.CLIENT
+		c.s.options = CliOptions.new()
+		c.s.client = SessionClient.new(c.s)
+		var codes: Array[int] = []
+		c.s.ended.connect(func(_reason: String, code: int) -> void: codes.append(code))
+		c.s.client.on_welcome(payload)
+		await await_frames(2)
+		ends.append("%s %s" % [c.s.end_reason, codes])
+		check(c.s.over and c.s.local == null and c.s.members.is_empty(), "a welcome naming generator %d: this bare client ends, nobody made (%s)" % [gen, c.s.end_reason])
+		_owned_nodes.erase(c.s)
+		c.s.get_parent().remove_child(c.s)
+		c.s.free()
+	check_eq(ends[1], "failed: bad welcome %s" % [[NetSession.EXIT_FAILED] as Array[int]], "format-29: a generator this game has not: the welcome is no welcome")
+	check(ends[0] != ends[1] and ends[0].begins_with("world mismatch:"), "(this game's generator: the welcome is taken, and it is the world that is missing: %s)" % ends[0])
+	_free_rig(r)
 
 
 ## A hello of version 10 (an M8 build) is refused with `version`; that client ends cleanly.

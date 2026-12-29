@@ -28,7 +28,8 @@ var paid: PackedInt32Array = [0, 0, 0]
 ## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
 ## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
 ## (WorldSave "FOLK"); never in a snapshot (● R92 "혼자 하는 판 먼저"). format-29: the world message carries them (NetProtocol.encode_world), and a
-## client keeps what it is told beside its clock, not here (SessionClient.hour, _keep_tales): no host passes a day yet.
+## client keeps what it is told beside its clock, not here (SessionClient.hour, _keep_tales): no host passes a day yet. DAY_MAX: the last
+## day there is (the file's FOLK and the world message name no later one: pass_time stays on it).
 var day: int = 1
 var day_tier: int = 0
 var served: Array[StringName] = []
@@ -46,7 +47,7 @@ var marks: int = 0
 ## What `marks` was before the last dawn cleared it. This run's memory only (not saved, not sent; 0 in a world just opened): Main.step_day
 ## grows the wild after pass_time, and what grows that morning may ask what was done the day before.
 var marks_yesterday: int = 0
-## format-29 (LIFE): the pilgrim road's byte: ROADS roads, four bits each (road 0 the low four), the outermost place repaid on it as
+## format-29 (LIFE): the pilgrim road's two bytes: ROADS roads, four bits each (road 0 the low four), the outermost place repaid on it as
 ## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place). Nothing in play
 ## sets it yet.
 var road: int = 0
@@ -71,10 +72,12 @@ const TALE_MAX: int = 255
 const MARK_LED: int = 0x01
 const MARK_LAMPS: int = 0x02
 ## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
-## place is 1..15, and 0 is "none yet").
-const ROADS: int = 2
+## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
+const ROADS: int = 4
 const ROAD_PLACE_MAX: int = 14
 const ROAD_NONE_AFTER: int = 15
+## format-29: the last day a world has (`day`: a u32 in FOLK and in the world message, whose readers take no later one).
+const DAY_MAX: int = 0x7FFFFFFF
 
 
 ## The progress of the world `d` belongs to (null: none).
@@ -168,11 +171,12 @@ func defeat_boss2() -> bool:
 
 ## R92: the clock went from tick `was` to `now` in one tick of play: past its end a new day begins (true), nobody served on it yet.
 ## format-29: and the day's own cells go with the day: its marks are cleared, all of them (what they were stays in `marks_yesterday` until
-## the next dawn), and the merchant has bought nothing yet. The villagers' favours (`tales`) and the pilgrim road stay.
+## the next dawn), and the merchant has bought nothing yet. The villagers' favours (`tales`) and the pilgrim road stay. The day's number
+## stops at DAY_MAX (a later one no file and no message could name: this world's own save would be refused); the dawn is a dawn all the same.
 func pass_time(was: int, now: int) -> bool:
 	if now >= was:
 		return false
-	day += 1
+	day = mini(day + 1, DAY_MAX)
 	day_tier = altar_tier
 	served.clear()
 	marks_yesterday = marks

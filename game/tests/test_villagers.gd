@@ -1138,26 +1138,57 @@ func _check_life_cells() -> void:
 	check(p.pass_time(1, 0) and p.marks_yesterday == 0, "and after a day with none, none")
 	p.mark(0x1FF)
 	check_eq(p.marks, 0xFF, "a mark is one of the byte's eight")
-	# The pilgrim road: two roads, four bits each; a place counted from the dungeon's entrance, 0 first, kept as 15 less it; 0 = none yet.
+	# review 5 (N1): a mark is put beside those the day has, not in their place.
+	var both: WorldProgress = WorldProgress.new()
+	both.mark(WorldProgress.MARK_LED)
+	both.mark(WorldProgress.MARK_LAMPS)
+	check(both.marks == 3 and both.marked(WorldProgress.MARK_LED) and both.marked(WorldProgress.MARK_LAMPS) and both.marked(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS),
+		"the leader's prayer counted, then the lamps lit: both marks, 3 (%d)" % both.marks)
+	# review 5 (N4): the day's number stops at the last one a file and a message can name; its dawn is a dawn all the same.
+	check_eq([WorldProgress.DAY_MAX, NetProtocol.WORLD_DAY_MAX], [0x7FFFFFFF, 0x7FFFFFFF], "the last day there is, the file's and the wire's the same")
+	var late: WorldProgress = WorldProgress.new()
+	late.day = WorldProgress.DAY_MAX - 1
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "the day before the last: the dawn brings the last (%d)" % late.day)
+	late.raise_altar()
+	late.serve(&"smith")
+	late.mark(WorldProgress.MARK_LAMPS)
+	late.bought[&"stone"] = 5
+	var late_revision: int = late.revision
+	check(late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "a dawn on the last day: its number stays (%d)" % late.day)
+	check(late.served.is_empty() and late.day_tier == late.altar_tier and late.marks == 0 and late.marks_yesterday == WorldProgress.MARK_LAMPS
+		and late.bought.is_empty() and late.revision == late_revision + 1 and late.tale(&"smith") == 1,
+		"and it is a dawn all the same: nobody served yet, the day's tier the altar's, the marks yesterday's, nothing bought, the clients told")
+	check(late.pass_time(1, 0) and late.pass_time(1, 0) and late.day == WorldProgress.DAY_MAX, "and so every dawn after it")
+	var late_said: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(late, 0, DayClock.new(), 0))
+	check(late_said.ok and late_said.day == WorldProgress.DAY_MAX, "the world message of that day is one a client takes")
+	# The pilgrim road: four roads, four bits each; a place counted from the dungeon's entrance, 0 first, kept as 15 less it; 0 = none yet.
 	var q: WorldProgress = WorldProgress.new()
-	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(-1)], [-1, -1, -1, -1], "a new world: no road repaid anywhere")
-	check_eq([WorldProgress.ROADS, WorldProgress.ROAD_PLACE_MAX, WorldProgress.ROAD_NONE_AFTER], [2, 14, 15], "two roads, places 0 to 14")
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3), q.road_place(4), q.road_place(-1)], [-1, -1, -1, -1, -1, -1],
+		"a new world: no road repaid anywhere")
+	check_eq([WorldProgress.ROADS, WorldProgress.ROAD_PLACE_MAX, WorldProgress.ROAD_NONE_AFTER], [4, 14, 15], "four roads, places 0 to 14")
 	for row: Array in [[0, 0xF], [1, 0xE], [7, 0x8], [13, 0x2], [14, 0x1], [15, 0x1], [16, 0x1], [1000, 0x1]]:
 		var place: int = row[0]
 		var cell: int = row[1]
-		var one: WorldProgress = WorldProgress.new()
-		check(one.set_road_place(0, place) and one.road == cell and one.road_place(0) == mini(place, 14) and one.road_place(1) == -1 and one.revision == 1,
-			"the first road's place %d: its cell %d, read as %d (a place past 14 counts as 14: 15 would be none)" % [place, cell, mini(place, 14)])
-		var other: WorldProgress = WorldProgress.new()
-		check(other.set_road_place(1, place) and other.road == cell << 4 and other.road_place(1) == mini(place, 14) and other.road_place(0) == -1,
-			"the second road's place %d: the high four bits" % place)
-	check(q.set_road_place(0, 14) and q.set_road_place(1, 0) and q.road == 0xF1, "the first to its place 14, the second to the entrance: 0xF1")
+		for which: int in WorldProgress.ROADS:
+			var one: WorldProgress = WorldProgress.new()
+			var others: Array[int] = []
+			check(one.set_road_place(which, place) and one.road == cell << (4 * which) and one.road_place(which) == mini(place, 14) and one.revision == 1,
+				"road %d's place %d: its cell %d in its four bits, read as %d (a place past 14 counts as 14: 15 would be none)" % [which, place, cell, mini(place, 14)])
+			for o: int in WorldProgress.ROADS:
+				if o != which:
+					others.append(one.road_place(o))
+			check_eq(others, [-1, -1, -1] as Array[int], "road %d's place %d: the other three have none" % [which, place])
+	check(q.set_road_place(0, 14) and q.set_road_place(1, 0) and q.set_road_place(2, 9) and q.set_road_place(3, 3) and q.road == 0xC6F1,
+		"the first to its place 14, the second to the entrance, the third to its place 9, the fourth to its place 3: 0xC6F1 (%x)" % q.road)
+	check_eq([q.road_place(0), q.road_place(1), q.road_place(2), q.road_place(3)], [14, 0, 9, 3], "each read back")
 	var moved: int = q.revision
-	check(not q.set_road_place(0, 14) and not q.set_road_place(0, 99) and q.revision == moved and q.road == 0xF1, "the same place again (or one past it) changes nothing")
-	check(not q.set_road_place(2, 3) and not q.set_road_place(-1, 3) and q.road == 0xF1 and q.revision == moved, "a third road is none")
-	check(q.set_road_place(0, -1) and q.road == 0xF0 and q.road_place(0) == -1 and q.road_place(1) == 0 and q.revision == moved + 1,
-		"none yet again on the first: its cell 0, the second as it was")
-	check(q.set_road_place(1, -5) and q.road == 0, "and on the second")
+	check(not q.set_road_place(0, 14) and not q.set_road_place(0, 99) and q.revision == moved and q.road == 0xC6F1, "the same place again (or one past it) changes nothing")
+	check(not q.set_road_place(4, 3) and not q.set_road_place(16, 3) and not q.set_road_place(-1, 3) and q.road == 0xC6F1 and q.revision == moved
+		and q.road_place(4) == -1, "a fifth road is none")
+	check(q.set_road_place(0, -1) and q.road == 0xC6F0 and q.road_place(0) == -1 and q.road_place(1) == 0 and q.revision == moved + 1,
+		"none yet again on the first: its cell 0, the others as they were")
+	check(q.set_road_place(1, -5) and q.road == 0xC600, "and on the second")
+	check(q.set_road_place(3, -1) and q.road == 0x0600 and q.set_road_place(2, -1) and q.road == 0, "and on the fourth and the third")
 
 
 ## format-29: the world file's SOLD, TALE and LIFE (WorldSave's class comment): written, read back, written again the same; what a file
@@ -1169,8 +1200,8 @@ func _check_life_save() -> void:
 	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
 	var plain_order: PackedStringArray = []
 	var plain: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(rig.capture(), plain_order)
-	check_eq([plain.get("SOLD"), plain.get("TALE"), plain.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0])],
-		"a new world's: nothing bought, no favours, no marks and no road")
+	check_eq([plain.get("SOLD"), plain.get("TALE"), plain.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
+		"a new world's: nothing bought, no favours, no marks and no road (LIFE: 1, u8 the marks, u16 the roads)")
 	var p: WorldProgress = rig.maps[Config.MAP_SURFACE].progress
 	p.day = 12
 	p.serve(&"smith")
@@ -1179,7 +1210,7 @@ func _check_life_save() -> void:
 	p.bought[&"stone"] = 300  # no lane has a name in this build
 	p.bought[&"herb"] = 7
 	p.mark(WorldProgress.MARK_LED | 0xC0)  # and two bits without a meaning
-	check(p.set_road_place(0, 14) and p.set_road_place(1, 0), "setup: both roads repaid")
+	check(p.set_road_place(0, 14) and p.set_road_place(1, 0) and p.set_road_place(2, 9) and p.set_road_place(3, 3), "setup: all four roads repaid")
 	var bytes: PackedByteArray = rig.capture()
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
@@ -1188,7 +1219,7 @@ func _check_life_save() -> void:
 		"SOLD: 1, two lanes, 'stone' 300, 'herb' 7")
 	check_eq(sections["TALE"], PackedByteArray([1, 3, 5, 0x73, 0x6D, 0x69, 0x74, 0x68, 1, 6, 0x66, 0x61, 0x72, 0x6D, 0x65, 0x72, 255, 5, 0x62, 0x61, 0x6B, 0x65, 0x72, 3]),
 		"TALE: 1, three villagers, 'smith' 1, 'farmer' 255, 'baker' 3")
-	check_eq(sections["LIFE"], PackedByteArray([1, 0xC1, 0xF1]), "LIFE: 1, the marks 0xC1, the roads 0xF1")
+	check_eq(sections["LIFE"], PackedByteArray([1, 0xC1, 0xF1, 0xC6]), "LIFE: 1, the marks 0xC1, the roads 0xC6F1 (the first two in the low byte)")
 	var s: WorldSave.Saved = WorldSave.read(bytes)
 	if not check(s.ok() and s.fitted.is_empty(), "the world reads with nothing fitted: %s %s" % [s.error, " ".join(s.fitted)]):
 		return
@@ -1198,7 +1229,7 @@ func _check_life_save() -> void:
 	check(q.tales == ({&"smith": 1, &"farmer": 255, &"baker": 3} as Dictionary[StringName, int]) and q.tales.keys() == [&"smith", &"farmer", &"baker"]
 		and q.tale(&"baker") == 3, "the favours come back: 255 kept, and those of a villager this build does not know (%s)" % [q.tales])
 	check(q.marks == 0xC1 and q.marked(WorldProgress.MARK_LED) and q.marks_yesterday == 0, "the day's marks come back, the bits without a meaning too; yesterday's are not kept")
-	check(q.road == 0xF1 and q.road_place(0) == 14 and q.road_place(1) == 0, "both roads come back")
+	check(q.road == 0xC6F1 and q.road_place(0) == 14 and q.road_place(1) == 0 and q.road_place(2) == 9 and q.road_place(3) == 3, "all four roads come back (%x)" % q.road)
 	check(q.day == 12 and q.served == ([&"smith"] as Array[StringName]), "(with the day and who was served)")
 	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
 	# A file from before them: no such sections, and what it had (a favour done on its day) opens with no favours counted.
@@ -1216,7 +1247,7 @@ func _check_life_save() -> void:
 		"with no favours counted (that one was before the count), nothing bought, no marks, no road")
 	if o != null:
 		var again: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(old).capture())
-		check_eq([again.get("SOLD"), again.get("TALE"), again.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0])],
+		check_eq([again.get("SOLD"), again.get("TALE"), again.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
 			"and is written again as format 7 with the three sections of nothing")
 	var kept: WorldSave.Saved = WorldSave.load_from(SaveWorldTest.FIXTURES.path_join("r114_world.evw"))
 	var k: WorldProgress = kept.maps[Config.MAP_SURFACE].progress if kept.ok() else null
@@ -1233,7 +1264,8 @@ func _check_life_save() -> void:
 		"TALE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([0, 0]), PackedByteArray([2, 0]), PackedByteArray([1, 1]), PackedByteArray([1, 1, 1, a]),
 			PackedByteArray([1, 0, 0]), PackedByteArray([1, 1, 1, a, 5, 0]), PackedByteArray([1, 2, 1, a, 1, 1, a, 2]), PackedByteArray([1, 1, 0, 1]),
 			PackedByteArray([1, 1, 1, 7, 1]), PackedByteArray([1, 2, 1, a, 1])],
-		"LIFE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([1, 0]), PackedByteArray([0, 0, 0]), PackedByteArray([2, 0, 0]), PackedByteArray([1, 0, 0, 0])]}
+		"LIFE": [PackedByteArray(), PackedByteArray([1]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0]), PackedByteArray([1, 0xC1, 0xF1]),
+			PackedByteArray([0, 0, 0, 0]), PackedByteArray([2, 0, 0, 0]), PackedByteArray([0, 0xC1, 0xF1, 0xC6]), PackedByteArray([1, 0, 0, 0, 0])]}
 	for tag: String in broken:
 		for bad: PackedByteArray in broken[tag]:
 			var spoiled: Dictionary[String, PackedByteArray] = sections.duplicate()
@@ -1244,23 +1276,50 @@ func _check_life_save() -> void:
 	var odd: Dictionary[String, PackedByteArray] = sections.duplicate()
 	odd["SOLD"] = PackedByteArray([1, 2, 1, a, 0, 0, 1, 0x62, 0xFF, 0xFF])
 	odd["TALE"] = PackedByteArray([1, 2, 1, a, 0, 1, 0x62, 9])
-	odd["LIFE"] = PackedByteArray([1, 0xFF, 0xFF])
+	odd["LIFE"] = PackedByteArray([1, 0xFF, 0xFF, 0xFF])
 	var odd_bytes: PackedByteArray = SaveWorldTest.rebuild(odd, order)
 	var read: WorldSave.Saved = WorldSave.read(odd_bytes)
 	var w: WorldProgress = read.maps[Config.MAP_SURFACE].progress if read.ok() else null
 	check(w != null and read.fitted.is_empty() and w.bought == ({&"a": 0, &"b": 65535} as Dictionary[StringName, int])
-		and w.tales == ({&"a": 0, &"b": 9} as Dictionary[StringName, int]) and w.marks == 0xFF and w.road == 0xFF and w.road_place(0) == 0 and w.road_place(1) == 0,
-		"0 and 65535 of money, 0 favours, every mark, both roads at the entrance: read as they are, nothing fitted: %s" % read.error)
+		and w.tales == ({&"a": 0, &"b": 9} as Dictionary[StringName, int]) and w.marks == 0xFF and w.road == 0xFFFF and w.road_place(0) == 0 and w.road_place(1) == 0
+		and w.road_place(2) == 0 and w.road_place(3) == 0,
+		"0 and 65535 of money, 0 favours, every mark, all four roads at the entrance: read as they are, nothing fitted: %s" % read.error)
 	if w != null:
 		var back: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(read).capture())
 		check_eq([back.get("SOLD"), back.get("TALE"), back.get("LIFE")], [odd["SOLD"], odd["TALE"], odd["LIFE"]], "and written back as they are")
+	# review 5 (M1): a LIFE with one of its two cells only (the marks and no road; a road and no marks, in its low byte, in its high one):
+	# each is read as it is, into a progress, and written back the same.
+	for row: Array in [[PackedByteArray([1, 0x02, 0, 0]), 0x02, 0, "the lamps' mark and no road"], [PackedByteArray([1, 0x80, 0, 0]), 0x80, 0, "a mark without a meaning and no road"],
+			[PackedByteArray([1, 0, 0x30, 0]), 0, 0x0030, "the second road and no mark"], [PackedByteArray([1, 0, 0, 0x40]), 0, 0x4000, "the fourth road and no mark"]]:
+		var life: PackedByteArray = row[0]
+		var life_marks: int = row[1]
+		var life_road: int = row[2]
+		var what: String = row[3]
+		var half: Dictionary[String, PackedByteArray] = plain.duplicate()
+		half["LIFE"] = life
+		var half_read: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(half, plain_order))
+		var hp: WorldProgress = half_read.maps[Config.MAP_SURFACE].progress if half_read.ok() else null
+		check(hp != null and half_read.fitted.is_empty() and hp.marks == life_marks and hp.road == life_road,
+			"a LIFE of %s reads as that (%s: marks %d, road %d)" % [what, half_read.error, hp.marks if hp != null else -1, hp.road if hp != null else -1])
+		if hp != null:
+			check_eq(SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(half_read).capture()).get("LIFE"), life, "a LIFE of %s is written back as it is" % what)
+	# review 5 (N4): a world on its last day, after a dawn there, is a file this build reads (a day past it would be refused: FOLK).
+	var last: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var lp: WorldProgress = last.maps[Config.MAP_SURFACE].progress
+	lp.day = WorldProgress.DAY_MAX
+	check(lp.pass_time(1, 0), "setup: a dawn on the last day")
+	var last_read: WorldSave.Saved = WorldSave.read(last.capture())
+	check(last_read.ok() and last_read.fitted.is_empty() and last_read.maps[Config.MAP_SURFACE].progress.day == WorldProgress.DAY_MAX,
+		"the world on its last day, a dawn later, saves and reads: %s" % last_read.error)
+	lp.day = WorldProgress.DAY_MAX + 1
+	check(not WorldSave.read(last.capture()).ok() and WorldSave.read(last.capture()).error == "FOLK is not one", "(a day past the last would be a file refused)")
 	# A world without progress writes the three sections of nothing and stays without when it is read.
 	var bare: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
 	bare.maps[Config.MAP_SURFACE].progress = null
 	var bare_file: PackedByteArray = bare.capture()
 	var bare_sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bare_file)
 	var bare_read: WorldSave.Saved = WorldSave.read(bare_file)
-	check_eq([bare_sections.get("SOLD"), bare_sections.get("TALE"), bare_sections.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0])],
+	check_eq([bare_sections.get("SOLD"), bare_sections.get("TALE"), bare_sections.get("LIFE")], [PackedByteArray([1, 0]), PackedByteArray([1, 0]), PackedByteArray([1, 0, 0, 0])],
 		"a world without progress: the three sections of nothing")
 	check(bare_read.ok() and bare_read.maps[Config.MAP_SURFACE].progress == null, "and it reads, still without one: %s" % bare_read.error)
 

@@ -75,8 +75,8 @@ extends RefCounted
 ## format-29 (version 7), three sections of the surface's progress (items/world_progress.gd), each beginning u8 1:
 ##   SOLD  the money the merchant bought today: u8 n + n x (u8 len + a lane's name, u16 the money). WorldProgress.bought
 ##   TALE  the favours each villager has had: u8 n + n x (u8 len + a villager's name, u8 how many, 255 the most). WorldProgress.tales
-##   LIFE  u8 the day's marks (WorldProgress.marks: every bit as it is, the six without a meaning too), u8 the pilgrim road
-##         (WorldProgress.road: every value names two places or none)
+##   LIFE  u8 the day's marks (WorldProgress.marks: every bit as it is, the six without a meaning too), u16 the pilgrim road
+##         (WorldProgress.road: four roads of four bits, every value names four places or none)
 ## SOLD and TALE are written by name, in the order the progress holds them, and read back as they are: a lane or a villager this build
 ## does not know is kept, not left out (no note, nothing fitted: the same bytes when it is saved again). A name twice, no name, a first
 ## byte other than 1, a section cut short or with bytes after it refuse the file. A file of version 1 to 6 reads without them: nothing
@@ -101,9 +101,11 @@ extends RefCounted
 ##         priest's heretic id on the surface (0: it has not left yet), u16 the ticks prayed (PROCESSION_PRAYED_MAX the most: cut with a
 ##         note), u8 the escorts that have left (PROCESSION_LEFT_MAX the most: cut with a note), u8 0. A shrine SPRD has not, a priest
 ##         ARN0 has not, or "none" with a number after it: none tonight, with a note. This build writes one only while its shrine and
-##         its priest are still in what it writes (never a file its own reader would fit).
+##         its priest are still in what it writes (never a file its own reader would fit). Priest 0 is nobody to look for, whatever
+##         the escorts' count (they leave before it does), and the shrine's cell is a place among the sources and no more: one broken
+##         since (HP 0) or the entrance's is taken as any (the procession goes on when its shrine falls behind it).
 ##   DGEN  u8 1, u8 the dungeons' generator's number (DUNGEON_GEN: 0, the one there is; another refuses the file: its rooms would be
-##         worked out anew from the seed by a generator that did not make them).
+##         worked out anew from the seed by a generator that did not make them). A session's welcome names the same number.
 ## A file of version 1 to 6 has none of these sections: no third boss, nothing paid, no procession, generator 0.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
@@ -884,7 +886,7 @@ static func _life_bytes(p: WorldProgress) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	w.u8(1)
 	w.u8(p.marks if p != null else 0)
-	w.u8(p.road if p != null else 0)
+	w.u16(p.road if p != null else 0)
 	return w.bytes
 
 
@@ -1052,7 +1054,7 @@ static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
 			served.append(id)
 		else:
 			s.fitted.append("FOLK: villager '%s', whom this game has not, left out" % id)
-	if has != 1 or not r.done() or day < 1 or day > 0x7FFFFFFF:
+	if has != 1 or not r.done() or day < 1 or day > WorldProgress.DAY_MAX:
 		return "FOLK is not one"
 	if tier > Config.ALTAR_TIER_MAX:
 		s.fitted.append("FOLK: the day's altar tier %d cut to %d" % [tier, Config.ALTAR_TIER_MAX])
@@ -1158,7 +1160,9 @@ static func _read_procession(bytes: PackedByteArray, s: Saved) -> String:
 	return ""
 
 
-## format-29: DGEN: the dungeons' generator's number, which must be this game's.
+## format-29: DGEN: the dungeons' generator's number, which must be this game's (a session's welcome names the same number and is
+## refused the same way: NetProtocol.decode_welcome). The named exception to "a value past this build's table is fitted with a note":
+## fitting it would have this build's generator make the dungeons of a world that says another made them.
 static func _read_dungeon_gen(bytes: PackedByteArray) -> String:
 	if bytes.size() != 2 or bytes[0] != 1:
 		return "DGEN is not one"
@@ -1197,7 +1201,7 @@ static func _read_life(bytes: PackedByteArray, s: Saved) -> String:
 	var r: Reader = Reader.new(bytes)
 	var has: int = r.u8()
 	var marks: int = r.u8()
-	var road: int = r.u8()
+	var road: int = r.u16()
 	if has != 1 or not r.done():
 		return "LIFE is not one"
 	if marks == 0 and road == 0:

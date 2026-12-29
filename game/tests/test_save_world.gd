@@ -1890,6 +1890,37 @@ func _check_foes_cells(bytes: PackedByteArray) -> void:
 	var waiting: WorldSave.Saved = WorldSave.read(with_section(sections, "PROC", PackedByteArray([1, 0, 0, 0, 0, 0, 7, 0, 0, 0])))
 	check(waiting.ok() and waiting.fitted.is_empty() and waiting.procession != null and waiting.procession.shrine == 0 and waiting.procession.priest == 0
 		and waiting.procession.prayed == 7, "a procession whose priest has not left reads as it is")
+	# review 5 (foes): the escorts leave before the priest does, so "no priest yet (0), three escorts gone" is a record like any other:
+	# nobody is looked for, nothing is fitted, and it is written back as it is.
+	var escorts_proc: PackedByteArray = PackedByteArray([1, 0, 0, 0, 0, 0, 7, 0, 3, 0])
+	var escorts: WorldSave.Saved = WorldSave.read(with_section(sections, "PROC", escorts_proc))
+	check(escorts.ok() and escorts.fitted.is_empty() and escorts.procession != null and escorts.procession.shrine == 0 and escorts.procession.priest == 0
+		and escorts.procession.prayed == 7 and escorts.procession.left == 3,
+		"a procession whose escorts have left before its priest (priest 0, 3 gone) reads as it is: %s %s" % [escorts.error, "; ".join(escorts.fitted)])
+	if escorts.ok():
+		check_eq(sections_of(Rig.loaded(escorts, true, true).capture())["PROC"], escorts_proc, "and is written again as it is")
+	# review 5 (foes): the shrine's cell is a place among the spread's sources and no more. A procession goes on when its shrine is broken
+	# after it left (HP 0), so neither the writer nor the reader makes "none tonight" of it; the same for the place of the entrance.
+	var its: WorldSave.SpreadSourceRecord = r.spread.sources[r.procession.shrine]
+	var its_hp: int = its.hp
+	var its_kind: int = its.kind
+	var shrine_kind: int = CorruptionSpread.KIND_NAMES.find("shrine")
+	check(its_hp > 0 and shrine_kind > 0 and CorruptionSpread.KIND_NAMES.find("entrance") == 0, "setup: the procession's source stands, and the kinds' numbers")
+	for row: Array in [[0, shrine_kind, "a broken shrine (HP 0)"], [its_hp, shrine_kind, "a standing shrine"], [0, 0, "the entrance (it has no HP)"]]:
+		var row_hp: int = row[0]
+		var row_kind: int = row[1]
+		var whose: String = row[2]
+		its.hp = row_hp
+		its.kind = row_kind
+		var from_file: PackedByteArray = r.capture()
+		var from: WorldSave.Saved = WorldSave.read(from_file)
+		check_eq(sections_of(from_file)["PROC"], sections["PROC"], "a procession from the place of %s is written as it is" % whose)
+		check(from.ok() and from.fitted.is_empty() and from.procession != null and from.procession.shrine == r.procession.shrine
+			and from.procession.priest == pid and from.spread.sources[r.procession.shrine].hp == row_hp and from.spread.sources[r.procession.shrine].kind == row_kind,
+			"and read as it is, nothing fitted: the procession from the place of %s goes on (%s %s)" % [whose, from.error, "; ".join(from.fitted)])
+	its.hp = its_hp
+	its.kind = its_kind
+	check_eq(sections_of(r.capture())["SPRD"], sections["SPRD"], "(the rig's spread as it was)")
 	# This build never writes what its reader would fit: the cells are cut where they are written.
 	a.elite_rest = full + 500
 	a.heretics[1].sinks = 5
@@ -2539,6 +2570,29 @@ func _check_lift_refusals(bytes: PackedByteArray) -> void:
 			named, " ".join(said)])
 	var honest_said: PackedStringArray = []
 	check(WorldSave.fit_raw(now_raw, slots, offer_ids, honest_said) == now_raw and honest_said.is_empty(), "(by its own 16 slots: nothing to fit, no note)")
+	# review 5 (N2): the notes go by the walk, not by whether a byte changed. A surface with no chest whose section names another slot count is
+	# walked to its end: its bytes come back as they are and the note with them, and the file opens as the same world with that one note.
+	var bare_order: PackedStringArray = []
+	var bare: Dictionary[String, PackedByteArray] = sections_of(Rig.fresh(9).capture(), bare_order)
+	var bare_parts: Dictionary = map_parts(bare["MAP0"])
+	var bare_raw: PackedByteArray = bare_parts["raw"]
+	var bare_chests_at: int = hs + WorldData.LAYER_COUNT * bare_raw.decode_u16(0) * bare_raw.decode_u16(2)
+	bare_chests_at += 2 + WorldData.DROP_BYTES * bare_raw.decode_u16(bare_chests_at)
+	check_eq(bare_raw.decode_u16(bare_chests_at), 0, "setup: a new world's surface has no chest")
+	var bare_plain: WorldSave.Saved = WorldSave.read(rebuild(bare, bare_order))
+	check(bare_plain.ok() and bare_plain.fitted.is_empty(), "setup: and its file reads with no note")
+	for named: int in [5, 17]:
+		var bare_said: PackedStringArray = []
+		check(WorldSave.fit_raw(bare_raw, named, offer_ids, bare_said) == bare_raw
+			and bare_said == PackedStringArray(["chests had %d slots, now %d" % [named, slots]]),
+			"the fitting of a surface with no chest by %d slots: walked to its end, the same bytes, and its note all the same (%s)" % [named, " ".join(bare_said)])
+		bare_parts["chest_slots"] = named
+		var bare_named: Dictionary[String, PackedByteArray] = bare.duplicate()
+		bare_named["MAP0"] = map_payload(bare_parts)
+		var bare_read: WorldSave.Saved = WorldSave.read(rebuild(bare_named, bare_order))
+		check(bare_read.ok() and bare_read.fitted == PackedStringArray(["surface: chests had %d slots, now %d" % [named, slots]])
+			and bare_read.hashes == bare_plain.hashes,
+			"a file whose surface has no chest and names %d slots: the same world, opened with that one note (%s %s)" % [named, bare_read.error, " ".join(bare_read.fitted)])
 
 
 
