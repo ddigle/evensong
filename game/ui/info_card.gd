@@ -310,10 +310,15 @@ static func _low(s: ItemStack) -> bool:
 static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 	if height_of(c, rows_of(c).size()) > most:
 		c.leave_icons_out()  # the first to go
+	if height_of(c, rows_of(c).size()) > most:
+		for block: Array in c.blocks.duplicate():
+			var text: String = str(block[0][0])
+			if block.size() == 1 and text.contains("\n"):
+				c.reword(text, text.get_slice("\n", 1))  # of a note of two lines (note_of) what repairs it stays
 	for text: String in texts:
 		if height_of(c, rows_of(c).size()) <= most:
 			return
-		c.leave_out([text])
+		c.leave_out([text] if not text.contains("\n") else [text, text.get_slice("\n", 1)])
 
 
 static func _better(by: int) -> Color:
@@ -355,10 +360,15 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	return c
 
 
-## The item's note, for a worn piece of gear with what repairs it and how much of that `inv` has (`chests`: beside the open anvil): no line more.
+## The item's note, for a worn piece of gear with what repairs it and how much of that `inv` has (`chests`: beside the open anvil): in as many lines,
+## or where it would run over, on a line of its own (a number alone on the last line read as a stray).
 static func note_of(s: ItemStack, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
 	var r: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % Element.plain(s.id))) if inv != null and s.worn() and Gear.repair_on else null
-	return NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests)) if r != null else NamesKo.item_note(s.id)
+	var whole: String = NamesKo.item_note(s.id)
+	if r == null:
+		return whole
+	var note: String = NamesKo.mend_note(s.id, r.inputs[0], Crafting.have_input(inv, r.inputs[0], chests))
+	return note if UiText.wrap(note, row_width()).size() <= UiText.wrap(whole, row_width()).size() else note.replace(" " + NamesKo.MEND, "\n" + NamesKo.MEND)
 
 
 static func _rival(inv: Inventory, s: ItemStack, who: Player) -> ItemStack:
