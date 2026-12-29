@@ -145,62 +145,21 @@ def outline_out(im, colour=TOOL_OUTLINE):
     return im
 
 
+# The three metals (12-30, read blind by five): a weapon's step shows in its colour, not only in its stars. What everyone starts with is
+# bronze, tier 1 the iron armour's grey, tier 2 silver's blue. (The plain ones were steel, brighter than the iron made of them.)
 # Tier 1 (the anvil's 쇠 weapons, Config.GEAR_T1_BASE; ● R21 the body keeps the base's look, only the icon tells them apart): the base
-# icon with its wood turned to iron and its iron brightened, and a small gold diamond at the top left like the old set's tier mark
-# (holy light has no wood or iron: its gold goes a step lighter).
+# icon with its metal and its wood on IRON, a few gold fittings (GOLD1), and a small gold diamond at the top left like the old set's
+# tier mark (holy light has no wood or iron: its gold goes a step lighter).
+IRON = [(50, 45, 45), (81, 77, 73), (111, 113, 113), (152, 154, 150), (183, 185, 186), (230, 229, 224)]  # src/redrawn.py's armor_t1
+GOLD1 = {"pickaxe": {(10, 3): (208, 153, 2), (11, 3): (246, 189, 19), (12, 3): (208, 153, 2)},
+         "bow": {(4, 1): (208, 153, 2), (5, 1): (246, 189, 19), (4, 13): (208, 153, 2), (4, 14): (168, 122, 8), (10, 7): (246, 189, 19),
+                 (10, 8): (208, 153, 2)}}
 TIER_MARK = ["..k..", ".kgk.", "kgGgk", ".kgk.", "..k.."]
 TIER_COLOURS = {"k": OUTLINE, "g": (246, 197, 103), "G": (251, 225, 121)}
 
 
 def _hsv(c):
     return colorsys.rgb_to_hsv(*(v / 255 for v in c))
-
-
-def _grey(lum):
-    """The palette grey nearest a neutral of this brightness (a warm grey: the snap palette has no cool greys at these values)."""
-    v = max(0, min(255, int(lum)))
-    return nearest((v, v - 4, v - 10))
-
-
-def tier1(base_id, base):
-    im = base.copy()
-    px = im.load()
-    for y in range(S):
-        for x in range(S):
-            c = px[x, y]
-            if not c[3]:
-                continue
-            h, s, v = _hsv(c[:3])
-            lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-            if base_id == "holy_light":
-                if s > 0.3 and v > 0.6:
-                    px[x, y] = nearest(tuple(min(255, int(k + (255 - k) * 0.35)) for k in c[:3])) + (255,)
-                continue
-            if lum < 60:
-                continue  # the outline stays
-            if s < 0.25:
-                px[x, y] = _grey(lum + (255 - lum) * 0.3) + (255,)  # iron, brighter
-            elif 0.02 <= h <= 0.12 and not (v > 0.8 and s > 0.45):
-                px[x, y] = _grey(lum * 1.15 + 10) + (255,)  # wood -> iron (gold stays)
-    for my, row in enumerate(TIER_MARK):
-        for mx, ch in enumerate(row):
-            if ch in TIER_COLOURS:
-                px[mx, my] = TIER_COLOURS[ch] + (255,)
-    return im
-
-
-# Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
-# brightest metal (cool blue-white against tier 1's warm ivory-grey and iron's neutral grey), a blade's middle line darker (FULLER),
-# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, holy light's rays silver round its gold heart, a few gold
-# fittings (GOLD2); and its own mark: two of tier 1's gold stars, one over the other at the top left. (They were silver: a gold one over
-# two silver ones is how medals go, and silver on silver could not be counted.)
-MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
-MARK2_COLOURS = {"k": SILVER[0], "S": TIER_COLOURS["g"], "W": TIER_COLOURS["G"]}
-GRIP = [(31, 36, 50), (45, 54, 84), (64, 82, 128), (92, 114, 162), (135, 158, 200)]
-FULLER = {(207, 227, 187): SILVER[4]}
-GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)},
-         "bow": {(10, 7): (246, 197, 103), (10, 8): (216, 169, 67), (4, 1): (216, 169, 67), (5, 1): (246, 197, 103),
-                 (4, 13): (216, 169, 67), (4, 14): (216, 169, 67)}}
 
 
 def _ramp(ramp, t):
@@ -215,16 +174,99 @@ def _is_metal(c):
     return _lum(c) >= 42 and _hsv(c[:3])[1] < 0.25
 
 
-def tier2(base_id, base):
+def _is_wood(c):
+    h, s, v = _hsv(c[:3])
+    return 0.02 <= h <= 0.12 and not (v > 0.8 and s > 0.45)  # gold is none
+
+
+def _brightest_metal(im):
+    return max([_lum(c) for c in im.get_flattened_data() if c[3] and _is_metal(c)] or [255])
+
+
+def tier1(base_id, base):
     im = base.copy()
     px = im.load()
-    top = max([_lum(c) for c in base.get_flattened_data() if c[3] and _is_metal(c)] or [255])
+    top = _brightest_metal(base)
     for y in range(S):
         for x in range(S):
             c = px[x, y]
             if not c[3]:
                 continue
-            h, s, v = _hsv(c[:3])
+            lum = _lum(c)
+            if base_id == "holy_light":
+                h, s, v = _hsv(c[:3])
+                if s > 0.3 and v > 0.6:
+                    px[x, y] = nearest(tuple(min(255, int(k + (255 - k) * 0.35)) for k in c[:3])) + (255,)
+            elif lum < 42:
+                pass  # the outline stays
+            elif c[:3] in FULLER or _is_metal(c):
+                px[x, y] = _ramp(IRON, (lum - 20) / (top - 20) * 0.99) + (255,)
+            elif base_id == "bow":
+                px[x, y] = _ramp(IRON, (lum - 10) / 190) + (255,)
+            elif _is_wood(c):
+                px[x, y] = _ramp(IRON[:4], (lum - 25) / 130) + (255,)
+    for q, c in GOLD1.get(base_id, {}).items():
+        px[q] = c + (255,)
+    for my, row in enumerate(TIER_MARK):
+        for mx, ch in enumerate(row):
+            if ch in TIER_COLOURS:
+                px[mx, my] = TIER_COLOURS[ch] + (255,)
+    return im
+
+
+# The plain weapons and tools: their metal on BRONZE with one line of light (GLEAM: a blade's middle line, FULLER, and these dots), the
+# grip of a blade darker (GRIP0: tan on orange wood was one brown tangle). Drawn last: the tiers are made from the metal as it came.
+BRONZE = [(52, 28, 20), (85, 57, 35), (114, 78, 56), (156, 108, 75), (206, 150, 94), (199, 164, 130)]
+GLEAM = (241, 221, 179)
+GLEAMS = {"sword": [], "dagger": [], "pickaxe": [(7, 2), (9, 3), (12, 6)], "sickle": [(13, 5), (13, 6), (13, 7)],
+          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)]}
+GRIP0 = {"sword": [(52, 28, 20), (68, 31, 14), (93, 39, 8), (127, 57, 7)], "sickle": [(52, 28, 20), (101, 49, 10), (127, 57, 7), (145, 66, 7)]}
+GRIP0["dagger"] = GRIP0["sword"]
+
+
+def bronze(item, im):
+    im = im.copy()
+    px = im.load()
+    top = _brightest_metal(im)
+    for y in range(S):
+        for x in range(S):
+            c = px[x, y]
+            if not c[3]:
+                continue
+            if c[:3] in FULLER and item != "axe":
+                px[x, y] = GLEAM + (255,)
+            elif _is_metal(c) or c[:3] in FULLER:
+                px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / (top - 20) * 0.99) + (255,)
+            elif item in GRIP0 and _is_wood(c) and _lum(c) >= 30:
+                px[x, y] = _ramp(GRIP0[item], (_lum(c) - 20) / 150) + (255,)
+    for q in GLEAMS[item]:
+        px[q] = GLEAM + (255,)
+    return im
+
+
+# Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
+# brightest metal (cool blue-white against iron's neutral grey), a blade's middle line darker (FULLER),
+# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, holy light's rays silver round its gold heart, a few gold
+# fittings (GOLD2); and its own mark: two of tier 1's gold stars, one over the other at the top left. (They were silver: a gold one over
+# two silver ones is how medals go, and silver on silver could not be counted.)
+MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
+MARK2_COLOURS = {"k": SILVER[0], "S": TIER_COLOURS["g"], "W": TIER_COLOURS["G"]}
+GRIP = [(31, 36, 50), (45, 54, 84), (64, 82, 128), (92, 114, 162), (135, 158, 200)]
+FULLER = {(207, 227, 187): SILVER[4]}
+GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)},
+         "bow": {(10, 7): (246, 197, 103), (10, 8): (216, 169, 67), (4, 1): (216, 169, 67), (5, 1): (246, 197, 103),
+                 (4, 13): (216, 169, 67), (4, 14): (216, 169, 67)}}
+
+
+def tier2(base_id, base):
+    im = base.copy()
+    px = im.load()
+    top = _brightest_metal(base)
+    for y in range(S):
+        for x in range(S):
+            c = px[x, y]
+            if not c[3]:
+                continue
             lum = _lum(c)
             if base_id == "holy_light":
                 if max(abs(x - 7.5), abs(y - 7.5)) > 2.6:
@@ -237,7 +279,7 @@ def tier2(base_id, base):
                 px[x, y] = FULLER[c[:3]] + (255,)
             elif _is_metal(c):
                 px[x, y] = _ramp(SILVER, (lum - 20) / (top - 20) * 0.99) + (255,)
-            elif 0.02 <= h <= 0.12 and not (v > 0.8 and s > 0.45):
+            elif _is_wood(c):
                 px[x, y] = _ramp(GRIP, (lum - 25) / 120) + (255,)
     for q, c in GOLD2.get(base_id, {}).items():
         px[q] = c + (255,)
@@ -315,6 +357,9 @@ def icons():
     for item in ICONS:
         if ICONS[item][:3] in DERIVED:
             done[item], _ = build_one(item, done)
+    for item in GLEAMS:
+        if item in ICONS:
+            done[item] = bronze(item, done[item])
     for item in ICONS:
         p = OUT / f"{item}_f01.png"
         if ICONS[item] == "world":
