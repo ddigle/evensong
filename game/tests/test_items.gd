@@ -263,7 +263,7 @@ func _check_table() -> void:
 	check_eq(ItemDB.normalize_grade(&"nothing"), -1, "unknown item has no grade")
 
 
-## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
+## The outlines of the empty parts' slots of "내 장비" (docs/design/gear.md on the branch docs/design-gear; drawn by fable-icons/src/slots.py): six 16x16 files, byte copies of
 ## fable-icons/, a line one dot thick in UiText.DIM alone, the outermost dots empty. They are no items: ItemIcons does not read them (the PR that
 ## gives the parts their slots does).
 func _check_slot_outlines() -> void:
@@ -273,7 +273,8 @@ func _check_slot_outlines() -> void:
 		var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
 		if not check(tex != null, "the %s slot has its outline" % part):
 			continue
-		check(FileAccess.get_md5(path) == FileAccess.get_md5(src_dir.path_join(path.get_file())), "%s: a byte copy of fable-icons/%s" % [part, path.get_file()])
+		var src: String = src_dir.path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src), "%s: a byte copy of fable-icons/%s" % [part, path.get_file()])
 		var img: Image = tex.get_image()
 		if not check_eq(img.get_size(), Vector2i(16, 16), "%s: 16x16" % part):
 			continue

@@ -2,7 +2,7 @@
 # 출력은 ../slot_<부위>_f01.png (16x16, 그림은 가장자리 1px을 비운 14x14 안, 색은 UiText.DIM 하나, 알파는 0과 255만, 1px 선).
 # 실행: python3 assets/concept/05-ui/fable-icons/src/slots.py [--copy] [--sheet <파일>]
 #   --copy   출력 PNG를 바이트 그대로 game/art/fable/icons/ 로 복사한다 (build.py의 --copy와 같음)
-#   --sheet  HUD 칸 바탕(Hud.FILL) 위에 8배로 나란히 놓은 대조표를 그 파일로 쓴다 (저장소에 두지 않는다)
+#   --sheet  HUD 칸 바탕(Hud.FILL) 위에 8배로 나란히 놓은 대조표를 그 파일로 쓴다 (저장소에 두지 않는다). --copy 없이 이것만 주면 원본은 다시 쓰지 않는다
 # 물건이 아니어서 build.py의 ICONS 표(ItemDB의 차례)에는 넣지 않는다. 의존하는 것 없음(표준 라이브러리만).
 """Draw the six outlines of the empty parts' slots (16x16, one colour, 1 px line)."""
 import shutil, struct, sys, zlib
@@ -125,6 +125,7 @@ SLOTS = {
 def grid(name: str) -> list[str]:
     rows = SLOTS[name].strip("\n").split("\n")
     assert len(rows) == S and all(len(r) == S for r in rows), name
+    assert all(c in "#." for r in rows for c in r), name + ": only # and ."
     assert all(c == "." for c in rows[0] + rows[-1]) and all(r[0] == "." and r[-1] == "." for r in rows), name + ": the edge is empty"
     assert not any(rows[y][x:x + 2] == "##" == rows[y + 1][x:x + 2] for y in range(S - 1) for x in range(S - 1)), name + ": a line, no filled face"
     return rows
@@ -142,12 +143,25 @@ def png(path: Path, w: int, h: int, at) -> None:
 
 
 def main() -> None:
+    args = sys.argv[1:]
+    sheet = None
+    if "--sheet" in args:
+        at_arg = args.index("--sheet")
+        if at_arg + 1 >= len(args) or args[at_arg + 1].startswith("--"):
+            sys.exit("slots: --sheet <file>")
+        sheet = Path(args[at_arg + 1])
+        del args[at_arg:at_arg + 2]
+    if any(a != "--copy" for a in args):
+        sys.exit("slots: [--copy] [--sheet <file>]")
+    copy = "--copy" in args
     for name in SLOTS:
         rows = grid(name)
+        if sheet is not None and not copy:
+            continue  # a look only: the tracked files stay as they are
         png(OUT / f"slot_{name}_f01.png", S, S, lambda x, y: DIM if rows[y][x] == "#" else (0, 0, 0, 0))
-        if "--copy" in sys.argv:
+        if copy:
             shutil.copyfile(OUT / f"slot_{name}_f01.png", GAME / f"slot_{name}_f01.png")
-    if "--sheet" in sys.argv:
+    if sheet is not None:
         k, gap, names = 8, 16, list(SLOTS)
         w, h = gap + len(names) * (S * k + gap), S * k + 2 * gap
 
@@ -158,7 +172,7 @@ def main() -> None:
                 return DIM
             return FILL
 
-        png(Path(sys.argv[sys.argv.index("--sheet") + 1]), w, h, at)
+        png(sheet, w, h, at)
     print("slots:", ", ".join(SLOTS))
 
 
