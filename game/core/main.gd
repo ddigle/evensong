@@ -690,7 +690,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if bot != null:
 		_bot_tick(delta)
-	if CliOptions.current().test_dance:
+	if CliOptions.current().test_dance and player.data == world.data:
 		var way: Vector2i = DanceAlong.steer(day_clock.ticks, player.sim_position, world.data.altar_center_px()) if feast else Vector2i.ZERO
 		player.tick_controls(way, player.sim_position, false, false, false, delta)
 	_track_f_tap()  # M10a: an F press let go soon enough that nothing took is the prayer's tap
@@ -5950,7 +5950,9 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_ring()
 	if options.test_sown:
 		put_test_sown()
-	if options.test_dance:
+	if options.test_dance and player.data != world.data:
+		print("EVENSONG_TEST_DANCE surface only")
+	elif options.test_dance:
 		player.local_input = false
 		if options.test_dance_px > 0.0:
 			along.high = Vector2(1.0, 1.5) * options.test_dance_px

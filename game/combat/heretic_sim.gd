@@ -108,6 +108,12 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
+var march_by: Vector2i = Vector2i(-1, -1)
+var astray: bool = false
+## How often it lost sight of its prey on its march since it last struck, and where it last saw it.
+var losses: int = 0
+var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
