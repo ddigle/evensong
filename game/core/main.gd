@@ -1679,6 +1679,10 @@ func ensure_combat(id: int) -> bool:
 	if QuietRooms.AMBUSHES.has(id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
+		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
+			a.chapel = Chapel.new()
+			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -2701,12 +2705,15 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if a.ambush == null or a.ambush.places.is_empty():
+	if a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty():
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)
 	a.elite_rest = 0
-	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	if options.test_room == "chapel":
+		player.teleport(a.chapel.gather_for_test(a))
+	else:
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
 
 
@@ -3068,6 +3075,15 @@ func _update_head_names() -> void:
 		m.player.show_head_name(name_text, near)
 
 
+## The chapel's prayer as this player first sees it, broken off and done: said.
+func _note_chapel() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.chapel == null:
+		return
+	for e: StringName in a.chapel.take_events():
+		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
+
+
 ## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
 func _note_ambush() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3117,6 +3133,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_ambush()
+	_note_chapel()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

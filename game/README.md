@@ -198,6 +198,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 심고 자라는 손맛(`view3d/grows3d.gd`): 씨를 심으면 그 칸에서 흙이 조금 튀고, 작물이 한 단계 자라면(바람이 심은 싹도) 낮은 데서 솟았다 가라앉고, 다 익으면 잎빛 조각이 튄다. 화면에만 있고 지도가 바뀌는 것만 보고 그리므로 세션에서도 모두에게 보인다. 밭 전체가 한 틱에 자라도 칸마다 0.5초 안에서 조금씩 늦게 솟고, 화면에 보이는 칸 가운데 가까운 40칸까지만 솟으며 잎은 12칸까지만 튄다. 월드나 지도를 막 받은 1초 동안은 하지 않는다. 보기: `tools/desk-check/grow/list.txt`
 - 정예가 하나 나오면 그 맵에서 30초(`HERETIC_ELITE_REST_TICKS`)는 정예가 없다. 저장하지 않으며 읽어 온 맵은 30초를 쉰 채로 시작한다. 까닭과 벌이의 셈은 docs/design/foes.md 5
 - 매복 방(`combat/ambush.gd`, `Config.AMBUSH*`, 혼자 하는 판만): 방은 `world/quiet_rooms.gd`가 만들어진 던전에서 시드로 고른다(막다른 방부터). 가운데를 밟으면 들어온 쪽에서 한 물결이 오고 마지막 하나가 정예다(`--test-room=ambush|ambush2`가 그 방에서 시작한다. 정예가 나오지 않는 얕은 방이면 결정을 지닌 보통 이단). 저장하지 않는다
+- 예배 방(`combat/chapel.gd`, `Config.CHAPEL_*`, 던전 1, 혼자 하는 판만): 사제와 셋(사람이 둘 늘 때마다 하나 더)이 등을 돌리고 기도한다. 맞거나 가까이 가기 전에는 아무도 보지 못한다. 처음 보인 때부터 12초 안에 사제가 쓰러지면 나머지가 기절하고, 끝나면 모두 보호막을 두른다. 그 방 바닥에는 다른 적이 생기지 않고, 정예의 쉼은 사제가 쓰러질 때 시작한다. `--test-room=chapel`이 그 방 문 앞에서 시작한다. 저장하지 않는다
 - 이름 붙은 정예(`Config.HERETIC_TRICKS`, `Arena.tricks_on`: 혼자 하는 판만): 정예의 절반은 종류의 첫 재주 대신 다른 재주를 쓴다. 번호에서 정해 저장하지 않는다(다시 열면 사제가 이미 일으켰는지와 뿌리가 숨은 횟수는 처음부터다: 저장 7에 칸이 생긴다). 이름은 `NamesKo.TRICKS`(임시), 바닥의 예고는 `Arena.trick_marks`
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 화살·화염병·불바닥·치유·방패는 fx_* 그림. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
 - 인챈트(R89): 규칙은 `items/element.gd`, 숫자는 config.gd의 `ELEMENT_*`·`CRYSTAL_*`·`CIRCLE_RECIPES`. 원소 입힌 장비는 `<장비>_<fire|ice|earth>`라는 아이템이고(표의 끝, 아이콘은 `item_icons.gd`가 얹음) 장비의 규칙을 물을 때는 `Element.plain(id)`로 원래 장비를 본다. 아이템은 127종을 넘을 수 없다(손에 든 것이 7비트, `test_element`). 해 보기: `--give=magic_circle:1,sword_t1:1,crystal_fire:4`
@@ -330,7 +331,7 @@ evensong.console.exe -- --lines --join=<데스크탑 주소> --character=<이름
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, `pack_bot.gd`, 개 세 마리와 싸우는 `hound_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`), 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 냇가 마을 장면을 가볍게 하는 도구(`thin_town.gd`), 봇(`boss2_bot.gd`, `pack_bot.gd`, 개 세 마리와 싸우는 `hound_bot.gd`, 매복 방에서 싸우거나 서 있는 `ambush_bot.gd`, 예배 방의 사제에게 가는 `chapel_bot.gd`), 정예의 한 시간 벌이를 세는 도구(`elite_income.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
