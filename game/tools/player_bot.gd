@@ -317,8 +317,8 @@ func _act() -> void:
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin():
-			pass
+		elif not _may_begin() or _down_one != null:
+			pass  # to the one who is down first: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
@@ -458,12 +458,14 @@ func _pick() -> HereticSim:
 ## The direction (or none) to walk now: of every direction walked for one of LOOK's times and then stood still, the one whose next moments hurt
 ## least and end nearest to where he wants to stand.
 func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
-	var waits: bool = _down_one != null or stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
-	if not _has_foe() and not waits:
+	var lifts: bool = _down_one != null
+	sees = _clear(_down_one.sim_position) if lifts else sees
+	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
+	if not _has_foe() and not waits and not lifts:
 		return Vector2i.ZERO
-	var goal: Vector2 = _down_one.sim_position if _down_one != null else stay if waits else _feet()
-	var want: float = 0.0 if waits else _want()
-	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits or sees and (_in_reach() or _far() <= want + 4.0)
+	var goal: Vector2 = _down_one.sim_position if lifts else stay if waits else _feet()
+	var want: float = 0.0 if waits or lifts else _want()
+	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits or sees and (_has_foe() and _in_reach() or _far() <= want + 4.0)
 	if gets_on:
 		_was = _p.sim_position
 		_was_at = _tick
@@ -472,12 +474,12 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 	if waits or sees and _tick >= _round_till:
 		_way.clear()
 	else:  # round the corner
-		var to: Vector2i = Aim.feet_cell(_feet())
+		var to: Vector2i = Aim.feet_cell(goal)
 		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
 			_way_to = to
 			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
 			_way_again = _tick + WAY_TICKS
-			if _way.is_empty() and _foe != null:
+			if _way.is_empty() and _foe != null and not lifts:
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
 			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
@@ -758,7 +760,7 @@ func _to_lift() -> Player:
 		var first_there: Player = null
 		var least: float = INF
 		for r: Player in _party():
-			var far: float = r.sim_position.distance_to(q.sim_position) - (CROWD_PX if r.class_id() == "cleric" else 0.0)
+			var far: float = r.sim_position.distance_to(q.sim_position) - (CROWD_PX if r.class_id() == "cleric" else 0.0) - (1000.0 if r.reviving else 0.0)
 			if r.vitals.alive() and far < least:
 				least = far
 				first_there = r

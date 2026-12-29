@@ -4,7 +4,7 @@ extends "res://tools/fight_bot.gd"
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
 ##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] (and fight_bot.gd's flags)
 ## Its lines end with the wear of his weapon (a point a swing, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
-## how many of those were elites, how often he fell and what he drank.
+## how many of those were elites, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe).
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
 const WAY_FAR: int = 8000

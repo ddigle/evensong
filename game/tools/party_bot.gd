@@ -2,13 +2,13 @@ extends SceneTree
 ## A party of player_bot.gd's players in one arena of the real game offline (nothing goes over a wire, nothing is written): an ambush of the first dungeon,
 ## its leader or the saint of the second. Its foes are as many and as strong as for that many people (Arena.step counts them).
 ##   godot --headless --path game --script res://tools/party_bot.gd -- [--at=ambush|leader|saint] [--party=paladin,archer,cleric,miner] [--gear=iron]
-##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--max-seconds=300]
+##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300]
 ## A line a fight, for every habit of the paladin with his taunt ("ready": as soon as it is and somebody is near; "guard": when somebody it reaches is after
 ## another), and a table. Lost: all of them are down at once. What it counts of the taunts (docs/design/combat.md, "떼어 내기"):
 ##   taunts   how often he taunted, peels: how often at least one it reached was after another who is up, peeled / boss: how many of them were heretics / the leader
 ##   open     of the fight's time, the share with the taunt ready and somebody it reaches after another
 ##   from     of the conviction he gathered, how much came from taunts
-## They do not talk, nor share out who takes whom: people do better.
+## A herbalist has the weapon's skill alone without --poison or --herbs. Who is not lifted in 30 s is out. They do not talk, nor share out who takes whom: people do better.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 const BossBot = preload("res://tools/boss2_bot.gd")
@@ -21,6 +21,8 @@ var seeds: PackedStringArray = ["1", "2", "3"]
 var habits: PackedStringArray = ["never", "ready", "guard"]
 var react: int = PlayerBot.REACT
 var potions: int = 3
+var poison: int = 0
+var herbs: int = 0
 var max_seconds: int = 300
 
 
@@ -58,15 +60,19 @@ func _initialize() -> void:
 				react = value.to_int()
 			"--potions":
 				potions = value.to_int()
+			"--poison":
+				poison = value.to_int()
+			"--herbs":
+				herbs = value.to_int()
 			"--max-seconds":
 				max_seconds = value.to_int()
 			_:
 				_wrong("there is no %s" % arg)
 				return
 	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES)
-	if not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or gear != "basic" and not Config.READY_GEAR.has(gear) \
+	if not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or Array(party).count("paladin") > 1 or gear != "basic" and not Config.READY_GEAR.has(gear) \
 			or not Array(habits).all(func(h: String) -> bool: return h in ["never", "ready", "guard"]):
-		_wrong("--at=%s, --party=%s (two or more), --gear=%s or --taunts=%s" % [at, ",".join(party), gear, ",".join(habits)])
+		_wrong("--at=%s, --party=%s (two or more, one paladin at most), --gear=%s or --taunts=%s" % [at, ",".join(party), gear, ",".join(habits)])
 		return
 	_go.call_deferred()
 
@@ -142,7 +148,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		for on: StringName in [&"potions_on", &"gear_on", &"purify_on", &"third_on"] as Array[StringName]:
 			ally.set(on, main.player.get(on))
 		ally.party_provider = main.player.party_provider
-		ally.mark_provider = main.player.mark_provider
+		ally.mark_provider = main._has_mark.bind(ally)
 		Main.give_start_weapon(ally, true)
 		ally.action_impact.connect(_impact.bind(main, a, ally, t))
 		players.append(ally)
@@ -151,7 +157,8 @@ func _fight(habit: String, world_seed: int) -> Tally:
 	var paladin: PlayerBot = null
 	for i: int in players.size():
 		var p: Player = players[i]
-		var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions})
+		var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions,
+			&"potion_poison": poison if p.class_id() == Potions.HERB_CLASS else 0, Config.HERBALIST_MATERIAL_ITEM: herbs if p.class_id() == Potions.HERB_CLASS else 0})
 		if not why.is_empty():
 			_wrong("%s seed %d: %s" % [p.class_id(), world_seed, why])
 			return null
@@ -165,6 +172,9 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			bot.stay = p.sim_position
 			bot.seeks_from = 30 * Config.NET_TICK_RATE
 		p.hurt.connect(func(_amount: int, down: bool) -> void: t.downs += int(down))
+		for c: Dictionary in p.respawn_due.get_connections():  # who is not lifted in time is out of this fight: nobody comes back at the altar
+			var back: Callable = c["callable"]
+			p.respawn_due.disconnect(back)
 		bots.append(bot)
 	var woke: int = 0
 	var had: int = 0
