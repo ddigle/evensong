@@ -911,6 +911,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			ambush.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
+			if procession.priest != null:
+				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
 		if runner != null:
 			runner.step(self)
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):

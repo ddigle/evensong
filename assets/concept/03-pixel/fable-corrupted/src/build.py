@@ -19,6 +19,7 @@ from PIL import Image
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC))
 import hound_parts as hp  # noqa: E402
+import pool_paint  # noqa: E402
 
 OUT = SRC.parent
 REPO = OUT.parents[3]
@@ -716,10 +717,14 @@ def fx_strips():
         if name == "burst":  # the gore chunks start stacked on one spot: the flash covers them in the first frame
             s.paste(remap(s.crop((0, 0, w, h)), {c: "#f4f3c0" for c in ("#3b1f4d", "#5e2d7a", "#8a5fb0", "#b493cf")}), (0, 0))
         s.putalpha(s.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
+        if name in POOL_FX:
+            s = pool_paint.paint(s, w)
+        elif name.startswith("pool_clear"):
+            s = pool_paint.clearing(s, w)
         save(s, f"vfx/{name}_f01.png")
         out[name] = {"file": f"vfx/{name}_f01.png", "frame": [w, h], "frames": n, **m}
         if name in POOL_FX:  # the rim and the bubbles read in the dark (how far it hurts), like the burning ground
-            save(emissive(s, {"#a9c04e": 205, "#dce87a": 255}), f"vfx/{name}_f01_emissive.png")
+            save(emissive(s, pool_paint.LIT), f"vfx/{name}_f01_emissive.png")
             out[name]["emissive"] = f"vfx/{name}_f01_emissive.png"
     return out
 

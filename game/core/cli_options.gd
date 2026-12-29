@@ -98,6 +98,7 @@ extends RefCounted
 ##   --test-grindstone            the same of the smith's: his new grindstone and the note, the local player before it (with --test-altar-tier=1 or
 ##                                more, which has the smithy up)
 ##   --test-pinwheel              the same of the miller's: his pinwheel (with --test-altar-tier=2, which has the mill up)
+##   --test-long-table            the same of the innkeeper's: the table with the day's requests (with --test-altar-tier=1 or more, which has the inn up)
 ##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
 ##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
 ##                                Nothing when he starts on another map
@@ -334,6 +335,7 @@ var test_sown: bool = false
 var test_scarecrow: bool = false
 var test_grindstone: bool = false
 var test_pinwheel: bool = false
+var test_long_table: bool = false
 var test_dance: bool = false
 var test_dance_px: float = 0.0
 var test_tracks: bool = false
@@ -785,6 +787,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_grindstone = true
 			"test-pinwheel":
 				o.test_pinwheel = true
+			"test-long-table":
+				o.test_long_table = true
 			"test-dance":
 				o.test_dance = true
 				o.test_dance_px = value.to_float()

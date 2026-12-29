@@ -105,6 +105,8 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	if spread != null and spread.data == a.data:
 		a.spread = spread
 	a.tricks_on = true
+	if a.map_id == Config.MAP_SURFACE:
+		a.procession = Procession.new()
 	if QuietRooms.AMBUSHES.has(a.map_id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))

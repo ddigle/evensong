@@ -113,7 +113,7 @@ var lit_out: bool = false
 var march: PackedVector2Array = []
 ## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
-## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed; sent). Not saved.
+## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed or Procession.prayed; sent). Not saved.
 var prayer: int = 0
 ## It minds nobody and goes its march (Procession's priest; not saved).
 var devout: bool = false

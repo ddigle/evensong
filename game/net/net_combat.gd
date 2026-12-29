@@ -1412,12 +1412,18 @@ func shrine_hp_at(t: float) -> int:
 	return hp
 
 
-## The chapel's priest at prayer, for those who draw his ring and his halo (Chapel.ring_px, fill): the mirror's chapel is never stepped.
+## The priest at prayer, the chapel's or the procession's, for those who draw his ring and his halo (ring_px, fill): the mirror's are never stepped.
 func _sample_prayer() -> void:
 	var him: HereticSim = null
 	for h: HereticSim in arena.heretics:
 		if h.prayer > 0:
 			him = h
+	if map == Config.MAP_SURFACE:
+		if arena.procession == null:
+			arena.procession = Procession.new()
+		arena.procession.priest = him
+		arena.procession.prayed = mini(him.prayer, Config.PROCESSION_PRAYER_TICKS) if him != null else 0
+		return
 	if arena.chapel == null:
 		if him == null or map != Config.MAP_DUNGEON:
 			return
@@ -1458,6 +1464,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.elite = a.e.elite
 	h.pos = a.e.pos
 	h.trick = a.e.trick
+	h.torch = a.e.torch
 	h.spent = n.e.spent
 	h.oath = false
 	h.ring = false
@@ -1465,6 +1472,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.sink_in = maxi(n.e.up_in - maxi(floori(t_fresh - n.tick), 0), 1) if n.e.sunk() else 0
 	if h.sink_in > 0:
 		h.attack_at = n.e.spot
+	h.praying = n.e.praying
 	h.prayer = maxi(floori(t_fresh - n.tick) + ((n.tick - n.e.prays_since) & 0xFFFF), 1) if n.e.praying else 0
 	if b != null and t > a.tick and not h.rooted():  # a root is never on its way: it goes under here and comes up there
 		h.pos = a.e.pos.lerp(b.e.pos, clampf((t - a.tick) / float(b.tick - a.tick), 0.0, 1.0))

@@ -1,0 +1,10 @@
+script|alone.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|alone.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
+script|alone.gd|--class=miner --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|alone.gd|--class=miner --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
+script|alone.gd|--class=archer --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|alone.gd|--class=archer --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
+script|alone.gd|--class=cleric --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|alone.gd|--class=cleric --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
+script|alone.gd|--class=herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|alone.gd|--class=herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush
