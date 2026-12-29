@@ -243,7 +243,13 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
 	if not r.vow.is_empty() and shared:
-		c.reword(NamesKo.recipe_does(r, class_id), "%s %s." % [NamesKo.recipe_does(r, class_id), NamesKo.VOW_SHARE])
+		var does: String = NamesKo.recipe_does(r, class_id)
+		var says: String = does
+		for more: String in [" %s." % NamesKo.VOW_SHARE, " %s." % NamesKo.VOW_SHARE_SHORT, ""] as Array[String]:
+			c.reword(says, does + more)
+			says = does + more
+			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:
+				break
 	return c
 
 

@@ -464,6 +464,8 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
+const VOW_LATER: String = "결과는 이긴 뒤에"
+const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
@@ -499,7 +501,7 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 
 ## The same for a guest, who hears the numbers only with the win: what it asks.
 static func vow_held(id: StringName, class_id: String) -> String:
-	return "%s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id)]
+	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
 ## What Vow.holding found: the piece, or what works on and how long.
