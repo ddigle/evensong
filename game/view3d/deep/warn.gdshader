@@ -1,11 +1,15 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 // What a fight writes on a wide dungeon's floor (DeepWarn). INSTANCE_CUSTOM = shape (DeepWarn.Shape), filled 0..1, size, second size; COLOR = way (rg), length, strength.
 uniform vec3 tone : source_color = vec3(1.0, 0.16, 0.50);
 uniform vec3 pale : source_color = vec3(1.0, 0.86, 0.93);
 uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
 uniform vec3 prayer : source_color = vec3(1.0, 0.74, 0.28);
 uniform float burn = 1.45;
+// Over the light of the skills' pictures (lit 0..1, CastFx.lit) a sign hides this much of it, or its tint would drown in five players' gold; on bare
+// stones it is as thin as ever.
+uniform float lit = 0.0;
+uniform float hides = 0.8;    // PROVISIONAL (by eye)
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
@@ -37,7 +41,7 @@ void fragment() {
 		float lo = min(d.x, d.y), hi = max(d.x, d.y);
 		float star = step(hi, s) * step(lo, 1.0) + step(d.x + d.y, s * 0.46) + step(abs(d.x - d.y), 1.0) * step(hi, s * 0.42);
 		if (star < 0.5) { discard; }
-		ALBEDO = mix(tone * 2.0, pale * 2.6, step(d.x + d.y, s * 0.62));
+		ALBEDO = mix(tone * 2.0, pale * 2.6, step(d.x + d.y, s * 0.62)) * k_.a;
 		ALPHA = k_.a;
 	} else {
 		vec2 d = floor(wp.xz * 32.0);
@@ -81,8 +85,8 @@ void fragment() {
 			float a = atan(q.y, q.x) / 6.2831853 * 4.0;
 			float gold = step(0.5, fill);    // a prayer's: whole, thin, nothing in it
 			line = step(abs(r - R), 0.75) * max(gold, step(0.10, abs(fract(a) - 0.5)));
-			ALBEDO = mix(ring, prayer, gold);
-			ALPHA = max(line, step(abs(r - R), 1.75) * (1.0 - step(abs(r - R), 0.75)) * 0.0) * k_.a;
+			ALBEDO = mix(ring, prayer, gold) * line * k_.a;
+			ALPHA = max(line * k_.a, step(abs(r - R), 1.75) * lit * hides);    // over light it has a dark rim
 		} else {
 			vec2 p = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
 			float R = c_.z;
@@ -119,8 +123,9 @@ void fragment() {
 			if (a < 0.02 && glow > dark) { a = glow; }
 			if (a + dark < 0.02) { discard; }
 			vec3 c = mix(tone * mix(0.85, burn, line), pale * 1.5, max(hot * step(0.5, line), step(0.95, line) * 0.22));
-			ALBEDO = mix(vec3(0.02, 0.0, 0.01), c, step(0.02, a));
-			ALPHA = (a > 0.02 ? mix(a, max(a, 0.62), hot * step(0.05, veil) * step(line, 0.1)) : dark) * k_.a;
+			float thick = (a > 0.02 ? mix(a, max(a, 0.62), hot * step(0.05, veil) * step(line, 0.1)) : dark) * k_.a;
+			ALBEDO = mix(vec3(0.02, 0.0, 0.01), c, step(0.02, a)) * thick;
+			ALPHA = max(thick, step(0.05, veil) * lit * hides * k_.a);
 		}
 	}
 }

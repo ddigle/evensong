@@ -11,6 +11,11 @@ const SOLID: String = "res://view3d/casts/solid.gdshader"
 const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 ## share_light: as much of the smaller reach of two lights as they may be apart and still count as in one place. PROVISIONAL.
 const NEAR: float = 0.4
+## crowded: how near each other (px) two players' skills are in one place, what is left of the specks' light among them (they glow over 1), and how
+## fast (sec) all of it comes and goes. PROVISIONAL (by eye).
+const CROWD_PX: float = 240.0
+const CROWD_BITS: float = 0.42
+const CROWD_SEC: float = 0.25
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
@@ -46,6 +51,10 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## What everything made now hangs on: one node a cast, gone with it (null: this).
 var home: Node3D
 var _glows: Array[Glow] = []  # those that are lit
+## 0: one player's skills at the most, and they shine as they were made; 1: three players' in one place or more, all under a lower ceiling
+## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
+var crowd: float = 0.0
+var lit: float = 0.0
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
@@ -127,6 +136,23 @@ func share_light() -> void:
 
 
 ## Light on the ground round world px `at`.
+## `sheets`: the shaders the light is on; `list`: the skills that go on.
+func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float) -> void:
+	var most: int = 0
+	for c: ChoiceCasts.Cast in list:
+		var who: Dictionary[int, bool] = {}
+		for o: ChoiceCasts.Cast in list:
+			if o.from.distance_to(c.from) <= CROWD_PX:
+				who[o.owner_id] = true
+		most = maxi(most, who.size())
+	crowd = move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
+	for path: String in sheets:
+		shader(path).set_shader_parameter(&"crowd", crowd)
+	var left: float = lerpf(1.0, CROWD_BITS, crowd)
+	_bit_mat(false).albedo_color = Color(left, left, left)
+
+
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = _sheet("ground")

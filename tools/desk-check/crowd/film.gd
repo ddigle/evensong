@@ -19,6 +19,10 @@ const CHOICE_AT: int = 50
 const DOWN_AT: int = 44
 const DANGER_AT: int = 60
 const SHOTS: PackedInt32Array = [20, 34]
+## --apart: other strengths of the same moment: how bright a sheet of light may be (ceiling.gdshaderinc low), how much of it a warning hides (warn.gdshader hides),
+## what is left of the specks' light (CastFx.CROWD_BITS).
+const TRIES: Array[Vector3] = [Vector3(1.0, 0.8, 0.42), Vector3(0.5, 0.8, 0.42), Vector3(0.35, 0.8, 0.42), Vector3(0.7, 0.0, 0.42), Vector3(0.7, 0.6, 0.42),
+	Vector3(0.7, 0.92, 0.42), Vector3(0.7, 0.8, 0.7), Vector3(0.7, 0.8, 0.25), Vector3(0.5, 0.92, 0.3)]
 ## Where they stand round the middle of the fight (px): the bow and the healers farther out.
 const STANDS: Dictionary[String, Vector2] = {"paladin": Vector2(-6, 18), "miner": Vector2(24, 8), "archer": Vector2(-78, 34), "cleric": Vector2(-34, 52),
 	"herbalist": Vector2(56, 46)}
@@ -264,7 +268,7 @@ static func _apart() -> bool:
 	return OS.get_cmdline_user_args().has("--apart")
 
 
-## What stands still is taken whole, then without one kind of thing, without one skill's picture, and with a lower ceiling.
+## What stands still is taken whole, then without one kind of thing, without one skill's picture, and with other strengths (TRIES).
 func _take_apart() -> void:
 	paused = true
 	var v: View3D = View3D.live
@@ -308,10 +312,15 @@ func _take_apart() -> void:
 		env.glow_enabled = false
 		await _again("glow")
 		env.glow_enabled = true
-	for most: float in [0.8, 0.5]:
+	var signs: ShaderMaterial = v.delve.warn.material_override as ShaderMaterial if v.delve != null else null
+	_say("APART crowd %.2f lit %.2f signs %s" % [v.casts.crowd, v.casts.lit, signs != null])
+	for t: Vector3 in TRIES:
 		for path: String in [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR]:
-			v.casts.shader(path).set_shader_parameter(&"ceiling", most)
-		await _again("ceiling_%d" % roundi(most * 10.0))
+			v.casts.shader(path).set_shader_parameter(&"low", t.x)
+		if signs != null:
+			signs.set_shader_parameter(&"hides", t.y)
+		CastFx._bit_mat(false).albedo_color = Color(t.z, t.z, t.z)
+		await _again("try_%d_%d_%d" % [roundi(t.x * 100.0), roundi(t.y * 100.0), roundi(t.z * 100.0)])
 
 
 func _skill_of(id: int) -> String:

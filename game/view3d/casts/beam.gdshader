@@ -48,6 +48,6 @@ void fragment() {
 	}
 	ivec2 b = ivec2(px) % 4;
 	a = floor(clamp(a, 0.0, 2.0) * 6.0 + (bay[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;
-	ALBEDO = hue * a;
+	ALBEDO = held(hue * a);
 	ALPHA = gives_way(ALBEDO);
 }

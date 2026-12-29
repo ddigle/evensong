@@ -100,6 +100,6 @@ void fragment() {
 	}
 	ivec2 b = ivec2(abs(px)) % 4;
 	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0;
-	ALBEDO = hue * a * there * step(r, 1.02);
+	ALBEDO = held(hue * a * there * step(r, 1.02));
 	ALPHA = gives_way(ALBEDO);
 }

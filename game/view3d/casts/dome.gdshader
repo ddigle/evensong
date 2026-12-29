@@ -29,6 +29,6 @@ void fragment() {
 		wave = smoothstep(0.25, 0.0, abs(far - (1.0 - hit.w) * 1.4)) * hit.w * 2.0;
 	}
 	float a = floor((edge * 0.9 + comb * (0.14 + edge * 0.5 + wave)+ wave * 0.4) * 5.0 + 0.4) / 5.0;
-	ALBEDO = hue * a * there * step(0.0, dir.y);
+	ALBEDO = held(hue * a * there * step(0.0, dir.y));
 	ALPHA = gives_way(ALBEDO);
 }
