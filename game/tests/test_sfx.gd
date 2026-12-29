@@ -840,6 +840,8 @@ func _check_turns(a: Arena, view: CombatView, party: Array[Player], half: String
 
 func _check_tour() -> void:
 	check(CliOptions.parse(PackedStringArray(["--sfx-tour"])).sfx_tour, "--sfx-tour parses")
+	check_eq(CliOptions.parse(PackedStringArray(["--sfx-tour=note,hit"])).sfx_tour_only, [&"note", &"hit"] as Array[StringName], "only those named")
+	check(not CliOptions.parse(PackedStringArray(["--sfx-tour=nothing"])).errors.is_empty(), "no such sound")
 	var tour: SfxTour = (load(SfxTour.SCENE) as PackedScene).instantiate() as SfxTour
 	add_node(tour)
 	await await_frames(1)
