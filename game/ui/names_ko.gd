@@ -736,6 +736,10 @@ const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입�
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
 	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
 	&"miller": "빙글빙글 잘 도십니다. 풍차가 부러워하겠어요."}
+## What a new character is told of the keys (FirstKeys), after each.
+const KEYS_WALK: String = "걷기"
+const KEYS_STRIKE: String = "공격"
+const KEYS_DODGE: String = "대시로 피하기"
 ## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
 const SHELTER: String = "쉼터"
 const FED: String = "든든함 {time}"
