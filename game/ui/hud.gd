@@ -238,6 +238,8 @@ var collection: CollectionPanel
 var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
+## What the card says while no panel is open (Main.read_table; null: nothing).
+var board: InfoCard.Content
 var worn: WornPanel
 var hover_point: Vector2 = NOWHERE
 var _selected_seen: Vector2i = Vector2i.ZERO
@@ -1329,7 +1331,7 @@ func card_now() -> InfoCard.Content:
 	if skill >= 0:
 		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack(), player)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
-		return null
+		return board
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():

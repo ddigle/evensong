@@ -1587,7 +1587,7 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"take_ash_owl", "page": "archer", "tier": 2, "unit": "creature", "how": "capture", "what": &"ash_owl", "count": 1},
 	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
 	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
-	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10},
+	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10, "pic": &"meat"},
 	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
 		"left": &"corruption"},
 	{"id": &"paladin_taunt", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 30, "pic": &"taunt"},
@@ -1880,9 +1880,10 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
-## Named elites (○ docs/design/foes.md, 발굴 1; offline only so far, Arena.tricks_on): half the elites of each kind have this trick in place of the
+## Named elites (○ docs/design/foes.md, 발굴 1; Arena.tricks_on): half the elites of each kind have this trick in place of the
 ## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
-##   knife      after its slash it leaps leap_px back over leap ticks and is ready again after `cooldown`
+##   knife      after its slash it leaps leap_px back over leap ticks (the crouch and the leap fit into the slash's own frames: NetCombat.sample_foe counts on
+##              that) and is ready again after `cooldown`
 ##   crossbow   `shots` bolts at once, spread_deg apart
 ##   firebomb   a player nearer than near_px (all of it burns): `spots` fires round itself, ring_px away, for `burn` ticks: out for a second
 ##              before the next ones
@@ -2023,7 +2024,7 @@ const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
-## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
 ## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
@@ -2037,7 +2038,7 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
-## PROVISIONAL (○ docs/design/foes.md, 발굴 3; offline only so far): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
+## PROVISIONAL (○ docs/design/foes.md, 발굴 3): the procession (Procession): one night in PROCESSION_EVERY_DAYS from day
 ## PROCESSION_FROM_DAY on, PROCESSION_GUARDS (for one player; more by HERETIC_PER_PLAYER_PCT) and an elite priest set out PROCESSION_GAP_TICKS apart. The
 ## prayer takes PROCESSION_PRAYER_TICKS (a blow on him takes PROCESSION_BLOW_TICKS back) within PROCESSION_NEAR_TILES of the land the light or the village keeps clean; PROCESSION_ASH_TILES round go to ash, up to
 ## PROCESSION_ASH_MOST tiles not purified yet, of all the prayers together (with that many they do not come). They come from a shrine PROCESSION_FAR_TILES
@@ -2065,7 +2066,7 @@ const PROCESSION_WAY_TILES: int = 8000
 const PROCESSION_LOOKS: int = 3
 const PROCESSION_TORCH_RADIUS_PX: int = 40
 const PROCESSION_TORCH_ENERGY: float = 0.8
-## PROVISIONAL (○ docs/design/foes.md, 발굴; offline only so far): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
+## PROVISIONAL (○ docs/design/foes.md, 발굴): the last one of a fight runs for help in the first dungeon (Runner). Two that fell within
 ## RUNNER_FELL_TICKS and RUNNER_NEAR_PX of him make it a fight; he looks for somebody who has seen nobody at most RUNNER_WAY_TILES of walking away
 ## (over RUNNER_LOOK_TILES tiles, RUNNER_LOOK_STEP a tick), stands for RUNNER_SHOUT_TICKS (the time to go for him), runs at RUNNER_SPEED (a player: WALK_SPEED) for RUNNER_TICKS at most and calls those within
 ## RUNNER_NEAR_PX of him once he is RUNNER_THERE_PX from the one he ran to.
@@ -2581,6 +2582,12 @@ const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
 const NET_REFUSAL_LOG_EVERY: int = 60
+## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a boss, gone within
+## NET_SHARE_BACK_TICKS (ENet lets a dead line go after 5 to 30 s) without having left: the share never reached it and lies where the boss stood.
+const NET_SHARE_SURE_TICKS: int = 60
+const NET_SHARE_BACK_TICKS: int = 35 * 60
+## IMPL: the same reason for a refused call is told its sender again after so long, however often he asks.
+const NET_REFUSAL_SAY_TICKS: int = 120
 ## IMPL (M3-fix): the host keeps at most this many finished streams (joins and map entries,
 ## SessionHost.streams_done) and a client at most this many left maps (SessionClient.left_maps) for
 ## the test results; older ones are dropped, so a client travelling up and down all session long does

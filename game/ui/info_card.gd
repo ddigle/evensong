@@ -696,6 +696,28 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	return c
 
 
+## The innkeeper's table (VillageTales): what each who lives in the village of `v` wants today, how much of it bag `inv` has, and what it pays. What two of
+## them want is counted once: the second has what the first leaves.
+static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) -> Content:
+	var c: Content = Content.new(NamesKo.BOARD)
+	var spoken: Dictionary[StringName, int] = {}
+	for id: StringName in VillagerTalk.IDS:
+		if not VillagerTalk.lives(v.data, id):
+			continue
+		var r: VillagerTalk.Request = v.open_request(id, p)
+		if r == null:
+			c.blocks.append([[NamesKo.villager(id), UiText.DIM], [NamesKo.BOARD_DONE, UiText.DIM]])
+			continue
+		var taken: int = spoken.get(r.item, 0)
+		var have: int = clampi(VillagerTalk.held(inv, r.item) - taken, 0, r.count)
+		spoken[r.item] = taken + have
+		c.blocks.append([[NamesKo.villager(id), UiText.INK], [NamesKo.BOARD_PAYS.format({"money": r.reward}), UiText.DIM]])
+		c.blocks.append([["", UiText.INK], [NamesKo.wanted_of(r.item, have, r.count), UiText.GOLD if have >= r.count else UiText.INK]])  # set in under the name
+	if not spoken.is_empty():
+		c.line(NamesKo.BOARD_HOW, UiText.DIM)
+	return c
+
+
 ## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is.
 static func of_entry(row: Dictionary, col: Collection) -> Content:
 	var id: StringName = row["id"]

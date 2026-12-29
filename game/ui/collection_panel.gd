@@ -155,16 +155,13 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-## The picture of an entry's row: the icon its `pic` names, the creature's east standing picture (cropped), the item's icon, or the tally of a
-## "kills" row.
+## The picture of an entry's row: the icon its `pic` names, the creature's east standing picture (cropped) or the item's icon.
 static func picture_of(row: Dictionary) -> Image:
 	var what: StringName = row["what"]
 	var how: String = row["how"]
 	if row.has("pic"):
 		var pic: StringName = row["pic"]
 		return LightGen.to_rgba8((ItemIcons.texture_for(pic) if ItemDB.has(pic) else SkillIcons.texture_for(pic)).get_image())
-	if how == "kills":
-		return ItemIcons.image_from_map(&"tally")
 	if how == "item":
 		return LightGen.to_rgba8(ItemIcons.texture_for(what).get_image())
 	return CreatureView.icon(what)
@@ -312,7 +309,7 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	var done: bool = collection.has(id)
 	draw_rect(Rect2(r), Hud.FILL if done else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if done else Hud.FRAME_DARK)
-	var plain: bool = done or row["how"] == "deed"
+	var plain: bool = done or row["how"] in ["deed", "kills"]
 	var tex: ImageTexture = picture_texture(row) if plain else shadow_texture(row)
 	draw_texture(tex, Vector2(picture_at(i, Vector2i(tex.get_size()), view)), Color.WHITE if done or not plain else NOT_YET)
 	var unit: String = row["unit"]

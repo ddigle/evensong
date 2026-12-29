@@ -939,6 +939,7 @@ func _check_death() -> void:
 		check_eq(at[0].item, Config.BOSS_RELIC, "the relic")
 		check_eq(at[0].count, 1, "one")
 	check_eq(a2.boss.relics_dropped[full.get_instance_id()], 1, "counted as dropped")
+	check(not a2.boss.rewarded.has(full.get_instance_id()), "and nothing of it is in his bag to come back when his line is dead")
 	# No respawn: dead for good, also in a new fight on the same world.
 	run_world(a2, two, 600)
 	check(not a2.boss.sim.alive(), "it stays dead")

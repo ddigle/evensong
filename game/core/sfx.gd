@@ -232,6 +232,8 @@ static func bag_event(before: Dictionary[StringName, int], after: Dictionary[Str
 		return &"chest_move"
 	if not more:
 		return CRAFT_EVENTS[place] if place == Crafting.ANVIL or place == Crafting.CIRCLE else &""
+	if place == Crafting.WORKBENCH and after.keys().any(func(id: StringName) -> bool: return after[id] > before.get(id, 0) and Potions.is_food(id)):
+		return &"craft_food"  # cooked there, not sawn
 	return CRAFT_EVENTS.get(place, &"pickup")
 
 

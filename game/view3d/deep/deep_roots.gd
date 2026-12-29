@@ -88,6 +88,45 @@ func along_side(x: int, y: int) -> void:
 			Vector3(wall - s * 0.06, 0.14, y + 0.45), Vector3(wall - s * 0.12, 0.04, y + 0.6), Vector3(wall - s * (0.25 + 0.2 * _wild(x, y, 9)), 0.0, y + 0.88)], 0.075, 0.3)
 
 
+## Some that come out of a wall (DeepSpots.wall_of) and run into the room, each its own way and forked, over the floor of tile (x, y): so low that people walk
+## over them. Where the rock one comes out of was dug away, it is gone.
+func creep(s: DeepSpots.Spot, x: int, y: int) -> void:
+	var wall: Vector2i = DeepSpots.wall_of(plan, Vector2i(x, y))
+	var out: Vector2 = -Vector2(wall).normalized()
+	var foot: Vector2 = Vector2(x + 0.5, y + 0.5) + Vector2(wall) + out * 0.56
+	var n: int = 2 + int(2.99 * _wild(x, y, 200))
+	for i: int in n:
+		var side: float = i - (n - 1) * 0.5
+		var at: Vector2 = foot + out.orthogonal() * (side * 0.5 + 0.3 * (_wild(x, y, i + 210) - 0.5))
+		var rock: Vector2i = Vector2i((at - out * 0.3).floor())
+		if plan.rock(rock.x, rock.y):
+			_run(at, out.angle() + side * 0.55 + 0.5 * (_wild(x, y, i + 205) - 0.5), s.reach * (1.5 + 1.3 * _wild(x, y, i + 215)), 0.06 + 0.05 * _wild(x, y, i + 220),
+				_wild(x, y, i + 225), 2, true)
+
+
+## One over the floor from `at` toward angle `way`, `long` units, `forks` times forked; `luck` bends it. `wall`: it comes down the rock first.
+func _run(at: Vector2, way: float, long: float, thick: float, luck: float, forks: int, wall: bool) -> void:
+	var line: PackedVector3Array = []
+	if wall:
+		line.append(Vector3(at.x - 0.1 * cos(way), _made_ground(at) + 0.30 + 0.25 * luck, at.y - 0.1 * sin(way)))
+	for j: int in 8:
+		var f: float = j / 7.0
+		line.append(Vector3(at.x, _made_ground(at) + thick * (0.45 if j < 7 else -0.5) + 0.02 * sin(f * 11.0 + luck * 9.0), at.y))
+		var turn: float = way + 0.75 * (sin(f * (3.0 + 3.0 * luck) + luck * TAU) - sin(luck * TAU))
+		if forks > 0 and j == 5 - forks:
+			_run(at, turn + (0.6 + 0.4 * luck) * (1.0 if fposmod(luck * 7.0, 1.0) < 0.5 else -1.0), long * (0.65 - 0.3 * luck), thick * 0.62, fposmod(luck * 5.3 + 0.37, 1.0), forks - 1, false)
+		at += Vector2.from_angle(turn) * long / 7.0 * Vector2(1.0, 0.8)
+		if not plan.made(floori(at.x), floori(at.y)):
+			break
+	if line.size() > 3:
+		_rod(line, thick, 0.25)
+
+
+## _ground() of a floor as it was made.
+func _made_ground(p: Vector2) -> float:
+	return 0.0 if plan.made_open(floori(p.x), floori(p.y)) or p.y - floorf(p.y) >= DeepWalls.FOOTING else FOOTING
+
+
 ## On the rock itself: a thick one that breaks out along the rim of sick ground and dives again. Never two in a row, or the rim looks like a ladder.
 func over(x: int, y: int) -> void:
 	var north: bool = plan.sick(x, y - 1)

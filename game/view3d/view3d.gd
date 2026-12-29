@@ -1341,7 +1341,7 @@ func _shine(feet: Vector3, delta: float) -> void:
 	if delve.behind_arch().has_area():
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, large, things, cheap())
-	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF)
+	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
 
 
 ## Takes `share` of the sun's and the sky's light away for a moment (Casts3D.dark), or gives it back.

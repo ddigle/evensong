@@ -99,8 +99,7 @@ extends RefCounted
 ##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
 ##         paid for that boss's call (WorldProgress.paid: bit i = Config.CLASSES[i]; a bit of a class this game has not is left out with
 ##         a note). Whether a boss is called is not here: BOSS, BOS2 and BOS3 say it (killed, and its record not dead: apply_boss).
-##   PROC  the night's procession (ProcessionRecord; alone combat/procession.gd's, record and from_file; a session's host steps none, there
-##         a file's rides to the next save, Live.procession, until that night is over: it is set at dusk and alive to the dawn's end at
+##   PROC  the night's procession (ProcessionRecord; combat/procession.gd's, record and from_file: it is set at dusk and alive to the dawn's end at
 ##         most, and when the clock is past its end Main and the host let it go, WorldProgress.day_began; the day it was of is not
 ##         written): u8 1,
 ##         u8 the shrine it leaves from (its place in SPRD's sources; NO_PROCESSION 255: none tonight, and then the rest 0), u32 its
@@ -206,8 +205,7 @@ class Live:
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
 	## format-29: the third boss's fight and the night's procession as the file that was opened had them (Saved.boss3, Saved.procession;
-	## null: none): nothing here runs the boss yet, nor a session's host the procession, so they are handed back (the procession until its night
-	## is over); alone the procession is the one under way (Procession.record).
+	## null: none): nothing here runs the boss yet, so it is handed back; the procession is the one under way (Procession.record).
 	var boss3: BossRecord = null
 	var procession: ProcessionRecord = null
 
@@ -797,16 +795,9 @@ static func boss_record(f: BossFight) -> BossRecord:
 	rec.rng_state = f.rng.state
 	rec.next_id = f.next_id
 	rec.state = BOSS_DEAD if f.sim.state == BossSim.State.DEAD else (BOSS_AWAKE if f.sim.awake() else BOSS_ASLEEP)
-	var waits: bool = f.called and rec.state == BOSS_DEAD  # a session's: called back offline, it lies here and its pillars with it
-	if waits:
-		rec.state = BOSS_ASLEEP
 	rec.clock = f.sim.clock
-	rec.state_ticks = 0 if waits else f.sim.state_ticks
+	rec.state_ticks = f.sim.state_ticks
 	for i: int in mini(f.pillars.size(), NetProtocol.PILLARS_MAX):
-		if waits:  # what the file had: they stand again where it waits
-			rec.hits.append(0)
-			rec.fallen.append(false)
-			continue
 		rec.hits.append(mini(f.pillars[i].hits, BossFight.Pillar.hits_per_state() * 3))  # as site() cuts them: a test flag may give more
 		rec.fallen.append(f.pillars[i].fallen)
 	return rec

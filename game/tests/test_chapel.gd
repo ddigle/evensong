@@ -46,8 +46,29 @@ func run() -> Array[String]:
 	return failures
 
 
+const SEEN: int = NetProtocol.Note.CHAPEL_SEEN
+const BROKEN: int = NetProtocol.Note.CHAPEL_BROKEN
+const DONE: int = NetProtocol.Note.CHAPEL_DONE
+## What each arena (its instance id) has said since it was last asked (_words).
+var _said: Dictionary[int, Array] = {}
+
+
+func _words(a: Arena) -> Array[int]:
+	var out: Array[int] = []
+	out.assign(_said[a.get_instance_id()])
+	_said[a.get_instance_id()].clear()
+	return out
+
+
+func _listen(a: Arena) -> void:
+	var key: int = a.get_instance_id()
+	_said[key] = []
+	a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: _said[key].append(note))
+
+
 func _arena(d: WorldData) -> Arena:
 	var a: Arena = K.game_arena(d, K.pinned("day"))
+	_listen(a)
 	var room: Rect2i = QuietRooms.chapel(d.world_seed, d.size, d.map_id)
 	if room.has_area():
 		a.chapel = Chapel.new()
@@ -137,7 +158,7 @@ func _check_gather(s: int, deep: bool) -> void:
 	for h: HereticSim in a.heretics:
 		at.append(h.pos)
 	K.ticks(a, ps, 120)
-	check(a.chapel.prayed > 100 and a.chapel.take_events() == ([&"seen"] as Array[StringName]), "seen: it runs, said once")
+	check(a.chapel.prayed > 100 and _words(a) == ([SEEN] as Array[int]), "seen: it runs, said once")
 	for i: int in a.heretics.size():
 		check(a.heretics[i].pos == at[i] and not a.heretics[i].has_target and a.heretics[i].praying, "none of them has seen him")
 
@@ -151,7 +172,7 @@ func _check_broken(s: int) -> void:
 	a.chapel.priest.hp = 0
 	a.chapel.priest.state = HereticSim.State.DEAD
 	K.ticks(a, ps, 1)
-	check_eq(a.chapel.take_events(), [&"seen", &"broken"] as Array[StringName], "the priest dead first: broken off")
+	check_eq(_words(a), [SEEN, BROKEN] as Array[int], "the priest dead first: broken off")
 	for h: HereticSim in a.chapel.flock:
 		check(not h.praying and h.stunned() and h.shield == 0, "the others are awake and stunned")
 	for h: HereticSim in a.chapel.flock:
@@ -171,7 +192,7 @@ func _check_done(s: int) -> void:
 	a.hit_heretic(dead, 100000)
 	a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS - 1
 	K.ticks(a, ps, 1)
-	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "done")
+	check_eq(_words(a), [SEEN, DONE] as Array[int], "done")
 	check(dead.shield == 0 and not dead.alive(), "one who fell before that has none")
 	for h: HereticSim in a.chapel._all():
 		if h == dead:
@@ -362,7 +383,7 @@ func _check_rests(s: int) -> void:
 	K.ticks(a, ps, 1)
 	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS, "the priest dead: the elites rest")
 	check(a.chapel.prayed == -1 and not a.chapel._praying() and a.chapel.flock.all(func(h: HereticSim) -> bool: return not h.stunned()), "dead before anybody saw them pray: the others wake, not stunned, no prayer")
-	check(a.chapel.take_events().is_empty(), "and nothing is said of it")
+	check(_words(a).is_empty(), "and nothing is said of it")
 	K.ticks(a, ps, 100)
 	check_eq(a.elite_rest, Config.HERETIC_ELITE_REST_TICKS - 100, "from his death on, once")
 	# and so with the next flock's
@@ -383,6 +404,7 @@ func _open(walls: Array[Vector2i] = []) -> Array:
 	for c: Vector2i in walls:
 		C.wall(d, c)
 	var a: Arena = K.kind_arena(d)
+	_listen(a)
 	a.chapel = Chapel.new()
 	a.chapel.floor = Rect2i(17, 9, 7, 7)
 	a.chapel._gather(a, [] as Array[Player])
@@ -407,7 +429,7 @@ func _check_awake() -> void:
 	K.ticks(a, ps, 100)
 	check(a.chapel.prayed == 102 and a.chapel.ring_px() < ring, "the prayer goes on (%d), seen or not" % a.chapel.prayed)
 	K.ticks(a, ps, Config.CHAPEL_PRAYER_TICKS - 102)
-	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "to its end")
+	check_eq(_words(a), [SEEN, DONE] as Array[int], "to its end")
 
 
 ## Close by behind a wall wakes nobody.
@@ -501,16 +523,19 @@ func _check_main() -> void:
 	var a: Arena = main.arenas[Config.MAP_DUNGEON]
 	check(a.chapel != null and main.arenas[Config.MAP_SURFACE].chapel == null, "the solo game's dungeon has it")
 	check_eq(a.chapel.door, QuietRooms.chapel_door(a.data.world_seed, a.data.size, Config.MAP_DUNGEON), "and knows its door")
-	a.chapel._events.append(&"seen")
-	main._physics_process(1.0 / 60.0)
-	check(main.hud._note_texts.has(NamesKo.CHAPEL[&"seen"]), "and says it")
+	var here: Vector2i = Aim.feet_cell(main.player.sim_position)
+	var far: Vector2i = here + Vector2i(ceili(Config.RUNNER_HEARD_PX / Config.TILE) + 1, 0)
 	main.hud._note_texts.clear()
-	main.net.role = NetSession.Role.CLIENT
-	a.chapel._events.append(&"done")
-	main._note_chapel()
-	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it")
-	main.net.role = NetSession.Role.OFFLINE
-	a.chapel.take_events()
+	a.told.emit(SEEN, far, 0)
+	a.told.emit(BROKEN, far, 0)
+	check(main.hud._note_texts.is_empty(), "far off: nothing is said of it")
+	a.told.emit(DONE, here, 0)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.CHAPEL_DONE]), "come near since: how it ends is said")
+	main.hud._note_texts.clear()
+	a.told.emit(SEEN, here, 0)
+	a.told.emit(BROKEN, far, 0)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.CHAPEL_BROKEN, NamesKo.CHAPEL_SEEN]), "seen from near: that is said, and its end wherever the priest got to")
+	main.hud._note_texts.clear()
 	a.heretics.clear()
 	a.chapel._over()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))
