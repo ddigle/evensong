@@ -331,7 +331,7 @@ func _check_icons() -> void:
 		var src: String = src_dir.path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"the icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
-		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id):  # the herbs are carried as a picked sprig
+		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id != &"mushroom_d":  # the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
 	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.CALL_LEADER, Config.CALL_SAINT]:
