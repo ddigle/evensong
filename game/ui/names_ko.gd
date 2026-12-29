@@ -510,7 +510,8 @@ static func boss(saint: bool) -> String:
 
 
 ## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
-## till now, 0 none; one called back says so and has its own), what every class does, and what is its own.
+## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
+## 기록"): what each class's own line tells, and its words.
 static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
 	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
 	if before > 0:

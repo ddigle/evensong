@@ -289,9 +289,10 @@ static func to_repair(inv: Inventory) -> int:
 	return n
 
 
-## What `stack` would take the place of for the holder of `inv`: for an armour the worn piece; for a weapon the one of its kind in hand, else the
-## best of the others carried (damage, then what is left of it). Null: nothing does, or `stack` is that piece itself.
-static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
+## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the worn piece; for a weapon
+## the one of its kind they fight with (_fights_with), with none the best of the others carried (damage, then what is left of it). Null: nothing
+## does, or `stack` is that piece itself. The cards (InfoCard.compare) and the arrows (betters) both go by it.
+static func rival(inv: Inventory, stack: ItemStack, class_id: String = "") -> ItemStack:
 	if inv == null or stack == null:
 		return null
 	if is_armor(stack.id):
@@ -299,11 +300,9 @@ static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
 	var kind: StringName = base(stack.id)
 	if not Config.WEAPON_ATTACKS.has(kind):
 		return null
-	var hand: ItemStack = inv.stack_at(inv.selected)
-	if hand == stack:
-		return null
-	if hand != null and base(hand.id) == kind:
-		return hand
+	var mine: ItemStack = _fights_with(inv, kind, class_id)
+	if mine != null:
+		return mine if mine != stack else null
 	var best: ItemStack = null
 	for s: ItemStack in inv.slots:
 		if s == null or s == stack or base(s.id) != kind:
@@ -314,39 +313,45 @@ static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
 	return best
 
 
-## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
-## armour, or a weapon of their class. No matter of durability left.
-static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
-	if inv == null or stack == null or (not is_armor(stack.id) and base(stack.id) != Combat.class_weapon(class_id)):
-		return false
-	return _over(stack, rival(inv, stack), inv)
-
-
-## The slots of `inv` with gear that betters what a player of `class_id` wears or fights with. Not rival's best of the others for a weapon carried:
-## with a tool in hand their only sword would better the first one beside it, or none. It is set against the one of their class in hand, else the
-## one X takes (`fights`, its slot; Main.weapon_slot).
-static func bettering(inv: Inventory, class_id: String, fights: int) -> Array[int]:
-	var out: Array[int] = []
-	if inv == null:
-		return out
-	var kind: StringName = Combat.class_weapon(class_id)
-	var mine: ItemStack = inv.stack_at(inv.selected)
-	if mine == null or base(mine.id) != kind:
-		mine = inv.stack_at(fights)
-		if mine != null and base(mine.id) != kind:
-			mine = null
-	for i: int in inv.size():
+## The weapon of `kind` the holder of `inv` fights with: the one in hand; with another thing in hand and `kind` their class's, the one X takes (the
+## hotbar's first: Main.weapon_slot). Null: none.
+static func _fights_with(inv: Inventory, kind: StringName, class_id: String) -> ItemStack:
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand != null and base(hand.id) == kind:
+		return hand
+	if kind != Combat.class_weapon(class_id):
+		return null
+	for i: int in inv.hotbar_size:
 		var s: ItemStack = inv.stack_at(i)
-		if s != null and (is_armor(s.id) and _over(s, inv.armor, inv) or base(s.id) == kind and s != mine and _over(s, mine, inv)):
-			out.append(i)
-	return out
+		if s != null and base(s.id) == kind:
+			return s
+	return null
 
 
-## Whether `stack` does more than `mine` (null: nothing) in its place; what is worn or in hand is no better than itself.
-static func _over(stack: ItemStack, mine: ItemStack, inv: Inventory) -> bool:
+## Whether `stack` would do more for a player of `class_id` than what they fight with or wear now (rival; a broken piece counts as it works): an
+## armour, or a weapon of their class. No matter of durability left. With nothing to set it beside, anything that is not broken.
+static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
+	if inv == null or stack == null:
+		return false
+	var mine: ItemStack = rival(inv, stack, class_id)
 	if is_armor(stack.id):
-		return inv.armor != stack and defence_of(stack) > (defence_of(mine) if mine != null else 0)
-	return inv.stack_at(inv.selected) != stack and attack_damage(stack, 100) > (attack_damage(mine, 100) if mine != null else 0)
+		return stack != inv.armor and defence_of(stack) > defence_of(mine)
+	var kind: StringName = base(stack.id)
+	if kind != Combat.class_weapon(class_id):
+		return false
+	if mine == null:
+		return not stack.broken() and stack != _fights_with(inv, kind, class_id)
+	return attack_damage(stack, 100) > attack_damage(mine, 100)
+
+
+## The slots of `inv` with gear that betters what a player of `class_id` wears or fights with.
+static func bettering(inv: Inventory, class_id: String) -> Array[int]:
+	var out: Array[int] = []
+	if inv != null:
+		for i: int in inv.size():
+			if betters(inv, inv.stack_at(i), class_id):
+				out.append(i)
+	return out
 
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;

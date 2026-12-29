@@ -694,12 +694,12 @@ static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) 
 
 
 ## The ore the bars of `short` (short_of) that are short melt from, as much as makes them good; none of it when `inv` and `chests` have that much. One
-## step back, and of bars alone: a plank's log is not told of.
+## step back, and of bars alone: a plank's log is not told of; nor of a melting the furnace does not list yet (unlocked).
 static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
 	var out: Array[Ingredient] = []
 	for i: Ingredient in short:
 		for r: Recipe in recipes():
-			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_"):
+			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_") or not unlocked(r, inv):
 				continue
 			var ore: Ingredient = Ingredient.new(r.inputs[0].item, ceili(float(i.count - have_input(inv, i, chests)) / r.out_count) * r.inputs[0].count)
 			if have_input(inv, ore, chests) < ore.count:
