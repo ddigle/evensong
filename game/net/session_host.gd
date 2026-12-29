@@ -70,7 +70,7 @@ extends RefCounted
 ## frame the host runs Potions.release (the offline rule): the potion is used, the drink works, the bottle goes
 ## into the map's arena, whose thrown / broke events go out with the shot events. CRAFT (the crafting panel):
 ## request rate, then a station of the recipe's kind within reach of where the host has the player on that map
-## (Crafting.station_of_kind_near, M6-fix) and Crafting.craft on its inventory (class, grades, inputs, room); the
+## (Crafting.station_of_kind_near, M6-fix) and Crafting.craft on its inventory and the chests beside that station (class, grades, inputs, room); the
 ## owner gets its inventory. The alchemy table is placed like a torch (WorldItems.place with the bodies on that map). The
 ## effects travel in the vitals block (players) and the enemy batches (a heretic's poison); a late client and a
 ## map entry get the bottles in the air and the splashes being shown as events after the enemy keyframe.
@@ -1324,7 +1324,8 @@ func _potion(m: NetMember) -> void:
 ## Config.STATION_REACH_TILES of where the host has the player on its map (M6-fix: Crafting.station_of_kind_near,
 ## so another kind of station nearer does not hide it; M6b looked only at the nearest station), then
 ## Crafting.craft on the player's inventory (unlocked, the class, the inputs of the recipe's grade, room: all or
-## nothing). The owner gets its inventory.
+## nothing). The owner gets its inventory. What the bag lacks comes from the chests beside that station as they are now (Crafting.chests_near);
+## what left them goes to the map as a CHEST's edits do, so of two who want the last of it the second finds what the first left.
 func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	if not m.take_op():
@@ -1339,15 +1340,24 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
 		return
 	# M12c: the world's progress (the altar upgrade raises its tier: the relic held, below the slice's maximum, all or nothing).
-	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data)
+	var chests: Array[WorldData.Chest] = Crafting.chests_near(p.data, at)
+	var before: Array[Array] = []
+	for chest: WorldData.Chest in chests:
+		before.append(Storage.copy_slots(chest))
+	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data, chests)
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
 		return
+	for i: int in chests.size():
+		var was: Array[ItemStack] = before[i]
+		var key: Vector2i = p.data.chests.find_key(chests[i])
+		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):
+			apply_world_edit(e, m.map_id)
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
-	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d" % [m.slot, m.map_id, r.id,
-		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y])
+	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d stored=%d" % [m.slot, m.map_id, r.id,
+		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
 
