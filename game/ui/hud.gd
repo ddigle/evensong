@@ -1093,6 +1093,8 @@ func card_now() -> InfoCard.Content:
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
 		return InfoCard.of_armor(inventory.armor, from)
+	if not worn.part_at(hover_point).is_empty():
+		return worn.part_card(worn.part_at(hover_point))
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
 	if shop.is_open():
@@ -1920,6 +1922,7 @@ func pad_targets() -> Array[Rect2i]:
 		for i: int in inventory.size():
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+		out.append_array(worn.slots())
 		if player != null and is_instance_valid(player) and player.skills_on:
 			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
 				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))

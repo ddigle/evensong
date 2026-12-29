@@ -1165,6 +1165,22 @@ static func worn_defence(armor: int, shared: int) -> String:
 	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
 
 
+## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
+const PARTS: Dictionary[StringName, String] = {
+	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
+}
+const PART_EMPTY: String = "비어 있습니다."
+const WORN_ALL: String = "입은 것"
+
+
+static func part_defence(n: int) -> String:
+	return "방어 %d" % n
+
+
+static func worn_sum(worn: int, shared: int) -> String:
+	return "방어 %d" % worn if shared == 0 else "방어 %d = 장비 %d + 컬렉션 %d" % [worn + shared, worn, shared]
+
+
 ## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
 static func worn_hit(of: String, amount: int, left: int, element: StringName, more: int, half: bool) -> String:
 	var why: PackedStringArray = []
@@ -1281,6 +1297,16 @@ static func gear_broken(id: StringName) -> String:
 	if Gear.is_armor(id):
 		return "부서져서 피해를 막지 못합니다. 모루에서 고치세요."
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
+
+
+## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+const THIRD_HITS: Dictionary[StringName, String] = {
+	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 맞히면 옆의 적 둘까지 절반이 번집니다.",
+	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다.",
+}
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
