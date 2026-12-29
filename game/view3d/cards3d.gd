@@ -86,6 +86,7 @@ class Card:
 	var glides: bool = false  # GLIDE
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
+	var brand: Vector3 = Vector3.ZERO  # too
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -97,6 +98,7 @@ var solids: Solids3D
 var cave: Cave3D  # null on the surface
 var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
+var embers: Embers3D = null  # on the surface only
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -164,6 +166,9 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	solids = p_solids
 	_entities = entities
 	_sheet_mat = material(sheet.get_texture(), 0.0)
+	if cave == null and deep == null:
+		embers = Embers3D.new()
+		add_child(embers)
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -586,6 +591,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		var by: Vector2 = -up_of(c.node.position, c.high)
 		var big: float = as_there(c.node.position) if c.high == 0.0 else 1.0  # a burst and a splash cover ground, a bar does not
 		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(Vector2(big, 0.0), Vector2(0.0, big), by + c.node.position * (1.0 - big)))
+	if embers != null:
+		embers.begin()
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -623,12 +630,28 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.mesh.set_instance_shader_parameter(&"there", there)
 		c.mesh.visible = there > 0.02
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
+		if embers != null and n is Heretic:
+			_brand(c, n as Heretic, at, Vector2(foot), there)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
 		if ash != c.gone:
 			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
+	if embers != null:
+		embers.end()
+
+
+## The coal in the hand of heretic `h`, and its red on his card.
+func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> void:
+	var much: float = Embers3D.on(h)
+	var where: Vector2 = foot + Embers3D.place(h)
+	var brand: Vector3 = Vector3(where.x, where.y, much)
+	if brand != c.brand:
+		c.brand = brand
+		c.mesh.set_instance_shader_parameter(&"brand", brand)
+	if much > 0.0:
+		embers.carry(h, _foot(c, at), there)
 
 
 ## How much of `n` is drawn, for one who fades: whole in the picture (its px would be cut off below a half), thinned out by card.gdshader.
