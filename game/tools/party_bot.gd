@@ -130,8 +130,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			order.insert(0, c)
 			break
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	var who: PackedStringArray = ["--test-thief"] if order[0] == Thief.ID else ["--world=PartyBot", "--class=%s" % order[0]]
-	main.save_flags = CliOptions.parse(who + PackedStringArray(["--no-save", "--seed=%d" % world_seed, "--weather=clear",
+	main.save_flags = PlayerBot.flags(order[0], PackedStringArray(["--world=PartyBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_party_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -182,7 +181,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			paladin = bot
 		if a.boss == null:
 			bot.stay = p.sim_position
-			bot.seeks_from = 30 * Config.NET_TICK_RATE
+			bot.seeks_from = 30 * Config.NET_TICK_RATE if at == "ambush" else 0
 		p.hurt.connect(func(_amount: int, down: bool) -> void: t.downs += int(down))
 		for c: Dictionary in p.respawn_due.get_connections():  # who is not lifted in time is out of this fight: nobody comes back at the altar
 			var back: Callable = c["callable"]

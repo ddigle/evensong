@@ -111,8 +111,8 @@ func _initialize() -> void:
 			and _known("--gears", gears, PackedStringArray(["basic"] + PlayerBot.HALF_GEAR.keys() + Config.READY_GEAR.keys()))):
 		return
 	for c: String in classes:
-		if not choice.is_empty() and not Skills.choices(c).has(choice) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
-			_wrong("the %s has no %s" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
+		if not choice.is_empty() and (not Skills.choices(c).has(choice) or c == Thief.ID) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
+			_wrong("the %s has no %s, or the bot does not know it" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
 			return
 	for s: String in seeds:
 		if not s.is_valid_int():
@@ -152,8 +152,7 @@ func _go() -> void:
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	var who: PackedStringArray = ["--test-thief"] if c == Thief.ID else ["--world=FightBot", "--class=%s" % c]  # the trial class has a flag of its own
-	main.save_flags = CliOptions.parse(who + PackedStringArray(["--no-save", "--seed=%d" % world_seed, "--weather=clear",
+	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)

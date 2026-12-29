@@ -204,6 +204,16 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 			fight.cast[item] = fight.cast.get(item, 0) + 1)
 
 
+## What Main starts class `c` with: `args` name a world, or its seed is not taken. The trial class has a flag of its own that takes no world (and keeps
+## no file): his is put in by hand.
+static func flags(c: String, args: PackedStringArray) -> CliOptions:
+	var out: CliOptions = CliOptions.parse(args + (PackedStringArray() if c == Thief.ID else PackedStringArray(["--class=%s" % c])))
+	if c == Thief.ID:
+		out.test_thief = true
+		out.class_id = c
+	return out
+
+
 ## The iron set's weapon alone, and what is worn of it alone.
 const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron"}
 
@@ -292,7 +302,8 @@ func _act() -> void:
 	var skill: int = -1
 	var dash: bool = false
 	var ready: bool = _p.dash_goes(true)  # pressed before it can go it would wait, and go off when nothing is coming any more
-	var lands_in: int = (Player.impact_tick_of(_p.action_item, _p.action_anim) - _p.action_tick) / _p.pace() if _p.action_anim >= 0 else 0
+	var lands_at: int = _skill_ticks(_p.action_skill) if Skills.num_i(_p.action_skill, "cuts") > 0 else Player.impact_tick_of(_p.action_item, _p.action_anim) if _p.action_anim >= 0 else 0
+	var lands_in: int = (lands_at - _p.action_tick) / _p.pace() if _p.action_anim >= 0 else 0
 	for t: Threat in threats:
 		if dash or not ready or not t.hurts(_p.sim_position) or t.left > LATE and not (_p.action_anim < 0 and _walk_ticks(t) > t.left):
 			continue
@@ -302,7 +313,7 @@ func _act() -> void:
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
-	if cancels and not dash and ready and _p.action_anim >= 0 and lands_in <= 0 and _has_foe():
+	if cancels and not dash and ready and _p.action_anim >= 0 and lands_in <= 0 and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
 		dash = true
 		dir = _cut_dir(threats)
 	fight.dashes += int(dash)
@@ -315,15 +326,16 @@ func _act() -> void:
 		_off_by_dash = threats.all(func(t: Threat) -> bool: return t.left > due or not t.hurts(_p.sim_position) or _means_to_dash(t))
 		var drink: int = slot_of(_p.inventory, &"potion_healing")
 		var bottle: int = slot_of(_p.inventory, &"potion_poison")
+		var burning: bool = dir != Vector2i.ZERO and _burns(_p.sim_position)
 		_hold(_weapon)
 		if drinks and drink >= 0 and _p.vitals.hp <= DRINK_BELOW and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
 			_p.inventory.select(drink)
 			click = true
-		elif casts and bottle >= 0 and _throws(sees) and _lands(Config.THROW_RELEASE_FRAME * Config.ACTION_FRAME_TICKS, RigData.Anim.THROW, due):
+		elif casts and not burning and bottle >= 0 and _throws(sees) and _lands(Config.THROW_RELEASE_FRAME * Config.ACTION_FRAME_TICKS, RigData.Anim.THROW, due):
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin() or _down_one != null or _burns(_p.sim_position) and dir != Vector2i.ZERO:
+		elif not _may_begin() or _down_one != null or burning:
 			pass  # to the one who is down first, or out of the fire: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts else Vector2.INF
@@ -394,8 +406,13 @@ func _takes_poison() -> bool:
 	return _foe.poison_ticks <= 0 and _foe.hp > Gear.attack_damage(_p.inventory.selected_stack(), _blow.damage)
 
 
-func _falls_to(damage: int) -> bool:
-	return _foe.hp <= damage
+## Whether `damage` fells the nearest one it reaches (whom a finisher meets).
+func _falls_to(damage: int, reach: float) -> bool:
+	var near: HereticSim = null
+	for h: HereticSim in _a.heretics:
+		if h.alive() and (near == null or h.pos.distance_to(_p.sim_position) < near.pos.distance_to(_p.sim_position)):
+			near = h
+	return near != null and near.pos.distance_to(_p.sim_position) <= reach and near.hp + near.shield <= damage
 
 
 ## Whether he may begin something of his own now.
@@ -581,7 +598,13 @@ func _dash_dir(threats: Array[Threat]) -> Vector2i:
 	return best
 
 
-## Where a dash that only cuts a swing goes: with a bow or the light away, else to where he is still beside his foe after it, clear of what is coming.
+## Whether nothing burns at `at` and nothing he has seen comes down there.
+func _safe(at: Vector2, threats: Array[Threat]) -> bool:
+	return not _burns(at) and not threats.any(func(t: Threat) -> bool: return t.hurts(at))
+
+
+## Where a dash that only cuts a swing goes: with a bow or the light away, else to where he is still beside his foe after it, clear of what is coming
+## (ZERO: nowhere).
 func _cut_dir(threats: Array[Threat]) -> Vector2i:
 	var best: Vector2i = Vector2i.ZERO
 	var best_cost: float = INF
@@ -590,11 +613,7 @@ func _cut_dir(threats: Array[Threat]) -> Vector2i:
 		if not _may_stand(to):
 			continue
 		var cost: float = absf(to.distance_to(_feet()) - _want()) + _place_cost(to)
-		for t: Threat in threats:
-			cost += t.cost * 10.0 if t.hurts(to) else 0.0
-		for fire: Arena.Fire in _a.fires + _a.pools:
-			cost += 40.0 if fire.pos.distance_to(to) <= fire.radius else 0.0
-		if cost < best_cost:
+		if cost < best_cost and _safe(to, threats):
 			best_cost = cost
 			best = d
 	return best
@@ -774,9 +793,9 @@ func _worth(id: StringName, sees: bool) -> bool:
 			var slip: Skills.Prepared = Skills.Prepared.new()
 			if sees:
 				Thief.pick(_p, _aim(), slip)
-			return sees and slip.ok()
+			return sees and slip.ok() and _safe(slip.throw_to, _threats())
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
-			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource)))
+			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":
 			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _a.casts.marked(_p, h))
 	var reach: float = Skills.num_f(id, "reach_px")

@@ -136,8 +136,8 @@ class BossPlayer:
 	func _takes_poison() -> bool:
 		return super() if _foe != null else _at_leader() and _f.sim.awake() and _f.sim.poison_ticks <= 0 and not _f.warded()
 
-	func _falls_to(damage: int) -> bool:
-		return super(damage) if _foe != null else _at_leader() and _f.sim.hp <= damage
+	func _falls_to(damage: int, reach: float) -> bool:
+		return super(damage, reach) if _foe != null else _at_leader() and _f.sim.hp <= damage
 
 	func _in_reach() -> bool:
 		if _foe != null or not _melee():
@@ -203,14 +203,16 @@ class BossPlayer:
 
 	## It is about to start something, or just did and he has not seen what: who is close to it keeps ready (with the breath for a dash he still swings when
 	## the swing ends a dash before a blow started now would land).
-	func _soon() -> bool:
+	func _soon(swing: int = _swing_ticks()) -> bool:
 		if _f.sim.stunned() or not _melee() and _f.sim.pos.distance_to(_p.sim_position) > CLOSE_PX:
 			return false
 		if _f.sim.state == BossSim.State.ATTACK:
 			return _f.sim.state_ticks < react
-		var swing: int = Player.action_ticks(ItemDB.get_def(_weapon).action) / (Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1)
 		var spare: int = BossSim.strike_tick(_own_blow()) - 14 if _p.vitals.stamina >= _p.dash_cost() else 12
 		return _f.sim.state == BossSim.State.CHASE and _f.sim.recover < swing - spare
+
+	func _swing_ticks() -> int:
+		return Player.action_ticks(ItemDB.get_def(_weapon).action) / (Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1)
 
 	func _may_begin() -> bool:
 		return not (dodges and _soon())
@@ -261,6 +263,8 @@ class BossPlayer:
 		if _at_leader():
 			if _f.warded() and not id in [&"heal", &"blessing", &"healing_mist", &"guardian_oath", &"taunt"]:
 				return false
+			if dodges and id in [Thief.FLURRY, Thief.FINISHER] and _soon(Player.action_ticks(Skills.anim(id))):
+				return false  # these hold him twice as long as his blade
 			if id == &"star_rain":
 				return _a.casts.marked(_p, _f.sim)
 		return _pillar < 0 and super(id, sees)
