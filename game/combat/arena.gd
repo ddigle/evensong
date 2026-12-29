@@ -294,6 +294,8 @@ var third: ThirdHit = ThirdHit.new(self)
 var ambush: Ambush = null
 ## The first dungeon's chapel (as ambush; null: none).
 var chapel: Chapel = null
+## The second dungeon's sealed tomb (as ambush; null: none).
+var tomb: Tomb = null
 ## The surface's procession (as ambush; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
@@ -904,7 +906,9 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			edits.append_array(procession.step(self, players))
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
-	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
+	if tomb != null and not players.is_empty():
+		edits.append_array(tomb.step(self, players))
+	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()) and not (tomb != null and tomb.fought(self, players)):
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
@@ -1028,6 +1032,8 @@ func on_emptied() -> void:
 	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
+	if tomb != null:
+		tomb.emptied()
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
@@ -1137,7 +1143,11 @@ func spawn_heretic(feet: Vector2, kind: StringName = HereticSim.KNIFE, elite: bo
 
 ## Named elites: whether elite `h` has its kind's other trick (tricks_on: half of them, from a hash of the world and its id).
 func has_trick(h: HereticSim) -> bool:
-	return tricks_on and h.elite and posmod(hash([kind_seed, h.id, 3]), 2) == 0
+	return tricks_on and h.elite and trick_of(h.id)
+
+
+func trick_of(id: int) -> bool:
+	return posmod(hash([kind_seed, id, 3]), 2) == 0
 
 
 ## M12a: the heretics with ids `ids` leave the arena (the boss's adds at its reset), alive or lying dead. Returns how many went.
@@ -1625,7 +1635,8 @@ func _wander(h: HereticSim) -> void:
 		_move_toward(h, to, Config.HERETIC_NIGHT_WANDER_SPEED_PCT / 100.0)
 
 
-## Back toward home; there (or stuck a second) it idles and that spot is home.
+## Back toward home; there (or stuck a second) it idles and that spot is home. One of a wave held up by a wall marches back to its place in the room
+## instead, round it (_march): only with no way there it stays.
 func _go_home(h: HereticSim) -> void:
 	if h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
 		_move_toward(h, h.home)
@@ -1635,6 +1646,11 @@ func _go_home(h: HereticSim) -> void:
 		h.stuck = 0
 	else:
 		h.stuck += 1
+		if h.post.x >= 0 and h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
+			h.home = h.pos  # should there be no way
+			_to_post(h)
+			_set_state(h, HereticSim.State.IDLE)
+			return
 	if h.pos.distance_to(h.home) <= Config.HERETIC_HOME_ARRIVE_PX or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
 		if h.post.x < 0 or h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
 			h.home = h.pos  # its place in a room stays where it is, unless there is no way back
@@ -3352,9 +3368,10 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
 ## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
-## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away.
+## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away; nor in the tomb's
+## room until it is empty.
 func kept_quiet(feet: Vector2) -> bool:
-	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or lamps_hold(feet)
+	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or tomb != null and tomb.keeps(data, Aim.feet_cell(feet)) or lamps_hold(feet)
 
 
 ## The part of kept_quiet that the players' lamps do.

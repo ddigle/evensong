@@ -138,6 +138,8 @@ func _check_game(cam: MapCam) -> void:
 	_stand(main, view, home)
 	_check_mouse(main, view)
 	_check_written(main, view)
+	if cam.share > 0.0:
+		_check_stands(main, view)
 	_check_altar(main, view)
 	# the camera stops where its picture ends, not where a flat one would
 	_stand(main, view, Vector2(world.data.size.x * Config.TILE / 2.0, 20.0))
@@ -203,7 +205,8 @@ func _check_picture(main: Main, view: View3D, what: String) -> void:
 			check(ground.has_point(px), "%s, corner %s: %s lies in the floor's picture %s" % [what, at, px, ground])
 		check(view.cards.near.has_point(px - middle), "and there are cards there (%s in %s)" % [px - middle, view.cards.near])
 		var up: Vector2 = view.cards.written(from + dir * ((from.y - view.cards.floor_at) / -dir.y))
-		check(above.has_point(up), "and names (%s in %s)" % [up, above])
+		var names: Rect2 = above if view.cards.letter == 0.0 else Rect2(above.position, Vector2(view.flat.above.size) / view.cards.letter).grow(0.1)
+		check(names.has_point(up), "and names (%s in %s)" % [up, names])
 	# the field sparrows' edge of the picture: its four corners on the ground as this camera sees them, the far ones on ground that lies lower
 	var px_shown: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
 	var wider: Vector2 = Vector2(px_shown.aspect() / s.aspect(), 1.0)  # the test's zoom alone changes the shape, not the window
@@ -225,6 +228,8 @@ func _check_picture(main: Main, view: View3D, what: String) -> void:
 			gap = minf(gap, c.distance_to(grown[i] + middle))
 		check(gap < 4.0, "%s: and the sparrows go by it (%.1f px off)" % [what, gap])
 	check_eq(view._floor_mat.get_shader_parameter(&"flat_size"), ground.size, "the floor knows its picture's size")
+	if view.cards.letter > 0.0:
+		return  # _check_stands
 	var sheet: AABB = view._over.transform * view._over.get_aabb()
 	check(absf(sheet.position.z - view.cards.written_z(above.position.y)) < 0.01 and absf(sheet.end.z - view.cards.written_z(above.end.y)) < 0.01,
 		"the upper picture lies where its px are looked for (%s)" % sheet)
@@ -355,6 +360,75 @@ func _check_altar(main: Main, view: View3D) -> void:
 	view._mark_lamps()
 
 
+## R112: a new map's names, speech, bars and numbers are as large at the top of the picture as at its foot, in whole drawn px, a texel for each; a name
+## over a head and one under the feet keep to them; a splash is as large as the ground it covers.
+func _check_stands(main: Main, view: View3D) -> void:
+	var cards: Cards3D = view.cards
+	var window: Vector2 = view.get_viewport().get_visible_rect().size
+	var drawn: Vector2 = Vector2(view.flat.above.size)
+	var k: float = cards.letter
+	check(k >= 1.0 and k == roundf(k) and drawn == window, "%.2f drawn px a px, on a sheet of %s" % [k, drawn])
+	for want: Array in [[1080.0, 5.0], [540.0, 2.0], [1920.0, 8.0], [960.0, 4.0], [1152.0, 5.0], [1440.0, 6.0], [200.0, 1.0]] as Array[Array]:
+		var high: float = want[0]
+		check_eq(MapCam.LAND.letter(high), want[1], "a picture %d px high" % high)
+	var over: Transform3D = view._over.transform
+	var half: Vector2 = (view._over.mesh as PlaneMesh).size / 2.0
+	var on: Transform2D = view.flat.above.canvas_transform
+	for at: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(0.3, -0.4)] as Array[Vector2]:
+		var place: Vector3 = over * Vector3(half.x * at.x, 0.0, half.y * at.y)
+		check((view.cam.unproject_position(place) / window).distance_to((at + Vector2.ONE) / 2.0) < 0.002, "the sheet fills the window (%s)" % at)
+		check((on * cards.written(place)).distance_to((at + Vector2.ONE) / 2.0 * drawn) < 0.6, "and its px are where they are looked for (%s)" % at)
+	var had: CameraAttributes = view.cam.attributes
+	var drawn_by: PackedStringArray = []
+	for blur: CameraAttributes in [null, CameraAttributesPractical.new(), null] as Array[CameraAttributes]:  # a blurred picture goes by the depth: the letters have one then
+		view.cam.attributes = blur
+		view._follow(1.0 / 60.0)
+		drawn_by.append((view._over.material_override as ShaderMaterial).shader.resource_path.get_file().get_basename() + ("+" if view._over_near.visible else ""))
+	view.cam.attributes = had
+	view._follow(1.0 / 60.0)
+	check_eq(drawn_by, PackedStringArray(["over", "over_far+", "over"]), "what draws the sheet")
+	check(view._over_near.mesh == view._over.mesh and view._over_near.global_transform == view._over.global_transform
+		and view._over_near.material_override.render_priority > view._over_far.render_priority, "its two parts lie in one place, the near one drawn last")
+	var folk: VillagerView = VillagerView.new(&"miller")
+	folk.animate = false
+	folk.visible = true
+	view.world.entities.add_child(folk)
+	var middle: Vector2 = Cards3D.between(main.player) + view._off
+	for part: float in [0.2, 0.5, 0.63, 0.9] as Array[float]:
+		folk.position = view.ground_under(window * Vector2(0.4, part)).round()
+		for low: bool in [false, true] as Array[bool]:
+			folk.show_name(true, folk.position + Vector2(0.0, -20.0) if low else Vector2.INF)
+			check_eq(folk.named_low(), low, "the name under his feet")
+			cards.follow(middle)
+			var card: Cards3D.Card = cards._of[folk]
+			if not check(card.loft.is_valid() and card.loft_at != Vector2.INF, "his name is written over the picture"):
+				return
+			var top: float = card.loft_at.y + folk.tag.position.y + HeadName.TOP_Y
+			var name_at: Vector2 = (on * Vector2(card.loft_at.x, top if low else top + UiText.LINE)) / drawn * window
+			var body: Vector2 = view.cam.unproject_position(view.ground.at(folk.position, 0.0 if low else MapCam.FIGURE_PX))
+			var gap: float = (name_at.y - body.y) / window.y * 1080.0
+			check(absf(name_at.x - body.x) / window.x < 0.002, "over the middle of him")
+			var want: float = (float(VillagerView.UNDER_Y) if low else MapCam.FIGURE_PX + VillagerView.TOP_Y) * k / drawn.y * 1080.0
+			check(absf(gap - want) < 1080.0 / drawn.y, "at %.2f of the window the name is %.1f px off his %s (%.1f)" % [part, gap, "feet" if low else "head", want])
+		var a: Vector2 = view.cam.unproject_position(view.ground.at(folk.position + Vector2(20, 0))) - view.cam.unproject_position(view.ground.at(folk.position))
+		check(absf(a.x / window.x * drawn.x - 20.0 * cards.as_there(folk.position) * k) < 0.5, "at %.2f a splash is as wide as its ground" % part)
+	view.world.entities.remove_child(folk)
+	folk.free()
+	var root: Window = view.get_window()
+	var was: Vector2i = root.size
+	for size: Vector2i in [Vector2i(1920, 1080), Vector2i(2880, 1920)] as Array[Vector2i]:
+		for less: float in [1.0, 0.5, 0.45] as Array[float]:
+			root.size = size
+			root.scaling_3d_scale = less
+			main.camera.follow()
+			view._follow(1.0 / 60.0)
+			check(view.flat.above.size == Vector2i((size * less).round()) and cards.letter == MapCam.LAND.letter(size.y * less), "%s x %.2f: a px of the sheet for each drawn one (%s)" % [size, less, view.flat.above.size])
+	root.scaling_3d_scale = 1.0
+	root.size = was
+	main.camera.follow()
+	view._follow(1.0 / 60.0)
+
+
 ## Where the altar's fires are drawn now, from its model's foot.
 func _fires_at(altar: Altar, view: View3D) -> PackedVector3Array:
 	view.solids.stage.revision += 1
@@ -367,4 +441,4 @@ func _fires_at(altar: Altar, view: View3D) -> PackedVector3Array:
 
 ## Px `p` of the upper picture, in 3D.
 static func _paper(cards: Cards3D, p: Vector2) -> Vector3:
-	return Vector3(p.x * Ground3D.PX, cards.floor_at, cards.written_z(p.y))
+	return cards.lies(p)

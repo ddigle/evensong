@@ -403,6 +403,8 @@ func _character(p: Player) -> void:
 	p.inventory.slots[sword].durability = 41
 	if p.inventory.armor == null:
 		p.inventory.wear(ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 23))
+	if ItemDB.has(&"hat_t1_ice"):  # the hats (docs/design/gear.md 1)
+		p.inventory.wear(ItemStack.new(&"hat_t1_ice", 1, ItemDB.Grade.NONE, 57))
 	p.inventory.select(2)
 	p.inventory.changed.emit()
 
@@ -449,14 +451,25 @@ func _wider_cells(main: Main, p: Player) -> bool:
 		p.inventory.armor.set("rune", 1)
 		p.inventory.armor.set("element2", 2)
 		p.inventory.armor.set("tempered", 1)
+	var parts: Array[ItemStack] = p.inventory.get("worn")
+	for part: ItemStack in parts:
+		if part != null:
+			part.set("rune", 4)
+			part.set("tempered", 2)
 	var d: WorldData = main.world.data
+	# The merchant: the first thing he has more than one of one short, the last of all gone, the one before it whole.
+	for i: int in Shop.offers().size():
+		if Shop.offers()[i].cap > 1:
+			check(d.shop.set_left(i, Shop.offers()[i].cap - 1), "one of offer %d sold" % i)
+			break
+	check(d.shop.set_left(Shop.offers().size() - 1, 0), "his last offer sold out")
 	for at: Vector2i in d.held_chests():
 		for st2: ItemStack in d.chest_at(at).slots:
 			if st2 != null and st2.id == &"pickaxe_t1":
 				st2.set("rune", 15)
 				st2.set("element2", 3)
 				st2.set("tempered", keeps)
-	# The character: the hat hidden, a recipe kept on the screen (the five other parts stay empty: no item of this build is of one).
+	# The character: the hat hidden, a recipe kept on the screen.
 	p.inventory.call("set_hide_hat", true)
 	var pin: Crafting.Recipe = null
 	for r: Crafting.Recipe in Crafting.recipes():

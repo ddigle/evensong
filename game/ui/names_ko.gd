@@ -983,6 +983,13 @@ const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬�
 ## The chapel (Chapel; 임시 글).
 const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
 	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
+## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
+const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
+const TOMB: Dictionary[StringName, String] = {&"warned": "안에서 무언가 긁는 소리가 납니다 · 준비가 됐으면 F를 한 번 더 눌러 엽니다",
+	&"opened": "촛불이 꺼지고 땅이 흔들립니다", &"won": "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"}
+const TOMB_SESSION: String = "봉인된 무덤은 아직 혼자 하는 판에서만 열립니다"
+const TOMB_EMPTY: String = "빈 무덤입니다"
+const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"

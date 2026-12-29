@@ -70,6 +70,7 @@ class Card:
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
 	var lofted: Array = []
+	var loft_at: Vector2 = Vector2.INF
 	var high: float = 0.0  # how far over the feet those are (px)
 	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
 	var body: MeshInstance3D
@@ -103,6 +104,10 @@ var hero_at: Vector2 = Vector2.ZERO
 var floor_at: float = 0.0
 ## The row (world px) at which that picture has everything over its own place: the player's (written()).
 var row: float = 0.0
+## A new map's upper picture stands before the camera instead, so that all in it is as large wherever it is: how many drawn px a px of it takes (0: an old
+## map's, it lies) and where: its corner (world px) and its size (drawn px).
+var letter: float = 0.0
+var paper: Rect2 = Rect2()
 ## Where the camera stands (units; zero: not known yet).
 var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
@@ -323,6 +328,8 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
+		_prop(FixtureView.TOMB_SEALED, &"tomb_sealed")
+		_prop(FixtureView.TOMB_OPEN, &"tomb_open")
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
@@ -576,7 +583,9 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
 	for c: Card in _over:
-		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position, c.high)))
+		var by: Vector2 = -up_of(c.node.position, c.high)
+		var big: float = as_there(c.node.position) if c.high == 0.0 else 1.0  # a burst and a splash cover ground, a bar does not
+		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(Vector2(big, 0.0), Vector2(0.0, big), by + c.node.position * (1.0 - big)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -604,7 +613,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at, c.high)))
+			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -705,7 +715,13 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
-	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
+	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else head()
+
+
+## How far over the feet (px) what is written over someone is held to him: a new map's right at his head, or the name of one far off lay on his hat, and that
+## of one near stood high over it (the names are as large there, he is not).
+static func head() -> float:
+	return MapCam.FIGURE_PX if MapCam.now.share > 0.0 else HEAD
 
 
 func _new_loft() -> RID:
@@ -723,13 +739,65 @@ static func own_light(below: bool) -> Vector2:
 	return Vector2(0.0, much) if below else Vector2(much, 0.0)
 
 
-## The px of the upper picture over which point `w` of its plane lies. Its px are as high as the camera sees them on every map, or on a deeper
-## one (Ground3D.A) all that is written would be pressed flat; so only at `row` they are the ground's, and up_of has the way for the rest.
+## The px of the upper picture over which point `w` of its plane lies; where it stands (letter), any point. Lying, its px are as high as the camera sees them
+## on every map, or on a deeper one (Ground3D.A) all that is written would be pressed flat; so only at `row` they are the ground's, and up_of has the way for
+## the rest.
 func written(w: Vector3) -> Vector2:
+	if letter > 0.0:
+		return paper.position + _drawn(w) / letter
 	return Vector2(w.x / Ground3D.PX, w.z * MapCam.now.page / Ground3D.PX + row * (1.0 - 1.0 / MapCam.now.per_letter()))
 
 
-## Where row `y` (px) of the upper picture lies in the 3D view (z, units).
+## Where a new map's upper picture stands: before the camera, `drawn` px large, and the player's place in it at the player's place.
+func stand(drawn: Vector2, big: float) -> void:
+	letter = big
+	paper = Rect2(Vector2.ZERO, drawn)
+	paper.position = _whole(hero_at - _drawn(ground.at(hero_at) * Vector3(1, 0, 1) + Vector3(0, floor_at, 0)) / big)
+
+
+## Where on the drawn picture (px) the camera sees `w`.
+func _drawn(w: Vector3) -> Vector2:
+	var to: Vector3 = w - eye
+	var up: Vector3 = Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle))
+	return paper.size / 2.0 + Vector2(to.x, -to.dot(up)) * _lens() / _deep(w)
+
+
+## How far before the camera `w` is.
+func _deep(w: Vector3) -> float:
+	return maxf((w - eye).dot(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle))), 0.1)
+
+
+## How many drawn px a unit takes one unit before the camera.
+func _lens() -> float:
+	return paper.size.y / 2.0 / tan(deg_to_rad(MapCam.now.fov / 2.0))
+
+
+## How many px of the upper picture a px of the ground at `at` is wide.
+func as_there(at: Vector2) -> float:
+	return _lens() * Ground3D.PX / _deep(ground.at(at)) / letter if letter > 0.0 else 1.0
+
+
+## `p` of the upper picture where a drawn px begins.
+func _whole(p: Vector2) -> Vector2:
+	return (p * letter).round() / letter if letter > 0.0 else p
+
+
+## Whether what is over `n` is its name alone, and that stands under its feet.
+static func _named_low(n: Node2D) -> bool:
+	return n is VillagerView and (n as VillagerView).named_low()
+
+
+## Where px `p` of the upper picture is in the 3D view.
+func lies(p: Vector2) -> Vector3:
+	if letter == 0.0:
+		return Vector3(p.x * Ground3D.PX, floor_at, written_z(p.y))
+	var look: MapCam = MapCam.now
+	var far: float = look.away(look.view_of(Vector2.ONE).y)
+	var off: Vector2 = ((p - paper.position) * letter - paper.size / 2.0) * far / _lens()
+	return eye + Vector3(off.x, 0, 0) - look.back() * far - Vector3(0, cos(look.angle), -sin(look.angle)) * off.y
+
+
+## Where row `y` (px) of the upper picture lies in the 3D view (z, units), on an old map.
 func written_z(y: float) -> float:
 	return (y - row * (1.0 - 1.0 / MapCam.now.per_letter())) / MapCam.now.page * Ground3D.PX
 
@@ -770,6 +838,8 @@ static func figure(n: Node2D) -> Vector2:
 ## picture does not (100 px aside a bar hung wholly beside the head).
 func up_of(at: Vector2, high: float = 0.0) -> Vector2:
 	var there: Vector3 = ground.at(at, high / MapCam.now.rise)
+	if letter > 0.0:
+		return _whole(at - Vector2(0.0, high) - written(there))
 	if eye.y <= there.y:
 		return Vector2(0.0, roundf((at.y - row) * (1.0 - 1.0 / MapCam.now.per_letter()) + (ground.height(at) - floor_at) / Ground3D.PX * cos(MapCam.now.angle)))
 	var seen: Vector2 = written(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
