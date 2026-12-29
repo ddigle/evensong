@@ -5,7 +5,8 @@ extends RefCounted
 ## (NamesKo.VILLAGER_MARKS). Any other crystal answers the request too, so nobody is stuck without it. One a day: it comes only once the elites have
 ## rested and starts their rest as it falls, but while it stands others come as ever: on such a day there is one more than their rest lets by. It is
 ## called away by nobody (Runner). The file keeps that it stood (WorldProgress.MARK_ELITE), not which it is: a world opened again looks for it (_find),
-## and has none on that day if it is no more. Played alone for now (Main._mark_the_day): a session's arenas are given no spot.
+## and has none on that day if it is no more. Alone Main gives the arena its spot (_mark_the_day), in a session the host (SessionHost._mark_the_day);
+## every machine works out for itself what its villagers say (asked), and is told once it has fallen (NetProtocol.Note.DAY_MARK_FELL).
 
 
 class Spot:
@@ -23,9 +24,30 @@ class Spot:
 var spot: Spot = null
 var progress: WorldProgress = null
 var foe: HereticSim = null
-## The day `foe` stands here for.
-var _day: int = -1
+## The day `foe` stands here for, or the last one stood.
+var foe_day: int = -1
+## Where the last one fell, until somebody asked (take_fallen).
+var _fell_at: Vector2i = Walls.NO_CELL
 var _looked: bool = false
+
+
+## The one of `p`'s day in the world of surface `surface`: null if nobody asks for a crystal any more, or there is no place for it.
+static func asked(surface: WorldData, p: WorldProgress) -> Spot:
+	if not VillagerTalk.wants_crystal(surface, p):
+		return null
+	return of(surface.world_seed, DungeonSet.under(surface).sizes[Config.MAP_DUNGEON], p.day)
+
+
+## A day as the note on it carries it (one byte).
+static func day_byte(day: int) -> int:
+	return day & 0xFF
+
+
+## Where the elite of the day fell, once (Walls.NO_CELL: it has not).
+func take_fallen() -> Vector2i:
+	var at: Vector2i = _fell_at
+	_fell_at = Walls.NO_CELL
+	return at
 
 
 ## Where the elite of day `day` stands in the first dungeon (`size`: DungeonGen.build's), its kind and its trick: the same on every machine (null: no place
@@ -58,18 +80,23 @@ func give(a: Arena, today: Spot, p: WorldProgress) -> void:
 		_find(a)
 
 
-## Whether today's stands, or is still to come.
+## Whether today's stands, or is still to come; and whether it stood and is no more.
 func to_be_found() -> bool:
 	return spot != null and (foe != null or not progress.marked(WorldProgress.MARK_ELITE))
 
 
+func gone() -> bool:
+	return spot != null and not to_be_found()
+
+
 func step(a: Arena, players: Array[Player]) -> void:
 	if foe != null and not foe.alive():
+		_fell_at = Aim.feet_cell(foe.pos)
 		foe = null
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	elif foe != null and not a.heretics.has(foe):
 		foe = null  # taken off the map
-	if foe != null and (spot == null or spot.day != _day):
+	if foe != null and (spot == null or spot.day != foe_day):
 		if not foe.has_target and not Ambush._seen(a, players, foe.pos):
 			a.remove_heretics([foe.id] as Array[int])
 		foe.called = false
@@ -98,7 +125,7 @@ func _find(a: Arena) -> void:
 func _take() -> void:
 	foe.trick = spot.trick
 	foe.called = true  # nobody who runs for help calls it away from where the villagers say it stands (Runner)
-	_day = spot.day
+	foe_day = spot.day
 
 
 ## It comes out of nowhere only while nobody sees it, on its tile or, that one built on, on one beside it.

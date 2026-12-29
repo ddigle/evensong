@@ -2647,26 +2647,44 @@ func _show_served(id: StringName) -> void:
 		folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
-## Alone: the elite of the day (DayMark), worked out once a day if somebody asks for a crystal that day, for the first dungeon and, until it has fallen,
-## for the villagers' words. In a session nobody is told of one yet, and none stands there; nor for a guest left alone without that dungeon.
+## The elite of the day (DayMark), worked out once a day if somebody asks for a crystal then: for the villagers' words on every machine, until it has
+## fallen, and alone for the first dungeon (in a session the host has it: SessionHost._mark_the_day). A guest left alone without that dungeon has none.
 func _mark_the_day() -> void:
 	var p: WorldProgress = world_progress()
-	if p == null:
+	if p == null or world == null or world.data == null:
 		return
-	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
-	if a == null or a.mark == null or _in_session():
+	var under: Dictionary[int, Arena] = net.host.arenas if net.host != null else arenas
+	var a: Arena = under.get(Config.MAP_DUNGEON, null)
+	var here: DayMark = a.mark if a != null and net.role != NetSession.Role.CLIENT else null
+	if _day_mark_of != world.data.world_seed:
+		_day_mark_of = world.data.world_seed
 		_day_mark = null
-	elif _day_mark == null or _day_mark.day != p.day:
-		_day_mark = DayMark.of(a.data.world_seed, a.data.size, p.day) if VillagerTalk.wants_crystal(world.data, p) else null
-	if a != null and a.mark != null:
-		a.mark.give(a, _day_mark, p)
-	if visit != null:
-		visit.mark = _day_mark if _day_mark != null and a.mark.to_be_found() else null
+		_day_mark_gone = -1
+	if net.role != NetSession.Role.HOST:
+		if here == null and not _in_session():
+			_day_mark = null
+		elif _day_mark == null or _day_mark.day != p.day:
+			_day_mark = DayMark.asked(world.data, p)
+		if here != null:
+			here.give(a, _day_mark, p)
+			var fell: Vector2i = here.take_fallen()
+			if fell != Walls.NO_CELL:
+				_on_told(NetProtocol.Note.DAY_MARK_FELL, fell, DayMark.day_byte(here.foe_day), Config.MAP_DUNGEON)
+	if visit == null:
+		return
+	if net.role == NetSession.Role.CLIENT:
+		visit.mark = _day_mark if _day_mark_gone != DayMark.day_byte(p.day) else null
+	else:
+		visit.mark = here.spot if here != null and here.to_be_found() else null
 
 
 ## IMPL: how often that is looked at.
 const DAY_MARK_LOOK_TICKS: int = 30
 var _day_mark: DayMark.Spot = null
+## The world it was worked out for (its seed; -1: none yet).
+var _day_mark_of: int = -1
+## The day (DayMark.day_byte) whose elite is no more, as a session's guest is told (_on_told; -1: none).
+var _day_mark_gone: int = -1
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -3919,6 +3937,10 @@ func _note_procession() -> void:
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
 ## (Arena.told), the host's in a session (NetSession.told).
 func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
+	if note == NetProtocol.Note.DAY_MARK_FELL:
+		_day_mark_gone = n
+		if cell == Walls.NO_CELL or visit == null or not visit.told_crystal(world_progress()):
+			return
 	if hud == null or player == null:
 		return
 	var near: bool = cell != Walls.NO_CELL and player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX

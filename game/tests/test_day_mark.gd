@@ -293,13 +293,34 @@ func _check_main() -> void:
 	var spot: DayMark.Spot = main.visit.mark
 	if not check(spot != null and spot.day == p.day, "somebody does: it is told of"):
 		return
-	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
-		main.net.role = role
-		main._mark_the_day()
-		check(main.visit.mark == null and main.arenas[Config.MAP_DUNGEON].mark.spot == null, "in a session: none, and nobody told of one")
-	main.net.role = NetSession.Role.OFFLINE
 	var under: Arena = main.arenas[Config.MAP_DUNGEON]
 	main.arenas.erase(Config.MAP_DUNGEON)
+	main.net.role = NetSession.Role.CLIENT
+	main._mark_the_day()
+	check(main.visit.mark != null and main.visit.mark.cell == spot.cell and main.visit.mark.day == p.day, "a guest, who has no dungeon of his own: told of the same one")
+	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(p.day), Config.MAP_DUNGEON)
+	main._mark_the_day()
+	check(main.visit.mark == null and not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "until the host says it is no more: not sent there, without a word")
+	d.world_seed = s + 1
+	main._mark_the_day()
+	check(main._day_mark == null or main._day_mark != spot and main._day_mark_gone == -1, "another host's world: worked out anew")
+	d.world_seed = s
+	main._mark_the_day()
+	main._day_mark_gone = -1
+	main.net.role = NetSession.Role.HOST
+	main.net.options = CliOptions.new()
+	main.net.host = SessionHost.new(main.net)
+	main.net.host.arenas[Config.MAP_DUNGEON] = under
+	under.mark.give(under, spot, p)
+	main._mark_the_day()
+	check(main.visit.mark == spot, "a host: what stands in his session's dungeon")
+	p.mark(WorldProgress.MARK_ELITE)
+	main._mark_the_day()
+	check(main.visit.mark == null and under.mark.gone(), "and not once it is no more")
+	p.marks = 0
+	main.net.host = null
+	main.net.options = null
+	main.net.role = NetSession.Role.OFFLINE
 	main._mark_the_day()
 	check(main.visit.mark == null, "left alone without the dungeon: nobody is sent there")
 	main.arenas[Config.MAP_DUNGEON] = under
@@ -315,7 +336,12 @@ func _check_main() -> void:
 	a.hit_heretic(a.mark.foe, 100000)
 	main._physics_process(1.0 / 60.0)
 	main._mark_the_day()
-	check(main.visit.mark == null and main._day_mark == spot, "fallen: nobody is sent there any more")
+	check(main.visit.mark == null and a.mark.gone() and main._day_mark == spot, "fallen: nobody is sent there any more")
+	check(not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "who was told of none hears nothing of it")
+	for id: StringName in VillagerTalk.IDS:
+		main.visit._told[id] = p.day
+	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Vector2i(3, 3), DayMark.day_byte(p.day), Config.MAP_DUNGEON)
+	check(main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "who was does")
 	p.served.assign(VillagerTalk.IDS)
 	main._mark_the_day()
 	check(main._day_mark == spot, "the thing handed over: still that day's")
