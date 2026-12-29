@@ -718,6 +718,7 @@ func _physics_process(delta: float) -> void:
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
 		_note_errands()
+		_look_for_pot()
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
@@ -1986,6 +1987,9 @@ func step_day() -> void:
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		for e: EditLog.WorldEdit in EveningPot.gift(land.data, day_clock.ticks):
+			land.apply_edit(e)
+		EveningPot.feed(land.data, day_clock.ticks, players_on(Config.MAP_SURFACE))
 	_show_daylight()
 
 
@@ -2235,6 +2239,40 @@ func _note_errands() -> void:
 	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
 		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
 		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
+
+
+## The evening's pot (EveningPot), as this machine has the day and the clock: the picture on the surface shown, and a note on any map as the last one is served
+## and as it is hung. Of a world just opened, or a session just joined, only the second is told.
+func _look_for_pot() -> void:
+	var p: WorldProgress = world_progress()
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if p == null or land == null or land.data == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	var hung: bool = EveningPot.hangs(land.data, day_clock.ticks)
+	if hung and _in_session() and net.role == NetSession.Role.CLIENT:
+		p.mark(WorldProgress.MARK_POT)  # a guest's own copy (the host's has it): there till dawn, whoever moves in
+	evening_pot.show(hung and land.visible, land.entities, land.data)
+	var served: bool = hung or EveningPot.all_served(land.data)
+	if p != _pot_in:
+		_pot_in = p
+		_pot_served = p.day if served else 0
+		_pot_hung = 0
+	if hud == null:
+		return
+	if served and _pot_served != p.day:
+		_pot_served = p.day
+		if not hung:
+			hud.note(NamesKo.POT_TONIGHT, Config.NOTE_GOAL_MS)
+	if hung and _pot_hung != p.day:
+		_pot_hung = p.day
+		hud.note(NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, p.day)), Config.NOTE_GOAL_MS)
+		print("EVENSONG_POT day=%d ticks=%d" % [p.day, day_clock.ticks])
+
+
+var evening_pot: EveningPot = EveningPot.new()
+var _pot_in: WorldProgress = null  # the world whose days these are: when everybody was seen served, and the pot hung
+var _pot_served: int = 0
+var _pot_hung: int = 0
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
