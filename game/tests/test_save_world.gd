@@ -1466,6 +1466,43 @@ const FIXTURES: String = "res://tests/fixtures/saves"
 const RIVER_NOTE: String = "surface: the river village laid out as it is now"
 
 
+## ● R116: how many goods the merchant had when the committed files were written (every one so far); his three crystals came after them, at
+## the end of Config.SHOP_SELLS. A file that names more, written later, reads with no note of him.
+const OLD_GOODS: int = 14
+
+
+## The note his crystals give each of those files: they are fitted in, full.
+static func goods_note() -> String:
+	return "surface: the shop's stock matched to this game's %d offers (%d saved)" % [Shop.offers().size(), OLD_GOODS]
+
+
+## Whether that is all that was fitted into `s`.
+static func only_his_goods(s: WorldSave.Saved) -> bool:
+	return s.fitted == PackedStringArray([goods_note()])
+
+
+## His stock as a build with `count` goods hashed it.
+class OldShop:
+	extends Shop
+	var count: int = OLD_GOODS
+
+	func stock_bytes() -> PackedByteArray:
+		return super.stock_bytes().slice(0, count)
+
+
+## The content hash of `d` without the goods that came after its file: the one the file names, if nothing else of the map was fitted.
+static func hash_as_saved(d: WorldData) -> String:
+	if d.shop == null:
+		return d.content_hash()
+	var now: Shop = d.shop
+	var old: OldShop = OldShop.new()
+	old.stock = now.stock
+	d.shop = old
+	var out: String = d.content_hash()
+	d.shop = now
+	return out
+
+
 ## format-29: the snapshot bytes `raw` of one map as this build writes them, in the shape a file of `version` holds them (WorldSave.lift_raw's
 ## way back): for a version up to WorldSave.FORMAT_OLD_MAPS every chest slot loses its two last bytes (EditLog.STACK_BYTES ->
 ## STACK_BYTES_V6) and a collection is its six bytes again (WorldSnapshot.COLLECTION_BYTES -> COLLECTION_BYTES_V6: u16 the rows registered,
@@ -2089,10 +2126,13 @@ func _check_every_world_fixture() -> void:
 		var s: WorldSave.Saved = WorldSave.read(bytes)
 		if not check(s.ok(), "%s (format %d) reads: %s" % [what, version, s.error]):
 			continue
-		var listed: PackedStringArray = [RIVER_NOTE] if what.begins_with("r112_river_") else []
+		var listed: PackedStringArray = [goods_note()]
+		if what.begins_with("r112_river_"):
+			listed.append(RIVER_NOTE)
 		check_eq(s.fitted, listed, "%s: no fit note but its own" % what)
 		var order: PackedStringArray = []
 		var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+		var surface_now: PackedByteArray = PackedByteArray()  # the surface's bytes with his new goods
 		var as_now: Dictionary[String, PackedByteArray] = sections.duplicate()  # review: its maps in this build's shape, under its own number
 		for m: int in WorldSave.MAPS:
 			var payload: PackedByteArray = sections.get("MAP%d" % m, PackedByteArray())
@@ -2104,12 +2144,18 @@ func _check_every_world_fixture() -> void:
 			var hash: PackedByteArray = parts["hash"]
 			var slots: int = parts["chest_slots"]
 			var lifted: PackedByteArray = WorldSave.lift_raw(raw, slots, version)
-			var d: WorldData = WorldSnapshot.decode_raw(lifted)
-			if not check(d != null, "%s: map %d lifted to this build's shape decodes as it is (nothing to fit)" % [what, m]):
+			var goods: Array[StringName] = parts["offers"]
+			var notes: PackedStringArray = []
+			var fitted: PackedByteArray = WorldSave.fit_raw(lifted, slots, goods, notes)  # ● R116: his crystals, and nothing else
+			var d: WorldData = WorldSnapshot.decode_raw(fitted)
+			if not check(d != null and notes.size() == int(m == Config.MAP_SURFACE) and (m == Config.MAP_SURFACE or fitted == lifted),
+					"%s: map %d lifted to this build's shape decodes, nothing fitted but the merchant's new goods (%s)" % [what, m, " ".join(notes)]):
 				continue
+			if m == Config.MAP_SURFACE:
+				surface_now = fitted
 			parts["raw"] = lifted
 			as_now["MAP%d" % m] = map_payload(parts)
-			check_eq(d.content_hash(), hash.hex_encode(), "%s: map %d's content hash is the one its file names" % [what, m])
+			check_eq(hash_as_saved(d), hash.hex_encode(), "%s: map %d's content hash is the one its file names" % [what, m])
 			var counted: bool = d.collection != null and d.collection.counts() != Collection.new().counts()
 			var chose: bool = d.collection != null and d.collection.chosen() != Collection.new().chosen()
 			if old:
@@ -2126,8 +2172,8 @@ func _check_every_world_fixture() -> void:
 			with_collection += 1 if d.collection != null else 0
 			if not s.maps.has(m):
 				check(false, "%s: map %d is in the file, not in what it reads as" % [what, m])
-			elif m != Config.MAP_SURFACE or listed.is_empty():
-				check(s.hashes[m] == hash.hex_encode() and s.maps[m].content_hash() == hash.hex_encode(), "%s: map %d reads to that hash" % [what, m])
+			elif m != Config.MAP_SURFACE or not listed.has(RIVER_NOTE):
+				check(s.hashes[m] == s.maps[m].content_hash() and hash_as_saved(s.maps[m]) == hash.hex_encode(), "%s: map %d reads to that hash" % [what, m])
 		# review: the same file with its maps already lifted, still under its old number, is no file (the lift walks them the old way and
 		# answers with no bytes or with what is no map; never with the bytes as they are).
 		if old:
@@ -2151,7 +2197,9 @@ func _check_every_world_fixture() -> void:
 		else:
 			set_somewhere.append_array(cells)
 			if version == WorldSave.FORMAT_VERSION:
-				check_eq(differing(first, bytes), PackedStringArray(), "%s: opened and written with nothing stepped it is the file it was" % what)
+				var surface_written: PackedByteArray = map_parts(sections_of(first)["MAP0"])["raw"]
+				check(differing(first, bytes) == PackedStringArray(["MAP0"]) and surface_written == surface_now,
+					"%s: opened and written with nothing stepped it is the file it was, but for the merchant's new goods (%s)" % [what, ", ".join(differing(first, bytes))])
 		if not saint:
 			check(s2.boss2 != null and s2.boss2.state == WorldSave.BOSS_ASLEEP and Array(s2.boss2.hits).all(func(hits: int) -> bool: return hits == 0)
 				and not s2.boss2.fallen.has(true) and not WorldProgress.boss2_dead(s2.maps[Config.MAP_SURFACE]),
@@ -2590,9 +2638,9 @@ func _check_lift_refusals(bytes: PackedByteArray) -> void:
 				"this build's surface under the number %d, %d slots a chest: refused whole (%s %s)" % [v, 255 if lying else slots, got.error, " ".join(got.fitted)])
 	# review (N1): that refusal leans on five facts of this build's tables, not on a rule of the lift: walked the old way, this build's
 	# bytes have to come out as something the strict decoder refuses. Each fact is pinned here, so that tuning one says so and the refusals
-	# above are looked at again: the shop has 14 offers, a piece is tempered 10 times at the most (fewer than the offers), what wears does
+	# above are looked at again: the shop has 17 offers (● R116: 14 before his crystals; the refusals stayed as they were), a piece is tempered 10 times at the most (fewer than the offers), what wears does
 	# not stack, item 0 neither wears nor has a grade, a boss site has eight pillars at the most.
-	check_eq(Shop.offers().size(), 14, "review: the shop's 14 offers")
+	check_eq(Shop.offers().size(), 17, "review: the shop's 17 offers")
 	check(Config.HAMMER_KEEPS == 10 and Config.HAMMER_KEEPS < Shop.offers().size(), "review: a piece is tempered 10 times at the most, fewer than the shop's offers (%d)" % Config.HAMMER_KEEPS)
 	var stacking: PackedStringArray = []
 	for i: int in ItemDB.count():
@@ -3208,12 +3256,13 @@ func _check_character_marks() -> void:
 ## that would read them otherwise fails here: then FORMAT_VERSION goes up with a migration for the files people have.
 func _check_fixture() -> void:
 	var s: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_WORLD))
-	if not check(s.ok() and s.fitted.is_empty(), "the fixture world (%s) reads exactly: %s %s" % [FIXTURE_WORLD, s.error, " ".join(s.fitted)]):
+	if not check(s.ok() and only_his_goods(s), "the fixture world (%s) reads exactly, but for his new goods: %s %s" % [FIXTURE_WORLD, s.error, " ".join(s.fitted)]):
 		return
 	var fs: WorldData = s.maps[Config.MAP_SURFACE]
 	check(s.world_seed == SEED and s.ticks == PLAY_TICKS and s.prayers == 4 and s.deaths == 2, "its META (seed, age, prayers, deaths)")
 	check(fs.progress.altar_tier == 1 and fs.collection.count() == 3 and fs.collection.kills >= 5, "its tier and collection")
 	check(fs.held_chests().size() == 1 and fs.drops.size() >= 2 and fs.shop != null, "its chest, drops (%d) and shop" % fs.drops.size())
+	check(Element.CRYSTALS.all(func(id: StringName) -> bool: return fs.shop.left_of(id) == Shop.offer_of(id).cap), "● R116: an old world's merchant has his crystals at once")
 	check(s.herd != null and s.herd.creatures.size() >= 3 and not s.herd.waiting.is_empty(), "its herd and a death waiting")
 	check(s.boss != null and s.boss.state == WorldSave.BOSS_ASLEEP and s.boss.hits.size() >= 2 and s.boss.hits[0] == 4, "its sleeping boss")
 	var knives: bool = true
@@ -3258,7 +3307,7 @@ static func stacks_wrong(slots: Array[ItemStack], rows: Array) -> PackedStringAr
 
 
 ## format-29: the world (format 6) and the character (version 1) of the build before the wider formats (R114_WORLD, R114_CHARACTER) read
-## exactly, nothing fitted, and hold what that build put there: two full chests (gear with an element whole, worn and broken, worn plain gear,
+## exactly (nothing fitted but the merchant's crystals, ● R116) and hold what that build put there: two full chests (gear with an element whole, worn and broken, worn plain gear,
 ## the dusts, full stacks), a bow with an element and a death bag on the ground, five collection rows that are not the first five and twelve
 ## kills, the altar at tier 2, both bosses dead (dead records: nothing here is a boss called and not yet killed), day 3 with two villagers
 ## served, a second dungeon; the character a sword with fire on it, armour with earth on it put on, its colours and the bag it has not been
@@ -3268,7 +3317,7 @@ func _check_r114() -> void:
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(R114_WORLD)
 	check(bytes.size() > WorldSave.HEADER_BYTES and bytes.slice(0, 4) == WorldSave.MAGIC and bytes.decode_u16(4) == 6, "r114: a world file of format 6")
 	var s: WorldSave.Saved = WorldSave.read(bytes)
-	if not check(s.ok() and s.fitted.is_empty(), "r114: the world reads exactly: %s %s" % [s.error, " ".join(s.fitted)]):
+	if not check(s.ok() and only_his_goods(s), "r114: the world reads exactly, but for the merchant's new goods: %s %s" % [s.error, " ".join(s.fitted)]):
 		return
 	check(s.name == "r114" and s.world_seed == 114 and s.ticks == 741 and s.prayers == 3 and s.deaths == 1 and s.clock == 30120 and s.protocol == 28,
 		"r114: its META and clock (ticks %d, clock %d, protocol %d)" % [s.ticks, s.clock, s.protocol])
@@ -3277,7 +3326,7 @@ func _check_r114() -> void:
 	check_eq(s.maps.size(), 3, "r114: the surface and both dungeons")
 	for m: int in hashes:
 		if check(s.maps.has(m), "r114: map %d is there" % m):
-			check(s.hashes[m] == hashes[m] and s.maps[m].content_hash() == hashes[m], "r114: map %d hashes as its file says (%s)" % [m, s.maps[m].content_hash()])
+			check(s.hashes[m] == s.maps[m].content_hash() and hash_as_saved(s.maps[m]) == hashes[m], "r114: map %d hashes as its file says (%s)" % [m, hash_as_saved(s.maps[m])])
 	if not s.maps.has(Config.MAP_SURFACE):
 		return
 	var fs: WorldData = s.maps[Config.MAP_SURFACE]
@@ -3359,7 +3408,7 @@ func _check_r114() -> void:
 		var gs: WorldData = again.maps[Config.MAP_SURFACE]
 		var same: bool = again.maps.size() == 3 and gs.collection.bits() == col.bits() and gs.collection.kills == 12 and gs.drops.size() == 12
 		for m: int in hashes:
-			same = same and again.maps.has(m) and again.maps[m].content_hash() == hashes[m]
+			same = same and again.maps.has(m) and hash_as_saved(again.maps[m]) == hashes[m]
 		for at: Vector2i in chests:
 			same = same and gs.chest_at(at) != null and stacks_wrong(gs.chest_at(at).slots, chests[at]).is_empty()
 		check(same, "r114: and holds the same maps, chests, drops and collection")

@@ -163,7 +163,7 @@ static func sensed(n: int) -> String:
 	return "벽 속의 광석 %d곳이 반짝입니다" % n if n > 0 else "둘레 벽에는 광석이 없습니다"
 
 
-const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다."
+const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다. 상인도 조금 팝니다."
 
 
 ## The name of item `id` (with 상급 for a FINE one); an id without one shows as itself.
