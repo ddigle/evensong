@@ -1,7 +1,8 @@
 class_name FriendMarks
 extends Node2D
-## R107 (화면 갈래, view only): a friend who lies down out of sight on this map: at the picture's edge on their side a small lamp that goes out,
-## with a point toward them; its rim runs down with the time they have left and it beats faster near the end. Hidden while they can be seen.
+## R107 (화면 갈래, view only): a friend who lies down on this map has a small lamp that goes out, with a point toward them: out of sight at the picture's
+## edge on their side, in sight over them, over all that is drawn there (with five players' skills about, three of ten asked did not find who lay among
+## the foes, their bar covered). Its rim runs down with the time they have left and it beats faster near the end.
 
 const LAMP: PackedStringArray = [
 	"...o...",
@@ -18,6 +19,10 @@ const RADIUS: float = 8.5
 ## PROVISIONAL (by eye): how far in from the picture's edges it stays, clear of the bars, the hotbar and the prompt over it, and how near the edge a friend is still seen.
 const INSET: Vector2 = Vector2(16.0, 54.0)
 const SEEN_INSET: float = 6.0
+## PROVISIONAL (by eye): how far over the point the eye has of a friend in sight it hangs (its own point on the bar over them, CombatView.DOWN_BAR_Y), and
+## how much farther with their name there (HeadName).
+const OVER: float = 32.0
+const OVER_NAME: float = 14.0
 const BEAT_SEC: float = 1.1
 const LAST_SHARE: float = 0.3  # of the time left: it beats twice as fast
 
@@ -45,14 +50,22 @@ func _draw() -> void:
 		if not is_instance_valid(p):
 			continue
 		var at: Vector2 = eye.call(p.position)
-		if seen(at, view):
-			continue
 		var left: float = clampf(1.0 - float(p.vitals.life_ticks) / Config.DOWN_TICKS, 0.0, 1.0)
-		_mark(edge(at, view).round(), (at - view / 2.0).normalized(), left)
+		if seen(at, view):
+			var on: Vector2 = over(at, p.head_name != null and p.head_name.visible, view)
+			_mark(on, on.direction_to(at), left)
+		else:
+			_mark(edge(at, view).round(), (at - view / 2.0).normalized(), left)
 
 
 static func seen(at: Vector2, view: Vector2) -> bool:
 	return Rect2(Vector2.ZERO, view).grow(-SEEN_INSET).has_point(at)
+
+
+## Where the mark of a friend in sight at `at` hangs, `named`: over their name; whole in the picture.
+static func over(at: Vector2, named: bool, view: Vector2) -> Vector2:
+	var in_it: float = RADIUS + 1.0
+	return (at - Vector2(0.0, OVER + (OVER_NAME if named else 0.0))).round().clamp(Vector2.ONE * in_it, view - Vector2.ONE * in_it)
 
 
 ## Where the line from the picture's middle to `at` leaves the part of it that is kept free for a mark.
