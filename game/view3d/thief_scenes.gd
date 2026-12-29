@@ -23,6 +23,7 @@ const HUSK_WARNS: int = 30
 const HUSK_FLUNG: float = 20.0
 const HUSK_FALLS: float = 0.5
 const HUSK_SINKS: float = 0.45
+const HUSK_SPECK: float = 1.2  # one dot of the picture (dust()'s three and more are smooth boxes from near, as the new village is seen)
 const PALE: Vector3 = Vector3(0.55, 1.0, 1.2)
 
 ## Out of the picture: shows the poses his shadow is drawn in.
@@ -241,4 +242,5 @@ func _sunk(at: Vector2) -> void:
 	ease_to(n, ^"scale", Vector3(HUSK_BIG * 1.3, 0.12, 1.0), HUSK_SINKS, Tween.TRANS_QUAD, Tween.EASE_IN)
 	_fade(n, 0.8, 0.0, HUSK_SINKS * 0.6, HUSK_SINKS * 0.4)
 	drop(n, HUSK_SINKS + 0.05)
-	dust(over(at, 0.1), 10, Vector3(0.5, 0.05, 0.3), Color(0.45, 0.55, 0.6))
+	bits(over(at, 0.15), 24, Color(0.45, 0.55, 0.6), 0.7, {"box": Vector3(0.5, 0.08, 0.3), "size": HUSK_SPECK, "g": 0.6, "slow": 0.3, "fast": 1.4, "spread": 85.0, "damp": 2.0,
+		"solid": true})
