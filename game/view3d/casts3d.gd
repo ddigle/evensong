@@ -155,6 +155,7 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
+		_shows[c.id].done = c.missed if c.cover == 0 else 0  # what stands is put up all the same
 		add_child(_shows[c.id].root)
 		home = _shows[c.id].root
 		match c.skill:

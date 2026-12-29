@@ -371,9 +371,8 @@ extends RefCounted
 ## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
 ## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
 ## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
-## its own: the collection message carries every class's chosen skill. This build's host refuses every CHOOSE as it refuses key 3
-## (Skills.WHY_LOCKED) and no skill is in that slot in a session (Skills.slot_skill), so the cooldown it sends there is always 0: the casts
-## of the choice skills are not on the wire, and the session's part comes with them and the next version.
+## its own: the collection message carries every class's chosen skill. A host without the choice skills (NetSession.choice_on) refuses every
+## CHOOSE as it refuses key 3 (Skills.WHY_LOCKED).
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has

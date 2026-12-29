@@ -108,12 +108,12 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
-## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: the wire has that
-## slot's cooldown and the request that chooses (v29), but not yet the choice skills' casts, and the host refuses the request.
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session without the choice skills
+## (NetSession.choice_on) none, whatever stands there, and the host refuses the request that chooses.
 static func slot_skill(p: Player, slot: int) -> StringName:
 	if slot != Slot.CHOICE:
 		return kit_skill(p.class_id(), slot)
-	return &"" if p.skills_clock_external else p.skills.choice
+	return p.skills.choice if p.choice_shared or not p.skills_clock_external else &""
 
 
 ## The skills class `class_id` can choose for slot 3, the first one first.
@@ -130,6 +130,13 @@ static func choice_numbered(class_id: String, n: int) -> StringName:
 		if num_i(id, "number") == n:
 			return id
 	return &""
+
+
+## What key 3 of class `class_id` holds where the world's cell for it says `n` (Collection.chosen_at): with none chosen the class's first.
+static func choice_of(class_id: String, n: int) -> StringName:
+	var kept: StringName = choice_numbered(class_id, n)
+	var can: Array[StringName] = choices(class_id)
+	return can[0] if kept.is_empty() and not can.is_empty() else kept
 
 
 ## Choice skill `id` as one byte on the wire: its class's place in Config.CLASSES and its row's number, the two a saved world keeps too.

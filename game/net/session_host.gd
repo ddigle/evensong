@@ -375,6 +375,7 @@ func on_opened() -> void:
 	if s.day == null:
 		s.day = DayClock.new()
 	day = s.day  # 2-4a
+	s.choice_on = s.options.test_choice
 	_setup_progress()  # M12c: before the arenas (their light reads the tier, the fight the flag) and 2-4a the spread (its sources read it)
 	_setup_spread()  # 2-4a: before anyone stands on the surface, as offline
 	var slot: int = roster.admit(1, s.local_class())
@@ -772,6 +773,7 @@ func _welcome_for(st: Stream) -> NetProtocol.Welcome:
 	w.packed_md5 = st.snapshot.packed_md5
 	w.world_md5 = st.snapshot.world_md5
 	w.generator_md5 = s.generator_hash.hex_decode()
+	w.choice_on = s.choice_on
 	w.dungeon_gen = WorldSave.DUNGEON_GEN  # format-29: the world's (a file that names another is not opened: WorldSave._read_dungeon_gen)
 	for slot: int in s.slots():
 		w.players.append(s.members[slot].info())
@@ -828,9 +830,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		and AltarMove.altar_in_reach(p.data, p.sim_position) else 0
 	if frame.op == NetProtocol.Op.LEAVE:
 		_leave(m)  # M13 review: before any refusal (down, carrying, praying: leaving is always allowed)
-	elif frame.op == NetProtocol.Op.CHOOSE:
-		# v29: the request is on the wire, the choice skills' casts are not: every one is refused as key 3 is, whatever it names and however
-		# its sender stands, and nothing changes (the session's part takes it into the checks below).
+	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
+		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
 	elif frame.op == NetProtocol.Op.HAND:
 		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
@@ -871,6 +872,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_sell(m, frame)
 	elif frame.op == NetProtocol.Op.SKILL:
 		_skill(m, frame)  # M9c
+	elif frame.op == NetProtocol.Op.CHOOSE:
+		_choose(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1878,6 +1881,8 @@ func _equip(m: NetMember) -> void:
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true
+	m.player.mark_provider = _has_mark.bind(m)
+	_fill_choice(m)
 	m.inventory_dirty = true
 	if s.options.test_start_hp.has(m.class_id):
 		m.player.vitals.hp = clampi(s.options.test_start_hp[m.class_id], 1, Config.PLAYER_HP_MAX)
@@ -2153,7 +2158,7 @@ func fighting() -> bool:
 func combat_quiet() -> bool:
 	for map: int in arenas:
 		var a: Arena = arenas[map]
-		if enemy_casts[map].dirty or not a.shots.is_empty() or not a.flasks.is_empty() or not a.splashes.is_empty() or a.foe_things():
+		if enemy_casts[map].dirty or not a.casts.list.is_empty() or not a.shots.is_empty() or not a.flasks.is_empty() or not a.splashes.is_empty() or a.foe_things():
 			return false
 		if a.boss != null and (not a.boss.bolts.is_empty() or not a.boss.circles.is_empty() or a.boss.falling_any()):
 			return false  # M12c
@@ -3204,6 +3209,41 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	frame.skill_target = prep.target.get_instance_id() if prep.target != null else 0
 
 
+## CHOOSE: what key 3 of member `m`'s class is in this world from now on (the collection's cell: it stays when he leaves), by the offline rule
+## (Skills.choose_refusal: one of his class's, in the altar's light, the slot not resting). The collection message is its answer.
+func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	var id: StringName = Skills.choice_numbered(m.class_id, frame.slot)
+	var a: Arena = arenas.get(m.map_id, null)
+	var why: String = Skills.choose_refusal(m.player, id, a != null and a.in_light(m.player.sim_position))
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	collection().choose(Config.CLASSES.find(m.class_id), frame.slot)
+	m.count_done(_action_op_name(frame))
+	s.log_event("choice", "slot=%d class=%s skill=%s" % [m.slot, m.class_id, id])
+	_fill_choice(m)
+
+
+## Key 3 of member `m` is what his class chose in this world (Skills.choice_of), where the choice skills play.
+func _fill_choice(m: NetMember) -> void:
+	m.player.choice_shared = s.choice_on
+	if not s.choice_on or collection() == null:
+		return
+	var was: StringName = m.player.skills.choice
+	m.player.skills.choice = Skills.choice_of(m.class_id, collection().chosen_at(Config.CLASSES.find(m.class_id)))
+	if m == s.local and was != m.player.skills.choice:
+		s.choice_filled.emit(m.player.skills.choice)
+
+
+## Whether a star of member `m` had anybody to fall on now.
+func _has_mark(m: NetMember) -> bool:
+	var a: Arena = arenas.get(m.map_id, null)
+	return a != null and a.casts.marked(m.player)
+
+
 ## M9c: member `m`'s skill reaches its impact frame: Skills.land on its map's arena (the offline rule, with its slot for its shots'
 ## events). A fizzle (the healed ally gone or down, too little resource now) spends nothing. A melee skill's shrine edits go out
 ## like a swing's; a worn weapon (a weapon skill) or herbs spent (the healing mist) send the owner its inventory.
@@ -3233,6 +3273,9 @@ func _skill_impact(m: NetMember) -> void:
 		" strike=%d,%d" % [roundi(r.strike.pos.x), roundi(r.strike.pos.y)] if r.strike != null else "",
 		" zone=%d,%d" % [roundi(r.zone.pos.x), roundi(r.zone.pos.y)] if r.zone != null else "", Skills.cooldown_ticks(id),
 		Skills.resource_of(p)])
+	if r.cast != null:
+		s.log_event("cast", "slot=%d map=%d skill=%s id=%d at=%d,%d spots=%d" % [m.slot, m.map_id, id, r.cast.id, roundi(r.cast.spots[0].x),
+			roundi(r.cast.spots[0].y), r.cast.spots.size()])
 
 
 ## M9c: each client whose own skill state left the copy its client runs (NetMember.skills_copy: the last message run on with its
@@ -3301,6 +3344,7 @@ func _setup_collection() -> void:
 		var w: GameWorld = s.worlds[map]
 		if w != null and w.data != null:
 			w.data.collection = s.world.data.collection
+	_fill_choice(s.local)  # it was equipped before the collection was here
 
 
 ## The test flags offline Main reads in _apply_test_options: --test-creature around the host's own player, --test-near-creature beside it,

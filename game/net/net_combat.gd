@@ -424,6 +424,15 @@ class CreatureTrack:
 	var sim: CreatureSim = null
 
 
+## A choice skill's cast as the host told of it: the one the mirror arena shows, of whom and since when.
+class CastTrack:
+	extends RefCounted
+	var cast: ChoiceCasts.Cast
+	var owner: int = NetProtocol.NO_SLOT
+	var tick: int = 0
+	var seen: bool = false
+
+
 class ShotTrack:
 	extends RefCounted
 	var id: int = 0
@@ -537,6 +546,11 @@ var kinds_seen: Dictionary[String, bool] = {}
 ## The batches that showed each mark on a creature ("refused", "stunned", "slowed", "poisoned", "held").
 var creature_marks: Dictionary[String, int] = {}
 var _refused_until: Dictionary[int, float] = {}
+## The choice skills' casts by id, and whom the local player's stars would fall on (NetProtocol.CastFoe, id -> the tick he hit it).
+var casts_on: Dictionary[int, CastTrack] = {}
+var marks: Dictionary[Vector2i, int] = {}
+## The players on this map by slot as this machine has them (node instance ids; SessionClient, every frame).
+var bodies: Dictionary[int, int] = {}
 var _t_fresh: float = 0.0
 var _t_draw: float = 0.0
 ## 2-4a: the tick of the first batch since this client came to the map (-1 = none yet).
@@ -582,6 +596,8 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	bursts.clear()  # M9c
 	strikes.clear()
 	zones.clear()
+	casts_on.clear()
+	marks.clear()
 	wards.clear()
 	shrine.clear()
 	shrine_hit_tick = -1000000
@@ -878,6 +894,21 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_count_skill_event("zone_end")
 			if zones.has(e.id):
 				zones[e.id].end_tick = e.tick
+		NetProtocol.ShotEvent.Kind.CAST:
+			_count_skill_event("cast")
+			if casts_on.has(e.id):
+				return
+			var ct: CastTrack = CastTrack.new()
+			ct.cast = ChoiceCasts.shown(e)
+			ct.owner = e.owner
+			ct.tick = e.tick
+			casts_on[e.id] = ct
+			if e.item == Skills.STAR_RAIN and e.owner == local_slot:
+				marks.clear()  # spent
+		NetProtocol.ShotEvent.Kind.CAST_MARK:
+			_count_skill_event("cast_mark")
+			if e.owner == local_slot:
+				marks[Vector2i(e.sub, e.id)] = e.tick
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")
 			for slot: int in Config.MAX_PLAYERS:
@@ -1206,6 +1237,9 @@ func casts(slot: int, from: float, to: float) -> bool:
 	for st: StrikeTrack in strikes.values():
 		if st.owner == slot and st.tick >= from and st.tick <= to:
 			return true
+	for ct: CastTrack in casts_on.values():
+		if ct.owner == slot and ct.tick >= from and ct.tick <= to:
+			return true
 	for b: BurstTrack in bursts.values():
 		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse:
 			return true
@@ -1279,6 +1313,28 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		z.duration = zt.duration
 		z.age = age3
 		arena.zones.append(z)
+	arena.casts.list.clear()
+	for id: int in casts_on.keys():
+		var ct: CastTrack = casts_on[id]
+		var age4: int = floori(t_fresh if ct.owner == local_slot else t_draw) - ct.tick
+		if age4 >= ct.cast.over_at():
+			casts_on.erase(id)
+			continue
+		if age4 < 0:
+			continue
+		if not ct.seen and not ChoiceCasts.begun(ct.cast, age4):  # it was over before this machine came
+			casts_on.erase(id)
+			continue
+		ct.seen = true
+		ct.cast.owner_id = bodies.get(ct.owner, 0)
+		arena.casts.show_at(ct.cast, age4)
+		arena.casts.list.append(ct.cast)
+	var fresh: int = floori(t_fresh)
+	for foe: Vector2i in marks.keys():
+		if fresh - marks[foe] > Skills.num_i(Skills.STAR_RAIN, "marks_ticks"):
+			marks.erase(foe)
+	var me: int = bodies.get(local_slot, 0)
+	arena.casts.take_marks(me, marks, fresh)
 
 
 func shrine_hp_at(t: float) -> int:

@@ -1,0 +1,189 @@
+extends "res://tests/test_net_skills.gd"
+## docs/design/combat.md, the choice skills (key 3) in a session whose host has --test-choice, on the rig of tests/test_net_combat.gd (one
+## process, the host's messages captured). What a host without the flag does with them: tests/test_net_skills.gd (_check_choose_refused).
+
+
+func run() -> Array[String]:
+	rig_choice = true
+	await _check_chosen()
+	await _check_choose()
+	await _check_sword()
+	await _check_late()
+	return failures
+
+
+static func choice_of(p: Player) -> StringName:
+	return p.skills.choice
+
+
+## Client `c`'s mirror casts now.
+static func mirrored(c: Client) -> Array[ChoiceCasts.Cast]:
+	return c.s.client.combat.arena.casts.list
+
+
+## Ticks the rig `n` times, every client drawing after each.
+func watch(r: Rig, n: int) -> void:
+	for i: int in n:
+		_tick(r)
+		draw_all(r)
+
+
+## The welcome says the choice skills play, and everyone's key 3 is what his class chose in the host's world, or else the class's first.
+func _check_chosen() -> void:
+	var r: Rig = _rig(MINER)
+	await await_frames(1)
+	check(r.s.choice_on and choice_of(r.s.local.player) == Skills.UPHEAVAL, "the host's own key 3: the miner's first (%s)" % choice_of(r.s.local.player))
+	var col: Collection = r.host.collection()
+	check(col.choose(Config.CLASSES.find(PALADIN), 2), "setup: the world's paladin chose the judgement")
+	var cells: PackedByteArray = col.chosen()
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	for row: Array in [[PALADIN, Skills.JUDGEMENT, base], [ARCHER, Skills.SPIRIT_HERD, base + Vector2(-40, 0)]]:
+		var cls: String = row[0]
+		var want: StringName = row[1]
+		var at: Vector2 = row[2]
+		var c: Client = _join(r, 101 + r.clients.size(), cls, at)
+		_tick(r, 4)
+		var mine: Player = c.s.local.player
+		check_eq([c.s.choice_on, choice_of(mine), choice_of(hm(r, c).player), Skills.slot_skill(mine, Skills.Slot.CHOICE), Skills.slot_skill(hm(r, c).player, Skills.Slot.CHOICE)],
+			[true, want, want, want, want], "%s: the same on key 3 on both sides" % cls)
+	check(col.chosen() == cells, "and nobody's coming chose anything")
+	_free_rig(r)
+
+
+## CHOOSE: judged by the host as offline, kept in the world, and the collection message puts it on key 3.
+func _check_choose() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 3
+	await await_frames(1)
+	var lit: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var c: Client = _join(r, 101, PALADIN, lit)
+	var m: NetMember = hm(r, c)
+	var col: Collection = r.host.collection()
+	var filled: Array[StringName] = []
+	c.s.choice_filled.connect(func(id: StringName) -> void: filled.append(id))
+	_tick(r, 10)
+	c.s.queue_op(Main.choose_request(2))
+	_tick(r, r.delay + 1)
+	check_eq([choice_of(m.player), choice_of(c.s.local.player)], [Skills.JUDGEMENT, Skills.BULWARK], "the host took it; the client waits for its word")
+	_tick(r, r.delay + 2)
+	check(choice_of(c.s.local.player) == Skills.JUDGEMENT and filled == [Skills.JUDGEMENT], "there it is, said once (%s)" % [filled])
+	check_eq([col.chosen_at(Config.CLASSES.find(PALADIN)), c.s.client.collection.chosen_at(Config.CLASSES.find(PALADIN)), col.chosen_at(Config.CLASSES.find(MINER))],
+		[2, 2, 0], "kept in the world for his class alone")
+	r.s.queue_op(Main.choose_request(2))
+	_tick(r, 2)
+	check(choice_of(r.s.local.player) == Skills.BRIGHT_VEIN, "the host's own request goes the same way")
+	var was: PackedByteArray = col.chosen()
+	var dark: Vector2 = spot(r)
+	m.refill_ops()
+	for row: Array in [["none", 0, Config.MAP_SURFACE, lit, 0, Skills.WHY_NO_SKILL], ["a third", 3, Config.MAP_SURFACE, lit, 0, Skills.WHY_NO_SKILL],
+			["another map's", 1, Config.MAP_DUNGEON, lit, 0, WorldItems.WHY_WRONG_MAP], ["out of the light", 1, Config.MAP_SURFACE, dark, 0, Skills.WHY_NO_LIGHT],
+			["the slot rests", 1, Config.MAP_SURFACE, lit, 60, Skills.WHY_COOLDOWN], ["down", 1, Config.MAP_SURFACE, lit, 0, SessionHost.WHY_DOWN]]:
+		var n: int = row[1]
+		var map: int = row[2]
+		var at: Vector2 = row[3]
+		var rests: int = row[4]
+		var why: String = row[5]
+		m.player.teleport(at)
+		m.player.skills.start_cooldown(Skills.Slot.CHOICE, rests)
+		if why == SessionHost.WHY_DOWN:
+			m.player.take_hit(Config.PLAYER_HP_MAX)
+		var before: int = m.refused(why)
+		r.host.run_frame(m, _op(NetProtocol.Op.CHOOSE, map, Vector2i.ZERO, n))
+		check(m.refused(why) == before + 1 and col.chosen() == was and choice_of(m.player) == Skills.JUDGEMENT, "%s: %s (%s)" % [row[0], why, m.ops_refused])
+	_free_rig(r)
+
+
+## A client paladin's judgement: cast, felt and paid for on the host; his machine and the archer's show the same sword, which strikes nobody there.
+func _check_sword() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 3
+	await await_frames(1)
+	check(r.host.collection().choose(Config.CLASSES.find(PALADIN), 2), "setup: the judgement")
+	var f: Vector2 = spot(r)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var pal: Client = _join(r, 101, PALADIN, f + Vector2(-60, 0))
+	var arc: Client = _join(r, 102, ARCHER, f + Vector2(-90, 20))
+	var m: NetMember = hm(r, pal)
+	watch(r, 10)
+	var h: HereticSim = arena.spawn_heretic(f, HereticSim.KNIFE, true)
+	var hp: int = h.hp
+	press(r, null, pal, key_at(Skills.Slot.CHOICE, h.pos))
+	check(pal.s.local.player.action_anim >= 0, "his own hand goes up at once")
+	_change_meanwhile(r, m)
+	var t: int = tick_until(r, func() -> bool: return not arena.casts.list.is_empty(), 60)
+	check(t < 60 and arena.casts.list[0].skill == Skills.JUDGEMENT, "the host cast it")
+	if arena.casts.list.is_empty():
+		_free_rig(r)
+		return
+	var cast: ChoiceCasts.Cast = arena.casts.list[0]
+	check(not r.host.combat_quiet(), "a session at rest has no cast under way")
+	watch(r, r.delay + 1)
+	for c: Client in [pal, arc]:
+		check(skill_events_of(c, NetProtocol.ShotEvent.Kind.CAST).size() == 1, "%s: told once" % c.s.local.class_id)
+	check(mirrored(pal).size() == 1 and mirrored(pal)[0].id == cast.id and mirrored(pal)[0].spots == cast.spots and mirrored(pal)[0].age == cast.age
+		and mirrored(pal)[0].owner_id == pal.s.local.player.get_instance_id(), "his machine: the same sword over the same place at the host's age, his own")
+	var seen: ChoiceCasts.Cast = mirrored(pal)[0]
+	var fell: Dictionary[int, int] = {}
+	var struck: int = -1
+	for i: int in 60:
+		watch(r, 1)
+		if struck < 0 and h.hp < hp:
+			struck = r.s.tick
+		for c: Client in [pal, arc]:
+			if not fell.has(c.peer) and not mirrored(c).is_empty() and mirrored(c)[0].done == 1:
+				fell[c.peer] = r.s.tick
+	var on_his: int = fell.get(pal.peer, -1)
+	var on_the_archers: int = fell.get(arc.peer, -1)
+	check(struck > 0 and on_his == struck, "it comes down on his screen the tick it strikes on the host (%s, %d)" % [fell, struck])
+	check(on_the_archers == struck + ceili(SessionClient.interp_delay_ticks()), "on the archer's with everything else of the paladin's, a buffer later")
+	check_eq(hp - h.hp, cast.damage, "one blow of it, no second from a mirror")
+	check(h.taunt_by == m.player.get_instance_id(), "the foe turns to the paladin")
+	check(mirrored(pal).size() == 1 and seen == mirrored(pal)[0], "one cast shown all along, not a new one a frame")
+	check(m.player.skills.cooldown(Skills.Slot.CHOICE) > 0 and absi(pal.s.local.player.skills.cooldown(Skills.Slot.CHOICE) - m.player.skills.cooldown(Skills.Slot.CHOICE)) <= r.delay + 1,
+		"the slot rests, on his machine too (%d, %d)" % [m.player.skills.cooldown(Skills.Slot.CHOICE), pal.s.local.player.skills.cooldown(Skills.Slot.CHOICE)])
+	watch(r, cast.over_at())
+	check(mirrored(pal).is_empty() and mirrored(arc).is_empty() and pal.s.client.combat.casts_on.is_empty() and arena.casts.list.is_empty(), "then it is gone everywhere")
+	_free_rig(r)
+
+
+## Another skill is put on key 3 while the hand is up: the one it went up with is cast.
+func _change_meanwhile(r: Rig, m: NetMember) -> void:
+	tick_until(r, func() -> bool: return m.player.action_skill == Skills.JUDGEMENT, 20)
+	var was: StringName = m.player.skills.choice
+	m.player.skills.choice = Skills.BULWARK
+	tick_until(r, func() -> bool: return m.player.action_skill != Skills.JUDGEMENT or not (r.host.arenas[Config.MAP_SURFACE] as Arena).casts.list.is_empty(), 40)
+	m.player.skills.choice = was
+
+
+## Who comes in while the sword hangs sees it fall; who comes in when it has fallen sees nothing of it.
+func _check_late() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	check(r.host.collection().choose(Config.CLASSES.find(PALADIN), 2), "setup: the judgement")
+	r.host._fill_choice(r.s.local)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var lit: Vector2 = Arena.spawn_feet(south_of_altar(r, 5))
+	r.s.local.player.teleport(lit)
+	_tick(r, 4)
+	press(r, key_at(Skills.Slot.CHOICE, lit + Vector2(0, 40)))
+	check(tick_until(r, func() -> bool: return not arena.casts.list.is_empty(), 60) < 60, "the host's own paladin casts")
+	if arena.casts.list.is_empty():
+		_free_rig(r)
+		return
+	var cast: ChoiceCasts.Cast = arena.casts.list[0]
+	var early: Client = _join(r, 101, CLERIC, lit + Vector2(-30, 0))
+	draw_all(r)
+	_tick(r, 2)
+	draw_all(r)
+	check(cast.done == 0, "setup: it still hangs")
+	check(early.s.client.combat.casts_on.has(cast.id), "the newcomer was told of it")
+	tick_until(r, func() -> bool:
+		draw_all(r)
+		return not mirrored(early).is_empty(), 20)
+	check(not mirrored(early).is_empty() and mirrored(early)[0].done == 0 and mirrored(early)[0].missed == 0, "and sees it hang")
+	tick_until(r, func() -> bool: return cast.age > cast.lands_at(0) + ChoiceCasts.LATE_TICKS + 12, 90)
+	var late: Client = _join(r, 102, ARCHER, lit + Vector2(30, 0))
+	watch(r, 1)
+	check(arena.casts.list.has(cast) and skill_events_of(late, NetProtocol.ShotEvent.Kind.CAST).size() == 1, "setup: the sword still stands on the host when the third comes")
+	check(mirrored(late).is_empty() and late.s.client.combat.casts_on.is_empty(), "he is shown none of it")
+	_free_rig(r)

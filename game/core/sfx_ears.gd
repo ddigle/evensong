@@ -116,7 +116,7 @@ func hear(a: Arena, aloud: bool) -> void:
 		for i: int in c.done:
 			if i > 0 and Skills.num_i(c.skill, "tolls") == 0 and not (c.skill == Skills.STAR_RAIN and STARS_HEARD.has(i)):
 				continue  # each toll, some of the stars, but one sound for a line of rocks
-			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play)
+			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play and i >= c.missed)
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
