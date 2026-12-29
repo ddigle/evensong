@@ -170,7 +170,7 @@ func _check_restart() -> void:
 	a.prayer.prayers = 3  # prayers made (the next one's directions)
 	a.world_progress().pass_time(1, 0)  # R92: the second morning, the farmer served on it
 	a.world_progress().serve(&"farmer")
-	a.world_progress().bought[&"stone"] = 60  # format-29: the day's cells nothing in play sets yet (the favour's count is the farmer's, above)
+	a.world_progress().bought[&"stone"] = 60  # format-29: the day's cells (the merchant's by sales; the favour's count is the farmer's, above)
 	a.world_progress().mark(WorldProgress.MARK_LAMPS | 0x80)
 	a.world_progress().set_road_place(1, 3)
 	a.world_progress().set_road_place(3, 5)  # the fourth road: the cell's high byte

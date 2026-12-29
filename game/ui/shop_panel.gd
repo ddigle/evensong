@@ -9,7 +9,7 @@ extends Node2D
 ##     keyboard's entry has a gold frame.
 ##     A small green arrow up on the frame at the left: better than the gear the player fights with or wears, and for their class.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
-##     slot); a stack he does not buy is dimmed.
+##     slot); a stack he does not buy is dimmed, and one he buys no more of today too, its price still there, dim (`day`).
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
 ##     struck bag = no room; "sold out" is the rust 0, "not bought" / "worn out" the struck slot) for FLASH_FRAMES.
 ## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack (armour: nothing)
@@ -64,6 +64,8 @@ var selected: int = 0
 var restock: int = Config.SHOP_RESTOCK_TICKS
 ## The player's class (Main), for the mark of an offer better than their own gear (Gear.betters).
 var class_id: String = ""
+## The progress of the world whose day it is (Main.sale_day; null: he buys without an end).
+var day: WorldProgress = null
 ## As ChestPanel's.
 var needs: Callable
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
@@ -343,13 +345,16 @@ func _sell_marks() -> void:
 		var sq: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
 		if st != null:
 			var each: int = Shop.pays_for_stack(st)
-			if each > 0:
+			var buys: bool = each > 0 and Shop.still_buys(st.id, day) > 0
+			if buys:
 				_number(each, o + Vector2i(Hud.SLOT - 3, 6), Hud.SELECT, true)
 			else:
 				draw_rect(Rect2(sq.grow(-1)), VEIL)
 				if arrows.has(slot):
 					for at: Vector2i in better_px(o).keys().filter(func(q: Vector2i) -> bool: return not sq.grow(-1).has_point(q)):
 						draw_rect(Rect2(Vector2(at), Vector2.ONE), VEIL)  # the arrow (Hud's) stands out of its slot: dimmed as one
+			if each > 0 and not buys:
+				_number(each, o + Vector2i(Hud.SLOT - 3, 6), UiText.DIM, true)
 		if flash_slot == slot and flash_left > 0:
 			_frame(sq, REFUSE)
 			_strike(sq.grow(-2))
