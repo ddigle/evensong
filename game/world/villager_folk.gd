@@ -166,6 +166,15 @@ func _name_nearest(player_feet: Vector2) -> void:
 			v.show_name(v == best, player_feet)
 
 
+## Their names' tags, shown or not.
+func tags() -> Array[HeadName]:
+	var out: Array[HeadName] = []
+	for v: VillagerView in views:
+		if is_instance_valid(v):
+			out.append(v.tag)
+	return out
+
+
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.
 func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)
@@ -205,12 +214,12 @@ func say(id: StringName, text: String) -> void:
 func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
 	var best: StringName = &""
 	var least: float = VillagerHello.REACH_PX
+	if views.any(func(v: VillagerView) -> bool: return is_instance_valid(v) and SpeechBubble.anyone(v.get_parent())):
+		return best
 	for i: int in views.size():
 		var v: VillagerView = views[i]
 		if not is_instance_valid(v) or not v.visible:
 			continue
-		if v.bubble.talking():
-			return &""
 		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
 		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired

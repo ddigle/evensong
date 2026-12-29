@@ -369,6 +369,8 @@ var feast: bool = false
 var _feast_said: int = -1
 ## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
 var along: DanceAlong = DanceAlong.new()
+## Whose name shows in the village (_name_one).
+var _named: HeadName = null
 ## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
 var _along_too: Dictionary[int, DanceAlong] = {}
 var _along_said: int = -1
@@ -671,6 +673,7 @@ func _physics_process(delta: float) -> void:
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
+	_name_one()
 	step_tracks()
 	NamesKo.road_on = arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on  # none in a session
 	if _in_session():
@@ -1961,11 +1964,9 @@ func _note_errands() -> void:
 	var p: WorldProgress = world_progress()
 	if visit == null or hud == null or p == null:
 		return
-	for id: StringName in visit.gathered(p, player.inventory):
-		var r: VillagerTalk.Request = visit.open_request(id, p)
-		var have: int = VillagerTalk.held(player.inventory, r.item)
-		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
-		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
+	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
+		hud.recount(NamesKo.errand_of(e.who), NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -2008,7 +2009,8 @@ func step_dance() -> void:
 		along.rest()
 	else:
 		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
-		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day():
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day() \
+				and not SpeechBubble.anyone(world.entities):  # else after another turn
 			_along_said = sky_day()
 			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
 			var word: String = NamesKo.FEAST_ALONG.get(who, "")
@@ -2038,6 +2040,18 @@ func _step_dance_too(there: bool) -> void:
 		if gone != null:
 			gone.character.rig.position.y = 0.0
 	_along_too = now
+
+
+## One name at a time of those who live or stay in the village (its people, the pilgrim, the creatures): the nearest's. Side by side they lay over each other.
+func _name_one() -> void:
+	var tags: Array[HeadName] = []
+	if folk != null:
+		tags.append_array(folk.tags())
+	if is_instance_valid(pilgrim.view):
+		tags.append(pilgrim.view.tag)
+	if beasts != null:
+		tags.append_array(beasts.tags())
+	_named = HeadName.only_nearest(tags, player.sim_position, _named if is_instance_valid(_named) else null, VillagerFolk.NAME_KEEP_PX)
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.

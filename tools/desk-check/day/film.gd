@@ -5,6 +5,8 @@ extends SceneTree
 ##   script|film.gd|--map=new --seed=8 --time=0 --test-altar-tier=2 --test-no-spawns --test-no-creatures
 ## Without the tier the farmer lives there alone. --time: the tick since the world began, so its day too (day 23 begins at 22 * 54000). The player walks as fast as one does and puts what he was asked for
 ## into his bag piece by piece out in the field; he lights the pilgrim's road on a day one is due, and goes round with the dance.
+## Fast, a day in a minute: godot --headless --fixed-fps 60 --script ... (what comes and in which order holds, how long a note stays does not: it goes by the
+## real clock). DAYMEM lines: the memory every MEM_TICKS.
 ## Lines: DAY <day> <tick> <hour> ..., at the end DAYSUM ...; with a window a picture as something is found: OUT/day_<day>_<tick>_<what>.png
 
 const STEP: float = Config.WALK_SPEED / Config.NET_TICK_RATE

@@ -9,6 +9,9 @@ extends RefCounted
 const SETS_OUT: int = Config.DAY_TICKS + 10 * 60
 const HEARS_PX: float = 40.0
 const FORGETS_PX: float = 96.0
+## And how long after a line the next comes at the least (ticks), and how many he has in a night: who dances round the altar comes by him all the time.
+const SAYS_AGAIN: int = 60 * 60
+const SAYS_MOST: int = 4
 const LEAVES: int = Config.DAY_TICKS + Config.NIGHT_TICKS - Config.DAWN_TICKS
 
 ## IMPL: ticks between two looks at a road still dark, and at a way still barred; how long before he leaves he must be there, to set out late (ticks).
@@ -31,6 +34,7 @@ var _marks: PackedFloat32Array = []
 var _tried: Array[Vector2i] = []  # the lamps no way led along
 var _spoke: bool = false
 var _said: int = 0
+var _said_at: int = 0
 
 
 ## One tick on surface `data`, shown or not: whether and by which way he comes tonight. Day `p_day` (-1: none) stands at `ticks`.
@@ -85,8 +89,10 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 	view.show_name(far <= Config.HEAD_NAME_RANGE_PX, me)
 	if far > FORGETS_PX:
 		_spoke = false
-	elif far <= HEARS_PX and not _spoke and view.visible and not view.walking:
+	elif far <= HEARS_PX and not _spoke and view.visible and not view.walking and _said < SAYS_MOST and (_said == 0 or ticks - _said_at >= SAYS_AGAIN) \
+			and not SpeechBubble.anyone(parent):
 		_spoke = true
+		_said_at = ticks
 		view.say(NamesKo.pilgrim_line((day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY, _said))
 		_said += 1
 

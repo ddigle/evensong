@@ -41,7 +41,24 @@ func _init() -> void:
 	visible = false
 
 
+## Who spoke last, in any world: nobody else does while a new line comes up beside it (`say`).
+static var _last: SpeechBubble = null
+
+
+## Whether somebody who stands in `place` speaks: who has something to say of his own accord waits for that.
+static func anyone(place: Node) -> bool:
+	return is_instance_valid(_last) and _last.visible and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
+
+
+## Where the speaker stands (the world's entities).
+func _place() -> Node:
+	return get_parent().get_parent() if get_parent() != null else null
+
+
 func say(text: String) -> void:
+	if is_instance_valid(_last) and _last != self and _last._place() == _place():
+		_last.hush()
+	_last = self
 	lines = lines_of(text)
 	left = seconds_for(text)
 	_new = true

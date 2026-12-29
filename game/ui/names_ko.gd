@@ -1474,6 +1474,9 @@ const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
 ## The note as the bag comes to hold more of what `who` asked for (errand), and what follows with all of it. PROVISIONAL words.
 const ERRAND: String = "{who}의 부탁 · "
+const ERRAND_TWO: String = "{one} {two}"
+const ERRAND_MORE: String = "{one} 외 {more}"
+const ERRAND_OTHERS: Array[String] = ["둘", "셋"]
 const ERRAND_COUNT: String = "{item} {have}/{need}"
 const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The note beside the thanks: what the hand-over paid.
@@ -1717,13 +1720,18 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
 
 
-## How the note on `id`'s request begins (Hud.recount: one note for each), and the whole of it with `have` of the `need` things in the bag.
-static func errand_of(id: StringName) -> String:
-	return ERRAND.format({"who": villager(id)})
+## How the note on what `who` ask for begins (Hud.recount: one note for each thing), and the whole of it with `have` of the `need` things in the bag.
+static func errand_of(who: Array[StringName]) -> String:
+	var first: String = villager(who[0])
+	if who.size() == 2:
+		first = ERRAND_TWO.format({"one": josa(first, "과", "와"), "two": villager(who[1])})
+	elif who.size() > 2:
+		first = ERRAND_MORE.format({"one": first, "more": ERRAND_OTHERS[mini(who.size() - 3, ERRAND_OTHERS.size() - 1)]})
+	return ERRAND.format({"who": first})
 
 
-static func errand(id: StringName, item_id: StringName, have: int, need: int) -> String:
-	return errand_of(id) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
+static func errand(who: Array[StringName], item_id: StringName, have: int, need: int) -> String:
+	return errand_of(who) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

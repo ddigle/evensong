@@ -41,6 +41,15 @@ class Reply:
 
 
 ## This run's talks with the villagers (not saved): who told its request today and how far its remarks went. One for the open world.
+## Who all want the same thing today, how much of it they want together and how much the bag has.
+class Errand:
+	extends RefCounted
+	var who: Array[StringName] = []
+	var item: StringName = &""
+	var need: int = 0
+	var have: int = 0
+
+
 class Visit:
 	extends RefCounted
 	var world_seed: int = 0
@@ -72,7 +81,7 @@ class Visit:
 	var _lines: Dictionary[String, int] = {}
 	## The day each told something in return for its request that it has not said again yet (VillageFavour).
 	var _tells: Dictionary[StringName, int] = {}
-	## What the bag had of each told request's thing at the last look (gathered), and the day of that request.
+	## What the bag had of each thing asked for at the last look (gathered), and the day of that.
 	var _had: Dictionary[StringName, int] = {}
 	var _had_on: Dictionary[StringName, int] = {}
 
@@ -159,20 +168,36 @@ class Visit:
 		var r: Request = open_request(id, p) if told(id, p) and inv != null else null
 		return r != null and VillagerTalk.held(inv, r.item) >= r.count
 
-	## Who told of a request that bag `inv` has come to hold more for since the last look (asked now and then), up to all of it: more than that is no news,
-	## nor what it had as the request was told.
-	func gathered(p: WorldProgress, inv: Inventory) -> Array[StringName]:
-		var out: Array[StringName] = []
+	## What the villagers told that they want today and still wait for, one for each thing: two may ask for the same, and one log is not there for both.
+	func errands(p: WorldProgress) -> Array[Errand]:
+		var out: Array[Errand] = []
 		for id: StringName in IDS:
-			var r: Request = open_request(id, p) if told(id, p) and inv != null else null
+			var r: Request = open_request(id, p) if told(id, p) else null
 			if r == null:
 				continue
-			var have: int = VillagerTalk.held(inv, r.item)
-			var had: int = _had.get(id, 0)
-			if _had_on.get(id, -1) == p.day and have > had and had < r.count:
-				out.append(id)
-			_had[id] = have
-			_had_on[id] = p.day
+			var its: Errand = null
+			for e: Errand in out:
+				if e.item == r.item:
+					its = e
+			if its == null:
+				its = Errand.new()
+				its.item = r.item
+				out.append(its)
+			its.who.append(id)
+			its.need += r.count
+		return out
+
+	## Those of errands that bag `inv` has come to hold more for since the last look (asked now and then), up to all of it: more than that is no news, nor
+	## what it had as the first of them was told.
+	func gathered(p: WorldProgress, inv: Inventory) -> Array[Errand]:
+		var out: Array[Errand] = []
+		for e: Errand in errands(p) if inv != null else [] as Array[Errand]:
+			e.have = VillagerTalk.held(inv, e.item)
+			var had: int = _had.get(e.item, 0)
+			if _had_on.get(e.item, -1) == p.day and e.have > had and had < e.need:
+				out.append(e)
+			_had[e.item] = e.have
+			_had_on[e.item] = p.day
 		return out
 
 	## What F says it does at `id` with bag `inv`: "말 걸기", once the request is known with how much of it is in the bag, and with enough "건네기 · ...".
@@ -182,7 +207,7 @@ class Visit:
 			return NamesKo.TALK
 		var have: int = VillagerTalk.held(inv, r.item)
 		return (NamesKo.HAND_OVER if have >= r.count else NamesKo.TALK_WANTS).format(
-			{"item": NamesKo.wanted(r.item), "have": have, "need": r.count})
+			{"item": NamesKo.wanted(r.item), "have": mini(have, r.count), "need": r.count})
 
 	## F at `id` in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind): hands the request's things over when it is known and they are in the bag; else tells the request
 	## (at first, then every other time), else makes a remark.

@@ -404,6 +404,32 @@ func _check_view() -> void:
 	await tree.process_frame
 	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요."))
 	check(not farmer.bubble.visible, "the bubble goes by itself")
+	folk.say(&"farmer", "하나.")
+	folk.say(&"miller", "둘.")
+	check(folk.views[3].bubble.talking() and not farmer.bubble.talking(), "another speaks: the one before is silent at once")
+	folk.views[3].bubble.hush()
+	check(not SpeechBubble.anyone(farmer.get_parent()), "nobody speaks")
+	folk.say(&"farmer", "셋.")
+	folk.say(&"farmer", "넷.")
+	check(farmer.bubble.talking() and SpeechBubble.anyone(farmer.get_parent()) and not SpeechBubble.anyone(self.tree.root), "twice the same one: it speaks on")
+	farmer.bubble.hush()
+	# of all the names one
+	var tags: Array[HeadName] = []
+	for i: int in 3:
+		var bearer: Node2D = add_node(Node2D.new()) as Node2D
+		bearer.position = Vector2(20 * i, 0)
+		tags.append(HeadName.new())
+		bearer.add_child(tags[i])
+	var one: Callable = func(x: float, was: HeadName) -> int:
+		for t: HeadName in tags:
+			t.show_name("...", t != tags[2])
+		var it: int = tags.find(HeadName.only_nearest(tags, Vector2(x, 0), was, 6.0))
+		check(tags.all(func(t: HeadName) -> bool: return t.visible == (t == tags[it])), "one name")
+		return it
+	check_eq(one.call(4.0, null), 0, "the nearest's")
+	check_eq([one.call(11.0, tags[0]), one.call(11.0, null)], [0, 1], "the one that shows keeps it a little")
+	check_eq(one.call(14.0, tags[0]), 1, "then the other")
+	check_eq(one.call(40.0, null), 1, "one that does not show counts for nothing")
 	farmer.frame = 2
 	farmer.facing = RigData.Dir.WEST
 	farmer.walking = true
