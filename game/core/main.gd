@@ -2641,9 +2641,13 @@ func _attack(p: Player, item: StringName) -> void:
 	# M7a: the stack that plays it (its tier-1 damage while not broken), then its use wear (M7c: the host's rule too).
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
+	var wears: bool = true
+	if Thief.blades(p, item):
+		damage = Thief.damage(stack, p.skills.resource)
+		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
 		Element.working(stack) if p.gear_on else &"")
-	if p.gear_on and stack != null and stack.max_durability() > 0:
+	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
 		if stack.broken() and not was_broken:
@@ -6646,6 +6650,9 @@ func _apply_test_options(options: CliOptions) -> void:
 			player.inventory.changed.emit()
 	if options.test_wear > 0:
 		equip_armor(options.test_wear - 1)
+	if player.class_id() == Thief.ID:
+		hud.trial = NamesKo.TRIAL
+		hud.note(NamesKo.THIEF_START, Config.NOTE_GOAL_MS)
 	if options.test_choice:
 		choice_on = true
 		_fill_choice(player)

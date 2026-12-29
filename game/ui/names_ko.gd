@@ -316,7 +316,7 @@ const CLASSES: Dictionary[String, String] = {
 
 
 static func class_name_of(id: String) -> String:
-	return CLASSES.get(id, id)
+	return THIEF if id == Thief.ID else CLASSES.get(id, id)
 
 
 ## 2-3: the crafting stations (Crafting's kinds: the item's name; the hand panel's).
@@ -986,6 +986,14 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
+## The thief's trial (--test-thief): his name, what the screen says all the while, what he is told at the start and on his empty skill slots, how his
+## run fills, and the word over his head when a blow broke it.
+const THIEF: String = "시프"
+const TRIAL: String = "시험 판 · 저장하지 않습니다"
+const THIEF_START: String = "시프: 맞힐수록 연계가 쌓여 피해가 오르고, 맞으면 끊깁니다"
+const THIEF_NO_SKILL: String = "아직 없는 스킬"
+const THIEF_RUN: String = "연계 · 맞힌 칼질마다 {blade} 찹니다. {most}이면 피해 +{pct}%, 맞으면 0"
+const THIEF_RUN_BROKEN: String = "연계 끊김"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
@@ -1592,6 +1600,8 @@ static func _beat(ticks: int) -> String:
 
 ## How class `class_id`'s meter fills ("" for none).
 static func resource_how(class_id: String) -> String:
+	if class_id == Thief.ID:
+		return THIEF_RUN.format({"blade": Config.THIEF_RUN_PER_BLADE, "most": Config.THIEF_RUN_MOST, "pct": roundi(Config.THIEF_RUN_MOST * Config.THIEF_RUN_PCT)})
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK, "blow": Config.MINER_ENDURANCE_PER_BLOW,
 		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX})

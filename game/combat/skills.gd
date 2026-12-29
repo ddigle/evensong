@@ -99,6 +99,8 @@ const WHY_CUT: String = "cut by a blow"
 ## The skill in slot `slot` of class `class_id` (Config.SKILL_KITS; the weapon slot: the held class weapon's,
 ## Config.SKILL_BY_WEAPON), &"" for none.
 static func kit_skill(class_id: String, slot: int) -> StringName:
+	if class_id == Thief.ID:
+		return &""  # his three are not built yet
 	if slot == Slot.WEAPON:
 		return Config.SKILL_BY_WEAPON.get(Combat.class_weapon(class_id), &"")
 	var kit: Array = Config.SKILL_KITS.get(class_id, [])
@@ -260,7 +262,7 @@ static func max_ward_ticks() -> int:
 
 ## The cap of class `class_id`'s meter (0 = no meter: the herbalist's material is items).
 static func resource_cap(class_id: String) -> int:
-	return Config.SKILL_RESOURCE_CAP.get(class_id, 0)
+	return Config.THIEF_RUN_MOST if class_id == Thief.ID else Config.SKILL_RESOURCE_CAP.get(class_id, 0)
 
 
 ## What player `p` has of its class resource now: the meter, or (the herbalist) the healing herbs it carries, any grade.
@@ -356,9 +358,7 @@ static func held_stack(p: Player, hotbar_slot: int = -1) -> ItemStack:
 
 ## An action will still play on the next frame, or a dash or a stagger is under way (no action can start then).
 static func busy(p: Player) -> bool:
-	if p.action_anim >= 0 and p.action_tick + 1 < Player.action_ticks(p.action_anim):
-		return true
-	return p.vitals.dashing() or p.vitals.staggered()
+	return p.mid_action() or p.vitals.dashing() or p.vitals.staggered()
 
 
 # --- M9b helpers ----------------------------------------------------------------------------------------------

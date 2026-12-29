@@ -147,6 +147,8 @@ const SKILL_CARD_GAP: int = 2
 ## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
+## IMPL: how long the meter shows the run a blow broke (Thief), fading.
+const RUN_BROKE_MS: int = 700
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -260,6 +262,12 @@ var _shown: String = ""
 ## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
 var _r_ready_was: int = -1
 var _r_flash_until: int = 0
+## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
+var _run_was: int = 0
+var _run_broke: int = 0
+var _run_broke_until: int = 0
+## The words that stand in the bottom left all the while (NamesKo.TRIAL; "": none).
+var trial: String = ""
 ## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
 var _skill_dims: Array[bool] = []
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
@@ -1661,7 +1669,13 @@ func skills_key() -> String:
 	if ready == 1 and _r_ready_was == 0:
 		_r_flash_until = now + SKILL_READY_FLASH_MS
 	_r_ready_was = ready
+	if player.class_id() == Thief.ID and _run_was - player.skills.resource >= Config.THIEF_RUN_TOLD:
+		_run_broke = _run_was
+		_run_broke_until = now + RUN_BROKE_MS
+	_run_was = player.skills.resource
 	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	if now < _run_broke_until:
+		parts.append(str(now / 50))
 	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
@@ -1765,6 +1779,10 @@ func _draw_hud() -> void:
 	_draw_pin()
 	_draw_text()  # 2-1a
 	_draw_hold_bar()  # playtest (start-3)
+	if not trial.is_empty():
+		var words: Rect2i = trial_rect(trial, view_size())
+		canvas.draw_rect(Rect2(words), Color(FILL, REFUSED_PLATE))
+		UiText.draw(canvas, words.position + Vector2i(NOTE_PAD, 1), trial, UiText.DIM)
 	if inventory == null:
 		return
 	var view: Vector2i = view_size()
@@ -1776,6 +1794,11 @@ func _draw_hud() -> void:
 		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## Where the trial's words stand in a view of `view` px: the bottom left corner.
+static func trial_rect(words: String, view: Vector2i) -> Rect2i:
+	return Rect2i(0, view.y - UiText.LINE - 1, UiText.width(words) + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
 ## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
@@ -1832,7 +1855,7 @@ func _draw_skill_row() -> void:
 		var o: Vector2i = skill_slot_origin(slot, hotbar, view)
 		var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
 		var skill: StringName = Skills.slot_skill(player, slot)
-		var locked: bool = slot == Skills.Slot.CHOICE and skill.is_empty()
+		var locked: bool = skill.is_empty()
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
 		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
 		_frame(r.grow(-1), FRAME)
@@ -1866,6 +1889,13 @@ func _draw_skill_row() -> void:
 	var cap: int = Skills.resource_cap(class_id)
 	if cap > 0:
 		_bar(bar.position, bar.size, float(player.skills.resource) / cap, colour, FILL)
+		var gone: float = clampf(float(_run_broke_until - Time.get_ticks_msec()) / RUN_BROKE_MS, 0.0, 1.0)
+		if gone > 0.0:
+			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
+			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
+				Color(SKILL_TEXT_REFUSED, gone))
+		if Skills.signature_cost(class_id) <= 0:
+			return
 		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)
 		canvas.draw_rect(Rect2(Vector2(bar.position.x + cx, bar.position.y), Vector2(1, bar.size.y)), SKILL_COST_MARK)
 		return
