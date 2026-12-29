@@ -369,7 +369,7 @@ static func stamp(data: WorldData, kind: int) -> void:
 
 
 ## R112: `data` holds the river village as an earlier plan had it (a world made with --map=new while it is on trial): its cells become those of now.
-## A plot stands if all its cells do (raise_edits brings back what the altar's tier has); an altar set down elsewhere in the village comes home; a bag
+## A plot stands if all its cells do (raise_edits brings back what the altar's tier has); an altar set down elsewhere in the village, or across its edge, comes home; a bag
 ## and what lies on the ground go from a cell that is shut now to the nearest open one, the merchant looks for his place again, a crop stays where it
 ## grows. False: its cells are those of now, and nothing is touched.
 static func refit(data: WorldData) -> bool:
@@ -392,8 +392,11 @@ static func refit(data: WorldData) -> bool:
 		if raised(data, p.id):
 			for c: Vector2i in p.cells:
 				want[o + c] = WorldData.PLACEABLE_VILLAGE
-	var here: bool = data.altar_rect.has_area() and rect(data).encloses(data.altar_rect)
-	if here:
+	if data.altar_rect.has_area() and rect(data).intersects(data.altar_rect):
+		for i: int in data.altar_rect.get_area():
+			var c: Vector2i = data.altar_rect.position + Vector2i(i % data.altar_rect.size.x, i / data.altar_rect.size.x)
+			if not want.has(c):
+				data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE)
 		for i: int in home.size.x * home.size.y:
 			want[home.position + Vector2i(i % home.size.x, i / home.size.x)] = WorldData.PLACEABLE_ALTAR
 	var bags: Array[Vector2i] = []
