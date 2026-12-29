@@ -2808,7 +2808,7 @@ const NUMBER_RISE_PX: float = 14.0
 const NUMBER_FADE_SHARE: float = 0.35
 ## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
 ## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no
-## more can come) and takes no more NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the higher one up.
+## more can come) and takes no more NUMBER_JOIN_MOST_MS after it started. Any others that would lie on each other go NUMBER_LINE_PX apart, the older one up.
 const NUMBER_JOIN_MS: int = 260
 const NUMBER_JOIN_MOST_MS: int = 1000
 const NUMBER_STAYS_MS: int = 510

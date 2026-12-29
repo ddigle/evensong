@@ -51,15 +51,18 @@ func _later(ms: int) -> void:
 	for n: Feel.Number in _numbers():
 		n._born -= ms
 		n._last -= ms
+		n.told -= 1
 		n._process(ms / 1000.0)
 		if n.is_queued_for_deletion():
 			_feel.remove_child(n)
 
 
-## How many pairs of the numbers are drawn on each other.
+## How many pairs of the numbers are drawn on each other, once those that make way have done so (a tenth of a second).
 func _covered() -> int:
 	var all: Array[Feel.Number] = _numbers()
 	var on: int = 0
+	for n: Feel.Number in all:
+		n._process(1.0)
 	for i: int in all.size():
 		for j: int in i:
 			var off: Vector2 = (all[i].position - all[j].position).abs()
@@ -114,7 +117,7 @@ func _check_apart() -> void:
 	_blow(_other, 9, AT - Vector2(0, 10))
 	for i: int in 4:
 		_later(100)
-		check(_covered() == 0, "the foe behind is hit 250 ms after the one before it: apart after %d ms" % (100 * (i + 1)))
+		check(_covered() == 0 and _numbers()[-1].pushed == 0.0, "the foe behind is hit 250 ms after the one before it: apart after %d ms, the new one over its head" % (100 * (i + 1)))
 	_clear()
 
 

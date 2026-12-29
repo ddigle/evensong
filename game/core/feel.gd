@@ -360,8 +360,8 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	return n
 
 
-## No two numbers lie on each other, neither where they are now nor once they have all risen: from the lowest up, each goes as far up as those
-## under it need.
+## No two numbers lie on each other, neither where they are now nor once they have all risen: the newest stay over their heads, the older ones go
+## up out of their way; of those of one frame the higher does.
 func _part() -> void:
 	var all: Array[Number] = []
 	for c: Node in get_children():
@@ -370,8 +370,7 @@ func _part() -> void:
 			n.at = n.rests()
 			all.append(n)
 	all.sort_custom(func(a: Number, b: Number) -> bool:
-		var lower: float = (a.at.y - a.risen / 2.0) - (b.at.y - b.risen / 2.0)
-		return lower > 0.0 or lower == 0.0 and a.get_index() > b.get_index())
+		return a.told > b.told if a.told != b.told else a.at.y > b.at.y)
 	for i: int in all.size():
 		var n: Number = all[i]
 		var under: int = 0
@@ -444,6 +443,8 @@ class Number:
 	## Where it comes to rest but for its rise, at the last _part.
 	var at: Vector2 = Vector2.ZERO
 	var _push: float = 0.0
+	## The frame it started in, or was last added to.
+	var told: int = Engine.get_process_frames()
 	var _born: int = Time.get_ticks_msec()
 	var _last: int = _born
 
@@ -463,6 +464,7 @@ class Number:
 		amount += more
 		text = said(amount, tone)
 		_last = Time.get_ticks_msec()
+		told = Engine.get_process_frames()
 		queue_redraw()
 
 	## Where it would be but for its rise.
