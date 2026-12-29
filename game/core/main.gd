@@ -327,6 +327,11 @@ var _character_live: bool = false
 var _left_save_due: bool = false
 var _progress_seen: int = -1
 var _relics_seen: int = -1
+## A client's: the calls of a boss his class has paid for and not been paid back (WorldProgress.paid; -1: not looked yet), and the ticks to the save after
+## that changed: the money has gone, or the reward come, by then.
+const CALL_SAVE_TICKS: int = 30
+var _calls_owed: int = -1
+var _call_save_in: int = 0
 var _owns_close: bool = false
 var _closing: bool = false
 ## The player was told that the save failed and leaves all the same (leave_unsaved).
@@ -1871,9 +1876,8 @@ func ensure_combat(id: int) -> bool:
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
 		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
-		a.boss.calls_on = true
 		if w.data.progress != null:
-			w.data.progress.fights[Config.CALL_SAINT if a.boss.saint() else Config.CALL_LEADER] = weakref(a.boss)
+			w.data.progress.keep_fight(a.boss)
 	if id == Config.MAP_SURFACE:
 		a.herd = Creatures.new()  # M11a: offline (M11c: a session's is the host's, SessionHost._setup_combat)
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
@@ -2921,7 +2925,12 @@ func _log_boss(a: Arena) -> void:
 		if hud == null:
 			continue
 		if e.begins_with("killed"):
-			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+			if a.boss.call_won:
+				_on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, a.map_id)
+				for of: int in a.boss.shares_left:
+					_on_told(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, a.map_id)
+			else:
+				hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
 			if a.boss.record != null:
 				_on_fight_won(a.boss.record, a.boss.saint())
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
@@ -3120,7 +3129,7 @@ func _say_fall(saint: bool) -> void:
 
 
 func _say_watched_fall(f: BossFight, was_dead: bool) -> void:
-	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD:
+	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD and not f.called:  # a called one's: the host's word (CALL_WON) is on its way
 		_say_fall(f.saint())
 
 
@@ -3723,26 +3732,35 @@ func _note_chapel() -> void:
 
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
 ## (Arena.told), the host's in a session (NetSession.told).
-func _on_told(note: int, cell: Vector2i, n: int, _map: int) -> void:
+func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if hud == null or player == null:
 		return
 	if note == NetProtocol.Note.RUNNER_RUNS:
 		_runner_ours = player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
 	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours:
 		return
-	if note == NetProtocol.Note.MEAL_REFUSED:
-		if net.local != null and net.local.slot == n:
-			say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
-		return
-	var words: String = NamesKo.TOLD[note]
-	if note == NetProtocol.Note.TOMB_WARNED:
-		_tomb_sure = Config.TOMB_SURE_TICKS
-		if _in_session() and net.members.has(n) and net.members[n] != net.local:
-			var who: String = net.names.get(n, "")
-			words = NamesKo.tomb_friend(who, net.members[n].class_id)
-	elif note == NetProtocol.Note.TOMB_OPENED:
-		_tomb_sure = 0
-	hud.note(words, Config.NOTE_GOAL_MS)
+	var friend: String = ""
+	if _in_session() and net.members.has(n) and net.members[n] != net.local:
+		var who: String = net.names.get(n, "")
+		friend = NamesKo.friend_name(who, net.members[n].class_id)
+	match note:
+		NetProtocol.Note.TOMB_WARNED:
+			_tomb_sure = Config.TOMB_SURE_TICKS
+		NetProtocol.Note.TOMB_OPENED:
+			_tomb_sure = 0
+		NetProtocol.Note.MEAL_REFUSED:
+			if net.local != null and net.local.slot == n:
+				say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
+			return
+		NetProtocol.Note.CALL_REFUSED:
+			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
+				say_refused(Crafting.CALL_WHYS[cell.x], "recipe")
+			return
+		NetProtocol.Note.CALL_WON:
+			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
+	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
+		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+	hud.note(NamesKo.told(note, n, map, friend), Config.NOTE_GOAL_MS)
 	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
 
@@ -4478,6 +4496,8 @@ func _go_offline_combat() -> void:
 	# allowed place around it (PROVISIONAL README "M5c 호스트를 잃었을 때 제단"), before the offline arena takes its light.
 	if not world.data.altar_rect.has_area() and not player.carrying_altar:
 		restore_altar(world, bodies_on(Config.MAP_SURFACE))
+	world_progress().heard_calls = -1  # no host any more to pay for a boss's call: the bench has the row where a fight of this machine's own is
+	world_progress().revision += 1
 	_take_over_spread()  # 2-4a: before the arenas (the surface's hits its shrines); the clock (day_clock) goes on from the host's hour
 	setup_combat()
 	# M5a: and farming (the fields the host's world had, with fresh timers: Farm.setup).
@@ -5275,8 +5295,9 @@ func craft_row(i: int) -> void:
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
-		print("EVENSONG_CRAFT called recipe=%s" % r.id)
-		hud.note(NamesKo.boss_called(r.call), Config.NOTE_GOAL_MS)
+		print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
+		_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
+			Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
 		_take_vow(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
@@ -5660,6 +5681,8 @@ func _chest_request(take_it: bool, slot: int, half: bool = false) -> void:
 
 ## M7c: an open chest panel draws again when the host's chest slot edits changed this machine's world; the crafting panel, which counts them, too.
 var _chest_edits_seen: int = -1
+## The world's progress as an open crafting panel was last drawn (WorldProgress.revision): somebody else may raise the altar or pay for a call meanwhile.
+var _progress_drawn: int = -1
 
 
 func _redraw_chest() -> void:
@@ -5671,6 +5694,9 @@ func _redraw_chest() -> void:
 		hud.chest.queue_redraw()
 		if crafting_open():
 			_recount_chests()
+	if crafting_open() and world_progress() != null and world_progress().revision != _progress_drawn:
+		_progress_drawn = world_progress().revision
+		hud.crafting.refresh()
 
 
 func _recount_chests() -> void:
@@ -7653,9 +7679,9 @@ func save_now(why: String) -> bool:
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
-	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
+	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress, relic and call saves come after them: the goal stays the newest);
 	# perf [13]: a save under way says it when its files are in place (_end_save).
-	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow", "favour"]):
+	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic", "vow", "call", "favour"]):
 		hud.note("저장했습니다" if ok else _unsaved_words())
 	return ok
 
@@ -7872,8 +7898,9 @@ func _tick_saves() -> void:
 
 ## M13 review: offline and on a host the world (and the character) is written as soon as the world's progress changes (Config.SAVE_ON_PROGRESS:
 ## the boss killed, the altar raised); a client writes its character as soon as the host's inventory raised its relics
-## (Config.SAVE_CLIENT_ON_RELIC). The first tick only takes the values (a loaded world's, a test's flags). A host's also once a villager was served, beside
-## the game: a guest keeps the silver in a file of his own, and a host that is killed would open the day with that request unanswered.
+## (Config.SAVE_CLIENT_ON_RELIC), and when it paid for a boss's call or was paid back. The first tick only takes the values (a loaded world's, a test's flags). A host's
+## also once a villager was served, beside the game: a guest keeps the silver in a file of his own, and a host that is killed would open the day with that
+## request unanswered.
 func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
@@ -7882,6 +7909,17 @@ func _tick_progress_saves() -> void:
 		if _relics_seen >= 0 and relics > _relics_seen:
 			save_now("relic")
 		_relics_seen = relics
+		var owed: int = 0
+		if world_progress() != null:
+			for paid: int in world_progress().paid:
+				owed += int(paid & (1 << Config.CLASSES.find(player.class_id())) != 0)
+		if _calls_owed >= 0 and owed != _calls_owed:
+			_call_save_in = CALL_SAVE_TICKS
+		_calls_owed = owed
+		if _call_save_in > 0:
+			_call_save_in -= 1
+			if _call_save_in == 0:
+				save_now("call")
 		return
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():

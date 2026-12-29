@@ -2554,6 +2554,12 @@ const NET_SWAP_WAIT_TICKS: int = 2 * 60
 ## NET_REFUSAL_LOG_EVERY-th (with the count). The counters (results) count every one.
 const NET_REFUSAL_LOG_FIRST: int = 8
 const NET_REFUSAL_LOG_EVERY: int = 60
+## IMPL (○ docs/design/foes.md §3): a client nothing was heard from once NET_SHARE_SURE_TICKS had gone by since its share of a called boss, gone within
+## NET_SHARE_BACK_TICKS (ENet lets a dead line go after 5 to 30 s) without having left: the share never reached it and lies where the boss stood.
+const NET_SHARE_SURE_TICKS: int = 60
+const NET_SHARE_BACK_TICKS: int = 35 * 60
+## IMPL: the same reason for a refused call is told its sender again after so long, however often he asks.
+const NET_REFUSAL_SAY_TICKS: int = 120
 ## IMPL (M3-fix): the host keeps at most this many finished streams (joins and map entries,
 ## SessionHost.streams_done) and a client at most this many left maps (SessionClient.left_maps) for
 ## the test results; older ones are dropped, so a client travelling up and down all session long does

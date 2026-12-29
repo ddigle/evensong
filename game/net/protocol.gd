@@ -398,8 +398,8 @@ extends RefCounted
 ## paid for that call (bit i = Config.CLASSES[i]; a bit that is no class's refuses it). Bit 2 of the defeated byte is the third boss
 ## (DEFEATED_THIRD; bits 3-7 refuse). The clock and all after it are those nine bytes further on (WORLD_TICK_AT 11). The host sends the
 ## message when a fight's call changes too (SessionHost.called_bits: no revision counts it); a client puts the bit on the fight it mirrors
-## (SessionClient._keep_calls: on the message, and when it makes the mirror), which is what its preview of a torch on a called boss's
-## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. Which generator made the dungeons (the
+## (SessionClient._keep_calls: on the message, and when it makes the mirror), which stands up at it (NetBoss.on_called), and into its progress with
+## the classes that paid, which the relic bench's row reads (WorldProgress.call_refusal). Which generator made the dungeons (the
 ## file's DGEN) is a byte of the welcome, after the generator md5 (WELCOME_DUNGEON_GEN_AT 73; the welcome's fixed part is 75 B with the flags after it): a
 ## welcome that names another than this build's (WorldSave.DUNGEON_GEN, 0) is refused, and the client ends as on any bad welcome. It is
 ## not in a snapshot: a snapshot's bytes are the file's map bytes and are hashed, and the seed they begin with is every dungeon's alike.
@@ -623,8 +623,8 @@ const ROW_REGISTERED: int = 0x80
 ## with the lists (the count of the first is at WORLD_LANES_AT; decode_world walks from there). WORLD_SIZE_MIN: a message with nothing in
 ## either list (world_size: with n lanes and m villagers).
 ## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
-## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: in a session it lies dead and
-## waits; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
+## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: it stands
+## asleep in its room till somebody wakes it; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
 const WORLD_TIER_AT: int = 0
 const WORLD_DEFEATED_AT: int = 1
 const WORLD_BOSSES_AT: int = 2
@@ -691,8 +691,10 @@ const SHOT_EVENTS_MAX: int = 255
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
 ## TOMB_WARNED's number is the slot of who pressed. MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
+## CALL_*: of the boss of the map it names, told on every map (REFUSED: on the payer's machine alone). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
+## the tile's x is which of Crafting.CALL_WHYS; SHARE_LEFT: the class (Config.CLASSES) that paid and was not there.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
-	MEAL_REFUSED }
+	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
