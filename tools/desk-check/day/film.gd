@@ -11,6 +11,7 @@ const STEP: float = Config.WALK_SPEED / Config.NET_TICK_RATE
 ## How long he reads before he goes on, and how long one piece of a thing takes him (ticks).
 const READS: int = 150
 const PIECE: int = 100
+const MEM_TICKS: int = 5000
 
 
 class Line:
@@ -36,6 +37,8 @@ var said: Dictionary[String, int] = {}  # day and words -> how often
 var sums: PackedStringArray = []
 var apart: int = -1
 var pressed: int = -100
+var mem_at: int = -1
+var quiet: bool = false  # DAY_QUIET=1: only the course and the memory
 
 
 func _initialize() -> void:
@@ -70,6 +73,14 @@ func _count(text: String, kind: String) -> void:
 func _tick() -> void:
 	await physics_frame
 	last_tick = _now()
+	if last_tick / MEM_TICKS != mem_at:
+		mem_at = last_tick / MEM_TICKS
+		print("DAYMEM %d %05d static=%.2f MB objects=%d nodes=%d orphans=%d resources=%d" % [main.world_progress().day, main.day_clock.ticks,
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.OBJECT_COUNT),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)])
+	if quiet:
+		return
 	_look_notes()
 	_look_bubbles()
 	var p: String = " ".join(main.hud.prompt)
@@ -282,6 +293,7 @@ func _far(id: StringName) -> float:
 
 func _go() -> void:
 	out = OS.get_environment("OUT")
+	quiet = not OS.get_environment("DAY_QUIET").is_empty()
 	blind = DisplayServer.get_name() == "headless" or out.is_empty()
 	while not current_scene is Main or View3D.live == null and not blind:
 		await process_frame
