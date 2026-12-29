@@ -192,7 +192,7 @@ func _session_snare() -> void:
 		var bursts: Dictionary = seen.get("bursts_seen", {})
 		check_eq(_num(bursts, "CAPTURE"), 1.0, "snare/%s: the catch's burst" % inst.name)
 	var panel: String = _line_with(_log_lines(c2), "EVENSONG_COLLECTION open")
-	check(panel.contains("3/8") or panel.contains("4/8"), "snare: K opened c2's panel on its copy (%s)" % panel)
+	check(panel.contains("3/%d" % Collection.total()), "snare: K opened c2's panel on its copy (%s)" % panel)
 	var late: Dictionary = c3.result.get("combat", {})
 	var kinds: Array = late.get("creature_kinds", [])
 	check(kinds.has("deer"), "snare: the late joiner drew the deer in its view (%s)" % str(kinds))

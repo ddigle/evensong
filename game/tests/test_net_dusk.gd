@@ -88,7 +88,8 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", null, null, func(o: CliOptions) -> void:
 		o.test_no_spread = false
-		o.time_start = dusk - 44)  # the dusk comes 44 host ticks in: after the 42 of the checks below, 2 into the last 27
+		# The dusk comes this many host ticks in: after the 42 of the checks below and the second a count waits, 2 into the last 27.
+		o.time_start = dusk - 44 - Config.NET_COLLECTION_COUNT_TICKS)
 	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a session's new world has its small shrines")
 	check(SurfaceGen.entrance2_rect(r.surface.data).has_area() and r.s.log_for(Config.MAP_SURFACE).size() == 0,
 		"and the second entrance, all before the edit log starts")
