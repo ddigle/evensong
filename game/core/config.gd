@@ -1733,15 +1733,26 @@ const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["reli
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
 ## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
-## through, at most "ticks" long. VOW_CLASS: a class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
+## through, at most "ticks" long, nothing drunk, eaten, thrown or poured ("dry"), no silver nor rare gear on him or in the bag ("iron"). VOW_CLASS: a
+## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
 ## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
-## the time only keeps him from dashing about a leader he does not strike.
+## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, the thief too: the time is the fastest
+## third's in silver; without a bottle, or in iron, nearly all are won, so the blows are what is hard (each half second in burning ground is one): the
+## number nearest one fight in three, 27 to 47 % of them; between 2 and 3 the 3.
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
-	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60}}
+	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
+	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
+	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 5},
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 6}}
+## PROVISIONAL: how near the boss's room, still outside it, one is told what would break his vow as he goes in (tiles).
+const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
-	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}}}
+	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
+	&"short_night": {"cleric": {"ticks": 87 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 90 * 60}},
+	&"dry_flask": {"paladin": {"blows": 4}, "archer": {"blows": 3}, "cleric": {"blows": 3}, "thief": {"blows": 6}},
+	&"remembers_iron": {"paladin": {"blows": 4}, "archer": {"blows": 4}, "cleric": {"blows": 3}, "herbalist": {"blows": 7}, "thief": {"blows": 8}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the

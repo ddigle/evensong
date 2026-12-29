@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_file()
 	await _check_named()
 	await _check_played()
+	await _check_saint()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -193,7 +194,7 @@ func _bench() -> Crafting.StationAt:
 
 ## Opens the relic bench's panel and makes its row `id`.
 func _call(main: Main, id: StringName) -> void:
-	main.player.inventory.add(ItemDB.MONEY, 40)
+	main.player.inventory.add(ItemDB.MONEY, 80)
 	main.open_crafting(_bench())
 	var row: int = main.hud.crafting.recipes.find(Crafting.recipe(id))
 	if check(row >= 0, "setup: %s has a row" % id):
@@ -210,6 +211,164 @@ func _wake(main: Main, f: BossFight) -> void:
 
 func _said(main: Main, text: String) -> bool:
 	return Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains(text))
+
+
+## The saint's: what may not be used, what may not be had, and that he is told of it in time.
+func _check_saint() -> void:
+	const DRY: StringName = &"dry_flask"
+	const IRON: StringName = &"remembers_iron"
+	var main: Main = await _open()
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON2].boss
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var far: Vector2 = Vector2(f.room.floor_px().position) - Vector2(0, 40 * Config.TILE)
+	var by_room: Vector2 = Vector2(f.room.floor_px().position) - Vector2(0, 2 * Config.TILE)
+	main.world_progress().defeat_boss2()
+	f.sim.state = BossSim.State.DEAD
+	for part: int in Gear.PARTS.size():
+		inv.put_on(part, null)
+	for slot: int in inv.size():
+		inv.slots[slot] = null
+
+	# What is held against each, and in the card of its row.
+	check_eq([Vow.holding(DRY, p), Vow.holding(IRON, p)], [[], []], "nothing")
+	for item: StringName in [&"sword_t2", &"pickaxe_t2", &"armor_t2_fire", &"hat_t2", &"armor_rare"] as Array[StringName]:
+		inv.slots[9] = ItemStack.new(item, 1, 0)
+		check_eq([Vow.holding(IRON, p), Vow.holding(DRY, p), Vow.holding(FEW, p)], [[item, 0], [], []], "%s in the bag: the iron one's" % item)
+	inv.slots[9] = ItemStack.new(&"ingot_silver", 5, 0)
+	inv.slots[8] = ItemStack.new(&"sword_t1", 1, 0)
+	inv.put_on(Gear.PART_TOP, ItemStack.new(&"armor_t1", 1, 0))
+	check_eq(Vow.holding(IRON, p), [], "iron gear, and silver that is no gear yet")
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
+	check_eq(Vow.holding(IRON, p), [&"hat_t2", 0], "what he wears")
+	p.meal.soup = 600
+	check_eq(Vow.holding(DRY, p), [Meal.SOUP, 600], "a soup still working")
+	p.vitals.buff_ticks = 120
+	check_eq(Vow.holding(DRY, p), [&"buff", 120], "a drink's")
+	for id: StringName in [DRY, IRON] as Array[StringName]:
+		inv.add(ItemDB.MONEY, 80)
+		var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), "paladin", inv, main.world_progress(), null, p)
+		check(card.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(id, p))})), "%s: its card says what breaks it now" % id)
+		check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: and is no taller for it" % id)
+
+	check_eq(main._vows_open(), [FEW, ASIDE, &"short_night", DRY, IRON] as Array[StringName], "none held, none kept: all are offered")
+
+	# Told as he takes it, comes to the dungeon and to the room; then it breaks as he wakes the saint.
+	_call(main, IRON)
+	var told: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"hat_t2", 0])})
+	check(main.vow.taken == IRON and _said(main, told), "told as he takes it")
+	main.travel(Config.MAP_DUNGEON2)
+	p.teleport(far)
+	for where: Array in [[far, true, "in the dungeon"], [far, false, "not twice"], [by_room, true, "at the room"], [far, false, "gone back a little"], [by_room, false, "still not twice"]]:
+		var at: Vector2 = where[0]
+		p.teleport(at)
+		main.hud._note_texts.clear()
+		main._watch_vow(f)
+		check_eq(_said(main, told), where[1], "told %s" % where[2])
+	# Home to put it away, and back with another piece still on him: told again, there and at the room.
+	main.travel(Config.MAP_SURFACE)
+	main._physics_process(TICK)
+	inv.put_on(Gear.PART_HAT, null)
+	inv.slots[9] = ItemStack.new(&"armor_t2", 1, 0)
+	told = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	main.travel(Config.MAP_DUNGEON2)
+	for at: Vector2 in [far, by_room] as Array[Vector2]:
+		p.teleport(at)
+		main.hud._note_texts.clear()
+		main._physics_process(TICK)
+		check(_said(main, told), "come back with another: told at %s (%s)" % [at, str(main.hud._note_texts)])
+	inv.slots[9] = null
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
+	f.wake([p] as Array[Player])
+	main.hud._note_texts.clear()
+	main._watch_vow(f)
+	check(main.vow.taken.is_empty() and _said(main, NamesKo.held([&"hat_t2", 0])), "it breaks, and why: %s" % str(main.hud._note_texts))
+	_fell(main, f)
+
+	# Put away in time: kept. The vow of the leader waits for its own fight, and takes the saint's rows away till then.
+	inv.put_on(Gear.PART_HAT, null)
+	_call(main, IRON)
+	_wake(main, f)
+	check(main.vow.taken == IRON and main.hud.vow_line.begins_with(NamesKo.VOWS[IRON]), "iron alone: it holds (%s)" % main.hud.vow_line)
+	inv.slots[9] = ItemStack.new(&"sword_t2", 1, 0)
+	_fell(main, f)
+	check(main.vow.names.is_empty() and main.vow.taken.is_empty(), "silver in the tick he falls: broken")
+	inv.slots[9] = null
+	_call(main, IRON)
+	_wake(main, f)
+	_fell(main, f)
+	check_eq(main.vow.names, [IRON] as Array[StringName], "kept")
+	main.arenas[Config.MAP_DUNGEON].boss.called = true
+	main.vow.take(FEW, main.world_name)
+	check_eq(main._vows_open(), [FEW, ASIDE] as Array[StringName], "one held on the leader: none of the saint's")
+	main.arenas[Config.MAP_DUNGEON].boss.called = false
+	check(main._vows_open().has(DRY) and main.vow.taken.is_empty(), "the leader is called no more: it is over")
+
+	# Nothing drunk: what works on from before breaks it, and what is used in the fight, by the real way.
+	_call(main, DRY)
+	check(_said(main, NamesKo.held([&"buff", p.vitals.buff_ticks])), "told how long it works on")
+	p.vitals.clear_effects()
+	p.meal.soup = 0
+	_wake(main, f)
+	check_eq(main.vow.taken, DRY, "nothing works on: it holds")
+	for id: StringName in [DRY, IRON] as Array[StringName]:
+		for class_id: String in _classes():
+			var blows: String = "%d번" % Vow.number(id, "blows", class_id)
+			check(NamesKo.vow_asks(id, class_id).contains(blows) and NamesKo.vow_now(id, f.record, 1, class_id).contains("0/%d" % Vow.number(id, "blows", class_id))
+				and NamesKo.vow_now(id, f.record, 1, class_id).count("·") == 2, "%s, %s: both it asks, in the card and under the bar" % [id, class_id])
+	# What is refused is not used; the holy water poured is.
+	inv.slots[7] = ItemStack.new(&"mushroom_soup", 1, 0)
+	p.action_slot = 7
+	p.meal.soup = Config.SOUP_AGAIN_TICKS + 1
+	var used: int = p.bottles_used
+	main.potion_impact(p, &"mushroom_soup", Config.DRINK_ANIM)
+	check(p.bottles_used == used and inv.stack_at(7) != null, "a soup refused: not used")
+	p.meal.soup = 0
+	inv.slots[7] = ItemStack.new(Purify.HOLY_WATER, 1, 0)
+	var foul: Vector2i = Vector2i(p.sim_position / Config.TILE)
+	main.current_world().data.set_value(WorldData.Layer.CORRUPTION, foul, 1)
+	main.holy_water_impact(p, foul)
+	check(p.bottles_used == used + 1 and inv.stack_at(7) == null, "holy water poured: used")
+	main.holy_water_impact(p, foul)
+	check_eq(p.bottles_used, used + 1, "none left to pour: not used")
+	main._watch_vow(f)
+	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "holy water: broken")
+	main.hud._note_texts.clear()
+	_fell(main, f)
+
+	# A drink says that it was drunk, not that it works on.
+	_call(main, DRY)
+	_wake(main, f)
+	inv.slots[7] = ItemStack.new(&"potion_buff", 1, ItemDB.Grade.COMMON)
+	p.action_slot = 7
+	p.action_grade = ItemDB.Grade.COMMON
+	main.potion_impact(p, &"potion_buff", Config.DRINK_ANIM)
+	main._watch_vow(f)
+	check(p.vitals.buffed() and main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a strengthening one: broken by the drinking (%s)" % str(main.hud._note_texts))
+	main.hud._note_texts.clear()
+	p.vitals.clear_effects()
+	_fell(main, f)
+	_call(main, DRY)
+	_wake(main, f)
+	p.vitals.hp = 40
+	inv.slots[7] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+	p.action_slot = 7
+	p.action_grade = ItemDB.Grade.COMMON
+	main.potion_impact(p, &"potion_healing", Config.DRINK_ANIM)
+	check(inv.stack_at(7) == null, "setup: drunk")
+	main._watch_vow(f)
+	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a potion: broken")
+	_fell(main, f)
+	_quit(main)
+
+
+## The boss of `f` falls to the player, and the step after sees it.
+func _fell(main: Main, f: BossFight) -> void:
+	f.hit(f.sim.hp, main.player.get_instance_id())
+	main._log_boss(main.arenas[Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON])
 
 
 func _check_played() -> void:

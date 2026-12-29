@@ -402,15 +402,20 @@ static func boss_called(id: StringName) -> String:
 
 
 ## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
-const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선"}
+const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선", &"short_night": "재빠른",
+	&"dry_flask": "목마른", &"remembers_iron": "소박한"}
 const VOW_ASKS: Dictionary[StringName, String] = {
-	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기"}
+	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
+	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기"}
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
-	"fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다"}
+	"drank": "병이나 음식을 썼습니다", "held": "{held}", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다"}
+## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
+const VOW_HOLDS: String = "지금 어김: {held}"
+const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
 const DEED_DONE: String = "지킨 다짐: {asks}."
 const DEED_OTHERS: String = "다른 이름: %s"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
@@ -431,15 +436,27 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 	var near: int = Vow.number(id, "near", class_id)
 	if near > 0:
 		parts.append("비킨 수 %d/%d" % [r.of(who, FightRecord.Did.NEAR), near])
+	if Vow.number(id, "dry", class_id) > 0:
+		parts.append("쓴 것 없음")
+	if Vow.number(id, "iron", class_id) > 0:
+		parts.append("철 장비만")
 	var ticks: int = Vow.number(id, "ticks", class_id)
 	if ticks > 0:
 		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
 	return " · ".join(parts)
 
 
-## Why vow `id` was broken (Vow.missed's words, "fell", "reset") in fight `r` (null: it is gone).
-static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String) -> String:
-	return VOW_BROKEN.format({"why": VOW_WHY[why].format({"n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
+## What Vow.holding found: the piece, or what works on and how long.
+static func held(what: Array) -> String:
+	var id: StringName = what[0]
+	var ticks: int = what[1]
+	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(id)
+	return "%s %s" % [name, span(ticks)] if ticks > 0 else name
+
+
+## Why vow `id` was broken (Vow.missed's words, "drank", "held", "fell", "reset") in fight `r` (null: it is gone), `what` held.
+static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String, what: Array = []) -> String:
+	return VOW_BROKEN.format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0})})
 
 

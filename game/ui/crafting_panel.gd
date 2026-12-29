@@ -143,6 +143,7 @@ func refresh() -> void:
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
+	_wide()
 	_keep_in_view()
 	queue_redraw()
 
@@ -244,8 +245,11 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
 ## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
-static func rows_fit(view: Vector2i, total: int = 0) -> int:
+## A panel `wide` px wide that reaches over the bag's slots ends above them.
+static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0) -> int:
 	var bottom: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y - 1 - SKILL_ROW_GAP
+	if view.x - MARGIN - wide < Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT:
+		bottom = mini(bottom, Hud.slot_origin(Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS, view).y)
 	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
 	var fit: int = maxi(room / (ROW + ROW_GAP), 1)
 	return maxi((room - MORE_H) / (ROW + ROW_GAP), 1) if total > fit else fit
@@ -253,7 +257,7 @@ static func rows_fit(view: Vector2i, total: int = 0) -> int:
 
 ## The rows this panel shows at once (rows_fit for its list).
 func fit() -> int:
-	return rows_fit(_view(), recipes.size())
+	return rows_fit(_view(), recipes.size(), _wide_px if _wide_px > 0 else _wide())
 
 
 ## Playtest 12-11 (dungeon2-8): how many rows are past the view's top (x) and bottom (y).
@@ -263,21 +267,29 @@ func rows_past() -> Vector2i:
 
 ## The panel's rect in viewport px for a view of `view` px and `rows` rows (at least one row of room; M7a: at most
 ## rows_fit) of `n` inputs.
-static func panel_rect_for(view: Vector2i, rows: int, n: int = 1) -> Rect2i:
-	var shown: int = clampi(rows, 1, rows_fit(view, rows))
+static func panel_rect_for(view: Vector2i, rows: int, n: int = 1, wide: int = 0) -> Rect2i:
+	var shown: int = clampi(rows, 1, rows_fit(view, rows, wide))
 	var h: int = PAD + HEADER + shown * (ROW + ROW_GAP) - ROW_GAP + PAD + (MORE_H if rows > shown else 0)
-	var w: int = width_for(n)
+	var w: int = maxi(width_for(n), wide)
 	return Rect2i(view.x - MARGIN - w, MARGIN, w, h)
 
 
 ## 2-3: wide enough for the rows' names and the station's.
 func panel_rect() -> Rect2i:
-	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
-	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
+	return panel_rect_for(_view(), recipes.size(), inputs_max(), _wide())
+
+
+## How wide the panel is, as it was last worked out: fit() is asked for every row, and what the rows take is counted over the whole bag (0.3 ms).
+var _wide_px: int = 0
+
+
+func _wide() -> int:
+	var w: int = width_for(inputs_max()) + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
 		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
 			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
-	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
+	_wide_px = w
+	return w
 
 
 ## Whether row `i` is in view (M7a: the rows scroll).

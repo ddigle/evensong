@@ -88,6 +88,21 @@ static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -
 	return "near" if why.is_empty() and r.of(who, FightRecord.Did.NEAR) < number(id, "near", class_id) else why
 
 
+## What `p` has now that vow `id` forbids, its boss awake or about to wake: [the silver or rare piece on him or in his bag, 0], or what still works of a
+## drink or a meal (&"buff", Meal's dish) and for how many ticks; empty: nothing. What he uses in the fight is counted (Player.bottles_used).
+static func holding(id: StringName, p: Player) -> Array:
+	if number(id, "iron", p.class_id()) > 0:
+		for s: ItemStack in Gear.all_of(p.inventory):
+			if s != null and Gear.max_durability(s.id) > 0 and Gear.tier(s.id) >= 2:
+				return [s.id, 0]
+	if number(id, "dry", p.class_id()) > 0:
+		if p.vitals.buffed():
+			return [&"buff", p.vitals.buff_ticks]
+		if p.meal.soup > 0 or p.meal.roast > 0:
+			return [Meal.SOUP, p.meal.soup] if p.meal.soup >= p.meal.roast else [Meal.ROAST, p.meal.roast]
+	return []
+
+
 ## Whether `item` goes by a deed's name in the hands of `class_id`: its own silver weapon, whatever element is on it.
 static func names_it(item: StringName, class_id: String) -> bool:
 	return not item.is_empty() and Element.plain(item) == silver(class_id)
