@@ -1674,7 +1674,7 @@ static func _check_net_prayer(r: Report) -> void:
 
 ## M11c: hunting on the wire (protocol v13): a CAPTURE round trip, a batch of every creature of the caps, the collection message, the rare
 ## zone and the collection through a snapshot of the seed-1 surface (the same world hash on the other side; a generated world's stays
-## golden). Field `wild_wire=<CAPTURE>B/<a creature>B/<a batch at the caps>B/<collection>B zone_snapshot=<bytes they add>B`.
+## golden). Field `wild_wire=<CAPTURE>B/<a creature>B/<a batch at the caps>B/<the collection message naming every row>B zone_snapshot=<bytes they add>B`.
 static func _check_net_wild(r: Report) -> void:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(90, Vector2i.ZERO)
 	f.op = NetProtocol.Op.CAPTURE
@@ -1701,13 +1701,18 @@ static func _check_net_wild(r: Report) -> void:
 	data.collection = Collection.new()
 	data.collection.put_test(5, 9)
 	var col: NetProtocol.CollectionState = NetProtocol.decode_collection(NetProtocol.encode_collection(data.collection))
-	r.expect(col.ok and col.bits == 31 and col.kills == 9, "the collection message round trips")
+	r.expect(col.ok and col.bits == Collection.bits_from(31) and col.kills == 9, "the collection's block of a snapshot round trips")
+	var told: PackedByteArray = NetProtocol.encode_rows(data.collection, Collection.all_rows())  # format-29: the message, every row of the table
+	var rows: NetProtocol.RowsState = NetProtocol.decode_rows(told)
+	var copy: Collection = Collection.new()
+	r.expect(rows.ok and copy.take_rows(rows.kills, rows.chosen, rows.rows, rows.registered, rows.counts) and copy.describe() == data.collection.describe(),
+		"the collection message round trips")
 	var raw: PackedByteArray = WorldSnapshot.raw_bytes(data)
 	var got: WorldData = WorldSnapshot.decode_raw(raw)
 	r.expect(got != null and got.content_hash() == data.content_hash() and got.rare_zone.describe() == data.rare_zone.describe() \
 		and got.collection.describe() == data.collection.describe(), "the zone and the collection come with the surface's snapshot")
 	r.fields.append("wild_wire=%dB/%dB/%dB/%dB zone_snapshot=%dB" % [NetProtocol.OP_SIZES[NetProtocol.Op.CAPTURE] + 2, NetProtocol.CREATURE_SIZE,
-		batch.size(), NetProtocol.COLLECTION_SIZE, raw.size() - bare])
+		batch.size(), told.size(), raw.size() - bare])
 
 
 ## M12c: wire v14 on a host-side fight (an arena with its events on): the seed-1 dungeon's snapshot brings the boss site to a client's NetCombat,
@@ -1766,14 +1771,15 @@ static func _check_net_boss(r: Report) -> void:
 		"M12c: killed: drawn dead, one relic, the flag")
 	var progress: WorldProgress = WorldProgress.new()
 	var o: Crafting.Outcome = Crafting.craft(Crafting.recipe(Config.ALTAR_UPGRADE), "miner", p.inventory, progress)
-	var world: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(null, progress, t, DayClock.new()))
+	var world_bytes: PackedByteArray = NetProtocol.encode_world(progress, t, DayClock.new(), 0)
+	var world: NetProtocol.WorldState = NetProtocol.decode_world(world_bytes)
 	r.expect(o.ok() and world.ok and world.tier == 1, "M12c: the upgrade's tier in the world message")
 	var sizes: PackedInt32Array = []
 	for kind: int in [NetProtocol.ShotEvent.Kind.BOSS_ATTACK, NetProtocol.ShotEvent.Kind.BOLT, NetProtocol.ShotEvent.Kind.CIRCLE,
 			NetProtocol.ShotEvent.Kind.PILLAR]:
 		sizes.append(NetProtocol.boss_event_size(kind))
 	r.fields.append("boss_wire=%dB/%dB/%dB/%dB/%dB/%dB site=%dB boss_net=%d/%d/%s:%s relics=%d tier=%d" % [NetProtocol.BOSS_SIZE, sizes[0], sizes[1],
-		sizes[2], sizes[3], NetProtocol.WORLD_SIZE, site, nc.boss.last.hp if nc.boss.last != null else -1, f.sim.hp, nc.boss.looks(),
+		sizes[2], sizes[3], world_bytes.size(), site, nc.boss.last.hp if nc.boss.last != null else -1, f.sim.hp, nc.boss.looks(),
 		SessionHost._looks(f), relics, world.tier])
 	p.free()
 

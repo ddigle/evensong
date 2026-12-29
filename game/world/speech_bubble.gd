@@ -25,6 +25,8 @@ const SLIDE: float = 600.0
 
 var lines: PackedStringArray = []
 var left: float = 0.0
+## Whether the last line was there for all of its time (false: it is there still, or somebody or something cut it short).
+var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
@@ -41,9 +43,27 @@ func _init() -> void:
 	visible = false
 
 
+## Who spoke last, in any world: nobody else does while a new line comes up beside it (`say`).
+static var _last: SpeechBubble = null
+
+
+## Whether somebody who stands in `place` speaks: who has something to say of his own accord waits for that.
+static func anyone(place: Node) -> bool:
+	return is_instance_valid(_last) and _last.visible and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
+
+
+## Where the speaker stands (the world's entities).
+func _place() -> Node:
+	return get_parent().get_parent() if get_parent() != null else null
+
+
 func say(text: String) -> void:
+	if is_instance_valid(_last) and _last != self and _last._place() == _place():
+		_last.hush()
+	_last = self
 	lines = lines_of(text)
 	left = seconds_for(text)
+	told = false
 	_new = true
 	visible = not lines.is_empty()
 	modulate.a = 1.0
@@ -65,6 +85,7 @@ func _process(delta: float) -> void:
 	left -= delta
 	if left <= 0.0:
 		hush()
+		told = true
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
 	var screen: Rect2i = _screen()

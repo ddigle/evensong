@@ -27,12 +27,22 @@ class Cast:
 	var met: Dictionary[int, bool] = {}
 	## star_rain: whom each spot is for (instance ids; empty: whoever stands there).
 	var marks: PackedInt64Array = PackedInt64Array()
-	## bulwark: where it broke what flew in (for the picture).
+	## upheaval: how long what has risen stops shots after its last blow (ticks).
+	var cover: int = 0
+	## bulwark, upheaval: where it broke what flew in (for the picture).
 	var broken: PackedVector2Array = PackedVector2Array()
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
 		return delay + i * every
+
+	## How many ticks its rocks still stop shots (0: none, or no more).
+	func cover_left() -> int:
+		return maxi(lands_at(spots.size() - 1) + cover - age, 0) if cover > 0 else 0
+
+	## The tick it is gone from the list.
+	func over_at() -> int:
+		return lands_at(spots.size() - 1) + (maxi(Config.CHOICE_SHOW_TICKS, cover + Config.CHOICE_SINK_TICKS) if cover > 0 else Config.CHOICE_SHOW_TICKS)
 
 	## Whether feet at `pos` are past its end.
 	func past(pos: Vector2) -> bool:
@@ -108,6 +118,7 @@ func plan(id: StringName, p: Player, target: Vector2) -> Cast:
 	c.radius = Skills.num_f(id, "radius_px")
 	c.delay = Skills.num_i(id, "delay_ticks")
 	c.every = Skills.num_i(id, "step_ticks")
+	c.cover = Skills.num_i(id, "cover_ticks")
 	if Skills.at_point(id):
 		c.spots.append(target)
 	elif id == Skills.STAR_RAIN:
@@ -186,11 +197,12 @@ func _stands(foe: int) -> Vector2:
 	return Vector2.INF
 
 
-## A bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands: it breaks there.
+## A foe's bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands or into a rock that has risen: it breaks there.
+## One let go inside flies out (of a rock: as far as the next one).
 func stops(from: Vector2, to: Vector2) -> bool:
 	for c: Cast in list:
-		if c.skill == Skills.BULWARK and c.done == 0:
-			var mid: Vector2 = Combat.body_point(c.spots[0])
+		for i: int in c.done if c.cover_left() > 0 else int(c.skill == Skills.BULWARK and c.done == 0):
+			var mid: Vector2 = Combat.body_point(c.spots[i])
 			if from.distance_to(mid) > c.radius and to.distance_to(mid) <= c.radius:
 				c.broken.append(to)
 				return true
@@ -213,7 +225,7 @@ func step(players: Array[Player] = []) -> void:
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
 			_land(c, c.spots[c.done - 1])
-		if c.age < c.lands_at(c.spots.size() - 1) + Config.CHOICE_SHOW_TICKS:
+		if c.age < c.over_at():
 			going.append(c)
 	list = going
 

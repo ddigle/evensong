@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	_check_what_is_wall()
 	_check_wall_to_the_px()
 	_check_bulwark()
+	_check_rock_cover()
 	_check_line()
 	_check_line_by_wall()
 	_check_line_by_corner()
@@ -87,11 +88,18 @@ func _check_slot() -> void:
 			check(Skills.built(id) and Skills.is_skill(id), "%s has its numbers" % id)
 
 
-## Neither the lists whose order goes over the wire nor the kit know the choice skills.
+## Neither the lists whose order goes over the wire nor the kit know the choice skills. format-29 (v29): slot 3's cooldown and the request that
+## chooses are on the wire, the casts are not: while so, a session keeps the slot locked and its host refuses the request (tests/test_net_skills.gd).
 func _check_off_the_wire() -> void:
 	for id: StringName in Config.CHOICE_ROWS:
 		check(not Skills.ALL.has(id) and not Config.SKILLS.has(id), "%s: not among the wire's skills" % id)
-	check(not NetProtocol.SKILLS_COOLDOWN_SLOTS.has(Skills.Slot.CHOICE), "slot 3's cooldown is not sent: while so, a session keeps it locked")
+	var st: SkillState = SkillState.new()
+	st.start_cooldown(Skills.Slot.CHOICE, 77)
+	var sent: NetProtocol.SkillsState = NetProtocol.decode_skills(NetProtocol.encode_skills(1, st, false, true))
+	check(sent.ok and sent.state.cooldown(Skills.Slot.CHOICE) == 77, "slot 3's cooldown is sent (v29)")
+	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
+	p.skills_clock_external = true
+	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), &"", "and a session's player still has no skill there: its casts are not on the wire")
 
 
 ## The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.
@@ -174,6 +182,81 @@ func _check_upheaval() -> void:
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")
 	check_eq(root.pos, root_at, "and stays where it grew")
 	check_eq(root.stun_ticks, 0, "never thrown against anything")
+
+
+## The rocks stand two seconds after the last of them: what a foe or a leader shoots breaks on one that has risen, a player's arrow and his feet do not.
+func _check_rock_cover() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "miner", C.feet(Vector2i(10, 10)), Skills.UPHEAVAL)
+	var ps: Array[Player] = [p]
+	p.action_target = p.sim_position + Vector2(96, -2)
+	var c: ChoiceCasts.Cast = Skills.land(p, Skills.UPHEAVAL, a, ps).cast
+	var body: Vector2 = Combat.body_point(p.sim_position)
+	var ahead: Array[Vector2] = []
+	for spot: Vector2 in c.spots:
+		ahead.append(Combat.body_point(spot))
+	while c.done < 2:
+		a.casts.step(ps)
+	check(a.casts.stops(ahead[1] + Vector2(0, 15), ahead[1] + Vector2(0, 13)) and not a.casts.stops(ahead[-1] + Vector2(0, 15), ahead[-1] + Vector2(0, 13)),
+		"only where one has risen")
+	while c.done < c.spots.size():
+		a.casts.step(ps)
+	var hp: int = p.vitals.hp
+	check(_flies(a, ps, body + Vector2(150, 0), Vector2.LEFT) == "bulwark" and p.vitals.hp == hp and c.broken[-1].x > ahead[-1].x + 10.0, "from the front: it breaks on the last")
+	check_eq(_flies(a, ps, ahead[2] + Vector2(0, -60), Vector2.DOWN), "bulwark", "across them too")
+	check_eq(_flies(a, ps, ahead[2], Vector2.UP), "spent", "one let go among them flies out")
+	check_eq(_flies(a, ps, body + Vector2(-90, 0), Vector2.RIGHT), "player", "nothing stands behind him")
+	var walker: Player = player(d, "archer", c.spots[0] - Vector2(20, 0), &"")
+	for i: int in 120:
+		walker.tick_controls(Vector2i(1, 0), walker.sim_position + Vector2(40, 0), true, false, false, 1.0 / 60.0, false, false, false, -1)
+	check(walker.sim_position.x > c.spots[-1].x + c.radius, "who walks goes through (%s)" % walker.sim_position)
+	var foe: HereticSim = a.spawn_heretic(c.spots[-1] + Vector2(24, 0))
+	foe.stun_ticks = 400
+	a._let_go(p, Combat.Kind.ARROW, &"wood_bow", Combat.aim_code(Vector2.RIGHT), 3, 240.0, 60, 0)
+	for i: int in 40:
+		a.step(ps)
+	check_eq(foe.max_hp() - foe.hp, 3, "a player's arrow flies through them")
+	a.heretics.clear()
+	check_eq(c.cover, 2 * 60, "two seconds")
+	check(NamesKo.skill_does(Skills.UPHEAVAL).contains(NamesKo.span(c.cover) + " 동안"), "and the card says so: %s" % NamesKo.skill_does(Skills.UPHEAVAL))
+	while c.age < c.lands_at(c.spots.size() - 1) + c.cover - 1 and a.casts.list.has(c):
+		a.casts.step(ps)
+	var step_: Array[Vector2] = [ahead[2] + Vector2(0, 15), ahead[2] + Vector2(0, 13)]
+	check(c.cover_left() == 1 and a.casts.stops(step_[0], step_[1]), "to the last tick of two seconds")
+	a.casts.step(ps)
+	check(a.casts.list.has(c) and not a.casts.stops(step_[0], step_[1]), "then no more, while they sink")
+	for i: int in Config.CHOICE_SINK_TICKS:
+		a.casts.step(ps)
+	check(a.casts.list.is_empty(), "and are gone")
+	var other: Player = player(d, "paladin", C.feet(Vector2i(10, 14)), Skills.JUDGEMENT)
+	other.action_target = other.sim_position + Vector2(48, 0)
+	var sword: ChoiceCasts.Cast = Skills.land(other, Skills.JUDGEMENT, a, [other] as Array[Player]).cast
+	var under: Vector2 = Combat.body_point(sword.spots[0])
+	check(sword.done == 0 and not a.casts.stops(under + Vector2(0, sword.radius + 1.0), under), "nor does another skill's place stop anything")
+	var room: WorldData = P.open_dungeon()
+	var b: Arena = P.fight_on(room, P.test_room([P.SPOT] as Array[Vector2i]))
+	var m: Player = player(room, "miner", Arena.spawn_feet(P.SPOT + Vector2i(-3, 4)), Skills.UPHEAVAL)
+	m.action_target = m.sim_position + Vector2(40, -2)
+	var rocks: ChoiceCasts.Cast = Skills.land(m, Skills.UPHEAVAL, b, [m] as Array[Player]).cast
+	while rocks.done < 2:
+		b.casts.step()
+	var fire: BossFight.Bolt = _bolt(b, Combat.body_point(rocks.spots[0]) + Vector2(0, 30), Vector2.UP)
+	for i: int in 20:
+		if not fire.done:
+			b.boss._step_bolt(fire, [] as Array[Player])
+	check_eq(fire.stopped_by, "bulwark", "a leader's fire too")
+
+
+## How a foe's bolt from `at` along `way` ends (35 ticks of it).
+func _flies(a: Arena, ps: Array[Player], at: Vector2, way: Vector2) -> String:
+	ps[0].vitals.invuln_ticks = 0
+	var b: BossFight.Bolt = _bolt(a, at, way)
+	b.left = 35
+	while not b.done:
+		a._step_bolt(b, ps)
+	a.bolts.erase(b)
+	return b.stopped_by
 
 
 ## The line stops at a wall, flush with it, and gives a point even with the back to one.
@@ -871,6 +954,25 @@ func _check_no_mark_main() -> void:
 	a.hit_heretic(foe, 9999)
 	main.skill_impact(p, Skills.STAR_RAIN)
 	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
+	# format-29: a client that lost its host plays on alone in the host's world (Main._go_offline_combat). A game begun as a session never
+	# read --test-choice (Main._apply_test_options is the lone start's), so whatever his class chose in that world his slot stays as the
+	# session left it, empty, key 3 stays locked and the world's cell is as it was. (review: the flag is not turned on by hand here: that
+	# passed for a game no start makes.)
+	var archer: int = Config.CLASSES.find("archer")
+	p.skills.choice = Skills.SPIRIT_HERD
+	main._fill_choice(p)
+	check(not main.choice_on and p.skills.choice == Skills.SPIRIT_HERD, "without --test-choice Main leaves the slot as it is (what a tool put there stays)")
+	check(main.world_collection() != null and main.world_collection().choose(archer, 2), "setup: the world's archers chose the star rain")
+	p.skills.choice = &""  # SessionClient.on_welcome
+	main._fill_choice(p)
+	check_eq(p.skills.choice, &"", "nor does it fill an empty slot from the world's cell without the flag (nothing calls it then; asked here all the same)")
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	main._go_offline_combat()
+	check_eq([main.choice_on, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE), main.world_collection().chosen_at(archer)],
+		[false, &"", Skills.WHY_LOCKED, 2], "the host lost: nothing in the slot, key 3 locked, the world's cell as it was")
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.

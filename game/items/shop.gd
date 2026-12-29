@@ -28,9 +28,14 @@ const WHY_NOT_BOUGHT: String = "상인이 사지 않는 것"
 ## An item with durability whose price comes to 0 (broken, or nearly); with Config.SHOP_SELL_WORN_SCALED off, any worn one.
 const WHY_WORN_OUT: String = "다 닳아 값이 없다"
 const WHY_EMPTY: String = "빈 칸"
+## The day's money for the item's lane is spent (still_buys).
+const WHY_DAY: String = "오늘은 더 사지 않는 것"
 const WHY_NOT_SOLD: String = "상인이 팔지 않는 것"
 ## M8b (the host's BUY / SELL): the request's tile is not where the merchant stands on that map (or he stands nowhere).
 const WHY_NO_MERCHANT: String = "no merchant there"
+
+## still_buys() without a day: no end to it.
+const NO_LIMIT: int = 1 << 30
 
 ## M8b, IMPL test hook: the restock period step() uses (Config.SHOP_RESTOCK_TICKS; a test sets it shorter, --test-shop-restock,
 ## so a session test sees a restock within its time; the PROVISIONAL value itself is the config's).
@@ -62,6 +67,8 @@ class Deal:
 	var grade: int = 0
 	var money: int = 0
 	var left: int = 0
+	## A sale the day's money cut short (still_buys): the rest stays in the slot.
+	var cut: bool = false
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -134,6 +141,27 @@ static func pays_for_stack(stack: ItemStack) -> int:
 	if not Config.SHOP_SELL_WORN_SCALED:
 		return 0
 	return each * stack.durability / full
+
+
+## The lane of `item` (Config.SHOP_LANES; &"": he does not buy it).
+static func lane_of(item: StringName) -> StringName:
+	for lane: StringName in Config.SHOP_LANES:
+		if Config.SHOP_LANES[lane].has(Element.plain(item)):
+			return lane
+	return &""
+
+
+## The money the merchant still pays today for what is of `item`'s lane, in the world of progress `day` (null: NO_LIMIT).
+static func still_buys(item: StringName, day: WorldProgress) -> int:
+	if day == null:
+		return NO_LIMIT
+	var spent: int = day.bought.get(lane_of(item), 0)
+	return maxi(Config.SHOP_DAY_BUYS[clampi(day.altar_tier, 0, Config.SHOP_DAY_BUYS.size() - 1)] - spent, 0)
+
+
+## How many things at `each` he takes with `still` money for them: the last may cost more than what is left.
+static func takes(still: int, each: int) -> int:
+	return ceili(float(still) / each)
 
 
 ## How much money `inv` holds.
@@ -218,13 +246,13 @@ func buy(inv: Inventory, index: int) -> Deal:
 
 
 ## How many of the stack in `slot` of `inv` a sale of `want` (1, or the whole stack) moves: the most, up to `want`, whose money
-## fits (the slot itself counts as room once it is emptied); 0 when not even one does. `each` = the price of one.
-static func sellable(inv: Inventory, slot: int, want: int, each: int) -> int:
+## fits (the slot itself counts as room once it is emptied); 0 when not even one does. `each` = the price of one, `still` the day's money for it.
+static func sellable(inv: Inventory, slot: int, want: int, each: int, still: int = NO_LIMIT) -> int:
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null or each <= 0:
 		return 0
 	var room: int = inv.room_for(ItemDB.MONEY)
-	for k: int in range(mini(want, s.count), 0, -1):
+	for k: int in range(mini(mini(want, s.count), takes(still, each)), 0, -1):
 		var fits: int = room + (Config.STACK_MONEY if k == s.count else 0)
 		if k * each <= fits:
 			return k
@@ -233,8 +261,8 @@ static func sellable(inv: Inventory, slot: int, want: int, each: int) -> int:
 
 ## Why the stack in `slot` of `inv` may not be sold now (one, or `whole`: "" = it may): an empty slot, an item he does not buy,
 ## one worth nothing (worn out), not even one sale's money fitting. M8b: a session client marks it at once as a hint (the host
-## decides with sell()).
-static func sell_refusal(inv: Inventory, slot: int, whole: bool) -> String:
+## decides with sell()). `day`: the progress of the world whose day it is; its lane's money spent refuses too (null: no such limit).
+static func sell_refusal(inv: Inventory, slot: int, whole: bool, day: WorldProgress = null) -> String:
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null:
 		return WHY_EMPTY
@@ -243,6 +271,8 @@ static func sell_refusal(inv: Inventory, slot: int, whole: bool) -> String:
 	var each: int = pays_for_stack(s)
 	if each <= 0:
 		return WHY_WORN_OUT
+	if still_buys(s.id, day) <= 0:
+		return WHY_DAY
 	if sellable(inv, slot, s.count if whole else 1, each) < 1:
 		return WHY_FULL
 	return ""
@@ -250,15 +280,18 @@ static func sell_refusal(inv: Inventory, slot: int, whole: bool) -> String:
 
 ## Sells the stack in `slot` of `inv` to the merchant: one (`whole` false) or as many of it as the money fits (`whole` true).
 ## Refused, nothing changing, for an empty slot, an item he does not buy, one worth nothing (worn out) and when not even one
-## sale's money fits.
-func sell(inv: Inventory, slot: int, whole: bool) -> Deal:
+## sale's money fits. `day` as sell_refusal's: he takes no more than its lane has money for, and what he paid is written there.
+func sell(inv: Inventory, slot: int, whole: bool, day: WorldProgress = null) -> Deal:
 	var s: ItemStack = inv.stack_at(slot)
-	var why: String = sell_refusal(inv, slot, whole)
+	var why: String = sell_refusal(inv, slot, whole, day)
 	if not why.is_empty():
 		return Deal.refused(why, s.id if s != null else &"")
 	var each: int = pays_for_stack(s)
-	var n: int = sellable(inv, slot, s.count if whole else 1, each)
+	var most: int = takes(still_buys(s.id, day), each)
+	var want: int = s.count if whole else 1
+	var n: int = sellable(inv, slot, want, each, still_buys(s.id, day))
 	var d: Deal = Deal.new()
+	d.cut = n == most and n < want
 	d.item = s.id
 	d.grade = s.grade
 	d.count = n
@@ -268,6 +301,8 @@ func sell(inv: Inventory, slot: int, whole: bool) -> Deal:
 	assert(missed == 0, "sellable checked the room")
 	var after: ItemStack = inv.stack_at(slot)
 	d.left = after.count if after != null and after.id == d.item else 0
+	if day != null:
+		day.buy(lane_of(d.item), d.money)
 	return d
 
 

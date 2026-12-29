@@ -823,7 +823,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash, frame.interact, frame.aim,
-			frame.channel)
+			frame.channel, dash_cost())
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
@@ -1115,8 +1115,13 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 
 
+## What a dash takes of this player now: by the armour worn (Gear.dash_cost), never sent (the host and a client's prediction each read their bag).
+func dash_cost() -> int:
+	return Gear.dash_cost(inventory.armor) if gear_on else Config.DASH_STAMINA
+
+
 func _dash_ready() -> bool:
-	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA and (action_anim < 0
+	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (action_anim < 0
 		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
 
 

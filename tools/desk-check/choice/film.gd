@@ -174,7 +174,9 @@ func _film(a: Arena, name: String) -> void:
 		if ages.is_empty() and begun:
 			ages = _ages(a.casts.list[0])
 		if begun and a.casts.list[0].skill == Skills.BULWARK and a.casts.list[0].age % 40 == 30 and a.bolts.is_empty() and a.casts.list[0].done == 0:
-			_shoot(a, a.casts.list[0])
+			_shoot(a, a.casts.list[0].spots[0], [Vector2.LEFT, Vector2(0.6, 0.8)])
+		elif begun and a.casts.list[0].cover_left() > 0 and a.casts.list[0].age % 40 == 30 and a.bolts.is_empty():
+			_shoot(a, a.casts.list[0].spots[-1], [-a.casts.list[0].dir, a.casts.list[0].dir.orthogonal()])
 		if left < ages.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= ages[left]:
 			var age: int = a.casts.list[0].age
 			if View3D.live != null:
@@ -209,15 +211,20 @@ static func _ages(c: ChoiceCasts.Cast) -> PackedInt32Array:
 	for t: int in AFTER:
 		if last + t > out[-1]:
 			out.append(last + t)
+	if c.cover > 0:  # rocks that stand: whole, flashing (lit and not), sinking, the last of their dust
+		for t: int in [c.cover - 32, c.cover - 25, c.cover + 12, c.cover + 44]:
+			if last + t > out[-1]:
+				out.append(last + t)
 	return out
 
 
-## Bolts from two sides at the bulwark.
-static func _shoot(a: Arena, c: ChoiceCasts.Cast) -> void:
-	for way: Vector2 in [Vector2.LEFT, Vector2(0.6, 0.8)] as Array[Vector2]:
+## Bolts that fly `ways` at the bulwark or a rock with feet at `spot`.
+static func _shoot(a: Arena, spot: Vector2, ways: Array[Vector2]) -> void:
+	for way: Vector2 in ways:
 		var b: BossFight.Bolt = BossFight.Bolt.new()
-		b.id = 9000 + c.age + a.bolts.size()
-		b.origin = Combat.body_point(c.spots[0]) - way * 110.0
+		b.id = a.next_id
+		a.next_id += 1
+		b.origin = Combat.body_point(spot) - way * 110.0
 		b.pos = b.origin
 		b.dir = way
 		b.speed = 200.0

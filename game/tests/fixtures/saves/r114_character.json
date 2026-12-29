@@ -1,0 +1,156 @@
+{
+	"format": "evensong-character",
+	"version": 1,
+	"name": "r114",
+	"class": "paladin",
+	"saved": "2026-12-28T16:27:52",
+	"selected": 2,
+	"slots": [
+		{
+			"item": "stone_a",
+			"count": 2,
+			"grade": "none"
+		},
+		{
+			"item": "log",
+			"count": 2,
+			"grade": "none"
+		},
+		{
+			"item": "sword_t2_fire",
+			"count": 1,
+			"grade": "none",
+			"durability": 133
+		},
+		{
+			"item": "money",
+			"count": 10,
+			"grade": "none"
+		},
+		{
+			"item": "stone_a",
+			"count": 3,
+			"grade": "none"
+		},
+		{
+			"item": "dust_ice",
+			"count": 4,
+			"grade": "none"
+		},
+		null,
+		{
+			"item": "sword",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "crystal_ice",
+			"count": 3,
+			"grade": "none"
+		},
+		{
+			"item": "money",
+			"count": 137,
+			"grade": "none"
+		},
+		{
+			"item": "wild_healing",
+			"count": 3,
+			"grade": "fine"
+		},
+		{
+			"item": "dust_fire",
+			"count": 4,
+			"grade": "none"
+		},
+		{
+			"item": "rare_essence",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "pickaxe_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 41
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"armor": {
+		"item": "armor_t2_earth",
+		"count": 1,
+		"grade": "none",
+		"durability": 77
+	},
+	"seen": [
+		"armor_rare_fire",
+		"armor_rare_ice",
+		"armor_t1_earth",
+		"armor_t2",
+		"armor_t2_earth",
+		"armor_t2_ice",
+		"boss_relic",
+		"bow_t1_fire",
+		"bow_t1_ice",
+		"bow_t2",
+		"bow_t2_fire",
+		"crystal_earth",
+		"crystal_fire",
+		"crystal_ice",
+		"door",
+		"dust_earth",
+		"dust_fire",
+		"dust_ice",
+		"holy_light_t1_ice",
+		"holy_light_t2_earth",
+		"holy_water",
+		"ingot_copper",
+		"lantern",
+		"log",
+		"magic_circle",
+		"meat",
+		"money",
+		"pickaxe_t1",
+		"pickaxe_t1_fire",
+		"pickaxe_t2",
+		"pickaxe_t2_earth",
+		"potion_healing",
+		"rare_essence",
+		"relic_bench",
+		"saint_relic",
+		"seed_buff",
+		"seed_healing",
+		"sickle_t1_fire",
+		"sickle_t2_ice",
+		"stone_a",
+		"stone_floor",
+		"stone_wall",
+		"storage_chest",
+		"sword",
+		"sword_t1",
+		"sword_t1_earth",
+		"sword_t2_fire",
+		"torch",
+		"wild_healing",
+		"workbench"
+	],
+	"colors": {
+		"hair": 2,
+		"outfit": 3
+	},
+	"bag": {
+		"world": "r114",
+		"map": 0,
+		"x": 63,
+		"y": 56
+	}
+}

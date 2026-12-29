@@ -191,7 +191,8 @@ func entrance2_open() -> bool:
 	return WorldProgress.tier_of(self) >= Config.ENTRANCE2_TIER
 
 
-## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability.
+## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability (format-29: and what a piece's cell
+## holds besides, an inscription and tempered uses).
 class Chest:
 	extends RefCounted
 	var slots: Array[ItemStack] = []
@@ -516,9 +517,16 @@ func content_hash() -> String:
 	for i: int in HASH_LAYERS:
 		ctx.update(layers[i])
 	ctx.update(drops_bytes())
-	var held: PackedByteArray = chests_bytes()
+	var held: PackedByteArray = chests_hash_bytes()
 	if not held.is_empty():
 		ctx.update(held)  # M7a: only when a chest holds something (a world without one hashes as before)
+		# format-29: a chest's cells got two bytes more (EditLog.STACK_BYTES). The hash still takes the cells in the shape they had (so a world
+		# saved before format 7 hashes to the value in its file), and the two new bytes of every cell, after a tag of their own, only when one
+		# of them is not 0 (a piece with an inscription or tempered uses lies in a chest).
+		var marks: PackedByteArray = chests_marks()
+		if not marks.is_empty():
+			ctx.update(PackedInt64Array([CHEST_MARKS_HASH_TAG, marks.size()]).to_byte_array())
+			ctx.update(marks)
 	var floors: int = floor_piece_count()
 	if floors > 0:
 		ctx.update(PackedInt64Array([Layer.FLOOR_PIECE, floors]).to_byte_array())
@@ -533,7 +541,14 @@ func content_hash() -> String:
 		# so the golden hashes stay). The collection is one object on every map's data: only the surface's hash covers it.
 		ctx.update(PackedInt64Array([ZONE_HASH_TAG, rare_zone.center.x, rare_zone.center.y, rare_zone.radius]).to_byte_array())
 	if collection != null and map_id == Config.MAP_SURFACE:
-		ctx.update(PackedInt64Array([COLLECTION_HASH_TAG, collection.bits(), collection.kills]).to_byte_array())
+		# format-29: the registered rows are 16 bytes now. The hash still takes the first 64 rows as the one integer they were (so a world saved
+		# before format 7 hashes to the value in its file), and the rows from the 65th on, after a tag of their own, only when one of them is
+		# registered. A row's count and a class's chosen skill are not in it (a count moves often: host and guests would hash apart meanwhile).
+		var registered: PackedByteArray = collection.bits()
+		ctx.update(PackedInt64Array([COLLECTION_HASH_TAG, Collection.low_bits(registered), collection.kills]).to_byte_array())
+		var later: PackedByteArray = collection_rows_hash_bytes(registered)
+		if not later.is_empty():
+			ctx.update(later)
 	if progress != null and progress.altar_tier > 0 and map_id == Config.MAP_SURFACE:
 		# M12c: the altar's tier, after a tag of its own, only once it went up (the surface's: its light; a world at tier 0 hashes as before).
 		ctx.update(PackedInt64Array([PROGRESS_HASH_TAG, progress.altar_tier]).to_byte_array())
@@ -541,11 +556,23 @@ func content_hash() -> String:
 
 
 ## M8b: the shop stock's tag in content_hash (no layer index: the layers are 0..LAYER_COUNT - 1). M11c: the rare zone's, the collection's.
-## M12c: the altar tier's.
+## M12c: the altar tier's. format-29: the chest cells' inscriptions and tempered uses (right after the chests, chests_marks).
 const SHOP_HASH_TAG: int = 100
 const ZONE_HASH_TAG: int = 101
 const COLLECTION_HASH_TAG: int = 102
 const PROGRESS_HASH_TAG: int = 103
+const CHEST_MARKS_HASH_TAG: int = 104
+## format-29: the collection's rows from the 65th on (right after the collection's own, collection_rows_hash_bytes). The next free tag is 106.
+const COLLECTION_ROWS_HASH_TAG: int = 105
+
+
+## format-29: what content_hash adds for the registered rows `registered` (Collection.bits()) beyond the first 64: nothing while none of them
+## is registered (every world of a table of up to 64 rows), else their tag and the rows 64 to 127 as one integer.
+static func collection_rows_hash_bytes(registered: PackedByteArray) -> PackedByteArray:
+	var later: int = Collection.high_bits(registered)
+	if later == 0:
+		return PackedByteArray()
+	return PackedInt64Array([COLLECTION_ROWS_HASH_TAG, later]).to_byte_array()
 
 
 # --- storage chests (M7a) ----------------------------------------------------------------------
@@ -570,30 +597,52 @@ func held_chests() -> Array[Vector2i]:
 	return keys
 
 
-## Every chest that holds something, by its key row by row: u16 x, u16 y, then per slot u8 item index + 1 (0 = empty),
-## u8 count, u8 grade, u16 durability (EditLog.write_stack's form). Empty when no chest holds anything. M7c: the snapshot
-## carries these after a u16 count (net/world_snapshot.gd).
+## Every chest that holds something, by its key row by row: u16 x, u16 y, then per slot EditLog.write_stack's form (EditLog.STACK_BYTES:
+## u8 item index + 1 (0 = empty), u8 count, u8 grade, u16 durability, format-29: u8 inscription, u8 tempered uses). Empty when no chest holds
+## anything. M7c: the snapshot carries these after a u16 count (net/world_snapshot.gd).
 func chests_bytes() -> PackedByteArray:
-	var keys: Array[Vector2i] = held_chests()
 	var out: PackedByteArray = PackedByteArray()
-	if keys.is_empty():
-		return out
-	for k: Vector2i in keys:
+	for k: Vector2i in held_chests():
 		var at: int = out.size()
 		var slots: Array[ItemStack] = chests[k].slots
-		out.resize(at + 4 + 5 * slots.size())
+		out.resize(at + 4 + EditLog.STACK_BYTES * slots.size())
 		out.encode_u16(at, k.x)
 		out.encode_u16(at + 2, k.y)
 		for i: int in slots.size():
-			var st: ItemStack = slots[i]
-			var o: int = at + 4 + 5 * i
-			if st == null:
-				continue
-			out.encode_u8(o, ItemDB.index_of(st.id) + 1)
-			out.encode_u8(o + 1, st.count)
-			out.encode_u8(o + 2, st.grade)
-			out.encode_u16(o + 3, maxi(st.durability, 0))
+			EditLog.write_stack(out, at + 4 + EditLog.STACK_BYTES * i, slots[i])
 	return out
+
+
+## format-29: the chests as content_hash takes them: chests_bytes() as it was before a slot grew (EditLog.STACK_BYTES_V6 a slot: no
+## inscription, no tempered uses), so the hash of a world whose chests hold no such piece is what it was in every earlier build and file.
+func chests_hash_bytes() -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	var cell: PackedByteArray = PackedByteArray()
+	cell.resize(EditLog.STACK_BYTES)
+	for k: Vector2i in held_chests():
+		var at: int = out.size()
+		out.resize(at + 4)
+		out.encode_u16(at, k.x)
+		out.encode_u16(at + 2, k.y)
+		for st: ItemStack in chests[k].slots:
+			EditLog.write_stack(cell, 0, st)
+			out.append_array(cell.slice(0, EditLog.STACK_BYTES_V6))
+	return out
+
+
+## format-29: the two bytes chests_hash_bytes() leaves out of every slot (inscription, tempered uses: EditLog.write_stack's), chest by chest
+## and slot by slot in chests_bytes()'s order; empty when all of them are 0 (content_hash then adds nothing).
+func chests_marks() -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	var any: bool = false
+	for k: Vector2i in held_chests():
+		for st: ItemStack in chests[k].slots:
+			var inscription: int = st.inscription() if st != null else 0
+			var tempered: int = st.tempered_byte() if st != null else 0
+			out.append(inscription)
+			out.append(tempered)
+			any = any or inscription != 0 or tempered != 0
+	return out if any else PackedByteArray()
 
 
 # --- drops (M2b) -----------------------------------------------------------------------------

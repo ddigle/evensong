@@ -56,6 +56,7 @@ class Pending:
 	extends RefCounted
 	var frame: NetProtocol.InputFrame
 	var after: PlayerSim
+	var dash_cost: int = Config.DASH_STAMINA  # of the armour worn here when it was stepped: a replay asks for the same
 
 
 var data: WorldData
@@ -137,13 +138,14 @@ func step(dir: Vector2i) -> NetProtocol.InputFrame:
 
 
 ## One local tick: `frame` (look, request; a USE resolved into `anim` by the caller) is stepped at
-## once. Returns it numbered when it was recorded (see the class comment), or null.
-func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
+## once. Returns it numbered when it was recorded (see the class comment), or null. `dash_cost`: Player.dash_cost, by the bag the host last sent (an
+## armour changed on its way there: the next state sets the stamina right).
+func step_frame(frame: NetProtocol.InputFrame, dash_cost: int = Config.DASH_STAMINA) -> NetProtocol.InputFrame:
 	var was_acting: bool = sim.action >= 0 or sim.channel_tick > 0
 	var facing_before: int = sim.facing
 	var idle_before: bool = sim.vit.idle()
 	step_events = sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
-		frame.aim, channel_on_map(frame))
+		frame.aim, channel_on_map(frame), dash_cost)
 	_after_step(step_events)
 	# M5c: every frame of a purification channel too (they are the host's clock of it, like an action's).
 	var recorded: bool = frame.dir != Vector2i.ZERO or _last_dir != Vector2i.ZERO or frame.op != NetProtocol.Op.NONE \
@@ -157,6 +159,7 @@ func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
 	var p: Pending = Pending.new()
 	p.frame = frame
 	p.after = sim.copy()
+	p.dash_cost = dash_cost
 	next_seq += 1
 	pending.append(p)
 	if frame.op == NetProtocol.Op.SELECT:
@@ -299,7 +302,7 @@ func _replay(from: PlayerSim) -> void:
 	sim = from.copy()
 	for p: Pending in pending:
 		_after_step(sim.step(data, p.frame.dir, p.frame.look, anim_on_map(p.frame), p.frame.cell, Config.NET_TICK,
-			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame)), false)
+			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost), false)
 		p.after = sim.copy()
 
 

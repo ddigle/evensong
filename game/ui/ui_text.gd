@@ -41,6 +41,10 @@ static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color 
 	ci.draw_string(FONT, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, color)
 
 
+## A number stays on the line of this word ("피해 13").
+const WITH_NUMBER: String = "피해"
+
+
 ## 2-3: `text` broken at its line breaks and its spaces into lines at most `w` px wide (a word wider than that is broken where it must be).
 static func wrap(text: String, w: int) -> PackedStringArray:
 	text = Pad.words(text)  # before it is cut into lines: a word to change may stand over a break
@@ -52,6 +56,9 @@ static func wrap(text: String, w: int) -> PackedStringArray:
 			if width(longer) <= w:
 				line = longer
 				continue
+			if line.ends_with(" " + WITH_NUMBER) and word.left(1).is_valid_int():
+				line = line.trim_suffix(" " + WITH_NUMBER)
+				word = WITH_NUMBER + " " + word
 			if not line.is_empty():
 				out.append(line)
 			line = word

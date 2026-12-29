@@ -1612,6 +1612,26 @@ func _check_takes(main: Main, view: View3D) -> void:
 	t.follow(p, 0.0)
 	check_eq(t.flying.size(), 0, "what comes after it has no place of its own")
 	t._more.clear()
+	# handed over: it goes there, and only then what is given for it comes from there
+	var there: Vector2 = p.position + Vector2(20, 0)
+	Takes3D.handed(&"log", 5, p.position, there)
+	p.inventory.add(&"money", 12)
+	t.follow(p, 0.0)
+	var out: Array[Takes3D.Flight] = t.flying.filter(func(f: Takes3D.Flight) -> bool: return f.to == there)
+	var back: Array[Takes3D.Flight] = t.flying.filter(func(f: Takes3D.Flight) -> bool: return not f.to.is_finite())
+	check(out.size() == Takes3D.EACH and back.size() == Takes3D.EACH and back.all(func(f: Takes3D.Flight) -> bool: return absf(f.from.x - there.x) <= 4.0),
+		"%d there, %d back from there" % [out.size(), back.size()])
+	t.follow(p, Takes3D.SEC * 0.6)
+	check(out[0].pic.visible and not back[0].pic.visible, "the money has not set out yet")
+	t.follow(p, Takes3D.SEC * 0.9)
+	check(not t.flying.has(out[0]) and back[0].pic.visible, "the thing is there, the money on its way")
+	t.follow(p, Takes3D.SEC * 4.0)
+	p.inventory.add(&"stone_a", 1)
+	w.data.drops[id] = WorldData.Drop.new(id, &"stone_a", 1, 0, Vector2i(p.position))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
+	t.follow(p, 0.0)
+	check(t.flying.size() == 1 and t.flying[0].t == 0.0, "what he takes next flies at once")
+	t.follow(p, Takes3D.SEC * 2.0)
 	var c: Vector2i = Vector2i((p.position / Config.TILE).floor())
 	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 1))).is_finite(), "a hit that breaks nothing")
 	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)).is_finite(), "a tree that grows")
@@ -1703,6 +1723,18 @@ func _check_casts(main: Main, view: View3D) -> void:
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
 		a.heretics.erase(struck)
 	p.skills.choice = &""
+	# the miner's rocks stand as long as they give cover, flash before it ends, and sink with it
+	p.action_target = p.sim_position + Vector2(96, 0)
+	var rocks: ChoiceCasts.Cast = a.casts.begin(Skills.UPHEAVAL, p, 1)
+	var seen: Array[int] = [0, 0, 0]  # ticks they stood dark, stood lit, stood though they stop nothing
+	while not a.casts.list.is_empty():
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+		if rocks.done == rocks.spots.size() and view.casts._shows.has(rocks.id) and not view.casts._shows[rocks.id].rocks.is_empty():
+			var rim: Variant = view.casts._shows[rocks.id].rocks[0].get_instance_shader_parameter(&"rim")
+			seen[2 if rocks.cover_left() == 0 else 0 if rim == null or rim == Vector3.ZERO else 1] += 1
+	check(seen[0] + seen[1] == 2 * 60 and seen[1] > 14 and seen[1] < 28 and seen[2] == 0, "the rocks stand two seconds and flash at the end: %s" % [seen])
+	check(view.casts._shows.is_empty(), "and nothing of them stays")
 	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
 	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
 	p.action_target = held.pos

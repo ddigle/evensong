@@ -278,11 +278,11 @@ func _act(a: Arena, p: Player, blow: Combat.Attack) -> void:
 	if p.action_anim < 0 and _danger(a, p.sim_position) > 0.0:
 		way = _best(p, func(at: Vector2) -> float: return -_danger(a, at) * 100.0 - at.distance_to(p.sim_position) * 0.1, 15.0)
 		shoots = false
-	var dash: bool = blow_near and p.action_anim < 0 and p.vitals.stamina >= Config.DASH_STAMINA
+	var dash: bool = blow_near and p.action_anim < 0 and p.vitals.stamina >= p.dash_cost()
 	if dash:
 		way = _off(a, p)
 		dash = way != Vector2i.ZERO
-	elif melee and p.action_anim < 0 and clear and least > 26.0 and least < 72.0 and p.vitals.stamina >= 2 * Config.DASH_STAMINA:
+	elif melee and p.action_anim < 0 and clear and least > 26.0 and least < 72.0 and p.vitals.stamina >= 2 * p.dash_cost():
 		dash = true  # after who keeps away from him
 	if _free_left > 0:
 		shoots = reaches and not _leaves
