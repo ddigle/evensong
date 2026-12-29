@@ -1680,6 +1680,8 @@ func ensure_combat(id: int) -> bool:
 			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
+	if id == Config.MAP_DUNGEON:
+		a.runner = Runner.new()
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -3072,6 +3074,15 @@ func _note_procession() -> void:
 		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
 
 
+## The last one of a fight runs for help, is caught or has called them: said.
+func _note_runner() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	if a == null or a.runner == null:
+		return
+	for e: StringName in a.runner.take_events():
+		hud.note(NamesKo.RUNNER[e], Config.NOTE_GOAL_MS)
+
+
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3131,6 +3142,7 @@ func _guide_tick() -> void:
 		return
 	_note_ambush()
 	_note_chapel()
+	_note_runner()
 	_note_procession()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0

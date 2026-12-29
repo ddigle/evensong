@@ -501,6 +501,7 @@ func _check_milestone_fits() -> void:
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.CHAPEL.values())
+	lines.append_array(NamesKo.RUNNER.values())
 	for turn: int in 8:
 		var toward: Vector2 = Vector2.RIGHT.rotated(TAU * turn / 8.0)
 		lines.append(NamesKo.procession_comes(toward))
