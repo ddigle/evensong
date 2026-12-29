@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear

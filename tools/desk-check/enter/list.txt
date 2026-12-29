@@ -1,0 +1,1 @@
+script|enter.gd|--map=new --test-no-creatures

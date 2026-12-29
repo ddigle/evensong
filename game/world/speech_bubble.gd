@@ -2,7 +2,8 @@ class_name SpeechBubble
 extends Node2D
 ## R92: what someone says, over its head: an ivory bubble (the merchant's prompt's colours, brief §4) with dark Galmuri9 letters at their own
 ## pixel size (UiText), wrapped at Config.BUBBLE_TEXT_W, unshaded so it reads at night, over every figure. The node stands at the speaker's
-## head: the point under the bubble stays there, the bubble itself slides to keep inside the screen (box). It goes by itself after a time from
+## head: the point under the bubble stays there, the bubble itself slides to keep inside the screen (box) and beside the local player's own figure (aside), who would be gone under what is
+## said to him by someone south of him. It goes by itself after a time from
 ## the text's length (seconds_for).
 
 const PAD: Vector2i = Vector2i(6, 4)
@@ -12,9 +13,18 @@ const PAPER: Color = Color8(0xef, 0xe3, 0xc6)
 const EDGE: Color = Color8(0x1a, 0x17, 0x14)
 const SHADE: Color = Color8(0xd2, 0xbf, 0x9a)
 const INK: Color = Color8(0x3a, 0x28, 0x1e)
+## PROVISIONAL (view only): what is kept clear of the local player's figure, from his feet: half as wide, and as high; with a gap round it.
+const HIM: Vector2i = Vector2i(12, 34)
+const GAP: int = 3
+## PROVISIONAL: it changes sides once the other is nearer by so much, and slides there at so many px a second.
+const STAY_PX: int = 32
+const SLIDE: float = 600.0
 
 var lines: PackedStringArray = []
 var left: float = 0.0
+## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
+var _by: float = 0.0
+var _new: bool = true
 
 
 func _init() -> void:
@@ -31,6 +41,7 @@ func _init() -> void:
 func say(text: String) -> void:
 	lines = lines_of(text)
 	left = seconds_for(text)
+	_new = true
 	visible = not lines.is_empty()
 	modulate.a = 1.0
 	queue_redraw()
@@ -53,6 +64,10 @@ func _process(delta: float) -> void:
 		hush()
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
+	var screen: Rect2i = _screen()
+	var to: float = aside(box(size_of(lines), Vector2i.ZERO, screen), screen, _him(), 0 if _new else signi(roundi(_by)))
+	_by = to if _new else move_toward(_by, to, delta * SLIDE)
+	_new = false
 	queue_redraw()
 
 
@@ -90,6 +105,36 @@ static func box(size: Vector2i, at: Vector2i, screen: Rect2i) -> Rect2i:
 	return Rect2i(p, size)
 
 
+## How far (px, + east) a bubble at `b` goes to leave `him` (the local player's figure) clear, inside `screen`: the shorter way, or the `side`
+## (-1, 1; 0: none) it already stands on unless that is much the longer. With room on neither side, as far as it can to the one with more.
+static func aside(b: Rect2i, screen: Rect2i, him: Rect2i, side: int = 0) -> int:
+	if not b.intersects(him):
+		return 0
+	var free: Rect2i = screen.grow(-Config.BUBBLE_MARGIN_PX)
+	var west: int = him.position.x - b.end.x
+	var east: int = him.end.x - b.position.x
+	var west_over: int = maxi(free.position.x - (b.position.x + west), 0)
+	var east_over: int = maxi(b.end.x + east - free.end.x, 0)
+	if west_over == east_over:
+		return east - east_over if east + west <= side * STAY_PX else west + west_over
+	return west + west_over if west_over < east_over else east - east_over
+
+
+## The local player's figure as the 3D view shows it, in this node's space (empty: it is not on).
+func _him() -> Rect2i:
+	if View3D.live == null or not is_instance_valid(View3D.live.cards.hero):
+		return Rect2i()
+	var cards: Cards3D = View3D.live.cards
+	var foot: Vector2i = Vector2i((cards.hero_at - cards.up_of(cards.hero_at) - shown_at()).round())
+	return Rect2i(foot - Vector2i(HIM.x, HIM.y), Vector2i(HIM.x * 2, HIM.y)).grow(GAP)
+
+
+## Where it is drawn now, in this node's space.
+func place() -> Rect2i:
+	var b: Rect2i = box(size_of(lines), Vector2i.ZERO, _screen())
+	return Rect2i(b.position + Vector2i(roundi(_by), 0), b.size)
+
+
 ## Where the 3D view's upper picture has it: moved over the speaker's head there (Cards3D.up_of).
 func shown_at() -> Vector2:
 	var speaker: Node2D = get_parent() as Node2D
@@ -111,7 +156,7 @@ func _screen() -> Rect2i:
 func _draw() -> void:
 	if lines.is_empty():
 		return
-	var b: Rect2i = box(size_of(lines), Vector2i.ZERO, _screen())
+	var b: Rect2i = place()
 	# the edge with its corners cut, the paper, a shade along its foot
 	draw_rect(Rect2i(b.position + Vector2i(1, 0), b.size - Vector2i(2, 0)), EDGE)
 	draw_rect(Rect2i(b.position + Vector2i(0, 1), b.size - Vector2i(0, 2)), EDGE)
