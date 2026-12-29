@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ## the game sends (its own cap, pace and elites), and starts again whole and with his potions where he fell. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
 ##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] (and fight_bot.gd's flags)
-## Its lines end with the wear of his weapon (a point a swing, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
+## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe).
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
@@ -15,7 +15,10 @@ var _player: Player
 var _worn: Dictionary[ItemStack, int] = {}
 var _wear: Dictionary[ItemStack, int] = {}
 var _dead: Dictionary[int, bool] = {}
+var _killed: int = 0
+var _elites: int = 0
 var _fell: int = 0
+var _kinds: Dictionary[String, int] = {}
 var _drunk: int = 0
 var _bottles: int = 0
 
@@ -46,6 +49,9 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	_worn.clear()
 	_wear.clear()
 	_dead.clear()
+	_killed = 0
+	_elites = 0
+	_kinds.clear()
 	_fell = 0
 	_drunk = 0
 	_bottles = potions
@@ -76,14 +82,24 @@ func _gear() -> Array[ItemStack]:
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.way_tiles = WAY_FAR
+	bot.roams = true
 	for s: ItemStack in _wear:
 		_wear[s] += _worn[s] - s.durability
 		if s.durability * 4 < s.max_durability():  # as if mended
 			s.durability = s.max_durability()
 		_worn[s] = s.durability
 	for h: HereticSim in a.heretics:
-		if not h.alive() and not _dead.has(h.id):
-			_dead[h.id] = h.elite
+		if h.alive():
+			_dead.erase(h.id)  # a priest had it up again
+		elif not _dead.has(h.id):
+			_dead[h.id] = true
+			if h.killer != _player.get_instance_id():
+				continue  # it burst by itself, or fell to one that did
+			_killed += 1
+			_elites += int(h.elite)
+			if h.elite:
+				var what: String = "%s%s" % [h.kind, "*" if h.trick else ""]
+				_kinds[what] = _kinds.get(what, 0) + 1
 	var bottles: int = _player.inventory.count_of(&"potion_healing")
 	_drunk += maxi(_bottles - bottles, 0)
 	_bottles = bottles
@@ -93,8 +109,8 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 		_player.vitals.hp = Config.PLAYER_HP_MAX
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d fell=%d drunk=%d" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _dead.size(),
-		_dead.values().count(true), _fell, _drunk]
+	bot.fight.note = "worn=%s killed=%d elites=%d fell=%d drunk=%d kinds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
+		_elites, _fell, _drunk, ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]]))]
 
 
 func won(_a: Arena) -> bool:
