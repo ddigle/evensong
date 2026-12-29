@@ -29,9 +29,14 @@ var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
 var choice: StringName = &""
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0
-## Paladin: ticks since he last took damage (counts up to the decay delay) and the decay rhythm.
+## Paladin: ticks since he last took damage (counts up to the decay delay) and the decay rhythm. A thief: since a blade of his last met somebody.
 var since_hurt: int = 0
 var decay_tick: int = 0
+## Thief: which blade of the pair his next swing is (0, 1: Thief.second).
+var blade: int = 0
+## Thief: how often a blow broke his run, and what the last one took of it (Thief.broken), for the picture: spent, it is not broken.
+var breaks: int = 0
+var broke: int = 0
 ## Archer: the rhythm of the focus (ticks since the last point gained or lost) and whether he moved on the last tick (the
 ## rhythm starts over when that changes).
 var focus_tick: int = 0
@@ -60,6 +65,9 @@ func copy() -> SkillState:
 	c.resource = resource
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick
+	c.blade = blade
+	c.breaks = breaks
+	c.broke = broke
 	c.focus_tick = focus_tick
 	c.was_moving = was_moving
 	c.refused_slot = refused_slot
@@ -77,7 +85,8 @@ func copy() -> SkillState:
 func same_as(o: SkillState) -> bool:
 	return o != null and cooldowns == o.cooldowns and resource == o.resource and since_hurt == o.since_hurt \
 		and decay_tick == o.decay_tick and focus_tick == o.focus_tick and was_moving == o.was_moving \
-		and ward_pct == o.ward_pct and ward_ticks == o.ward_ticks and zeal_pct == o.zeal_pct and zeal_ticks == o.zeal_ticks 		and zeal_from_prayer == o.zeal_from_prayer
+		and ward_pct == o.ward_pct and ward_ticks == o.ward_ticks and zeal_pct == o.zeal_pct and zeal_ticks == o.zeal_ticks \
+		and blade == o.blade and zeal_from_prayer == o.zeal_from_prayer
 
 
 ## Ticks left before slot `slot` may be used again (0 = ready).
@@ -138,6 +147,8 @@ func tick(class_id: String, moving: bool, alive: bool) -> void:
 		if zeal_ticks == 0:
 			zeal_pct = 0
 			zeal_from_prayer = false
+	if class_id == Thief.ID:
+		Thief.tick(self, alive)
 	if not alive:
 		return
 	match class_id:

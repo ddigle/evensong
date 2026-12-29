@@ -24,6 +24,8 @@ const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
 const WHY_NOTHING_ALIKE: String = "nothing alike in the bag"
 const WHY_ALIKE_FULL: String = "chests with its like full"
+const WHY_LEFT: String = "what is alike is to stay"
+const WHY_STAYS_ANYWAY: String = "never put away at once"
 const WHY_REACH: String = "out of reach"
 
 
@@ -203,27 +205,44 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 const STOWED: Array[ItemDB.Kind] = [ItemDB.Kind.MATERIAL, ItemDB.Kind.GATHERABLE, ItemDB.Kind.SEED, ItemDB.Kind.BUILD]
 
 
-## What stow did: how many of which item went over, in the bag's order, whether any went into another chest than the first, and whether some
-## stayed for want of room.
+## Whether stow puts stack `s` away where it finds its like: what a player may say is to stay (ChestPanel.stays).
+static func stowable(s: ItemStack) -> bool:
+	return s != null and s.max_durability() <= 0 and STOWED.has(s.def().kind)
+
+
+## What stow did: how many of which item went over, in the bag's order, whether any went into another chest than the first, whether some
+## stayed for want of room, and whether some with its like in a chest was left because it is to stay.
 class Stowed:
 	extends RefCounted
 	var items: Dictionary[StringName, int] = {}
 	var beside: bool = false
 	var full: bool = false
+	var left: bool = false
+	## In a session (stow_at): why nothing was looked at ("" = it was), and the chest slot edits of what went over.
+	var why: String = ""
+	var edits: Array[EditLog.WorldEdit] = []
+
+
+## IMPL (stow_mask, stow's `only`): every slot past the hotbar.
+const EVERY_SLOT: int = 0xFFFF
 
 
 ## Puts every stack of `inv` past the hotbar that is of a STOWED kind into those of `chests` that already hold the same item, the first of them
-## first (Crafting.chests_about); what fits in none of them stays where it is. Nothing starts a new sort in a chest (docs/design/gear.md, ○).
-static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
+## first (Crafting.chests_about); what fits in none of them stays where it is. Nothing starts a new sort in a chest (docs/design/gear.md, ○). An item named in `stays` stays,
+## every stack and grade of it; so does what lies in a slot `only` has no bit for (bit 0: the first slot past the hotbar).
+static func stow(inv: Inventory, chests: Array[WorldData.Chest], stays: Array[StringName] = [], only: int = EVERY_SLOT) -> Stowed:
 	var done: Stowed = Stowed.new()
 	var short: bool = false
 	for slot: int in range(inv.hotbar_size, inv.size()):
 		var s: ItemStack = inv.stack_at(slot)
-		if s == null or s.max_durability() > 0 or not STOWED.has(s.def().kind):
+		if not stowable(s) or only & (1 << (slot - inv.hotbar_size)) == 0:
 			continue
 		for chest: WorldData.Chest in chests:
 			if not chest.slots.any(func(o: ItemStack) -> bool: return o != null and o.id == s.id):
 				continue
+			if stays.has(s.id):
+				done.left = true
+				break
 			var n: int = put_in(chest.slots, s, s.count)
 			done.full = n < s.count  # the next that holds it may take the rest
 			if n > 0:
@@ -236,6 +255,53 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest]) -> Stowed:
 		done.full = false
 	done.full = short
 	return done
+
+
+## The slots a session's host is asked to put away (NetProtocol.Op.STOW; stow's `only`): those with something that goes and is not in `stays`. What is
+## to stay is thus never named to the host, and a thing that came into an empty slot meanwhile is not asked for.
+static func stow_mask(inv: Inventory, stays: Array[StringName]) -> int:
+	var out: int = 0
+	for slot: int in range(inv.hotbar_size, inv.size()):
+		var s: ItemStack = inv.stack_at(slot)
+		if stowable(s) and not stays.has(s.id):
+			out |= 1 << (slot - inv.hotbar_size)
+	return out
+
+
+## What stow would do, with nothing moved: a session's guest says from it why nothing goes, without asking the host.
+static func stow_look(inv: Inventory, chests: Array[WorldData.Chest], stays: Array[StringName]) -> Stowed:
+	var bag: Inventory = Inventory.new(inv.size(), inv.hotbar_size)
+	for i: int in inv.size():
+		bag.slots[i] = inv.slots[i].copy() if inv.slots[i] != null else null
+	var there: Array[WorldData.Chest] = []
+	for c: WorldData.Chest in chests:
+		var twin: WorldData.Chest = WorldData.Chest.new(c.slots.size())
+		twin.slots = copy_slots(c)
+		there.append(twin)
+	return stow(bag, there, stays)
+
+
+## A STOW request (the host): transfer's checks of the chest and the reach, then stow of the slots `only` names into that chest and those about it
+## (Crafting.chests_about), with an edit for each chest slot that changed. Nothing moved: `items` is empty.
+static func stow_at(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i, only: int) -> Stowed:
+	var none: Stowed = Stowed.new()
+	if data == null or not data.in_bounds(c) or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_CHEST:
+		none.why = WHY_NO_CHEST
+		return none
+	var rect: Rect2i = data.footprint_at(c)
+	if not still_at(data, feet, rect):
+		none.why = WHY_REACH
+		return none
+	var chests: Array[WorldData.Chest] = Crafting.chests_about(data, rect)
+	var before: Array[Array] = []
+	for chest: WorldData.Chest in chests:
+		before.append(copy_slots(chest))
+	var m: Stowed = stow(inv, chests, [], only)
+	for i: int in chests.size():
+		var was: Array[ItemStack] = before[i]
+		var key: Vector2i = data.chests.find_key(chests[i])
+		m.edits.append_array(slot_edits(key, was, chests[i]))
+	return m
 
 
 ## The `n` items `chest` holds most of, every stack and grade of one together, the most first (as many: in the order they lie). None

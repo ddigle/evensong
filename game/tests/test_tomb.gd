@@ -11,6 +11,13 @@ class Made:
 	var a: Arena
 	var p: Player
 	var ps: Array[Player]
+	var heard: Array[int] = []
+
+	## What its arena said since the last look (Arena.told).
+	func heard_now() -> Array[int]:
+		var out: Array[int] = heard.duplicate()
+		heard.clear()
+		return out
 
 var _nodes: Array[Node] = []
 var _dir: String = ""
@@ -63,6 +70,7 @@ func _made(s: int) -> Made:
 	out.a = a
 	out.p = p
 	out.ps = [p]
+	a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: out.heard.append(note))
 	return out
 
 
@@ -88,9 +96,9 @@ static func _run(a: Arena, players: Array[Player], n: int) -> void:
 
 
 static func _open(a: Arena, players: Array[Player]) -> void:
-	_apply(a.data, a.tomb.press())
+	_apply(a.data, a.tomb.press(a, players[0]))
 	_run(a, players, Tomb.SURE_FROM_TICKS + 1)
-	_apply(a.data, a.tomb.press())
+	_apply(a.data, a.tomb.press(a, players[0]))
 
 
 ## Opened, and its first pack up.
@@ -166,11 +174,11 @@ static func _index(gen: DungeonGen.Layout, floor: Rect2i) -> int:
 
 func _check_spot() -> void:
 	var size: Vector2i = DungeonSet.OLD.sizes[Config.MAP_DUNGEON2]
-	var rooms: Array[Rect2i] = QuietRooms.tombs(1, size, Config.MAP_DUNGEON2)
+	var rooms: Array[Rect2i] = QuietRooms.tombs(2, size, Config.MAP_DUNGEON2)
 	var first: Rect2i = Tomb.rect_in(rooms[0])
 	var next: Rect2i = Tomb.rect_in(rooms[1])
 	for what: String in ["torch beside it", "wall beside it", "somebody there", "a drop there", "a floor laid there"]:
-		var d: WorldData = DungeonGen.build(1, size, Config.MAP_DUNGEON2)[0]
+		var d: WorldData = DungeonGen.build(2, size, Config.MAP_DUNGEON2)[0]
 		check_eq(Tomb.spot(d, rooms, []), first, "in the first room")
 		var bodies: Array[Vector2] = []
 		match what:
@@ -196,15 +204,15 @@ func _check_opened(s: int) -> void:
 	var t: Tomb = a.tomb
 	a.spawning = false
 	_run(a, ps, 30)
-	check(t.press().is_empty() and t.take_events() == ([&"warned"] as Array[StringName]), "the first press warns")
+	check(t.press(a, p).is_empty() and made.heard_now() == [NetProtocol.Note.TOMB_WARNED], "the first press warns")
 	_run(a, ps, Tomb.SURE_FROM_TICKS - 1)
-	check(t.press().is_empty() and t.take_events().is_empty(), "a second at once is the same press")
+	check(t.press(a, p).is_empty() and made.heard_now().is_empty(), "a second at once is the same press")
 	_run(a, ps, Config.TOMB_SURE_TICKS)
-	check(t.press().is_empty() and t.take_events() == ([&"warned"] as Array[StringName]), "too late: it warns again")
+	check(t.press(a, p).is_empty() and made.heard_now() == [NetProtocol.Note.TOMB_WARNED], "too late: it warns again")
 	_run(a, ps, Tomb.SURE_FROM_TICKS + 1)
-	var edits: Array[EditLog.WorldEdit] = t.press()
+	var edits: Array[EditLog.WorldEdit] = t.press(a, p)
 	check_eq(edits.size(), t.rect.get_area(), "the second opens it")
-	check(t.take_events() == ([&"opened"] as Array[StringName]) and a.heretics.is_empty(), "said, and nobody is up yet")
+	check(made.heard_now() == [NetProtocol.Note.TOMB_OPENED] and a.heretics.is_empty(), "said, and nobody is up yet")
 	_apply(a.data, edits)
 	check_eq(a.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_OPEN), t.rect.get_area(), "open, all of it")
 	_run(a, ps, Config.TOMB_RISE_TICKS - 1)
@@ -347,14 +355,14 @@ func _check_won() -> void:
 	var made: Made = _rooted(1)
 	var a: Arena = made.a
 	var t: Tomb = a.tomb
-	t.take_events()
+	made.heard_now()
 	var hounds: int = _living(a, HereticSim.HOUND)
 	var before: int = a.data.drops.size()
 	_kill(a, [t.root] as Array[HereticSim])
 	var edits: Array[EditLog.WorldEdit] = a.step(made.ps)
 	check_eq(edits.filter(func(e: EditLog.WorldEdit) -> bool: return e.kind != EditLog.Kind.DROP_PUT and e.kind != EditLog.Kind.DROP_REMOVE).size(), t.rect.get_area(), "empty and the reward in one go")
 	_apply(a.data, edits)
-	check(_value(a.data, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY and t.take_events() == ([&"won"] as Array[StringName]), "the root dead: empty, and said")
+	check(_value(a.data, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY and made.heard_now() == [NetProtocol.Note.TOMB_WON], "the root dead: empty, and said")
 	check_eq(_living(a, HereticSim.HOUND), hounds, "the hounds stay, ordinary ones")
 	var ore: int = 0
 	var crystals: int = 0
@@ -565,18 +573,32 @@ func _check_main() -> void:
 	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB[0], "the words before")
 	main.net.role = NetSession.Role.CLIENT
 	main.hud.clear_refusal()
-	check(main.pick_up() and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_SEALED and t.sure == 0 and main.net.local_ops.is_empty(), "in a session it stays shut, and no request goes out")
+	check(main.pick_up() and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_SEALED and t.sure == 0 and main.net.local_ops.size() == 1
+		and main.net.local_ops[0].op == NetProtocol.Op.PICKUP, "in a session the host is asked")
+	var asked: NetProtocol.InputFrame = Main.request(NetProtocol.Op.PICKUP)
+	asked.cell = Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)
+	check_eq(RequestHint.refused(main.player, asked, RequestHint.Around.new())[0], "", "and this machine does not say there is nothing")
+	main.net.local_ops.clear()
+	var friend: NetMember = NetMember.new()
+	friend.class_id = "archer"
+	main.net.members[3] = friend
+	main._on_told(NetProtocol.Note.TOMB_WARNED, t.rect.position, 3, Config.MAP_DUNGEON2)
+	check(main.hud._note_texts.has(NamesKo.tomb_friend("", "archer")) and not main.hud._note_texts.has(NamesKo.TOMB_WARNED), "a friend's press: who it was")
+	main.net.members.erase(3)
+	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB[1], "the next F would open it")
+	main.net.role = NetSession.Role.OFFLINE
+	_step(main, Config.TOMB_SURE_TICKS + 1)
+	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB[0], "for so long")
 	main.net.role = NetSession.Role.OFFLINE
 	check(main.pick_up() and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_SEALED, "one press: shut")
 	_step(main, Tomb.SURE_FROM_TICKS + 1)
-	check(main.hud._note_texts.has(NamesKo.TOMB[&"warned"]), "warned")
+	check(main.hud._note_texts.has(NamesKo.TOMB_WARNED), "warned")
 	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB[1], "the words after")
 	check(main.pick_up() and d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_OPEN) == t.rect.get_area(), "two: open")
 	_step(main, 1)
-	check(main.hud._note_texts.has(NamesKo.TOMB[&"opened"]), "said")
+	check(main.hud._note_texts.has(NamesKo.TOMB_OPENED), "said")
 	check(fixtures.nodes[t.rect.position].name == &"TombOpen" and not fixtures.light_nodes.has(t.rect.position) and fixtures.verify()["mismatches"] == 0, "drawn open, its candles out")
 	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)), NamesKo.TOMB_OPEN, "F on it now")
-	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1), true), NamesKo.TOMB_SESSION, "in a session it does not end: said so")
 	_step(main, Config.TOMB_RISE_TICKS + LATE)
 	while t.root == null and not t.pack.is_empty():
 		_kill(main.arenas[Config.MAP_DUNGEON2], t.pack)
@@ -584,7 +606,7 @@ func _check_main() -> void:
 	check(t.root != null, "the root is up")
 	_kill(main.arenas[Config.MAP_DUNGEON2], [t.root] as Array[HereticSim])
 	_step(main, 2)
-	check(main.hud._note_texts.has(NamesKo.TOMB[&"won"]) and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "won, and said")
+	check(main.hud._note_texts.has(NamesKo.TOMB_WON) and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "won, and said")
 	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)), NamesKo.TOMB_EMPTY, "F on the empty one")
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=tomb"])))
 	check(main.player.sim_position == _before(t.rect), "--test-room=tomb")

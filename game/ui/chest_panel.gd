@@ -13,6 +13,8 @@ extends Node2D
 ## R83 (together-8): `half` = a Shift-click, half the stack.
 signal store_requested(slot: int, half: bool)
 signal take_requested(slot: int, half: bool)
+## A right click on inventory slot `slot`: what lies there is to stay in the bag when the put-down key stows, or no longer (Main.chest_stay).
+signal stay_requested(slot: int)
 
 ## IMPL layout (px): inner padding, the header, the gap above the inventory grid's top row.
 const PAD: int = 3
@@ -30,8 +32,9 @@ var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
 var rect: Rect2i = Rect2i()
 var map: int = Config.MAP_SURFACE
-## Whether the put-down key stows what is alike (Main.open_chest: not in a session), so the header tells of it in place of SHARED.
-var stows: bool = false
+## The items that are to stay in the bag when it does (Storage.stow), by name, in the order they were marked: every stack of them, whatever slot
+## it lies in. The character's (CharacterSave.Sheet.stays), names of a later build's items among them.
+var stays: Array[StringName] = []
 
 
 func _init() -> void:
@@ -96,9 +99,10 @@ func taken() -> int:
 	return n
 
 
-## What the header says beside the name: the key that stows, in fewer words where its name is a long one, else SHARED.
+## What the header says beside the name: the key that stows, in fewer words where its name is a long one, else SHARED (a controller whose button
+## for it closes the window).
 func told() -> String:
-	if stows and not (Pad.on and not Pad.can_stow()):
+	if not (Pad.on and not Pad.can_stow()):
 		for words: String in ["pad_stow", "pad_stow_short"] if Pad.on else ["stow", "stow_short"]:
 			if UiText.width(NamesKo.hint(words)) <= told_room():
 				return NamesKo.hint(words)
@@ -149,10 +153,40 @@ func click_at(point: Vector2, half: bool = false) -> bool:
 	return false
 
 
+## Item `id` is to stay in the bag, or no longer.
+func toggle_stay(id: StringName) -> void:
+	if stays.has(id):
+		stays.erase(id)
+	else:
+		stays.append(id)
+
+
+## Whether the ribbon of what is to stay is on a bag slot with `stack` in it: while the window is open whose key would put it away.
+func ribboned(stack: ItemStack) -> bool:
+	return visible and Storage.stowable(stack) and stays.has(stack.id)
+
+
+## The card's line under a bag slot with `stack`: what the right click (the controller's Pad.MARK) does there, "" where it does nothing.
+func stay_hint(stack: ItemStack) -> String:
+	if not Storage.stowable(stack) or Pad.on and not Pad.can_mark():
+		return ""
+	return NamesKo.hint(("pad_" if Pad.on else "") + ("unstay" if stays.has(stack.id) else "stay"))
+
+
+## A right click at viewport point `point`: on an inventory slot asks that what lies there stay. Returns whether it did.
+func right_click_at(point: Vector2) -> bool:
+	if inventory_slot_at(point) < 0:
+		return false
+	stay_requested.emit(inventory_slot_at(point))
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and right_click_at((make_input_local(event) as InputEventMouseButton).position):
+		get_viewport().set_input_as_handled()
 	if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed):
 		get_viewport().set_input_as_handled()
 

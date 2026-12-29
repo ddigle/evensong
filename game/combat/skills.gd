@@ -86,6 +86,10 @@ const WHY_ALLY_FAR: String = "that ally is out of range"
 const WHY_ALLY_DOWN: String = "that ally is down"
 const WHY_FULL_HP: String = "full hp"
 const WHY_NO_MARK: String = "hit a foe first"
+## The thief's (Thief): nobody near the cursor to get behind, no place to stand there, nobody before him to finish.
+const WHY_NO_FOE: String = "no foe near the cursor"
+const WHY_NO_ROOM: String = "no room behind it"
+const WHY_NONE_IN_REACH: String = "no foe in reach"
 const WHY_NO_ARENA: String = "no arena"
 ## M9b: the held class weapon is broken while Gear.broken_unusable (Config.GEAR_BROKEN_UNUSABLE, off: a broken weapon works as its
 ## base, so its skill does too).
@@ -99,6 +103,8 @@ const WHY_CUT: String = "cut by a blow"
 ## The skill in slot `slot` of class `class_id` (Config.SKILL_KITS; the weapon slot: the held class weapon's,
 ## Config.SKILL_BY_WEAPON), &"" for none.
 static func kit_skill(class_id: String, slot: int) -> StringName:
+	if class_id == Thief.ID:
+		return Config.THIEF_KIT[slot] if slot >= 0 and slot < Config.THIEF_KIT.size() else &""
 	if slot == Slot.WEAPON:
 		return Config.SKILL_BY_WEAPON.get(Combat.class_weapon(class_id), &"")
 	var kit: Array = Config.SKILL_KITS.get(class_id, [])
@@ -182,7 +188,7 @@ static func slot_of(class_id: String, id: StringName) -> int:
 ## Skill `id`'s numbers (Config.SKILLS, a choice skill's Config.CHOICE_ROWS); empty for none.
 static func row_of(id: StringName) -> Dictionary:
 	var row: Dictionary = Config.CHOICE_ROWS.get(id, {})
-	return row if not row.is_empty() else Config.SKILLS.get(id, {})
+	return row if not row.is_empty() else Config.SKILLS.get(id, Config.THIEF_SKILLS.get(id, {}))
 
 
 ## Skill `id` has its numbers (row_of) and so is built.
@@ -260,7 +266,7 @@ static func max_ward_ticks() -> int:
 
 ## The cap of class `class_id`'s meter (0 = no meter: the herbalist's material is items).
 static func resource_cap(class_id: String) -> int:
-	return Config.SKILL_RESOURCE_CAP.get(class_id, 0)
+	return Config.THIEF_RUN_MOST if class_id == Thief.ID else Config.SKILL_RESOURCE_CAP.get(class_id, 0)
 
 
 ## What player `p` has of its class resource now: the meter, or (the herbalist) the healing herbs it carries, any grade.
@@ -272,7 +278,7 @@ static func resource_of(p: Player) -> int:
 
 ## What class `class_id`'s signature spends (the archer's is the least it needs: it spends all of its focus).
 static func signature_cost(class_id: String) -> int:
-	return Config.SKILL_SIGNATURE_COST.get(class_id, 0)
+	return num_i(Thief.FINISHER, "least") if class_id == Thief.ID else Config.SKILL_SIGNATURE_COST.get(class_id, 0)
 
 
 ## Player `p` has enough of its resource for its signature.
@@ -296,7 +302,7 @@ static func spend_signature(p: Player) -> int:
 			if left > 0 and s != null and s.id == Config.HERBALIST_MATERIAL_ITEM:
 				left -= p.inventory.remove(slot, mini(left, s.count))
 		return cost - left
-	if class_id == "archer":
+	if class_id == "archer" or class_id == Thief.ID:
 		cost = p.skills.resource
 	p.skills.spend(cost)
 	return cost
@@ -356,9 +362,7 @@ static func held_stack(p: Player, hotbar_slot: int = -1) -> ItemStack:
 
 ## An action will still play on the next frame, or a dash or a stagger is under way (no action can start then).
 static func busy(p: Player) -> bool:
-	if p.action_anim >= 0 and p.action_tick + 1 < Player.action_ticks(p.action_anim):
-		return true
-	return p.vitals.dashing() or p.vitals.staggered()
+	return p.mid_action() or p.vitals.dashing() or p.vitals.staggered()
 
 
 # --- M9b helpers ----------------------------------------------------------------------------------------------
@@ -599,6 +603,8 @@ class Prepared:
 	## The herbalist's throw: the potion, the point it is thrown at (whole px). M9b: a point skill's point (reach_point).
 	var item: StringName = &""
 	var throw_to: Vector2 = Vector2.ZERO
+	## The foe a thief slips behind (instance id; 0: none), to `throw_to`.
+	var foe: int = 0
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -647,7 +653,9 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.throw_to = Potions.throw_target(origin, Combat.body_point(r.target.sim_position)).round()
 			else:
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
-	if r.id == STAR_RAIN and not p.has_mark():
+	if r.id == Thief.SLIP:
+		Thief.pick(p, cursor, r)
+	elif r.id == STAR_RAIN and not p.has_mark():
 		r.why = WHY_NO_MARK
 	elif at_point(r.id) or is_choice(r.id):
 		r.throw_to = point_for(p, r.id, cursor)
@@ -712,6 +720,10 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 	r.id = id
 	if arena == null:
 		r.why = WHY_NO_ARENA
+		return r
+	if Config.THIEF_SKILLS.has(id):
+		if Thief.land(p, id, arena, r):
+			p.skills.start_cooldown(slot_of(Thief.ID, id), cooldown_ticks(id))
 		return r
 	match id:
 		TAUNT:

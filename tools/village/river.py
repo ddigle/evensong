@@ -5,7 +5,7 @@
     python3 tools/village/river.py NEW/plan.json   takes over what is needed of a newer plan first
 
 Only the standard library. The plan is in tiles, its origin the altar's middle; a village cell is (i + 29, j + 21). Its "props" are the free shapes of
-small things that stand on open cells (carts, tubs, the dock's end; boxes x0, z0, x1, z1): they are not in a newer plan but kept here, and shut the 4 px sub-cells they cover half
+small things that stand on open cells (carts, tubs, the feet of trees and the notches these leave no room in, the dock's end; boxes x0, z0, x1, z1): they are not in a newer plan but kept here, and shut the 4 px sub-cells they cover half
 of (layout "fine"); such a cell is no way of the villagers, no place and no spot. It stops with a line of what is wrong when the plan
 breaks a rule of the game's; what the plan cannot say (names, ways, the cell that tells the village) is made here. Also writes
 game/tests/fixtures/river_heights.json, the plan's own height of every cell, which tests/test_river_village.gd holds against VillageLand.

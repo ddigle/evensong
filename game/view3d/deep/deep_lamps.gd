@@ -1,8 +1,8 @@
 class_name DeepLamps
 extends Node3D
 ## The real lights of a wide dungeon (Deep3D). It has many more lamps than a phone's renderer can light a stone with, so only the nearest to what the camera
-## looks at are real, and each passes into the pool painted under it (paint.gdshader) before it goes. The player's own light burns lower beside a lamp and
-## higher in the dark, so that the stones round him keep one lightness; only it throws shadows.
+## looks at are real, and each passes into the pool painted under it (paint.gdshader) before it goes. The player's own light burns a little lower beside
+## a lamp; only it throws shadows. The others' is no light here (View3D.bears): eight of them took all the lamps' places, and the walls went dark.
 
 ## IMPL (light by eye with the art): so many shine at once at most (the Mobile renderer's limit for a mesh); cheaply fewer.
 const REAL: int = 8
@@ -10,13 +10,17 @@ const REAL_CHEAP: int = 5
 ## How far (tiles) from there they reach: aside, to the north, to the south; from which share of it on they fade.
 const REACH: Vector4 = Vector4(15.0, 13.0, 12.0, 0.80)
 const FADE: float = 0.9  ## a light's fall (omni_attenuation)
-const OWN_LIGHT: Color = Color("#ffcf96")
-const OWN_AT: Vector3 = Vector3(0.35, DeepThings.H, 0.5)
-## By dungeon: how strong it is at most, how much lamplight on the floor makes it needless, how far it reaches.
-const OWN_FORCE: Array[float] = [1.45, 3.0]
-const OWN_GOAL: Array[float] = [0.80, 0.90]
-const OWN_REACH: Array[float] = [7.5, 9.0]
-const OWN_LEAST: float = 0.04
+## The one light he carries (Player.body_light), over the middle of the pool it makes on the ground, the walls and whoever stands near. Not on him nor his shadow:
+## so near it burnt his face yellow, and hung before him its pool lay before his feet. PROVISIONAL: chosen blind by three, 12-30, of ten; the wide and the
+## bright ones lost every time.
+const OWN_LIGHT: Color = Color("#ffc27e")
+const OWN_OVER: float = 1.5
+const OWN_REACH: float = 5.4
+const OWN_FADE: float = 1.1
+## By dungeon: how strong it is at most; what it is at least of that, and how much lamplight on the floor would make it needless.
+const OWN_FORCE: Array[float] = [2.7, 3.1]
+const OWN_LEAST: float = 0.75
+const OWN_GOAL: float = 1.6
 const BIAS: float = 0.06
 
 
@@ -50,6 +54,9 @@ const OUT_SEC: float = 0.3  ## IMPL: how long one takes to come up and to die do
 var lamps: Array[Lamp] = []
 var others: Array[Lamp] = []
 var own: OmniLight3D
+var own_wide: float = 1.0  ## a fire armour's reaches so much farther (TorchLight.set_body_light)
+var own_on: bool = true  ## the dead carry none
+var _own_much: float = 1.0
 var shining: int = 0
 var _bulbs: Array[OmniLight3D] = []
 var _in: Array[Lamp] = []  # what burns in each of them
@@ -64,7 +71,9 @@ func _init(second: bool) -> void:
 	_second = second
 	own = _bulb()
 	own.light_color = OWN_LIGHT
-	own.omni_range = OWN_REACH[int(second)]
+	own.omni_attenuation = OWN_FADE
+	own.light_cull_mask &= ~View3D.CARRIER
+	own.shadow_caster_mask &= ~View3D.CARRIER
 	own.omni_shadow_mode = OmniLight3D.SHADOW_CUBE
 	own.shadow_bias = BIAS
 	for i: int in REAL - 1:
@@ -109,6 +118,7 @@ func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float, deed: 
 
 func done(delta: float) -> void:
 	others.clear()
+	_own_much = move_toward(_own_much, float(own_on), delta / OUT_SEC)
 	for id: int in _burns.keys():
 		_much[id] = move_toward(_much[id], float(_seen.has(id)), delta / OUT_SEC)
 		if _much[id] <= 0.0 and not _seen.has(id):
@@ -122,10 +132,12 @@ func done(delta: float) -> void:
 
 ## `look`: what the camera looks at, `feet`: the player's; `paint`: the pools' material.
 func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) -> void:
-	own.visible = true
-	own.shadow_enabled = not cheap
-	own.position = feet + OWN_AT
-	own.light_energy = OWN_FORCE[int(_second)] * clampf(1.0 - floor_light(feet) / OWN_GOAL[int(_second)], OWN_LEAST, 1.0)
+	own.visible = _own_much > 0.0
+	if own.shadow_enabled == cheap:  # set anew it has its shadows drawn again, though nobody moved
+		own.shadow_enabled = not cheap
+	own.position = feet + Vector3(0.0, OWN_OVER, 0.0)
+	own.omni_range = OWN_REACH * own_wide
+	own.light_energy = _own_much * OWN_FORCE[int(_second)] * clampf(1.0 - floor_light(feet) / OWN_GOAL, OWN_LEAST, 1.0)
 	paint.set_shader_parameter(&"her", look)
 	var near: Array[Lamp] = []
 	var far: Dictionary[Lamp, float] = {}
@@ -151,10 +163,9 @@ func follow(look: Vector3, feet: Vector3, paint: ShaderMaterial, cheap: bool) ->
 			_bulbs[i].light_energy = l.force * (1.0 - smoothstep(REACH.w, 1.0, far[l] / cut)) * (1.0 + 0.05 * sin(t * 5.3 + l.phase * 40.0) + 0.03 * sin(t * 11.7 + l.phase * 90.0))
 
 
-## The light on a card at `at`, as View3D.light_on has it: x of the lamps and the player's own (through the rock too, which keeps it off a friend behind it), y
-## of what somebody does.
+## The light on a card at `at`, as View3D.light_on has it: x of the lamps (they throw no shadows), y of what somebody does. `own` is not in it.
 func on_card(at: Vector3) -> Vector2:
-	var sum: Vector2 = Vector2(View3D.falls(own, own.position, at), 0.0)
+	var sum: Vector2 = Vector2.ZERO
 	for i: int in _in.size():
 		sum[int(_in[i].deed)] += View3D.falls(_bulbs[i], _bulbs[i].position, at)
 	return sum

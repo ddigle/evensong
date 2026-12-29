@@ -70,8 +70,38 @@ func _check_rooms() -> void:
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
 						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())
 				if map == Config.MAP_DUNGEON:
-					ok = ok and not rooms.has(_chapel_room(d, gen, by, boss.room))
+					var chapel: Rect2i = QuietRooms.chapel(s, size, map)
+					var best: Rect2i = _chapel_room(d, gen, by, boss.room)
+					ok = ok and (chapel == best and not rooms.has(best) if chapel.has_area() else rooms == [best])  # the only room there is: the ambush's
 				check(ok, "map %d seed %d %s: its ambush rooms %s" % [map, s, size, rooms])
+				var all: Array[Rect2i] = rooms + QuietRooms.tombs(s, size, map)
+				all.append(QuietRooms.chapel(s, size, map))
+				check(all.all(func(r: Rect2i) -> bool: return not _boss_finds(d, map, r)), "map %d seed %d %s: the boss at home sees into none of its rooms %s" % [map, s, size, all])
+
+
+## Whether the boss of `d` (dungeon `map`) at its place would go after a player on some floor tile of `r`.
+func _boss_finds(d: WorldData, map: int, r: Rect2i) -> bool:
+	d.map_id = map
+	var a: Arena = K.kind_arena(d)
+	a.boss = BossFight.new()
+	a.boss.setup_for(a, map, d.world_seed)
+	d.blockers.clear()  # its pillars fall in time
+	var p: Player = _player(d, a.boss.room.home_feet())
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			p.sim_position = Arena.spawn_feet(Vector2i(x, y))
+			if not Arena.terrain_blocked(d, Vector2i(x, y)) and a.boss.can_target(p):
+				return true
+	return false
+
+
+## The floor of the room of `d` (as generated) that tile `c` is in.
+static func _room_of(d: WorldData, c: Vector2i) -> Rect2i:
+	var gen: DungeonGen.Layout = DungeonGen.build(d.world_seed, d.size, d.map_id)[1]
+	for r: Rect2i in gen.rooms:
+		if BossRoom.walk_of(r).has_point(c):
+			return BossRoom.walk_of(r)
+	return Rect2i()
 
 
 ## The room dungeon 1 keeps for the chapel: of those deep in (or if none is, of all) the farthest from the boss.
@@ -83,7 +113,8 @@ func _chapel_room(d: WorldData, gen: DungeonGen.Layout, by: DungeonSet, boss: Re
 	for i: int in gen.rooms.size():
 		var deep: int = BossRoom.room_distance(gen.rooms[i], from)
 		var is_it: Vector2i = Vector2i(int(deep >= by.elite_from), BossRoom.room_distance(gen.rooms[i], from_boss))
-		if i != gen.arrival_room and i != gen.shrine_room and BossRoom.walk_of(gen.rooms[i]) != BossRoom.walk_of(boss) and deep >= by.spawn_from and is_it > best:
+		if i != gen.arrival_room and i != gen.shrine_room and BossRoom.walk_of(gen.rooms[i]) != BossRoom.walk_of(boss) and deep >= by.spawn_from and is_it > best \
+				and not _boss_finds(d, Config.MAP_DUNGEON, BossRoom.walk_of(gen.rooms[i])):
 			best = is_it
 			out = BossRoom.walk_of(gen.rooms[i])
 	return out
@@ -242,6 +273,8 @@ func _check_past() -> void:
 		var at: Vector2 = row[3] * Config.TILE
 		var d: WorldData = DungeonGen.build(s, DungeonSet.OLD.sizes[map], map)[0]
 		var a: Arena = _arena(d)
+		if map == Config.MAP_DUNGEON:
+			a.ambush.setup([_room_of(d, Vector2i(37, 36))])
 		var room: Rect2i = a.ambush.places[row[2]].floor
 		var p: Player = _player(d, Arena.spawn_feet(room.get_center()))
 		var ps: Array[Player] = [p]
@@ -693,9 +726,10 @@ func _check_sought_in_vain() -> void:
 func _check_sought_round_walls() -> void:
 	var d: WorldData = DungeonGen.build(1, DungeonSet.OLD.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
 	var a: Arena = _arena(d)
+	var post: Vector2i = Vector2i(37, 36)
+	a.ambush.setup([_room_of(d, post)])
 	var room: Rect2i = a.ambush.places[0].floor
 	var none: Array[Player] = []
-	var post: Vector2i = Vector2i(37, 36)
 	var spot: Vector2i = Vector2i(51, 28)
 	check(room.has_point(post) and not Movement.is_blocked(d, post) and not Movement.is_blocked(d, spot), "setup: its place in the room %s, and one far off" % room)
 	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(post), &"knife")
@@ -920,19 +954,12 @@ func _check_main() -> void:
 				a.hit_heretic(h, 999, main.player.get_instance_id())
 				fell += 1
 	check(fell == many and early == 0, "no word of an end while more are to come (%d fell, %d ticks too early)" % [fell, early])
-	main._physics_process(1.0 / 60.0)  # the notes are looked at before the fight is stepped
+	main._physics_process(1.0 / 60.0)
 	check(a.ambush.beaten == 1 and main.hud._note_texts.count(NamesKo.AMBUSH_BEATEN) == 1, "the last one down: said (%d, %s)" % [a.ambush.beaten, main.hud._note_texts])
 	main.hud._note_texts.clear()
-	main.net.role = NetSession.Role.CLIENT
-	a.ambush.sprung += 1
-	main._note_ambush()
-	a.ambush.beaten += 1
-	main._note_ambush()
-	check(main.hud._note_texts.is_empty(), "in a session nothing is said of it: %s" % [main.hud._note_texts])
-	main.net.role = NetSession.Role.OFFLINE
-	a.ambush.sprung -= 1
-	a.ambush.beaten -= 1
-	main._note_ambush()
+	main._on_told(NetProtocol.Note.AMBUSHED, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
+	check(main.hud._note_texts == PackedStringArray([NamesKo.AMBUSHED]), "a session's word (NetSession.told) is said the same way: %s" % [main.hud._note_texts])
+	main.hud._note_texts.clear()
 	for i: int in 120:
 		main._physics_process(1.0 / 60.0)
 	check(a.ambush.beaten == 1 and not main.hud._note_texts.has(NamesKo.AMBUSH_BEATEN), "and not again")

@@ -91,7 +91,7 @@ static func needs_bodies(f: NetProtocol.InputFrame) -> bool:
 static func blow_reach(p: Player) -> float:
 	if p.action_anim < 0:
 		return 0.0
-	var a: Combat.Attack = Combat.attack_for(p.action_item)
+	var a: Combat.Attack = Combat.attack_of(p, p.action_item)
 	if a != null:
 		return a.reach
 	if p.action_anim == RigData.Anim.THROW and Potions.is_potion(p.action_item):
@@ -156,7 +156,7 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 static func _pickup(p: Player, c: Vector2i) -> String:
 	var why: String = WorldItems.pickup_check(p.data, p.sim_position, c)
 	if not why.is_empty():
-		return why
+		return "" if why == WorldItems.WHY_NOTHING and Tomb.sealed_at(p.data, c) else why
 	var plant: StringName = WorldItems.gatherable_at(p.data, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL

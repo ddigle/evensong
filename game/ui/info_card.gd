@@ -252,7 +252,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 
 ## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
 static func third_line(s: ItemStack, who: Player) -> String:
-	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on else ""
+	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on and not Thief.blades(who, s.id) else ""
 
 
 ## Beside the panel while the metal of a repair is hot (Hammer).
@@ -342,6 +342,8 @@ static func _better(by: int) -> Color:
 
 ## What a basic attack with weapon `s` does before the foe's side of it (the archer's with the collection's benefit).
 static func _damage(s: ItemStack, who: Player) -> int:
+	if Thief.blades(who, s.id):
+		return Thief.damage(s, 0)
 	var amount: int = Gear.attack_damage(s, Combat.attack_for(Gear.base(s.id)).damage)
 	return Collection.arrow_damage(amount, who) if Combat.attack_for(Gear.base(s.id)).kind == Combat.Kind.ARROW else amount
 
@@ -579,6 +581,9 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	if id == Skills.ARROW_RAIN:
 		hurts = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.signature_cost(class_id))), who)
 		most = Collection.arrow_damage(_with_best(who, Skills.focus_damage(Skills.resource_cap(class_id))), who)
+	if class_id == Thief.ID and who != null:
+		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
+		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
@@ -588,6 +593,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 			c.line(NamesKo.SKILL_SPENDS_HERBS % cost, UiText.GOLD)
 		elif class_id == "archer":
 			c.line(NamesKo.SKILL_SPENDS_ALL % cost, UiText.GOLD)
+		elif class_id == Thief.ID:
+			c.line(NamesKo.THIEF_SPENDS % cost, UiText.GOLD)
 		else:
 			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
 		c.line(NamesKo.resource_how(class_id), UiText.DIM)

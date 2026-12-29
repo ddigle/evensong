@@ -243,6 +243,8 @@ var choice_shared: bool = false
 var party_provider: Callable = Callable()
 ## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
 var mark_provider: Callable = Callable()
+## The fight of the map it is on (Main; Arena), for a skill that picks a foe at the press (Thief.pick).
+var arena_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -285,7 +287,7 @@ var _snd_hp: int = -1
 var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
-var _snd_dash: bool = false
+var _snd_dash: bool = false  ## and one that slips past a foe (Thief): it sounds and dusts the same
 ## A blow has passed them by in this dash already (near_miss).
 var _near_missed: bool = false
 ## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
@@ -300,6 +302,8 @@ var _snd_hurt: int = 0
 var _snd_invuln: int = 0
 var _hold: int = 0
 var _held_frame: int = -1
+## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
+var _plays: StringName = &""
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
@@ -413,7 +417,12 @@ func landed_within(ticks: int) -> bool:
 
 func _landing_tick() -> int:
 	var item: StringName = heard_item()
-	return impact_tick_of(item, action_anim) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+
+
+## impact_tick_of for the action under way, played with `item`: of a flurry's blows the last that has landed by now.
+func _lands_at(item: StringName) -> int:
+	return Thief.landing(item, action_tick) if item == Thief.FLURRY else impact_tick_of(item, action_anim)
 
 
 ## What its action is done with, as far as this machine knows.
@@ -527,7 +536,7 @@ func _skill_frame(f: NetProtocol.InputFrame, slot: int, mouse: Vector2) -> void:
 	f.cell = aim_cell
 	f.skill = prep.id
 	f.skill_slot = slot
-	f.skill_target = prep.target.get_instance_id() if prep.target != null else 0
+	f.skill_target = prep.target.get_instance_id() if prep.target != null else prep.foe
 	if prep.id == Skills.POTION_THROW:
 		f.op = NetProtocol.Op.THROW
 		f.slot = inventory.selected
@@ -629,7 +638,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive() or vitals.staggered():
 		clear_input_buffer()
 	else:
-		var act_ready: bool = not vitals.dashing() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
+		var act_ready: bool = not vitals.dashing() and not mid_action()
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
 		if dash:
 			_buffer_dash = hold
@@ -671,7 +680,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var to_mouse: Vector2 = Pad.way_to(self, mouse)
 	aim_sector = Aim.sector(to_mouse, aim_sector) if Pad.points(self, mouse) else Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
-	var free: bool = vitals.alive() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
+	var free: bool = vitals.alive() and not mid_action()
 	var selected: ItemStack = inventory.selected_stack()
 	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
 	if prayer_role == Prayer.Role.PRAYING:
@@ -830,11 +839,12 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		# M10a: a meditating player standing still faces the altar (a move breaks the meditation, Prayer).
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
-		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash, frame.interact, frame.aim,
+		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.sliding(self), frame.interact, frame.aim,
 			frame.channel, dash_cost())
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
+		_plays = ThiefArt.play_of(self, frame)
 		# M6a: which stack it plays (a potion's grade) and where a throw lands.
 		action_slot = frame.slot
 		var played: ItemStack = inventory.stack_at(frame.slot)
@@ -850,6 +860,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_slot = -1
 		action_skill_target = 0
 		action_capture = 0
+	Thief.slide(self)
 	if skills_on:
 		# M9a: the game clock (cooldowns, the refusal mark) and the class meter; a poison tick is damage taken (the paladin's
 		# conviction), a death loses the meter. M9c: a session host's members count their clock on host time instead.
@@ -867,7 +878,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_started.emit(action_item, action_anim, action_cell)
 		if not action_skill.is_empty():
 			skill_started.emit(action_skill_slot, action_skill)
-	if action_anim >= 0 and action_tick == impact_tick_of(action_item, action_anim):
+	if action_anim >= 0 and action_tick == _lands_at(action_item):
 		action_impact.emit(action_item, action_anim, action_cell)
 	if events & PlayerSim.CHANNEL_STARTED:
 		channel_started.emit(channel_cell)
@@ -917,6 +928,20 @@ func apply_potion(id: StringName, grade: int) -> int:
 	return events
 
 
+## How many frames of its action a tick plays: two in a thief's swing, a skill's its row's.
+func pace() -> int:
+	if action_anim < 0:
+		return 1
+	if not action_skill.is_empty():
+		return maxi(Skills.num_i(action_skill, "pace"), 1)
+	return Config.THIEF_PACE if Thief.blades(self, action_item) else 1
+
+
+## Its action will still play on the next frame, so none can start then.
+func mid_action() -> bool:
+	return action_anim >= 0 and action_tick + pace() < action_ticks(action_anim)
+
+
 ## The simulation state (a copy).
 func to_sim() -> PlayerSim:
 	var st: PlayerSim = PlayerSim.new()
@@ -925,6 +950,7 @@ func to_sim() -> PlayerSim:
 	st.walking = walking
 	st.action = action_anim
 	st.action_tick = action_tick
+	st.pace = pace()
 	st.action_cell = action_cell
 	st.action_aim = action_aim
 	st.vit = vitals.copy()
@@ -980,6 +1006,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	load_sim(st)
 	if skills_on:
 		skills.on_hurt(class_id(), hp_before - vitals.hp)  # M9a: the paladin's conviction grows with the damage taken
+		if class_id() == Thief.ID and vitals.hp < hp_before and not Arena.pulsing and Thief.broken(skills) >= Config.THIEF_RUN_TOLD:
+			Feel.run_broken(self)
 	_sync_view()
 	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
@@ -1142,8 +1170,8 @@ func dash_cost() -> int:
 
 
 func _dash_ready() -> bool:
-	return not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (action_anim < 0
-		or action_tick + 1 >= action_ticks(action_anim) or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
+	return not vitals.dashing() and not Thief.sliding(self) and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (not mid_action()
+		or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
 
 
 ## Whether the dash pressed now (`dash`) or waiting in the buffer starts in this tick's frame (SkillAim asks before make_frame).
@@ -1239,10 +1267,15 @@ func teleport(feet: Vector2) -> void:
 ## client's frames at once while it catches up) is drawn where it ended: the straight line between
 ## its ends could cut a corner the steps went around (through the altar, for instance).
 func update_draw(fraction: float) -> void:
-	if smooth_draw and tick_from.distance_to(sim_position) <= MAX_DRAWN_STEP_PX:
+	if drawn_between():
 		position = draw_position(tick_from, sim_position, fraction)
 	else:
 		position = sim_position.round()
+
+
+## Whether the last tick's way is drawn, or just its end (update_draw): one that slips past a foe goes far, but on a line his feet could walk.
+func drawn_between() -> bool:
+	return smooth_draw and (tick_from.distance_to(sim_position) <= MAX_DRAWN_STEP_PX or Thief.slid(self))
 
 
 ## Whole-pixel point `fraction` (clamped to 0..1) of the way from `from` to `to`.
@@ -1280,7 +1313,10 @@ func _sync_view() -> void:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
 		_held_frame = f
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
-		character.show_action(action_anim, f)
+		if _plays.is_empty():
+			character.show_action(action_anim, f)
+		else:
+			ThiefArt.show(character, _plays, f)
 	elif channel_tick > 0:
 		character.hands_lit = true
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
@@ -1321,7 +1357,7 @@ func _sounds() -> void:
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
-		if vitals.dashing() and not _snd_dash:
+		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
@@ -1345,7 +1381,7 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
-	_snd_dash = vitals.dashing()
+	_snd_dash = vitals.dashing() or Thief.sliding(self)
 	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim
 	_snd_tick = action_tick

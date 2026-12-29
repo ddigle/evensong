@@ -16,6 +16,7 @@ extends Node
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
+##   stow_left  the same with the silver to stay: its ribbon and its card, the hide beside its like
 ##   peek     that chest aimed at, shut: what it holds most of stands beside the prompt
 ##   beside   the same with a second chest near, planks in it: the bag's planks went there
 ##   mend     a worn sword's repair, its iron in a chest beside the anvil and none in the bag: the chest's mark on the row
@@ -39,7 +40,7 @@ extends Node
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -187,7 +188,7 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			_chests_by_the_anvil(1, &"repair_sword_t1", true)
 			open_on(&"repair_sword_t1")
-		"stow", "beside":
+		"stow", "stow_left", "beside":
 			var rects: Array[Rect2i] = _chests_by_the_anvil(2 if what == "beside" else 1)
 			if rects.is_empty():
 				return
@@ -205,6 +206,9 @@ func set_up() -> void:
 			p.teleport(Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y)))
 			main.camera.follow()
 			main.open_chest(rect)
+			if what == "stow_left" and main.chest_open():
+				Storage.put_in(main.hud.chest.chest.slots, ItemStack.new(&"hide_fine", 1, 0), 1)
+				main.chest_stay(p.inventory.hotbar_size)
 		"many":
 			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
 				p.inventory.add(i.item, i.count * (Config.CRAFT_MANY + 2))
@@ -423,8 +427,10 @@ func _moment() -> void:
 		main.hud._pad_stand(main.hud.worn.slots()[0 if what == "slots_pad" else -1])
 		main.hud.pad_enter()
 	var panel: CraftingPanel = main.hud.crafting
-	if (what == "stow" or what == "beside") and main.chest_open():
+	if what in ["stow", "stow_left", "beside"] and main.chest_open():
 		main.chest_stow()
+		if what == "stow_left":
+			_hover(&"ingot_silver")
 	if what == "batch":
 		var shift: InputEventKey = InputEventKey.new()
 		shift.keycode = KEY_SHIFT

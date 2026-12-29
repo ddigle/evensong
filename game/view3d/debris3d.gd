@@ -194,7 +194,7 @@ func ash(at: Vector2) -> void:
 func dashes(folk: Array[Player]) -> void:
 	var on: Dictionary[int, Vector2] = {}
 	for p: Player in folk:
-		if not p.vitals.dashing() or not p.visible:
+		if not (p.vitals.dashing() or Thief.sliding(p)) or not p.visible:
 			continue
 		var me: int = p.get_instance_id()
 		var last: Vector2 = _dashed.get(me, Vector2.INF)
