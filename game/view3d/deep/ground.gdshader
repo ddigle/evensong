@@ -8,6 +8,10 @@ uniform sampler2D soil : filter_nearest, repeat_enable;
 uniform sampler2D dice : filter_nearest, repeat_enable;
 uniform sampler2D ask : filter_linear, repeat_disable;     // R earth, G where people go, B corruption, A water / damp
 uniform sampler2D more : filter_linear, repeat_disable;    // R nearness of rock, G ash, B moss, A rough (mined)
+uniform sampler2D laid : filter_nearest, repeat_disable, hint_default_black;    // a dot a tile: which tile of the old pavement lies there (DeepLaid)
+uniform sampler2D laid_paint : source_color, filter_linear, repeat_disable;    // it, in the paving's three pictures
+uniform sampler2D laid_shape : filter_linear, repeat_disable;
+uniform sampler2D laid_middle : filter_nearest, repeat_disable;
 uniform vec2 size = vec2(64.0, 48.0);
 uniform vec3 ink : source_color;
 uniform vec3 e0 : source_color;    // earth, dark to light
@@ -32,14 +36,21 @@ varying vec3 dv;    // look from the dot's middle
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 vec2 crisp(vec2 px) { vec2 s = floor(px + 0.5); return s + clamp((px - s) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5); }
 ivec2 wrap(vec2 d, float n) { return ivec2(mod(d, n)); }
+// When dot `d` breaks away: of the old pavement if `cut`, whose dots lie `off` from the floor's, else of the paving.
+float order(vec2 d, vec2 off, bool cut) { return cut ? texelFetch(laid_paint, ivec2(d + off), 0).a : texelFetch(paint, wrap(d, 768.0), 0).a; }
 void fragment() {
 	vec2 px = wp.xz * 32.0;
 	vec2 d = floor(px);
 	vec2 at = (d + 0.5) / 32.0;
 	ivec2 i = wrap(d, 768.0);
-	vec4 s = texelFetch(shape, i, 0);
-	float ord = texelFetch(paint, i, 0).a;
-	vec2 mid = (d + floor(texelFetch(middle, i, 0).rg * 255.0 + 0.5) - 127.5) / 32.0;
+	vec2 tile = floor(d / 32.0);
+	vec2 part = floor(texelFetch(laid, ivec2(tile), 0).rg * 255.0 + 0.5);
+	vec2 off = (part - 1.0 - tile) * 32.0;
+	ivec2 j = ivec2(d + off);
+	bool cut = part.x > 0.5 && texelFetch(laid_middle, j, 0).b > 0.5;    // of the old pavement
+	vec4 s = cut ? texelFetch(laid_shape, j, 0) : texelFetch(shape, i, 0);
+	float ord = order(d, off, cut);
+	vec2 mid = (d + floor((cut ? texelFetch(laid_middle, j, 0) : texelFetch(middle, i, 0)).rg * 255.0 + 0.5) - 127.5) / 32.0;
 	vec4 A = textureLod(ask, at / size, 0.0);
 	vec2 stray = vec2(texelFetch(dice, wrap(d, 512.0), 0).g, texelFetch(dice, wrap(d + vec2(97.0, 211.0), 512.0), 0).g) - 0.5;    // no edge runs straight along a tile
 	vec2 roam = vec2(texelFetch(dice, wrap(floor(d / 9.0) + vec2(41.0, 7.0), 512.0), 0).g, texelFetch(dice, wrap(floor(d / 9.0) + vec2(203.0, 91.0), 512.0), 0).g) - 0.5;
@@ -56,14 +67,14 @@ void fragment() {
 	// earth drifts over the stones from the joints up
 	float drift = A.r * 1.25 + (n.g - 0.5) * 0.55 + (n.r - 0.5) * 0.22 - 0.42 + A.g * 0.05;
 	float bare = max(gone, step(s.b * 0.8, drift));
-	vec2 uv = crisp(px) / 768.0;
-	vec3 c = textureLod(paint, uv, 0.0).rgb * 1.10;
-	vec2 lean = (textureLod(shape, uv, 0.0).rg - 0.5) * 2.0;
+	vec2 uv = cut ? (crisp(px) + off) / 192.0 : crisp(px) / 768.0;
+	vec3 c = (cut ? textureLod(laid_paint, uv, 0.0) : textureLod(paint, uv, 0.0)).rgb * 1.10;
+	vec2 lean = ((cut ? textureLod(laid_shape, uv, 0.0) : textureLod(shape, uv, 0.0)).rg - 0.5) * 2.0;
 	float open_ = step(0.02, hurt);    // only broken stones look at their neighbours
 	if (bare < 0.5) {
 		if (hurt > 0.05) {    // rims of what is left
-			float w = step(texelFetch(paint, wrap(d - vec2(1.0, 0.0), 768.0), 0).a, hurt), e = step(texelFetch(paint, wrap(d + vec2(1.0, 0.0), 768.0), 0).a, hurt);
-			float u = step(texelFetch(paint, wrap(d - vec2(0.0, 1.0), 768.0), 0).a, hurt), v = step(texelFetch(paint, wrap(d + vec2(0.0, 1.0), 768.0), 0).a, hurt);
+			float w = step(order(d - vec2(1.0, 0.0), off, cut), hurt), e = step(order(d + vec2(1.0, 0.0), off, cut), hurt);
+			float u = step(order(d - vec2(0.0, 1.0), off, cut), hurt), v = step(order(d + vec2(0.0, 1.0), off, cut), hurt);
 			lean += vec2(e - w, v - u) * 0.42 * step(0.7, s.b);
 			lean += (vec2(fract(ord * 13.0), fract(ord * 29.0)) - 0.5) * 0.10 * step(0.3, hurt);
 		}
@@ -87,8 +98,8 @@ void fragment() {
 		c = mix(ink, g, full) * mix(1.0, 1.35, M.a);
 		lean = (q.rg - 0.5) * 2.0 * full * mix(1.0, 0.55, A.g) * mix(0.8, 1.5, M.a);
 		// the shade a standing stone throws into the hole beside it
-		float w = step(hurt, texelFetch(paint, wrap(d - vec2(1.0, 0.0), 768.0), 0).a - 0.001), u = step(hurt, texelFetch(paint, wrap(d - vec2(0.0, 1.0), 768.0), 0).a - 0.001);
-		float e = step(hurt, texelFetch(paint, wrap(d + vec2(1.0, 0.0), 768.0), 0).a - 0.001);
+		float w = step(hurt, order(d - vec2(1.0, 0.0), off, cut) - 0.001), u = step(hurt, order(d - vec2(0.0, 1.0), off, cut) - 0.001);
+		float e = step(hurt, order(d + vec2(1.0, 0.0), off, cut) - 0.001);
 		c *= 1.0 - 0.45 * gone * clamp(max(max(w, u), e), 0.0, 1.0) * step(drift, 0.35);
 	}
 	float h = mix(s.b, 0.35, bare);
@@ -134,10 +145,10 @@ void fragment() {
 		float p = A.a + (n.g - 0.5) * 0.12 - h * 0.085 + 0.045;
 		if (p > 0.66) {
 			wet = 1.0; slick = 0.0; EMISSION = vec3(0.0);
-			c = vec3(0.012, 0.011, 0.016);
+			c = mix(c * vec3(0.24, 0.31, 0.36), vec3(0.010, 0.013, 0.019), 0.25 + 0.65 * smoothstep(0.66, 0.92, p));    // shallow at its edge: the stones are seen through it
 			float band = texelFetch(dice, wrap(vec2(floor(d.x / 5.0 + sin(d.y * 0.7 + TIME * 0.5) * 0.6), d.y * 1.0 + 200.0), 512.0), 0).g;
-			EMISSION = mix(vec3(0.0030, 0.0026, 0.0038), vec3(0.0125, 0.0108, 0.0140), smoothstep(0.40, 0.75, band) * smoothstep(0.80, 0.68, p));    // black, with a breath of the walls on it
-			if (p < 0.675 && n.r > 0.40) { c = vec3(0.14, 0.13, 0.15); EMISSION = vec3(0.010, 0.009, 0.012); }    // the water's skin at its rim
+			EMISSION = mix(vec3(0.0022, 0.0030, 0.0042), vec3(0.0085, 0.0115, 0.0150), smoothstep(0.45, 0.80, band) * smoothstep(0.85, 0.68, p));    // a breath of the walls on it
+			if (p < 0.675 && n.r > 0.40) { c = vec3(0.12, 0.14, 0.16); EMISSION = vec3(0.007, 0.009, 0.012); }    // the water's skin at its rim
 			lean = vec2(0.0);
 		} else if (p > 0.60) { c *= mix(0.80, 0.42, smoothstep(0.60, 0.65, p)); lean *= 1.3; }
 	}
@@ -163,15 +174,15 @@ void light() {
 		float sh = pow(max(dot(normalize(mat3(VIEW_MATRIX) * normalize(vec3(wn.x * 1.6, wn.y, wn.z * 1.6))), half_), 0.0), 26.0);
 		DIFFUSE_LIGHT += slick * smoothstep(0.35, 0.8, sh) * ATTENUATION * LIGHT_COLOR / PI * vec3(0.16, 0.20, 0.12) / max(ALBEDO, vec3(0.01));
 	}
-	if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // black water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned
+	if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // the water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned
 		vec3 to = (vec4(L, 0.0) * VIEW_MATRIX).xyz;
 		vec3 r = reflect((vec4(dv, 0.0) * VIEW_MATRIX).xyz, vec3(0.0, 1.0, 0.0));
 		vec2 q = floor(wp.xz * 32.0);
 		float side = atan(to.x, -to.z) - atan(r.x, -r.z);
 		float up = asin(clamp(to.y, -1.0, 1.0)) - asin(clamp(r.y, -1.0, 1.0));
 		float near = exp(-side * side * 7.0 - up * up * 2.5) + 0.6 * exp(-side * side * 260.0 - up * up * 1.5);
-		float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(q.y * 0.9 + TIME * 0.8) * 3.0) / 2.5), q.y * 11.0), 512.0)), 0).r;
+		float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(floor(q.y / 2.0) * 1.7 + TIME * 0.8) * 3.0) / 3.5), floor(q.y / 2.0) * 11.0), 512.0)), 0).r;
 		float on = step(1.0 - near * 0.20, dash);
-		DIFFUSE_LIGHT += (0.10 * exp(-side * side * 2.2 - up * up * 1.2) + on * (0.08 + 0.26 * near)) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;
+		DIFFUSE_LIGHT += (0.07 * exp(-side * side * 2.2 - up * up * 1.2) + on * 0.16 * near) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;
 	}
 }

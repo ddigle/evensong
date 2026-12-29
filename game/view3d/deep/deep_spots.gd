@@ -1,17 +1,26 @@
 class_name DeepSpots
 extends RefCounted
-## What there is to see on the floor of the second wide dungeon's rooms (DeepWork), by rule from how it was made: heaps that fell from the vault, and roots that
-## creep over sick ground. Near the walls and off the ways, so that the middle stays free to fight in, and so low that people walk over them.
+## What there is to see on the floor of the second wide dungeon's rooms (DeepWork), by rule from how it was made: heaps that fell from the vault, roots that
+## creep over sick ground, and where the old pavement (DeepLaid) lost a side to bare earth. The first two lie near the walls and off the ways, so that the
+## middle stays free to fight in, and all of it so low that people walk over it.
 
-enum What {FALL, ROOTS}
+enum What {FALL, ROOTS, WORN}
 
-## PROVISIONAL (by eye, R122): so many in a room, so far apart (tiles), so near a wall and no nearer; what of a way (DeepWays) counts as one.
+## PROVISIONAL (by eye, and people who did not know the pictures were asked): so many heaps and roots in a room, so far apart (tiles), so near a wall and no
+## nearer; what of a way (DeepWays) counts as one.
 const MOST: int = 3
 const APART: float = 5.0
 const FROM_WALL: Vector2i = Vector2i(1, 3)
 const WAY: float = 0.15
 const REACH: Vector2 = Vector2(1.0, 1.5)
 const SPREAD: float = 1.9  ## how far the earth of one goes: so many times its reach
+## Of an old pavement: how far from its middle it broke (tiles) and how wide, always toward the room's; a second time, so far aside (radians), for so many of
+## them. One that is whole looks like something to step on and use.
+const BROKE: float = 2.7
+const BROKEN: Vector2 = Vector2(1.25, 1.8)
+const AGAIN: float = 0.7
+const ASIDE: Vector2 = Vector2(0.8, 1.5)
+const CHIPPED: Vector2 = Vector2(0.8, 1.2)
 
 
 class Spot:
@@ -30,6 +39,7 @@ var all: Array[Spot] = []
 var by_tile: Dictionary[Vector2i, Spot] = {}
 var _plan: DeepPlan
 var _ways: DeepWays
+var _laid: Array[Vector2i] = []
 
 
 func _init(plan: DeepPlan, ways: DeepWays) -> void:
@@ -37,9 +47,27 @@ func _init(plan: DeepPlan, ways: DeepWays) -> void:
 	_ways = ways
 	if not plan.second:
 		return
+	_laid = DeepLaid.places(plan)
+	for at: Vector2i in _laid:
+		_break(at)
 	for i: int in plan.rooms.size():
 		if i != plan.boss_room and i != plan.shrine_room:
 			_room(plan.rooms[i])
+	_plan = null  # it holds these: neither would ever go
+	_ways = null
+
+
+## The pavement whose first tile is `c`.
+func _break(c: Vector2i) -> void:
+	var middle: Vector2 = Vector2(c) + Vector2.ONE * DeepLaid.WIDE * 0.5
+	var way: float = 0.0
+	for r: Rect2i in _plan.rooms:
+		if r.has_point(c):
+			way = (Vector2(r.get_center()) - middle).angle() + 0.7 * (DeepPlan.hash01(c.x + 41, c.y + 13) - 0.5)
+	all.append(Spot.new(What.WORN, middle + Vector2.from_angle(way) * BROKE, lerpf(BROKEN.x, BROKEN.y, DeepPlan.hash01(c.x + 43, c.y + 13))))
+	if DeepPlan.hash01(c.x + 47, c.y + 13) < AGAIN:
+		way += lerpf(ASIDE.x, ASIDE.y, DeepPlan.hash01(c.x + 53, c.y + 13)) * (1.0 if DeepPlan.hash01(c.x + 61, c.y + 13) < 0.5 else -1.0)
+		all.append(Spot.new(What.WORN, middle + Vector2.from_angle(way) * BROKE, lerpf(CHIPPED.x, CHIPPED.y, DeepPlan.hash01(c.x + 59, c.y + 13))))
 
 
 ## Corners and sick ground first.
@@ -66,8 +94,11 @@ func _room(r: Rect2i) -> void:
 		by_tile[c] = s
 
 
-## Nothing stands on it or beside it, and it is nobody's way.
+## Nothing stands on it or beside it, no old pavement lies there, and it is nobody's way.
 func _free(c: Vector2i) -> bool:
+	for at: Vector2i in _laid:
+		if Rect2i(at, Vector2i.ONE * DeepLaid.WIDE).has_point(c):
+			return false
 	for v: int in range(-1, 2):
 		for u: int in range(-1, 2):
 			if not _plan.made_open(c.x + u, c.y + v) or _plan.held(c.x + u, c.y + v):
@@ -75,14 +106,18 @@ func _free(c: Vector2i) -> bool:
 	return _ways.way[(c.y * DeepWays.PER + 2) * _plan.size.x * DeepWays.PER + c.x * DeepWays.PER + 2] < WAY
 
 
-## Those heaps whose earth may reach tile (x, y).
-func heaps_about(x: int, y: int) -> Array[Spot]:
-	return all.filter(func(s: Spot) -> bool: return s.what == What.FALL and s.at.distance_to(Vector2(x + 0.5, y + 0.5)) < s.reach * SPREAD + 1.0)
+## Those whose bare earth may reach tile (x, y).
+func bare_about(x: int, y: int) -> Array[Spot]:
+	var out: Array[Spot] = []
+	for s: Spot in all:
+		if s.what != What.ROOTS and s.at.distance_to(Vector2(x + 0.5, y + 0.5)) < s.reach * SPREAD + 1.0:
+			out.append(s)
+	return out
 
 
 ## How much of the floor at `p` is under them: 1 in the middle of one, 0 at its edge and past it.
-static func under(p: Vector2, heaps: Array[Spot]) -> float:
+static func under(p: Vector2, spots: Array[Spot]) -> float:
 	var most: float = 0.0
-	for s: Spot in heaps:
+	for s: Spot in spots:
 		most = maxf(most, 1.0 - p.distance_to(s.at) / (s.reach * SPREAD))
 	return most
