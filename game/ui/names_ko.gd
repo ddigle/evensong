@@ -142,6 +142,9 @@ const ENTRIES: Dictionary[StringName, String] = {
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
 const STROKE: String = "쓰다듬기"
+## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
+const HONE: String = "손질하기 · {item}"
+const GRINDSTONE: String = "숫돌"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -619,7 +622,10 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
-const SCARECROW_NEW: String = "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭"
+## What a villager's tale brought this morning (VillageTales).
+const TALE_NEW: Dictionary[StringName, String] = {
+	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
+}
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
@@ -725,8 +731,8 @@ static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
-static func scarecrow_new(way: Vector2) -> String:
-	return SCARECROW_NEW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+static func tale_new(id: StringName, way: Vector2) -> String:
+	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func ring_kept(way: Vector2) -> String:
@@ -1187,6 +1193,10 @@ const REFUSALS: Dictionary[String, String] = {
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
 	VillagerTalk.WHY_FULL_GIFT: "선물을 받을 자리가 가방에 모자랍니다",
+	# The smith's grindstone (VillageTales.hone_refusal). PROVISIONAL words.
+	VillageTales.WHY_DONE: "오늘은 이미 손질했습니다 · 내일 아침에 다시", VillageTales.WHY_HAND: "손질할 무기나 연장을 손에 드세요",
+	VillageTales.WHY_PLAIN: "이것은 닳지 않아 손질할 것이 없습니다", VillageTales.WHY_BROKEN: "부서진 것은 모루에서 먼저 고치세요",
+	VillageTales.WHY_KEEN: "방금 손질한 듯합니다 · 쓰고 나서 다시 오세요", VillageTales.WHY_SESSION: "숫돌은 아직 혼자 할 때만 쓸 수 있습니다",
 	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
@@ -1596,6 +1606,11 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 		VillageTales.GIVES: "낡은 허수아비를 새로 세웠습니다. 아침마다 그 곁에 씨앗 하나를 놓아둘게요.",
 		VillageTales.ENDS: "고향에서 가져온 흙을 오늘 여기 밭에 섞었습니다. 이제 여기가 제 밭이에요. 이 씨앗도 받아 주세요.",
 	},
+	&"smith": {
+		VillageTales.BEGINS: "마지막으로 벼린 칼이 하나 있습니다. 누구 손에 갔는지는 지금도 모릅니다.",
+		VillageTales.GIVES: "대장간 앞에 숫돌을 새로 놓았습니다. 떠나기 전에 하루 한 번, 손에 든 것을 손질하고 가십시오.",
+		VillageTales.ENDS: "그 칼이 돌아왔습니다. 녹여서 등불 기둥을 만들었습니다. 이번에는 누구 손에 가는지 알겠군요.",
+	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
@@ -1690,6 +1705,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
 		["바람이 불면 풀무질을 덜 해도 됩니다. 이런 날은 불이 잘 붙지요.", {"sky": [Weather.Kind.WIND]}],
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
+		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS, "alone": true}],
+		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 1, "alone": true}],
+		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS, "alone": true}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
 		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
 		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],
