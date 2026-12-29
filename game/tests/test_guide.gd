@@ -393,6 +393,13 @@ func _check_next_step_line(main: Main) -> void:
 	hud.show_boss(0.5, 0, false)
 	check(not hud.next_step_shown(), "nor with a boss bar up")
 	hud.show_boss(-1.0, 0, false)
+	hud.show_record(PackedStringArray(["a", "b", "c"]))
+	check(hud.record_now().size() == 3 and not hud.next_step_shown(), "nor with a won fight's record there")
+	hud.prayer_sent = 0
+	check(hud.record_now().is_empty(), "a prayer has the place before the record")
+	hud.prayer_sent = -1
+	hud._record_until = 0
+	check(hud.next_step_shown(), "back when its time is over")
 	# A note that reaches the middle pushes the line under it; a short one does not.
 	clear_notes(main)
 	var w: int = 120
