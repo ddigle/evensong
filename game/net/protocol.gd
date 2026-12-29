@@ -435,7 +435,7 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
-## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame). HAND (a villager's
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
 ## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,

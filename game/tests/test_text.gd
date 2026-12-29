@@ -1475,9 +1475,12 @@ func _check_request_hints() -> void:
 		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
 		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
-	# v29: a CHOOSE (key 3's skill in a session): no host takes one yet, and the line says that, in a refusal's place.
+	# v29: a CHOOSE (key 3's skill in a session): a host without the choice skills takes none, and the line says that; one with them judges it itself.
 	for n: int in Collection.CHOICE_MAX + 1:
 		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), [Skills.WHY_LOCKED, "choose"], "a CHOOSE of %d: locked" % n)
+		p.choice_shared = true
+		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), ["", "choose"], "a CHOOSE of %d where they play: nothing said against it" % n)
+		p.choice_shared = false
 	var locked: String = NamesKo.refusal(Skills.WHY_LOCKED, "choose")
 	_korean(locked, "a CHOOSE refused")
 	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),

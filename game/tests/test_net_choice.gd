@@ -8,10 +8,13 @@ func run() -> Array[String]:
 	_check_ways()
 	await _check_chosen()
 	await _check_choose()
+	await _check_first_choice()
 	await _check_sword()
 	await _check_late()
+	await _check_marks()
 	for cls: String in Config.CHOICE_SKILLS:
 		await _check_class(cls)
+	await _check_dungeon()
 	return failures
 
 
@@ -106,6 +109,148 @@ func _check_choose() -> void:
 		var before: int = m.refused(why)
 		r.host.run_frame(m, _op(NetProtocol.Op.CHOOSE, map, Vector2i.ZERO, n))
 		check(m.refused(why) == before + 1 and col.chosen() == was and choice_of(m.player) == Skills.JUDGEMENT, "%s: %s (%s)" % [row[0], why, m.ops_refused])
+	_free_rig(r)
+
+
+## His class's first choice in this world, of the skill that was there unchosen, is said as well, on a client and on the host; nothing twice. Past the
+## request budget a CHOOSE is refused as any other.
+func _check_first_choice() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 1
+	await await_frames(1)
+	var c: Client = _join(r, 101, PALADIN, Arena.spawn_feet(south_of_altar(r, 2)))
+	var m: NetMember = hm(r, c)
+	r.s.local.player.teleport(m.player.sim_position + Vector2(20, 0))
+	_tick(r, 6)
+	for row: Array in [[c.s, m], [r.s, r.s.local]]:
+		var on: NetSession = row[0]
+		var who: NetMember = row[1]
+		var cls: int = Config.CLASSES.find(who.class_id)
+		var filled: Array[StringName] = []
+		on.choice_filled.connect(func(id: StringName) -> void: filled.append(id))
+		var first: StringName = Skills.choice_numbered(who.class_id, 1)
+		check(choice_of(on.local.player) == first and r.host.collection().chosen_at(cls) == 0, "setup: %s's first is there, nobody chose it" % who.class_id)
+		for i: int in 2:
+			on.queue_op(Main.choose_request(1))
+			_tick(r, 8)
+		check(r.host.collection().chosen_at(cls) == 1 and filled == [first], "%s chose it: said, once (%s)" % [who.class_id, filled])
+	m.refill_ops()
+	var over: int = m.refused("rate")
+	for i: int in Config.NET_OP_BURST + 3:
+		r.host.run_frame(m, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, 1 + i % 2))
+	check_eq(m.refused("rate") - over, 3, "past the budget: refused")
+	_free_rig(r)
+
+
+static func _marked(c: Client) -> bool:
+	return c.s.client.combat.arena.casts.marked(c.s.local.player)
+
+
+## Whom a star would fall on, as the archer's own machine knows it: not whom another archer hit, no longer than the host, gone with the map.
+func _check_marks() -> void:
+	var r: Rig = _rig(MINER)
+	await await_frames(1)
+	r.host.collection().choose(Config.CLASSES.find(ARCHER), Skills.num_i(Skills.STAR_RAIN, "number"))
+	var f: Vector2 = spot(r)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var c: Client = _join(r, 101, ARCHER, f + Vector2(40, 0))
+	var other: Client = _join(r, 102, ARCHER, f + Vector2(-40, 0))
+	var h: HereticSim = arena.spawn_heretic(f, HereticSim.KNIFE, true)
+	h.stun_ticks = 900
+	watch(r, 8)
+	arena.hit_heretic(h, 1, hm(r, other).player.get_instance_id())
+	watch(r, 4)
+	check(_marked(other) and not _marked(c), "whom another archer hit is his alone")
+	arena.hit_heretic(h, 1, hm(r, c).player.get_instance_id())
+	var hit_at: int = r.s.tick
+	var lasts: int = Skills.num_i(Skills.STAR_RAIN, "marks_ticks")
+	watch(r, lasts - 10)
+	check(_marked(c) and arena.casts.marked(hm(r, c).player), "marked nearly as long as it lasts")
+	tick_until(r, func() -> bool:
+		draw_all(r)
+		return not _marked(c), 40)
+	check(absi(r.s.tick - hit_at - lasts) <= 3 and not arena.casts.marked(hm(r, c).player) and c.s.client.combat.marks.is_empty(), "then no longer, on the host neither (%d)" % (r.s.tick - hit_at))
+	arena.hit_heretic(h, 1, hm(r, c).player.get_instance_id())
+	watch(r, 4)
+	press(r, null, c, key_at(Skills.Slot.CHOICE, h.pos))
+	tick_until(r, func() -> bool:
+		draw_all(r)
+		return not mirrored(c).is_empty(), 60)
+	check(not mirrored(c).is_empty() and c.s.client.combat.marks.is_empty(), "the stars called: his marks are spent")
+	arena.hit_heretic(h, 1, hm(r, c).player.get_instance_id())
+	watch(r, 2)
+	check(not c.s.client.combat.marks.is_empty() and not c.s.client.combat.casts_on.is_empty(), "setup: a new mark and the stars still falling")
+	r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
+	_tick(r, 1)
+	check(c.s.local.map_id == Config.MAP_DUNGEON and c.s.client.combat.marks.is_empty() and c.s.client.combat.casts_on.is_empty(), "below: neither")
+	_free_rig(r)
+
+
+## The leader's fight: a star falls on him by the archer's machine too, his bolts break on a bulwark on every screen (also of who comes down while it
+## stands), and those above hear nothing of it.
+func _check_dungeon() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 2
+	await await_frames(1)
+	r.host.move_to_map(r.s.local, Config.MAP_DUNGEON)
+	var boss: BossFight = r.host.boss_fight()
+	var arena: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	r.host.collection().choose(Config.CLASSES.find(ARCHER), Skills.num_i(Skills.STAR_RAIN, "number"))
+	var pal: Client = _join(r, 101, PALADIN)
+	var arc: Client = _join(r, 102, ARCHER)
+	var up: Client = _join(r, 103, CLERIC)
+	var home: Vector2 = Arena.spawn_feet(boss.room.home_tile + Vector2i(0, 4))
+	for c: Client in [pal, arc]:
+		r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
+		hm(r, c).player.teleport(home)
+	watch(r, 12)
+	boss.wake(r.host.players_on(Config.MAP_DUNGEON))
+	tick_until(r, func() -> bool: return boss.sim.open_to_hits(), 200)
+	var archer: Player = hm(r, arc).player
+	archer.vitals.hp = Config.PLAYER_HP_MAX
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+		if Combat.ground_clear(boss.data, boss.sim.pos + way * 40.0, boss.sim.pos):
+			archer.teleport(boss.sim.pos + way * 40.0)
+			break
+	watch(r, 4)
+	boss.hit(5, archer.get_instance_id())
+	watch(r, 4)
+	var hp: int = boss.sim.hp
+	check(_marked(arc), "the archer's machine knows he hit the leader")
+	press(r, null, arc, key_at(Skills.Slot.CHOICE, boss.sim.pos))
+	check(tick_until(r, func() -> bool: return not arena.casts.list.is_empty(), 60) < 60, "the stars are called on him (%s)" % hm(r, arc).ops_refused)
+	watch(r, 60)
+	check(boss.sim.hp < hp, "one struck him")
+	check(skill_events_of(up, NetProtocol.ShotEvent.Kind.CAST).is_empty(), "the cleric above was told nothing")
+	tick_until(r, func() -> bool: return arena.casts.list.is_empty(), 200)
+	var paladin: Player = hm(r, pal).player
+	paladin.vitals.hp = Config.PLAYER_HP_MAX
+	var middle: Vector2 = Arena.spawn_feet(boss.room.home_tile)
+	paladin.teleport(middle)
+	watch(r, 6)
+	press(r, null, pal, key_at(Skills.Slot.CHOICE, middle))
+	if check(tick_until(r, func() -> bool: return not arena.casts.list.is_empty(), 60) < 60, "the bulwark stands (%s)" % hm(r, pal).ops_refused):
+		var cast: ChoiceCasts.Cast = arena.casts.list[0]
+		r.host.move_to_map(hm(r, up), Config.MAP_DUNGEON)
+		watch(r, 3)
+		var b: BossFight.Bolt = BossFight.Bolt.new()
+		for i: int in 16:
+			b.dir = Vector2.from_angle(TAU * i / 16.0)
+			var from: Vector2 = cast.spots[0] - b.dir * (cast.radius + 20.0)
+			b.origin = Combat.body_point(from)
+			if Combat.ground_clear(boss.data, from, cast.spots[0]):
+				break
+		b.id = 60001
+		b.pos = b.origin
+		b.angle = b.dir.angle()
+		b.speed = 200.0
+		b.left = 200
+		b.damage = 1
+		boss.bolts.append(b)
+		watch(r, 14)
+		check(b.stopped_by == "bulwark" and cast.broken.size() == 1, "a bolt of his breaks on it")
+		for c: Client in [pal, arc, up]:
+			check(mirrored(c).size() == 1 and mirrored(c)[0].broken.size() == 1, "on the %s's screen too, once" % c.s.local.class_id)
 	_free_rig(r)
 
 

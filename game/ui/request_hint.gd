@@ -73,7 +73,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = p.channel_wait(f.dir)
 		NetProtocol.Op.CHOOSE:
 			what = "choose"
-			why = Skills.WHY_LOCKED  # v29: no host takes one yet (SessionHost.run_frame)
+			why = "" if p.choice_shared else Skills.WHY_LOCKED  # a host with the choice skills judges it (SessionHost._choose)
 		NetProtocol.Op.HAND:
 			why = VillagerTalk.WHY_SESSION  # v29: nor a villager's request handed over (a session's villagers ask for nothing)
 	return PackedStringArray([why, what])
