@@ -92,6 +92,15 @@ func _check_bright() -> void:
 			if not can:
 				dim_from = mini(dim_from, k)
 			check(can == (k < dim_from), "%s: the bright first" % id)
+	var full: Inventory = Crafting.copy_of(inv)
+	for i: int in full.size():
+		if full.slots[i] == null:
+			full.slots[i] = ItemStack.new(&"sword_t1", 1, 0)
+	check_eq(Crafting.makes(SILVER, "paladin", full), Crafting.makes(SILVER, "paladin", inv), "a full bag dims nothing")
+	var hunter: Inventory = _all_seen()
+	for i: Crafting.Ingredient in Crafting.recipe(&"snare").inputs:
+		hunter.add(i.item, i.count)
+	check([&"snare", true] in Crafting.makes(&"log", "archer", hunter) and [&"snare", false] in Crafting.makes(&"log", "paladin", hunter), "the archer's snare: dim for another")
 	var silver: Array[Array] = Crafting.makes(SILVER, "paladin", inv)
 	check([&"sword_t2", true] in silver and [&"armor_t2", false] in silver, "silver for a sword: %s" % [silver])
 	var store: WorldData.Chest = WorldData.Chest.new()

@@ -39,6 +39,7 @@ test_items.gd 768
 test_kinds.gd 1446
 test_leader_art.gd 262
 test_light.gd 788
+test_makes.gd 10986
 test_map_cam.gd 1804
 test_mark_art.gd 145
 test_menu.gd 3370

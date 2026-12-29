@@ -419,16 +419,16 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	return out
 
 
-## What `id` is a material of, for a player of `class_id` with `inv`: [item, whether it can be made now (refusal, with `chests` beside the station)],
-## those first, each once. Only of the rows the stations show him (shown_recipes: unlocked), and of those what makes an item: no repair, enchant,
-## raise or call.
+## What `id` is a material of, for a player of `class_id` with `inv`: [item, whether his class may and the materials are there
+## (with `chests` beside the station)], those first, each once. A full bag is not looked at: a card asks this every frame, and refusal copies the bag.
+## Only of the rows the stations show him (shown_recipes: unlocked), and of those what makes an item: no repair, enchant, raise or call.
 static func makes(id: StringName, class_id: String, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[Array]:
 	var now: Dictionary[StringName, bool] = {}
 	for r: Recipe in recipes():
 		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or not unlocked(r, inv) \
 				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
 			continue
-		now[r.output] = now.get(r.output, false) or refusal(r, class_id, inv, null, null, chests).is_empty()
+		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
 	var out: Array[Array] = []
 	for can: bool in [true, false]:
 		for item: StringName in now:
@@ -806,8 +806,6 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
-	if inv.slots.has(null) and r.out_count <= ItemDB.get_def(r.output).stack_max:
-		return ""  # an empty slot takes it, whatever leaves: no copy (a material's card asks this of many rows, makes)
 	var trial: Inventory = copy_of(inv)
 	_take_inputs(r, trial, chests, true)  # the bag's share of the same plan: what comes from a chest frees no room
 	if trial.room_for(r.output, r.out_grade) < r.out_count:
