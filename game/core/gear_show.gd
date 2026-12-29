@@ -30,7 +30,7 @@ extends Node
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
 ##   cost     a worn sword's card with what mends it, one ingot of two in the bag; _worn the armour's, on
-##   better   the first gear on and better in the bag (an element's, a worn one, one of another class): the merchant's triangle on them; _chest and in
+##   better   the first gear on and better in the bag (an element's, a worn one, one of another class): the merchant's arrow on them; _chest and in
 ##            an open chest, _pad the controller on one, _sell at the merchant's, over what a sale fetches;
 ##            _tool there with the pickaxe in hand: his iron sword beside the first one on the hotbar, not the silver one behind it
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the

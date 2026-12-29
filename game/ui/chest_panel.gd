@@ -185,7 +185,7 @@ func _draw() -> void:
 			Hud.draw_needed(self, slot_origin(i))
 
 
-## Whether chest slot `i` has gear better than the player's own (the merchant's green triangle, ShopPanel.better's rule).
+## Whether chest slot `i` has gear better than the player's own (the merchant's green arrow, ShopPanel.better's rule).
 func better(i: int) -> bool:
 	return Gear.betters(inventory, chest.slots[i], class_id)
 
