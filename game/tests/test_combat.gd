@@ -766,6 +766,37 @@ func _check_pickaxe_rule() -> void:
 	check(Combat.is_mining_swing(d, &"pickaxe", Vector2i(10, 6)), "pickaxe at a wall's face: mining")
 	check(not Combat.is_mining_swing(d, &"pickaxe", Vector2i(10, 7)), "pickaxe at open floor: an attack")
 	check(not Combat.is_mining_swing(d, &"sword", Vector2i(10, 5)), "a sword never mines")
+	_check_pick_arc()
+
+
+## The pickaxe's blow is as wide as the sickle's, and what turns a swing at a wall into a blow is not (Config.PICK_POINT_ARC_DEG): a foe at the
+## miner's side is hit by a blow in the open, and leaves a swing at the wall a swing at the wall, though the line aimed along crosses his body.
+func _check_pick_arc() -> void:
+	check_eq(Combat.attack_for(&"pickaxe").arc_deg, Combat.attack_for(&"sickle").arc_deg, "the pickaxe swings as wide as the sickle")
+	var d: WorldData = open_world()
+	var p: Player = player(d, "miner", feet(Vector2i(8, 8)))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var right: int = Combat.aim_code(Vector2.RIGHT)
+	for deg: float in [40.0, 50.0, 56.0, 64.0]:
+		a.heretics.clear()
+		a.herd = null
+		var at: Vector2 = p.sim_position + Vector2.from_angle(deg_to_rad(deg)) * 12.0
+		check(Combat.points_at(p.sim_position, Vector2.RIGHT, 22.0, at, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX),
+			"setup: the line crosses the body of the one %d degrees off" % deg)
+		var h: HereticSim = a.spawn_heretic(at)
+		check_eq(a.pick_points_at(p, &"pickaxe", right), deg <= 45.0, "%d degrees off: %s" % [deg, "a blow" if deg <= 45.0 else "it mines on"])
+		a.player_attack(p, &"pickaxe", right, [p] as Array[Player])
+		check_eq(h.hp < Config.HERETIC_HP, deg <= 60.0, "%d degrees off, in the open: %s" % [deg, "hit" if deg <= 60.0 else "missed"])
+		a.heretics.clear()
+		a.herd = Creatures.new()
+		a.herd.setup(d, 1, false)
+		at = p.sim_position + Vector2.from_angle(deg_to_rad(deg)) * 7.0  # a deer is not as tall
+		var deer: CreatureSim = a.herd.spawn(&"deer", at)
+		if check(deer != null and Combat.points_at(p.sim_position, Vector2.RIGHT, 22.0, at, deer.num_f("hit_radius_px"), deer.num_f("hit_height_px")),
+				"setup: a deer there, the line crosses it"):
+			check_eq(a.pick_points_at(p, &"pickaxe", right), deg <= 45.0, "a deer %d degrees off: %s" % [deg, "a blow" if deg <= 45.0 else "it mines on"])
 
 
 # --- the death bag -----------------------------------------------------------------------------------

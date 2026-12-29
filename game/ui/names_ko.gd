@@ -1185,6 +1185,22 @@ static func worn_defence(armor: int, shared: int) -> String:
 	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
 
 
+## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
+const PARTS: Dictionary[StringName, String] = {
+	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
+}
+const PART_EMPTY: String = "비어 있습니다."
+const WORN_ALL: String = "입은 것"
+
+
+static func part_defence(n: int) -> String:
+	return "방어 %d" % n
+
+
+static func worn_sum(worn: int, shared: int) -> String:
+	return "방어 %d" % worn if shared == 0 else "방어 %d = 장비 %d + 컬렉션 %d" % [worn + shared, worn, shared]
+
+
 ## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
 static func worn_hit(of: String, amount: int, left: int, element: StringName, more: int, half: bool) -> String:
 	var why: PackedStringArray = []

@@ -190,6 +190,8 @@ class Burst:
 	## M9b: an arc's middle (aim code) and width (degrees; 360 = a whole ring).
 	var aim: int = 0
 	var arc_deg: float = 360.0
+	## View only, neither sent nor in a rule: a basic blow's (ThirdHit), not a skill's. Its light is smaller (Glints3D.burst).
+	var blow: bool = false
 	## M9c: who made it (node instance id, 0 = unknown: a client draws its own at once) and whether its event went out.
 	var owner_id: int = 0
 	var announced: bool = false
@@ -288,6 +290,8 @@ var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).
 var ambush: Ambush = null
+## The ways back of those drawn off their march, by the tile they go to (WayMap).
+var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
@@ -309,6 +313,10 @@ var spawn_cells: Array[Vector2i] = []:
 		_spawn_cells_due = false
 		spawn_cells = v
 var _spawn_cells_due: bool = false
+## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
+var _grounds: Array[Dictionary] = []
+var _grounds_ways: int = 0
+var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
 ## Counters for logs and tests.
@@ -456,6 +464,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	next_id = 1
 	spawn_timer = 0
 	elite_rest = 0
+	grounds_walked = 0
 	occupied = false
 	stats.clear()
 	_shrine_data = null
@@ -820,6 +829,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if not h.finished():
 			staying.append(h)
 	heretics = staying
+	if not _way_maps.is_empty():
+		_grow_way_maps()
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
@@ -945,6 +956,7 @@ func idle_tick() -> void:
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
 	third.forget()
+	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
 	for h: HereticSim in heretics:
@@ -1186,9 +1198,18 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if not h.march.is_empty():
-			if lost:
+		if lost and not h.march.is_empty():
+			h.losses += 1
+			if h.losses >= 2 * Config.AMBUSH_LOSSES:
+				h.march.clear()
+				h.home = h.pos
+			else:
 				_march_on(h)
+				if h.losses >= Config.AMBUSH_LOSSES:
+					h.march = PackedVector2Array([h.seen_at])
+					h.march_by = Vector2i(-1, -1)
+					h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+		if not h.march.is_empty():
 			_march(h)
 			return
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
@@ -1206,6 +1227,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.has_target = true
 	h.watch_ticks = 0
 	h.target_id = t.get_instance_id()
+	h.seen_at = t.sim_position
 	_set_state(h, HereticSim.State.CHASE)
 	if h.kind != HereticSim.KNIFE:
 		_chase_kind(h, t)  # 2-3: keeping a distance, backing off, crouching, casting
@@ -1216,6 +1238,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if h.cooldown == 0:
 			h.state = HereticSim.State.ATTACK
 			h.state_ticks = 0
+			h.losses = 0
 			h.attack_dir = d.normalized() if d != Vector2.ZERO else Vector2(PlayerSim.facing_vector(h.facing))
 			count("attacks")
 			attacks_started += 1
@@ -1970,9 +1993,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				foes_met += 1
-				struck.append(h)
+				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
+				if h.hp < had:
+					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
@@ -2005,7 +2030,8 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 
 
 ## PROVISIONAL (not in docs; narrows M4a's "a pickaxe aimed at a wall hits nobody"): pickaxe `item` of player `p`, its marked tile a wall's,
-## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at): it attacks instead of mining.
+## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at), no further to the side than
+## Config.PICK_POINT_ARC_DEG: it attacks instead of mining.
 ## A figure is drawn 28 px over its feet, so beside the miner under a wall the mouse on its body marks the wall's tile.
 func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var a: Combat.Attack = Combat.attack_for(item)
@@ -2014,14 +2040,14 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, a.arc_deg) \
+		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
-		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, a.arc_deg) \
+		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
 				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
 			return true
-	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
+	return boss != null and boss.in_arc(from, dir, a.reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
 
 
@@ -2972,7 +2998,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var free: HereticSim = _try_spawn_free(players)
 		if free != null or spawn_cells.is_empty():
 			return free
-	var within: Dictionary[Vector2i, bool] = {}
+	var within: Array[Dictionary] = []
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
@@ -2986,26 +3012,43 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 ## ash came up to). In a dungeon: whether one leads to the stairs or to someone. In a room or a wing the players walled off
 ## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
 ## whether one leads away from it at all (_try_spawn_free's rule for the night).
-## `within`: the tiles walked to from there, filled by the first call of a spawn try (one walk over the map, not one for every tile tried).
-func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> bool:
+## `within`: the grounds round them (_ground_of), filled by the first call of a spawn try, after an empty one that says they were looked for.
+func _leads_away(c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> bool:
 	var none: Dictionary[Vector2i, bool] = {}
 	if map_id == Config.MAP_SURFACE:
 		return Building.reaches(data, c, none, {}, -1, {}, true)
 	if within.is_empty():
-		within[Walls.NO_CELL] = true  # looked for
+		within.append({})
 		for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
 			var at: Vector2i = Aim.feet_cell(feet)
-			if not within.has(at) and Building.reaches(data, at, none, {}, -1, {}, true):
-				var seen: Dictionary[Vector2i, bool] = {}
-				Building.reaches(data, at, none, seen, data.size.x + data.size.y, {}, true)
-				within.merge(seen)
-	return within.has(c) if within.size() > 1 else Building.reaches(data, c, none, {}, -1, {}, true)
+			if not within.any(func(ground: Dictionary) -> bool: return ground.has(at)) and Building.reaches(data, at, none, {}, -1, {}, true):
+				within.append(_ground_of(at))
+	if within.size() > 1:
+		return within.any(func(ground: Dictionary) -> bool: return ground.has(c))
+	return Building.reaches(data, c, none, {}, -1, {}, true)
+
+
+## All the tiles a walk gets to from tile `at`, a closed door shut. Walked once and kept while nothing opens or shuts a way: it took a spawn try
+## up to 9 ms in a wide dungeon. (The hits a rock has taken change nothing here.)
+func _ground_of(at: Vector2i) -> Dictionary:
+	var ways: int = hash([data.blocked_grid(), data.blockers])
+	if ways != _grounds_ways:
+		_grounds_ways = ways
+		_grounds.clear()
+	for ground: Dictionary in _grounds:
+		if ground.has(at):
+			return ground
+	var seen: Dictionary[Vector2i, bool] = {}
+	Building.reaches(data, at, {}, seen, data.size.x + data.size.y, {}, true)
+	_grounds.append(seen)
+	grounds_walked += 1
+	return seen
 
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
 ## tile instead (none free: a bloated one stays at `feet`), a hound brings the rest of its pack (no elites) to the free tiles round it (so a
 ## pack may go past the cap). `within`: _leads_away's, filled by this try. Returns the first one.
-func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> HereticSim:
+func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Array[Dictionary]) -> HereticSim:
 	if not kinds_on:
 		return null  # nothing but the corrupted lives there
 	var kind: StringName = roll_kind(next_id)
@@ -3028,12 +3071,13 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
 	var n: int = 0
+	var cells: Array[Vector2i] = spawn_cells  # sorted
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
 				var c: Vector2i = at + Vector2i(x, y)
 				var feet: Vector2 = spawn_feet(c)
-				if n >= left or maxi(absi(x), absi(y)) != r or not spawn_cells.has(c) or not spawn_ok(feet, players) \
+				if n >= left or maxi(absi(x), absi(y)) != r or cells.bsearch(c) >= cells.size() or cells[cells.bsearch(c)] != c or not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
 				spawn_heretic(feet, HereticSim.HOUND)
@@ -3043,10 +3087,12 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 
 
 ## R75: a random corrupted spawn tile for a root: free, and no other live root on it or next to it (Walls.NO_CELL: none).
-func _root_cell(players: Array[Player], within: Dictionary[Vector2i, bool]) -> Vector2i:
+func _root_cell(players: Array[Player], within: Array[Dictionary]) -> Vector2i:
 	var ground: Array[Vector2i] = []
+	var corrupt: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]  # Purify.is_corrupted, for thousands of tiles
+	var wide: int = data.size.x
 	for c: Vector2i in spawn_cells:
-		if Purify.is_corrupted(data, c):
+		if corrupt[c.y * wide + c.x] != 0:
 			ground.append(c)
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
@@ -3386,6 +3432,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
+	h.losses = 0
 	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
 	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
 	h.extra_left = 1 if h.again() and h.charges() else 0
@@ -3459,16 +3506,46 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 
 ## `h` lost whom it was after on its march: from where that took it, the way to the same end, for a while with no eyes for anybody.
 func _march_on(h: HereticSim) -> void:
-	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
-	if not way.is_empty():
-		h.march = way
+	h.astray = true
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
+
+
+## The way back for `h` that was drawn off its march, from its wave's map (WayMap). While that has not grown as far as here it waits, some ticks
+## at most: false. With no way there at all its march is over.
+func _way_back(h: HereticSim) -> bool:
+	var end: Vector2i = Aim.feet_cell(h.march[-1])
+	var root: Vector2i = h.march_by if h.march_by.x >= 0 else end
+	var terrain: int = dungeon_terrain_key(data)
+	var map: WayMap = _way_maps.get(root)
+	if map == null or map.key != terrain and map.rest > 0:  # one that is waited for grows to its end, however often somebody hits a wall
+		map = WayMap.new(root, terrain)
+		_way_maps[root] = map
+	map.asked = true
+	var way: PackedVector2Array = map.way(data, h.pos, end)
+	if way.is_empty() and not map.done():
+		return false
+	h.astray = false
+	h.march = way
+	return not way.is_empty()
+
+
+## Once a tick, however many wait: the maps they wait for grow, MARCH_MAP_STEP tiles all together.
+func _grow_way_maps() -> void:
+	var left: int = Config.MARCH_MAP_STEP
+	for map: WayMap in _way_maps.values():
+		map.rest = 0 if map.asked else map.rest + 1
+		if map.asked and left > 0:
+			map.asked = false
+			left -= map.grow(data, left)
+		elif map.rest > Config.MARCH_MAP_REST_TICKS:
+			_way_maps.erase(map.root)
 
 
 ## One step of `h` along its march (Ambush): its home comes along with it, so that its leash is measured from where it left its way; held up
 ## for HERETIC_HOME_STUCK_TICKS it gives it up.
 func _march(h: HereticSim) -> void:
+	if h.astray and not _way_back(h):
+		return
 	var dir: Vector2i = Movement.along(h.march, h.pos)
 	if dir == Vector2i.ZERO:
 		return
@@ -3501,12 +3578,17 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 ## for good: it stands there as if cornered.
 func _back_off(h: HereticSim, t: Player) -> bool:
 	var was: Vector2 = h.pos
+	var had: Array = [h.step_from, h.bound_for, h.nearest_yet, h.aside]
 	if not _move_away(h, t.sim_position):
 		return false
 	if h.march.is_empty() or _in_sight(h, t):
 		return true
 	h.pos = was
 	h.walking = false
+	h.step_from = had[0]
+	h.bound_for = had[1]
+	h.nearest_yet = had[2]
+	h.aside = had[3]
 	return false
 
 

@@ -73,6 +73,30 @@ func _check_vfx_files() -> void:
 	check(SkillVfx.once_frame(&"slam", 0, 18) == 0 and SkillVfx.once_frame(&"slam", 17, 18) == 5 and SkillVfx.once_frame(&"slam", 99, 18) == 5,
 		"a one-shot runs its frames over its span, the last held")
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
+	_check_cut()
+
+
+## The sickle's third blow borrows the sweep's strip, and shows of it what its swing strikes.
+func _check_cut() -> void:
+	var skill: float = Skills.num_f(Skills.SWEEP, "arc_deg")
+	var swing: float = Combat.attack_for(&"sickle").arc_deg
+	check(SkillVfx.cut(&"sweep", skill) == SkillVfx.texture(&"sweep") and SkillVfx.cut(&"crush", 90.0) == SkillVfx.texture(&"crush"), "the skills' own strips whole")
+	var tex: Texture2D = SkillVfx.cut(&"sweep", swing)
+	check(tex != SkillVfx.texture(&"sweep") and SkillVfx.cut(&"sweep", swing) == tex and tex.get_size() == SkillVfx.texture(&"sweep").get_size(), "a cut one, made once")
+	var from: Image = SkillVfx.texture(&"sweep").get_image()
+	var img: Image = tex.get_image()
+	var wide: int = img.get_width() / SkillVfx.frames(&"sweep")
+	var out: int = 0
+	var lost: int = 0
+	var left: int = 0
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var off: float = rad_to_deg(absf(Vector2(x % wide - (wide - 1) / 2.0, y - (img.get_height() - 1) / 2.0).angle()))
+			var shown: bool = img.get_pixel(x, y).a > 0.0
+			out += int(shown and off > swing / 2.0)
+			lost += int(not shown and off <= swing / 2.0 and from.get_pixel(x, y).a > 0.0)
+			left += int(shown)
+	check(out == 0 and lost == 0 and left > 200, "nothing outside the swing, nothing gone inside it (%d %d %d)" % [out, lost, left])
 
 
 ## CombatView: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
@@ -96,6 +120,8 @@ func _check_view() -> void:
 		var b: Arena.Burst = a.add_burst(kind, Vector2(200, 200), r)
 		b.aim = Combat.AIM_STEPS / 4  # straight down
 		made[kind] = b
+	var swing: Arena.Burst = a.add_burst(Arena.BurstKind.SWEEP, Vector2(200, 200), 22.0)
+	swing.arc_deg = 120.0
 	var s1: Arena.Strike = a.add_strike(Arena.StrikeKind.ARROWS, Vector2(300, 200), 32.0, 45, 10, 0, 0)
 	var z1: Arena.Zone = a.add_zone(Arena.ZoneKind.BLESSING, Vector2(150, 300), 64.0, 240, 30, 4, 0)
 	var h: HereticSim = a.spawn_heretic(Vector2(400, 300))
@@ -113,6 +139,8 @@ func _check_view() -> void:
 		check_eq(view.bursts[b.id].position + sp.position, b.pos + Vector2(0, -SkillVfx.burst_lift(kind)), "burst %d: centred on its point (lifted %d)" % [kind, SkillVfx.burst_lift(kind)])
 		check(view.burst_grounds.has(b.id) == SkillVfx.GROUND.has(kind), "burst %d: a ground part only if it splits the ground" % kind)
 		check(is_equal_approx(sp.rotation, PI / 2.0) == CombatView.is_arc(kind), "burst %d: turned to its aim only if an arc" % kind)
+	var band: Sprite2D = view.bursts[swing.id].get_node(^"Sprite") as Sprite2D
+	check(band.texture == SkillVfx.cut(&"sweep", 120.0) and band.hframes == SkillVfx.frames(&"sweep"), "a swing's band: the strip cut to it")
 	check(SkillVfx.burst_lift(Arena.BurstKind.DAZE) > 0 and SkillVfx.burst_lift(Arena.BurstKind.SHIELD_BREAK) > 0, "the new events sit on the figure")
 	var heavy: Arena.Burst = made[Arena.BurstKind.HEAVY]
 	var split: Node2D = view.burst_grounds[heavy.id]
