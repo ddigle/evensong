@@ -4253,10 +4253,8 @@ func craft_many(i: int) -> void:
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
-		if not Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+		if not Crafting.goes_on(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests, exact):
 			return  # the first said why if it was none at all
-		if exact and not Crafting.exact_inputs(player.inventory, r, hud.crafting.chests):
-			return
 		craft_row(hud.crafting.recipes.find(r))
 
 

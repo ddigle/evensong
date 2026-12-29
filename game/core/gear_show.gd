@@ -19,11 +19,12 @@ extends Node
 ##   beside   the same with a second chest near, planks in it: the bag's planks went there
 ##   mend     a worn sword's repair, its iron in a chest beside the anvil and none in the bag: the chest's mark on the row
 ##   many     the silver ingot's row after a Shift+click: five made at once
+##   batch    the silver ingot's row with Shift held: how many times, and what all of them take, some of it out of a chest
 ##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "stow", "beside", "mend", "peek", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -111,6 +112,16 @@ func set_up() -> void:
 		"many":
 			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
 				p.inventory.add(i.item, i.count * (Config.CRAFT_MANY + 2))
+			open_on(&"ingot_silver")
+		"batch":
+			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
+				for slot: int in p.inventory.size():
+					if p.inventory.stack_at(slot) != null and p.inventory.stack_at(slot).id == i.item:
+						p.inventory.slots[slot] = null
+				p.inventory.add(i.item, i.count)
+			var ores: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil(&"ingot_silver").position)
+			for i: Crafting.Ingredient in Crafting.recipe(&"ingot_silver").inputs:
+				Storage.put_in(ores.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 			open_on(&"ingot_silver")
 		"chest":
 			_chest_by_the_anvil()
@@ -210,6 +221,12 @@ func _moment() -> void:
 	var panel: CraftingPanel = main.hud.crafting
 	if (what == "stow" or what == "beside") and main.chest_open():
 		main.chest_stow()
+	if what == "batch":
+		var shift: InputEventKey = InputEventKey.new()
+		shift.keycode = KEY_SHIFT
+		shift.physical_keycode = KEY_SHIFT
+		shift.pressed = true
+		Input.parse_input_event(shift)
 	if what == "many" and panel.is_open():
 		main.craft_many(panel.selected)
 	if what == "first" and panel.is_open():
