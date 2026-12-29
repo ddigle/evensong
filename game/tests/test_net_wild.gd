@@ -1415,7 +1415,9 @@ func _check_recipes() -> void:
 	check(mine.armor != null and mine.armor.id == &"armor_rare" and mine.armor.durability == q.player.inventory.armor.durability, "and on the client, with its durability")
 	var hp: int = q.player.vitals.hp
 	q.player.take_hit(12, true)
-	check_eq(hp - q.player.vitals.hp, 6, "a knife's 12 less the rare armour's 6")
+	check_eq(hp - q.player.vitals.hp, 7, "a knife's 12 less the rare armour's 5")
+	o.s.local.player.gear_on = true  # as Main has it for a session's own player
+	check(q.player.dash_cost() == 28 and o.s.local.player.dash_cost() == 28, "a dash costs 28 on the host and on the client")
 	_free_rig(r)
 
 

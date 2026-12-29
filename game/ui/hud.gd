@@ -272,7 +272,7 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 ## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
-var _steady_told: bool = false
+var _armor_told: Dictionary[StringName, bool] = {}
 ## The one recipe kept on the screen with what it still needs (pin_row; null = none), whether its being complete was said, and what the
 ## last look at the bag saw (_pin_look). For this sitting only: it is not saved.
 var pinned: Crafting.Recipe = null
@@ -689,13 +689,16 @@ func set_hold(fill: float) -> void:
 		_redraw_soon()  # _text_key does not know it
 
 
-## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
+## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
 ## for one already worn at the first look).
 func _watch_armor() -> void:
 	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
-	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
-		_steady_told = true
-		note(NamesKo.STEADY_ARMOR_NOTE)
+	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
+		_armor_told[worn] = true
+		if Config.STEADY_ARMOR.has(worn):
+			note(NamesKo.STEADY_ARMOR_NOTE)
+		if Config.DASH_ARMOR.has(worn):
+			note(NamesKo.dash_armor_note(worn))
 	_armor_seen = true
 	_armor_worn = worn
 
@@ -2168,6 +2171,11 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 		_frame(r.grow(-1), DUR_LOW)
 
 
+## The stamina bar's colour: whether there is enough for a dash (Player.dash_cost).
+func stamina_color() -> Color:
+	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2175,8 +2183,7 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	var st_color: Color = STAMINA_FILL if v.stamina >= Config.DASH_STAMINA else STAMINA_LOW
-	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, st_color, FILL)
+	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():

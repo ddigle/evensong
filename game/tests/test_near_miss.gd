@@ -47,7 +47,7 @@ static func _about_to_cut(a: Arena, p: Player) -> HereticSim:
 
 
 func _check_knife() -> void:
-	check(Config.NEAR_MISS_STAMINA < Config.DASH_STAMINA, "it gives back less than the dash cost: no dashing for ever")
+	check(Config.NEAR_MISS_STAMINA < Config.DASH_STAMINA and Config.NEAR_MISS_STAMINA < Config.DASH_ARMOR[&"armor_rare"], "it gives back less than the dash cost: no dashing for ever")
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = K.kind_arena(d)
 	var p: Player = _player(d, C.feet(Vector2i(10, 10)))

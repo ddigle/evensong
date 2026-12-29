@@ -172,7 +172,7 @@ func _check_silver() -> void:
 		var inv: Inventory = Inventory.new()
 		inv.wear(ItemStack.new(armor, 1, 0))
 		got.append(Config.HERETIC_DAMAGE - Gear.after_armor(Config.HERETIC_DAMAGE, inv))
-	check_eq(got, [4, 5, 6] as Array[int], "the armours' defence")
+	check_eq(got, [4, 5, 5] as Array[int], "the armours' defence")
 	# a death
 	var bag: Inventory = Inventory.new()
 	bag.add(&"bow_t2", 1)
@@ -239,6 +239,15 @@ func _check_silver_in_main() -> void:
 	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
 	await await_frames(2)
 	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
+	q.inventory.wear(ItemStack.new(&"armor_rare_ice", 1, 0))
+	await await_frames(2)
+	check(main.hud._note_texts.has("희귀 갑옷 · 대시 스태미나가 35에서 28로 줄어듭니다"), "and what the rare armour does, with an element too: %s" % [main.hud._note_texts])
+	q.vitals.stamina = 30
+	check_eq(main.hud.stamina_color(), Hud.STAMINA_FILL, "the bar: 30 is enough for a dash in it")
+	q.inventory.armor.durability = 0
+	check_eq(main.hud.stamina_color(), Hud.STAMINA_LOW, "not once it is broken")
+	q.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+	q.vitals.stamina = Config.STAMINA_MAX
 	# Wear is told: the last quarter once, the break, the element gone with it; not a repair, a move, or a worn one put into the bag.
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
@@ -523,6 +532,17 @@ func _check_compare() -> void:
 	var row: Array = InfoCard.compare("", iron, silver)
 	check_eq(_said(row), " | 방어 4→5 | 내구 60→130 | 웅덩이에 움찔하지 않음 | 얼음→원소 없음", "iron with ice to silver")
 	check_eq([row[1][1], row[4][1]], [UiText.GOLD, InfoCard.BAD], "better gold, worse rust")
+	var rare: ItemStack = ItemStack.new(&"armor_rare", 1, 0, 130)
+	row = InfoCard.compare("", silver, rare)
+	check_eq(_said(row), " | 방어 5→5 | 웅덩이에 움찔함 | 대시 스태미나 35→28", "silver to the rare armour: one trait for another")
+	check_eq([row[2][1], row[3][1]], [InfoCard.BAD, UiText.GOLD], "what is lost rust, what is won gold")
+	row = InfoCard.compare("", rare, silver)
+	check_eq(_said(row), " | 방어 5→5 | 웅덩이에 움찔하지 않음 | 대시 스태미나 28→35", "and back")
+	check_eq([row[2][1], row[3][1]], [UiText.GOLD, InfoCard.BAD], "and back: the other way round")
+	inv.wear(rare)
+	check(not Gear.betters(inv, silver, "paladin"), "no arrow between the two")
+	inv.wear(silver)
+	check(not Gear.betters(inv, rare, "paladin"), "nor the other way")
 	# The cards of the recipes: a repair, and each piece of gear beside each it may take the place of.
 	var repair: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(&"repair_sword_t1"), "paladin", inv, null)
 	check(repair.says("내구 43→120"), "the repair's card says what it gives back")
@@ -1257,6 +1277,10 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.hud.worn.visible and main.hud.worn._lines.size() >= 3, "worn: the panel is there")
 			"wear":
 				check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.COMPARE_WORN), "wear: the bag's armour, its card")
+			"light":
+				check(main.hud.card_now().says("대시 스태미나 35→28") and main.hud.card_now().says(NamesKo.COMPARE_FLINCHES), "light: one trait for the other")
+			"light_on":
+				check(main.hud._note_texts.has(NamesKo.dash_armor_note(&"armor_rare")) and main.player.dash_cost() == 28 and main.hud.stamina_color() == Hud.STAMINA_FILL, "light_on: said, and 30 is enough (%d)" % main.player.vitals.stamina)
 			"shop", "sell":
 				var card: InfoCard.Content = main.hud.card_now()
 				check(main.shop_open() and card != null and card.says(NamesKo.COMPARE_HAND), "%s: the merchant's card compares" % what)
