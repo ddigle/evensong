@@ -2282,6 +2282,8 @@ func _note_daylight(was: int, now: int) -> void:
 		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.dawn(_grown))
+		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
+			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
 		_ring_due = true
 		_note_ring()
