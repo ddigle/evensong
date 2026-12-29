@@ -1130,6 +1130,10 @@ func _check_shows() -> void:
 				var bag: Inventory = main.player.inventory
 				var from: int = bag.hotbar_size
 				check(main.chest_open() and bag.slots[from] == null and bag.slots[from + 1].count == 7 and bag.slots[from + 2].count == 7, "stow: the silver in, the hide and the planks not")
+			"peek":
+				check(not main.chest_open() and main.hud.prompt.size() == 2 and main.hud.prompt[1] == NamesKo.PROMPT_CHEST and main.hud.peeking, "peek: the chest aimed at, shut: %s" % main.hud.prompt)
+				var three: Array[StringName] = main.hud.peek.keys()
+				check(three.size() == Hud.PEEKS and three[0] == &"stone_a" and main.hud.peek[&"stone_a"] == 80, "peek: its three, the stones first: %s" % main.hud.peek)
 			"beside":
 				var past: int = main.player.inventory.hotbar_size
 				check(main.chest_open() and main.player.inventory.slots[past] == null and main.player.inventory.slots[past + 1].count == 7 and main.player.inventory.slots[past + 2] == null
