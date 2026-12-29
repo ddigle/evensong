@@ -1419,6 +1419,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
+	var farm: Farm = farms.get(d.map_id) if not _in_session() else null  # a session's timers are the host's
+	if field != null and farm != null and farm.data == d and farm.ripe_in(cell) > 0:
+		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])

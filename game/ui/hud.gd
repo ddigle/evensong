@@ -591,10 +591,10 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		o.x += PEEK_STEP
 
 
-## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
+## 2-1a: shows what key `key` does here (`words`); with neither the prompt hides, words without a key stand alone (a crop that grows).
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
-	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
@@ -996,10 +996,10 @@ func _draw_text() -> void:
 	if inventory != null and not open:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
-			var key: String = key_tag(prompt[0])
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
-			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
-			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if not prompt[0].is_empty():
+				UiText.draw(canvas, Vector2i(x, y), key_tag(prompt[0]), UiText.GOLD)
+			UiText.draw(canvas, Vector2i(x + _key_width(prompt[0]), y), prompt[1])
 			if peeking:
 				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
@@ -1042,8 +1042,13 @@ func _draw_hold_bar() -> void:
 ## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
 ## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
-	var w: int = UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width(words)
+	var w: int = _key_width(key) + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## How far the words stand from the line's left: past the key and its gap (0 without a key).
+static func _key_width(key: String) -> int:
+	return 0 if key.is_empty() else UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP
 
 
 ## Review (12-12): key `key` as the prompt and the next step's line show it: in [ ], or in < > when its name has a bracket (GameSettings.
