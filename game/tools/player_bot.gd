@@ -651,6 +651,17 @@ func walks_up(ticks: int) -> bool:
 	return false
 
 
+## Whether he is back at `stay` within `ticks`, nobody there to fight.
+func walks_back(ticks: int) -> bool:
+	for t: int in ticks:
+		_tick += 1
+		_foe = null
+		if _p.sim_position.distance_to(stay) < Config.TILE:
+			return true
+		_p.sim_position = Movement.step(_p.data, _p.sim_position, _best_dir([], false), TICK)
+	return false
+
+
 ## Ticks until he is hit where he stands on tick `t`, as far as he has seen (999: he is not).
 func due_at(t: int) -> int:
 	_tick = t
