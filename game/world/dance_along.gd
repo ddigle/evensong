@@ -67,13 +67,13 @@ func step(ticks: int, feet: Vector2, middle: Vector2, free: bool, fights: bool =
 	_off = 0 if there else _off + 1
 	if _off > OFF_TICKS:
 		_gone = 0.0
-	if there and goes and _feet.is_finite() and feet.distance_to(_feet) <= STEP_PX:
+	if on and goes and _feet.is_finite() and feet.distance_to(_feet) <= STEP_PX:
 		var by: float = angle_difference((_feet - middle).angle(), (feet - middle).angle()) * (1.0 if turn % 2 == 0 else -1.0)
-		_gone = maxf(_gone + by, 0.0)
-		_still = 0 if by > 0.0 else _still + 1
+		_gone = maxf(_gone + (by if there else minf(by, 0.0)), 0.0)  # off the band it only goes back: round a bit of the ring and back outside it is none
+		_still = 0 if there and by > 0.0 else _still + 1
 	else:
 		_still += 1
-	_feet = feet if there else Vector2.INF
+	_feet = feet if on else Vector2.INF
 	var along: bool = there and _gone >= IN_STEP and (not goes or _still < 6)
 	_much = move_toward(_much, 1.0 if along else 0.0, EASE)
 	hop = absf(sin(PI * (ticks - Feast.TURNS_FROM) / Feast.BEAT_TICKS)) * (high.x if goes else high.y) * _much

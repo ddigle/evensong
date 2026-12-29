@@ -1930,3 +1930,7 @@ func _check_danced(view: View3D) -> void:
 	view.feast.follow(false, rest + 3, middle, 0.016)
 	view.feast.follow(true, rest + 4, middle, 0.016, 0)
 	check(view.feast._rounds == 0, "the next evening from the start")
+	view.main.along.rounds = 1
+	view._follow(0.016)
+	check_eq(view.feast._rounds, 1, "the game's own frame tells it of the rounds")
+	view.main.along.rounds = 0
