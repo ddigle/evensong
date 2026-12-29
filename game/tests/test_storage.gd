@@ -336,7 +336,7 @@ func _check_stow() -> void:
 	m.full = false
 	m.beside = true
 	m.items = {&"planks": 7}
-	check_eq(NamesKo.stowed(m), "넣음: %s 7 · 곁 창고" % NamesKo.item(&"planks"), "into the one beside")
+	check_eq(NamesKo.stowed(m), "넣음: %s 7 (곁 창고에도)" % NamesKo.item(&"planks"), "into the one beside")
 	# A finer one lies beside the common ones, in a slot of its own.
 	near.slots[stays.size() + 1] = null
 	before = _all_of([inv.slots, near.slots])
@@ -559,7 +559,7 @@ func _check_main() -> void:
 	var there: WorldData.Chest = main.world.data.chest_at(second)
 	there.slots[0] = ItemStack.new(&"planks", 1, 0)
 	main.chest_stow()
-	check(there.slots[0].count == 6 and p.inventory.count_of(&"planks") == 0 and main.hud._note_texts.has("넣음: %s 5 · 곁 창고" % NamesKo.item(&"planks")), "into the chest beside: %s" % main.hud._note_texts)
+	check(there.slots[0].count == 6 and p.inventory.count_of(&"planks") == 0 and main.hud._note_texts.has("넣음: %s 5 (곁 창고에도)" % NamesKo.item(&"planks")), "into the chest beside: %s" % main.hud._note_texts)
 	there.slots.fill(ItemStack.new(&"planks", ItemDB.get_def(&"planks").stack_max, 0))
 	p.inventory.slots[alike] = ItemStack.new(&"planks", 5, 0)
 	main.chest_stow()
