@@ -1628,6 +1628,8 @@ func on_screen(p: Vector2) -> Vector2:
 		var at: Vector3 = ground.at(p, 8.0)
 		if (cam.transform.affine_inverse() * at).z < -1.0:
 			return cam.unproject_position(at + position)
+	if not is_instance_valid(main.player):  # the moment a session ends
+		return middle
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 

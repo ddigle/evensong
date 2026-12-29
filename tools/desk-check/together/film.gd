@@ -1,14 +1,17 @@
 extends SceneTree
 ## Films the choice skills (key 3) in a session, on the host's screen and on a client's at the same time. For list.txt, two lines that start together:
 ##   script|film.gd|--host=24655 --net-start=1 --class=miner --test-choice --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
-##   script|film.gd|--join=127.0.0.1:24655 --class=paladin --weather=clear --bot=wait:99999
+##   script|film2.gd|--join=127.0.0.1:24655 --class=paladin --weather=clear --bot=wait:99999
 ## Each plays both of its class's skills in turn, the host first, on foes that stand still by the altar (the host puts them there).
 ## Pictures: OUT/<host | client>_<skill>_<ticks since it was cast here>.png: the same skill at the same tick should look the same on both.
+## They are kept in memory and written once the turn is over: a client that stands still for a file's time finds the host's clock further on than
+## its own pictures have played (300 ms: 65 ticks old, 38 of them drawn).
 const AT: PackedInt32Array = [12, 28, 36, 60, 120, 176, 190]
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
 var _who: String = "host"
+var _kept: Dictionary[String, Image] = {}
 
 
 func _initialize() -> void:
@@ -59,6 +62,9 @@ func _turn(n: int, who: String) -> void:
 			next += 1
 			await _shot("%s_%s_%d" % [_who, c.skill, AT[next - 1]], c)
 		await physics_frame
+	for name: String in _kept:
+		_kept[name].save_png("%s/%s.png" % [_out, name])
+	_kept.clear()
 	await _wait(60)
 	if _who == "host":
 		for slot: int in _main.net.slots():
@@ -83,7 +89,7 @@ func _wait(ticks: int) -> void:
 
 
 func _shot(name: String, c: ChoiceCasts.Cast) -> void:
-	print("FILM %s: done %d of %d, met %d" % [name, c.done, c.spots.size(), c.met.size()])
+	print("FILM %s: age %d, done %d of %d, met %d" % [name, c.age, c.done, c.spots.size(), c.met.size()])
 	if not _blind:
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
+		_kept[name] = root.get_texture().get_image()
