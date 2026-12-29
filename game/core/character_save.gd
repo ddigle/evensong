@@ -17,20 +17,58 @@ extends RefCounted
 ## on which map (the world's altar), a carried altar (the world's: put back in the world file).
 ##
 ## File (README "M13a 파일 형식"), one JSON object, ASCII:
-##   {"format": "evensong-character", "version": 1, "name": "<name>", "class": "<class>", "saved": "<date time>",
+##   {"format": "evensong-character", "version": 2, "name": "<name>", "class": "<class>", "saved": "<date time>",
 ##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...],
-##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
+##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; no version step)
 ##   optional "bag": {"world": "<world name>", "map": <map id>, "x": <tile>, "y": <tile>}  (playtest2 menus-1b: a dropped bag no respawn
-##   named yet; written only then, a bad one is dropped; version stays 1)
-##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; version stays 1)
+##   named yet; written only then, a bad one is dropped; no version step)
+##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; no version step)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
+## format-29 (version 2, docs/design/format.md): a stack of an item
+## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
+## one; missing = none, and so is a written 0 for "rune" or "tempered", on any item; "element2" has no word for none: an empty or null one
+## is refused; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of
+## the three (other than a 0) is refused, as is a stack's "element" (the place of a first element: this build writes none). A version 1 file reads as before:
+## it is a version 2 file without the new keys, and none of them is read from it (the builds that wrote version 1 ignored them, so a file that
+## opened must not close). Every save writes version 2; a build before it refuses that with both numbers and leaves the file alone.
+## format-29, the keys that came with version 2 beside a stack's (none is read from a version 1 file):
+##   "worn": {"hat": <stack or null>, "gloves": .., "bottom": .., "shoes": .., "cloak": ..}  (the five parts beside "armor", which is the
+##   top: Gear.PARTS. A missing part, a missing or a null "worn" is nothing worn. A piece that is not of its part, a part this game has not
+##   and a "worn" that is neither are refused. No item of this build is of one of the five, so every file it writes has five nulls.)
+##   "hide_hat": <true|false>  (the hat is worn and not shown; anything else is false with a note)
+##   "gifts": ["<name>", ...]  (the once-only gifts it has had, by name: no gift of this build, so no table of names. The names are kept
+##   as written, in the file's order, a second mention of one left out; a name is 1..GIFT_NAME_MAX of a-z 0-9 _ and there are at most
+##   GIFTS_MAX: anything else is refused, since a gift forgotten is a gift given twice)
+##   optional "pinned": "<recipe id>"  (the recipe kept on the screen, Hud.pinned; written only while there is one. One this build does
+##   not know, or its class may not keep, is dropped with a note, never a refusal)
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
-## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty;
-## other keys are ignored (the game writes only its own keys when it saves). An unknown id in "seen" is skipped.
+## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty.
+## An unknown id in "seen" is skipped.
+## format-29, the keys this build has no word for (not in KEYS: a later build's, docs/design/format.md "캐릭터 저장 2"): kept as they are
+## read and written back after its own (Sheet.kept, _kept_of), whatever the file's version, so that a key added after the format was
+## frozen is not lost when its file goes through this build. Together they are at most KEPT_MAX_BYTES of text, each value one this
+## build's file holds as it is; otherwise, as before version 2, none is kept, with a note. Whoever adds such a key builds it knowing that it may have gone through a
+## build that only carried it (it does not point at anything that build may change, such as a bag slot's number).
 
 const FORMAT: String = "evensong-character"
-## The file format's version (an older or newer file is refused with both numbers).
-const VERSION: int = 1
+## The file format's version (an older or newer file is refused with the numbers this build reads).
+const VERSION: int = 2
+## format-29: the oldest version read (1: no key of version 2 is read from it).
+const VERSION_MIN: int = 1
+## format-29: a stack's keys that came with version 2, and the place kept for a first element (refused when there).
+const KEY_RUNE: String = "rune"
+const KEY_ELEMENT2: String = "element2"
+const KEY_TEMPERED: String = "tempered"
+const KEY_ELEMENT: String = "element"
+## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
+const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
+	"place", "worn", "hide_hat", "pinned", "gifts"]
+## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
+## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
+const KEPT_MAX_BYTES: int = 8192
+## format-29: the most gifts a file names and the longest name. PROVISIONAL (no gift yet: gear's hat is the first).
+const GIFTS_MAX: int = 64
+const GIFT_NAME_MAX: int = 32
 
 
 ## One character as the game holds it between the file and a Player (a sheet: `Character` is the rig, actors/character.gd).
@@ -58,6 +96,16 @@ class Sheet:
 	## loaded into that world again it starts at that dungeon's arrival point (Main._resume_place), not at the altar.
 	var place_world: String = ""
 	var place_map: int = -1
+	## format-29: what is worn on the five parts beside the top (Inventory.worn: hat, gloves, bottom, shoes, cloak; null = nothing).
+	var worn: Array[ItemStack] = [null, null, null, null, null]
+	## format-29: the hat is worn and not shown.
+	var hide_hat: bool = false
+	## format-29: the recipe kept on the screen (Hud.pinned; &"" = none). The screen's, not the inventory's: Main carries it.
+	var pinned: StringName = &""
+	## format-29: the once-only gifts it has had, by name, as the file wrote them (no gift of this build: nothing reads or adds one yet).
+	var gifts: PackedStringArray = []
+	## format-29: the file's keys this build has no word for, as they were read (written back after its own: encode).
+	var kept: Dictionary = {}
 
 	func _init() -> void:
 		stacks.resize(Config.INVENTORY_SLOTS)
@@ -84,6 +132,7 @@ class Sheet:
 
 	## Puts this character's things into `inv` (its slots, selection, armour, what it has seen; nothing else of `inv` stays). M13b: what
 	## it holds counts as seen too (a hand-edited file may hold an item its "seen" list leaves out; the host and a client then agree).
+	## format-29: the other five parts and the hidden hat too.
 	func to_inventory(inv: Inventory) -> void:
 		inv.load_state(stacks, selected)
 		inv.armor = armor.copy() if armor != null else null
@@ -95,6 +144,11 @@ class Sheet:
 				inv.seen[st.id] = true
 		if armor != null:
 			inv.seen[armor.id] = true
+		for i: int in inv.worn.size():
+			inv.worn[i] = worn[i].copy() if i < worn.size() and worn[i] != null else null
+			if inv.worn[i] != null:
+				inv.seen[inv.worn[i].id] = true
+		inv.hide_hat = hide_hat
 		inv.changed.emit()
 
 
@@ -140,6 +194,9 @@ static func from_inventory(name: String, class_id: String, inv: Inventory) -> Sh
 		c.stacks[i] = st.copy() if st != null else null
 	c.selected = inv.selected
 	c.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in c.worn.size():
+		c.worn[i] = inv.worn[i].copy() if i < inv.worn.size() and inv.worn[i] != null else null  # format-29
+	c.hide_hat = inv.hide_hat
 	var ids: Array[StringName] = []
 	ids.assign(inv.seen.keys())
 	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
@@ -154,6 +211,13 @@ static func _stack_json(st: ItemStack) -> Variant:
 		ItemDB.GRADE_NAMES.size() - 1)]}
 	if st.max_durability() > 0:
 		d["durability"] = clampi(st.durability, 0, st.max_durability())
+		# format-29: what is cut into the piece and its tempered uses, each only when it has one.
+		if st.rune > 0:
+			d[KEY_RUNE] = clampi(st.rune, 1, ItemStack.RUNE_MAX)
+		if not st.element2_name().is_empty():
+			d[KEY_ELEMENT2] = String(st.element2_name())
+		if st.tempered > 0:
+			d[KEY_TEMPERED] = st.tempered_byte()
 	return d
 
 
@@ -165,26 +229,39 @@ static func encode(c: Sheet) -> PackedByteArray:
 	var seen: Array = []
 	for id: StringName in c.seen:
 		seen.append(String(id))
+	var worn: Dictionary = {}
+	for i: int in Gear.PARTS.size() - 1:
+		worn[String(Gear.PARTS[i + 1])] = _stack_json(c.worn[i] if i < c.worn.size() else null)  # format-29
 	var root: Dictionary = {
 		"format": FORMAT, "version": VERSION, "name": c.name, "class": c.class_id,
 		"saved": Time.get_datetime_string_from_system(true), "selected": c.selected,
-		"slots": slots, "armor": _stack_json(c.armor), "seen": seen, "colors": {"hair": c.hair, "outfit": c.outfit},
+		"slots": slots, "armor": _stack_json(c.armor), "worn": worn, "hide_hat": c.hide_hat, "seen": seen,
+		"colors": {"hair": c.hair, "outfit": c.outfit}, "gifts": Array(c.gifts),
 	}
+	if not c.pinned.is_empty():
+		root["pinned"] = String(c.pinned)  # format-29
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
 		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
 	if c.hp < Config.PLAYER_HP_MAX:
 		root["hp"] = clampi(c.hp, 1, Config.PLAYER_HP_MAX)  # R82 (p2-base-q2)
 	if not c.place_world.is_empty() and c.place_map > Config.MAP_SURFACE:
 		root["place"] = {"world": c.place_world, "map": c.place_map}  # R85
+	for key: Variant in c.kept:
+		if not KEYS.has(str(key)):
+			root[key] = c.kept[key]  # format-29: a later build's keys, after this build's own (never one of its own names, written here or not)
 	return _ascii(JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
 
 
 ## JSON text `text` with every character past ASCII as its \uXXXX escape (a Hangul name's: R83), which JSON reads back as itself.
+## format-29: one past U+FFFF as the two escapes JSON has for it (a name has none, SaveStore.name_refusal; a later build's key may: _kept_of).
 static func _ascii(text: String) -> String:
 	var out: String = ""
 	for ch: String in text:
 		var code: int = ch.unicode_at(0)
-		out += ch if code < 0x80 else "\\u%04x" % code  # a name's characters are all below 0x10000 (SaveStore.name_refusal)
+		if code >= 0x10000:
+			out += "\\u%04x\\u%04x" % [0xd800 + ((code - 0x10000) >> 10), 0xdc00 + ((code - 0x10000) & 0x3ff)]
+		else:
+			out += ch if code < 0x80 else "\\u%04x" % code
 	return out
 
 
@@ -213,8 +290,9 @@ const FIT_MAX: int = 1 << 30
 
 ## [the stack in JSON value `v` (null = an empty slot), why it is none ("" = fine)]. M13 review: a count past its stack's size and durability
 ## past full are cut to this build's (noted in `fitted`: a tuned 임시값 must not lock the character out, and a hand edit cannot put more into
-## a world than a stack holds); a count below 1, a negative or broken number stays a refusal.
-static func _read_stack(v: Variant, where: String, fitted: PackedStringArray) -> Array:
+## a world than a stack holds); a count below 1, a negative or broken number stays a refusal. format-29: `version` is the file's: from 2 on the
+## stack's "rune", "element2" and "tempered" are read (_read_marks) and "element" refused.
+static func _read_stack(v: Variant, where: String, fitted: PackedStringArray, version: int = VERSION) -> Array:
 	if v == null:
 		return [null, ""]
 	if typeof(v) != TYPE_DICTIONARY:
@@ -252,7 +330,42 @@ static func _read_stack(v: Variant, where: String, fitted: PackedStringArray) ->
 			if st.durability > def.durability:
 				fitted.append("%s: %s durability %d cut to full (%d)" % [where, item_s, st.durability, def.durability])
 				st.durability = def.durability
+	if version >= 2:
+		var marks_why: String = _read_marks(d, st, "%s: %s" % [where, item_s], fitted)
+		if not marks_why.is_empty():
+			return [null, marks_why]
 	return [st, ""]
+
+
+## format-29: the version 2 keys of stack `d` into `st` (`what`: its slot and item, for the words). Returns "" or why the stack is none: a
+## rune that is no whole number 0..15, a second element that is none of Element.ALL, tempered uses that are no whole number from 0, any of
+## them (not 0) on an item that does not wear, an "element" key. More tempered uses than Config.HAMMER_KEEPS are cut, noted in `fitted`.
+static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: PackedStringArray) -> String:
+	if d.has(KEY_ELEMENT):
+		return "%s has \"%s\", which this game does not read (an element is part of the item's id)" % [what, KEY_ELEMENT]
+	if d.has(KEY_RUNE):
+		if not _whole(d[KEY_RUNE], 0, ItemStack.RUNE_MAX):
+			return "%s rune must be a whole number 0..%d" % [what, ItemStack.RUNE_MAX]
+		st.rune = _int(d[KEY_RUNE])
+	if d.has(KEY_ELEMENT2):
+		var element_v: Variant = d[KEY_ELEMENT2]
+		var at: int = Element.ALL.find(StringName(str(element_v))) if typeof(element_v) == TYPE_STRING else -1
+		if at < 0:
+			return "%s element2 must be one of %s" % [what, ", ".join(Element.ALL)]
+		st.element2 = at + 1
+	if d.has(KEY_TEMPERED):
+		if not _whole(d[KEY_TEMPERED], 0, FIT_MAX):
+			return "%s tempered must be a whole number 0..%d" % [what, Config.HAMMER_KEEPS]
+		st.tempered = _int(d[KEY_TEMPERED])
+	if st.max_durability() <= 0 and st.marked():
+		st.rune = 0
+		st.element2 = 0
+		st.tempered = 0
+		return "%s does not wear: it has no rune, no second element and no tempered uses" % what
+	if st.tempered > Config.HAMMER_KEEPS:
+		fitted.append("%s tempered %d cut to the most (%d)" % [what, st.tempered, Config.HAMMER_KEEPS])
+		st.tempered = Config.HAMMER_KEEPS
+	return ""
 
 
 ## Whether `bytes` are a whole character file, whatever its version and what it holds (a cut-off one is no JSON).
@@ -302,9 +415,14 @@ static func without_world(bytes: PackedByteArray, world: String) -> PackedByteAr
 	return _ascii(JSON.stringify(_ints(root), "\t", false) + "\n").to_ascii_buffer()
 
 
-## Parsed JSON `v` with its whole numbers whole again (JSON reads every number as a float).
+## The largest whole number a JSON number holds exactly (2^53).
+const WHOLE_MAX: int = 1 << 53
+
+
+## Parsed JSON `v` with its whole numbers whole again (JSON reads every number as a float). format-29: up to WHOLE_MAX (it was FIT_MAX: a
+## later build's number past that, a tick count, came back with ".0" behind it).
 static func _ints(v: Variant) -> Variant:
-	if _whole(v, -FIT_MAX, FIT_MAX):
+	if _whole(v, -WHOLE_MAX, WHOLE_MAX):
 		return _int(v)
 	if typeof(v) == TYPE_ARRAY:
 		var list: Array = v
@@ -318,6 +436,33 @@ static func _ints(v: Variant) -> Variant:
 	return v
 
 
+## format-29: the keys of file object `root` this build has no word for (not in KEYS), to be written back as they are (Sheet.kept): all of
+## them, or none with a note in `fitted` when together they are more than KEPT_MAX_BYTES of text, or would not read back from a file as
+## the values they are (a control character in a string, which _read_root refuses; a number of more digits than JSON.stringify writes).
+static func _kept_of(root: Dictionary, fitted: PackedStringArray) -> Dictionary:
+	var kept: Dictionary = {}
+	for key: Variant in root:
+		if not KEYS.has(str(key)):
+			kept[key] = _ints(root[key])
+	if kept.is_empty():
+		return kept
+	var text: String = _ascii(JSON.stringify(kept, "", false))
+	var json: JSON = JSON.new()
+	var plain: bool = text.length() <= KEPT_MAX_BYTES
+	for i: int in text.length() if plain else 0:
+		plain = plain and text.unicode_at(i) >= 0x20 and text.unicode_at(i) <= 0x7e
+	if plain and json.parse(text) == OK and typeof(json.data) == TYPE_DICTIONARY:
+		var back: Dictionary = _ints(json.data)
+		if back == kept:  # value for value, the lists and objects inside them too
+			return kept
+	var names: PackedStringArray = []
+	for key: Variant in kept:
+		names.append(str(key).left(GIFT_NAME_MAX))
+	fitted.append("%d keys this game does not know (%s) are not kept: more than %d bytes together, or a value this game's file cannot hold as it is" % [
+		kept.size(), ", ".join(names).left(120), KEPT_MAX_BYTES])
+	return {}
+
+
 ## The character in file bytes `bytes`, or a Result with `error` (the class comment's checks).
 static func read(bytes: PackedByteArray) -> Result:
 	var root: Dictionary = {}
@@ -327,8 +472,9 @@ static func read(bytes: PackedByteArray) -> Result:
 	var version_v: Variant = root.get("version", null)
 	if not _whole(version_v, 0, 1 << 30):
 		return _refused("no version")
-	if _int(version_v) != VERSION:
-		return _refused("character file version %d, this game reads %d" % [_int(version_v), VERSION])
+	var version: int = _int(version_v)
+	if version < VERSION_MIN or version > VERSION:
+		return _refused("character file version %d, this game reads %d to %d" % [version, VERSION_MIN, VERSION])
 	var c: Sheet = Sheet.new()
 	var fitted: PackedStringArray = []
 	var class_v: Variant = root.get("class", null)
@@ -350,19 +496,25 @@ static func read(bytes: PackedByteArray) -> Result:
 	if slots.size() > Config.INVENTORY_SLOTS:
 		return _refused("%d slots, at most %d" % [slots.size(), Config.INVENTORY_SLOTS])
 	for i: int in slots.size():
-		var got: Array = _read_stack(slots[i], "slot %d" % (i + 1), fitted)
+		var got: Array = _read_stack(slots[i], "slot %d" % (i + 1), fitted, version)
 		var why: String = got[1]
 		if not why.is_empty():
 			return _refused(why)
 		c.stacks[i] = got[0]
-	var armor_got: Array = _read_stack(root.get("armor", null), "armor", fitted)
+	var armor_got: Array = _read_stack(root.get("armor", null), "armor", fitted, version)
 	var armor_why: String = armor_got[1]
 	if not armor_why.is_empty():
 		return _refused(armor_why)
 	var armor: ItemStack = armor_got[0]
-	if armor != null and (not Gear.is_armor(armor.id) or armor.count != 1):
-		return _refused("armor holds %s, which is no armour" % armor.id)
+	var top_why: String = Gear.worn_refusal(armor, Gear.PART_TOP)  # format-29: and "armor" is the top (no build that wrote version 1 had another part)
+	if not top_why.is_empty():
+		return _refused(top_why)
 	c.armor = armor
+	if version >= 2:
+		var v2_why: String = _read_v2(root, c, fitted)
+		if not v2_why.is_empty():
+			return _refused(v2_why)
+	c.kept = _kept_of(root, fitted)
 	var seen_v: Variant = root.get("seen", [])
 	if typeof(seen_v) != TYPE_ARRAY:
 		return _refused("seen is not a list")
@@ -401,6 +553,65 @@ static func read(bytes: PackedByteArray) -> Result:
 	r.character = c
 	r.fitted = fitted
 	return r
+
+
+## format-29: the keys of version 2 beside a stack's ("worn", "hide_hat", "pinned", "gifts": the class comment) from `root` into `c`
+## (its class is read already). Returns "" or why the file is none.
+static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> String:
+	var worn_v: Variant = root.get("worn", null)
+	if worn_v != null and typeof(worn_v) != TYPE_DICTIONARY:
+		return "worn is not an object"
+	var worn: Dictionary = worn_v if worn_v != null else {}
+	for key: Variant in worn:
+		var part: int = Gear.PARTS.find(StringName(str(key)))
+		if part < Gear.PART_HAT:
+			return "worn has a part '%s', which this game has not (the top is \"armor\")" % str(key).left(GIFT_NAME_MAX)
+		var got: Array = _read_stack(worn[key], "worn %s" % key, fitted)
+		var why: String = got[1]
+		var piece: ItemStack = got[0]
+		if why.is_empty():
+			why = Gear.worn_refusal(piece, part)
+		if not why.is_empty():
+			return why
+		c.worn[part - 1] = piece
+	if root.has("hide_hat"):
+		var hide_v: Variant = root["hide_hat"]
+		if typeof(hide_v) == TYPE_BOOL:
+			var hide: bool = hide_v
+			c.hide_hat = hide
+		else:
+			fitted.append("hide_hat %s is neither true nor false: the hat is shown" % str(root["hide_hat"]).left(GIFT_NAME_MAX))
+	if root.has("pinned"):
+		var pinned_v: Variant = root["pinned"]
+		var r: Crafting.Recipe = Crafting.recipe(StringName(str(pinned_v))) if typeof(pinned_v) == TYPE_STRING else null
+		if Crafting.pinnable(r, c.class_id):
+			c.pinned = r.id
+		else:
+			fitted.append("pinned %s is no recipe this game's %s may keep on the screen: none is kept" % [str(pinned_v).left(GIFT_NAME_MAX),
+				c.class_id])
+	var gifts_v: Variant = root.get("gifts", [])
+	if typeof(gifts_v) != TYPE_ARRAY:
+		return "gifts is not a list"
+	var gifts: Array = gifts_v
+	if gifts.size() > GIFTS_MAX:
+		return "gifts has %d entries, at most %d" % [gifts.size(), GIFTS_MAX]
+	for v: Variant in gifts:
+		if typeof(v) != TYPE_STRING or not gift_name(str(v)):
+			return "gifts has '%s', which is no gift's name (1..%d of a-z, 0-9 and _)" % [str(v).left(GIFT_NAME_MAX), GIFT_NAME_MAX]
+		if not c.gifts.has(str(v)):
+			c.gifts.append(str(v))
+	return ""
+
+
+## format-29: whether `name` can be a gift's name in a file: 1..GIFT_NAME_MAX of a-z, 0-9 and _.
+static func gift_name(name: String) -> bool:
+	if name.is_empty() or name.length() > GIFT_NAME_MAX:
+		return false
+	for i: int in name.length():
+		var ch: int = name.unicode_at(i)
+		if not ((ch >= 0x61 and ch <= 0x7a) or (ch >= 0x30 and ch <= 0x39) or ch == 0x5f):
+			return false
+	return true
 
 
 ## 2-2: a "colors" entry: a preset index, or 0 (the drawn colour) with a note when it is not one (a look never locks a character out).

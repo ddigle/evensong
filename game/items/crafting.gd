@@ -600,8 +600,8 @@ class Take:
 
 ## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
 ## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
-## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on (Main, offline); a
-## session's host and its clients pass none.
+## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on: Main offline, a
+## session's host for the station of the recipe's kind nearest the player (SessionHost._craft).
 static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
@@ -1025,4 +1025,13 @@ static func copy_of(inv: Inventory) -> Inventory:
 	c.load_state(inv.slots, inv.selected)
 	c.seen = inv.seen.duplicate()
 	c.armor = inv.armor.copy() if inv.armor != null else null
+	for i: int in inv.worn.size():
+		c.worn[i] = inv.worn[i].copy() if inv.worn[i] != null else null  # format-29: the other parts
+	c.hide_hat = inv.hide_hat
 	return c
+
+
+## Whether a player of `class_id` may keep `r` on the screen (Hud.can_pin; the character's file "pinned"): a thing it can make or an
+## altar's raise, not a repair, an enchant or a call.
+static func pinnable(r: Recipe, class_id: String) -> bool:
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)

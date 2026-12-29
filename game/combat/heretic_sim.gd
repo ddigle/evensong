@@ -57,6 +57,8 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
+## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved).
+var off_ticks: int = 0
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE
@@ -108,6 +110,8 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
+var praying: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
@@ -124,8 +128,11 @@ var stirred: bool = false
 var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
-## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
+## An ordinary one that leaves Config.BEARER_DROPS (Ambush). format-29: saved (the world file's ARNn, a heretic's marks byte).
 var bearer: bool = false
+## format-29: it carries the night procession's torch (the world file's ARNn keeps it). No rule yet: nothing sets or reads it until the
+## procession is made (docs/design/format.md).
+var torch: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
@@ -134,7 +141,8 @@ var kind: StringName = KNIFE
 var elite: bool = false
 ## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
 ## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
-## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands).
+## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands). format-29: spent and sinks are saved
+## (the world file's ARNn, a heretic's marks byte: sinks 0..WorldSave.SINKS_MAX).
 var trick: bool = false
 var oath: bool = false
 var ring: bool = false

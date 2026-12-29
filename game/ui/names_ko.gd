@@ -367,11 +367,9 @@ const HINTS: Dictionary[String, String] = {
 }
 ## A click on a bag slot in a session (Main.click_slot).
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
-## And on armour in the bag to put it on at once (Main.wear_slot).
-const WEAR_SESSION: String = "같이 할 때는 아직 아래 줄의 갑옷만 바로 입습니다"
-## Where that click works, before its hint on the empty armour slot's card (InfoCard.of_armor): the whole bag, or in a session the hotbar.
+## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
+## the whole bag (format-29: in a session too, where it was the hotbar alone).
 const WEAR_FROM_BAG: String = "가방 갑옷에"
-const WEAR_FROM_HOTBAR: String = "아래 줄에"
 
 
 ## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
@@ -894,6 +892,9 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## The chapel (Chapel; 임시 글).
+const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
+	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
@@ -1116,6 +1117,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
+	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
 const REFUSALS_FOR: Dictionary[String, Dictionary] = {
@@ -1126,6 +1128,7 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
+	"choose": {Skills.WHY_LOCKED: "같이 할 때는 아직 선택 스킬을 바꿀 수 없습니다"},  # v29: a CHOOSE request (RequestHint)
 }
 ## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
 ## that refuses too, so the green is named. PROVISIONAL words.
@@ -1287,7 +1290,7 @@ static func hammered(id: StringName) -> String:
 
 
 static func tempered(left: int) -> String:
-	return "앞으로 %d번은 안 닳음" % left
+	return "%d번은 안 닳음" % left
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.
@@ -1366,32 +1369,32 @@ const THIRD_HITS: Dictionary[StringName, String] = {
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
 ## {heal_hp}, ... as they are, a *_ticks one as a span ({stun_ticks} = "1초"), a *_px one in tiles ({radius_px} = "4칸").
 const SKILL_INFO: Dictionary[StringName, String] = {
-	&"taunt": "가까운 적을 {taunt_ticks} 동안 나에게 끌어옵니다.",
-	&"piercing_arrow": "적을 꿰뚫고 날아가는 화살입니다. 맞는 적마다 피해 {damage}.",
+	&"taunt": "둘레 {pull_radius_px}의 적을 {taunt_ticks} 동안 나에게 끌어옵니다.",
+	&"piercing_arrow": "적을 꿰뚫는 화살을 쏩니다. 맞는 적마다 피해 {damage}.",
 	&"heal": "마우스에 가장 가까운 동료나 나를 {heal_hp} 치유합니다.",
 	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
 	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
-	&"holy_burst": "마우스 자리에서 성광이 터져 둘레의 적에게 피해 {damage}.",
+	&"holy_burst": "마우스 자리에서 성광이 터져 피해 {damage}. 불과 오염 웅덩이가 꺼집니다.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
 	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
-	&"guardian_oath": "둘레의 동료와 내가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
-	&"arrow_rain": "마우스 자리에 화살비를 내립니다. 쓴 집중이 많을수록 셉니다.",
-	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 빛 안의 동료를 조금씩 치유합니다.",
+	&"guardian_oath": "나와 둘레 {radius_px}의 동료가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
+	&"arrow_rain": "마우스 자리에 화살비를 내려 피해 {damage}~{damage_most}. 쓴 집중이 많을수록 셉니다.",
+	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 둘레 {radius_px}의 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
-	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 회복 안개를 남깁니다.",
+	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 안개를 남겨 나와 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
 }
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다. 벽에 부딪히면 더 다칩니다.",
-	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 벽에 부딪히면 더 다칩니다. 땅에 박힌 뿌리는 뽑힙니다.",
+	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리를 뽑고, {cover_ticks} 동안 화살과 침을 막습니다.",
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪히면 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
-	&"bulwark": "선 자리 둘레 {radius_px}에 {delay_ticks} 동안 방패를 세워 날아오는 것을 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
+	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}으로 드는 화살·침·불덩이를 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
 	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지, {range_px} 안의 벽에 가리지 않은 적마다 별이 하나씩 떨어져 피해 {damage}.",
 	&"evening_bell": "둘레 {radius_px}의 적에게 종이 {tolls}번 울려 밀치고 피해 {damage}씩. 벽에 부딪히면 더 다칩니다. 안의 불과 오염 웅덩이가 꺼집니다.",
-	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 동료를 {heal_every}마다 {heal_hp} 채우고, 끝나면 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 적에게 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 하나에 지구력 {endurance}({endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 사제의 기도가 끊깁니다.",
 }
@@ -1408,6 +1411,8 @@ const SKILL_SPENDS: String = "%s %d만큼 씁니다"
 const SKILL_SPENDS_HERBS: String = "회복 약초 %d개를 씁니다"
 const SKILL_SPENDS_ALL: String = "집중을 모두 씁니다 (%d 이상)"
 const SKILL_COOLDOWN: String = "재사용 %s"
+## After it, for a skill put down where the mouse is or on somebody there: how far off that may be.
+const SKILL_REACHES: String = " · %d칸까지"
 const SKILL_NEEDS_WEAPON: String = "%s 손에 들면 씁니다"
 const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
@@ -1415,8 +1420,9 @@ const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 const CHOICE_ROW_NONE: String = "아직 없음"
 
 
-## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried.
-static func skill_does(id: StringName, damage: int = -1) -> String:
+## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried;
+## `most`: the same with the whole meter spent (the arrow rain).
+static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> String:
 	var text: String = SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))
 	var row: Dictionary = Skills.row_of(id)
 	var f: Dictionary = {"poison_every": _beat(Config.POISON_INTERVAL_TICKS)}
@@ -1427,14 +1433,29 @@ static func skill_does(id: StringName, damage: int = -1) -> String:
 		elif key.ends_with("_ticks"):
 			var ticks: int = row[key]
 			f[key] = span(ticks)
+			if key == "interval_ticks":
+				f["interval_beat"] = _beat(ticks)
 		elif key.ends_with("_px"):
 			var px: float = row[key]
 			f[key] = "%d칸" % roundi(px / Config.TILE)
 		else:
 			f[key] = row[key]
+	if id == Skills.ARROW_RAIN:
+		f["damage"] = Skills.focus_damage(Config.SKILL_SIGNATURE_COST["archer"])
+		f["damage_most"] = most if most >= 0 else Skills.focus_damage(Config.SKILL_RESOURCE_CAP["archer"])
 	if damage >= 0:
 		f["damage"] = damage
 	return text.format(f)
+
+
+## The last line of skill `id`'s card: how long it rests, and how far it reaches where its own line does not say ("" for one that never rests).
+static func skill_rests(id: StringName) -> String:
+	var rest: int = Skills.cooldown_ticks(id)
+	if rest <= 0:
+		return ""
+	var far: float = Skills.num_f(id, "range_px")
+	var told: bool = str(SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))).contains("{range_px}")
+	return SKILL_COOLDOWN % span(rest) + (SKILL_REACHES % roundi(far / Config.TILE) if far > 0.0 and not told else "")
 
 
 ## A beat shorter than a second: "0.5초".
@@ -1477,6 +1498,9 @@ const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
 ## The note as the bag comes to hold more of what `who` asked for (errand), and what follows with all of it. PROVISIONAL words.
 const ERRAND: String = "{who}의 부탁 · "
+const ERRAND_TWO: String = "{one} {two}"
+const ERRAND_MORE: String = "{one} 외 {more}"
+const ERRAND_OTHERS: Array[String] = ["둘", "셋"]
 const ERRAND_COUNT: String = "{item} {have}/{need}"
 const ERRAND_WHOLE: String = " · 다 모았습니다"
 ## The note beside the thanks: what the hand-over paid.
@@ -1720,13 +1744,18 @@ static func villager_ask(id: StringName, item_id: StringName, n: int, money: int
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
 
 
-## How the note on `id`'s request begins (Hud.recount: one note for each), and the whole of it with `have` of the `need` things in the bag.
-static func errand_of(id: StringName) -> String:
-	return ERRAND.format({"who": villager(id)})
+## How the note on what `who` ask for begins (Hud.recount: one note for each thing), and the whole of it with `have` of the `need` things in the bag.
+static func errand_of(who: Array[StringName]) -> String:
+	var first: String = villager(who[0])
+	if who.size() == 2:
+		first = ERRAND_TWO.format({"one": josa(first, "과", "와"), "two": villager(who[1])})
+	elif who.size() > 2:
+		first = ERRAND_MORE.format({"one": first, "more": ERRAND_OTHERS[mini(who.size() - 3, ERRAND_OTHERS.size() - 1)]})
+	return ERRAND.format({"who": first})
 
 
-static func errand(id: StringName, item_id: StringName, have: int, need: int) -> String:
-	return errand_of(id) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
+static func errand(who: Array[StringName], item_id: StringName, have: int, need: int) -> String:
+	return errand_of(who) + ERRAND_COUNT.format({"item": wanted(item_id), "have": mini(have, need), "need": need}) + (ERRAND_WHOLE if have >= need else "")
 
 
 ## What they do in return for a request, in place of the thanks (VillageFavour). PROVISIONAL words, all of them; the weather's by Weather.Kind.

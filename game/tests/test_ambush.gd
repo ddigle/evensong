@@ -63,7 +63,7 @@ func _check_rooms() -> void:
 				var gen: DungeonGen.Layout = built[1]
 				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
-				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map)
+				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map).ambushes
 				for r: Rect2i in rooms:
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
 						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())
@@ -602,6 +602,15 @@ func _check_losses() -> void:
 			if h.losses > had:
 				counted.append(t)
 		check(counted == (PackedInt32Array([4, 64]) if hit else PackedInt32Array([4, 34, 64])), "%s: the losses that count: %s" % [how, counted])
+	# one just come, hit from hiding on its blind walk: what it loses in its first second does not count
+	var fresh: HereticSim = a.spawn_heretic(middle + Vector2(40, 0), &"knife")
+	fresh.march = PackedVector2Array([middle + Vector2(-32, 0)])
+	fresh.march_by = room.get_center()
+	fresh.blind_ticks = 100
+	fresh.look_now = true
+	a._step_heretic(fresh, ps)
+	a._step_heretic(fresh, none)
+	check(fresh.stirred and not fresh.has_target and fresh.losses == 0, "one just come: its first loss does not count (%d)" % fresh.losses)
 	h.losses = 2
 	h.kind = &"crossbow"
 	a._start_attack(h, Vector2.RIGHT)

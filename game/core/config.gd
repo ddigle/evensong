@@ -1153,8 +1153,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 		"delay_ticks": 30, "push_px": 16.0, "stun_ticks": 20, "taunt_ticks": 4 * 60},
 	## PROVISIONAL (○ combat.md §3), 광부 대지 융기: rocks rise along the aim, one every `step_px` out to `reach_px`, `step_ticks` apart, till something stops the
 	## line; each hits what stands within `radius_px`, nobody past `reach_px` + CHOICE_PAST_PX. A root is dug out (its kind's dig_damage), a pillar takes one blow. No world edit.
+	## The rocks stand `cover_ticks` after the last of them and stop what the heretics and the leaders shoot (no arrow of a player's, and nobody's step).
 	&"upheaval": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 10, "reach_px": 96.0, "radius_px": 14.0,
-		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20},
+		"delay_ticks": 1, "step_px": 16.0, "step_ticks": 4, "push_px": 16.0, "stun_ticks": 20, "cover_ticks": 2 * 60},
 	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
 	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
@@ -1189,6 +1190,9 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (IMPL): how long a cast of slot 3 stays in the arena after its last blow, for the picture to end.
 const CHOICE_SHOW_TICKS: int = 105
+## PROVISIONAL (IMPL): and how long one whose rocks gave cover stays after that is over, for them to sink and
+## their dust to settle (0.9 s).
+const CHOICE_SINK_TICKS: int = 56
 ## PROVISIONAL (IMPL): one that runs in a line meets nobody whose feet are farther along it than its `reach_px` (what its card says) and this.
 const CHOICE_PAST_PX: float = 8.0
 ## PROVISIONAL (○ gameplay-design §2.4 "군중 제어: 팔라딘(도발·기절·밀치기)"; how a stun works is not in the docs): a stunned
@@ -1853,6 +1857,20 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
+## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
+## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
+## stunned for CHAPEL_LOST_TICKS; done, all of them have a priest's shield. CHAPEL_REST_TICKS after they are gone they gather again.
+## Measured with tools/chapel_bot.gd, which goes straight for the priest, never dodges and uses no skill or potion (five classes, eight seeds
+## each): alone it lived through 39 of 40 with the iron gear (the archer 7 of 8) and 29 of 40 with the basic (the cleric 2 of 8, the archer 5);
+## the prayer was done in 2 of the 80, else the priest was dead after 3 to 11 seconds.
+const CHAPEL_FLOCK: Array[StringName] = [&"knife", &"flagellant", &"knife"]
+const CHAPEL_RING_PX: float = 26.0
+const CHAPEL_WAKE_PX: float = 3.0 * TILE
+const CHAPEL_SEEN_PX: float = 12.0 * TILE
+const CHAPEL_PRAYER_TICKS: int = 12 * 60
+const CHAPEL_LOST_TICKS: int = 3 * 60
+const CHAPEL_REST_TICKS: int = 10 * 60 * 60
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
@@ -1875,6 +1893,15 @@ const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
 const HERETIC_NIGHT_WANDER_WALK_TICKS: int = 3 * 60
 const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
+## ● R116 (사람이 정함): from when the second entrance opens until the corrupted saint is dead a pack of hounds is among the surface's night. PROVISIONAL
+## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
+## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
+const NIGHT_PACK_ONE_IN: int = 11
+## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
+## leaves once it is out of everyone's picture: HOUND_PICTURE about the feet, 24 px more than half the screen where the camera leans, and to the north
+## HERETIC_DAY_LEAVE_PX.
+const HOUND_OFF_TICKS: int = 30 * 60
+const HOUND_PICTURE: Rect2 = Rect2(-264.0, -HERETIC_DAY_LEAVE_PX, 528.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -2550,10 +2577,12 @@ const CHARACTER_FILE_MAX_BYTES: int = 64 * 1024
 ## IMPL (M13a): the exit code of a start whose world or character file does not load (every candidate refused: the file, its .tmp, its .bak).
 ## Bad flags stay 2 (core/cli.gd), and so does a --class or --seed that conflicts with the file.
 const EXIT_SAVE_REFUSED: int = 3
-## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most about
-## 175 B (24 slots of 5 B, the armour, the seen bits, the name; R83: a Hangul name up to 64 B more). The host refuses a bigger one as
+## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most
+## 310 B (format-29: 24 slots and the armour of 7 B each when every one is a piece that wears, the five other parts empty (3 B each) and
+## the worn flags, the seen bits, a Hangul name of 32 syllables, R83; 246 B with a 32-letter one). With a piece that wears on every part it
+## is 330 B, and 347 B with 254 items (tests/test_net.gd prints them): past the 320 this was, so 512. The host refuses a bigger one as
 ## "character" without reading it.
-const NET_SHEET_MAX_BYTES: int = 320
+const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
 

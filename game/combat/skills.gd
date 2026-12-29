@@ -108,8 +108,8 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
-## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: neither the choice nor
-## that slot's cooldown is on the wire yet.
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session none: the wire has that
+## slot's cooldown and the request that chooses (v29), but not yet the choice skills' casts, and the host refuses the request.
 static func slot_skill(p: Player, slot: int) -> StringName:
 	if slot != Slot.CHOICE:
 		return kit_skill(p.class_id(), slot)
@@ -214,10 +214,13 @@ static func shot_life(id: StringName) -> int:
 	return ceili(num_f(id, "reach_px") / speed * Config.NET_TICK_RATE) if speed > 0.0 else 0
 
 
-## M9c: the longest cooldown of any skill (a skills message's limit), the largest class meter, the longest ward (a ward event's).
+## M9c: the longest cooldown of any skill (a skills message's limit; v29: the choice skills' too, it carries their slot's), the largest
+## class meter, the longest ward (a ward event's).
 static func max_cooldown() -> int:
 	var m: int = 0
 	for id: StringName in Config.SKILLS:
+		m = maxi(m, cooldown_ticks(id))
+	for id: StringName in Config.CHOICE_ROWS:
 		m = maxi(m, cooldown_ticks(id))
 	return m
 
@@ -402,6 +405,11 @@ static func class_damage(p: Player, base: int) -> int:
 ## What choice skill `id` of player `p` does before the zeal: its damage with the class's best weapon; a poison's is its own.
 static func choice_damage(p: Player, id: StringName) -> int:
 	return class_damage(p, num_i(id, "damage")) if num_i(id, "poison_ticks") == 0 else num_i(id, "damage")
+
+
+## The arrow rain's damage for `focus` spent, before the weapon.
+static func focus_damage(focus: int) -> int:
+	return num_i(ARROW_RAIN, "damage") + focus * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100
 
 
 static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
@@ -764,8 +772,7 @@ static func _land_signature(p: Player, id: StringName, arena: Arena, party: Arra
 			arena.add_burst(Arena.BurstKind.OATH, p.sim_position, radius, pid, pid)
 			arena.note_ward(warded)  # M9c: a session's clients draw the shield over each of them
 		ARROW_RAIN:
-			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(ARROW_RAIN, "damage")
-				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100), p), p)
+			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, focus_damage(r.spent)), p), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ARROWS, p.action_target, num_f(ARROW_RAIN, "radius_px"),
 				num_i(ARROW_RAIN, "delay_ticks"), r.damage, 0, pid)
 			r.wore = wear_class_weapon(p)

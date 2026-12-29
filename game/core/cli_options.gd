@@ -73,7 +73,7 @@ extends RefCounted
 ##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
-##   --test-no-spawns             no heretic spawns, no ambush springs (offline and host; the test heretics still come)
+##   --test-no-spawns             no heretic spawns, no ambush springs, no chapel gathers (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
 ## M5a (offline screenshot / test flag):
@@ -112,8 +112,12 @@ extends RefCounted
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
 ## combat.md §3 (offline only: a session keeps slot 3 locked):
-##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
-##                                down for a moment before the big blow lands (to compare)
+##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
+##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
+##                                moment before the big blow lands (to compare). Without the flag key 3 stays locked and the world's chosen
+##                                skills are neither read nor written (Main._choice_plays), whatever the world's file holds. A game begun
+##                                as a session (--host, --join) does not read the flag: for a client that lost its host and plays on alone
+##                                key 3 stays locked with or without it
 ## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
@@ -186,7 +190,8 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs
+##   --test-room=<ambush|ambush2|chapel>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##                                or in sight of the first one's chapel, those in it gathered
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -282,7 +287,7 @@ var test_shrine_hp: int = 0
 var test_dungeon_heretics: Array[Vector2i] = []
 var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
-## --test-room: "", "ambush", "ambush2".
+## --test-room: "" or one of TEST_ROOMS.
 var test_room: String = ""
 var test_start_hp: Dictionary[String, int] = {}
 ## M5a test flag: [tile (Vector2i), crop kind (Farming.KIND_*), stage, wet, fast] per field.
@@ -429,7 +434,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.

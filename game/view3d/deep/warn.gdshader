@@ -4,6 +4,7 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disable
 uniform vec3 tone : source_color = vec3(1.0, 0.16, 0.50);
 uniform vec3 pale : source_color = vec3(1.0, 0.86, 0.93);
 uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
+uniform vec3 prayer : source_color = vec3(1.0, 0.74, 0.28);
 uniform float burn = 1.45;
 varying flat vec4 c_;
 varying flat vec4 k_;
@@ -78,8 +79,9 @@ void fragment() {
 			float r = length(q) * 32.0;
 			float R = c_.z * 32.0;
 			float a = atan(q.y, q.x) / 6.2831853 * 4.0;
-			line = step(abs(r - R), 0.75) * step(0.10, abs(fract(a) - 0.5));
-			ALBEDO = ring;
+			float gold = step(0.5, fill);    // a prayer's: whole, thin, nothing in it
+			line = step(abs(r - R), 0.75) * max(gold, step(0.10, abs(fract(a) - 0.5)));
+			ALBEDO = mix(ring, prayer, gold);
 			ALPHA = max(line, step(abs(r - R), 1.75) * (1.0 - step(abs(r - R), 0.75)) * 0.0) * k_.a;
 		} else {
 			vec2 p = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));

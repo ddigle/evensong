@@ -19,6 +19,8 @@ static func ended(s: NetSession, reason: String, code: int) -> String:
 		return "받은 월드가 맞지 않습니다. " + SAME_BUILD
 	if reason == "lost the host":
 		return "방이 닫혔거나 연결이 끊겼습니다. 방을 연 친구에게 물어보고 다시 들어가세요."
+	if reason == SessionClient.BAD_WELCOME:
+		return "방과 말이 통하지 않습니다. " + SAME_BUILD  # format-29: a welcome this build does not read (another dungeon generator's too), before the chunks' count: they came whole
 	if s.client != null and s.client.receiver.chunks > 0:
 		return "월드를 다 받지 못했습니다. 회선이 느린지 보고 다시 들어가세요."
 	return "답이 없습니다. 주소가 맞는지, 방이 열려 있는지, 방을 연 컴퓨터의 방화벽이 게임(UDP %d)을 허용하는지 확인하세요." % s.options.port

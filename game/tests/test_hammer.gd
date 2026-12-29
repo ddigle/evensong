@@ -1,8 +1,9 @@
 extends "res://tests/base_test.gd"
 ## The one more blow after a repair at the anvil (items/hammer.gd, Main.craft_row; docs/design/gear.md "망치질"): when it counts, what it gives, that
-## no press of it makes or spends anything, and where the uses that do not wear stay (the bag, the maps, a death, a save; not a chest, a drop).
+## no press of it makes or spends anything, and where the uses that do not wear stay (the bag, the maps, a death, a chest, a save; not a drop).
 
 const PM := preload("res://tests/test_prayer_main.gd")
+const Combats := preload("res://tests/test_combat.gd")
 const REPAIR: StringName = &"repair_sword_t1"
 
 
@@ -10,6 +11,7 @@ func run() -> Array[String]:
 	_check_moment()
 	_check_wear()
 	_check_card()
+	_check_every_card()
 	await _check_main()
 	return failures
 
@@ -51,14 +53,64 @@ func _check_wear() -> void:
 	check_eq(Gear.wear_on_death(inv, Gear.in_use(inv, "paladin")), 1, "a death")
 	check(s.durability == 119 - Gear.death_wear_points(&"sword_t1") and s.tempered == 3, "is no use of it: it wears")
 	check_eq(s.copy().tempered, 3, "a copy is the same")
-	# A chest and a save make the stack anew: gone.
+	# format-29: a chest's cell holds them (Storage.moved), and so does a save (the character file's "tempered").
 	var chest: WorldData.Chest = WorldData.Chest.new()
-	check(Storage.store(chest, inv, 0).ok() and Storage.take(chest, inv, 0).ok(), "into a chest and back")
+	check(Storage.store(chest, inv, 0).ok(), "into a chest")
+	check(chest.slots.any(func(c: ItemStack) -> bool: return c != null and c.tempered == 3), "the chest's piece has its uses")
+	check(Storage.take(chest, inv, 0).ok(), "and back")
 	var left: int = 119 - Gear.death_wear_points(&"sword_t1")
-	check(inv.stack_at(0).durability == left and inv.stack_at(0).tempered == 0, "the durability came back, the uses did not")
-	inv.stack_at(0).tempered = 3
+	check(inv.stack_at(0).durability == left and inv.stack_at(0).tempered == 3, "the durability came back, and the uses with it")
 	var read: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(CharacterSave.from_inventory("a", "paladin", inv)))
-	check(read.ok() and read.character.stacks[0].durability == left and read.character.stacks[0].tempered == 0, "a save read back: the same (%s)" % read.error)
+	check(read.ok() and read.character.stacks[0].durability == left and read.character.stacks[0].tempered == 3, "a save read back: the same, its uses too (%s)" % read.error)
+
+
+## Every piece of gear, with every element, for the five classes, beside what they may wear or fight with, uses that do not wear on it or not:
+## its card in the bag, a chest, at the merchant's and in the armour's slot is no taller than there is room for, and says its uses on the row of
+## its durability.
+func _check_every_card() -> void:
+	var data: WorldData = Combats.open_world(Vector2i(40, 20))
+	var tallest: int = 0
+	var cards: int = 0
+	for class_id: String in ["paladin", "archer", "cleric", "miner", "herbalist"]:
+		var who: Player = Player.new()
+		who.setup(data, class_id, Vector2(160, 160))
+		who.third_on = true
+		for id: StringName in ItemDB.ids():
+			var full: int = Gear.max_durability(id)
+			if full <= 0:
+				continue
+			var line: String = "%s" % Gear.base(id)
+			for beside: StringName in ([&"", &"armor_t1_earth", &"armor_t2_ice", &"armor_rare_fire"] if Gear.is_armor(id) else [&"", Gear.base(id), StringName(line + "_t1_earth"), StringName(line + "_t2_ice")]) as Array[StringName]:
+				for uses: int in [0, 1, Config.HAMMER_KEEPS] as Array[int]:
+					var s: ItemStack = ItemStack.new(id, 1, 0, full)
+					s.tempered = uses
+					var inv: Inventory = Inventory.new()
+					if not String(beside).is_empty():
+						var other: ItemStack = ItemStack.new(beside, 1, 0)
+						if other.max_durability() > 0:
+							other.durability = 43
+						if Gear.is_armor(id):
+							inv.armor = other
+						else:
+							inv.slots[0] = other
+					var bag: InfoCard.Content = InfoCard.of_gear(s, inv, who)
+					bag.line(NamesKo.hint("swap"))
+					if Gear.is_armor(id):
+						bag.line(NamesKo.hint("wear"))
+					var chest: InfoCard.Content = InfoCard.of_gear(s, inv, who)
+					chest.line(NamesKo.hint("take"))
+					var all: Array[InfoCard.Content] = [bag, chest, InfoCard.of_sale(s, inv, who)]
+					if Gear.is_armor(id):
+						all.append(InfoCard.of_armor(s, NamesKo.WEAR_FROM_BAG, inv))
+					for c: InfoCard.Content in all:
+						var h: int = InfoCard.height_of(c, InfoCard.rows_of(c).size())
+						tallest = maxi(tallest, h)
+						cards += 1
+						check(h <= InfoCard.BAG_MAX_H, "%s (%s, beside %s, %d uses): %d px" % [id, class_id, beside, uses, h])
+						check(uses == 0 or InfoCard.rows_of(c).any(func(row: Array) -> bool: return row.size() == 2 and str(row).contains("%d/%d" % [full, full]) and str(row).contains(NamesKo.tempered(uses))),
+							"%s (%s, beside %s): its %d uses on the row of its durability" % [id, class_id, beside, uses])
+		who.free()
+	note("the tallest of %d cards of gear: %d px of %d" % [cards, tallest, InfoCard.BAG_MAX_H])
 
 
 func _check_card() -> void:
@@ -68,6 +120,8 @@ func _check_card() -> void:
 		s.tempered = 10
 		var c: InfoCard.Content = InfoCard.of_stack(s)
 		check(c.says(NamesKo.tempered(10)), "%s's card says it" % id)
+		s.durability = 0  # a death's wear may break one with uses left
+		check(not InfoCard.of_stack(s).says(NamesKo.tempered(10)), "%s broken: not that it does not wear" % id)
 		check(UiText.width(NamesKo.hammered(id)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
 		var h: Hammer = Hammer.new(Crafting.recipe(StringName("repair_%s" % id)), s)
 		var beside: InfoCard.Content = InfoCard.of_hammer(h)

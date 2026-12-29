@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --time=40000 --test-collection=5 --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=3 --time=9000 --test-collection=5 --test-no-spawns --test-no-creatures

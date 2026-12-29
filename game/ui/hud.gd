@@ -269,7 +269,10 @@ var _held_until: int = 0
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
-## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
+var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
+var _under_way: Dictionary[StringName, bool] = {}  # of those: not all of it yet
+var _note_long: Dictionary[String, int] = {}  # msec: the notes said to stay another time than Config.NOTE_MS
+## R79 (_watch_armor): the armour whose trait worked at the last look (&"": none, or broken), whether there was one look, whether the note was given.
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _armor_told: Dictionary[StringName, bool] = {}
@@ -300,6 +303,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
+## What is worn off all the gear of that bag.
+var _snd_gone: int = 0
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
@@ -612,27 +617,59 @@ func show_prompt(key: String, words: String = "") -> void:
 ## to go next stays Config.NOTE_GOAL_MS; each stands on a dark plate (_draw_text).
 func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	Sfx.ui(&"note")
+	while _note_texts.size() >= Config.NOTES_SHOWN:
+		var out: int = _note_to_drop()
+		_note_texts.remove_at(out)
+		_note_until.remove_at(out)
+	for gone: String in _note_long.keys():
+		if not _note_texts.has(gone):
+			_note_long.erase(gone)
+	if ms == Config.NOTE_MS:
+		_note_long.erase(text)
+	else:
+		_note_long[text] = ms
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + ms)
-	if _note_texts.size() > Config.NOTES_SHOWN:
-		_note_texts.resize(Config.NOTES_SHOWN)
-		_note_until.resize(Config.NOTES_SHOWN)
 	_redraw_soon()  # _text_key has only how many there are
 
 
-## A note that counts: in place of the one that begins with `head` while that shows, without another sound. `last`: a new note, heard again.
-func recount(head: String, text: String, last: bool = false) -> void:
-	for i: int in _note_texts.size():
-		if not _note_texts[i].begins_with(head):
-			continue
-		if last:
-			_note_texts.remove_at(i)
-			_note_until.remove_at(i)
-			break
+## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
+## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
+## The older of two alike.
+func _note_to_drop() -> int:
+	var counts: Array[String] = []
+	for what: StringName in _under_way:
+		counts.append(_counted[what])
+	var now: int = Time.get_ticks_msec()
+	var out: int = -1
+	var out_counts: bool = false
+	var least: float = INF
+	for i: int in range(_note_texts.size() - 1, -1, -1):
+		var c: bool = counts.has(_note_texts[i])
+		var left: float = float(_note_until[i] - now) / _note_long.get(_note_texts[i], Config.NOTE_MS)
+		if out < 0 or (c and not out_counts) or (c == out_counts and left < least):
+			out = i
+			out_counts = c
+			least = left
+	return out
+
+
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
+func recount(what: StringName, text: String, last: bool = false) -> void:
+	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
+	_counted[what] = text
+	if last:
+		_under_way.erase(what)
+	else:
+		_under_way[what] = true
+	if i >= 0 and not last:
 		_note_texts[i] = text
 		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
 		_redraw_soon()
 		return
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
 	note(text)
 
 
@@ -706,14 +743,17 @@ func set_hold(fill: float) -> void:
 
 
 ## R79, R116: an armour with a trait of its own (steady, a light dash) was put on: says once what it does (offline and in a session: it watches the inventory; not
-## for one already worn at the first look).
+## for one already worn at the first look). While it does it: a broken one says nothing till it is mended (Gear.steady_piece, Gear.dash_cost).
 func _watch_armor() -> void:
-	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
+	var on: ItemStack = inventory.armor
+	var steady: bool = Gear.steady_piece(on)
+	var light: bool = Gear.dash_cost(on) < Config.DASH_STAMINA
+	var worn: StringName = Element.plain(on.id) if steady or light else &""  # R89: with an element or not
 	if _armor_seen and worn != _armor_worn and not _armor_told.has(worn):
 		_armor_told[worn] = true
-		if Config.STEADY_ARMOR.has(worn):
+		if steady:
 			note(NamesKo.STEADY_ARMOR_NOTE)
-		if Config.DASH_ARMOR.has(worn):
+		if light:
 			note(NamesKo.dash_armor_note(worn))
 	_armor_seen = true
 	_armor_worn = worn
@@ -771,7 +811,7 @@ static func _low(s: ItemStack) -> bool:
 
 ## Whether a player of `class_id` may keep `r` on the screen: a thing it can make or an altar's raise, not a repair, an enchant or a call.
 static func can_pin(r: Crafting.Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)
+	return Crafting.pinnable(r, class_id)
 
 
 ## Row `i` of the open crafting panel is kept on the screen, or no more if it was; one at a time.
@@ -784,6 +824,12 @@ func pin_row(i: int) -> void:
 		return
 	_pin(null if r == pinned else r)
 	Sfx.ui(&"select")
+
+
+## format-29: the recipe a character's file kept (CharacterSave.Sheet.pinned; null: none) is on the screen again, as pin_row leaves it. No
+## panel is open: its station and the chests near it are found when one is (Main.open_crafting).
+func pin_saved(r: Crafting.Recipe) -> void:
+	_pin(r)
 
 
 func _pin(r: Crafting.Recipe) -> void:
@@ -805,7 +851,9 @@ func _pin_look() -> Vector2i:
 		return Vector2i.ZERO
 	var out: Vector2i = Vector2i.ZERO
 	if not pinned.is_upgrade():
-		out.x = inventory.count_of(pinned.output) + int(inventory.armor != null and inventory.armor.id == pinned.output)
+		out.x = inventory.count_of(pinned.output)
+		for part: int in Gear.PARTS.size():  # format-29: worn on any part
+			out.x += int(inventory.piece(part) != null and inventory.piece(part).id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
@@ -1037,6 +1085,9 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var gone: int = 0
+	for s: ItemStack in inventory.slots + ([inventory.armor] as Array[ItemStack]):
+		gone += s.max_durability() - s.durability if s != null and s.worn() else 0
 	if _snd_bag != inventory:
 		_snd_had = false
 		_relic_told.clear()
@@ -1048,11 +1099,14 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
+	_snd_gone = gone
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
@@ -1182,12 +1236,12 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
-		if Gear.is_armor(stack.id) and (bag_swaps or slot < inventory.hotbar_size):
-			c2.line(NamesKo.hint("wear"), UiText.DIM)
+		if Gear.is_armor(stack.id):
+			c2.line(NamesKo.hint("wear"), UiText.DIM)  # format-29: from any slot of the bag, in a session too
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
-		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
+		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG  # format-29: in a session too
 		return InfoCard.of_armor(inventory.armor, from, inventory, crafting.chests)
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))

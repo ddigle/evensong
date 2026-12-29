@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## Crafting from the chests beside the station (docs/design/gear.md, ○; offline only so far): which chests count (within Config.CRAFT_CHEST_TILES
+## Crafting from the chests beside the station (docs/design/gear.md, ○; between machines: test_net_build.gd): which chests count (within Config.CRAFT_CHEST_TILES
 ## of the station, no wall or shut door between, the nearest first), what is taken from where (the bag all it can, then the chests), that
 ## nothing is taken when anything refuses, that gear and an altar's relic never come out of a chest, that without chests nothing changes, and in
 ## main.tscn the panel, its card, the kept recipe and the chest itself. And a Shift+click that makes several at once (Main.craft_many).
@@ -332,7 +332,7 @@ func _check_main() -> void:
 	var stored: int = in_chest(store, i.item)
 	check(held > 0 and held < i.count and held + stored >= i.count, "some in the bag, the rest in the chest: %d + %d" % [held, stored])
 	check(panel.card(main.player).says("%s %d/%d · 창고에서 %d" % [NamesKo.ingredient(i), held + stored, i.count, i.count - held]), "the card says where it comes from")
-	# Kept: the chest beside the anvil counts, wherever he goes; in a session it would not.
+	# Kept: the chest beside the anvil counts, wherever he goes.
 	main.hud.pin_row(panel.selected)
 	main.close_crafting()
 	await _looks()
@@ -389,13 +389,123 @@ func _check_main() -> void:
 		for s: int in inv.size():
 			if inv.stack_at(s) != null and inv.stack_at(s).id == iron.item:
 				inv.slots[s] = null
+		await _looks()
+		var rang: int = Sfx._live.played.get(&"craft_anvil", 0)
+		OS.delay_msec(SfxTable.gap_ms(&"craft_anvil") + 5)
 		main.craft_row(panel.recipes.find(mend))
+		await _looks()
+		check_eq(Sfx._live.played.get(&"craft_anvil", 0), rang + 1, "heard once, though nothing left the bag")
 		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
-	# In a session (either side) the bag alone.
+	# The armour he wears mended the same way: heard too. Gear wearing down with the panel open is not.
+	var patch: Crafting.Recipe = Crafting.recipe(&"repair_armor_t1")
+	var plate: Crafting.Ingredient = patch.inputs[0]
+	var bare: ItemStack = inv.armor
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0, 5)
+	inv.seen[plate.item] = true
+	inv.seen[&"armor_t1"] = true
+	for s: int in inv.size():
+		if inv.stack_at(s) != null and (inv.stack_at(s).id == plate.item or inv.stack_at(s).id == &"armor_t1"):
+			inv.slots[s] = null
+	store.slots.fill(null)
+	Storage.put_in(store.slots, ItemStack.new(plate.item, plate.count, maxi(plate.grade, 0)), plate.count)
+	panel.hammer = null
+	panel.refresh()
+	await _looks()
+	var clangs: int = Sfx._live.played.get(&"craft_anvil", 0)
+	OS.delay_msec(SfxTable.gap_ms(&"craft_anvil") + 5)
+	inv.armor.durability -= 1
+	await _looks()
+	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs, "worn down a little: no hammer")
+	main.craft_row(panel.recipes.find(patch))
+	await _looks()
+	check(inv.armor.durability == inv.armor.max_durability() and in_chest(store, plate.item) == 0, "the armour he wears, mended with the chest's")
+	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs + 1, "and heard")
+	inv.armor = bare
+	panel.hammer = null
+	# In a session (either side) the same chests; the host's answer alone moves anything (SessionHost._craft).
 	check(main._craft_chests(at).has(store), "alone: the chest")
+	store.slots.fill(null)
+	for g: Crafting.Ingredient in r.inputs:
+		for s: int in inv.size():
+			if inv.stack_at(s) != null and inv.stack_at(s).id == g.item:
+				inv.slots[s] = null
+	var full: Array[ItemStack] = []
+	for g: Crafting.Ingredient in r.inputs:
+		full.append(ItemStack.new(g.item, g.count, maxi(g.grade, 0)))
+	var where: Vector2i = d.chests.find_key(store)
+	# Another chest a tile past the reach has it all: neither the panel nor what is said at once counts it.
+	var out_of_reach: Rect2i = Rect2i()
+	for y: int in range(-8, 9):
+		for x: int in range(-10, 11):
+			var spot: Rect2i = Rect2i(at.rect.position + Vector2i(x, y), Config.CHEST_FOOTPRINT)
+			if d.in_bounds(spot.position) and d.in_bounds(spot.end - Vector2i.ONE) and Crafting._gap(spot, at.rect) == Config.CRAFT_CHEST_TILES + 1 \
+					and range(3).all(func(k: int) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, spot.position + Vector2i(k, 0)) == WorldData.PLACEABLE_NONE):
+				out_of_reach = spot
+	if check(out_of_reach.has_area(), "setup: room for a chest out of reach"):
+		d.put_placeable(out_of_reach, WorldData.PLACEABLE_CHEST)
+		for k: int in full.size():
+			d.chest_at(out_of_reach.position).slots[k] = full[k].copy()
 	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
 		main.net.role = role
-		check(main._craft_chests(at).is_empty(), "in a session: none")
+		check(main._craft_chests(at).has(store), "in a session: the chest too")
+		var ask: NetProtocol.InputFrame = Main.craft_request(Crafting.index_of(r.id))
+		main._recount_chests()
+		panel.selected = panel.recipes.find(r)
+		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], Crafting.WHY_MISSING, "the chest empty: told at once it is missing")
+		check(not panel.card(main.player).says(NamesKo.hint("craft")), "and the card does not say to press")
+		for k: int in full.size():
+			main.current_world().apply_edit(EditLog.WorldEdit.chest_slot(where, k, full[k]))  # as the host's edits come
+		panel._batch = Crafting.Batch.new()  # refresh() forgets it and draws again
+		main._redraw_chest()
+		check(panel._batch == null, "the open panel is gone over again")
+		panel._batch = Crafting.Batch.new()
+		main._redraw_chest()
+		check(panel._batch != null, "and with nothing new it is not")
+		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], "", "filled by another: nothing against it")
+		check(panel.card(main.player).says(NamesKo.hint("craft")), "and the card says to press")
+		main.hud._pin(r)
+		main.hud.pin_chests = []
+		for n: int in Main.PIN_LOOK_TICKS + 1:
+			main._ticks_run += 1
+			main._check_crafting()
+		check(main.hud.pin_chests == ([store] as Array[WorldData.Chest]) and main.hud._pin_full(), "kept: the chest counts here too, role %d" % role)
+		main.hud._pin(null)
+		var bag_was: String = inv.describe()
+		var chest_was: String = store.describe()
+		main.craft_row(panel.recipes.find(r))
+		check(inv.describe() == bag_was and store.describe() == chest_was and main.net.local_ops.size() == 1, "asked for, nothing moved here")
+		main.net.local_ops.clear()
+		for k: int in full.size():
+			main.current_world().apply_edit(EditLog.WorldEdit.chest_slot(where, k, null))
+		main._redraw_chest()
+		d.put_placeable(stood, WorldData.PLACEABLE_NONE)
+		for n: int in Main.PIN_LOOK_TICKS + 1:
+			main._ticks_run += 1
+			main._check_crafting()
+		check(main.crafting_open() and panel.chests.is_empty(), "taken away by another: out of the panel")
+		d.put_placeable(stood, WorldData.PLACEABLE_CHEST)
+	# Two anvils in reach, the farther one aimed at: alone that one; in a session the nearer, which is the one the host takes (the request names none).
+	var feet: Vector2i = Aim.feet_cell(main.player.sim_position)
+	var other: Rect2i = Rect2i()
+	for y: int in range(-3, 4):
+		for x: int in range(-3, 4):
+			var there: Rect2i = Rect2i(feet + Vector2i(x, y), Config.ANVIL_FOOTPRINT)
+			var free: bool = true
+			for c: Vector2i in [there.position, there.end - Vector2i.ONE] as Array[Vector2i]:
+				free = free and d.in_bounds(c) and d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
+			if free and not there.has_point(feet) and Crafting.tiles_to(feet, there) == Config.STATION_REACH_TILES:
+				other = there
+	if check(other.has_area() and Crafting.tiles_to(feet, at.rect) < Config.STATION_REACH_TILES, "setup: room for a second anvil, farther"):
+		d.put_placeable(other, WorldData.PLACEABLE_ANVIL)
+		main.hud._pin(r)
+		for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT, NetSession.Role.OFFLINE, NetSession.Role.HOST] as Array[NetSession.Role]:
+			main.net.role = role
+			main.close_crafting()
+			main.open_crafting(Crafting.station_aimed(d, main.player.sim_position, other.position))
+			check_eq(panel.station.rect, other if role == NetSession.Role.OFFLINE else at.rect, "the farther anvil aimed at, role %d" % role)
+			check_eq(main.hud.pin_station.rect, panel.station.rect, "the kept recipe's chests are looked for at the same one, role %d" % role)
+		main.hud._pin(null)
+		d.put_placeable(other, WorldData.PLACEABLE_NONE)
 	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()
 	check(panel.chests.is_empty(), "closed: no chest held on to")

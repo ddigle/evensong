@@ -76,8 +76,8 @@ static func lone_tree(d: WorldData) -> Vector2i:
 
 
 func _check_tables() -> void:
-	check_eq(ItemDB.ids().slice(ItemDB.count() - 3), Dust.ALL, "the last items")
-	check(ItemDB.count() + 1 < NetProtocol.CARRYING_FLAG, "and room left in the 7 bits (%d)" % ItemDB.count())
+	check_eq(ItemDB.ids().slice(113, 116), Dust.ALL, "the dusts keep their numbers, 113 to 115 (the files and the wire hold them)")
+	check(ItemDB.count() <= NetProtocol.ITEMS_MAX, "and the table fits its byte (%d of %d)" % [ItemDB.count(), NetProtocol.ITEMS_MAX])
 	for id: StringName in Dust.ALL:
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		check(r != null and r.station == Crafting.CIRCLE and r.allows("cleric") and r.out_count == 2, "%s: anyone's at the circle" % id)
@@ -185,7 +185,7 @@ func _check_not_saved(w: GameWorld) -> void:
 	put(d, t, WorldData.PLACEABLE_BURNT)
 	var saved: WorldSave.Saved = WorldSave.Saved.new()
 	saved.world_seed = d.world_seed
-	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_SURFACE, saved), "", "the file's map reads")
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_SURFACE, saved, WorldSave.FORMAT_VERSION), "", "the file's map reads")
 	check(saved.maps[Config.MAP_SURFACE].content_hash() == clean and saved.hashes[Config.MAP_SURFACE] == clean, "and holds the stream and the tree")
 	check(at(d, t) == WorldData.PLACEABLE_BURNT, "the game's own world goes on as it is")
 	var opened: WorldData = saved.maps[Config.MAP_SURFACE]
