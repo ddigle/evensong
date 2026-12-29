@@ -59,17 +59,38 @@ static func swung(s: SkillState, met: bool) -> void:
 		fed(s)
 
 
-## A blade of his met somebody: `points` more, and the fading waits again.
-static func fed(s: SkillState, points: int = Config.THIEF_RUN_PER_BLADE) -> void:
+## A blade of his met somebody.
+static func fed(s: SkillState) -> void:
+	grow(s, next_adds(s))
+	s.dashed = 0
+
+
+## What the next blade that meets somebody adds to the run.
+static func next_adds(s: SkillState) -> int:
+	return Config.THIEF_DASH_RUN if s.dashed > 0 else Config.THIEF_RUN_PER_BLADE
+
+
+## The run is `points` more (0: a blow landed that adds none), and its fading waits again.
+static func grow(s: SkillState, points: int) -> void:
 	s.since_hurt = 0
 	s.decay_tick = 0
 	s.gain(ID, points)
+
+
+## A dash of `p` began (Player.step_frame): the next can come as soon as it is over.
+static func dashed(p: Player) -> void:
+	if p.class_id() != ID:
+		return
+	p.vitals.dash_cooldown = Config.DASH_TICKS
+	p.skills.dashed = Config.DASH_TICKS + Config.THIEF_DASH_TICKS
 
 
 ## One tick of the run (SkillState.tick): it fades once nobody was met for a while; who is down has none.
 static func tick(s: SkillState, alive: bool) -> void:
 	if not alive:
 		s.resource = 0
+		s.dashed = 0
+	s.dashed = maxi(s.dashed - 1, 0)
 	if s.since_hurt < Config.THIEF_RUN_KEPT_TICKS:
 		s.since_hurt += 1
 		return
@@ -212,7 +233,7 @@ static func land(p: Player, id: StringName, a: Arena, r: Skills.Landed) -> bool:
 			if foe is HereticSim:
 				var h: HereticSim = foe
 				a.knock_heretic(h, h.pos - p.sim_position, Combat.aim_vector(p.action_aim))
-			fed(p.skills, r.spent * Skills.num_i(FINISHER, "back_pct") / 100 if _live(foe.get_instance_id()) == null else 0)
+			grow(p.skills, r.spent * Skills.num_i(FINISHER, "back_pct") / 100 if _live(foe.get_instance_id()) == null else 0)
 			r.wore = Skills.wear_class_weapon(p)
 			return true
 	return false

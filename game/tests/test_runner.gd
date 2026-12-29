@@ -12,6 +12,8 @@ var _a: Arena
 var _ps: Array[Player] = []
 var _last: HereticSim
 var _friend: HereticSim
+## What its arena said since the last look (Arena.told).
+var _heard: Array[int] = []
 
 
 func run() -> Array[String]:
@@ -35,6 +37,8 @@ func _fight(down: int = 2, friend: Vector2i = FRIEND, size: Vector2i = Vector2i(
 	var d: WorldData = C.open_world(size)
 	_a = K.kind_arena(d)
 	_a.runner = Runner.new()
+	_heard.clear()
+	_a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: _heard.append(note))
 	_a.spawning = true
 	var p: Player = Player.new()
 	p.setup(d, "paladin", C.feet(HERE - Vector2i(3, 0)))
@@ -73,7 +77,7 @@ func _check_run() -> void:
 	var far: HereticSim = _a.spawn_heretic(C.feet(FRIEND + Vector2i(20, 0)), HereticSim.KNIFE)
 	check(_until_out() and _a.runner.him == _last and _last.errand, "two down, the last one runs")
 	check(_a.runner.friend == _friend, "to the nearest who has seen nobody")
-	check_eq(_a.runner.take_events(), [&"runs"] as Array[StringName], "it is said")
+	check_eq(_heard, [NetProtocol.Note.RUNNER_RUNS] as Array[int], "it is said")
 	var origin: Vector2i = _a.runner.origin
 	var from: Vector2 = _last.pos
 	_go(Config.RUNNER_SHOUT_TICKS - 10)
@@ -88,7 +92,7 @@ func _check_run() -> void:
 			break
 		_go(1)
 	check(not _last.errand and _last.pos.distance_to(_friend.pos) <= Config.RUNNER_THERE_PX + 2.0, "he gets there")
-	check_eq(_a.runner.take_events(), [&"came"] as Array[StringName], "it is said")
+	check_eq(_heard, [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAME] as Array[int], "it is said")
 	check(_last.called and _friend.called and near.called and not far.called, "those near him are called, not the one far off")
 	check_eq(K.stat(_a, "runners_called"), 2, "two called")
 	_go(60 * 20)
@@ -104,11 +108,10 @@ func _check_run() -> void:
 func _check_caught() -> void:
 	_fight()
 	_until_out()
-	_a.runner.take_events()
 	_go(Config.RUNNER_SHOUT_TICKS + 60)
 	_a.hit_heretic(_last, 9999, _ps[0].get_instance_id())
 	_go(2)
-	check_eq(_a.runner.take_events(), [&"caught"] as Array[StringName], "killed on the way: said")
+	check_eq(_heard, [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT] as Array[int], "killed on the way: said")
 	_go(60 * 10)
 	check(not _friend.called and _friend.march.is_empty() and _a.runner.him == null, "and nobody comes")
 
@@ -285,16 +288,17 @@ func _check_main() -> void:
 	for i: int in 90:
 		main._physics_process(1.0 / 60.0)
 	check(a.runner.him != null and a.runner.him.alive(), "--test-room=runner: he shouts for help before the player's eyes")
-	for e: StringName in [&"runs", &"caught", &"came"] as Array[StringName]:
-		main.hud._note_texts.clear()
-		a.runner._events.append(e)
-		main._note_runner()
-		check(main.hud._note_texts.has(NamesKo.RUNNER[e]), "%s: said" % e)
+	check(main.hud._note_texts.has(NamesKo.RUNNER_RUNS), "said")
+	var here: Vector2i = Aim.feet_cell(main.player.sim_position)
+	for far: bool in [false, true] as Array[bool]:
+		var at: Vector2i = here + Vector2i(int(Config.RUNNER_HEARD_PX / Config.TILE) + (1 if far else -1), 0)
+		for note: int in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] as Array[int]:
+			main.hud._note_texts.clear()
+			main._on_told(note, at, 0, Config.MAP_DUNGEON)
+			check_eq(main.hud._note_texts.has(NamesKo.TOLD[note]), not far, "%s: said to those near only" % NamesKo.TOLD[note])
+	main._on_told(NetProtocol.Note.RUNNER_RUNS, here, 0, Config.MAP_DUNGEON)
 	main.hud._note_texts.clear()
-	main.net.role = NetSession.Role.CLIENT
-	a.runner._events.append(&"runs")
-	main._note_runner()
-	check(main.hud._note_texts.is_empty(), "in a session nothing is said")
-	main.net.role = NetSession.Role.OFFLINE
+	main._on_told(NetProtocol.Note.RUNNER_CAUGHT, here + Vector2i(40, 0), 0, Config.MAP_DUNGEON)
+	check(main.hud._note_texts.has(NamesKo.RUNNER_CAUGHT), "who ran after him hears how it ended")
 	main.get_parent().remove_child(main)
 	main.free()

@@ -1801,8 +1801,6 @@ func ensure_combat(id: int) -> bool:
 			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
-	if id == Config.MAP_DUNGEON:
-		a.runner = Runner.new()
 	a.told.connect(_on_told.bind(id))
 	a.tricks_on = true
 	a.third.on = true
@@ -3473,15 +3471,6 @@ func _note_procession() -> void:
 		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
 
 
-## The last one of a fight runs for help, is caught or has called them: said.
-func _note_runner() -> void:
-	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
-	if a == null or a.runner == null:
-		return
-	for e: StringName in a.runner.take_events():
-		hud.note(NamesKo.RUNNER[e], Config.NOTE_GOAL_MS)
-
-
 ## The chapel's prayer as this player first sees it, broken off and done: said.
 func _note_chapel() -> void:
 	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
@@ -3493,8 +3482,12 @@ func _note_chapel() -> void:
 
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
 ## (Arena.told), the host's in a session (NetSession.told).
-func _on_told(note: int, _cell: Vector2i, n: int, _map: int) -> void:
+func _on_told(note: int, cell: Vector2i, n: int, _map: int) -> void:
 	if hud == null or player == null:
+		return
+	if note == NetProtocol.Note.RUNNER_RUNS:
+		_runner_ours = player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
+	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours:
 		return
 	var words: String = NamesKo.TOLD[note]
 	if note == NetProtocol.Note.TOMB_WARNED:
@@ -3511,6 +3504,9 @@ func _on_told(note: int, _cell: Vector2i, n: int, _map: int) -> void:
 
 ## Ticks left in which one more F opens the tomb, as this machine was told (Tomb.sure): the prompt's words.
 var _tomb_sure: int = 0
+## Whether the heretic who ran for help last (Runner: one at a time) ran from a fight near the local player: how it ends is told him too, wherever he
+## has got to after him.
+var _runner_ours: bool = false
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -3548,7 +3544,6 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_chapel()
-	_note_runner()
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_note_procession()
 	_note_loaded_bag()
