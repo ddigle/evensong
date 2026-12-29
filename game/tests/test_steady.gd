@@ -138,7 +138,7 @@ func _check_shield() -> void:
 	check(s.p.vitals.hp < hp and s.p.vitals.flash_ticks > 0 and not s.p.vitals.invulnerable() and not s.p.vitals.staggered(),
 		"a pulse: hurt and flashed, no shield, no stagger")
 	hp = s.p.vitals.hp
-	check(s.p.take_hit(Config.HERETIC_DAMAGE, true) & PlayerSim.HURT != 0 and hp - s.p.vitals.hp == 7 and s.p.vitals.staggered() and s.p.vitals.invulnerable(),
+	check(s.p.take_hit(Config.HERETIC_DAMAGE, true) & PlayerSim.HURT != 0 and hp - s.p.vitals.hp == 9 and s.p.vitals.staggered() and s.p.vitals.invulnerable(),
 		"a knife in the same tick lands whole, and staggers")
 	# pools over each other: as fast as one
 	var lost: Array[int] = []

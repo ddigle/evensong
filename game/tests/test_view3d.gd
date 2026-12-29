@@ -810,6 +810,39 @@ func _check_sails(view: View3D) -> void:
 		view.solids._look(parts[i])
 
 
+## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
+func _check_pinwheel(main: Main, view: View3D) -> void:
+	var thing: Node2D = Node2D.new()
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = VillageView.TALES[&"miller"]
+	sp.centered = false
+	sp.position = -VillageView.TALE_FOOT
+	thing.add_child(sp)
+	thing.position = main.player.position + Vector2(20.0, 30.0)
+	main.world.entities.add_child(thing)
+	await await_frames(2)
+	var c: Cards3D.Card = _card_of(view, thing)
+	if not check(c != null and c.body != null and c.wheel != null and c.wheel.mesh == Solids3D.mesh(&"pinwheel_sails", "props"), "the pinwheel is a solid, and so are its sails"):
+		return
+	var box: AABB = c.body.mesh.get_aabb()
+	var hub: Vector3 = c.wheel.position
+	check(absf(hub.x) < 0.01 and hub.y > box.end.y - 0.1 and hub.y < box.end.y and absf(hub.z - box.end.z) < 0.1, "they sit at the front of its top (%s in %s)" % [hub, box])
+	var went: Array[float] = []
+	for blows: float in [0.0, 1.0] as Array[float]:
+		view.solids.wind = blows
+		var was: Basis = (c.body.basis * c.wheel.basis).orthonormalized()
+		view.cards._turn_wheel(c, 0.1)
+		var now: Basis = c.body.basis * c.wheel.basis
+		check(now.is_equal_approx(now.orthonormalized()) and now.z.is_equal_approx(Vector3.BACK), "round, and facing south")
+		went.append((was.inverse() * now).get_rotation_quaternion().get_angle())
+	check(absf(went[0] - 0.1 * Cards3D.WHEEL_SPEED) < 0.002 and absf(went[1] - 0.1 * Cards3D.WHEEL_GALE) < 0.002, "slowly in a calm, fast in a full wind (%s)" % [went])
+	view.solids.wind = 0.0
+	var wheel: MeshInstance3D = c.wheel
+	thing.free()
+	await await_frames(3)
+	check(not is_instance_valid(wheel), "gone with it")
+
+
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
 func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 	if n is CanvasItem:
@@ -1027,6 +1060,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	await _check_pinwheel(main, view)
 	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]

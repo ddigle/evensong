@@ -1905,8 +1905,8 @@ func _on_member_hurt(amount: int, downed: bool, m: NetMember) -> void:
 	m.count_combat("hurt")
 	if downed:
 		m.count_combat("downed")
-	if m.player.gear_on and m.player.inventory.armor != null:
-		m.inventory_dirty = true  # M7c: the worn armour took its part and wore (Player.take_hit): the owner sees its durability
+	if m.player.gear_on and not Gear.wearing(m.player.inventory).is_empty():
+		m.inventory_dirty = true  # M7c: what is worn took its part and wore (Player.take_hit): the owner sees its durability
 	s.log_event("hurt", "slot=%d map=%d amount=%d hp=%d%s" % [m.slot, m.map_id, amount, m.player.vitals.hp,
 		" DOWN" if downed else ""])
 	if prayer != null:
@@ -2888,7 +2888,7 @@ func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.count_done("armor_off" if off else "armor_on")
 	m.inventory_dirty = true
 	_changed = true
-	s.log_event("armor", "slot=%d %s worn=%s" % [m.slot, "off" if off else "on", Gear.describe(p.inventory.armor)])
+	s.log_event("armor", "slot=%d %s worn=%s" % [m.slot, "off" if off else "on", Gear.describe_worn(p.inventory)])
 
 
 ## v29: SWAP (a click on a slot of the open bag past the hotbar): request rate, then Main.click_slot's own rule: only one who is up. Offline
@@ -3001,13 +3001,13 @@ func _chop(m: NetMember) -> void:
 		r.hits, Config.TREE_CHOP_HITS])
 
 
-## A log line's gear part: the durability of every item with durability `inv` holds and the armour worn.
+## A log line's gear part: the durability of every item with durability `inv` holds, and what is worn.
 static func _gear_line(inv: Inventory) -> String:
 	var parts: PackedStringArray = []
 	for st: ItemStack in inv.slots:
 		if st != null and st.max_durability() > 0:
 			parts.append(Gear.describe(st))
-	return "gear=[%s] armor=%s" % [", ".join(parts), Gear.describe(inv.armor)]
+	return "gear=[%s] armor=%s" % [", ".join(parts), Gear.describe_worn(inv)]
 
 
 ## M7c results: pieces built and taken down, doors toggled, chest moves, trees felled, every forest's counters.

@@ -16,6 +16,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
+	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -122,16 +123,16 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다.", "{crystal_from}"],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
 	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
-## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
-const ARMOR_T2_DEFENCE: int = 5
 
 ## Collection entries (Config.COLLECTION_ENTRIES ids).
 const ENTRIES: Dictionary[StringName, String] = {
@@ -142,6 +143,15 @@ const ENTRIES: Dictionary[StringName, String] = {
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
 const STROKE: String = "쓰다듬기"
+## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
+const HONE: String = "손질하기 · {item}"
+const GRINDSTONE: String = "숫돌"
+## F at the miller's pinwheel, and what it says by the weather of tomorrow morning (Weather.Kind).
+const PINWHEEL: String = "바람개비 보기"
+const PINWHEEL_SAYS: Array[String] = [
+	"바람개비: 내일 아침은 맑겠습니다", "바람개비: 내일 아침은 비가 오겠습니다",
+	"바람개비: 내일 아침은 안개가 끼겠습니다", "바람개비: 내일 아침은 바람이 세겠습니다",
+]
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -193,6 +203,8 @@ static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> Str
 ## R89: what the element on `id` does.
 static func element_does(id: StringName) -> String:
 	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
+	if Gear.part_of(id) == Gear.PART_HAT:
+		text = text.replace("(합쳐서 절반까지)", "")  # the armours' cards say it; a hat's has no row for it (InfoCard.BAG_MAX_H)
 	return text.format(facts(id))
 
 
@@ -235,7 +247,7 @@ static func used_at(id: StringName) -> String:
 ## defence, its potion's row of Config).
 static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dictionary:
 	var g: int = maxi(grade, ItemDB.Grade.COMMON)
-	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), ARMOR_T2_DEFENCE)
+	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), 0)
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
@@ -367,7 +379,7 @@ const HINTS: Dictionary[String, String] = {
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
-const WEAR_FROM_BAG: String = "가방 갑옷에"
+const WEAR_FROM_BAG: String = "가방에서"
 
 
 ## A dead boss called back at the relic bench, and one that fell after a call. PROVISIONAL, these and the row's names (recipe, its short one and what
@@ -621,7 +633,11 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
-const SCARECROW_NEW: String = "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭"
+## What a villager's tale brought this morning (VillageTales).
+const TALE_NEW: Dictionary[StringName, String] = {
+	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
+	&"miller": "방앗간 주인이 바람개비를 세웠습니다 · {way} 풍차",
+}
 ## The pilgrims' road (PilgrimRoad, Pilgrim): the morning of a day he is due, with the way from the player to the nearest place for a lamp; at nightfall; a
 ## lamp set up. All (임시): who he is and what he tells is the world's story, for a person to settle.
 const PILGRIM: String = "순례자"
@@ -727,8 +743,8 @@ static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
-static func scarecrow_new(way: Vector2) -> String:
-	return SCARECROW_NEW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+static func tale_new(id: StringName, way: Vector2) -> String:
+	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func ring_kept(way: Vector2) -> String:
@@ -934,6 +950,11 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 static func dash_armor_note(id: StringName) -> String:
 	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
 
+
+## What a hat does (Config.HATS_HANDS, HATS_SHOT), said when it is first put on.
+static func hat_note(id: StringName) -> String:
+	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
+
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
 ## would run over the effects' words at the left).
@@ -1113,7 +1134,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
 	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
-	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
+	Gear.WHY_NOT_ARMOR: "입는 것이 아닙니다", Gear.WHY_NO_ARMOR: "입은 것이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
 	# The altar (AltarMove, Prayer).
 	AltarMove.WHY_NO_ALTAR: "제단이 없습니다", AltarMove.WHY_SURFACE: "제단은 지상에만 둡니다",
 	AltarMove.WHY_CARRYING: "제단을 든 채로는 할 수 없습니다", AltarMove.WHY_NOT_OPEN: "제단을 놓을 빈 땅이 아닙니다",
@@ -1190,6 +1211,10 @@ const REFUSALS: Dictionary[String, String] = {
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
 	VillagerTalk.WHY_FULL_GIFT: "선물을 받을 자리가 가방에 모자랍니다",
+	# The smith's grindstone (VillageTales.hone_refusal). PROVISIONAL words.
+	VillageTales.WHY_DONE: "오늘은 이미 손질했습니다 · 내일 아침에 다시", VillageTales.WHY_HAND: "손질할 무기나 연장을 손에 드세요",
+	VillageTales.WHY_PLAIN: "이것은 닳지 않아 손질할 것이 없습니다", VillageTales.WHY_BROKEN: "부서진 것은 모루에서 먼저 고치세요",
+	VillageTales.WHY_KEEN: "방금 손질한 듯합니다 · 쓰고 나서 다시 오세요", VillageTales.WHY_SESSION: "숫돌은 아직 혼자 할 때만 쓸 수 있습니다",
 	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
@@ -1282,7 +1307,6 @@ static func with_key(label: String) -> String:
 
 ## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
 const WORN_TITLE: String = "내 장비"
-const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
 const WORN_NO_WEAPON: String = "든 무기가 없습니다"
 const WORN_KNIFE: String = "이단의 칼"
 const WORN_SHOT: String = "석궁"
@@ -1290,8 +1314,8 @@ const WORN_HALF: String = "절반"
 const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
 
 
-static func worn_defence(armor: int, shared: int) -> String:
-	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
+## On an armour's card while no hat is on (InfoCard.with_hat).
+const WITH_HAT: String = "{hat}까지 입으면 방어 {n}"
 
 
 ## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
@@ -1299,6 +1323,8 @@ const PARTS: Dictionary[StringName, String] = {
 	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
 }
 const PART_EMPTY: String = "비어 있습니다."
+const PART_WEAR: String = "손에 들고 클릭하면 입습니다."
+const PART_MAKE: String = "모루에서 만듭니다."
 const WORN_ALL: String = "입은 것"
 
 
@@ -1335,6 +1361,8 @@ const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
 const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
+const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
+const COMPARE_SHOT_NOT: String = "날아오는 것에 끊김"
 const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
@@ -1599,6 +1627,15 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 		VillageTales.GIVES: "낡은 허수아비를 새로 세웠습니다. 아침마다 그 곁에 씨앗 하나를 놓아둘게요.",
 		VillageTales.ENDS: "고향에서 가져온 흙을 오늘 여기 밭에 섞었습니다. 이제 여기가 제 밭이에요. 이 씨앗도 받아 주세요.",
 	},
+	&"smith": {
+		VillageTales.BEGINS: "마지막으로 벼린 칼이 하나 있습니다. 누구 손에 갔는지는 지금도 모릅니다.",
+		VillageTales.GIVES: "대장간 앞에 숫돌을 새로 놓았습니다. 떠나기 전에 하루 한 번, 손에 든 것을 손질하고 가십시오.",
+		VillageTales.ENDS: "그 칼이 돌아왔습니다. 녹여서 등불 기둥을 만들었습니다. 이번에는 누구 손에 가는지 알겠군요.",
+	},
+	&"miller": {
+		VillageTales.BEGINS: "바람이 멎었던 날을 셉니다. 풍차가 서 있으면 마을이 유난히 조용하거든요.",
+		VillageTales.GIVES: "풍차 곁에 바람개비를 세웠습니다. 도는 모양을 보면 내일 아침 날씨를 알 수 있어요.",
+	},
 }
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
 ## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then), tale = so many favours of his or more.
@@ -1693,6 +1730,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
 		["바람이 불면 풀무질을 덜 해도 됩니다. 이런 날은 불이 잘 붙지요.", {"sky": [Weather.Kind.WIND]}],
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
+		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS, "alone": true}],
+		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 1, "alone": true}],
+		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS, "alone": true}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
 		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
 		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],
@@ -1864,6 +1904,13 @@ const FAVOUR_WEATHER: Array[String] = [
 	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
 	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
 	"고맙습니다. 내일 아침은 바람이 세겠어요. 풍차가 신나게 돌겠네요.",
+]
+## Once his pinwheel stands (VillageTales): the morning after that.
+const FAVOUR_WEATHER_AFTER: Array[String] = [
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 맑겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 비가 오겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 안개가 끼겠습니다.",
+	"고맙습니다. 내일 날씨는 바람개비가 알려 줄 테고, 모레 아침은 바람이 세겠습니다.",
 ]
 const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
 const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."

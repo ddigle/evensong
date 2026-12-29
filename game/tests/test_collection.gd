@@ -453,14 +453,15 @@ func _check_arrow_skills() -> void:
 
 # --- the all-classes benefit -----------------------------------------------------------------------------------
 
-## What a knife of Config.HERETIC_DAMAGE takes off a player of `class_id` on a world with `entries` entries, wearing `armor` (&"" = none,
-## `left` its durability).
+## What a knife of Config.HERETIC_DAMAGE takes off a player of `class_id` on a world with `entries` entries, wearing `armor` and its hat
+## (&"" = none, `left` their durability).
 func _knife(class_id: String, entries: int, armor: StringName, left: int = -1) -> int:
 	var d: WorldData = open_world()
 	fill(d.collection, entries)
 	var p: Player = player(d, class_id, Vector2(100, 100))
 	if not armor.is_empty():
-		p.inventory.wear(ItemStack.new(armor, 1, ItemDB.Grade.NONE, left if left >= 0 else Gear.max_durability(armor)))
+		for id: StringName in [armor, Config.HAT_OF[armor]] as Array[StringName]:
+			p.inventory.wear(ItemStack.new(id, 1, ItemDB.Grade.NONE, left if left >= 0 else Gear.max_durability(id)))
 	p.take_hit(Config.HERETIC_DAMAGE, true)
 	return Config.PLAYER_HP_MAX - p.vitals.hp
 
@@ -665,7 +666,7 @@ func _check_recipes() -> void:
 
 
 func _check_rare_armour() -> void:
-	check_eq(Config.ARMOR_DEFENCE[&"armor_rare"], 5, "● R116: defence 5, the silver's")
+	check_eq(Config.ARMOR_DEFENCE[&"armor_rare"] + Config.ARMOR_DEFENCE[Config.HAT_OF[&"armor_rare"]], 5, "● R116: defence 5 with its hat, the silver's")
 	check_eq(Config.ARMOR_DEFENCE[&"armor_t1"], Config.ARMOR_T1_DEFENCE, "the tier-1's stays")
 	check(Config.GEAR_DURABILITY[&"armor_rare"] >= Config.GEAR_DURABILITY[&"armor_t1"], "at least the tier-1's durability")
 	check_eq(Config.GEAR_DURABILITY[&"armor_rare"], 140, "140")
@@ -675,7 +676,7 @@ func _check_rare_armour() -> void:
 	inv.select(0)
 	check_eq(Gear.equip_refusal(inv, 0), "", "it can be put on")
 	check_eq(Gear.equip(inv, 0), "", "put on")
-	check_eq(Gear.defence(inv), 5, "its defence")
+	check_eq(Gear.defence(inv), 3, "its defence")
 	# Wear: a knife, a death.
 	check(Gear.wear_armor(inv), "a knife wears it")
 	check_eq(inv.armor.durability, 139, "by the rule's point")
@@ -1065,6 +1066,7 @@ func _check_loop() -> void:
 	if at >= inv.hotbar_size:
 		inv.move(at, 0)
 	check_eq(Gear.equip(inv, inv.selected), "", "loop: put on")
+	inv.wear(ItemStack.new(&"hat_t2", 1, 0))  # the hat that goes with it
 	# Ten kills: eight more prey by any means.
 	while col.kills < 10:
 		var c3: CreatureSim = herd.spawn(&"hare", z.center_px() + Vector2(40, 0))

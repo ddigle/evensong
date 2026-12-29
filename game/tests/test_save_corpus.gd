@@ -25,6 +25,8 @@ const WIDER_FORMAT: int = 7
 const NO_WIDER_CELLS: Dictionary = {"marked": [], "hide_hat": false, "worn": [], "pinned": "", "gifts": [], "kept": {}, "boss3_defeated": false,
 	"paid": [0, 0, 0], "bought": [], "tales": [], "marks": 0, "road": 0, "served_unknown": "[]", "counts": [],
 	"chosen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "boss3": [], "procession": []}
+## A character from before the hats is given one as it opens (CharacterSave.give_hat). Every committed one of them wears the iron armour.
+const HAT_GIVEN: Dictionary = {"worn": [[0, "hat_t1", 1, 0, 100]], "gifts": ["hat"]}
 
 var _dir: String = ""
 
@@ -116,8 +118,12 @@ func _problems(what: String, version: int, want: Dictionary, world_bytes: Packed
 		return out
 	var first: Dictionary = State.describe(a, cells)
 	if version < WIDER_FORMAT:
-		for line0: String in State.differences(NO_WIDER_CELLS, first):
-			out.append("a file from before the wider cells (format-29) opens with none set: " + line0)
+		var none_set: Dictionary = NO_WIDER_CELLS.merged(HAT_GIVEN, true)
+		for line0: String in State.differences(none_set, first):
+			out.append("a file from before the wider cells (format-29) opens with none set but the hat it is given: " + line0)
+		var had: Array = want["seen"]
+		had.append("hat_t1")
+		had.sort()
 	var grow: Dictionary = {"/spread/sources": 1} if version < DUNGEON2_FORMAT else {}
 	for line: String in State.differences(want, first, "", PackedStringArray(["/made", "/fitted"]), grow):
 		out.append("keeps " + line)

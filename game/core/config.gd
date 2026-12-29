@@ -730,7 +730,7 @@ const STATION_RECIPES: Array = [
 	["anvil", &"holy_light_t1", 1, [[&"ingot_copper", 2], [&"ingot_iron", 1]]],
 	["anvil", &"pickaxe_t1", 1, [[&"ingot_iron", 2], [&"planks", 2]]],
 	["anvil", &"sickle_t1", 1, [[&"ingot_iron", 1], [&"ingot_copper", 1], [&"planks", 1]]],
-	["anvil", &"armor_t1", 1, [[&"ingot_iron", 3], [&"ingot_copper", 1]]],
+	["anvil", &"armor_t1", 1, [[&"ingot_iron", 2], [&"ingot_copper", 1]]],  # until the hats: 3 iron, its defence 4 (HAT_RECIPES)
 	["anvil", &"relic_bench", 1, [[&"planks", 4], [&"ingot_copper", 2], [&"ingot_iron", 1]]],
 	["relic", &"torch", 4, [[&"ingot_copper", 1], [&"planks", 1]]],
 ]
@@ -755,9 +755,9 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
-## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), as far as ARMOR_MAX_CUT_PCT lets it.
+## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 9; 8 with its hat), as far as ARMOR_MAX_CUT_PCT lets it.
 ## Poison is not lessened (M6a: poison ignores defence).
-const ARMOR_T1_DEFENCE: int = 4
+const ARMOR_T1_DEFENCE: int = 3
 ## ● docs/design/spine.md 2 (사람이 정함 2026-12-27): all defence together (armour, its element, the collection) takes at most this percent off one
 ## hit, so whatever is stacked it takes at most twice the hits to go down. What is left rounds up (a hit of 19 lands 10 at the least, one of 1 lands 1).
 ## The paladin's oath is a skill, not defence: it comes off what is left, past the half (Skills.after_ward, "스킬은 따로").
@@ -769,6 +769,7 @@ const GEAR_DURABILITY: Dictionary[StringName, int] = {
 	&"sword_t1": 120, &"bow_t1": 120, &"holy_light_t1": 120, &"pickaxe_t1": 120, &"sickle_t1": 120, &"armor_t1": 100,
 	&"armor_rare": 140,
 	&"sword_t2": 160, &"bow_t2": 160, &"holy_light_t2": 160, &"pickaxe_t2": 160, &"sickle_t2": 160, &"armor_t2": 130,
+	&"hat_t1": 100, &"hat_t2": 130,
 }
 ## PROVISIONAL (not in docs): use wear. A weapon loses GEAR_WEAR_PER_ATTACK on every attack it lands on its hit frame (a
 ## swing or a shot let go, hit or miss; not a mining or harvest swing of the tier-1 pickaxe / sickle, whose mining power is
@@ -973,7 +974,7 @@ const MERCHANT_BLOCKS: bool = true
 ## raises the altar at (● game-concept §9.3 R49 "아처가 없는 파티의 진행이 막힌다"; ● gameplay-design §3.0 R11 "어떤 클래스가 비어도 진행은 되지만",
 ## the miner's 대체 수단 "상점의 저급 광석 소량"). M8a's "the lower of the slice's two ores" reading is superseded for iron: its stock (3) is exactly
 ## the anvil's 2 and the relic bench's 1 per restock; its price above what he pays (4) and low enough that the tier-1 gear stays dearer
-## than its materials (the armour's 3 iron + 1 copper: 3 x 10 + 8 < 45). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
+## than its materials (the armour's 2 iron + 1 copper: 2 x 10 + 8 < 30). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
 const SHOP_SELLS: Array = [
@@ -987,7 +988,7 @@ const SHOP_SELLS: Array = [
 	[&"holy_light_t1", 30, 1],
 	[&"pickaxe_t1", 30, 1],
 	[&"sickle_t1", 24, 1],
-	[&"armor_t1", 45, 1],
+	[&"armor_t1", 30, 1],
 	[&"hide_worn", 10, 3],
 	[&"meat", 6, 4],
 	[&"ore_iron", 10, 3],
@@ -1011,7 +1012,7 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"wild_healing": 2, &"wild_buff": 2, &"wild_poison": 2,
 	&"log": 2, &"planks": 1, &"ore_copper": 3, &"ore_iron": 4, &"ingot_copper": 3, &"ingot_iron": 4,
 	&"potion_healing": 4, &"potion_buff": 4, &"potion_poison": 4,
-	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8,
+	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8, &"hat_t1": 4,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
 }
 ## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
@@ -1025,7 +1026,7 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
 	&"wood": [&"log", &"planks"],
 	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
-		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"],
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1"],
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
@@ -1536,7 +1537,8 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 5, &"armor_t2": 5}  # ● R79 the silver 5, ● R116 the rare 5
+## With the hats (docs/design/gear.md 1) a set's is what the one armour's was: iron 3 + 1, silver 3 + 2 (● R79's 5), rare 3 + the silver hat's 2 (● R116's 5).
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 3, &"armor_t2": 3, &"hat_t1": 1, &"hat_t2": 2}
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -1808,6 +1810,9 @@ const POISON_BLOCKS_PRIEST: bool = true
 const SWEEP_TRIPS_HOUND_TICKS: int = 45
 const SWEEP_TRIPS_HOUND_PX: float = 48.0
 const BURST_HURTS_FOES: bool = true
+## PROVISIONAL (○ docs/design/foes.md, "적끼리 맞는다"; sessions too, the host decides): a flagellant's run hurts the heretics and corrupted it runs through as
+## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
+const CHARGE_HURTS_FOES: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).
@@ -2137,7 +2142,7 @@ const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
 ## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
 const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
-## whole set of one class (a weapon and the armour) takes 10 ore.
+## whole set of one class (a weapon, the armour and its hat: HAT_RECIPES) takes 10 ore.
 const SILVER_RECIPES: Array = [
 	["anvil", &"ingot_silver", 1, [[&"ore_silver", 1]]],
 	["anvil", &"sword_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
@@ -2145,7 +2150,7 @@ const SILVER_RECIPES: Array = [
 	["anvil", &"holy_light_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
 	["anvil", &"pickaxe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
 	["anvil", &"sickle_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
-	["anvil", &"armor_t2", 1, [[&"ingot_silver", 6]]],
+	["anvil", &"armor_t2", 1, [[&"ingot_silver", 4]]],
 ]
 ## ● R84 (사람이 정함; was ○ R79 iron or copper): silver gear is repaired with one silver ingot (GEAR_REPAIR_SILVER_COST, under the common
 ## GEAR_REPAIR_COST_ANYONE: silver is the dearer metal). A world out of silver ore still mends nothing silver: the second dungeon keeps its ore.
@@ -2154,6 +2159,25 @@ const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
 	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 const GEAR_REPAIR_SILVER_COST: int = 1
+## PROVISIONAL (docs/design/gear.md 1, 5; ○ what they do): the hats, in tables of their own at the end of every list (an item's, a recipe's index
+## keeps its meaning). Each takes over a part of its armour's defence and metal. Nobody sells them; the merchant buys the iron one (SHOP_BUYS).
+const HAT_RECIPES: Array = [
+	["anvil", &"hat_t1", 1, [[&"ingot_iron", 1], [&"ingot_copper", 1]]],
+	["anvil", &"hat_t2", 1, [[&"ingot_silver", 2]]],
+]
+const GEAR_REPAIR_HAT: Dictionary[StringName, StringName] = {&"hat_t1": &"ingot_iron", &"hat_t2": &"ingot_silver"}
+const GEAR_REPAIR_HAT_COST: int = 1
+## ○ What a hat does while it is not broken: no blow breaks off what its wearer does with the hands (Player.hands_busy: drinks, pours holy water, purifies,
+## gets a fallen one up), and with HATS_SHOT nothing that flies at him breaks off anything at all. The damage and the moment of invulnerability are any blow's.
+const HATS_HANDS: Array[StringName] = [&"hat_t1", &"hat_t2"]
+const HATS_SHOT: Array[StringName] = [&"hat_t2"]
+## The hat that goes with an armour: a character from before the hats is given the one of its best armour, once (CharacterSave.give_hat), so its
+## defence is what it was.
+const HAT_OF: Dictionary[StringName, StringName] = {&"armor_t1": &"hat_t1", &"armor_rare": &"hat_t2", &"armor_t2": &"hat_t2"}
+## IMPL: the rows a panel shows under another though they are later in the list (Crafting.recipes_for): each hat's under its armour's.
+const RECIPES_UNDER: Dictionary[StringName, StringName] = {
+	&"hat_t1": &"armor_t1", &"hat_t2": &"armor_t2", &"repair_hat_t1": &"repair_armor_t1", &"repair_hat_t2": &"repair_armor_t2",
+}
 ## PROVISIONAL (○ docs/design/gear.md "망치질", items/hammer.gd): physics ticks from the repair. The moment is 26 of the 62 that count, so even a
 ## press at any time meets it about two times in five; a press in the first GRACE is a double click. HAMMER_KEEPS uses are 6 to 10 % of a piece.
 const HAMMER_KEEPS: int = 10
@@ -2181,8 +2205,8 @@ const GLANCE_KEEP_PX: Vector2 = Vector2(24.0, 24.0)
 ## corruption put there lie and their radius (tiles: some of each inside the new light and its edge, some past it).
 const ALTAR2_TEST_KIT: Dictionary[StringName, int] = {SAINT_RELIC: 1, &"ore_silver": 30, &"planks": 10, &"ingot_iron": 4, &"ingot_copper": 4}
 const ALTAR2_TEST_ASH_TILES: Vector2i = Vector2i(13, 4)
-## IMPL (--boss2-gear): the gear sets Main.ready_kit gives (the weapon's suffix after the class's, and the armour).
-const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "silver": ["_t2", &"armor_t2"]}
+## IMPL (--boss2-gear): the gear sets Main.ready_kit gives (the weapon's suffix after the class's, the armour and its hat).
+const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1", &"hat_t1"], "silver": ["_t2", &"armor_t2", &"hat_t2"]}
 
 # --- PROVISIONAL, R89 (the basic enchant, items/element.gd) --------------------------------------------------------------
 ## PROVISIONAL (docs/loop.md B "무기나 갑옷의 능력이 조금 달라지는 것으로"; no number is in the docs). Weapons, a basic attack's damage in percent
