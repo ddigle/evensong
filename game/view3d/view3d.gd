@@ -176,6 +176,9 @@ var near_lamp: OmniLight3D  # a faint one the player carries, so that he is neve
 var lens: Lens3D
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
+var _over_near: MeshInstance3D  # a new map's while it is blurred: the part of it over what stands nearer than the player
+var _over_plain: Material
+var _over_far: Material
 var _floor_mat: ShaderMaterial
 var _altar_lit: float = -1.0  # how much of the altar's light is there (0..1); below 0: not looked at yet
 var _zone: Vector4 = Vector4.ZERO
@@ -826,6 +829,8 @@ func _sort_layers() -> void:
 		if c == null:
 			continue
 		var layer: int = Flat3D.UNDER if c.get_index() < line else Flat3D.ABOVE
+		if c is DebugOverlay and MapCam.now.share > 0.0:
+			layer = Flat3D.SIGNS  # lines on the ground: there the upper picture does not lie on it
 		if c == world.entities or c == world.lighting or delve != null and (c == world.cave or c == world.decor):
 			layer = Flat3D.NOWHERE
 		elif c.name == &"SkillGround":  # its children are signs, but for the pools and burnt stones that lie in the light like the floor
@@ -943,13 +948,27 @@ func _build_floor(oak: bool, below: bool) -> void:
 	var sheet: PlaneMesh = PlaneMesh.new()
 	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / MapCam.now.page) * Ground3D.PX
 	_over.mesh = sheet
-	var om: ShaderMaterial = ShaderMaterial.new()
-	om.shader = shader("res://view3d/over.gdshader")
-	om.set_shader_parameter(&"view", flat.above.get_texture())
-	om.render_priority = 20
-	_over.material_override = om
+	_over.material_override = _over_mat("over", 20)
 	_over.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_over)
+	_over_near = null
+	if MapCam.now.share > 0.0:
+		_over_plain = _over.material_override
+		_over_far = _over_mat("over_far", 20)
+		_over_near = MeshInstance3D.new()
+		_over_near.mesh = sheet
+		_over_near.material_override = _over_mat("over_near", 21)
+		_over_near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_over_near.visible = false
+		_over.add_child(_over_near)
+
+
+func _over_mat(how: String, order: int) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = shader("res://view3d/%s.gdshader" % how)
+	m.set_shader_parameter(&"view", flat.above.get_texture())
+	m.render_priority = order
+	return m
 
 
 ## The signs over `r` (world px), whose top lies `high` (units): the floor under it has them too, where nobody sees them.
@@ -1189,7 +1208,8 @@ func _follow(delta: float) -> void:
 	var shows: Vector2 = view_px * deep if look.share == 0.0 else look.reach(view_px).size.max(look.reach(view_px).position.abs() * 2.0) / Wild3D.SHOWS
 	if flat.fit(view_px):
 		_floor_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
-		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / look.page) * Ground3D.PX
+		if look.share == 0.0:
+			(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / look.page) * Ground3D.PX
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale * deep, Cards3D.NEAR.size * flat.scale * deep) if look.share == 0.0 \
 			else look.reach(view_px).grow_individual(CARD_SIDE_PX, CARD_SIDE_PX, CARD_SIDE_PX, CARD_SOUTH_PX)
 	cards.row = hero.y
@@ -1231,6 +1251,8 @@ func _follow(delta: float) -> void:
 	var foot: Vector3 = ground.at(middle) * Vector3(1, 0, 1)
 	var up: Vector3 = look.lift(view_px.y)
 	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
+	if look.share > 0.0:
+		_stand_over(look, view_px.y)
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
@@ -1245,8 +1267,8 @@ func _follow(delta: float) -> void:
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
 		_sign_sheet(Rect2(planks.position + Vector2(0, 4), planks.size - Vector2(0, 8)), Ground3D.DECK_TOP)
-	var over: Vector2 = flat.above_corner + Vector2(flat.size) / 2.0
-	_over.position = Vector3(over.x * Ground3D.PX, _high, cards.written_z(over.y))
+	if look.share == 0.0:
+		_over.position = cards.lies(flat.above_corner + Vector2(flat.size) / 2.0)
 	cam.position = cards.eye
 	cam.rotation = Vector3(-deg_to_rad(look.tilt), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
@@ -1694,9 +1716,29 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
-## What the window shows of the upper picture (Flat3D.ABOVE: names, speech; it lies flat at the player's height), in px: as wide as at its row
+## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.
+func _stand_over(look: MapCam, high: float) -> void:
+	var window: Viewport = get_viewport()
+	var whole: Vector2 = window.get_visible_rect().size * window.get_final_transform().get_scale()  # its texture says too much of a stretched window
+	var drawn: Vector2 = (whole * window.scaling_3d_scale + Vector2.ONE * 0.01).floor()  # as the engine counts them
+	cards.stand(drawn, look.letter(drawn.y))
+	flat.write(cards.paper, cards.letter)
+	var size: Vector2 = Vector2(drawn.x / drawn.y, 1.0) * high * Ground3D.PX
+	var sheet: PlaneMesh = _over.mesh as PlaneMesh
+	if sheet.size != size:
+		sheet.size = size
+	_over.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
+	var blurred: bool = cam.attributes != null
+	if _over_near.visible != blurred:
+		_over_near.visible = blurred
+		_over.material_override = _over_far if blurred else _over_plain
+
+
+## What the window shows of the upper picture (Flat3D.ABOVE: names, speech), in px. An old map's lies flat at the player's height: as wide as at its row
 ## `row`, for the camera sees less across the nearer it looks.
 func seen_px(row: float) -> Rect2:
+	if cards.letter > 0.0:
+		return Rect2(cards.paper.position, cards.paper.size / cards.letter)
 	var s: Vector2 = get_viewport().get_visible_rect().size
 	var edge: Array[Vector2] = []
 	for at: Vector2 in [Vector2.ZERO, Vector2(0.0, s.y), Vector2(s.x, 0.0), s] as Array[Vector2]:
