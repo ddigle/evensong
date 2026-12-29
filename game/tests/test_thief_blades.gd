@@ -84,6 +84,7 @@ func _check_likeness() -> void:
 		var its: ItemDB.ItemDef = ItemDB.get_def(Config.THIEF_GEAR[id])
 		check([his.kind, his.stack_max, his.action, his.durability, his.tier] == [its.kind, its.stack_max, its.action, its.durability, its.tier], "%s is made as %s" % [id, its.id])
 		check(Gear.base(id) == Config.THIEF_WEAPON and Gear.is_silver(id) == Gear.is_silver(its.id), "%s: his blades" % id)
+		check(Shop.pays_for(id) == Shop.pays_for(its.id) and Shop.lane_of(id) == Shop.lane_of(its.id), "%s: the merchant pays as much" % id)
 		check_eq(Gear.attack_damage(ItemStack.new(id, 1, 0), 100), Gear.attack_damage(ItemStack.new(its.id, 1, 0), 100), "%s cuts so much better" % id)
 	check(Gear.base(&"dagger_t2_fire") == Config.THIEF_WEAPON and Element.plain(&"dagger_t2_fire") == &"dagger_t2" and Gear.attack_damage(ItemStack.new(&"dagger_t2_fire", 1, 0), 100) == 200,
 		"with an element the same")
