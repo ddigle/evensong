@@ -413,7 +413,7 @@ func _check_events_codec() -> void:
 	var zeal_was: String = str(np.zeal)
 	np.apply(null, [e13, e14] as Array[NetProtocol.PrayerEvent], 0, false)
 	np.apply(null, [e13, e14] as Array[NetProtocol.PrayerEvent], 0, true)
-	check(np.taken == took and np.off_map == 2 and str(np.zeal) == zeal_was and not np.mirror.running(), "format-29: a FOOD is played by nothing yet, on the surface or off it")
+	check(np.taken == took and np.off_map == 2 and str(np.zeal) == zeal_was and not np.mirror.running(), "format-29: a FOOD is no prayer's: nothing of it here (tests/test_net_day.gd plays one)")
 	np.my_turn = 0
 	np.seen_at = 100
 	check(not np.window_open(100) and np.window_open(101) and np.window_open(100 + Config.PRAYER_ANSWER_WINDOW_TICKS)

@@ -4,7 +4,7 @@ extends RefCounted
 ## village's garden, the miller tells tomorrow morning's weather (the morning's after it once his pinwheel tells that one, VillageTales), the innkeeper on which side the nearest heretic shrine stands, the smith on which side
 ## of the dungeon's stairs ore is left. Once a request (Main.talk_to); what was told, not done, is told once more at the next talk that day (VillagerTalk.Visit.tells_again).
 ## They tell a side, never a place.
-## Only the farmer's changes anything: wet plots, as a watering can makes them. Played alone only, as the requests are; in a session the host is to do it.
+## Only the farmer's changes anything: wet plots, as a watering can makes them (water: the lone game's, or the session's host).
 
 ## PROVISIONAL: so many plots at the most: the rest stays the player's work.
 const WATERS: int = 4
@@ -38,6 +38,17 @@ static func dry_plots(data: WorldData) -> Array[Vector2i]:
 		if out.size() < WATERS and f != null and not f.wet and not f.withered and not f.ripe():
 			out.append(c)
 	return out
+
+
+## The farmer waters those of `data`, whose fields `farm` keeps; `put` applies an edit. How many he did.
+static func water(data: WorldData, farm: Farm, put: Callable) -> int:
+	var n: int = 0
+	for c: Vector2i in dry_plots(data):
+		var r: Farm.Result = farm.water(Villagers.feet(c + Vector2i.DOWN), c)  # beside it, as one waters
+		for e: EditLog.WorldEdit in r.edits:
+			put.call(e)
+		n += 1 if r.ok() else 0
+	return n
 
 
 ## Whether `id`'s favour is something it tells, which a bubble may have said to nobody (the farmer's lies there to be seen).

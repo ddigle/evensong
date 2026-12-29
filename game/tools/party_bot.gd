@@ -1,7 +1,7 @@
 extends SceneTree
 ## A party of player_bot.gd's players in one arena of the real game offline (nothing goes over a wire, nothing is written): an ambush of the first dungeon,
-## its leader or the saint of the second. Its foes are as many and as strong as for that many people (Arena.step counts them).
-##   godot --headless --path game --script res://tools/party_bot.gd -- [--at=ambush|leader|saint] [--party=paladin,archer,cleric,miner] [--gear=iron]
+## its leader, the saint of the second or its sealed tomb. Its foes are as many and as strong as for that many people (Arena.step counts them).
+##   godot --headless --path game --script res://tools/party_bot.gd -- [--at=ambush|leader|saint|tomb] [--party=paladin,archer,cleric,miner] [--gear=iron] [--hand=ordinary]
 ##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300]
 ## A line a fight, for every habit of the paladin with his taunt ("ready": as soon as it is and somebody is near; "guard": when somebody it reaches is after
 ## another), and a table. Lost: all of them are down at once. What it counts of the taunts (docs/design/combat.md, "떼어 내기"):
@@ -12,11 +12,12 @@ extends SceneTree
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 const BossBot = preload("res://tools/boss2_bot.gd")
-const MAPS: Dictionary[String, int] = {"ambush": Config.MAP_DUNGEON, "leader": Config.MAP_DUNGEON, "saint": Config.MAP_DUNGEON2}
+const MAPS: Dictionary[String, int] = {"ambush": Config.MAP_DUNGEON, "leader": Config.MAP_DUNGEON, "saint": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2}
 
 var at: String = "ambush"
 var party: PackedStringArray = ["paladin", "archer", "cleric", "miner"]
 var gear: String = "iron"
+var hand: String = "ordinary"
 var seeds: PackedStringArray = ["1", "2", "3"]
 var habits: PackedStringArray = ["never", "ready", "guard"]
 var react: int = PlayerBot.REACT
@@ -50,6 +51,8 @@ func _initialize() -> void:
 				at = value
 			"--party":
 				party = value.split(",", false)
+			"--hand":
+				hand = value
 			"--gear":
 				gear = value
 			"--seeds":
@@ -69,10 +72,10 @@ func _initialize() -> void:
 			_:
 				_wrong("there is no %s" % arg)
 				return
-	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES)
-	if not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or Array(party).count("paladin") > 1 or gear != "basic" and not Config.READY_GEAR.has(gear) \
+	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES and c != Thief.ID)
+	if not PlayerBot.HANDS.has(hand) or not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or Array(party).count("paladin") > 1 or gear != "basic" and not Config.READY_GEAR.has(gear) \
 			or not Array(habits).all(func(h: String) -> bool: return h in ["never", "ready", "guard"]):
-		_wrong("--at=%s, --party=%s (two or more, one paladin at most), --gear=%s or --taunts=%s" % [at, ",".join(party), gear, ",".join(habits)])
+		_wrong("--at=%s, --party=%s (two or more, one paladin at most), --gear=%s, --hand=%s or --taunts=%s" % [at, ",".join(party), gear, hand, ",".join(habits)])
 		return
 	_go.call_deferred()
 
@@ -93,11 +96,11 @@ func _go() -> void:
 				quit(1)
 				return
 			all.append(t)
-			print("EVENSONG_PARTY at=%s party=%s habit=%s seed=%s result=%s seconds=%.1f downs=%d taunts=%d peels=%d peeled=%d boss=%d open=%.3f gained=%d by_taunt=%d taken=%s" % [at,
-				"+".join(party), habit, s, t.result, t.seconds, t.downs, t.taunts, t.peels, t.peeled, t.boss, t.open * PlayerBot.TICK / maxf(t.seconds, 0.1), t.gained, t.by_taunt,
+			print("EVENSONG_PARTY at=%s party=%s gear=%s hand=%s habit=%s seed=%s result=%s seconds=%.1f downs=%d taunts=%d peels=%d peeled=%d boss=%d open=%.3f gained=%d by_taunt=%d taken=%s" % [at,
+				"+".join(party), gear, hand, habit, s, t.result, t.seconds, t.downs, t.taunts, t.peels, t.peeled, t.boss, t.open * PlayerBot.TICK / maxf(t.seconds, 0.1), t.gained, t.by_taunt,
 				"/".join(t.taken)])
 		rows.append(_row(habit, all))
-	print("\n%s, %s, %s, react %d, %d potions, %d seeds\n%s\n" % [at, "+".join(party), gear, react, potions, seeds.size(), "\n".join(rows)])
+	print("\n%s, %s, %s, %s, react %d, %d potions, %d seeds\n%s\n" % [at, "+".join(party), gear, hand, react, potions, seeds.size(), "\n".join(rows)])
 	quit(0)
 
 
@@ -127,7 +130,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			order.insert(0, c)
 			break
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--world=PartyBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % order[0], "--weather=clear",
+	main.save_flags = PlayerBot.flags(order[0], PackedStringArray(["--world=PartyBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_party_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -138,8 +141,11 @@ func _fight(habit: String, world_seed: int) -> Tally:
 	a.heretics.clear()
 	a.elite_rest = 0
 	a.spawning = at == "ambush"
-	if at == "ambush":
+	if at in ["ambush", "tomb"]:
 		a.boss = null  # his room may be next door
+	if at == "tomb" and a.tomb == null:
+		_wrong("seed %d has no tomb" % world_seed)
+		return null
 	a.herd = null
 	var t: Tally = Tally.new()
 	var players: Array[Player] = [main.player]
@@ -148,11 +154,12 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		for on: StringName in [&"potions_on", &"gear_on", &"purify_on", &"third_on"] as Array[StringName]:
 			ally.set(on, main.player.get(on))
 		ally.party_provider = main.player.party_provider
+		ally.arena_provider = main.player.arena_provider
 		ally.mark_provider = main._has_mark.bind(ally)
 		Main.give_start_weapon(ally, true)
 		ally.action_impact.connect(_impact.bind(main, a, ally, t))
 		players.append(ally)
-	var start: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center()) if at == "ambush" else _beside(a)
+	var start: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center()) if at == "ambush" else _at_tomb(a) if at == "tomb" else _beside(a)
 	var bots: Array[PlayerBot] = []
 	var paladin: PlayerBot = null
 	for i: int in players.size():
@@ -167,19 +174,24 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			_wrong("seed %d: no place for %d of them" % [world_seed, players.size()])
 			return null
 		p.teleport(place)
-		var bot: PlayerBot = BossBot.BossPlayer.new(main, a, p, "ordinary", gear, world_seed) if at != "ambush" else PlayerBot.new(main, a, p, "ordinary", gear, world_seed)
+		var bot: PlayerBot = BossBot.BossPlayer.new(main, a, p, hand, gear, world_seed) if a.boss != null else PlayerBot.new(main, a, p, hand, gear, world_seed)
 		bot.react = react
 		if p.class_id() == "paladin":
 			bot.taunts = habit
 			paladin = bot
-		if at == "ambush":
+		if a.boss == null:
 			bot.stay = p.sim_position
-			bot.seeks_from = 30 * Config.NET_TICK_RATE
+			bot.seeks_from = 30 * Config.NET_TICK_RATE if at == "ambush" else 0
 		p.hurt.connect(func(_amount: int, down: bool) -> void: t.downs += int(down))
 		for c: Dictionary in p.respawn_due.get_connections():  # who is not lifted in time is out of this fight: nobody comes back at the altar
 			var back: Callable = c["callable"]
 			p.respawn_due.disconnect(back)
 		bots.append(bot)
+	if at == "tomb":  # as tomb_bot.gd opens it
+		a.tomb.press(a, players[0])
+		a.tomb.sure -= Tomb.SURE_FROM_TICKS
+		for e: EditLog.WorldEdit in a.tomb.press(a, players[0]):
+			main.current_world().apply_edit(e)
 	var woke: int = 0
 	var had: int = 0
 	for tick: int in max_seconds * Config.NET_TICK_RATE:
@@ -189,7 +201,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			bot.play()
 		for e: EditLog.WorldEdit in a.step(main.players_on(MAPS[at])):
 			main.current_world().apply_edit(e)
-		if at != "ambush" and not a.boss.sim.awake() and a.boss.sim.alive():
+		if a.boss != null and not a.boss.sim.awake() and a.boss.sim.alive():
 			woke = tick + 1
 		if paladin != null:
 			var p: Player = paladin.player()
@@ -197,7 +209,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			had = p.skills.resource
 			t.open += int(p.vitals.alive() and p.skills.cooldown(Skills.Slot.IDENTITY) == 0 and paladin._taunts_whom(true))
 		t.seconds = (tick + 1 - woke) * PlayerBot.TICK
-		if a.ambush.beaten > 0 if at == "ambush" else not a.boss.sim.alive():
+		if a.ambush.beaten > 0 if at == "ambush" else _emptied(a) if at == "tomb" else not a.boss.sim.alive():
 			t.result = "won"
 			break
 		if players.all(func(p: Player) -> bool: return not p.vitals.alive()):
@@ -262,6 +274,14 @@ static func _near(a: Arena, middle: Vector2, i: int) -> Vector2:
 					return feet
 				n += 1
 	return Vector2.INF
+
+
+static func _at_tomb(a: Arena) -> Vector2:
+	return Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y))
+
+
+static func _emptied(a: Arena) -> bool:
+	return a.data.get_value(WorldData.Layer.PLACEABLE, a.tomb.rect.position) == WorldData.PLACEABLE_TOMB_EMPTY
 
 
 ## A place in the leader's room beside it, as boss2_bot.gd's player has.

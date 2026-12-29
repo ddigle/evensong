@@ -134,9 +134,14 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if _rising == 0 and pack.all(func(h: HereticSim) -> bool: return not h.alive()):
 		_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
 	_next_in -= 1
-	if _next_in <= 0:
+	if _next_in <= 0 and _hounds(a) <= Config.TOMB_CROWD:
 		_send(a, here)
 	return []
+
+
+## Its hounds still up, whichever pack they came with.
+func _hounds(a: Arena) -> int:
+	return a.heretics.filter(func(h: HereticSim) -> bool: return h.kind == HereticSim.HOUND and h.alive() and floor.has_point(Aim.feet_cell(h.home))).size()
 
 
 ## The tomb hides who stands behind it, and a hound that sees nobody lies down: the room's walk to the nearest one there instead, till they see him.
@@ -197,7 +202,7 @@ func _send(a: Arena, here: Array[Player]) -> void:
 	_next_in = Config.TOMB_PACK_TICKS
 	_packs -= 1
 	pack.clear()
-	_rising = Config.TOMB_PACK * a.people_pct() / 100
+	_rising = Config.TOMB_PACK * (100 + Config.TOMB_PER_PLAYER_PCT * (mini(a.people, Config.TOMB_PLAYERS_MAX) - 1)) / 100
 	_rise(a, here)
 
 

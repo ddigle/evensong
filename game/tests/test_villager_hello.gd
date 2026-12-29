@@ -468,11 +468,11 @@ func _check_main() -> void:
 	main.put_test_hello(&"farmer")
 	full.call()
 	check_eq(step.call(many), glad, "another day's: again")
-	main.visit.requests = false
+	main.visit.alone = false
 	main.hello = VillagerHello.new()
 	main.hello.met(&"farmer", main.visit.today)
-	check_eq(step.call(many), "", "in a session, where nobody asks: nothing")
-	main.visit.requests = true
+	check_eq(step.call(many), glad, "in a session as well")
+	main.visit.alone = true
 	_check_errands(main, spend)
 	_check_one_name(main)
 	Village.new_kind = Village.Kind.NONE

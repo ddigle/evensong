@@ -1512,8 +1512,9 @@ const CREATURE_SPAWN_MIN_PLAYER_PX: float = 160.0
 ## healing potion (Config.POTION_HEAL_HP).
 const MEAT_HEAL_HP: int = 12
 ## PROVISIONAL (docs/design/life.md "요리와 사육", ○; items/meal.gd): the three dishes, made at the workbench by anyone (STATION_RECIPES' form; the herb
-## of any grade, a common one first). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a loss of HP, and the soup rests
-## for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
+## of any grade, a common one first). None is eaten while a foe that is after somebody is within MEAL_FOE_TILES (three roasts eaten between the leader's
+## blows did over half of what three potions do: measured 12-30). The wait is the altar's own (ALTAR_REGEN_DELAY_TICKS): none is eaten so soon after a
+## loss of HP either, and the soup rests for as long. A soup is not eaten over another that has more than SOUP_AGAIN_TICKS left. The merchant neither sells nor buys them.
 const FOOD_RECIPES: Array = [
 	["workbench", &"roast_meat", 1, [[&"meat", 1], [&"wild_healing", 1]]],
 	["workbench", &"mushroom_soup", 1, [[MUSHROOMS, 2], [&"meat", 1]]],
@@ -1522,6 +1523,7 @@ const FOOD_RECIPES: Array = [
 ## Any of them does. Not the corrupted land's (&"mushroom_ash"): what grew there heals nobody.
 const MUSHROOMS: Array = [&"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d"]
 const MEAL_WAIT_TICKS: int = 5 * 60
+const MEAL_FOE_TILES: int = 10
 const ROAST_HEAL_HP: int = 20
 const ROAST_TICKS: int = 10 * 60
 const SOUP_TICKS: int = 10 * 60 * 60
@@ -1968,9 +1970,9 @@ const MARCH_LAST_TILES: int = 100
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (more:
-## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
-## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
+## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
+## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came (TOMB_CROWD), an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
 ## half a minute, 125 and 39 HP lost; 4 x 3 19 and 20, 91 and 27; 6 x 3 14 and 20, 164 and 63.
 const TOMB_FOOTPRINT: Vector2i = Vector2i(3, 2)
@@ -1978,6 +1980,12 @@ const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
+## Measured (tools/party_bot.gd, seeds 1-17, the basic gear and the iron): with HERETIC_PER_PLAYER_PCT's 25 a player of two lost half of what one alone
+## does, of four a sixth; with 100 as much, or half.
+const TOMB_PER_PLAYER_PCT: int = 100
+const TOMB_PLAYERS_MAX: int = 4
+## With more than so many hounds of it still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
+const TOMB_CROWD: int = 10
 const TOMB_PACKS: int = 3
 ## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.
 const TOMB_ABREAST: int = 2
