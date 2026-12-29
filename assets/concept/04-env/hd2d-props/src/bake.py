@@ -10,7 +10,7 @@ Turned to meshes, packed and written by hd2d-dungeon/src/bake.py; out come game/
 the json "origin": key -> the px (column, row edge) of the sprite that the mesh's 0, 0, 0 lies on. The keys are those of the modules' ALL. A module
 with FINE is carved that many times as fine (dots to a px): its meshes are made so much smaller, their textures keep every dot (WHEELS: those that the game turns on
 a level axle); and its flat pictures
-come out of the models too (flat), where the other modules' models were made after pictures there were.
+come out of the models too (flat), where the other modules' models were made after pictures there were. A module's PICTURES: strips it draws itself (flames).
 """
 import importlib, importlib.util, sys
 from pathlib import Path
@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location("dungeon_bake", HERE.parents[1] / 
 dungeon = importlib.util.module_from_spec(spec); spec.loader.exec_module(dungeon)
 import kit, ray  # noqa: E402
 FLAT = HERE.parents[4] / "game/art/env"
-MODULES = "stations", "stores", "lamps", "ways", "gather", "tales", "tomb"
+MODULES = "stations", "stores", "lamps", "ways", "gather", "tales", "tomb", "pot"
 
 
 def load(name):
@@ -44,6 +44,7 @@ def main():
     for m in map(load, MODULES):
         assert not models.keys() & m.ALL.keys() and m.ALL.keys() == m.ORIGIN.keys(), m.__name__
         if hasattr(m, "FINE"): [flat(k, f, m.FINE, m.ORIGIN[k]) for k, f in m.ALL.items()]
+        for k, f in getattr(m, "PICTURES", {}).items(): Image.fromarray(f()).save(FLAT / f"{k}_f01.png", optimize=True)
         models |= m.ALL; origin |= m.ORIGIN; fine |= dict.fromkeys(m.ALL, getattr(m, "FINE", 1)); wheels += getattr(m, "WHEELS", ())
     dungeon.write("props", models, dict(origin={k: [int(v) for v in origin[k]] for k in models}), fine, wheels)
 

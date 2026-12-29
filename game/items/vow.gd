@@ -3,7 +3,8 @@ extends RefCounted
 ## docs/design/gear-late.md "나": a boss may be called back with one condition on the fight (Config.VOWS, one row of the relic bench each). Kept from its
 ## waking to its fall, the player's silver weapon goes by that deed's name from then on: the name is the character's, not the weapon's, so none is lost with a
 ## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. Nothing here adds
-## damage or defence. Offline Main's only (Main._watch_vow, _vow_won); the character file keeps it (CharacterSave "deeds").
+## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
+## file keeps it (CharacterSave "deeds").
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
@@ -82,10 +83,17 @@ static func broken(id: StringName, r: FightRecord, who: int, class_id: String) -
 	return "ticks" if ticks > 0 and r.ticks > ticks else ""
 
 
-## The same of a fight that is won (its record finished): what it still lacks too ("near").
+## The same of a fight that is won (its record finished): what it still lacks too ("near", "share").
 static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
 	var why: String = broken(id, r, who, class_id)
-	return "near" if why.is_empty() and r.of(who, FightRecord.Did.NEAR) < number(id, "near", class_id) else why
+	if why.is_empty() and r.of(who, FightRecord.Did.NEAR) < number(id, "near", class_id):
+		return "near"
+	return "share" if why.is_empty() and r.given(who) < share(id, r.people) else why
+
+
+## The least each of `people` who fought vow `id`'s boss together must have given (FightRecord.given); 0 for one alone, who did it all.
+static func share(id: StringName, people: int) -> int:
+	return BossSim.hp_of(BossSim.SAINT if boss_of(id) == Config.CALL_SAINT else BossSim.LEADER, people) * Config.VOW_SHARE_PCT / (100 * people) if people > 1 else 0
 
 
 ## What `p` has now that vow `id` forbids, its boss awake or about to wake: [the silver or rare piece on him or in his bag, 0], or what still works of a

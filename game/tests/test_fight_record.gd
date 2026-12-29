@@ -53,6 +53,7 @@ func _check_fight() -> void:
 	check(f.record.ticks == Config.POISON_INTERVAL_TICKS + 2, "its time in ticks (%d)" % f.record.ticks)
 	check_eq(f.record.of(m, D.DAMAGE), 30, "the miner's damage is the miner's")
 	check_eq([f.record.of(c, D.DAMAGE), f.record.of(c, D.POISON), f.record.of(c, D.HITS)], [16, 4, 2], "the poison is in the thrower's damage and told apart")
+	check_eq([f.record.given(m), f.record.given(c)], [30, 16], "and given once")
 	check(f.stun(30, m) and not f.stun(30, m), "one stun, one resisted")
 	check_eq(f.record.of(m, D.STUNS), 1, "only the one that took")
 	a.heal_threat(c, miner, 7, party)
@@ -158,7 +159,7 @@ func _check_elsewhere() -> void:
 	f.players_now = func() -> Array[Player]: return [miner] as Array[Player]
 	f.hit(f.sim.hp, pal.get_instance_id())
 	check_eq(f.record.of(id, D.BLOWS), 3, "the first, the one since he is back, and the one of the tick it fell in")
-	check_eq(f.record.of(id, D.WARDED), 20, "what the ward kept here")
+	check_eq([f.record.of(id, D.WARDED), f.record.of(pal.get_instance_id(), D.WARDED)], [0, 20], "what the oath kept from him here is the paladin's")
 	check_eq(f.record.people, 2, "two at most, though he was alone at its fall")
 
 

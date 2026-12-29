@@ -3,7 +3,7 @@ extends RefCounted
 ## Inventory icons. 2-3 (● R70): every item has a picture, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
 ## src/build.py --copy): the mushrooms and stones but mushroom_d are their world pictures (art/fable/item_*) byte for byte, the tier-1 weapons their base's
 ## icon with its wood turned iron, its iron brighter and a gold tier mark. R89: gear with an element on it is its plain item's with a stone.
-## The pictures that are no item (M12a: the altar upgrades' rows; M11b: the collection panel's tally and benefit marks, image_from_map) are
+## The pictures that are no item (M12a: the altar upgrades' rows; M11b: the collection panel's benefit marks, image_from_map) are
 ## PLACEHOLDERS drawn here from 16x16 character maps (MAPS): the brief §4 palette's ash black outline and faith golds, the warm iron greys and
 ## copper of the 04-env items, no cool greys.
 
@@ -118,25 +118,6 @@ const MAPS: Dictionary[StringName, Array] = {
 		".kgssssssssssgk.",
 		".kgsssssssssskk.",
 		".kkkkkkkkkkkkkk.",
-		"................",
-	],
-	# M11b: the collection panel's picture of the kills entry (a tally on a bone tag; no item).
-	&"tally": [
-		"................",
-		"................",
-		"...kkkkkkkkkk...",
-		"..ksssssssssskk.",
-		"..kskskskskssk..",
-		"..kskskskskssk..",
-		"..kskskskskssk..",
-		"..kskskskskssk..",
-		"..kskskskskssk..",
-		"..ksssssssssk...",
-		"...kkkkkkkkkk...",
-		"................",
-		"................",
-		"................",
-		"................",
 		"................",
 	],
 	# M11b: the three benefit marks of the collection panel (no item): the archer's arrow, everyone's shield, the world's lamp.
