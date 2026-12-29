@@ -455,6 +455,7 @@ func _check_next_step_line(main: Main) -> void:
 	check(not main._station_chests.is_empty(), "setup: a chest by the bench")
 	main.net.role = NetSession.Role.HOST
 	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._station_chests = {}
 	main._stations_gone()
 	check(not main._station_chests.is_empty(), "in a session: the chest too")
 	main.net.role = NetSession.Role.OFFLINE
