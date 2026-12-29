@@ -527,8 +527,8 @@ static func throw_picks_ally(id: StringName) -> bool:
 ## The ally player `p`'s heal or buff would go to now with the mouse at `cursor` (the highlight under that ally), or null: the
 ## cleric's heal while it is ready, the herbalist's throw while a healing or buff potion is selected.
 static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Player:
-	if not p.vitals.alive() or p.ui_locked or p.carrying_altar or p.prayer_role == Prayer.Role.PRAYING:
-		return null  # M9 review: a panel open or the altar carried refuses the key, so no ring (M10a: nor praying)
+	if _no_ring(p):
+		return null
 	var id: StringName = kit_skill(p.class_id(), Slot.IDENTITY)
 	if id == HEAL and built(HEAL) and p.skills.cooldown(Slot.IDENTITY) == 0:
 		return pick_ally(party, p, cursor, num_f(HEAL, "range_px"))
@@ -537,6 +537,26 @@ static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Play
 		if s != null and throw_picks_ally(s.id):
 			return pick_ally(party, p, cursor, Config.THROW_RANGE_PX)
 	return null
+
+
+## M9 review: a panel open or the altar carried refuses the key, so no ring (M10a: nor praying).
+static func _no_ring(p: Player) -> bool:
+	return not p.vitals.alive() or p.ui_locked or p.carrying_altar or p.prayer_role == Prayer.Role.PRAYING
+
+
+## Whether key 3 of player `p` gets the fallen up from afar (● R116: the cleric who chose the rose window).
+static func raises_afar(p: Player) -> bool:
+	return num_i(slot_skill(p, Slot.CHOICE), "raises") > 0
+
+
+## The friend a rose window player `p` put down now would get up, with the mouse at `cursor` (the ring under him), or null. `wished`: the one the
+## mouse is over, though its light would not come that far or he has not that long left (the ring is grey: go to him).
+static func raise_target(p: Player, party: Array[Player], cursor: Vector2, wished: bool = false) -> Player:
+	if _no_ring(p) or not raises_afar(p) or p.skills.cooldown(Slot.CHOICE) > 0:
+		return null
+	var id: StringName = slot_skill(p, Slot.CHOICE)
+	return ChoiceCasts.raised(cursor if wished else point_for(p, id, cursor), num_f(id, "radius_px"), p.get_instance_id(), party,
+		-1 if wished else impact_tick(id) + num_i(id, "delay_ticks"))
 
 
 ## M9 review: the ring under `target` (aim_target's) shows a press that would be refused: the cleric's heal on an ally at full HP, a healing

@@ -797,10 +797,13 @@ static func cut_to(text: String, w: int) -> String:
 
 ## Another player on this map went down, said by its class (Main reads it from the Player, which has no name; v21's room names are only in
 ## the join and leave notes and the pause menu).
-## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone).
-static func friend_down(class_id: String, can_help: bool = true) -> String:
+## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone); `afar`: its key 3 raises too.
+static func friend_down(class_id: String, can_help: bool = true, afar: bool = false) -> String:
 	if not can_help:
 		return "%s 쓰러짐" % class_name_of(class_id)
+	if afar:
+		return "%s 쓰러짐 · 곁에서 %s 길게, 멀리서는 %s %s으로 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를"),
+			GameSettings.action_label(&"skill_3"), skill(Skills.ROSE_WINDOW)]
 	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
@@ -1489,7 +1492,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}으로 드는 화살·침·불덩이를 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
 	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지, {range_px} 안의 벽에 가리지 않은 적마다 별이 하나씩 떨어져 피해 {damage}.",
 	&"evening_bell": "둘레 {radius_px}의 적에게 종이 {tolls}번 울려 밀치고 피해 {damage}씩. 벽에 부딪히면 더 다칩니다. 안의 불과 오염 웅덩이가 꺼집니다.",
-	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 쓰러진 하나를 일으키고 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 하나에 지구력 {endurance}({endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 사제의 기도가 끊깁니다.",
 }
