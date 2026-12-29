@@ -524,6 +524,9 @@ func _check_holes() -> void:
 		note("four round the tomb of seed %d, a room of %s: %d hounds out of %d holes" % [s, a.tomb.floor.size, a.heretics.size(), holes.size()])
 		check(a.heretics.size() == Config.TOMB_PACK * 4 and holes.size() >= a.heretics.size() - 2 and beside == 0,
 			"seed %d: a pack of %d comes out of %d holes, %d right beside somebody" % [s, a.heretics.size(), holes.size(), beside])
+		_kill(a, a.tomb.pack)
+		_run(a, made.ps, Config.TOMB_RISE_TICKS + 1)
+		check_eq(a.tomb._holes.size(), Config.TOMB_ABREAST, "seed %d: every hole is as good as new to the next" % s)
 
 
 ## The tomb of seed `s` shut, `n` players before it.
