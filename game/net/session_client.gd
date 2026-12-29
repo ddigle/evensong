@@ -755,6 +755,11 @@ func _run_day() -> void:
 	progress.revision += 1
 
 
+## When the pilgrim of day `p_day` set out, as the host told it (0: he has not; Pilgrim.follow).
+func pilgrim_from(p_day: int) -> int:
+	return hour.set_out if hour != null and hour.day == p_day else 0
+
+
 ## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
 static func day_at(told: NetProtocol.WorldState, now: int) -> int:
 	var gone: int = 0 if told.pinned else now - told.tick

@@ -735,6 +735,7 @@ const ROAD_DARK: String = "길이 어두워 순례자가 다가오지 못합니�
 const ROAD_BARRED: String = "등불은 밝지만 제단까지 걸어올 길이 막혀 있습니다"
 const ROAD_LATE: String = "길이 늦게 밝아져 오늘 밤 순례자는 지나갔습니다"
 const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니다"
+const ROAD_SILVER: String = "은화 {n}닢을"  # in place of the item, on a night he has no lamp to thank for
 const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
 const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
 ## What he tells: a line of his night's own first, then these in turn.
@@ -753,6 +754,10 @@ const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입�
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
 	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
 	&"miller": "빙글빙글 잘 도십니다. 풍차가 부러워하겠어요."}
+## What a new character is told of the keys (FirstKeys), after each.
+const KEYS_WALK: String = "걷기"
+const KEYS_STRIKE: String = "공격"
+const KEYS_DODGE: String = "대시로 피하기"
 ## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
 const SHELTER: String = "쉼터"
 const FED: String = "든든함 {time}"
@@ -807,9 +812,9 @@ static func procession_said(event: StringName, way: Vector2) -> String:
 	return PROCESSION[event].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
-## What the pilgrim left, crystal `id`.
-static func road_gift(id: StringName) -> String:
-	return ROAD_GIFT.format({"item": josa(item(id), "을", "를")})
+## What the pilgrim left: crystal `id`, or `silver`.
+static func road_gift(id: StringName, silver: int = 0) -> String:
+	return ROAD_GIFT.format({"item": ROAD_SILVER.format({"n": silver}) if silver > 0 else josa(item(id), "을", "를")})
 
 
 ## The morning's word on the road: `n` lamps are wanted, the nearest `way` (px) from the player; `known`: some stretch is lit already.
