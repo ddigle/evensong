@@ -688,6 +688,20 @@ func _check_worn_codec() -> void:
 		check_eq([sb.slice(sb.size() - 3), sp.ok], [PackedByteArray([25, bag, hand]), row[2]], "%s: its bytes, and whether it is a request" % sf.describe_op())
 		check(not sp.ok or (sp.frames[0].same_request(sf) and not sp.frames[0].same_request(Main.request(NetProtocol.Op.SWAP, bag, hand ^ 1))),
 			"%s round trips, and another hand is another request" % sf.describe_op())
+	# The STOW request: a tile of the chest, then a bit for each slot of the bag past the hotbar that is to be put away; none is no request.
+	check_eq([NetProtocol.Op.STOW, NetProtocol.OP_SIZES[NetProtocol.Op.STOW], NetProtocol.op_has_map(NetProtocol.Op.STOW), Config.INVENTORY_SLOTS - Config.HOTBAR_SLOTS],
+		[26, 7, true, 16], "STOW: request 26, 7 B with its map; a bit for each of the 16 slots")
+	for slots: int in [1, 0x8000, 0xA005, 0xFFFF, 0]:
+		var tf: NetProtocol.InputFrame = Main.request(NetProtocol.Op.STOW, 0, slots)
+		tf.seq = 10
+		tf.map = Config.MAP_DUNGEON
+		tf.cell = Vector2i(-2, 300)
+		var tb: PackedByteArray = NetProtocol.encode_inputs([tf] as Array[NetProtocol.InputFrame])
+		var tp: NetProtocol.InputPacket = NetProtocol.decode_inputs(tb)
+		check_eq([tb.slice(tb.size() - 8), tp.ok], [PackedByteArray([26, Config.MAP_DUNGEON, 0xFE, 0xFF, 0x2C, 1, slots & 0xFF, slots >> 8]), slots != 0],
+			"%s: its bytes, and whether it is a request" % tf.describe_op())
+		check(not tp.ok or (tp.frames[0].same_request(tf) and tp.frames[0].count == slots and tp.frames[0].cell == tf.cell and tp.frames[0].map == tf.map
+			and not tp.frames[0].same_request(Main.request(NetProtocol.Op.STOW, 0, slots))), "%s round trips, and another chest is another request" % tf.describe_op())
 	var other: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
 	check(not other.same_request(Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP)), "the part tells two requests to take off apart")
 	for row: Vector2i in [Vector2i(Config.INVENTORY_SLOTS, 0), Vector2i(100, 0), Vector2i(253, 0), Vector2i(0, 1), Vector2i(Config.INVENTORY_SLOTS - 1, 255),
@@ -1133,8 +1147,8 @@ func _foe_ok(e: NetProtocol.ShotEvent, map: int = Config.MAP_SURFACE) -> bool:
 
 
 func _check_foe_events_codec() -> void:
-	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.CAST == 24 and EV.NEAR_MISS == 26 and EV.FIGHT == 27 and EV.size() == 28,
-		"the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them, then the choice skills' two, a near miss and a fight won)")
+	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.CAST == 24 and EV.NEAR_MISS == 26 and EV.FIGHT == 27 and EV.NOTE == 28 and EV.size() == 29,
+		"the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them, then the choice skills' two, a near miss, a fight won and a word)")
 	check(NetProtocol.FOE_EVENT_NAMES.size() == 7 and NetProtocol.FOE_EVENT_SIZES.size() == 7, "a name and a size for each")
 	var all: Array[NetProtocol.ShotEvent] = _foe_samples()
 	var want: int = 2

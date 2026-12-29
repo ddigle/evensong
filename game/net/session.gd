@@ -152,6 +152,8 @@ signal collection_grew(id: StringName, at: int)
 signal choice_filled(id: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
+## Words for this machine's player (NetProtocol.Note, Arena.told): of map `map`, not always the one the player is on.
+signal told(note: int, cell: Vector2i, n: int, map: int)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]
@@ -363,7 +365,8 @@ func queue_op(op_frame: NetProtocol.InputFrame) -> void:
 
 
 ## Whether SWAP request `f` is under way already: waiting for a frame here, or sent and not answered yet (SessionClient.swaps). A swap
-## undoes itself, so a second click on the slot before the first is seen done would put everything back.
+## undoes itself, so a second click on the slot before the first is seen done would put everything back. A STOW likewise: once it waits no more the
+## bag here is as the host left it (Main._await_stow).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	if local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return q.same_request(f)):
 		return true

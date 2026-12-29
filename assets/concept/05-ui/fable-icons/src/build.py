@@ -33,9 +33,9 @@ S = 16
 #   "t2:<base>"   = the base weapon's icon in silver (tier2() below)
 ICONS = {
     "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
-    "stone_block": "b56",
+    "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
-    "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "world", "mushroom_ash": "world",
+    "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
     "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
@@ -44,7 +44,7 @@ ICONS = {
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
     "holy_water": "c43",
-    "log": "a15", "planks": "a16", "ingot_copper": "b58", "ingot_iron": "b59",
+    "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",
     "workbench": "b22", "anvil": "b24", "relic_bench": "c18", "storage_chest": "b53",
     "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "t1:holy_light", "pickaxe_t1": "t1:pickaxe",
     "sickle_t1": "t1:sickle",

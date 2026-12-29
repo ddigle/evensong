@@ -292,13 +292,16 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
-## The dungeon's ambush rooms (Main: offline only so far; null: none).
+## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
+## members (SessionHost.tell).
+signal told(note: int, cell: Vector2i, n: int)
+## The dungeon's ambush rooms (WorldRules.setup_arena; null: none).
 var ambush: Ambush = null
-## The first dungeon's chapel (as ambush; null: none).
+## The first dungeon's chapel (Main: offline only so far; null: none).
 var chapel: Chapel = null
 ## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
-## The surface's procession (as ambush; null: none).
+## The surface's procession (as chapel; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).

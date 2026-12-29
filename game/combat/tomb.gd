@@ -28,7 +28,6 @@ var _next_in: int = Config.TOMB_RISE_TICKS
 ## Hounds of the pack coming up still under the ground, and the ticks to the next of them.
 var _rising: int = 0
 var _rise_in: int = 0
-var _events: Array[StringName] = []
 
 
 ## The tomb on map `d` (no area: none), in whichever state.
@@ -85,12 +84,6 @@ func setup(at: Rect2i, rooms: Array[Rect2i]) -> void:
 			floor = r
 
 
-func take_events() -> Array[StringName]:
-	var out: Array[StringName] = _events
-	_events = []
-	return out
-
-
 func is_open(a: Arena) -> bool:
 	return a.data.get_value(WorldData.Layer.PLACEABLE, rect.position) == WorldData.PLACEABLE_TOMB_OPEN
 
@@ -105,17 +98,18 @@ func fought(a: Arena, players: Array[Player]) -> bool:
 	return is_open(a) and not _here(players).is_empty()
 
 
-## F on it, shut: the first warns, one more within Config.TOMB_SURE_TICKS opens it (the edits to apply).
-func press() -> Array[EditLog.WorldEdit]:
+## F on it by `who`, shut: the first warns (everybody on the map: his friends too), one more within Config.TOMB_SURE_TICKS, anyone's, opens it (the
+## edits to apply).
+func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	if sure == 0:
 		sure = Config.TOMB_SURE_TICKS
-		_events.append(&"warned")
+		a.told.emit(NetProtocol.Note.TOMB_WARNED, rect.position, a.slot_of(who.get_instance_id()))
 		return []
 	if sure > Config.TOMB_SURE_TICKS - SURE_FROM_TICKS:
 		return []
 	emptied()
 	_looked = true
-	_events.append(&"opened")
+	a.told.emit(NetProtocol.Note.TOMB_OPENED, rect.position, 0)
 	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
 
 
@@ -280,7 +274,7 @@ func _won(a: Arena) -> Array[EditLog.WorldEdit]:
 		var centre: Vector2i = (tile if free == Walls.NO_CELL else free) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(serial, item, n, ItemDB.normalize_grade(item), centre)))
 	emptied()
-	_events.append(&"won")
+	a.told.emit(NetProtocol.Note.TOMB_WON, rect.position, 0)
 	a.count("tombs_won")
 	return out
 
