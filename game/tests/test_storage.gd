@@ -19,6 +19,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_placement()
 	_check_transfer()
+	_check_stow()
 	_check_world()
 	_check_altar_moves()
 	await _check_main()
@@ -247,6 +248,60 @@ func _check_transfer() -> void:
 	check(Storage.store(null, g, 1).why == Storage.WHY_NO_CHEST, "no chest: refused")
 
 
+## The bag's materials beside their like (Storage.stow): what goes, in what order, what stays, and nothing lost on the way.
+func _check_stow() -> void:
+	var inv: Inventory = Inventory.new()
+	var bag: int = inv.hotbar_size
+	var stays: Array[StringName] = [&"sword_t1", &"armor_t1", &"potion_healing", &"torch", &"holy_water", Config.BOSS_RELIC, ItemDB.MONEY]
+	for i: int in stays.size():
+		inv.slots[bag + i] = ItemStack.new(stays[i], 1, maxi(ItemDB.normalize_grade(stays[i], -1), 0))
+	inv.slots[0] = ItemStack.new(&"ingot_iron", 3, 0)
+	inv.slots[bag + 8] = ItemStack.new(&"ingot_iron", 5, 0)
+	inv.slots[bag + 9] = ItemStack.new(&"planks", 6, 0)
+	inv.slots[bag + 10] = ItemStack.new(&"wild_healing", 2, ItemDB.Grade.FINE)
+	var near: WorldData.Chest = WorldData.Chest.new()
+	var next: WorldData.Chest = WorldData.Chest.new()
+	for i: int in stays.size():
+		near.slots[i] = ItemStack.new(stays[i], 1, maxi(ItemDB.normalize_grade(stays[i], -1), 0))
+	var most: int = ItemDB.get_def(&"ingot_iron").stack_max
+	near.slots[7] = ItemStack.new(&"ingot_iron", most - 2, 0)
+	for i: int in range(8, near.slots.size()):
+		near.slots[i] = ItemStack.new(&"wild_healing", ItemDB.get_def(&"wild_healing").stack_max, ItemDB.Grade.COMMON)
+	next.slots[0] = ItemStack.new(&"ingot_iron", 1, 0)
+	var before: Dictionary[StringName, int] = _all_of([inv.slots, near.slots, next.slots])
+	var m: Storage.Stowed = Storage.stow(inv, [near, next])
+	check_eq(_all_of([inv.slots, near.slots, next.slots]), before, "nothing lost, nothing made")
+	check(near.slots[7].count == most and next.slots[0].count == 4 and inv.stack_at(bag + 8) == null, "the first chest filled up, the next takes the rest")
+	check_eq(inv.slots[0].count, 3, "the hotbar's stay")
+	check(inv.count_of(&"planks") == 6 and inv.count_of(&"wild_healing") == 2, "none alike, or no room left: they stay")
+	check(stays.all(func(id: StringName) -> bool: return inv.count_of(id) == 1), "what is carried to be used stays, alike or not")
+	check(m.items == ({&"ingot_iron": 5} as Dictionary[StringName, int]) and m.full, "what went, and that some did not: %s" % m.items)
+	m = Storage.stow(inv, [next])
+	check(m.items.is_empty() and not m.full, "again: nothing")
+	# A finer one lies beside the common ones, in a slot of its own.
+	near.slots[8] = null
+	before = _all_of([inv.slots, near.slots])
+	m = Storage.stow(inv, [near])
+	check(near.slots[8] != null and near.slots[8].grade == ItemDB.Grade.FINE and near.slots[8].count == 2 and inv.stack_at(bag + 10) == null and not m.full,
+		"a finer herb beside the common ones, as fine")
+	check_eq(_all_of([inv.slots, near.slots]), before, "into an empty slot too: nothing lost, nothing made")
+	var p: ChestPanel = ChestPanel.new()
+	p.chest = near
+	var w: int = p.panel_rect_for(Vector2i(480, 270)).size.x - 2 * ChestPanel.PAD - Hud.SLOT - 5
+	p.free()
+	for words: String in [ChestPanel.SHARED, NamesKo.hint("stow"), NamesKo.hint("pad_stow")]:
+		check(UiText.width(ChestPanel.TITLE) + 6 + UiText.width(words) + 6 + UiText.width("16/16") <= w, "'%s' fits the header" % words)
+
+
+static func _all_of(places: Array) -> Dictionary[StringName, int]:
+	var out: Dictionary[StringName, int] = {}
+	for slots: Array[ItemStack] in places:
+		for s: ItemStack in slots:
+			if s != null:
+				out[s.id] = out.get(s.id, 0) + s.count
+	return out
+
+
 func _check_world() -> void:
 	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var empty_hash: String = d.content_hash()
@@ -390,6 +445,35 @@ func _check_main() -> void:
 	check(main._chest_edits_seen == main.world.chest_edits and str(main.world.data.chest_at(key).slots[5]) == "ingot_iron x3"
 		and panel.chest == main.world.data.chest_at(key), "the open panel redrawn for it: it draws the world's chest")
 	main.world.apply_edit(EditLog.WorldEdit.chest_slot(key, 5, null))
+	# The put-down key: the bag's stones beside those in the chest; the rest and the hotbar's stay. In a session nothing, and no word of it.
+	p.inventory.clear()
+	var alike: int = p.inventory.hotbar_size + 2
+	p.inventory.slots[0] = ItemStack.new(&"stone_a", 4, 0)
+	p.inventory.slots[alike] = ItemStack.new(&"stone_a", 9, 0)
+	p.inventory.slots[alike + 1] = ItemStack.new(&"planks", 5, 0)
+	var kept_in: Array[ItemStack] = Storage.copy_slots(panel.chest)
+	panel.chest.slots.fill(null)
+	main._chest_input(_action_event(&"drop"))
+	check(p.inventory.count_of(&"stone_a") == 13 and panel.chest.is_empty(), "none alike in the chest: nothing moves")
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Storage.WHY_NOTHING_ALIKE), "and it says so")
+	var held_was: int = p.inventory.selected
+	p.inventory.selected = 1
+	main.hud.hover_at(Vector2(-9, -9))
+	main.chest_stow()
+	check(main.hud.card_now() == null and main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_NOTHING_ALIKE)), "with no card to say it in: a note")
+	p.inventory.selected = held_was
+	panel.chest.slots[3] = ItemStack.new(&"stone_a", 1, 0)
+	check(panel.told() == NamesKo.hint("stow"), "the header names the key: %s" % panel.told())
+	main.net.role = NetSession.Role.CLIENT
+	main.chest_stow()
+	check_eq(p.inventory.count_of(&"stone_a"), 13, "not in a session")
+	main.net.role = NetSession.Role.OFFLINE
+	main._chest_input(_action_event(&"drop"))
+	check(p.inventory.stack_at(alike) == null and p.inventory.slots[0].count == 4 and p.inventory.count_of(&"planks") == 5 and panel.chest.slots[3].count == 10,
+		"the bag's stones in, the hotbar's and the planks stay")
+	check(main.hud._note_texts.has("넣음: %s 9" % NamesKo.item(&"stone_a")), "a note says what went: %s" % main.hud._note_texts)
+	for i: int in kept_in.size():
+		panel.chest.slots[i] = kept_in[i]
 	main._chest_input(_action_event(&"toggle_inventory"))
 	check(not main.chest_open() and not main.hud.open and not p.ui_locked, "Tab closes it")
 	check(not main.world.fixtures.chest_open.has_area(), "2-3: and its lid is down")
