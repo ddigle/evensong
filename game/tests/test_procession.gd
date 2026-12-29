@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_walk(Village.Kind.OAK)
 	_check_stopped()
 	_check_no_way()
+	_check_drawn_off()
 	_check_ash()
 	await _check_main()
 	for n: Node in _nodes:
@@ -167,6 +168,41 @@ func _check_no_way() -> void:
 		h.clock += 1
 	var looked: int = pr._lost.get(h.id, 0)
 	check(h.march.is_empty() and looked == Config.PROCESSION_LOOKS, "walled in on the way: it looks %d times and no more" % looked)
+
+
+## A guard drawn off to the edge of the altar's light goes back to the nearest place of the way, not through the light, and on to its end.
+func _check_drawn_off() -> void:
+	var a: Arena = _called(Village.Kind.NONE)[0]
+	var ps: Array[Player] = []
+	var zone: SafeZone = a.safe
+	var turns: Array[Vector2] = []
+	for i: int in 64:
+		var at: Vector2 = zone.center + Vector2(zone.radius + 24.0, 0).rotated(TAU * i / 64.0)
+		if Movement.can_stand(a.data, at) and Combat.box_outside_light(a.data, zone, at):
+			turns.append(at)
+	var tried: int = 0
+	for i: int in turns.size() / 2:
+		var over: Vector2 = turns[i + turns.size() / 2]  # across the light from it
+		var h: HereticSim = a.spawn_heretic(turns[i], &"knife")
+		var beyond: PackedVector2Array = Movement.way_to(a.data, over, func(feet: Vector2) -> bool: return feet.distance_to(zone.center) > zone.radius + 72.0, 400,
+			func(feet: Vector2) -> bool: return feet.distance_to(zone.center) > zone.radius + 16.0)
+		if beyond.is_empty():
+			continue
+		tried += 1
+		h.march = beyond.duplicate()
+		h.look_now = false
+		a._march_on(h)
+		var lit: bool = false
+		for t: int in 60 * 60:
+			a._step_heretic(h, ps)
+			a._grow_way_maps()
+			lit = lit or not Combat.box_outside_light(a.data, zone, h.pos)
+			if h.march.is_empty():
+				break
+		check(not lit and h.pos.distance_to(beyond[-1]) < Config.TILE, "from %s round the light to %s (%s)" % [turns[i], beyond[-1], h.pos])
+		if tried == 6:
+			break
+	check(tried >= 4, "setup: places on two sides of the light (%d)" % tried)
 
 
 func _wall_round(d: WorldData, room: Rect2i) -> void:

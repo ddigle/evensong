@@ -289,6 +289,8 @@ var ambush: Ambush = null
 var chapel: Chapel = null
 ## The surface's procession (as ambush; null: none).
 var procession: Procession = null
+## The ways back of those drawn off their march, by the tile they go to (WayMap).
+var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
@@ -820,6 +822,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if not h.finished():
 			staying.append(h)
 	heretics = staying
+	if not _way_maps.is_empty():
+		_grow_way_maps()
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
@@ -832,7 +836,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
 			spawns_now()
-		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
+		elif spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
 			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
@@ -948,6 +952,7 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
+	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
 	for h: HereticSim in heretics:
@@ -1196,9 +1201,18 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if not h.march.is_empty():
-			if lost:
+		if lost and not h.march.is_empty():
+			h.losses += 1
+			if h.losses >= 2 * Config.AMBUSH_LOSSES:
+				h.march.clear()
+				h.home = h.pos
+			else:
 				_march_on(h)
+				if h.losses >= Config.AMBUSH_LOSSES:
+					h.march = PackedVector2Array([h.seen_at])
+					h.march_by = Vector2i(-1, -1)
+					h.blind_ticks = Config.AMBUSH_SEEK_TICKS
+		if not h.march.is_empty():
 			_march(h)
 			return
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
@@ -1216,6 +1230,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.has_target = true
 	h.watch_ticks = 0
 	h.target_id = t.get_instance_id()
+	h.seen_at = t.sim_position
 	_set_state(h, HereticSim.State.CHASE)
 	if h.kind != HereticSim.KNIFE:
 		_chase_kind(h, t)  # 2-3: keeping a distance, backing off, crouching, casting
@@ -1226,6 +1241,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if h.cooldown == 0:
 			h.state = HereticSim.State.ATTACK
 			h.state_ticks = 0
+			h.losses = 0
 			h.attack_dir = d.normalized() if d != Vector2.ZERO else Vector2(PlayerSim.facing_vector(h.facing))
 			count("attacks")
 			attacks_started += 1
@@ -3356,6 +3372,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
+	h.losses = 0
 	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
 	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
 	h.extra_left = 1 if h.again() and h.charges() else 0
@@ -3429,17 +3446,58 @@ func _target_here(h: HereticSim, players: Array[Player]) -> Player:
 
 ## `h` lost whom it was after on its march: from where that took it, the way to the same end, for a while with no eyes for anybody.
 func _march_on(h: HereticSim) -> void:
-	var end: Vector2i = Aim.feet_cell(h.march[-1])
-	var way: PackedVector2Array = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES,
-		func(feet: Vector2) -> bool: return Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, feet))
-	if not way.is_empty():
-		h.march = way
+	h.astray = true
 	h.blind_ticks = Config.AMBUSH_BLIND_TICKS
+
+
+## The way back for `h` that was drawn off its march, from its wave's map (WayMap). While that has not grown as far as here it waits, some ticks
+## at most: false. With no way there at all its march is over. One of no wave (march_by) goes back to the nearest place of its march and on along it.
+func _way_back(h: HereticSim) -> bool:
+	var end: Vector2i = Aim.feet_cell(h.march[-1])
+	var root: Vector2i = h.march_by
+	var rest: PackedVector2Array = []
+	if root.x < 0:
+		var near: int = 0
+		for i: int in h.march.size():
+			if h.march[i].distance_squared_to(h.pos) < h.march[near].distance_squared_to(h.pos):
+				near = i
+		root = Aim.feet_cell(h.march[near])
+		end = root
+		rest = h.march.slice(near + 1)
+	var terrain: int = dungeon_terrain_key(data)
+	var light: SafeZone = null if Config.HERETIC_ENTERS_LIGHT else safe
+	var map: WayMap = _way_maps.get(root)
+	if map == null or (map.key != terrain or map.safe != light) and map.rest > 0:  # one that is waited for grows to its end, however often somebody hits a wall
+		map = WayMap.new(root, terrain, light)
+		_way_maps[root] = map
+	map.asked = true
+	var way: PackedVector2Array = map.way(data, h.pos, end)
+	if way.is_empty() and not map.done():
+		return false
+	h.astray = false
+	if not way.is_empty():
+		way.append_array(rest)
+	h.march = way
+	return not way.is_empty()
+
+
+## Once a tick, however many wait: the maps they wait for grow, MARCH_MAP_STEP tiles all together.
+func _grow_way_maps() -> void:
+	var left: int = Config.MARCH_MAP_STEP
+	for map: WayMap in _way_maps.values():
+		map.rest = 0 if map.asked else map.rest + 1
+		if map.asked and left > 0:
+			map.asked = false
+			left -= map.grow(data, left)
+		elif map.rest > Config.MARCH_MAP_REST_TICKS:
+			_way_maps.erase(map.root)
 
 
 ## One step of `h` along its march (Ambush): its home comes along with it, so that its leash is measured from where it left its way; held up
 ## for HERETIC_HOME_STUCK_TICKS it gives it up.
 func _march(h: HereticSim) -> void:
+	if h.astray and not _way_back(h):
+		return
 	var dir: Vector2i = Movement.along(h.march, h.pos)
 	if dir == Vector2i.ZERO:
 		return
@@ -3472,12 +3530,17 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 ## for good: it stands there as if cornered.
 func _back_off(h: HereticSim, t: Player) -> bool:
 	var was: Vector2 = h.pos
+	var had: Array = [h.step_from, h.bound_for, h.nearest_yet, h.aside]
 	if not _move_away(h, t.sim_position):
 		return false
 	if h.march.is_empty() or _in_sight(h, t):
 		return true
 	h.pos = was
 	h.walking = false
+	h.step_from = had[0]
+	h.bound_for = had[1]
+	h.nearest_yet = had[2]
+	h.aside = had[3]
 	return false
 
 
