@@ -1387,6 +1387,11 @@ static func map_payload(parts: Dictionary) -> PackedByteArray:
 	return w.bytes
 
 
+## ● R116: a fixture written while the merchant had 14 goods: his three crystals are all that this build fits into it.
+static func only_his_goods(s: WorldSave.Saved) -> bool:
+	return s.fitted == PackedStringArray(["surface: the shop's stock matched to this game's %d offers (14 saved)" % Shop.offers().size()])
+
+
 ## M13 review: the committed fixture files (FIXTURE_WORLD, FIXTURE_CHARACTER: what this build wrote) read exactly, nothing fitted. A change
 ## that would read them otherwise fails here: then FORMAT_VERSION goes up with a migration for the files people have (and the runner flag
 ## --write-save-fixtures writes new fixtures).
@@ -1397,12 +1402,13 @@ func _check_fixture(bytes: PackedByteArray) -> void:
 		_write(ProjectSettings.globalize_path(FIXTURE_CHARACTER), CharacterSave.encode(fixture_character()))
 		note("wrote the save fixtures")
 	var s: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_WORLD))
-	if not check(s.ok() and s.fitted.is_empty(), "the fixture world (%s) reads exactly: %s %s" % [FIXTURE_WORLD, s.error, " ".join(s.fitted)]):
+	if not check(s.ok() and only_his_goods(s), "the fixture world (%s) reads exactly, but for his new goods: %s %s" % [FIXTURE_WORLD, s.error, " ".join(s.fitted)]):
 		return
 	var fs: WorldData = s.maps[Config.MAP_SURFACE]
 	check(s.world_seed == SEED and s.ticks == PLAY_TICKS and s.prayers == 4 and s.deaths == 2, "its META (seed, age, prayers, deaths)")
 	check(fs.progress.altar_tier == 1 and fs.collection.count() == 3 and fs.collection.kills >= 5, "its tier and collection")
 	check(fs.held_chests().size() == 1 and fs.drops.size() >= 2 and fs.shop != null, "its chest, drops (%d) and shop" % fs.drops.size())
+	check(Element.CRYSTALS.all(func(id: StringName) -> bool: return fs.shop.left_of(id) == Shop.offer_of(id).cap), "● R116: an old world's merchant has his crystals at once")
 	check(s.herd != null and s.herd.creatures.size() >= 3 and not s.herd.waiting.is_empty(), "its herd and a death waiting")
 	check(s.boss != null and s.boss.state == WorldSave.BOSS_ASLEEP and s.boss.hits.size() >= 2 and s.boss.hits[0] == 4, "its sleeping boss")
 	var knives: bool = true
