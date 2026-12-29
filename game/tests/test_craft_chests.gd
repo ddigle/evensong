@@ -439,6 +439,25 @@ func _check_main() -> void:
 			main._check_crafting()
 		check(main.crafting_open() and panel.chests.is_empty(), "taken away by another: out of the panel")
 		d.put_placeable(stood, WorldData.PLACEABLE_CHEST)
+	# Two anvils in reach, the farther one aimed at: alone that one; in a session the nearer, which is the one the host takes (the request names none).
+	var feet: Vector2i = Aim.feet_cell(main.player.sim_position)
+	var other: Rect2i = Rect2i()
+	for y: int in range(-3, 4):
+		for x: int in range(-3, 4):
+			var there: Rect2i = Rect2i(feet + Vector2i(x, y), Config.ANVIL_FOOTPRINT)
+			var free: bool = true
+			for c: Vector2i in [there.position, there.end - Vector2i.ONE] as Array[Vector2i]:
+				free = free and d.in_bounds(c) and d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
+			if free and not there.has_point(feet) and Crafting.tiles_to(feet, there) == Config.STATION_REACH_TILES:
+				other = there
+	if check(other.has_area() and Crafting.tiles_to(feet, at.rect) < Config.STATION_REACH_TILES, "setup: room for a second anvil, farther"):
+		d.put_placeable(other, WorldData.PLACEABLE_ANVIL)
+		for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT] as Array[NetSession.Role]:
+			main.net.role = role
+			main.close_crafting()
+			main.open_crafting(Crafting.station_aimed(d, main.player.sim_position, other.position))
+			check_eq(panel.station.rect, other if role == NetSession.Role.OFFLINE else at.rect, "the farther anvil aimed at, role %d" % role)
+		d.put_placeable(other, WorldData.PLACEABLE_NONE)
 	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()
 	check(panel.chests.is_empty(), "closed: no chest held on to")
