@@ -960,8 +960,8 @@ func _check_main() -> void:
 	check_eq(p.inventory.count_of(Capture.SNARE), 1, "main: one snare")
 	check_eq(p.inventory.count_of(Config.RARE_MATERIAL), 1, "main: the material")
 	check(col.has(&"take_lamp_fox"), "main: the entry")
-	check(col.has(&"first_rare_essence"), "main: the first material's entry too (the inventory)")
-	check_eq(col.count(), 2, "main: exactly those")
+	check_eq(col.progress_of(&"first_rare_essence"), 1, "main: one of the three captures")
+	check_eq(col.count(), 1, "main: exactly that")
 	check(col.take_fresh().is_empty(), "main: logged and cleared")
 	var burst: bool = false
 	for b: Arena.Burst in main.arenas[Config.MAP_SURFACE].bursts:

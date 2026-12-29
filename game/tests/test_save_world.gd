@@ -3619,6 +3619,6 @@ func _check_character_fitting(good: Dictionary) -> void:
 	var col: Collection = Collection.new()
 	col.note_inventory(inv)
 	check(col.count() == 0 and inv.has_seen(Config.RARE_MATERIAL), "a veteran's carried hide and seen history register nothing (its recipes stay)")
-	inv.add(Config.RARE_MATERIAL, 1)
+	inv.add(&"hide_fine", 1)
 	col.note_inventory(inv)
-	check(col.has(&"first_rare_essence") and col.count() == 1, "the rare material gained here registers its entry")
+	check(col.has(&"first_hide_fine") and col.count() == 1, "the whole hide gained here registers its entry")

@@ -615,6 +615,7 @@ func current_world() -> GameWorld:
 ## moves the target marker into it.
 func _show_map(to: int) -> void:
 	_vow_told = 0
+	_vow_here = false
 	if not worlds.has(to):
 		return
 	for id: int in worlds:
@@ -736,6 +737,7 @@ func _physics_process(delta: float) -> void:
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
 		_watch_boss(boss_fight())  # playtest 12-11: back home whole, the first pillar (offline: _log_boss)
+		_watch_vow_in_session(boss_fight())
 		_say_saint_fell()  # 2-4c (playtest 12-11: and the leader's)
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
@@ -3003,9 +3005,27 @@ var _favour_unsaved: bool = false
 var _served_saved: int = 0
 
 
+## The world a vow is taken in, as the character's file has it (SaveStore.name_refusal): its name; a guest is told none of his host's, so its seed.
+func _vow_world() -> String:
+	return world_name if net.role != NetSession.Role.CLIENT else "guest-%x" % (world.data.world_seed & 0xFFFFFFFF)
+
+
+## A guest's: he paid for the call of his vow since he came in, or heard that it stands and is paid by him. From then on its end is told him (Note.CALL_WON), and the host's
+## bits, which may come before or after that word, say nothing of it.
+var _vow_stands: bool = false
+
+
 ## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key).
 func _forget_stale_vow() -> void:
-	if Vow.boss_of(vow.taken).is_empty() or vow.world != world_name:
+	if Vow.boss_of(vow.taken).is_empty() or vow.world != _vow_world():
+		return
+	if net.role == NetSession.Role.CLIENT:
+		var heard: int = world_progress().heard_calls if world_progress() != null else -1
+		if heard >= 0 and not _vow_stands:  # held from an earlier evening: does that call still stand, and is it one he paid for?
+			var boss: int = WorldProgress.boss_of_call(Vow.boss_of(vow.taken))
+			_vow_stands = heard & (1 << boss) != 0 and world_progress().paid_by(boss) & (1 << Config.CLASSES.find(player.class_id())) != 0
+			if not _vow_stands:
+				vow.drop()
 		return
 	var f: BossFight = world_progress().fight_for(Vow.boss_of(vow.taken)) if world_progress() != null else null
 	if f != null and not f.called:
@@ -3018,31 +3038,89 @@ func turn_name() -> void:
 	print("EVENSONG_VOW named %s of %d" % [vow.shown(), vow.known().size()])
 
 
-## The vows that may be taken with a call here: offline, those not yet done.
+## The vows that may be taken with a call here: those not yet done, in a session of Config.VOWS_IN_SESSION.
 func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
-	if not _in_session():
-		_forget_stale_vow()
-		var other: StringName = Vow.boss_of(vow.taken) if vow.world == world_name else &""  # one vow at a time: another boss's waits for that fight
-		for id: StringName in Config.VOWS:
-			if not vow.names.has(id) and (other.is_empty() or Vow.boss_of(id) == other):
-				out.append(id)
+	_forget_stale_vow()
+	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
+	for id: StringName in Config.VOWS:
+		if not vow.names.has(id) and (other.is_empty() or Vow.boss_of(id) == other) and (not _in_session() or Config.VOWS_IN_SESSION.has(id)):
+			out.append(id)
 	return out
 
 
 ## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one.
 func _take_vow(r: Crafting.Recipe) -> void:
-	if _in_session():
-		return
-	if vow.world == world_name and Vow.boss_of(vow.taken) == r.call:
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == r.call:
 		vow.drop()
 	if r.vow.is_empty():
 		return
-	vow.take(r.vow, world_name)
+	vow.take(r.vow, _vow_world())
+	_vow_stands = true
 	print("EVENSONG_VOW taken %s" % r.vow)
+	if _in_session():
+		hud.note(NamesKo.VOW_SHARE, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	hud.note(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(r.vow, player.class_id())}), Config.NOTE_GOAL_MS)
 	_vow_told = 0
 	_tell_vow()
+
+
+## The call asked of a session's host last, with its vow or without (craft_row; null: none waits). The host is asked for the plain call: the vow is this
+## machine's own, and taken as his word comes that the call was paid (_on_told).
+var _call_asked: Crafting.Recipe = null
+
+
+## The host's word that the local player's payment for the boss of dungeon `map` was taken.
+func _call_paid(map: int) -> void:
+	var r: Crafting.Recipe = _call_asked
+	_call_asked = null
+	if r != null and (r.call == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+		_take_vow(r)
+
+
+## In a session: whether the vow's boss was seen asleep on this map since the player came here, so that he is there from its waking on.
+var _vow_here: bool = false
+
+
+## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's, without its record: his line says what
+## is asked, and he hears of the numbers with the win, _vow_won). Dead, it waits for that word.
+func _watch_vow_in_session(f: BossFight) -> void:
+	if hud == null or player == null:
+		return
+	hud.vow_line = ""
+	if net.role == NetSession.Role.CLIENT:
+		_forget_stale_vow()
+	if f == null or f.sim == null or f.sim.state == BossSim.State.DEAD or not Config.VOWS_IN_SESSION.has(vow.taken) or vow.world != _vow_world() \
+			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+		return
+	if net.client != null and net.client.combat != null and net.client.combat.last_tick < 0:
+		return  # just come: nothing heard yet of how the host's boss is
+	if not f.sim.awake() or f.sim.state == BossSim.State.RETURN:  # he walks home to begin anew: asleep for one tick only, which a guest may not see
+		_vow_here = true
+		if vow.begun:
+			_vow_broken("reset", null)
+		return
+	if not _vow_here:
+		_vow_broken("absent", null)  # he came, or came back, to a fight that goes on
+		return
+	if not vow.begun:
+		vow.begun = true
+		_vow_unsaved = true
+	var why: String = "fell" if player.vitals.life != Vitals.Life.ALIVE else ""
+	if why.is_empty() and f.record != null:
+		why = Vow.broken(vow.taken, f.record, player.get_instance_id(), player.class_id())
+	if not why.is_empty():
+		_vow_broken(why, f.record)
+	elif f.record != null:
+		hud.vow_line = NamesKo.vow_now(vow.taken, f.record, player.get_instance_id(), player.class_id())
+	else:
+		hud.vow_line = NamesKo.vow_held(vow.taken, player.class_id())
+
+
+## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
+func _vow_unfought(map: int) -> void:
+	if Config.VOWS_IN_SESSION.has(vow.taken) and vow.world == _vow_world() and (Vow.boss_of(vow.taken) == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+		_vow_broken("absent", null)
 
 
 ## How near the player had come to the boss of his vow when he was last told what would break it: 0 not yet on this map (_show_map), 1 in his dungeon,
@@ -3125,11 +3203,13 @@ const VOW_HEARD_AFTER: Dictionary[StringName, float] = {Config.CALL_LEADER: 1.0,
 
 ## A called boss fell to the player: `r`, whole now, says whether the vow was kept (the blow of the last tick too).
 func _vow_won(r: FightRecord, saint: bool) -> void:
-	if vow.taken.is_empty() or _in_session() or not r.called or vow.world != world_name \
+	if vow.taken.is_empty() or not r.called or vow.world != _vow_world() or _in_session() and not Config.VOWS_IN_SESSION.has(vow.taken) \
 			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if saint else Config.CALL_LEADER):
 		return
 	var what: Array = Vow.holding(vow.taken, player)
 	var why: String = _vow_broken_by(r, what)
+	if why.is_empty() and _in_session() and not (vow.begun and _vow_here):
+		why = "absent"
 	if why.is_empty():
 		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
 	var after: float = VOW_HEARD_AFTER[Config.CALL_SAINT if saint else Config.CALL_LEADER]
@@ -3139,6 +3219,7 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 	print("EVENSONG_VOW kept %s" % vow.taken)
 	Sfx.later(after, &"vow_kept")
 	vow.keep()
+	_vow_unsaved = _vow_unsaved or net.role == NetSession.Role.CLIENT  # the others' files are written at the boss's fall
 	hud.vow_line = ""
 	hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 
@@ -3450,18 +3531,25 @@ func note_collection() -> void:
 	for a: Player in allies:
 		if is_instance_valid(a):
 			col.note_inventory(a.inventory)
+	if world_ticks % Config.COLLECTION_LOOK_TICKS == 0:
+		col.settle(open_maps(world.data, _live_world))
 	var fresh: Array[StringName] = col.take_fresh()
-	if fresh.is_empty():
-		return
-	var before: int = col.count() - fresh.size()
-	for id: StringName in fresh:
-		before += 1
-		var unit: String = Collection.row_of(id)["unit"]
-		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
-		_note_entry(id, before)
-		for which: StringName in Config.COLLECTION_BENEFITS:
-			if Config.COLLECTION_BENEFITS[which] == before:
-				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
+	for i: int in fresh.size():
+		var unit: String = Collection.row_of(fresh[i])["unit"]
+		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		_note_entry(fresh[i], col.count_with(fresh, i))
+	for which: StringName in col.take_lit():
+		print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, col.counted_for(which)])
+
+
+## The maps one can go to now (null: that world is not here): the surface `surface`, the dungeon, the second one once it opens.
+static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData]:
+	var out: Array[WorldData] = [surface]
+	for id: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		if id == Config.MAP_DUNGEON or surface.entrance2_open():
+			var w: GameWorld = world_at.call(id)
+			out.append(w.data if w != null else null)
+	return out
 
 
 ## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
@@ -3524,7 +3612,7 @@ func toggle_collection() -> void:
 		return
 	if _praying_refuses("collection"):
 		return
-	hud.collection.open_for(col)
+	hud.collection.open_for(col, player.class_id())
 	if choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
@@ -3821,6 +3909,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	hud.note(NamesKo.told(note, n, map, friend), Config.NOTE_GOAL_MS)
+	if _in_session() and note in [NetProtocol.Note.CALL_STANDS, NetProtocol.Note.CALL_PAID] and net.local != null and net.local.slot == n:
+		_call_paid(map)
+	elif _in_session() and note == NetProtocol.Note.CALL_WON:
+		_vow_unfought(map)
 	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
 	elif note == NetProtocol.Note.TOMB_OPENED and map == current_map:
@@ -3860,7 +3952,7 @@ func _update_trick_names() -> void:
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
-		if not h.elite or not h.alive() or h.torch:  # a procession's priest prays, he has no trick to tell
+		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -4560,8 +4652,12 @@ func _go_offline_combat() -> void:
 	if visit != null:
 		visit.alone = true
 	_asked = null  # no answer comes any more
+	_call_asked = null
+	hud.vow_line = ""
 	_hone_asked = &""
 	_served_day = 0
+	if world_collection() != null:
+		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
@@ -5251,6 +5347,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
 	hud.crafting.many = not _in_session()
+	hud.crafting.shared = _in_session()
 	hud.crafting.vows = _vows_open()
 	hud.crafting.chests = _craft_chests(at)
 	if hud.pinned != null and hud.pinned.station == at.kind:
@@ -5358,7 +5455,9 @@ func craft_row(i: int) -> void:
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	if _in_session():
-		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		if not r.call.is_empty():
+			_call_asked = r
+		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		if piece != null and Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
@@ -6577,6 +6676,7 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 		w.apply_edit(e)
 	w.purify_view.flash(r.cells)
 	purified += r.cells.size()
+	Collection.deed(p, &"purify", r.cells.size())
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):
@@ -7997,6 +8097,9 @@ func _tick_progress_saves() -> void:
 			_call_save_in -= 1
 			if _call_save_in == 0:
 				save_now("call")
+		if _vow_unsaved:
+			_vow_unsaved = false
+			save_now("vow")
 		return
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():

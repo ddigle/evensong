@@ -1273,6 +1273,7 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 func pull(pid: int, ticks: int) -> void:
 	sim.taunt_by = pid
 	sim.taunt_ticks = ticks
+	Collection.deed_by(pid, &"taunt", 1, sim)
 	if arena().threat_on:
 		sim.threat[pid] = sim.top_threat() + Config.TAUNT_THREAT_MARGIN
 	count("taunted")
