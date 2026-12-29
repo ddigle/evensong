@@ -1,2 +1,2 @@
-script|marks.gd|--host=24664 --net-start=1 --seed=2 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
+script|marks.gd|--host=24664 --net-start=1 --map=new --seed=2 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
 script|marks2.gd|--join=127.0.0.1:24664 --class=archer --weather=clear --bot=wait:99999

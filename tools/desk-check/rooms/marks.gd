@@ -1,8 +1,8 @@
 extends "film.gd"
 ## Films the elites with a name of their own and the chapel (docs/design/foes.md, 발굴 1 and 4) on both screens. For marks.txt, two lines that start together:
-##   script|marks.gd|--host=24664 --net-start=1 --seed=2 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
+##   script|marks.gd|--host=24664 --net-start=1 --map=new --seed=2 --class=paladin --test-no-creatures --weather=clear --bot=wait:99999
 ##   script|marks2.gd|--join=127.0.0.1:24664 --class=archer --weather=clear --bot=wait:99999
-## Seed 2 has a chapel on the old map and on the new (--map=new on the first line); of the new maps about one in twelve has none, seed 1 for one.
+## Seed 2 has a chapel on the new map and on the old (without --map=new); of the new maps about one in twelve has none, seed 1 for one.
 ## Pictures, OUT/<host | client>_<firebomb | bloated | priest>.png: its trick under way, its name over it, the same circles on both screens;
 ## seen_<ticks>: the priest at prayer, his ring closing; done_<ticks>: the prayer's end.
 
