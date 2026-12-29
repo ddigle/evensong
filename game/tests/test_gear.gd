@@ -230,6 +230,12 @@ func _check_silver_in_main() -> void:
 				main.step_combat(TICK)
 	var q: Player = main.player
 	await await_frames(2)  # the HUD has seen it unarmoured
+	for id: StringName in [&"armor_t2_fire", &"armor_rare"] as Array[StringName]:
+		q.inventory.wear(ItemStack.new(id, 1, 0, 0))
+		await await_frames(2)
+		check_eq(main.hud._note_texts.size(), 0, "%s, broken, put on: nothing said of what it does not do" % id)
+	q.inventory.wear(null)
+	await await_frames(2)
 	q.inventory.add(&"armor_t2", 1)
 	for i2: int in q.inventory.hotbar_size:
 		if q.inventory.stack_at(i2) != null and q.inventory.stack_at(i2).id == &"armor_t2":
@@ -239,7 +245,10 @@ func _check_silver_in_main() -> void:
 	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
 	await await_frames(2)
 	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
-	q.inventory.wear(ItemStack.new(&"armor_rare_ice", 1, 0))
+	q.inventory.wear(ItemStack.new(&"armor_rare_ice", 1, 0, 0))
+	await await_frames(2)
+	check(not main.hud._note_texts.has(NamesKo.dash_armor_note(&"armor_rare")), "the rare armour broken: not yet")
+	q.inventory.armor.durability = q.inventory.armor.max_durability()
 	await await_frames(2)
 	check(main.hud._note_texts.has("희귀 갑옷 · 대시 스태미나가 35에서 28로 줄어듭니다"), "and what the rare armour does, with an element too: %s" % [main.hud._note_texts])
 	q.vitals.stamina = 30

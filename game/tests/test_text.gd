@@ -156,6 +156,8 @@ func _check_items() -> void:
 		check(NamesKo.item_does(&"potion_healing", g).contains(str(Config.POTION_HEAL_HP[g])), "the healing potion's number, grade %d" % g)
 	check(NamesKo.item_does(&"armor_t1").contains(str(Config.ARMOR_DEFENCE[&"armor_t1"])) and
 		NamesKo.item_does(&"armor_rare").contains(str(Config.ARMOR_DEFENCE[&"armor_rare"])), "an armour says its own defence")
+	for id: StringName in [&"armor_rare", &"armor_rare_fire", &"armor_rare_ice", &"armor_rare_earth"] as Array[StringName]:
+		check(NamesKo.item_does(id).contains("스태미나가 %d만" % Gear.dash_cost(ItemStack.new(id, 1, 0))) and Gear.dash_cost(ItemStack.new(id, 1, 0)) < Config.DASH_STAMINA, "%s says what a dash in it takes" % id)
 	check(NamesKo.item_does(&"sword_t1").begins_with("피해가 검의 "), "better gear is measured by the plain one: %s" % NamesKo.item_does(&"sword_t1"))
 	# What a card claims of a rule is the rule's: a click drinks the poison too, and who hunts the worn hide.
 	var warning: String = NamesKo.item_warns(&"potion_poison")
