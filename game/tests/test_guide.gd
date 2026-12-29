@@ -449,7 +449,7 @@ func _check_next_step_line(main: Main) -> void:
 	main.net.role = NetSession.Role.HOST
 	main._gone_at = -Main.STATIONS_LOOK_TICKS
 	main._stations_gone()
-	check(main._station_chests.is_empty(), "in a session: the bag alone")
+	check(not main._station_chests.is_empty(), "in a session: the chest too")
 	main.net.role = NetSession.Role.OFFLINE
 	ground.chests.erase(beside)
 	ground.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_NONE)

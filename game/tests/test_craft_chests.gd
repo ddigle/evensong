@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## Crafting from the chests beside the station (docs/design/gear.md, ○; offline only so far): which chests count (within Config.CRAFT_CHEST_TILES
+## Crafting from the chests beside the station (docs/design/gear.md, ○; between machines: test_net_build.gd): which chests count (within Config.CRAFT_CHEST_TILES
 ## of the station, no wall or shut door between, the nearest first), what is taken from where (the bag all it can, then the chests), that
 ## nothing is taken when anything refuses, that gear and an altar's relic never come out of a chest, that without chests nothing changes, and in
 ## main.tscn the panel, its card, the kept recipe and the chest itself. And a Shift+click that makes several at once (Main.craft_many).
@@ -332,7 +332,7 @@ func _check_main() -> void:
 	var stored: int = in_chest(store, i.item)
 	check(held > 0 and held < i.count and held + stored >= i.count, "some in the bag, the rest in the chest: %d + %d" % [held, stored])
 	check(panel.card(main.player).says("%s %d/%d · 창고에서 %d" % [NamesKo.ingredient(i), held + stored, i.count, i.count - held]), "the card says where it comes from")
-	# Kept: the chest beside the anvil counts, wherever he goes; in a session it would not.
+	# Kept: the chest beside the anvil counts, wherever he goes.
 	main.hud.pin_row(panel.selected)
 	main.close_crafting()
 	await _looks()
@@ -389,13 +389,51 @@ func _check_main() -> void:
 		for s: int in inv.size():
 			if inv.stack_at(s) != null and inv.stack_at(s).id == iron.item:
 				inv.slots[s] = null
+		await _looks()
+		var rang: int = Sfx._live.played.get(&"craft_anvil", 0)
+		OS.delay_msec(SfxTable.gap_ms(&"craft_anvil") + 5)
 		main.craft_row(panel.recipes.find(mend))
+		await _looks()
+		check_eq(Sfx._live.played.get(&"craft_anvil", 0), rang + 1, "heard once, though nothing left the bag")
 		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
-	# In a session (either side) the bag alone.
+	# In a session (either side) the same chests; the host's answer alone moves anything (SessionHost._craft).
 	check(main._craft_chests(at).has(store), "alone: the chest")
+	store.slots.fill(null)
+	for g: Crafting.Ingredient in r.inputs:
+		for s: int in inv.size():
+			if inv.stack_at(s) != null and inv.stack_at(s).id == g.item:
+				inv.slots[s] = null
+	var full: Array[ItemStack] = []
+	for g: Crafting.Ingredient in r.inputs:
+		full.append(ItemStack.new(g.item, g.count, maxi(g.grade, 0)))
+	var where: Vector2i = d.chests.find_key(store)
 	for role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
 		main.net.role = role
-		check(main._craft_chests(at).is_empty(), "in a session: none")
+		check(main._craft_chests(at).has(store), "in a session: the chest too")
+		var ask: NetProtocol.InputFrame = Main.craft_request(Crafting.index_of(r.id))
+		main._recount_chests()
+		panel.selected = panel.recipes.find(r)
+		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], Crafting.WHY_MISSING, "the chest empty: told at once it is missing")
+		check(not panel.card(main.player).says(NamesKo.hint("craft")), "and the card does not say to press")
+		for k: int in full.size():
+			main.current_world().apply_edit(EditLog.WorldEdit.chest_slot(where, k, full[k]))  # as the host's edits come
+		main._redraw_chest()
+		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], "", "filled by another: nothing against it")
+		check(panel.card(main.player).says(NamesKo.hint("craft")), "and the card says to press")
+		var bag_was: String = inv.describe()
+		var chest_was: String = store.describe()
+		main.craft_row(panel.recipes.find(r))
+		check(inv.describe() == bag_was and store.describe() == chest_was and main.net.local_ops.size() == 1, "asked for, nothing moved here")
+		main.net.local_ops.clear()
+		for k: int in full.size():
+			main.current_world().apply_edit(EditLog.WorldEdit.chest_slot(where, k, null))
+		main._redraw_chest()
+		d.put_placeable(stood, WorldData.PLACEABLE_NONE)
+		for n: int in Main.PIN_LOOK_TICKS + 1:
+			main._ticks_run += 1
+			main._check_crafting()
+		check(main.crafting_open() and panel.chests.is_empty(), "taken away by another: out of the panel")
+		d.put_placeable(stood, WorldData.PLACEABLE_CHEST)
 	main.net.role = NetSession.Role.OFFLINE
 	main.close_crafting()
 	check(panel.chests.is_empty(), "closed: no chest held on to")
