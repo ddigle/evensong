@@ -1432,7 +1432,9 @@ func _check_swap_flow() -> void:
 	_tick(r, round_trip)
 	check(cinv.stack_at(0).id == &"stone_a" and cinv.stack_at(at).id == &"sword_t1" and hinv.describe() == cinv.describe(), "and puts them back, on both")
 	# Two different slots before any answer: both run, in order; the wheel after a click does not take it to another slot.
-	check(swap_click(c, at) and swap_click(c, at + 1), "a click on another slot is not held up")
+	check(swap_click(c, at), "setup: a click")
+	_tick(r, 2)
+	check(c.s.local_ops.is_empty() and c.s.client.swaps.size() == 1 and swap_click(c, at + 1), "a click on another slot while the first is on its way is not held up")
 	c.s.queue_op(Main.request(NetProtocol.Op.SELECT, 3))
 	_tick(r, round_trip + 2 * Config.NET_OP_INTERVAL_TICKS)
 	check(cinv.stack_at(0).id == &"axe" and cinv.stack_at(at).id == &"stone_a" and cinv.stack_at(at + 1).id == &"sword_t1" and cinv.selected == 3
