@@ -863,6 +863,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_door(m, frame)
 	elif frame.op == NetProtocol.Op.ARMOR:
 		_armor(m, frame)
+	elif frame.op == NetProtocol.Op.SWAP:
+		_swap(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.CHEST:
 		_chest(m, frame)
 	elif frame.op == NetProtocol.Op.BUY:
@@ -1450,8 +1452,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if frame.op == NetProtocol.Op.SELECT and m.gate != null:
-		m.inventory_dirty = true
+	if (frame.op == NetProtocol.Op.SELECT or frame.op == NetProtocol.Op.SWAP) and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps)
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
@@ -2883,6 +2885,23 @@ func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	s.log_event("armor", "slot=%d %s worn=%s" % [m.slot, "off" if off else "on", Gear.describe(p.inventory.armor)])
 
 
+## v29: SWAP (a click on a slot of the open bag past the hotbar): request rate, then Main.click_slot's own rule: only one who is up. Offline
+## neither an action, the altar in the arms nor a prayer keeps a click from the bag, so none does here. The client does not foresee it: its
+## inventory comes back whether anything moved or not (that also tells it that a next click on the slot is a new one: SessionClient.swaps).
+func _swap(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	if not m.player.vitals.alive():
+		_refuse_op(m, frame, WHY_DOWN)
+		return
+	var moved: bool = m.player.inventory.swap_with_hand(frame.slot, frame.count)
+	m.count_done("swap")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("swap", "slot=%d bag=%d hand=%d %s" % [m.slot, frame.slot, frame.count, "done" if moved else "nothing there"])
+
+
 ## CHEST (a click in the open chest panel): request rate, then Storage.transfer on the member's map (a chest with a tile at
 ## the request's tile, the player within Config.STATION_REACH_TILES of it, store or take what fits). The chest slot edits go
 ## to the map (a late joiner gets the contents in its snapshot), the owner gets its inventory. Two players moving the same
@@ -3872,7 +3891,8 @@ func _setup_prayer() -> void:
 ## M10b: what a praying member may not ask for (Config.PRAYER_REFUSES_REQUESTS): every request but its tap (it leaves), its answer
 ## and Q / E (offline: the hotbar still selects while praying).
 static func _blocked_while_praying(op: int) -> bool:
-	return op != NetProtocol.Op.NONE and op != NetProtocol.Op.PRAY and op != NetProtocol.Op.ANSWER and op != NetProtocol.Op.SELECT
+	return op != NetProtocol.Op.NONE and op != NetProtocol.Op.PRAY and op != NetProtocol.Op.ANSWER and op != NetProtocol.Op.SELECT \
+		and op != NetProtocol.Op.SWAP  # as offline: the bag opens and its slots move while praying (Main.click_slot)
 
 
 ## The live heretics' list of the surface's arena (the prayer's combat rule).

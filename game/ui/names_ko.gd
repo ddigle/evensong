@@ -365,8 +365,6 @@ const HINTS: Dictionary[String, String] = {
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
-## A click on a bag slot in a session (Main.click_slot).
-const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
 const WEAR_FROM_BAG: String = "가방 갑옷에"
