@@ -59,6 +59,8 @@ var selected: int = 0
 var restock: int = Config.SHOP_RESTOCK_TICKS
 ## The player's class (Main), for the mark of an offer better than their own gear (Gear.betters).
 var class_id: String = ""
+## As ChestPanel's.
+var needs: Callable
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
 var refused_why: String = ""
 var flash_entry: int = -1
@@ -268,6 +270,15 @@ static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
 				ci.draw_rect(Rect2(Vector2(o + Vector2i(2 + x, 2 + y)), Vector2.ONE), BETTER_COLORS[row[x]])
 
 
+## Whether entry `i` is in stock and the recipe kept on the screen is still short of it (Hud.pin_needs).
+func needed(i: int) -> bool:
+	var o: Shop.Offer = Shop.offers()[i]
+	if not needs.is_valid() or shop.left_of(o.item) <= 0:
+		return false
+	var short: Array[Crafting.Ingredient] = needs.call()
+	return Crafting.does_any(ItemStack.new(o.item, 1, o.grade), short)
+
+
 ## Entry `i` (offer `o`), for a player holding `money`.
 func _entry(i: int, o: Shop.Offer, money: int) -> void:
 	var r: Rect2i = entry_rect(i)
@@ -285,6 +296,8 @@ func _entry(i: int, o: Shop.Offer, money: int) -> void:
 		draw_rect(Rect2(sq.grow(-2)), VEIL)
 	if better(i):
 		draw_better(self, o_slot)
+	if needed(i):
+		Hud.draw_needed(self, o_slot)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
 	_map(COIN, coin, COIN_COLORS)

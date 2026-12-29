@@ -683,6 +683,35 @@ static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
 	return n
 
 
+## The inputs of `r` (null: none) `inv` and `chests` have too little of.
+static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	if r != null and inv != null:
+		for i: Ingredient in r.inputs:
+			if have_input(inv, i, chests) < i.count:
+				out.append(i)
+	return out
+
+
+## The ore the bars of `short` (short_of) that are short melt from, as much as makes them good; none of it when `inv` and `chests` have that much. One
+## step back, and of bars alone: a plank's log is not told of.
+static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	for i: Ingredient in short:
+		for r: Recipe in recipes():
+			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_"):
+				continue
+			var ore: Ingredient = Ingredient.new(r.inputs[0].item, ceili(float(i.count - have_input(inv, i, chests)) / r.out_count) * r.inputs[0].count)
+			if have_input(inv, ore, chests) < ore.count:
+				out.append(ore)
+	return out
+
+
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
+static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
+
+
 ## Whether stack `s` of a chest does for input `i`.
 static func _does(s: ItemStack, i: Ingredient) -> bool:
 	return s != null and (s.id == i.item or i.others.has(s.id)) and s.max_durability() <= 0 \
