@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_roast()
 	_check_soup()
 	_check_stew()
+	_check_foes()
 	_check_words()
 	await _check_played()
 	return failures
@@ -163,8 +164,45 @@ func _check_stew() -> void:
 	check_eq(near.meal.soup, 0, "once")
 
 
+## Nobody sits down to a meal in a fight; what was begun before it goes on, and raw meat is eaten as ever.
+func _check_foes() -> void:
+	var d: WorldData = _ground()
+	var a: Arena = _arena(d)
+	var p: Player = _one(d, 50)
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(9 * 16, 0), HereticSim.KNIFE, true)
+	var seen: Arena = Arena.mirror(d)  # a guest's
+	seen.heretics.append(h)
+	h.has_target = true
+	for state: int in HereticSim.State.values():
+		h.state = state
+		check_eq(Meal.foes_by(p, seen), state in [HereticSim.State.CHASE, HereticSim.State.ATTACK, HereticSim.State.HURT] and h.alive(), "in sight of it, %s" % state)
+		h.has_target = false
+		check_eq(Meal.foes_by(p, seen), state == HereticSim.State.ATTACK, "after nobody that is known, %s: only one that strikes" % state)
+		h.has_target = true
+		check_eq(Meal.foes_by(p, a), state in [HereticSim.State.CHASE, HereticSim.State.ATTACK, HereticSim.State.HURT] and h.alive(),
+			"nine tiles off, %s" % HereticSim.State.keys()[state])
+	h.state = HereticSim.State.CHASE
+	h.pos = p.sim_position + Vector2(11 * 16, 0)
+	check(not Meal.foes_by(p, a), "eleven tiles off: none of his")
+	h.pos = p.sim_position + Vector2(5 * 16, 0)
+	h.has_target = false
+	check(not Meal.foes_by(p, a), "one that runs for help, or goes by on its way")
+	h.has_target = true
+	h.pos = p.sim_position + Vector2(5 * 16, 0)
+	check_eq(_eat(p, Meal.ROAST), "", "before it is seen")
+	h.stun_ticks = 900
+	_run(a, [p] as Array[Player], 60)
+	check(p.meal.foes and p.meal.roast > 0, "a foe comes: what he has eaten goes on")
+	for id: StringName in Meal.DISHES:
+		check_eq(_eat(p, id), Meal.WHY_FOES, "but no %s" % id)
+	check_eq(_eat(p, &"meat"), "", "raw meat is no meal")
+	a.heretics.clear()
+	_run(a, [p] as Array[Player], 6)
+	check_eq(_eat(p, Meal.SOUP), "", "gone: he eats")
+
+
 func _check_words() -> void:
-	for why: String in [Meal.WHY_HURT, Meal.WHY_EATING, Meal.WHY_FED]:
+	for why: String in [Meal.WHY_FOES, Meal.WHY_HURT, Meal.WHY_EATING, Meal.WHY_FED]:
 		check(NamesKo.knows_refusal(why), "'%s' has words" % why)
 	for id: StringName in Meal.DISHES:
 		check(NamesKo.item_does(id).begins_with("먹으면"), "%s: its card says first that it is eaten: %s" % [id, NamesKo.item_does(id)])

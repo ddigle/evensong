@@ -12,14 +12,17 @@ extends RefCounted
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
 ## Handing over (hand_over) is all or nothing.
-## Solo play only (● R92 "혼자 하는 판 먼저"): a session's people only make remarks (Visit.requests off).
+## In a session the requests are the world's, one a day for each villager for all who play (docs/design/life.md 5, ○): whoever brings it first has the
+## silver. The host takes it (SessionHost._hand); the machine he plays on asks for that (Reply.asked) and says the villager's words once it is so (given).
 
 const IDS: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller"]
 ## PROVISIONAL: a villager speaks of what has long been there once in so many days, not all on the same.
 const OLD_DAYS: int = 3
 const WHY_SERVED: String = "served today"
-## format-29: why a session's host refuses a HAND request: its villagers ask for nothing (Visit.requests, off there).
-const WHY_SESSION: String = "no requests in a session"
+## Why a session's host refuses a HAND asked on another day than it is there.
+const WHY_OTHER_DAY: String = "asked on another day"
+## IMPL: how far (tiles) from the village's edge its people may be met.
+const NEAR_TILES: int = 3
 const WHY_SHORT: String = "not enough to hand over"
 ## The purse does not fit the bag even with the things out (the shop's reason and words).
 const WHY_FULL: String = Shop.WHY_FULL
@@ -42,9 +45,24 @@ class Reply:
 	var text: String = ""
 	var gave: Request = null
 	var why: String = ""
+	## In a session: it would be filled, and the host is to be asked for that (nothing is said yet).
+	var asked: Request = null
 	## Its tale ended with this (VillageTales): `text` is that, whatever else it did in return, and these came into the bag.
 	var ends: bool = false
 	var gifts: Array = []
+
+
+## A hand-over the host was asked for (Main._ask_hand): whose, what, the silver in the bag then, the dry plots of the garden then, and until when an
+## answer is waited for (Main._ticks_run); `late`: ticks since someone was served there and no silver came.
+class Asked:
+	extends RefCounted
+	var id: StringName = &""
+	var r: Request = null
+	var day: int = 0
+	var money: int = 0
+	var dry: int = 0
+	var until: int = 0
+	var late: int = 0
 
 
 ## This run's talks with the villagers (not saved): who told its request today and how far its remarks went. One for the open world.
@@ -60,8 +78,8 @@ class Errand:
 class Visit:
 	extends RefCounted
 	var world_seed: int = 0
-	## Requests are on (solo play); off: remarks only.
-	var requests: bool = true
+	## Played alone: a request is filled here and now, and the pilgrims' road is there to be spoken of (VillageDeeds).
+	var alone: bool = true
 	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
 	var data: WorldData = null
 	## They dance tonight (Feast).
@@ -94,9 +112,9 @@ class Visit:
 	var _had: Dictionary[StringName, int] = {}
 	var _had_on: Dictionary[StringName, int] = {}
 
-	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
+	func _init(p_seed: int = 0, p_alone: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
-		requests = p_requests
+		alone = p_alone
 		data = p_data
 		if data != null:
 			_lives = VillageBeasts.living(data.collection)
@@ -137,7 +155,7 @@ class Visit:
 			return  # carried: all that lives by its light is away
 		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
-		var now: Array[StringName] = _eyes.look(data, requests)
+		var now: Array[StringName] = _eyes.look(data, alone)
 		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day)
 		for deed: StringName in now:
 			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
@@ -162,9 +180,9 @@ class Visit:
 		return p != null and day == p.day
 
 
-	## The request of `id` still open today, null for none (served, a session, no progress).
+	## The request of `id` still open today, null for none (served, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
-		if not requests or p == null or p.served.has(id):
+		if p == null or p.served.has(id):
 			return null
 		return VillagerTalk.request(id, world_seed, p.day, p.day_tier)
 
@@ -230,14 +248,13 @@ class Visit:
 		var out: Reply = Reply.new()
 		var r: Request = open_request(id, p)
 		if r != null and inv != null and told(id, p) and VillagerTalk.held(inv, r.item) >= r.count:
-			out.why = VillagerTalk.hand_over(id, r, inv, p)
-			if out.why.is_empty():
-				out.gave = r
-				out.ends = p.tale(id) == VillageTales.ENDS and NamesKo.VILLAGER_TALES.has(id)
-				out.gifts = VillageTales.gifts(id, p.tale(id))
-				out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else NamesKo.villager_thanks(id, p.day)
-			else:
+			out.why = VillagerTalk.hand_over(id, r, inv, p) if alone else VillagerTalk.refusal(r, inv, VillageTales.gifts(id, p.tale(id) + 1))
+			if not out.why.is_empty():
 				out.text = NamesKo.VILLAGER_BAG_FULL if out.why == WHY_FULL else NamesKo.VILLAGER_BAG_FULL_GIFT
+			elif alone:
+				return VillagerTalk.given(id, r, p)
+			else:
+				out.asked = r
 			return out
 		var turn: int = _turns.get(id, 0)
 		_turns[id] = turn + 1
@@ -261,13 +278,13 @@ class Visit:
 			_skies[id] = under
 			_since[id] = said if under != Weather.Kind.CLEAR else 0
 		var from: int = _since.get(id, 0)
-		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast, requests)
+		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
 		return out
 
 
 	## The part of its tale `id` has not told yet ("": none, or they dance).
 	func _chapter(id: StringName, p: WorldProgress) -> String:
-		var now: int = VillageTales.chapter(p, id) if requests and not feast else 0
+		var now: int = VillageTales.chapter(p, id) if not feast else 0
 		if now == 0 or _chapters.get(id, 0) == now:
 			return ""
 		_chapters[id] = now
@@ -305,16 +322,36 @@ static func knows(id: StringName) -> bool:
 	return IDS.has(id)
 
 
+## What `id` says as it has just been given request `r` in the world of `p`, and what it gave besides the silver.
+static func given(id: StringName, r: Request, p: WorldProgress) -> Reply:
+	var out: Reply = Reply.new()
+	out.gave = r
+	out.ends = p.tale(id) == VillageTales.ENDS and NamesKo.VILLAGER_TALES.has(id)
+	out.gifts = VillageTales.gifts(id, p.tale(id))
+	out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else NamesKo.villager_thanks(id, p.day)
+	return out
+
+
+## Whether one who stands at `feet` (px) of surface `data` may be by `id`: it lives there by now, and he is in the village or the altar's light, where it
+## goes. A session's host asks no more: where a villager is to the step is each machine's (Villagers.Hold).
+static func may_meet(data: WorldData, id: StringName, feet: Vector2) -> bool:
+	if data == null or data.map_id != Config.MAP_SURFACE or not Village.present(data):
+		return false
+	return Village.layout_of(data).villagers.any(func(e: Dictionary) -> bool:
+		return StringName(str(e["id"])) == id and Village.raised(data, StringName(str(e.get("group", ""))))) \
+		and (Village.near(data, Aim.feet_cell(feet), NEAR_TILES) or SafeZone.for_world(data).is_in_safe_zone(feet))
+
+
 ## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
 static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
-		feast: bool = false, alone: bool = true) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast, alone)
+		feast: bool = false) -> String:
+	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast)
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
-## Every line of `id` that is true now (`alone`: played alone; the tales are told only there), those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
+## Every line of `id` that is true now, those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
 static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
-		feast: bool = false, alone: bool = true) -> PackedStringArray:
+		feast: bool = false) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])
 	var over: PackedStringArray = []
 	var now: PackedStringArray = []
@@ -323,7 +360,7 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 		var text: String = row[0]
 		var when: Dictionary = row[1]
 		var favours: int = when.get("tale", 0)
-		if when.has("feast") and not feast or when.has("alone") and not alone or favours > 0 and (p == null or p.tale(id) < favours) \
+		if when.has("feast") and not feast or favours > 0 and (p == null or p.tale(id) < favours) \
 				or not _holds(when, phase, p, data, sky):
 			continue
 		if when.is_empty():

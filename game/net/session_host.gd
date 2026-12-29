@@ -836,11 +836,6 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
 		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
 		_refuse_op(m, frame, Skills.WHY_LOCKED)
-	elif frame.op == NetProtocol.Op.HAND and not frame.thing:
-		# v29: the request is on the wire, a session's villagers ask for nothing (VillagerTalk.Visit.requests): every one is refused with
-		# that, whoever it names, whatever day it says and however its sender stands, and nothing changes (life's part takes it into the
-		# checks below with the day it names).
-		_refuse_op(m, frame, VillagerTalk.WHY_SESSION)
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():
@@ -882,7 +877,10 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.CHOOSE:
 		_choose(m, frame)
 	elif frame.op == NetProtocol.Op.HAND:
-		_hone(m, frame)
+		if frame.thing:
+			_hone(m, frame)
+		else:
+			_hand(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1221,16 +1219,23 @@ static func _potion_in(p: Player, slot: int) -> bool:
 func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	var st: ItemStack = p.inventory.stack_at(frame.slot)
-	var why: String = Potions.drink_refusal(st.id, st.grade, p.vitals)
+	var why: String = Potions.drink_refusal(st.id, st.grade, p.vitals, p.meal)
 	if why.is_empty() and not WorldItems.in_reach(p.sim_position, frame.cell):
 		why = WorldItems.WHY_REACH
 	if why.is_empty() and busy(p):
 		why = WHY_BUSY
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
+		_say_meal(m, st.id, why)
 		return
 	frame.anim = Config.DRINK_ANIM
 	frame.item = st.id
+
+
+## Why member `m` cannot eat dish `item` now, for his own machine to say: it let him begin, not knowing whom a foe is after, nor of a blow under way.
+func _say_meal(m: NetMember, item: StringName, why: String) -> void:
+	if Meal.is_dish(item) and Meal.WHYS.has(why):
+		tell(NetProtocol.Note.MEAL_REFUSED, Vector2i(Meal.WHYS.find(why), 0), m.slot, m.map_id)
 
 
 ## M6b: THROW (the skill key 1): the selected potion, the thrower's class (Potions.throw_refusal), in reach (the
@@ -1332,6 +1337,7 @@ func _potion(m: NetMember) -> void:
 		var n: int = m.count_refused(r.why)
 		s.log_event("potion_refused", "slot=%d %s item=%s: %s n=%d" % [m.slot, "throw" if r.thrown else "drink", item,
 			r.why, n])
+		_say_meal(m, item, r.why)
 		return
 	if p.skills_on and p.action_skill == Skills.POTION_THROW:
 		p.skills.start_cooldown(Skills.Slot.IDENTITY, Skills.cooldown_ticks(Skills.POTION_THROW))  # M9c: committed (0: M6's rate)
@@ -1398,6 +1404,39 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
+
+
+## A villager's request handed over (VillagerTalk): one a day for each villager, for all who play. The sender's bag pays and has the silver, and the farmer
+## waters the garden in return (VillageFavour); everyone hears that it is served with the next world message.
+func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var progress: WorldProgress = world_progress()
+	var id: StringName = VillagerTalk.IDS[frame.slot]
+	var why: String = ""
+	var r: VillagerTalk.Request = null
+	if not m.take_op():
+		why = "rate"
+	elif p.carrying_altar:
+		why = AltarMove.WHY_CARRYING  # as alone (FKey.villager)
+	elif not VillagerTalk.may_meet(p.data, id, p.sim_position):
+		why = WorldItems.WHY_REACH
+	elif frame.count != progress.day & 0xFF:
+		why = VillagerTalk.WHY_OTHER_DAY
+	else:
+		r = VillagerTalk.request(id, p.data.world_seed, progress.day, progress.day_tier)
+		why = VillagerTalk.hand_over(id, r, p.inventory, progress) if r != null else VillagerTalk.WHY_SERVED
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	var watered: int = 0
+	if id == &"farmer":
+		watered = VillageFavour.water(p.data, farm_of(Config.MAP_SURFACE), func(e: EditLog.WorldEdit) -> void: apply_world_edit(e, Config.MAP_SURFACE))
+	p.inventory.changed.emit()
+	m.count_done("hand")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("favour", "slot=%d villager=%s item=%s n=%d silver=%d day=%d tale=%d watered=%d" % [m.slot, id, r.item, r.count, r.reward, progress.day,
+		progress.tale(id), watered])
 
 
 ## F at a villager's new thing (VillageTales): only the smith's grindstone does something, for what the sender has in hand, once a day for each who plays.
@@ -4255,6 +4294,42 @@ func _zeal_changes(out: Array[NetProtocol.PrayerEvent]) -> void:
 			out.append(zeal_event(slot, sk, s.tick))
 
 
+## IMPL: a dish that works this many ticks longer or shorter than its eater was told is news (a tick or two are lost on the way to another map).
+const FOOD_NEWS_TICKS: int = 30
+
+
+## What each guest has eaten (Meal) as a FOOD event to `out`, when it began, began anew, or ended before its time (he went down): as his zeal is told.
+func _food_changes(out: Array[NetProtocol.PrayerEvent]) -> void:
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		if m == s.local:
+			continue
+		var roast: int = s.tick + m.player.meal.roast if m.player.meal.roast > 0 else 0
+		var soup: int = s.tick + m.player.meal.soup if m.player.meal.soup > 0 else 0
+		if roast == 0 and soup == 0:
+			if maxi(m.roast_sent_until, m.soup_sent_until) > s.tick + FOOD_NEWS_TICKS:
+				out.append(_food_event(slot, 0, 0))
+			m.roast_sent_until = 0
+			m.soup_sent_until = 0
+			continue
+		if roast > 0 and absi(roast - m.roast_sent_until) > FOOD_NEWS_TICKS:
+			m.roast_sent_until = roast
+			out.append(_food_event(slot, Meal.DISHES.find(Meal.ROAST) + 1, m.player.meal.roast))
+		if soup > 0 and absi(soup - m.soup_sent_until) > FOOD_NEWS_TICKS:
+			m.soup_sent_until = soup
+			out.append(_food_event(slot, Meal.DISHES.find(Meal.SOUP) + 1, m.player.meal.soup))
+
+
+func _food_event(slot: int, food: int, ticks: int) -> NetProtocol.PrayerEvent:
+	var ev: NetProtocol.PrayerEvent = NetProtocol.PrayerEvent.new()
+	ev.kind = NetProtocol.PrayerEvent.Kind.FOOD
+	ev.tick = s.tick
+	ev.slot = slot
+	ev.food = food
+	ev.ticks = ticks
+	return ev
+
+
 ## A ZEAL event of slot `slot` whose skill state is `sk` at host tick `tick`.
 static func zeal_event(slot: int, sk: SkillState, tick: int) -> NetProtocol.PrayerEvent:
 	var ev: NetProtocol.PrayerEvent = NetProtocol.PrayerEvent.new()
@@ -4272,6 +4347,7 @@ static func zeal_event(slot: int, sk: SkillState, tick: int) -> NetProtocol.Pray
 func _send_prayer() -> void:
 	var zeal: Array[NetProtocol.PrayerEvent] = []
 	_zeal_changes(zeal)
+	_food_changes(zeal)
 	if not _prayer_out.is_empty() or not zeal.is_empty():
 		var here: Array[NetProtocol.PrayerEvent] = []
 		here.append_array(_prayer_out)

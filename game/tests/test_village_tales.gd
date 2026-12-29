@@ -129,7 +129,7 @@ func _says(v: VillagerTalk.Visit, p: WorldProgress, n: int) -> Array[String]:
 	return out
 
 
-## Each part is told once, after the day's request; anew once the game was loaded; never in a session.
+## Each part is told once, after the day's request; anew once the game was loaded; in a session too.
 func _check_told() -> void:
 	var begins: String = NamesKo.villager_tale(&"farmer", 3)
 	var gives: String = NamesKo.villager_tale(&"farmer", 7)
@@ -139,7 +139,7 @@ func _check_told() -> void:
 	check_eq(_says(v, p, 12).count(begins), 1, "three: he begins, once")
 	check_eq(_says(v, p, 1).count(begins), 0, "and not again")
 	check_eq(_says(VillagerTalk.Visit.new(5), p, 12).count(begins), 1, "after a load once more")
-	check_eq(_says(VillagerTalk.Visit.new(5, false), p, 12).count(begins), 0, "not in a session")
+	check_eq(_says(VillagerTalk.Visit.new(5, false), p, 12).count(begins), 1, "in a session too")
 	check(not _says(v, _with(7, true), 12).has(gives), "seven, today: it does not stand yet")
 	check_eq(_says(v, _with(7), 12).count(gives), 1, "the next day he tells of it")
 	var late: Array[String] = _says(VillagerTalk.Visit.new(5), _with(12), 30)

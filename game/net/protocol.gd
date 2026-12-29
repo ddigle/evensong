@@ -71,8 +71,7 @@ extends RefCounted
 ##                 CHOOSE  u8 map, u8 choice (0 none, 1..3: the number of one of the sender's class's choice skills)
 ##                                                                                  v29: the skill of key 3 (refused by this build's host)
 ##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
-##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (refused by this
-##                                                                                  build's host: a session's villagers ask for nothing yet).
+##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (SessionHost._hand).
 ##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
@@ -387,10 +386,10 @@ extends RefCounted
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
 ## refuse it. The lanes are Config.SHOP_LANES' in its order, up to the last with any money (more of them, or a last one of 0, refuse it). A new
-## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte): with the villager byte's bit 7 the smith's
-## grindstone (SessionHost._hone); without it a favour, which this build's host refuses (VillagerTalk.WHY_SESSION). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
-## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. The host passes the days (SessionHost._step_day); a
-## client keeps all of this in its progress and goes on to the next day by its own clock (SessionClient._run_day).
+## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte): a favour (SessionHost._hand), with the villager byte's bit 7 the
+## smith's grindstone (SessionHost._hone). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it ended, u16 its ticks left,
+## FOOD_TICKS_MAX the most): SessionHost._food_changes, Meal.told. The host passes the days (SessionHost._step_day); a client keeps all of this
+## in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch) and the marks' bits 3-5, where the kind was, are
 ## spare (MARKS_SPARE: 0, one set refuses the batch), so a kind table may grow past eight. The world message has a cell for each of three
@@ -445,8 +444,7 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
 ## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
-## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
-## on; no host takes one yet either).
+## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
 	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
@@ -688,8 +686,9 @@ const SHOT_EVENTS_MAX: int = 255
 ## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
-## TOMB_WARNED's number is the slot of who pressed. RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
-enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME }
+## TOMB_WARNED's number is the slot of who pressed. MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
+enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
+	MEAL_REFUSED }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -1327,8 +1326,8 @@ class PrayerEvent:
 	## format-29: FOOD: its ticks left at `tick` too (FOOD_TICKS_MAX the most).
 	var ticks: int = 0
 	var prayer_zeal: bool = false
-	## format-29: FOOD: the food `slot` has eaten, its number in the foods' table (life's to make: any 1..255 is carried as it is); 0 = its
-	## effect ended (then `ticks` is 0 too). Nothing sends or plays the event yet.
+	## format-29: FOOD: the food `slot` has eaten, its number in the foods' table (Meal.DISHES, from 1; any 1..255 is carried as it is); 0 = its
+	## effect ended (then `ticks` is 0 too).
 	var food: int = 0
 
 	func describe() -> String:
