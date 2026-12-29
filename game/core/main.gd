@@ -718,6 +718,7 @@ func _physics_process(delta: float) -> void:
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
 		_note_errands()
+		_look_for_pot()
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
@@ -1986,6 +1987,9 @@ func step_day() -> void:
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		for e: EditLog.WorldEdit in EveningPot.gift(land.data, day_clock.ticks):
+			land.apply_edit(e)
+		EveningPot.feed(land.data, day_clock.ticks, players_on(Config.MAP_SURFACE))
 	_show_daylight()
 
 
@@ -2235,6 +2239,40 @@ func _note_errands() -> void:
 	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
 		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
 		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
+
+
+## The evening's pot (EveningPot), as this machine has the day and the clock: the picture on the surface shown, and a note on any map as the last one is served
+## and as it is hung. Of a world just opened, or a session just joined, only the second is told.
+func _look_for_pot() -> void:
+	var p: WorldProgress = world_progress()
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if p == null or land == null or land.data == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	var hung: bool = EveningPot.hangs(land.data, day_clock.ticks)
+	if hung and _in_session() and net.role == NetSession.Role.CLIENT:
+		p.mark(WorldProgress.MARK_POT)  # a guest's own copy (the host's has it): there till dawn, whoever moves in
+	evening_pot.show(hung and land.visible, land.entities, land.data)
+	var served: bool = hung or EveningPot.all_served(land.data)
+	if p != _pot_in:
+		_pot_in = p
+		_pot_served = p.day if served else 0
+		_pot_hung = 0
+	if hud == null:
+		return
+	if served and _pot_served != p.day:
+		_pot_served = p.day
+		if not hung:
+			hud.note(NamesKo.POT_TONIGHT, Config.NOTE_GOAL_MS)
+	if hung and _pot_hung != p.day:
+		_pot_hung = p.day
+		hud.note(NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, p.day)), Config.NOTE_GOAL_MS)
+		print("EVENSONG_POT day=%d ticks=%d" % [p.day, day_clock.ticks])
+
+
+var evening_pot: EveningPot = EveningPot.new()
+var _pot_in: WorldProgress = null  # the world whose days these are: when everybody was seen served, and the pot hung
+var _pot_served: int = 0
+var _pot_hung: int = 0
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -2598,7 +2636,7 @@ func _show_served(id: StringName) -> void:
 	for v: VillagerView in folk.views:
 		if v.id != id or not v.visible:
 			continue
-		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(NamesKo.villager_ask(id, r.item, r.count, r.reward)):
+		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(visit.asks(id, r)):
 			v.bubble.hush()  # it has what it asks for
 		var giver: Player = null
 		for q: Player in players_on(Config.MAP_SURFACE):
@@ -2607,6 +2645,28 @@ func _show_served(id: StringName) -> void:
 		if giver != null:
 			Takes3D.handed(r.item, r.count, giver.position, v.position, false)
 		folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
+
+
+## Alone: the elite of the day (DayMark), worked out once a day if somebody asks for a crystal that day, for the first dungeon and, until it has fallen,
+## for the villagers' words. In a session nobody is told of one yet, and none stands there; nor for a guest left alone without that dungeon.
+func _mark_the_day() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null:
+		return
+	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+	if a == null or a.mark == null or _in_session():
+		_day_mark = null
+	elif _day_mark == null or _day_mark.day != p.day:
+		_day_mark = DayMark.of(a.data.world_seed, a.data.size, p.day) if VillagerTalk.wants_crystal(world.data, p) else null
+	if a != null and a.mark != null:
+		a.mark.give(a, _day_mark, p)
+	if visit != null:
+		visit.mark = _day_mark if _day_mark != null and a.mark.to_be_found() else null
+
+
+## IMPL: how often that is looked at.
+const DAY_MARK_LOOK_TICKS: int = 30
+var _day_mark: DayMark.Spot = null
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -3253,13 +3313,15 @@ var _watched_hurt: bool = false
 var _watched_asleep: bool = true
 ## R85: whether the watched fight's boss was dead at the last look.
 var _watched_dead: bool = false
+## How many it was as strong as for then (BossSim.fought_by; 1: asleep).
+var _watched_people: int = 1
 var _watched_pillars: Array[Vector2i] = []
 
 
 ## Playtest 12-11 in a session (dungeon1-4, dungeon1-12): the host drains its boss's events in net/ (_log_boss reads them offline only), so the
 ## fight this machine draws (`f`: the host's own, a client's mirror) says what _log_boss says from how it changes: back home whole after
-## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight. A fight seen for the first
-## time (entering its map: the mirror is new) only takes its state.
+## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight; and how much stronger it is
+## for more than one, as it wakes and as another joins. A fight seen for the first time (entering its map: the mirror is new) only takes its state.
 func _watch_boss(f: BossFight) -> void:
 	if f == null or f.sim == null or hud == null:
 		_watched_fight = null
@@ -3270,6 +3332,7 @@ func _watch_boss(f: BossFight) -> void:
 		pillars.append(Vector2i(pl.hits, 1 if pl.fallen or pl.falling >= 0 else 0))
 	var asleep: bool = not b.awake()
 	var dead: bool = b.state == BossSim.State.DEAD
+	var people: int = 1 if asleep else b.fought_by()
 	if f != _watched_fight:
 		_watched_fight = f
 		_watched_hurt = b.awake() and b.hp < b.hp_max
@@ -3277,12 +3340,16 @@ func _watch_boss(f: BossFight) -> void:
 		_watched_pillars = pillars
 		_pillar_said = false
 		_watched_dead = dead
+		_watched_people = people
 		return
 	if _in_session():
 		_say_watched_fall(f, _watched_dead)  # R85
 	_watched_dead = dead
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
+	if people > _watched_people:
+		hud.note(NamesKo.boss_grown(f.saint(), people, float(b.hp_max) / b.own_hp_for(1)))
+	_watched_people = people
 	if b.awake() and b.hp < b.hp_max:
 		_watched_hurt = true
 	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
@@ -3384,6 +3451,15 @@ func put_test_room(options: CliOptions) -> void:
 		if a.tomb != null:
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
+			camera.follow()
+		return
+	if options.test_room == "mark":
+		var p: WorldProgress = world_progress()
+		var today: DayMark.Spot = DayMark.of(world_seed(), a.data.size, p.day) if p != null else null
+		if today != null:
+			ready_kit(player)
+			a.elite_rest = 0
+			player.teleport(a.mark.stand_for_test(a, today, p))
 			camera.follow()
 		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
@@ -3940,6 +4016,8 @@ func _guide_tick() -> void:
 		return
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_note_procession()
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
+		_mark_the_day()
 	_note_loaded_bag()
 	_note_lantern_how()
 	_watch_leader()

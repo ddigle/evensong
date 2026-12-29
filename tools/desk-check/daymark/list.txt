@@ -1,0 +1,1 @@
+script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=1 --test-hello=smith --test-no-creatures

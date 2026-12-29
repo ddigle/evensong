@@ -299,6 +299,30 @@ func _check_coal(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
+func _check_low_bar(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(0, 2), HereticSim.KNIFE)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0)
+	var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
+	var card: Cards3D.Card = view.cards._of[node]
+	check(card.low and node.bar.position.y == Cards3D.LOW_BAR_Y, "under his feet, not over the player's face (%s)" % node.bar.position)
+	node._shown_key = -1
+	node.show_sim(h)
+	view.cards.follow(main.player.position)
+	check_eq(node.bar.position.y, float(Cards3D.LOW_BAR_Y), "and stays there when he is shown anew")
+	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 24)] as Array[Vector2]:
+		h.pos = main.player.sim_position + off
+		node.show_sim(h)
+		for i: int in 3:
+			view.cards.follow(main.player.position)
+		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+	a.heretics.assign(had)
+
+
 ## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
 ## the player. By day it gives nothing, and takes nothing of him.
 func _check_torches(main: Main, view: View3D) -> void:
@@ -1085,6 +1109,7 @@ func _check_game() -> void:
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
+	_check_low_bar(main, view)
 	_check_torches(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:

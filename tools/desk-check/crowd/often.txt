@@ -1,0 +1,4 @@
+script|often.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-no-spawns --test-no-creatures --map=new --test-room=ambush --tag=now --seed=1
+script|often.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-no-spawns --test-no-creatures --map=new --test-room=ambush --tag=now2 --seed=2
+script|often.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-no-spawns --test-no-creatures --map=new --test-room=ambush --test-choice --tag=pick0 --pick=0 --seed=1
+script|often.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-no-spawns --test-no-creatures --map=new --test-room=ambush --test-choice --tag=pick1 --pick=1 --seed=2

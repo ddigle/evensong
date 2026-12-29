@@ -169,6 +169,7 @@ const BOARD: String = "오늘의 부탁"
 const BOARD_DONE: String = "들어주었습니다"
 const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
+const BOARD_POT: String = "저녁에 냄비가 걸립니다"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
@@ -802,6 +803,8 @@ const PILGRIM_TALES: Array[String] = [
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
 ## A star falls (FallingStar), `way` (px) from the player.
+const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
+const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
@@ -856,6 +859,11 @@ static func beast_came(kind: StringName) -> String:
 
 static func dawn(grown: Grown) -> String:
 	return DAWN + DAWN_GROWN[grown]
+
+
+## The evening's pot (EveningPot) with its crystal `id`. PROVISIONAL words.
+static func pot_hangs(id: StringName) -> String:
+	return POT_HANGS.format({"item": item(id)})
 
 
 ## What the pilgrim left: crystal `id`, or `silver`.
@@ -1196,6 +1204,9 @@ const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단�
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
+## It wakes with more than one on its map, or another comes as it fights (임시 글; docs/design/spine.md 7): how many, and its HP against a lone player's.
+const BOSS_GROWN: String = "사람이 {n}이라 {boss}의 체력이 {times}배입니다"
+const PEOPLE: PackedStringArray = ["하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉"]
 const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 우두머리와 사람에게 잔해가 떨어집니다"
 ## The first time in a fight the saint stands on a pool (● R77: the blows on him are cut to {n}%), and what to do (two lines).
 const SAINT_WARDED_NOTE: String = "성자가 웅덩이 위에 있으면 받는 피해가 {n}%입니다"
@@ -1232,6 +1243,11 @@ static func entrance2_side(way: Vector2i) -> String:
 ## The boss (`saint`) went home and is whole again.
 static func boss_reset(saint: bool) -> String:
 	return BOSS_RESET.format({"boss": boss(saint)})
+
+
+## The boss (`saint`) fights `n` players, `times` as strong as for one.
+static func boss_grown(saint: bool, n: int, times: float) -> String:
+	return BOSS_GROWN.format({"boss": boss(saint), "n": PEOPLE[clampi(n, 1, PEOPLE.size()) - 1], "times": "%.1f" % times})
 
 
 ## The saint's ward, once a fight (its pool's cut of the blows).
@@ -1991,7 +2007,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"planks": "닭장 문이 떨어졌어요. {item} {n}개만 있으면 되는데, 은화 {money}닢에 부탁드려도 될까요?",
 	},
 	&"innkeeper": {
-		&"planks": "삐걱대는 계단을 고치려고요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"crystal_fire": "손님방 등잔에 넣을 결정이 필요해요. {item}이나 하나만 부탁드려요. 은화 {money}닢 드릴게요.",
 		&"torch": "밤길 가시는 손님께 들려 드릴 {item}이 떨어졌어요. {n}개만 부탁드려요. 은화 {money}닢이에요.",
 		&"meat": "저녁에 스튜를 끓이려는데 {item}가 없네요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
@@ -2007,6 +2023,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"stone_a": "화덕 벽에 금이 갔습니다. {item}이나 {n}개만 모아 주십시오. 은화 {money}닢 드리지요.",
 		&"ingot_copper": "경첩을 만들려는데 {item}가 모자랍니다. {n}개에 은화 {money}닢, 어떻습니까?",
 		&"ore_silver": "제단 등잔을 손보려고 합니다. {item} {n}개만 구해 주시면 은화 {money}닢을 드리지요.",
+		&"crystal_fire": "연장에 박을 결정이 필요합니다. {item}이나 하나만 가져다주십시오. 은화 {money}닢 드리지요.",
 	},
 	&"miller": {
 		&"stone_a": "풍차 언덕의 돌담이 헐었습니다. {item}이나 {n}개만 모아 주시겠어요? 은화 {money}닢 드릴게요.",
@@ -2017,6 +2034,11 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"meat": "빵만 먹고 살 수는 없더군요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"ingot_copper": "맷돌 축에 두를 {item}가 모자랍니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
 	},
+}
+## The same of a crystal while the elite of the day is to be found (DayMark; 임시 글): {way} NamesKo.COMPASS from the stairs down there, {trick} its trick's name with 을 or 를.
+const VILLAGER_MARKS: Dictionary[StringName, String] = {
+	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
+	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "이렇게 빨리 구해 오시다니요. 여기 은화 받으세요."],
@@ -2089,13 +2111,18 @@ static func villager_line(text: String) -> String:
 	return text.format(facts())
 
 
-## The thing a request names ("아무 돌": any stone does).
+## The thing a request names ("아무 돌", "아무 결정": any stone, any crystal does).
 static func wanted(item_id: StringName) -> String:
+	if Element.CRYSTALS.has(item_id):
+		return ANY_CRYSTAL
 	return stones() if Config.STONES.has(item_id) else item(item_id)
 
 
-## `id` asking for `n` of `item_id` for `money` silver.
-static func villager_ask(id: StringName, item_id: StringName, n: int, money: int) -> String:
+## `id` asking for `n` of `item_id` for `money` silver; for a crystal, with where `mark` stands (null: nowhere).
+static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null) -> String:
+	if mark != null and Element.CRYSTALS.has(item_id) and VILLAGER_MARKS.has(id):
+		var trick_name: String = TRICKS[mark.kind][1 if mark.trick else 0]
+		return VILLAGER_MARKS[id].format({"way": COMPASS[mark.way], "trick": josa(trick_name, "을", "를"), "money": money})
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
