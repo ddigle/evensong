@@ -79,6 +79,8 @@ func set_up() -> void:
 			main.hud.set_open(true)
 		"peek":
 			var there: Rect2i = _chest_by_the_anvil()
+			if not there.has_area():
+				return
 			var kept: WorldData.Chest = main.current_world().data.chest_at(there.position)
 			for id: StringName in [&"planks", &"stone_a", &"stone_a", &"hide_fine"] as Array[StringName]:
 				Storage.put_in(kept.slots, ItemStack.new(id, 40, 0), 40)
@@ -95,6 +97,8 @@ func set_up() -> void:
 			open_on(&"repair_sword_t1")
 		"stow", "beside":
 			var rect: Rect2i = _chest_by_the_anvil()
+			if not rect.has_area():
+				return
 			if what == "beside":
 				var other: WorldData.Chest = main.current_world().data.chest_at(_chest_by_the_anvil().position)
 				if other != null:
@@ -174,6 +178,7 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		if Crafting.chests_near(d, at).has(chest):
 			return d.footprint_at(c)
+	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # on --map=new, whose light falls on the village's own ground
 	return Rect2i()
 
 

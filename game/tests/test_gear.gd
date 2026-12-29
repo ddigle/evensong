@@ -55,6 +55,7 @@ func run() -> Array[String]:
 	await _check_main()
 	_check_words()
 	await _check_shows()
+	await _check_shows_on_the_new_map()
 	await _check_main_mining()
 	_check_session()
 	_check_determinism()
@@ -1141,6 +1142,23 @@ func _check_words() -> void:
 				kept += 1 if told else 0
 				check(told != c.says(NamesKo.COMPARE_STEADY) and c.says(NamesKo.COMPARE_WORN), "%s over %s, %d left: the pool once, and what it is set beside" % [silver.id, inv.armor.id, left])
 	note("the silver armour's own words kept in %d of 48" % kept)
+
+
+## The anvil's pictures are there on --map=new too: its village lets nothing be put within 23 tiles of the altar (Altar2Start.FARS).
+func _check_shows_on_the_new_map() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-gear=compare", "--frames=1"])))
+	await await_frames(GearShow.AFTER + 3)
+	var d: WorldData = main.world.data
+	check(Village.kind_of(d) == Village.Kind.RIVER and not Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "setup: outside the new village")
+	check(Movement.can_stand(d, main.player.sim_position) and main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
 
 
 ## --test-gear (core/gear_show.gd): the pictures it is for are there.
