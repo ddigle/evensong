@@ -20,6 +20,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_view()
+	_check_pack_apart()
 	_check_attack_timing()
 	_check_dodge()
 	_check_chase_and_sight()
@@ -110,6 +111,33 @@ func _check_view() -> void:
 			"heretic %s sheet size" % HereticSim.ANIM_NAMES[a])
 	check_eq(Array(HereticSim.FRAME_COUNTS), [6, 4, 8, 6, 7], "frames walk, idle, attack, hurt, death (13차)")
 	check_eq(Array(HereticSim.FIRST_COLUMN), [0, 0, 1, 0, 0], "first columns")
+
+
+## A pack that comes up in one tick (its ids one, two or three apart) never breathes or steps as one, and each still goes through its loop in order.
+func _check_pack_apart() -> void:
+	for walking: bool in [false, true] as Array[bool]:
+		var anim: int = HereticSim.Anim.WALK if walking else HereticSim.Anim.IDLE
+		for apart: int in [1, 2, 3] as Array[int]:
+			var pack: Array[HereticSim] = []
+			for i: int in 20:
+				var h: HereticSim = HereticSim.new()
+				h.id = 100 + i * apart
+				h.walking = walking
+				pack.append(h)
+			var most: int = 0
+			var skipped: int = 0
+			for t: int in 200:
+				var shown: Array[int] = []
+				for h: HereticSim in pack:
+					var was: int = h.frame()
+					h.clock += 1
+					shown.append(h.frame())
+					if h.frame() != was and h.frame() != (was + 1) % HereticSim.FRAME_COUNTS[anim]:
+						skipped += 1
+				for f: int in HereticSim.FRAME_COUNTS[anim]:
+					most = maxi(most, shown.count(f))
+			check(most <= 12, "%s, ids %d apart: at most %d of 20 on one frame" % [HereticSim.ANIM_NAMES[anim], apart, most])
+			check_eq(skipped, 0, "%s: each goes through its frames in order" % HereticSim.ANIM_NAMES[anim])
 
 
 # --- the attack ----------------------------------------------------------------------------------------
