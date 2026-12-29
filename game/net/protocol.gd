@@ -45,6 +45,9 @@ extends RefCounted
 ##                 SWAP    u8 bag slot past the hotbar, u8 the hotbar slot in hand: they change places   v29: the click on the open bag
 ##                 CHEST   u8 map, s16 x, s16 y (a tile of the chest), u8 move (0 = store, 1 = take), u8 slot (store:
 ##                         the inventory slot, take: the chest slot)                M7c: a click in the open chest panel
+##                 STOW    u8 map, s16 x, s16 y (a tile of the chest), u16 slots (bit i: the bag's slot i past the hotbar; not 0)
+##                         v29: the key that puts the bag's materials beside their like (Storage.stow_at). What is to stay in the bag is
+##                         the sender's own: its slots are not named, and the host is told of nothing else
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
 ##                         Shop.offers(): one of it)                                M8b: a click on an entry of the open shop panel
 ##                 SELL    u8 map, s16 x, s16 y (the merchant's tile), u8 inventory slot, u8 whole (0 = one, 1 = the whole
@@ -445,17 +448,17 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
 ## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand", "swap"]
+	"hand", "swap", "stow"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
-## (InputFrame.count) that change places (Inventory.swap_with_hand).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2]
+## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -682,6 +685,13 @@ const RISE_SIZE: int = 13
 ## where it left the hand is refused (the host clamps it to the range; the slack takes float rounding).
 const FLASK_RANGE_SLACK_PX: float = 1.0
 const SHOT_EVENTS_MAX: int = 255
+## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
+## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
+## know is passed over alone (NetCombat.on_shots), the events round it are taken.
+## TOMB_WARNED's number is the slot of who pressed.
+enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON }
+const NOTE_SIZE: int = 8
+const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
 ## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
@@ -878,6 +888,8 @@ class InputFrame:
 				return "armor off part=%d" % count if slot == ARMOR_OFF else "armor slot=%d" % slot
 			Op.SWAP:
 				return "swap slot=%d hand=%d" % [slot, count]
+			Op.STOW:
+				return "stow map=%d at=%d,%d slots=%04x" % [map, cell.x, cell.y, count]
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -1219,7 +1231,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NEAR_MISS, FIGHT }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NEAR_MISS, FIGHT, NOTE }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -1261,7 +1273,7 @@ class ShotEvent:
 	var cell: Vector2i = Vector2i.ZERO
 	var hp: int = 0
 	## v29: CAST: `item` the choice skill, `pos` where its caster stood, `angle` its way, where it comes down in order and, a star each, on whom
-	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit.
+	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
 	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
@@ -1440,7 +1452,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND
+		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND or op == Op.STOW
 
 
 static func valid_map(map: int) -> bool:
@@ -1592,6 +1604,10 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 		Op.SWAP:
 			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the bag's slot, then the hand's
 			out.encode_u8(at + 1, clampi(f.count, 0, 255))
+		Op.STOW:
+			out.encode_s16(at, f.cell.x)
+			out.encode_s16(at + 2, f.cell.y)
+			out.encode_u16(at + 4, f.count & Storage.EVERY_SLOT)
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1707,6 +1723,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at)  # v29: a slot of the bag past the hotbar, and one of the hotbar
 			f.count = bytes.decode_u8(at + 1)
 			return f.slot >= Config.HOTBAR_SLOTS and f.slot < Config.INVENTORY_SLOTS and f.count < Config.HOTBAR_SLOTS
+		Op.STOW:
+			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
+			f.count = bytes.decode_u16(at + 4)
+			return f.count != 0 and f.count >> (Config.INVENTORY_SLOTS - Config.HOTBAR_SLOTS) == 0
 	return false
 
 
@@ -3081,6 +3101,14 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u32(at + 5, maxi(e.ticks, 0))
 			for k: int in FightRecord.DID_COUNT:
 				out.encode_u32(at + FIGHT_ROW_AT + 4 * k, maxi(e.row[k], 0) if k < e.row.size() else 0)
+		elif e.kind == ShotEvent.Kind.NOTE:
+			out.resize(at + NOTE_SIZE)
+			out.encode_u8(at, ShotEvent.Kind.NOTE)
+			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
+			out.encode_u8(at + 2, e.id)
+			out.encode_u16(at + 3, NOTE_NOWHERE if e.cell == Walls.NO_CELL else e.cell.x)
+			out.encode_u16(at + 5, NOTE_NOWHERE if e.cell == Walls.NO_CELL else e.cell.y)
+			out.encode_u8(at + 7, clampi(e.count, 0, 255))
 		elif is_boss_event(e.kind):
 			_put_boss_event(out, e, map)  # M12c; 2-4c: the attack by its map's list, RISE
 		elif is_foe_event(e.kind):
@@ -3271,6 +3299,18 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE
+		elif e.kind == ShotEvent.Kind.NOTE:
+			if at + NOTE_SIZE > bytes.size():
+				return s
+			e.sub = bytes.decode_u8(at + 1)  # any: who is told passes over what it does not know
+			e.id = bytes.decode_u8(at + 2)
+			e.cell = Vector2i(bytes.decode_u16(at + 3), bytes.decode_u16(at + 5))
+			if e.cell == Vector2i(NOTE_NOWHERE, NOTE_NOWHERE):
+				e.cell = Walls.NO_CELL
+			e.count = bytes.decode_u8(at + 7)
+			if not valid_map(e.id):
+				return s
+			at += NOTE_SIZE
 		elif is_boss_event(e.kind):
 			var size: int = boss_event_size(e.kind)
 			if at + size > bytes.size() or not _get_boss_event(bytes, at, e, s.map):

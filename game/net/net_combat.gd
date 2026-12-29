@@ -565,6 +565,9 @@ var _entered: int = -1
 ## M12c: the boss fight's tracks (null on a map without a boss site); boss blocks on a map without one (malformed, skipped).
 var boss: NetBoss = null
 var boss_missing: int = 0
+## The host's words (NOTE events) until SessionClient says them; how many were of a kind this build does not know.
+var told: Array[NetProtocol.ShotEvent] = []
+var told_unknown: int = 0
 
 
 ## Starts over on map `p_map` (its data): no heretic, no shot until the host's keyframe.
@@ -724,6 +727,12 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		other_map += 1
 		return false
 	for e: NetProtocol.ShotEvent in s.events:
+		if e.kind == NetProtocol.ShotEvent.Kind.NOTE:
+			if e.sub < NetProtocol.Note.size():
+				told.append(e)
+			else:
+				told_unknown += 1
+			continue
 		if NetProtocol.is_foe_event(e.kind):
 			_on_foe_event(e)  # 2-4a
 			continue

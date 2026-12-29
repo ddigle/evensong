@@ -367,6 +367,13 @@ func _check_leader() -> void:
 	check(a.stat("third_hits") == 1 and hp - a.boss.sim.hp == 3 * Combat.attack_for(&"sword").damage and a.boss.sim.pos == at and not a.boss.sim.stunned(),
 		"three blows, no more, neither pushed nor stunned")
 	check(a.bursts.is_empty(), "and nothing shows")
+	for row: Array in [["archer", &"bow"], ["cleric", &"holy_light"]]:
+		var cls: String = row[0]
+		var item: StringName = row[1]
+		var q: Player = _player(d, cls, a.boss.sim.pos + Vector2(-40, 0))
+		var had: int = a.stat("third_hits")
+		_strike(a, q, item, 3)
+		check(a.stat("third_hits") == had + 1 and a.shots.is_empty() and a.bursts.is_empty(), "%s: the third shot stops in it like any, and nothing shows" % item)
 
 
 ## The weapon's card tells of it, where it works.

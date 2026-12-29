@@ -165,7 +165,7 @@ class BossPlayer:
 		return _pillar >= 0 or super()
 
 	func _may_stand(at: Vector2) -> bool:
-		return super(at) and (_f.room.holds(at) or not _f.room.holds(_p.sim_position))
+		return super(at) and (_down_one != null or _f.room.holds(at) or not _f.room.holds(_p.sim_position))
 
 	func _place_cost(at: Vector2) -> float:
 		return at.distance_to(_f.room.floor_px().get_center()) * 0.01
@@ -250,9 +250,13 @@ class BossPlayer:
 
 	# --- his skills and his water ------------------------------------------------------------------------------------
 
+	func _taunts_whom(off_another: bool) -> bool:
+		return super(off_another) or _f.sim.awake() and _f.sim.state != BossSim.State.RETURN and _clear(_f.sim.pos) \
+			and _f.sim.pos.distance_to(_p.sim_position) <= _taunt_px() and (not off_another or _is_another(_f.sim.target_id))
+
 	func _worth(id: StringName, sees: bool) -> bool:
 		if _at_leader():
-			if _f.warded() and not id in [&"heal", &"blessing", &"healing_mist", &"guardian_oath"]:
+			if _f.warded() and not id in [&"heal", &"blessing", &"healing_mist", &"guardian_oath", &"taunt"]:
 				return false
 			if id == &"star_rain":
 				return _a.casts.marked(_p, _f.sim)

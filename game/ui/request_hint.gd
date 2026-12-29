@@ -157,7 +157,7 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 static func _pickup(p: Player, c: Vector2i) -> String:
 	var why: String = WorldItems.pickup_check(p.data, p.sim_position, c)
 	if not why.is_empty():
-		return why
+		return "" if why == WorldItems.WHY_NOTHING and Tomb.sealed_at(p.data, c) else why
 	var plant: StringName = WorldItems.gatherable_at(p.data, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL

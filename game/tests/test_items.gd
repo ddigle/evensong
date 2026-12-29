@@ -309,8 +309,8 @@ func _check_slot_outlines() -> void:
 		check_eq([odd, edge, blocks], [0, 0, 0], "%s: only UiText.DIM, two dots of edge empty (the slot's inner frame runs over the outer one), a line and no filled face (dots of another colour, on the edge, 2x2 blocks)" % part)
 
 
-## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
-## their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
+## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones
+## but mushroom_d are their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
 ## cool grey (B > R) anywhere.
 func _check_icons() -> void:
 	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
@@ -331,7 +331,7 @@ func _check_icons() -> void:
 		var src: String = src_dir.path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"the icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
-		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id):  # the herbs are carried as a picked sprig
+		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id != &"mushroom_d":  # the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
 	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.CALL_LEADER, Config.CALL_SAINT]:

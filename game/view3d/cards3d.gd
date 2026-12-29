@@ -688,7 +688,7 @@ func folk() -> Array[Player]:
 
 ## Where player `p` is between two ticks: as Player.update_draw, but not on whole px, which are several of the window's.
 static func between(p: Player) -> Vector2:
-	if p.smooth_draw and p.tick_from.distance_to(p.sim_position) <= Player.MAX_DRAWN_STEP_PX:
+	if p.drawn_between():
 		return p.tick_from.lerp(p.sim_position, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
 	return p.position
 
