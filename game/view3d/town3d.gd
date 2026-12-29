@@ -30,6 +30,10 @@ const AWAY_PAST: float = 2.0
 ## PROVISIONAL (by eye): the open land's yellow greens under the village's colours, so that it is one land with it.
 const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
+## So much more of the light do people, beasts and things take by day (card.gdshader's folk_lift), and no more than they get at dusk and at night: the day's sun
+## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: chosen blind by three,
+## 12-30, of 1 to 1.7 (in the sun 1.7 begins to bleach).
+const DAY_LIFT: float = 1.5
 ## The things of their own way (metadata "of").
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
@@ -505,6 +509,11 @@ func set_cheap(cheap: bool, cam: Camera3D) -> void:
 		blur.dof_blur_near_enabled = true
 		blur.dof_blur_near_transition = NEAR.y
 		cam.attributes = blur
+
+
+## card.gdshader's folk_lift at this hour (DAY_LIFT).
+func lift() -> float:
+	return mixed([DAY_LIFT, 1.0, 1.0])
 
 
 func _now(by: Dictionary, what: String) -> Variant:

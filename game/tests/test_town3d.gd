@@ -84,6 +84,11 @@ func _check_mixed() -> void:
 	check_eq(t.mixed([true, false, true]), true, "a yes or no changes half way")
 	t.share = 0.5
 	check_eq(t.mixed([true, false, true]), false, "then")
+	for at: Vector3 in [Vector3(0, 0.0, Town3D.DAY_LIFT), Vector3(0, 1.0, 1.0), Vector3(1, 0.5, 1.0), Vector3(1, 1.0, 1.0)] as Array[Vector3]:
+		t.from = int(at.x)
+		t.to = t.from + 1
+		t.share = at.y
+		check_eq(t.lift(), at.z, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
 	t.free()
 
 
