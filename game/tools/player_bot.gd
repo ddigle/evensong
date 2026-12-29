@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## He goes at the nearest foe he sees (round the walls to one he does not), swings or shoots when it is in reach, and besides that
 ##   drinks  a healing potion below half his health,
-##   casts   his class's skills when they are ready and would land (never the taunt: he is alone; the herbalist throws the poison she has),
+##   casts   his class's skills when they are ready and would land (never the taunt: he is alone; the herbalist throws the poison at hand),
 ##   dodges  what he has seen coming for `react` ticks: walks out of it, or dashes if that is too late (not every time), swings only when the
 ##           blow lands before theirs, and with a bow or the light keeps his distance.
 ## A novice (HANDS) does not dodge, an ordinary player does; that is all there is between them. Both step out of ground that burns.
@@ -25,8 +25,10 @@ const LATE: int = 8  # a blow this near (ticks) is dashed through
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
 const SWITCH_PX: float = 12.0  # he turns to another foe when it is this much nearer
+const FIRST_PX: float = 120.0
 const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
+const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 
 
 ## A blow on its way: when it lands on him (ticks from now) and where it hurts.
@@ -74,10 +76,12 @@ class Fight:
 	var dashes: int = 0
 	## What he cast, by skill.
 	var cast: Dictionary[StringName, int] = {}
+	## What else the bot that set it up has to say of it.
+	var note: String = ""
 
 	func line(what: String) -> String:
-		return "EVENSONG_BOT %s class=%s gear=%s seed=%d result=%s seconds=%.1f hp=%d taken=%d hurts=%d potions=%d dashes=%d cast=%s" % [what, class_id, gear,
-			world_seed, result, seconds, hp, taken, hurts, potions, dashes, ",".join(cast.keys().map(func(k: StringName) -> String: return "%s:%d" % [k, cast[k]]))]
+		return "EVENSONG_BOT %s class=%s gear=%s seed=%d result=%s seconds=%.1f hp=%d taken=%d hurts=%d potions=%d dashes=%d cast=%s%s" % [what, class_id, gear,
+			world_seed, result, seconds, hp, taken, hurts, potions, dashes, ",".join(cast.keys().map(func(k: StringName) -> String: return "%s:%d" % [k, cast[k]])), " " + note if note != "" else ""]
 
 
 ## A row for every gear and class of `fights`: how many were won, how long those took, and what he lost of his health (in all the fights).
@@ -111,6 +115,15 @@ var drinks: bool = true
 var casts: bool = true
 var dodges: bool = true
 var react: int = REACT
+## Whom he goes for before the others when it is not far (null: nobody), and where he waits for who does not come till `seeks_from` (tick), before he
+## goes looking (INF: nowhere).
+var first: HereticSim = null
+var stay: Vector2 = Vector2.INF
+var seeks_from: int = 0
+## The one skill he casts (&"": all he has).
+var only: StringName = &""
+## How many tiles he looks over for a way.
+var way_tiles: int = WAY_TILES
 var fight: Fight = Fight.new()
 
 var _main: Main
@@ -121,6 +134,9 @@ var _weapon: StringName
 var _blow: Combat.Attack
 var _foe: HereticSim = null
 var _way: PackedVector2Array = []
+var _way_again: int = 0
+var _was: Vector2 = Vector2.INF
+var _was_at: int = 0
 var _tick: int = 0
 var _potions_at_first: int = 0
 ## Threats he decided to dash through or not (key -> yes).
@@ -170,7 +186,7 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 				if s == null or i != inv.selected and not carried.has(s.id):
 					if s != null:
 						inv.remove(i, s.count)
-					inv.add(id, carried[id], ItemDB.Grade.FINE if id == &"potion_poison" else -1)  # what she brews is fine
+					inv.add(id, carried[id], ItemDB.Grade.FINE if id == &"potion_poison" else -1)  # a herbalist brews it fine
 		if inv.count_of(id) != carried[id] or carried[id] > 0 and slot_of(inv, id) < 0:
 			return "%d %s do not fit" % [carried[id], id]
 	if Combat.attack_for(inv.selected_stack().id if inv.selected_stack() != null else &"") == null:
@@ -185,6 +201,10 @@ static func slot_of(inv: Inventory, id: StringName) -> int:
 	return -1
 
 
+func player() -> Player:
+	return _p
+
+
 ## One tick of the game with him in it.
 func step() -> void:
 	_tick += 1
@@ -193,12 +213,12 @@ func step() -> void:
 	_main.step_combat(TICK)
 
 
-## He is down, or `won`; then how it went is in `fight`.
-func over(won: bool) -> bool:
+## `lost` or `won`; then how it went is in `fight`.
+func over(won: bool, lost: bool) -> bool:
 	fight.seconds = _tick * TICK
 	fight.hp = _p.vitals.hp
 	fight.potions = _potions_at_first - _p.inventory.count_of(&"potion_healing")
-	fight.result = "down" if not _p.vitals.alive() else "won" if won else "late"
+	fight.result = "down" if lost else "won" if won else "late"
 	return fight.result != "late"
 
 
@@ -276,6 +296,8 @@ func _hold(item: StringName) -> void:
 
 ## The nearest he sees, else the nearest; the one he is at, unless another is a good deal nearer.
 func _pick() -> HereticSim:
+	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX:
+		return first
 	var best: HereticSim = null
 	var least: float = INF
 	for h: HereticSim in _a.heretics:
@@ -292,22 +314,31 @@ func _pick() -> HereticSim:
 ## The direction (or none) to walk now: of every direction walked for one of LOOK's times and then stood still, the one whose next moments hurt
 ## least and end nearest to where he wants to stand.
 func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
-	if _foe == null:
+	var waits: bool = stay != Vector2.INF and not sees and (_foe == null or _tick < seeks_from)
+	if _foe == null and not waits:
 		return Vector2i.ZERO
-	var goal: Vector2 = _foe.pos
-	var want: float = _blow.reach - 8.0 if _melee() else FAR_PX
-	if sees:
+	var goal: Vector2 = stay if waits else _foe.pos
+	var want: float = 0.0 if waits else _blow.reach - 8.0 if _melee() else FAR_PX
+	if sees or waits:
 		_way.clear()
 	else:  # round the corner
-		if _way.is_empty() or _tick % WAY_TICKS == 0:
+		if _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0:
+			_was = _p.sim_position
+			_was_at = _tick
+		if _way.is_empty() or _tick >= _way_again or _tick - _was_at > HUNG_TICKS:
 			var to: Vector2i = Aim.feet_cell(_foe.pos)
-			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, WAY_TILES)
+			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
+			_way_again = _tick + WAY_TICKS
+			if _tick - _was_at > HUNG_TICKS:  # by the middle of his own tile first
+				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
+				_way_again = _tick + 3 * WAY_TICKS
+				_was_at = _tick
 		var along: Vector2i = Movement.along(_way, _p.sim_position)
-		if threats.is_empty():
+		if threats.is_empty() and along != Vector2i.ZERO:
 			return along
+		want = 0.0
 		if not _way.is_empty():
 			goal = _way[0]
-			want = 0.0
 	var best: Vector2i = Vector2i.ZERO
 	var best_cost: float = INF
 	for d: Vector2i in DIRS:
@@ -369,6 +400,11 @@ func _dash_dir(threats: Array[Threat]) -> Vector2i:
 
 
 # --- what he sees coming ----------------------------------------------------------------------------------------
+
+## Ticks until he is hit where he stands, as far as he has seen (999: he is not).
+func due_now() -> int:
+	return _danger(_threats())
+
 
 ## Ticks until the first threat that hurts where he stands (999: none).
 func _danger(threats: Array[Threat]) -> int:
@@ -474,7 +510,7 @@ func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length
 
 ## The herbalist's bottle of poison: on who is not poisoned and would not fall to the next blow.
 func _throws(sees: bool) -> bool:
-	return _p.class_id() == Potions.HERB_CLASS and sees and _foe.poison_ticks <= 0 and _foe.hp > Gear.attack_damage(_p.inventory.selected_stack(), _blow.damage) \
+	return _p.class_id() == Potions.HERB_CLASS and only in [&"", &"potion_throw"] and sees and _foe.poison_ticks <= 0 and _foe.hp > Gear.attack_damage(_p.inventory.selected_stack(), _blow.damage) \
 		and _foe.pos.distance_to(_p.sim_position) < Config.THROW_RANGE_PX - 4.0 and Skills.refusal(_p, Skills.Slot.IDENTITY).is_empty()
 
 
@@ -482,7 +518,7 @@ func _throws(sees: bool) -> bool:
 func _skill(sees: bool, due: int) -> int:
 	for slot: int in [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE, Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
 		var id: StringName = Skills.slot_skill(_p, slot)
-		if Skills.refusal(_p, slot).is_empty() and _worth(id, sees) and _lands(Skills.impact_tick(id), due):
+		if (only.is_empty() or id == only) and Skills.refusal(_p, slot).is_empty() and _worth(id, sees) and _lands(Skills.impact_tick(id), due):
 			return slot
 	return -1
 

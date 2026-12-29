@@ -1,0 +1,166 @@
+extends SceneTree
+## What the bots share that set one player alone (player_bot.gd) against something: the flags, the real game offline with nothing written, a fight for
+## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
+## it does beside him (each_tick) and when he has won (won).
+##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--react=15]
+##          [--choice=upheaval] [--only=sweep] [--stats]
+## --hands: of PlayerBot.HANDS, --potions: healing potions, --poison: the herbalist's own, --react: how many ticks he takes to see what is coming,
+## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+
+const PlayerBot = preload("res://tools/player_bot.gd")
+
+var hands: PackedStringArray = ["novice", "ordinary"]
+var classes: PackedStringArray = Config.CLASSES.duplicate()
+var gears: PackedStringArray = ["basic", "iron", "silver"]
+var seeds: PackedStringArray = ["1", "2", "3", "4"]
+var potions: int = 3
+var poison: int = 0
+var react: int = PlayerBot.REACT
+var choice: StringName = &""
+var only: StringName = &""
+var max_seconds: int = 120
+
+
+# --- the bot's own ----------------------------------------------------------------------------------------------
+
+## Its flag `flag` with `value`; false: it has no such flag, or not with that value.
+func own_flag(_flag: String, _value: String) -> bool:
+	return false
+
+
+## What it is called in its lines.
+func title() -> String:
+	return ""
+
+
+func map() -> int:
+	return Config.MAP_SURFACE
+
+
+## Him in place and his foes with him; what is wrong, "" nothing. The arena is empty and quiet, `p` dressed.
+func set_up(_a: Arena, _p: Player, _world_seed: int) -> String:
+	return ""
+
+
+## Before every tick; `bot` is there to be told what to do.
+func each_tick(_a: Arena, _bot: PlayerBot) -> void:
+	pass
+
+
+func won(a: Arena) -> bool:
+	return a.alive_heretics() == 0
+
+
+func lost(p: Player) -> bool:
+	return not p.vitals.alive()
+
+
+# --- what they share ----------------------------------------------------------------------------------------------
+
+func _initialize() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		var value: String = arg.get_slice("=", 1)
+		match arg.get_slice("=", 0):
+			"--hands":
+				hands = value.split(",", false)
+			"--classes":
+				classes = value.split(",", false)
+			"--gears":
+				gears = value.split(",", false)
+			"--seeds":
+				seeds = value.split(",", false)
+			"--potions":
+				potions = value.to_int()
+			"--poison":
+				poison = value.to_int()
+			"--react":
+				react = value.to_int()
+			"--choice":
+				choice = StringName(value)
+			"--only":
+				only = StringName(value)
+			"--stats":
+				pass
+			_:
+				if not own_flag(arg.get_slice("=", 0), value):
+					_wrong("there is no %s" % arg)
+					return
+	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES)
+			and _known("--gears", gears, PackedStringArray(["basic"] + Config.READY_GEAR.keys()))):
+		return
+	for c: String in classes:
+		if not choice.is_empty() and not Skills.choices(c).has(choice) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
+			_wrong("the %s has no %s" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
+			return
+	for s: String in seeds:
+		if not s.is_valid_int():
+			_wrong("--seeds=%s: whole numbers" % s)
+			return
+	_go.call_deferred()
+
+
+func _known(flag: String, given: PackedStringArray, known: PackedStringArray) -> bool:
+	for one: String in given:
+		if not known.has(one):
+			_wrong("%s=%s is not one of %s" % [flag, one, ", ".join(known)])
+			return false
+	return true
+
+
+func _wrong(why: String) -> void:
+	push_error("fight_bot: " + why)
+	quit(2)
+
+
+func _go() -> void:
+	for hand: String in hands:
+		var fights: Array[PlayerBot.Fight] = []
+		for gear: String in gears:
+			for c: String in classes:
+				for s: String in seeds:
+					var f: PlayerBot.Fight = await _fight(hand, c, gear, s.to_int())
+					if f == null:
+						quit(1)
+						return
+					print(f.line("%s hand=%s" % [title(), hand]))
+					fights.append(f)
+		print("\n%s, %s, react %d, %d potions, %d poison, %d seeds\n%s\n" % [title(), hand, react, potions, poison, seeds.size(), PlayerBot.table(fights)])
+	quit(0)
+
+
+func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c, "--time=night", "--weather=clear",
+		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(main)
+	await process_frame
+	if map() != Config.MAP_SURFACE:
+		main.travel(map())
+	main.ensure_combat(map())
+	var a: Arena = main.arenas[map()]
+	var p: Player = main.player
+	a.spawning = false
+	a.herd = null
+	a.heretics.clear()
+	a.elite_rest = 0
+	var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions, &"potion_poison": poison if c == Potions.HERB_CLASS else 0})
+	if why.is_empty():
+		why = set_up(a, p, world_seed)
+	if not why.is_empty():
+		_wrong("%s %s seed %d: %s" % [c, gear, world_seed, why])
+		return null
+	var bot: PlayerBot = PlayerBot.new(main, a, p, hand, gear, world_seed)
+	bot.react = react
+	bot.only = only
+	p.skills.choice = choice
+	for t: int in max_seconds * Config.NET_TICK_RATE:
+		each_tick(a, bot)
+		bot.step()
+		if bot.over(won(a), lost(p)):
+			break
+	if OS.get_cmdline_user_args().has("--stats"):
+		print("EVENSONG_BOT stats %s" % a.stats)
+	root.remove_child(main)
+	main.free()
+	return bot.fight
