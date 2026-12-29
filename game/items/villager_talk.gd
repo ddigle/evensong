@@ -151,6 +151,11 @@ class Visit:
 	func told(id: StringName, p: WorldProgress) -> bool:
 		return p != null and _told.get(id, 0) == p.day
 
+	## Whether bag `inv` has all that `id` asked for today and told of, and still waits for.
+	func brings(id: StringName, p: WorldProgress, inv: Inventory) -> bool:
+		var r: Request = open_request(id, p) if told(id, p) and inv != null else null
+		return r != null and VillagerTalk.held(inv, r.item) >= r.count
+
 	## What F says it does at `id` with bag `inv`: "말 걸기", once the request is known with how much of it is in the bag, and with enough "건네기 · ...".
 	func prompt(id: StringName, p: WorldProgress, inv: Inventory) -> String:
 		var r: Request = open_request(id, p) if told(id, p) else null

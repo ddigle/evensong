@@ -24,6 +24,8 @@ func _check_words() -> void:
 						check(not text.is_empty() and SpeechBubble.lines_of(text).size() <= 2, "%s: short: %s" % [id, text])
 						said[text] = true
 		check_eq(said.size(), 5, "%s: two that it asks, rain, day, late" % id)
+		var glad: String = NamesKo.VILLAGER_BROUGHT.get(id, "")
+		check(not glad.is_empty() and SpeechBubble.lines_of(glad).size() <= 2, "%s: glad of what he brings: %s" % [id, glad])
 	check(NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 1) != NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 2), "another the next day")
 
 
@@ -163,6 +165,19 @@ func _check_who() -> void:
 	while h.step(folk, d, feet, 1).is_empty() and after < 1000:
 		after += 1
 	check(first == &"farmer" and after == VillagerHello.GAP_TICKS, "the nearer first, the other %d ticks on" % after)
+	# one he brings what it asked for goes before a nearer one's hello, and says no hello of its own that day
+	h = VillagerHello.new()
+	h._wait = 0
+	folk._last[0].shown = 1.0
+	var far_one: StringName = &"farmer" if folk.views[0].position.distance_to(feet) > folk.views[1].position.distance_to(feet) else folk.views[1].id
+	var near_one: StringName = folk.views[1].id if far_one == &"farmer" else &"farmer"
+	var his: Callable = func(who: StringName) -> bool: return who == far_one and not h.is_known(who, 1)
+	check(h.step(folk, d, feet, 1, his) == far_one and h.brought, "what he brings first")
+	h.knows(far_one, 1)
+	h._wait = 0
+	check(h.step(folk, d, feet, 1, his) == near_one and not h.brought, "then the other's hello")
+	h._wait = 0
+	check_eq(h.step(folk, d, feet, 1, his), &"", "and no hello from the first")
 	folk.clear()
 
 
@@ -206,4 +221,59 @@ func _check_main() -> void:
 	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning: he fades over to his door
 	main.put_test_hello(&"farmer")
 	check_eq(step.call(many), NamesKo.villager_hello(&"farmer", false, phase, main.weather().kind(), p.day).replace(" ", ""), "nothing to ask: a plain hello")
+	# what he brings
+	p.served.clear()
+	p.day += 1
+	main._feast_wait = 0
+	var bag: Inventory = main.player.inventory
+	var full: Callable = func() -> VillagerTalk.Request:
+		var r: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+		bag.add(r.item, r.count - VillagerTalk.held(bag, r.item))
+		return r
+	var spend: Callable = func(r: VillagerTalk.Request) -> void:
+		for slot: int in bag.size():
+			if bag.stack_at(slot) != null and VillagerTalk.answers(r.item).has(bag.stack_at(slot).id):
+				bag.remove(slot, bag.stack_at(slot).count)
+	var glad: String = NamesKo.VILLAGER_BROUGHT[&"farmer"].replace(" ", "")
+	spend.call(main.visit.open_request(&"farmer", p))
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	check(main.visit.told(&"farmer", p), "he has told what he wants")
+	check_eq(step.call(many), "", "short of it: nothing")
+	var r: VillagerTalk.Request = full.call()
+	spend.call(r)
+	check_eq(step.call(many), "", "had it and spent it before he came: nothing")
+	full.call()
+	check_eq(step.call(many), glad, "brings it all")
+	check_eq(step.call(many), "", "once")
+	spend.call(r)
+	step.call(10)
+	full.call()
+	check_eq(step.call(many), "", "spent and got again: he knows")
+	main.talk_to(&"farmer")
+	check(p.served.has(&"farmer") and VillagerTalk.held(bag, r.item) == 0, "F hands it over")
+	bag.add(r.item, r.count)
+	check_eq(step.call(many), "", "served: nothing more")
+	# the next day's: he has it all as he hears of it
+	p.served.clear()
+	p.day += 1
+	main._feast_wait = 0
+	full.call()
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	check_eq(step.call(many), "", "he had it as it was asked for: nothing, F does it")
+	p.day += 1
+	main._feast_wait = 0
+	spend.call(main.visit.open_request(&"farmer", p))
+	main.put_test_hello(&"farmer")
+	main.talk_to(&"farmer")
+	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning too
+	main.put_test_hello(&"farmer")
+	full.call()
+	check_eq(step.call(many), glad, "another day's: again")
+	main.visit.requests = false
+	main.hello = VillagerHello.new()
+	main.hello.met(&"farmer", main.visit.today)
+	check_eq(step.call(many), "", "in a session, where nobody asks: nothing")
+	main.visit.requests = true
 	Village.new_kind = Village.Kind.NONE
