@@ -1766,17 +1766,16 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
 ## ordinary hand to keep one try in three: bots all in silver, alone, 60 fights a class (docs/design/gear-late.md): one blow at most in 20 to 53 % of them;
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
-## the time only keeps him from dashing about a leader he does not strike. The saint's: 30 fights a class, the thief too: the time is the fastest
-## third's in silver; without a bottle, or in iron, nearly all are won, so the blows are what is hard (each half second in burning ground is one): the
-## number nearest one fight in three, 27 to 47 % of them; between 2 and 3 the 3.
+## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
+## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
+## one): the number nearest one fight in three, 28 to 42 % of them.
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
-	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 5},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 6}}
-## The vows a session has too (○ docs/design/gear-late.md): the host counts nobody's bottles yet (Player.bottles_used), and the saint's numbers are being
-## measured again.
+	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
+## The vows a session has too (○ docs/design/gear-late.md): the host counts nobody's bottles yet (Player.bottles_used).
 const VOWS_IN_SESSION: Array[StringName] = [&"few_wounds", &"stepped_aside"]
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
@@ -1785,9 +1784,9 @@ const VOW_SHARE_PCT: int = 50
 const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
-	&"short_night": {"cleric": {"ticks": 87 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 90 * 60}},
-	&"dry_flask": {"paladin": {"blows": 4}, "archer": {"blows": 3}, "cleric": {"blows": 3}, "thief": {"blows": 6}},
-	&"remembers_iron": {"paladin": {"blows": 4}, "archer": {"blows": 4}, "cleric": {"blows": 3}, "herbalist": {"blows": 7}, "thief": {"blows": 8}}}
+	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
+	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
+	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
