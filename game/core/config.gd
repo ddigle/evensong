@@ -289,7 +289,7 @@ const HIT_PUSH_PX: float = 4.0
 ## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
 ## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
 ## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
-## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him.
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him or (show_on) over each it struck.
 const THIRD_GAP_TICKS: int = 150
 ## PROVISIONAL: how many the third bolt spreads to, the nearest first (with no end to it five in a heap gave the cleric two thirds more).
 const THIRD_SPREAD_MOST: int = 2
@@ -297,7 +297,7 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
 	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
 	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
-	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 14.0, "show_at_px": 16.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
 	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
 }
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
@@ -370,7 +370,9 @@ const START_WEAPON_SLOT: int = 7
 ## frame, repeated while held).
 const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	&"sword": [0, 14, 26.0, 120.0, 2, 0.0],  # playtest 12-24 (사람이 정함: a shorter wind-up): was frame 4; the swing is as long as before
-	&"pickaxe": [0, 10, 22.0, 90.0, 3, 0.0],
+	# 120, as wide as the sickle's (it was 90): at 90 the hounds of the dungeon 2 ambush slipped beside it, and the miner alone lived through 96
+	# of ambush_bot's 160, now 145 (the herbalist 140). Mining looks at the marked tile only; what counts as aimed at a foe: PICK_POINT_ARC_DEG.
+	&"pickaxe": [0, 10, 22.0, 120.0, 3, 0.0],
 	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
 	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
@@ -470,6 +472,9 @@ const BODY_HIT_HEIGHT_PX: float = 28.0
 ## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
 ## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
 const PICK_POINT_INSET_PX: float = 1.0
+## PROVISIONAL (not in docs): and how wide around the aim that figure's feet may be, the pickaxe's old swing. Its blow is wider now
+## (WEAPON_ATTACKS); with that here too, a swing at a wall that mined would turn on somebody at the miner's side.
+const PICK_POINT_ARC_DEG: float = 90.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 
@@ -1824,7 +1829,7 @@ const AMBUSH_SHUT_OUT: int = 3
 ## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
 ## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
 const AMBUSH_BLIND_TICKS: int = 60
-## Having lost it so many times without a blow of its own between, it goes to where it last saw it instead, with eyes for nobody farther off for so
+## Having lost it so many times without a blow of its own between, on its march or at rest in the room, it goes to where it last saw it instead, with eyes for nobody farther off for so
 ## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any
 ## march. After twice as many it goes no farther and is as any other from there on.
 const AMBUSH_LOSSES: int = 3

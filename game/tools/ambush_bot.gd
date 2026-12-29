@@ -10,7 +10,11 @@ extends SceneTree
 ## or has nobody and stands outside the room, a minute after he is gone; and
 ##   ... -- --peek=20,55 [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody on the ways out of the room who for half a minute is seen so many ticks (0: till one of them sees him) and gone so many: who has nobody
-## and stands outside the room a minute later, how many of those gave up (Config.AMBUSH_LOSSES), and how far from its place who is left stands.
+## and stands outside the room a minute later, how many of those gave up (Config.AMBUSH_LOSSES), and how far who is left stands
+## from the place it was given; and
+##   ... -- --snipe=60,25 [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+## an archer with the first bow, 2 and 4 tiles outside a room whose wave has come to rest, who for a minute shoots so many ticks and is gone so many:
+## the waves he hurt, what they lost, how often they struck at him, and the waves he hurt that never touched him.
 
 const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
@@ -26,6 +30,7 @@ var seeds: PackedStringArray = ["1", "2", "3", "4"]
 var sweep: bool = false
 var corner: bool = false
 var peek: PackedInt32Array = []
+var snipe: PackedInt32Array = []
 
 
 func _initialize() -> void:
@@ -55,6 +60,11 @@ func _initialize() -> void:
 					_wrong("%s: ticks seen and ticks gone" % arg)
 					return
 				peek = [value[0].to_int(), value[1].to_int()]
+			"--snipe":
+				if value.size() != 2 or not value[0].is_valid_int() or not value[1].is_valid_int() or value[0].to_int() < 1 or value[1].to_int() < 1:
+					_wrong("%s: ticks shooting and ticks gone" % arg)
+					return
+				snipe = [value[0].to_int(), value[1].to_int()]
 			_:
 				_wrong("there is no %s" % arg)
 				return
@@ -85,6 +95,9 @@ func _go() -> void:
 	if not peek.is_empty():
 		for s: String in seeds:
 			await _peek(s.to_int())
+	elif not snipe.is_empty():
+		for s: String in seeds:
+			await _snipe(s.to_int())
 	elif sweep:
 		for s: String in seeds:
 			await _stand(s.to_int())
@@ -258,6 +271,7 @@ func _peek(world_seed: int) -> void:
 	var gave_up: int = 0
 	var outside: PackedStringArray = []
 	var off: PackedFloat32Array = []
+	var kept: float = 0.0
 	for place: Ambush.Place in a.ambush.places:
 		for spot: int in 4:
 			rounds += 1
@@ -271,6 +285,7 @@ func _peek(world_seed: int) -> void:
 			a.step(ps)
 			var ways: Array[Vector2i] = Ambush._ways_in(a, [] as Array[Player], place.floor, place.floor.get_center(), 60)
 			var tired: Dictionary[int, bool] = {}
+			var given: Dictionary[int, Vector2i] = {}  # who gives up forgets its place
 			var gone: int = 0
 			var seen: int = 0
 			for t: int in 90 * 60:
@@ -286,20 +301,119 @@ func _peek(world_seed: int) -> void:
 				p.sim_position = Vector2(-500, -500) if gone > 0 or t >= 30 * 60 else Arena.spawn_feet(ways[(spot * 13 + t / 400) % ways.size()])
 				a.step(ps)
 				for h: HereticSim in a.ambush.came:
+					if h.post.x >= 0 and not given.has(h.id):
+						given[h.id] = h.post
 					if h.losses >= 2 * Config.AMBUSH_LOSSES:
 						tired[h.id] = true
 			for h: HereticSim in a.ambush.came:
 				if not h.alive():
 					continue
 				left += 1
-				off.append(h.pos.distance_to(WayMap.middle_of(h.post)) if h.post.x >= 0 else 0.0)
+				off.append(h.pos.distance_to(WayMap.middle_of(given[h.id])))
+				if not tired.has(h.id):
+					kept = maxf(kept, off[-1])
 				if not h.has_target and not place.floor.has_point(Aim.feet_cell(h.pos)):
 					outside.append("%s@%s %s" % [world_seed, Aim.feet_cell(h.pos), h.kind])
 					gave_up += int(tired.has(h.id))
 	off.sort()
-	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from their places %d px, at most %d" % [peek[0], peek[1], map, world_seed, rounds, left, outside.size(), gave_up,
-		outside.slice(0, 6), roundi(off[off.size() / 2]) if not off.is_empty() else 0, roundi(off[-1]) if not off.is_empty() else 0])
+	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from the places they were given %d px, who did not give up at most %d" % [peek[0], peek[1], map, world_seed, rounds, left, outside.size(), gave_up,
+		outside.slice(0, 6), roundi(off[off.size() / 2]) if not off.is_empty() else 0, roundi(kept)])
 	_close(main)
+
+
+func _snipe(world_seed: int) -> void:
+	var main: Main = await _open("archer", world_seed)
+	var a: Arena = main.arenas[map]
+	var p: Player = main.player
+	for i: int in p.inventory.hotbar_size:
+		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == Combat.class_weapon("archer"):
+			p.inventory.select(i)
+	var gone: Vector2 = Vector2(-500, -500)
+	var waves: int = 0
+	var foes: int = 0
+	var hurt: int = 0
+	var lost: int = 0
+	var cost: int = 0
+	var attacks: int = 0
+	var fell: int = 0
+	var free: int = 0
+	for place: Ambush.Place in a.ambush.places:
+		for off: int in [2, 4]:
+			a.heretics.clear()
+			a.elite_rest = 0
+			for o: Ambush.Place in a.ambush.places:
+				o.rest = 0 if o == place else 99999
+			a.ambush.emptied()
+			for t: int in 45 * 60:  # it comes, finds nobody and settles
+				a.spawn_timer = 1
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				p.sim_position = Arena.spawn_feet(place.floor.get_center()) if t < 2 else gone
+				main.step_combat(TICK)
+			var stand: Vector2 = _sees_most(a, place.floor, off)
+			waves += 1
+			foes += a.ambush.came.size()
+			var hp: Dictionary[int, int] = {}
+			var was: Dictionary[int, bool] = {}
+			for h: HereticSim in a.ambush.came:
+				hp[h.id] = h.hp
+				was[h.id] = false
+			var took: int = 0
+			var touched: int = 0
+			for t: int in 60 * 60:
+				a.spawn_timer = 1
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				var here: bool = t % (snipe[0] + snipe[1]) < snipe[0]
+				p.sim_position = stand if here else gone
+				var near: HereticSim = null
+				for h: HereticSim in a.ambush.came:
+					if here and h.alive() and (near == null or h.pos.distance_to(stand) < near.pos.distance_to(stand)) and Combat.line_clear(a.data, Combat.body_point(stand), Combat.body_point(h.pos)):
+						near = h
+				p.tick_controls(Vector2i.ZERO, Combat.body_point(near.pos) if near != null else stand + Vector2.RIGHT, true, near != null and t % 6 == 0, near != null, TICK)
+				main.step_combat(TICK)
+				touched += Config.PLAYER_HP_MAX - p.vitals.hp
+				for h: HereticSim in a.ambush.came:
+					if not hp.has(h.id):
+						hp[h.id] = h.hp
+						was[h.id] = false
+					attacks += int(h.state == HereticSim.State.ATTACK and not was[h.id])
+					was[h.id] = h.state == HereticSim.State.ATTACK
+					took += maxi(hp[h.id] - h.hp, 0)
+					hp[h.id] = h.hp
+			fell += a.ambush.came.filter(func(h: HereticSim) -> bool: return not h.alive()).size()
+			hurt += int(took > 0)
+			lost += took
+			cost += touched
+			free += int(took > 0 and touched == 0)
+	print("EVENSONG_AMBUSH snipe=%d,%d map=%d seed=%d: %d waves, %d foes; hurt %d waves, %d hp, %d fell; %d attacks, he lost %d hp; %d waves never touched him" % [snipe[0], snipe[1], map, world_seed, waves, foes, hurt, lost, fell, attacks, cost, free])
+	_close(main)
+
+
+## Of the tiles `off` steps outside the room the one from which most of who came are seen (then the nearest to them).
+static func _sees_most(a: Arena, room: Rect2i, off: int) -> Vector2:
+	var steps: Dictionary[Vector2i, int] = {room.get_center(): 0}
+	var queue: Array[Vector2i] = [room.get_center()]
+	var best: Vector2 = Arena.spawn_feet(room.get_center())
+	var most: float = -INF
+	var i: int = 0
+	while i < queue.size():
+		var c: Vector2i = queue[i]
+		i += 1
+		if steps[c] == off:
+			var at: Vector2 = Arena.spawn_feet(c)
+			var good: float = 0.0
+			for h: HereticSim in a.ambush.came:
+				if Combat.line_clear(a.data, Combat.body_point(at), Combat.body_point(h.pos)):
+					good += 1.0 - at.distance_to(h.pos) / 10000.0
+			if Movement.can_stand(a.data, at) and good > most:
+				most = good
+				best = at
+			continue
+		for d: Vector2i in DungeonGen.STEPS:
+			var n: Vector2i = c + d
+			if not steps.has(n) and a.data.in_bounds(n) and not Movement.is_blocked(a.data, n):
+				steps[n] = 0 if room.has_point(n) else steps[c] + 1
+				queue.append(n)
+	return best
 
 
 ## Where he stands: the middle, the corners, on the ways out of the room 0 to 5 tiles off, and gone where he came in.

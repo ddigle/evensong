@@ -290,6 +290,9 @@ func _check_refusals() -> void:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			_korean(NamesKo.refusal(why, what), "%s: %s" % [what, why])
 			check(NamesKo.refusal(why, what) != NamesKo.refusal(why), "%s: %s says more than the plain line" % [what, why])
+	for why: String in NamesKo.REFUSALS_GREEN:
+		_korean(NamesKo.refusal(why, "", true), "green: %s" % why)
+		check(NamesKo.REFUSALS.has(why) and NamesKo.refusal(why, "", true) != NamesKo.refusal(why), "green: %s is a plain line's reason, said with the greens named" % why)
 
 
 func _scripts(dir: String) -> PackedStringArray:
@@ -457,6 +460,8 @@ func _check_fits() -> void:
 	for what: String in NamesKo.REFUSALS_FOR:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			widest = _wider(widest, NamesKo.refusal(why, what))
+	for why: String in NamesKo.REFUSALS_GREEN:
+		widest = _wider(widest, NamesKo.refusal(why, "", true))
 	check(UiText.width(widest) <= VIEW.x - 2 * InfoCard.MARGIN, "the widest refusal fits one line: '%s' %d px" % [widest, UiText.width(widest)])
 	_check_milestone_fits()
 
