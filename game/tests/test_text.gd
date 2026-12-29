@@ -156,6 +156,8 @@ func _check_items() -> void:
 		check(NamesKo.item_does(&"potion_healing", g).contains(str(Config.POTION_HEAL_HP[g])), "the healing potion's number, grade %d" % g)
 	check(NamesKo.item_does(&"armor_t1").contains(str(Config.ARMOR_DEFENCE[&"armor_t1"])) and
 		NamesKo.item_does(&"armor_rare").contains(str(Config.ARMOR_DEFENCE[&"armor_rare"])), "an armour says its own defence")
+	for id: StringName in [&"armor_rare", &"armor_rare_fire", &"armor_rare_ice", &"armor_rare_earth"] as Array[StringName]:
+		check(NamesKo.item_does(id).contains("스태미나가 %d만" % Gear.dash_cost(ItemStack.new(id, 1, 0))) and Gear.dash_cost(ItemStack.new(id, 1, 0)) < Config.DASH_STAMINA, "%s says what a dash in it takes" % id)
 	check(NamesKo.item_does(&"sword_t1").begins_with("피해가 검의 "), "better gear is measured by the plain one: %s" % NamesKo.item_does(&"sword_t1"))
 	# What a card claims of a rule is the rule's: a click drinks the poison too, and who hunts the worn hide.
 	var warning: String = NamesKo.item_warns(&"potion_poison")
@@ -420,6 +422,8 @@ func _check_fits() -> void:
 	var rocks: String = InfoCard.of_skill("miner", Skills.Slot.SIGNATURE, null, digger).blocks[0][0][0]
 	check(rocks.contains("피해 48,"), "the rockfall's card with silver in the bag: %s" % rocks)
 	digger.free()
+	_check_rain_card()
+	_check_cards_tell()
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -598,6 +602,53 @@ func _check_card_fold() -> void:
 
 
 ## Every row of card `c` inside its frame; returns its height.
+## The arrow rain's two numbers, with the least and all of the focus: they go with the best bow in the bag, and are what it does.
+func _check_rain_card() -> void:
+	var p: Player = Player.new()
+	p.setup(WorldData.new(Vector2i(8, 8)), "archer", Vector2(64, 64))
+	p.gear_on = true
+	for row: Array in [[&"", 10, 22], [&"bow_t1", 15, 33], [&"bow_t2", 20, 44]]:
+		var bow: StringName = row[0]
+		if not bow.is_empty():
+			p.inventory.add(bow, 1)
+		var told: String = InfoCard.of_skill("archer", Skills.Slot.SIGNATURE, null, p).blocks[0][0][0]
+		check(told.contains("피해 %d~%d." % [row[1], row[2]]), "the arrow rain's card with %s: %s" % [bow, told])
+		check_eq([Skills.class_damage(p, Skills.focus_damage(30)), Skills.class_damage(p, Skills.focus_damage(100))], [row[1], row[2]], "and that is what it does")
+	p.free()
+
+
+## What a skill's card has to tell, by its row's numbers (the cards looked over, 12-29): a number left out of the words fails here.
+const CARD_TELLS: Dictionary[StringName, Array] = {
+	&"taunt": ["pull_radius_px", "taunt_ticks"], &"piercing_arrow": ["damage"], &"heal": ["heal_hp"], &"ground_slam": ["damage"], &"potion_throw": [],
+	&"crushing_blow": ["damage", "stun_ticks"], &"fan_shot": ["damage", "arrows"], &"holy_burst": ["damage"], &"heavy_strike": ["damage"],
+	&"sweep": ["damage", "slow_ticks", "slow_pct"], &"guardian_oath": ["radius_px", "ward_ticks", "ward_pct"], &"arrow_rain": ["damage", "damage_most"],
+	&"blessing": ["radius_px", "duration_ticks", "interval_beat", "heal_hp"], &"rockfall": ["damage", "stun_ticks"],
+	&"healing_mist": ["duration_ticks", "interval_beat", "heal_hp"],
+	&"judgement": ["damage", "taunt_ticks"], &"upheaval": ["reach_px", "damage", "cover_ticks"], &"spirit_herd": ["reach_px", "damage"],
+	&"night_forest": ["damage", "slow_ticks", "slow_pct"], &"bulwark": ["radius_px", "delay_ticks", "damage"],
+	&"star_rain": ["marks_ticks", "most", "range_px", "damage"], &"evening_bell": ["radius_px", "tolls", "damage"],
+	&"rose_window": ["delay_ticks", "heal_every", "heal_hp", "damage"], &"bright_vein": ["radius_px", "damage", "endurance", "endurance_max"],
+	&"moon_caps": ["radius_px", "poison_ticks", "poison_boss_ticks", "poison_every", "damage"],
+}
+
+
+func _check_cards_tell() -> void:
+	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
+	infos.merge(NamesKo.CHOICE_INFO)
+	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
+	for id: StringName in infos:
+		for key: String in CARD_TELLS.get(id, ["?"]):
+			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
+		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
+		var rests: String = NamesKo.skill_rests(id)
+		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
+		var far: float = Skills.num_f(id, "range_px")
+		if far > 0.0:
+			check((rests + NamesKo.skill_does(id)).contains("%d칸" % roundi(far / Config.TILE)), "%s tells how far off it may be put: %s" % [id, rests])
+		for row: String in UiText.wrap(NamesKo.skill_does(id), InfoCard.row_width()):
+			check(not row.ends_with(UiText.WITH_NUMBER), "%s's card keeps the number by its word: %s" % [id, row])
+
+
 func _card_fits(c: InfoCard.Content, what: String) -> int:
 	var inside: int = InfoCard.WIDTH - 2 * InfoCard.PAD
 	check(18 + UiText.width(c.title) <= inside, "%s: the title '%s' fits" % [what, c.title])

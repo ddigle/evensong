@@ -211,8 +211,8 @@ static func _ages(c: ChoiceCasts.Cast) -> PackedInt32Array:
 	for t: int in AFTER:
 		if last + t > out[-1]:
 			out.append(last + t)
-	if c.cover > 0:  # rocks that stand: whole, flashing (lit and not), sinking
-		for t: int in [c.cover - 32, c.cover - 25, c.cover + 12]:
+	if c.cover > 0:  # rocks that stand: whole, flashing (lit and not), sinking, the last of their dust
+		for t: int in [c.cover - 32, c.cover - 25, c.cover + 12, c.cover + 44]:
 			if last + t > out[-1]:
 				out.append(last + t)
 	return out

@@ -143,15 +143,19 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 	a.count("chapels")
 
 
-## --test-room=chapel: they gather now; where to stand to see them pray without waking them.
+## --test-room=chapel: they gather now; where to stand to see them pray without waking them, by the door (not far north of
+## them if there is another place: the hotbar would lie over them).
 func gather_for_test(a: Arena) -> Vector2:
 	_gather(a, [] as Array[Player])
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
-	for far: int in [6, 5, 7, 8, 4]:
-		for i: int in 16:
-			var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
-			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
-				return feet
+	for below: bool in [false, true]:
+		for far: int in [6, 5, 7, 8, 4]:
+			for i: int in 16:
+				var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
+				if (below or middle.y - feet.y <= 3.0 * Config.TILE) and Movement.can_stand(a.data, feet) \
+						and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)) \
+						and _all().all(func(h: HereticSim) -> bool: return h.pos.distance_to(feet) > Config.CHAPEL_WAKE_PX):
+					return feet
 	return middle
 
 
