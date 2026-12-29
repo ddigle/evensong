@@ -778,6 +778,11 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
+	if not occupied and not players.is_empty() and spawning and map_id != Config.MAP_SURFACE:
+		# the two walks over the map its first spawn try needs (some 10 ms in a wide dungeon): as somebody comes in, not seconds later in the middle of it
+		if kinds_on:
+			deep_cells()
+		_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())

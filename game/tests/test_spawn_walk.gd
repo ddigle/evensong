@@ -31,6 +31,7 @@ func run() -> Array[String]:
 		for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
 			_check_same(map, by.sizes[map])
 			_check_again(map, by.sizes[map])
+			_check_deep(map, by.sizes[map])
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -96,6 +97,34 @@ func _check_same(map: int, size: Vector2i) -> void:
 	var was: Array = _come(Walker.new(), map, size)
 	check(now.size() > 40 and now == was, "map %d %s: the same comes up at the same tick (%d and %d, %s misses)" % [map, size, now.size() - 1, was.size() - 1, now[-1]])
 	check(kept.grounds_walked > 5, "map %d %s: with ways opened and shut meanwhile (%d walks)" % [map, size, kept.grounds_walked])
+
+
+## The deep tiles are counted at the first tick somebody is there, not before the first try; again only once the terrain is another.
+func _check_deep(map: int, size: Vector2i) -> void:
+	var where: String = "map %d %s" % [map, size]
+	var d: WorldData = DungeonGen.build(1, size, map)[0]
+	var a: Arena = K.game_arena(d, K.pinned("day"))
+	var ps: Array[Player] = [_player(d, DungeonGen.arrival_point(d))]
+	a.step([] as Array[Player])
+	check(a.stat("deep_built") == 0 and a.grounds_walked == 0, "%s: nobody there: not counted" % where)
+	K.ticks(a, ps, 1)
+	check(a.stat("deep_built") == 1 and a.grounds_walked == 1, "%s: he comes in: counted, and the ground walked" % where)
+	K.ticks(a, ps, a.spawn_interval() + 5)
+	a.idle_tick()
+	K.ticks(a, ps, 2)
+	check(a.stat("deep_built") == 1 and a.grounds_walked == 1 and a.stat("spawned") > 0, "%s: a try, out and in again: once in all (%d, %d)" % [where, a.stat("deep_built"), a.grounds_walked])
+	var rocks: Array[Vector2i] = []
+	for c: Vector2i in a.spawn_cells:
+		if Walls.kind_at(d, c + Vector2i.DOWN) == Walls.KIND_ROCK:
+			rocks.append(c + Vector2i.DOWN)
+	a.idle_tick()
+	d.set_value(WorldData.Layer.WALL, rocks[0], 0)
+	K.ticks(a, ps, 1)
+	check(a.stat("deep_built") == 2 and a.grounds_walked == 2, "%s: mined while nobody was there: as he comes in" % where)
+	a.spawn_timer = 0
+	d.set_value(WorldData.Layer.WALL, rocks[1], 0)
+	K.ticks(a, ps, 5)
+	check(a.stat("deep_built") == 2 and a.grounds_walked == 2, "%s: mined while he is there: not with every rock, before the next try" % where)
 
 
 func _tries(a: Arena, ps: Array[Player], n: int = 6) -> Array[Vector2i]:
