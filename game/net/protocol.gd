@@ -139,7 +139,7 @@ extends RefCounted
 ##               16 B world md5, diagnostic: 16 B generator md5 (the host's generator's world for
 ##               the seed in the snapshot header, before any edit), format-29: u8 the dungeons' generator
 ##               (the world file's DGEN, WorldSave.DUNGEON_GEN: one this build has not refuses the
-##               welcome), u8 player count + player infos. WELCOME_FIXED 74 B before the count
+##               welcome), u8 flags (WELCOME_FLAG_CHOICE), u8 player count + player infos. WELCOME_FIXED 75 B before the count
 ## Refused       u8 reason (Refusal). M13b (v15): CLASS_TAKEN + u16 the classes connected players hold now (bit i = Config.CLASSES[i]),
 ##               CHARACTER + u8 length + the reason (ASCII, at most Config.NET_REFUSAL_WHY_MAX); every other reason stays 1 B (a VERSION
 ##               refusal is what an older or newer build must still read)
@@ -372,9 +372,8 @@ extends RefCounted
 ## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
 ## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
 ## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
-## its own: the collection message carries every class's chosen skill. This build's host refuses every CHOOSE as it refuses key 3
-## (Skills.WHY_LOCKED) and no skill is in that slot in a session (Skills.slot_skill), so the cooldown it sends there is always 0: the casts
-## of the choice skills are not on the wire, and the session's part comes with them and the next version.
+## its own: the collection message carries every class's chosen skill. A host without the choice skills (NetSession.choice_on) refuses every
+## CHOOSE as it refuses key 3 (Skills.WHY_LOCKED).
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
@@ -398,7 +397,7 @@ extends RefCounted
 ## message when a fight's call changes too (SessionHost.called_bits: no revision counts it); a client puts the bit on the fight it mirrors
 ## (SessionClient._keep_calls: on the message, and when it makes the mirror), which is what its preview of a torch on a called boss's
 ## rubble reads; the classes that paid go to its progress, which nothing reads or writes yet. Which generator made the dungeons (the
-## file's DGEN) is a byte of the welcome, after the generator md5 (WELCOME_DUNGEON_GEN_AT 73; the welcome's fixed part is 74 B): a
+## file's DGEN) is a byte of the welcome, after the generator md5 (WELCOME_DUNGEON_GEN_AT 73; the welcome's fixed part is 75 B with the flags after it): a
 ## welcome that names another than this build's (WorldSave.DUNGEON_GEN, 0) is refused, and the client ends as on any bad welcome. It is
 ## not in a snapshot: a snapshot's bytes are the file's map bytes and are hashed, and the seed they begin with is every dungeon's alike.
 ## The pilgrim road is a u16 (four roads of four bits) in the world message as in the file's LIFE.
@@ -409,6 +408,12 @@ extends RefCounted
 ## the hat to show or hide. A player info is 21 B (INFO_SIZE): a u16 worn look after the look (INFO_WORN_AT), and a new message tells
 ## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). The hats (gear.md 1) came
 ## into the first of the five slots with nothing changed here; Gear.look_of is 0, so the worn look is 0 and the worn message never sent.
+## The choice skills' casts (docs/design/combat.md "세션에 붙이는 차례"). Two shot events after RISE: 24 = CAST, a choice skill at work (u32 id, u8 the
+## skill (Skills.choice_code), u8 owner slot, u32 tick of age 0, f32 x, f32 y where its caster stood, u16 the angle it goes along (0: it goes nowhere),
+## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n
+## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
+## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
+## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 const VERSION: int = 29
@@ -430,7 +435,7 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
-## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; no host takes one yet, SessionHost.run_frame). HAND (a villager's
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
 ## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
@@ -535,6 +540,14 @@ const STRIKE_SIZE: int = 21
 const ZONE_SIZE: int = 23
 const ZONE_END_SIZE: int = 9
 const WARD_SIZE: int = 10
+## v29: a choice skill's cast (without its spots; with them cast_size) and an archer's mark. The most spots of one: IMPL, above every row's.
+const CAST_SIZE: int = 22
+const CAST_SPOT_SIZE: int = 8
+const CAST_FOE_SIZE: int = 5
+const CAST_SPOTS_MAX: int = 16
+const CAST_MARK_SIZE: int = 11
+## v29: what an id in a CAST or a CAST_MARK is the id of (a boss has none: 0).
+enum CastFoe { HERETIC, CREATURE, BOSS }
 ## v29: the skills message's cells: u32 host tick, u8 the class meter, SkillState.SLOT_COUNT x u16 a slot's cooldown (the choice slot's
 ## too: 0, 1 and 3 only before, and the message 16 B), u16 since_hurt, u8 decay_tick, u8 focus_tick, u8 flags.
 const SKILLS_TICK_AT: int = 0
@@ -626,7 +639,7 @@ const BOLT_SIZE: int = 19
 const BOLT_END_SIZE: int = 18
 const CIRCLE_SIZE: int = 19
 const PILLAR_SIZE: int = 9
-const BOLT_STOPS: PackedStringArray = ["wall", "player", "spent"]
+const BOLT_STOPS: PackedStringArray = ["wall", "player", "spent", "bulwark"]
 const BOSS_STOP_ATTACK: int = 0x01
 const BOSS_STOP_FIRE: int = 0x02
 const PILLAR_FALLEN: int = 0x01
@@ -663,7 +676,7 @@ enum FoeShot { BOLT, SPIT }
 enum Ground { FIRE, POOL }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
-const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone"]
+const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark"]
 const FOE_BOMB_STOPS: PackedStringArray = ["burst", "light"]
 const GROUND_TICKS_MAX: int = 1200
 ## Why a shot stopped (Arena.Shot.stopped_by), by wire index. M11c: "creature".
@@ -672,9 +685,12 @@ const SHOT_STOPS: PackedStringArray = ["spent", "wall", "heretic", "shrine", "pl
 ## M6b: why a thrown potion broke (Arena.Flask.stopped_by), by wire index.
 const FLASK_STOPS: PackedStringArray = ["landed", "wall"]
 const HELLO_SIZE: int = 3
-const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1
+const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1 + 1
 ## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
-const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 1
+const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 2
+## v29: and its flags: bit 0 the choice skills play in this session (NetSession.choice_on); the others zero.
+const WELCOME_FLAGS_AT: int = WELCOME_FIXED - 1
+const WELCOME_FLAG_CHOICE: int = 0x01
 const INVENTORY_HEADER: int = 6
 ## The map entry with an at-rest state (+ VITALS_SIZE with a vitals block, M4b).
 const MAP_ENTRY_SIZE: int = 1 + 4 + 4 + 4 + 4 + 16 + 16 + STATE_SIZE
@@ -940,6 +956,8 @@ class Welcome:
 	## format-29: the generator the host's dungeons were made by (the world file's DGEN). Not a diagnostic: a client that has not that
 	## generator takes no welcome (decode_welcome), so that nothing it makes from the seed can differ from the host's.
 	var dungeon_gen: int = WorldSave.DUNGEON_GEN
+	## v29: the choice skills play here (WELCOME_FLAG_CHOICE).
+	var choice_on: bool = false
 	var players: Array[PlayerInfo] = []
 
 
@@ -1180,7 +1198,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -1221,6 +1239,10 @@ class ShotEvent:
 	## only the id; ASH_SHRINE: `cell` its tile, `hp` left (no id).
 	var cell: Vector2i = Vector2i.ZERO
 	var hp: int = 0
+	## v29: CAST: `item` the choice skill, `pos` where its caster stood, `angle` its way, where it comes down in order and, a star each, on whom
+	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit.
+	var spots: PackedVector2Array = PackedVector2Array()
+	var foes: Array[Vector2i] = []
 
 	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
 	func foe_name() -> String:
@@ -1232,7 +1254,7 @@ class ShotEvent:
 			and follow == o.follow and radius == o.radius and arc_deg == o.arc_deg and ticks == o.ticks and slots == o.slots \
 			and pct == o.pct and face == o.face and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.angle_code(base) == NetProtocol.angle_code(o.base) and count == o.count and hits == o.hits \
-			and falling == o.falling and flags == o.flags and cell == o.cell and hp == o.hp
+			and falling == o.falling and flags == o.flags and cell == o.cell and hp == o.hp and spots == o.spots and foes == o.foes
 
 
 class ShotEvents:
@@ -2298,6 +2320,7 @@ static func encode_welcome(w: Welcome) -> PackedByteArray:
 	_put_md5(out, 41, w.world_md5)
 	_put_md5(out, 57, w.generator_md5)
 	out.encode_u8(WELCOME_DUNGEON_GEN_AT, w.dungeon_gen)
+	out.encode_u8(WELCOME_FLAGS_AT, WELCOME_FLAG_CHOICE if w.choice_on else 0)
 	out.append(w.players.size())
 	for info: PlayerInfo in w.players:
 		out.append_array(encode_info(info))
@@ -2321,6 +2344,8 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	w.world_md5 = bytes.slice(41, 57)
 	w.generator_md5 = bytes.slice(57, 73)
 	w.dungeon_gen = bytes.decode_u8(WELCOME_DUNGEON_GEN_AT)
+	var flags: int = bytes.decode_u8(WELCOME_FLAGS_AT)
+	w.choice_on = flags & WELCOME_FLAG_CHOICE != 0
 	var at: int = WELCOME_FIXED
 	var count: int = bytes.decode_u8(at)
 	at += 1
@@ -2338,7 +2363,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	# Chunk size is the host's (WorldSnapshot.chunk_bytes): the receiver checks the exact count.
 	w.ok = w.slot < Config.MAX_PLAYERS and w.max_players >= 1 and w.max_players <= Config.MAX_PLAYERS \
 		and w.packed_size > 0 and w.chunk_count >= WorldSnapshot.chunks_for(w.packed_size, Config.NET_SNAPSHOT_CHUNK_BYTES) \
-		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN
+		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN and flags & ~WELCOME_FLAG_CHOICE == 0
 	return w
 
 
@@ -3007,6 +3032,15 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u32(at + 3, e.tick)
 			out.encode_u16(at + 7, clampi(e.ticks, 0, 65535))
 			out.encode_u8(at + 9, clampi(e.pct, 0, 255))
+		elif e.kind == ShotEvent.Kind.CAST:
+			_put_cast(out, e)
+		elif e.kind == ShotEvent.Kind.CAST_MARK:
+			out.resize(at + CAST_MARK_SIZE)
+			out.encode_u8(at, ShotEvent.Kind.CAST_MARK)
+			out.encode_u8(at + 1, clampi(e.owner, 0, 255))
+			out.encode_u8(at + 2, clampi(e.sub, 0, 255))
+			out.encode_u32(at + 3, e.id)
+			out.encode_u32(at + 7, e.tick)
 		elif is_boss_event(e.kind):
 			_put_boss_event(out, e, map)  # M12c; 2-4c: the attack by its map's list, RISE
 		elif is_foe_event(e.kind):
@@ -3159,6 +3193,21 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 					or e.pct <= 0 or e.pct > 100:
 				return s
 			at += WARD_SIZE
+		elif e.kind == ShotEvent.Kind.CAST:
+			var cast_bytes: int = _get_cast(bytes, at, e)
+			if cast_bytes <= 0:
+				return s
+			at += cast_bytes
+		elif e.kind == ShotEvent.Kind.CAST_MARK:
+			if at + CAST_MARK_SIZE > bytes.size():
+				return s
+			e.owner = bytes.decode_u8(at + 1)
+			e.sub = bytes.decode_u8(at + 2)
+			e.id = bytes.decode_u32(at + 3)
+			e.tick = bytes.decode_u32(at + 7)
+			if e.owner >= Config.MAX_PLAYERS or e.sub >= CastFoe.size():
+				return s
+			at += CAST_MARK_SIZE
 		elif is_boss_event(e.kind):
 			var size: int = boss_event_size(e.kind)
 			if at + size > bytes.size() or not _get_boss_event(bytes, at, e, s.map):
@@ -3174,6 +3223,62 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 		s.events.append(e)
 	s.ok = at == bytes.size()
 	return s
+
+
+## v29: a CAST's bytes with its `n` spots (`aimed`: and whom each is for).
+static func cast_size(n: int, aimed: bool) -> int:
+	return CAST_SIZE + n * (CAST_SPOT_SIZE + (CAST_FOE_SIZE if aimed else 0))
+
+
+static func _put_cast(out: PackedByteArray, e: ShotEvent) -> void:
+	var at: int = out.size()
+	var aimed: bool = e.item == Skills.STAR_RAIN
+	var n: int = mini(e.spots.size(), CAST_SPOTS_MAX)
+	out.resize(at + cast_size(n, aimed))
+	out.encode_u8(at, ShotEvent.Kind.CAST)
+	out.encode_u32(at + 1, e.id)
+	out.encode_u8(at + 5, Skills.choice_code(e.item))
+	out.encode_u8(at + 6, clampi(e.owner, 0, 255))
+	out.encode_u32(at + 7, e.tick)
+	out.encode_float(at + 11, e.pos.x)
+	out.encode_float(at + 15, e.pos.y)
+	out.encode_u16(at + 19, angle_code(e.angle))
+	out.encode_u8(at + 21, n)
+	for i: int in n:
+		out.encode_float(at + CAST_SIZE + i * CAST_SPOT_SIZE, e.spots[i].x)
+		out.encode_float(at + CAST_SIZE + i * CAST_SPOT_SIZE + 4, e.spots[i].y)
+		if aimed:
+			out.encode_u8(at + CAST_SIZE + n * CAST_SPOT_SIZE + i * CAST_FOE_SIZE, e.foes[i].x)
+			out.encode_u32(at + CAST_SIZE + n * CAST_SPOT_SIZE + i * CAST_FOE_SIZE + 1, e.foes[i].y)
+
+
+## The CAST at `at` into `e`: how many bytes it was (0: it is none).
+static func _get_cast(bytes: PackedByteArray, at: int, e: ShotEvent) -> int:
+	if at + CAST_SIZE > bytes.size():
+		return 0
+	e.id = bytes.decode_u32(at + 1)
+	e.item = Skills.choice_coded(bytes.decode_u8(at + 5))
+	e.owner = bytes.decode_u8(at + 6)
+	e.tick = bytes.decode_u32(at + 7)
+	e.pos = Vector2(bytes.decode_float(at + 11), bytes.decode_float(at + 15))
+	e.angle = wire_angle(bytes.decode_u16(at + 19))
+	var n: int = bytes.decode_u8(at + 21)
+	var aimed: bool = e.item == Skills.STAR_RAIN
+	var size: int = cast_size(n, aimed)
+	if e.item.is_empty() or n < 1 or n > CAST_SPOTS_MAX or at + size > bytes.size() or not slot_or_none(e.owner) \
+			or not (is_finite(e.pos.x) and is_finite(e.pos.y)):
+		return 0
+	for i: int in n:
+		var spot: Vector2 = Vector2(bytes.decode_float(at + CAST_SIZE + i * CAST_SPOT_SIZE), bytes.decode_float(at + CAST_SIZE + i * CAST_SPOT_SIZE + 4))
+		if not (is_finite(spot.x) and is_finite(spot.y)):
+			return 0
+		e.spots.append(spot)
+		if aimed:
+			var foe: int = at + CAST_SIZE + n * CAST_SPOT_SIZE + i * CAST_FOE_SIZE
+			if bytes.decode_u8(foe) >= CastFoe.size():
+				return 0
+			e.foes.append(Vector2i(bytes.decode_u8(foe), bytes.decode_u32(foe + 1)))
+	return size
 
 
 ## M12c: whether event kind `kind` is the boss fight's (BOSS_ATTACK to PILLAR; 2-4c: and RISE).

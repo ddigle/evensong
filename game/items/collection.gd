@@ -23,7 +23,8 @@ extends RefCounted
 ## tuned without a registered row going out), and nothing raises a count yet. A class's chosen skill is the number of one of its choice
 ## skills (Skills.choice_numbered: 1..CHOICE_MAX, 0 = none): a lone game started with --test-choice keeps what its player chose for key 3 here
 ## (Main.keep_choice) and fills the slot from it (Main._fill_choice). Without the flag the cell is neither read nor written and stays as the
-## file had it (Main._choice_plays: how the choice skills come into the game is not decided yet); no session reads or sets one yet.
+## file had it (Main.choice_plays: how the choice skills come into the game is not decided yet). In a session the host's flag counts and only
+## the host sets one (SessionHost._choose, at a CHOOSE request).
 const ROWS: int = 128
 const BITS_BYTES: int = ROWS / 8
 const COUNT_MAX: int = 0xFFFF

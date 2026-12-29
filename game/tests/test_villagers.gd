@@ -871,6 +871,7 @@ func _check_lines() -> void:
 			for tier: int in Config.ALTAR_TIER_MAX + 1:
 				for bosses: int in 3:
 					var p: WorldProgress = _progress(tier, bosses > 0, bosses > 1)
+					p.tales[id] = VillageTales.ENDS
 					for sky: int in Weather.Kind.values():
 						var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, null, sky)
 						check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
@@ -951,6 +952,10 @@ func _check_requests() -> void:
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	_finished(NamesKo.VILLAGER_BAG_FULL_GIFT, "a full bag, with a gift")
+	for id: StringName in NamesKo.VILLAGER_TALES:
+		for at: int in NamesKo.VILLAGER_TALES[id]:
+			_finished(NamesKo.villager_tale(id, at), "%s's tale at %d" % [id, at])
 	var favours: Array[String] = [NamesKo.FAVOUR_WATERED.format({"n": VillageFavour.WATERS}), NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_SHRINE,
 		NamesKo.FAVOUR_NO_ORE]
 	favours.append_array(NamesKo.FAVOUR_WEATHER)
@@ -1172,7 +1177,12 @@ func _check_folk_strangers(sections: Dictionary[String, PackedByteArray]) -> voi
 	check_eq(SaveWorldTest.sections_of(again)["FOLK"], _folk_of(PackedStringArray(["farmer", "smith", "miller", "baker", "", "cook"])),
 		"written: the served it knows, then the names it keeps")
 	var back: WorldSave.Saved = WorldSave.read(again)
-	check(back.ok() and back.fitted.is_empty() and SaveWorldTest.Rig.loaded(back).capture() == again and SaveWorldTest.summary(back).contains("baker"),
+	var first: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(again)
+	var second: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(SaveWorldTest.Rig.loaded(back).capture()) if back.ok() else {} as Dictionary[String, PackedByteArray]
+	for m: Dictionary[String, PackedByteArray] in [first, second] as Array[Dictionary]:
+		if m.has("META"):
+			m["META"] = m["META"].slice(0, 8) + m["META"].slice(16)  # but for the second it was written in, which may pass between the two
+	check(back.ok() and back.fitted.is_empty() and second == first and SaveWorldTest.summary(back).contains("baker"),
 		"that file reads with nothing fitted and is written again as it is (the save's guard lets it through)")
 	# A format 6 file of this world never had them: a build of then left such a name out with a note.
 	var old6: Dictionary[String, PackedByteArray] = SaveWorldTest.as_old(SaveWorldTest.sections_of(again), 6)

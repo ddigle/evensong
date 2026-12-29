@@ -34,6 +34,9 @@ const DAWN: Color = Color(0.80, 0.76, 0.84)
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
 const BOAT: String = "yard_boat"
+## The old scarecrow stands in the wheat ("of"), a mesh of its own, so near to the farmer's VillageTales.RIVER_AT (its nodes' numbers are new ones in each scene).
+const WHEAT: String = "yard_wheat"
+const SCARECROW_NEAR: float = 0.05
 ## What burns: a shader's file.
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
 ## How often it looks whether a plot has gone up (seconds), and how long that takes to see (as VillageView's).
@@ -80,6 +83,10 @@ var tones: TownTones3D
 var pieces: Array[Piece] = []
 ## The altar stands in its place, so this draws it (Solids3D does not).
 var altar_here: bool = false
+## The scene's old scarecrow (null: not found), and whether the farmer's new one stands in its place (VillageView): it is not drawn then.
+var scarecrow: Piece
+var scarecrow_new: Callable = Callable()
+var _scarecrow_gone: bool = false
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
 var _data: WorldData
@@ -182,6 +189,7 @@ func setup(data: WorldData) -> void:
 			var by: Dictionary = m.get_meta(&"hours")
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
+	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
 	_unveiled = pieces.size()
 	if not _counts_frames():
 		_unveiled = 0
@@ -246,6 +254,8 @@ func _piece(n: Node3D) -> Piece:
 	if n.has_meta(&"hours"):
 		p.hours = n.get_meta(&"hours")
 	p.lamp = n as OmniLight3D
+	if of == WHEAT and n is MeshInstance3D and Vector2(n.position.x, n.position.z).distance_to(VillageTales.RIVER_AT[&"farmer"]) < SCARECROW_NEAR:
+		scarecrow = p
 	var g: GeometryInstance3D = n as GeometryInstance3D
 	var m: ShaderMaterial = g.material_override as ShaderMaterial if g != null else null
 	var shader: String = m.shader.resource_path.get_file() if m != null else ""
@@ -277,6 +287,9 @@ func look(at_once: bool = false) -> void:
 	var here: bool = _altar_at.has_area() and _altar_at.position == Village.origin_of(_data) + l.altar
 	changed = changed or altar_here != here
 	altar_here = here
+	var gone: bool = _gone_scarecrow()
+	changed = changed or gone != _scarecrow_gone
+	_scarecrow_gone = gone
 	if not changed:
 		return
 	for p: Piece in pieces:
@@ -288,7 +301,13 @@ func look(at_once: bool = false) -> void:
 		_show(p)
 
 
+func _gone_scarecrow() -> bool:
+	return scarecrow_new.is_valid() and scarecrow_new.call()
+
+
 func _due(p: Piece) -> bool:
+	if p == scarecrow and _scarecrow_gone:
+		return false
 	if p.altar and not altar_here:
 		return false
 	if p.plot.is_empty():
@@ -508,7 +527,7 @@ func follow(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"town_clock", _clock)
 	tones.follow()
 	_look_in -= delta
-	if _look_in <= 0.0 or _altar_at != _data.altar_rect:
+	if _look_in <= 0.0 or _altar_at != _data.altar_rect or _gone_scarecrow() != _scarecrow_gone:
 		look()
 	var fire: float = lerpf(1.0, _breath(), 0.75)
 	for w: ShaderMaterial in _forge:

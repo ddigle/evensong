@@ -181,7 +181,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		# Inventories: the host has everyone's, a client only its own.
 		if s.host != null or m == s.local:
 			entry["inventory"] = m.player.inventory.describe()
-			entry["armor"] = Gear.describe(m.player.inventory.armor)  # M7c: the armour worn and its durability
+			entry["armor"] = Gear.describe_worn(m.player.inventory)  # M7c: what is worn and its durability
 			entry["gear"] = gear_of(m.player.inventory)
 		if s.host != null:
 			ops[str(slot)] = {"done": m.ops_done, "refused": m.ops_refused, "swings_missed": m.swings_missed,

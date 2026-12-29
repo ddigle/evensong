@@ -28,7 +28,7 @@ extends Node
 ##            (all but those two as bright outlines: no items yet), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone; _pad_empty, _named_empty, _named_pad none worn, the controller on the cloak's empty slot
 ##   hat      an iron armour on and four hats in the bag: the empty place's card; _iron, _silver, _ice, _earth that hat's, _on the silver one on, its
-##            place's card, _sell an iron one about to be sold
+##            place's card, _none no hat at all: the empty place says where one is made, _sell an iron one about to be sold
 ##   makes    the silver ingot's card: what it makes, a hat now and the rest not yet; _chest one in a chest, _sell at the merchant's, _pad the
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
 ##            log's, one of them another class's, _log_own without that (InfoCard.test_label, test_own: the ways not taken)
@@ -41,7 +41,7 @@ extends Node
 
 const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
-	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_sell",
+	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
 ## The hats of the scenes, in the bag, and which one's card each shows.
 const HATS: Dictionary[String, StringName] = {"hat_iron": &"hat_t1", "hat_silver": &"hat_t2", "hat_ice": &"hat_t1_ice", "hat_earth": &"hat_t2_earth"}
@@ -103,9 +103,9 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
-		"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on":
+		"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none":
 			p.inventory.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0, 100) if what == "hat_on" else null)
-			for hat: StringName in HATS.values():
+			for hat: StringName in (HATS.values() if what != "hat_none" else []) as Array[StringName]:
 				p.inventory.add(hat, 1)
 			main.hud.set_open(true)
 		"find", "find_chest":
@@ -388,7 +388,7 @@ func _moment() -> void:
 		_hover(&"hat_t1")
 	elif HATS.has(what):
 		_hover(HATS[what])
-	elif what == "hat" or what == "hat_on":
+	elif what == "hat" or what == "hat_on" or what == "hat_none":
 		main.hud.hover_at(Vector2(main.hud.worn.slots()[0].position) + Vector2(5, 5))
 	elif what == "wear":
 		_hover(&"armor_t2")
