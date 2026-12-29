@@ -43,10 +43,10 @@ var _ways: DeepWays
 
 
 func _init(plan: DeepPlan, ways: DeepWays) -> void:
-	_plan = plan
-	_ways = ways
 	if not plan.second:
 		return
+	_plan = plan
+	_ways = ways
 	for i: int in plan.rooms.size():
 		if i != plan.boss_room and i != plan.shrine_room:
 			if DeepPlan.hash01(plan.rooms[i].position.x + 61, plan.rooms[i].position.y + 17) < SHARE:
@@ -75,7 +75,7 @@ func _room(r: Rect2i) -> void:
 		for x: int in range(r.position.x + 1, r.end.x - 1):
 			var c: Vector2i = Vector2i(x, y)
 			var off: Vector2i = Vector2i(mini(x - r.position.x, r.end.x - 1 - x), mini(y - r.position.y, r.end.y - 1 - y))
-			if mini(off.x, off.y) < FROM_WALL.x or mini(off.x, off.y) > FROM_WALL.y or not _free(c):
+			if mini(off.x, off.y) < FROM_WALL.x or mini(off.x, off.y) > FROM_WALL.y or not _free(c) or _plan.made_sick(x, y) and wall_of(_plan, c) == Vector2i.ZERO:
 				continue
 			here.append(c)
 			worth[c] = DeepPlan.hash01(x + 2203, y + 877) + 0.7 * float(maxi(off.x, off.y) <= FROM_WALL.y + 1) + 0.25 * float(_plan.made_sick(x, y))
@@ -98,6 +98,16 @@ func _free(c: Vector2i) -> bool:
 			if not _plan.made_open(c.x + u, c.y + v) or _plan.held(c.x + u, c.y + v):
 				return false
 	return _ways.way[(c.y * DeepWays.PER + 2) * _plan.size.x * DeepWays.PER + c.x * DeepWays.PER + 2] < WAY
+
+
+## The way from tile `c` to the wall roots come out of there (DeepRoots.creep): the nearest as the dungeon was made, but never one to the south, whose face
+## nobody sees. ZERO: none is near.
+static func wall_of(plan: DeepPlan, c: Vector2i) -> Vector2i:
+	for far: int in range(1, FROM_WALL.y + 2):
+		for to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+			if not plan.made(c.x + to.x * far, c.y + to.y * far):
+				return to * far
+	return Vector2i.ZERO
 
 
 ## Those whose bare earth may reach tile (x, y).

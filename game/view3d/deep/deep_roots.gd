@@ -88,23 +88,20 @@ func along_side(x: int, y: int) -> void:
 			Vector3(wall - s * 0.06, 0.14, y + 0.45), Vector3(wall - s * 0.12, 0.04, y + 0.6), Vector3(wall - s * (0.25 + 0.2 * _wild(x, y, 9)), 0.0, y + 0.88)], 0.075, 0.3)
 
 
-## Some that come out of the nearest wall and run into the room, each its own way and forked, over the floor of tile (x, y): so low that people walk over them.
-## By where the walls were when the dungeon was made; without that wall they are gone.
+## Some that come out of a wall (DeepSpots.wall_of) and run into the room, each its own way and forked, over the floor of tile (x, y): so low that people walk
+## over them. Where the rock one comes out of was dug away, it is gone.
 func creep(s: DeepSpots.Spot, x: int, y: int) -> void:
-	var wall: Vector2i = Vector2i.ZERO
-	for far: int in range(1, DeepSpots.FROM_WALL.y + 2):
-		for to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:  # nobody sees the face of one to the south
-			if wall == Vector2i.ZERO and not plan.made(x + to.x * far, y + to.y * far):
-				wall = to * far
-	if wall == Vector2i.ZERO or not plan.rock(x + wall.x, y + wall.y):
-		return
+	var wall: Vector2i = DeepSpots.wall_of(plan, Vector2i(x, y))
 	var out: Vector2 = -Vector2(wall).normalized()
 	var foot: Vector2 = Vector2(x + 0.5, y + 0.5) + Vector2(wall) + out * 0.56
 	var n: int = 2 + int(2.99 * _wild(x, y, 200))
 	for i: int in n:
 		var side: float = i - (n - 1) * 0.5
-		_run(foot + out.orthogonal() * (side * 0.5 + 0.3 * (_wild(x, y, i + 210) - 0.5)), out.angle() + side * 0.55 + 0.5 * (_wild(x, y, i + 205) - 0.5),
-			s.reach * (1.5 + 1.3 * _wild(x, y, i + 215)), 0.06 + 0.05 * _wild(x, y, i + 220), _wild(x, y, i + 225), 2, true)
+		var at: Vector2 = foot + out.orthogonal() * (side * 0.5 + 0.3 * (_wild(x, y, i + 210) - 0.5))
+		var rock: Vector2i = Vector2i((at - out * 0.3).floor())
+		if plan.rock(rock.x, rock.y):
+			_run(at, out.angle() + side * 0.55 + 0.5 * (_wild(x, y, i + 205) - 0.5), s.reach * (1.5 + 1.3 * _wild(x, y, i + 215)), 0.06 + 0.05 * _wild(x, y, i + 220),
+				_wild(x, y, i + 225), 2, true)
 
 
 ## One over the floor from `at` toward angle `way`, `long` units, `forks` times forked; `luck` bends it. `wall`: it comes down the rock first.

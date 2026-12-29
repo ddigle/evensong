@@ -116,8 +116,6 @@ func _check_spots(s: int) -> void:
 	for c: Vector2i in p.spots.by_tile:
 		check(p.made_open(c.x, c.y) and not p.held(c.x, c.y) and w.ways.way[(c.y * DeepWays.PER + 2) * p.size.x * DeepWays.PER + c.x * DeepWays.PER + 2] < DeepSpots.WAY,
 			"seed %d: %s on free floor, in nobody's way" % [s, c])
-	var held: WeakRef = weakref(_work(Config.MAP_DUNGEON2, s, _dungeon(Config.MAP_DUNGEON2, s)).plan)
-	check(held.get_ref() == null, "seed %d: a picture nobody looks at goes" % s)
 
 
 ## Rock taken away here and there, a torch and a wall put down, land gone bad: in steps, and all at once in a new picture.
@@ -187,9 +185,13 @@ func _check_guest(map: int) -> void:
 	site.room = mine.room
 	site.home = mine.home_tile
 	site.pillars = mine.pillars.duplicate()
-	var theirs: DeepWork = Deep3D.made(d, site.layout(), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	d.boss_site = site
+	var theirs: DeepWork = Deep3D.made(d, Deep3D.lair_of(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
 	check(theirs.plan.boss_room >= 0, "map %d: a guest knows the boss's room" % map)
 	check_eq(_sum(theirs), _sum(_work(map, s, d)), "map %d: a guest's picture is the host's" % map)
+	var held: WeakRef = weakref(theirs.plan)
+	theirs = null
+	check(held.get_ref() == null, "map %d: a picture nobody looks at goes" % map)
 
 
 func _check_shown(map: int) -> void:
