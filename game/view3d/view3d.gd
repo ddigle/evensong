@@ -172,6 +172,9 @@ var near_lamp: OmniLight3D  # a faint one the player carries, so that he is neve
 var lens: Lens3D
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
+var _over_near: MeshInstance3D  # a new map's while it is blurred: the part of it over what stands nearer than the player
+var _over_plain: Material
+var _over_far: Material
 var _floor_mat: ShaderMaterial
 var _altar_lit: float = -1.0  # how much of the altar's light is there (0..1); below 0: not looked at yet
 var _zone: Vector4 = Vector4.ZERO
@@ -894,13 +897,27 @@ func _build_floor(oak: bool, below: bool) -> void:
 	var sheet: PlaneMesh = PlaneMesh.new()
 	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / MapCam.now.page) * Ground3D.PX
 	_over.mesh = sheet
-	var om: ShaderMaterial = ShaderMaterial.new()
-	om.shader = load("res://view3d/over.gdshader") as Shader
-	om.set_shader_parameter(&"view", flat.above.get_texture())
-	om.render_priority = 20
-	_over.material_override = om
+	_over.material_override = _over_mat("over", 20)
 	_over.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_over)
+	_over_near = null
+	if MapCam.now.share > 0.0:
+		_over_plain = _over.material_override
+		_over_far = _over_mat("over_far", 20)
+		_over_near = MeshInstance3D.new()
+		_over_near.mesh = sheet
+		_over_near.material_override = _over_mat("over_near", 21)
+		_over_near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_over_near.visible = false
+		_over.add_child(_over_near)
+
+
+func _over_mat(how: String, order: int) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load("res://view3d/%s.gdshader" % how) as Shader
+	m.set_shader_parameter(&"view", flat.above.get_texture())
+	m.render_priority = order
+	return m
 
 
 ## The signs over `r` (world px), whose top lies `high` (units): the floor under it has them too, where nobody sees them.
@@ -1653,6 +1670,10 @@ func _stand_over(look: MapCam, high: float) -> void:
 	if sheet.size != size:
 		sheet.size = size
 	_over.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
+	var blurred: bool = cam.attributes != null
+	if _over_near.visible != blurred:
+		_over_near.visible = blurred
+		_over.material_override = _over_far if blurred else _over_plain
 
 
 ## What the window shows of the upper picture (Flat3D.ABOVE: names, speech), in px. An old map's lies flat at the player's height: as wide as at its row

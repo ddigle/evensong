@@ -79,9 +79,9 @@ func _go() -> void:
 	quit()
 
 
-## Px `p` of the upper picture on the window (its own px).
+## Px `p` of the upper picture on the window (its own px). The view's own middle is not the map's corner (View3D._set_middle).
 func _on_screen(p: Vector2) -> Vector2:
-	return _view.cam.unproject_position(_view.cards.lies(p)) * Vector2(root.size) / root.get_visible_rect().size
+	return _view.cam.unproject_position(_view.cards.lies(p) + _view.position) * Vector2(root.size) / root.get_visible_rect().size
 
 
 func _measure(v: VillagerView, low: bool) -> void:
@@ -89,7 +89,7 @@ func _measure(v: VillagerView, low: bool) -> void:
 	var top: Vector2 = c.loft_at + Vector2(0.0, v.tag.position.y + HeadName.TOP_Y)
 	var a: Vector2 = _on_screen(top)
 	var b: Vector2 = _on_screen(top + Vector2(UiText.width(v.tag.text), UiText.LINE))
-	var ground: Vector2 = _view.cam.unproject_position(_view.ground.at(c.at, 0.0 if low else MapCam.FIGURE_PX)) * Vector2(root.size) / root.get_visible_rect().size
+	var ground: Vector2 = _view.cam.unproject_position(_view.ground.at(c.at, 0.0 if low else MapCam.FIGURE_PX) + _view.position) * Vector2(root.size) / root.get_visible_rect().size
 	print("FILM letters_%s_%s: %s name %.1f x %.1f px, %.2f a px; its %s %.1f px from his %s at y=%.0f" % [_name, "under" if low else "over", v.id, b.x - a.x, b.y - a.y, (b.y - a.y) / UiText.LINE,
 		"top" if low else "foot", a.y - ground.y if low else ground.y - b.y, "feet" if low else "head", ground.y])
 

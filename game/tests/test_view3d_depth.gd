@@ -377,6 +377,17 @@ func _check_stands(main: Main, view: View3D) -> void:
 		var place: Vector3 = over * Vector3(half.x * at.x, 0.0, half.y * at.y)
 		check((view.cam.unproject_position(place) / window).distance_to((at + Vector2.ONE) / 2.0) < 0.002, "the sheet fills the window (%s)" % at)
 		check((on * cards.written(place)).distance_to((at + Vector2.ONE) / 2.0 * drawn) < 0.6, "and its px are where they are looked for (%s)" % at)
+	var had: CameraAttributes = view.cam.attributes
+	var drawn_by: PackedStringArray = []
+	for blur: CameraAttributes in [null, CameraAttributesPractical.new(), null] as Array[CameraAttributes]:  # a blurred picture goes by the depth: the letters have one then
+		view.cam.attributes = blur
+		view._follow(1.0 / 60.0)
+		drawn_by.append((view._over.material_override as ShaderMaterial).shader.resource_path.get_file().get_basename() + ("+" if view._over_near.visible else ""))
+	view.cam.attributes = had
+	view._follow(1.0 / 60.0)
+	check_eq(drawn_by, PackedStringArray(["over", "over_far+", "over"]), "what draws the sheet")
+	check(view._over_near.mesh == view._over.mesh and view._over_near.global_transform == view._over.global_transform
+		and view._over_near.material_override.render_priority > view._over_far.render_priority, "its two parts lie in one place, the near one drawn last")
 	var folk: VillagerView = VillagerView.new(&"miller")
 	folk.animate = false
 	folk.visible = true
