@@ -32,11 +32,63 @@ func run() -> Array[String]:
 			_check_same(map, by.sizes[map])
 			_check_again(map, by.sizes[map])
 			_check_deep(map, by.sizes[map])
+	_check_sorted()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
 	return failures
+
+
+## spawn_cells is in order on every map, on the surface with ash come and gone too, and a pack takes the tiles that are in it (looked up by halves).
+func _check_sorted() -> void:
+	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED) if map == Config.MAP_SURFACE else DungeonGen.build(1, DungeonSet.OLD.sizes[map], map)[0]
+		var a: Arena = K.game_arena(d, K.pinned("day"))
+		_check_order(a, "map %d" % map)
+		if map != Config.MAP_SURFACE:
+			continue
+		var near: Vector2i = Vector2i((d.altar_center_px() / Config.TILE).floor()) + Vector2i(26, 0)
+		var before: int = a.spawn_cells.size()
+		var ash: Array[Vector2i] = []
+		for x: int in 6:
+			var c: Vector2i = near + Vector2i(x, -x)
+			if not Purify.is_corrupted(d, c):
+				ash.append(c)
+				d.set_value(WorldData.Layer.CORRUPTION, c, 1)
+		a.spread_added(ash)
+		var most: int = a.spawn_cells.size()
+		_check_order(a, "the surface, ash come")
+		for c: Vector2i in ash.slice(0, 3):
+			d.set_value(WorldData.Layer.CORRUPTION, c, 0)
+		a.sync_world()
+		_check_order(a, "the surface, some of it gone")
+		check(not ash.is_empty() and most > before and a.spawn_cells.size() < most, "setup: %d tiles, then %d, then %d" % [before, most, a.spawn_cells.size()])
+
+
+func _check_order(a: Arena, what: String) -> void:
+	var sorted: Array[Vector2i] = a.spawn_cells.duplicate()
+	sorted.sort()
+	check(not sorted.is_empty() and a.spawn_cells == sorted, "%s: the spawn tiles are in order" % what)
+	var none: Array[Player] = []
+	var came: int = 0
+	var off: int = 0
+	for i: int in 12:
+		a.heretics.clear()
+		var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(sorted[i * (sorted.size() - 1) / 11]), HereticSim.HOUND)
+		var room: int = 0
+		var at: Vector2i = Aim.feet_cell(lead.pos)
+		for y: int in range(-3, 4):
+			for x: int in range(-3, 4):
+				var c: Vector2i = at + Vector2i(x, y)
+				var feet: Vector2 = Arena.spawn_feet(c)
+				room += int(c != at and sorted.has(c) and a.spawn_ok(feet, none) and Combat.line_clear(a.data, Combat.body_point(lead.pos), Combat.body_point(feet)))
+		came += a.spawn_pack(lead, none)
+		off += absi(a.heretics.size() - 1 - mini(room, lead.num_i("pack") - 1))
+		for h: HereticSim in a.heretics:
+			off += int(not sorted.has(Aim.feet_cell(h.pos)))
+	check(came > 0 and off == 0, "%s: a pack takes the tiles there are (%d came, %d wrong)" % [what, came, off])
+	a.heretics.clear()
 
 
 func _player(d: WorldData, at: Vector2) -> Player:
