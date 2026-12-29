@@ -2,6 +2,7 @@
 # 출력은 ../<이름>_f01.png: 칸을 순서대로 가로 한 줄로 이어 붙인 띠(칸 크기 그대로, 픽셀은 바이트 그대로 옮긴다).
 # 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py [strips|all] [--copy]   (all = 띠 + 대조표)
 # heavy_ground(내리찍기가 가른 땅)만 여기서 그린다(CRACKS): 금의 픽셀은 칸마다 같고 색만 식는다. 게임은 몸들 아래에, 돌리지 않고 그린다.
+# 낙석 둘은 색을 옮기고(EARTH), 착탄의 고리는 떼어 rocks_land_ground로 여기서 그린다: 녹색 고리가 적의 불처럼 보였다.
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/vfx/로 복사한다(--copy, test_skill_art가 md5와 칸 수를 확인).
 # sheet: 효과마다 칸을 1배(어두운 바닥과 풀밭)와 3배로 ../contact_f01.png.
 # /// script
@@ -22,7 +23,7 @@ FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 # Strip name -> what it is (the order of the contact sheet; SkillVfx.SHEETS in game/combat/skill_vfx.gd has the same names).
 EFFECTS = {
     "taunt": "도발 r64", "taunt_wide": "도발 r112 (이단 무리)", "slam": "땅 울리기 r40", "heal": "치유", "oath": "수호의 맹세 r64",
-    "holy": "성광 폭발 r24", "rain_land": "화살비 착탄 r32", "rocks_land": "낙석 착탄 r28", "crush": "내려치기 28/120",
+    "holy": "성광 폭발 r24", "rain_land": "화살비 착탄 r32", "rocks_land": "낙석 착탄 r28 (돌과 먼지)", "rocks_land_ground": "낙석 착탄의 고리(몸 아래)", "crush": "내려치기 28/120",
     "heavy": "내리찍기 24/90", "heavy_ground": "내리찍기가 가른 땅(몸 아래)", "sweep": "휩쓸기 26/240", "shield_break": "보호막 깨짐", "fire_out": "불 꺼짐 r20",
     "daze": "긴 기절", "stun_stars": "기절 별(반복)", "rain_warn": "화살비 예고 r32", "rocks_warn": "낙석 예고 r28",
     "blessing": "축복 r64(반복)", "mist": "회복 안개 r32(반복)",
@@ -39,6 +40,12 @@ CRACK_WIDE = 6.0                                                # two px wide up
 CRACK_HEAT = ["#3a2d24", "#613b18", "#b54c0b", "#f8a102", "#fbe179", "#f9edd5"]
 CRACK_FRAMES = [None, (9.0, 6.4), (99.0, 6.4), (99.0, 5.2), (99.0, 3.9), (99.0, 2.4)]     # (open to, the heat in the middle); frame 0: the swing
 HEAT_PX = 5.0
+# The rockfall's rust ramp was the foes' own fire (five in the crowd read its thick ring as a danger): its px go over to the dust's ramp of the same
+# recipe. The warning's rim is that ramp's palest with a dark line inside it, or it was lost on the village's stones by day. The blow's ring lies on the
+# ground under everybody, drawn here as the recipe has it (24 to 29 px, 2 px wide, then 1).
+EARTH = {"#8f3a22": "#6b5e4f", "#b8432f": "#9a8670", "#df7a4a": "#e6d6b0", "#f4b07a": "#fff4d6", "#1a0b09": "#1a1510"}
+RIM_LINE = (24.6, 26.6)                                         # px from the middle, where nothing else is drawn
+ROCK_RING = [(25, 2, "#c8b48f"), (27, 2, "#c8b48f"), (28, 1, "#9a8670"), (29, 1, "#9a8670"), (29, 1, "#6b5e4f"), None]
 DARK = (26, 23, 20, 255)
 GRASS = (92, 122, 54, 255)
 
@@ -80,16 +87,64 @@ def ground_frames():
     return out
 
 
+def rgba(c):
+    return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16), 255)
+
+
+def ring_frames():
+    out = []
+    for fr in ROCK_RING:
+        im = Image.new("RGBA", (68, 68), (0, 0, 0, 0))
+        if fr is not None:
+            r, wide, colour = fr
+            for y in range(68):
+                for x in range(68):
+                    d = r + 0.5 - math.hypot(x - 33.5, y - 33.5)     # px in from the ring's outer edge
+                    if 0 <= d < wide:
+                        im.putpixel((x, y), rgba(colour))
+                    elif -1 <= d < wide + 1:
+                        im.putpixel((x, y), rgba(EARTH["#1a0b09"]))
+        out.append(im)
+    return out
+
+
+def earthen(im, ringless):
+    """`im` in EARTH's colours, the warning's with RIM_LINE; `ringless`: the blow's without its ring, which is the px of the rust ramp and the dark ones
+    that only edge them."""
+    w, h = im.size
+    px = im.load()
+    rust = {rgba(c): rgba(e) for c, e in EARTH.items()}
+    edge = rgba("#1a0b09")
+    ring = {(x, y) for x in range(w) for y in range(h) if px[x, y] in rust and px[x, y] != edge} if ringless else set()
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for x in range(w):
+        for y in range(h):
+            if (x, y) in ring or px[x, y][3] == 0:
+                continue
+            near = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= x + dx < w and 0 <= y + dy < h]
+            if ringless and px[x, y] == edge and not any(px[q][3] and px[q] != edge and q not in ring for q in near):
+                continue
+            out.putpixel((x, y), rust.get(px[x, y], px[x, y]))
+    if not ringless:
+        for x in range(w):
+            for y in range(h):
+                if RIM_LINE[0] <= math.hypot(x - (w - 1) / 2, y - (h - 1) / 2) < RIM_LINE[1] and px[x, y][3] == 0:
+                    out.putpixel((x, y), rgba(EARTH["#1a0b09"]))
+    return out
+
+
 def frames_of(name):
     if name == "heavy_ground":
         return ground_frames()
+    if name == "rocks_land_ground":
+        return ring_frames()
     meta = json.loads((RAW / f"{name}.json").read_text(encoding="utf-8"))
     sheet = Image.open(RAW / f"{name}.png").convert("RGBA")
     out = []
     for f in meta["frames"]:
         r = f["frame"]
         out.append(sheet.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])))
-    return out
+    return [earthen(f, name == "rocks_land") for f in out] if name in ("rocks_land", "rocks_warn") else out
 
 
 def strip(name):

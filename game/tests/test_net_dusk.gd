@@ -88,7 +88,8 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", null, null, func(o: CliOptions) -> void:
 		o.test_no_spread = false
-		o.time_start = dusk - 44)  # the dusk comes 44 host ticks in: after the 42 of the checks below, 2 into the last 27
+		# The dusk comes this many host ticks in: after the 42 of the checks below and the second a count waits, 2 into the last 27.
+		o.time_start = dusk - 44 - Config.NET_COLLECTION_COUNT_TICKS)
 	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a session's new world has its small shrines")
 	check(SurfaceGen.entrance2_rect(r.surface.data).has_area() and r.s.log_for(Config.MAP_SURFACE).size() == 0,
 		"and the second entrance, all before the edit log starts")
@@ -127,8 +128,10 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 	_host_tick(r, 1)
 	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "format-29: and nothing again until the next change")
 	var last: int = Collection.total() - 1
-	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row (nothing in the game raises one yet)")
+	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row")
 	_host_tick(r, 1)
+	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "so soon after the last message a count alone waits")
+	_host_tick(r, Config.NET_COLLECTION_COUNT_TICKS)
 	var counted: Array[PackedByteArray] = _payloads(r.s.take_for(PEER), "rows")
 	if check(counted.size() == 1, "format-29: a count that changed: one collection message (%d)" % counted.size()):
 		var c: NetProtocol.RowsState = NetProtocol.decode_rows(counted[0])

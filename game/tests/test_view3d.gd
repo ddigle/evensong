@@ -947,6 +947,9 @@ func _check_sails(view: View3D) -> void:
 
 ## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
 func _check_pinwheel(main: Main, view: View3D) -> void:
+	var pot: Array = Cards3D.bodies().get(load(Cards3D.EVENING_POT), [&""])
+	var is_a: StringName = pot[0]
+	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRE_AT.has(is_a), "the evening's pot is a solid, its fire before it")
 	var thing: Node2D = Node2D.new()
 	var sp: Sprite2D = Sprite2D.new()
 	sp.texture = VillageView.TALES[&"miller"]

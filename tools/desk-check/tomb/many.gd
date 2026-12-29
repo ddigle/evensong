@@ -1,8 +1,9 @@
 extends SceneTree
-## Frame times in the open tomb's room (docs/design/foes.md, 발굴 5) with nobody, one pack for one, one for four (20 hounds) and the most there can be (30), every one of them awake
+## Frame times in the tomb's room (docs/design/foes.md, 발굴 5) with nobody, one pack for one, one for four (20 hounds) and the most there can be (30), every one of them awake
 ## and biting. For list.txt, which is to run by itself:
 ##   script|many.gd|--class=paladin --test-room=tomb --test-ally=archer,cleric,miner --test-no-creatures --weather=clear --test-no-spawns
-## Words, OUT's many.gd.txt: "MANY <hounds> hounds: <median> ms, 99% <ms>, worst <ms> over 600 frames"; pictures OUT/many_<hounds>.png.
+## Words, OUT's many.gd.txt: "MANY <hounds> hounds: <median> ms, 99% <ms>, worst <ms> over 600 frames". No pictures: the tomb stays shut and the
+## hounds are set down all at once, not as they come up in a fight (pack.gd).
 
 const FRAMES: int = 600
 
@@ -52,9 +53,6 @@ func _go() -> void:
 		_usec.sort()
 		print("MANY %d hounds: %.2f ms, 99%% %.2f ms, worst %.2f ms over %d frames" % [a.alive_heretics(), _usec[FRAMES / 2] / 1000.0, _usec[FRAMES * 99 / 100] / 1000.0,
 			_usec[FRAMES - 1] / 1000.0, FRAMES])
-		if not _blind and not _out.is_empty():
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("%s/many_%d.png" % [_out, n])
 	quit()
 
 
