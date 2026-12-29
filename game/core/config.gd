@@ -1896,6 +1896,27 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL (○ docs/design/foes.md, 발굴 5; offline only so far): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (more:
+## HERETIC_PER_PLAYER_PCT) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
+## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came, an elite root with the last. The root dead, it is won, and TOMB_REWARD
+## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
+## half a minute, 125 and 39 HP lost; 4 x 3 19 and 20, 91 and 27; 6 x 3 14 and 20, 164 and 63.
+const TOMB_FOOTPRINT: Vector2i = Vector2i(3, 2)
+const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
+const TOMB_SURE_TICKS: int = 5 * 60
+const TOMB_RISE_TICKS: int = 90
+const TOMB_PACK: int = 5
+const TOMB_PACKS: int = 3
+## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.
+const TOMB_ABREAST: int = 2
+const TOMB_STAGGER_TICKS: int = 20
+const TOMB_APART: Vector2i = Vector2i(3, 2)
+const TOMB_PACK_TICKS: int = 12 * 60
+const TOMB_CLEAR_PX: float = 40.0
+const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
+const TOMB_LIGHT_RADIUS_PX: int = 40
+const TOMB_LIGHT_ENERGY: float = 0.6
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4; offline only so far): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
