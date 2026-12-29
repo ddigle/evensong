@@ -134,10 +134,10 @@ void fragment() {
 		float p = A.a + (n.g - 0.5) * 0.12 - h * 0.085 + 0.045;
 		if (p > 0.66) {
 			wet = 1.0; slick = 0.0; EMISSION = vec3(0.0);
-			c = vec3(0.012, 0.011, 0.016);
+			c = mix(c * vec3(0.24, 0.31, 0.36), vec3(0.010, 0.013, 0.019), 0.25 + 0.65 * smoothstep(0.66, 0.92, p));    // shallow at its edge: the stones are seen through it
 			float band = texelFetch(dice, wrap(vec2(floor(d.x / 5.0 + sin(d.y * 0.7 + TIME * 0.5) * 0.6), d.y * 1.0 + 200.0), 512.0), 0).g;
-			EMISSION = mix(vec3(0.0030, 0.0026, 0.0038), vec3(0.0125, 0.0108, 0.0140), smoothstep(0.40, 0.75, band) * smoothstep(0.80, 0.68, p));    // black, with a breath of the walls on it
-			if (p < 0.675 && n.r > 0.40) { c = vec3(0.14, 0.13, 0.15); EMISSION = vec3(0.010, 0.009, 0.012); }    // the water's skin at its rim
+			EMISSION = mix(vec3(0.0022, 0.0030, 0.0042), vec3(0.0085, 0.0115, 0.0150), smoothstep(0.45, 0.80, band) * smoothstep(0.85, 0.68, p));    // a breath of the walls on it
+			if (p < 0.675 && n.r > 0.40) { c = vec3(0.12, 0.14, 0.16); EMISSION = vec3(0.007, 0.009, 0.012); }    // the water's skin at its rim
 			lean = vec2(0.0);
 		} else if (p > 0.60) { c *= mix(0.80, 0.42, smoothstep(0.60, 0.65, p)); lean *= 1.3; }
 	}
@@ -163,15 +163,15 @@ void light() {
 		float sh = pow(max(dot(normalize(mat3(VIEW_MATRIX) * normalize(vec3(wn.x * 1.6, wn.y, wn.z * 1.6))), half_), 0.0), 26.0);
 		DIFFUSE_LIGHT += slick * smoothstep(0.35, 0.8, sh) * ATTENUATION * LIGHT_COLOR / PI * vec3(0.16, 0.20, 0.12) / max(ALBEDO, vec3(0.01));
 	}
-	if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // black water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned
+	if (wet > 0.5 && !LIGHT_IS_DIRECTIONAL) {    // the water gives a lamp back in broken dashes, thickest where the lamp's mirror image would stand: drawn, not reckoned
 		vec3 to = (vec4(L, 0.0) * VIEW_MATRIX).xyz;
 		vec3 r = reflect((vec4(dv, 0.0) * VIEW_MATRIX).xyz, vec3(0.0, 1.0, 0.0));
 		vec2 q = floor(wp.xz * 32.0);
 		float side = atan(to.x, -to.z) - atan(r.x, -r.z);
 		float up = asin(clamp(to.y, -1.0, 1.0)) - asin(clamp(r.y, -1.0, 1.0));
 		float near = exp(-side * side * 7.0 - up * up * 2.5) + 0.6 * exp(-side * side * 260.0 - up * up * 1.5);
-		float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(q.y * 0.9 + TIME * 0.8) * 3.0) / 2.5), q.y * 11.0), 512.0)), 0).r;
+		float dash = texelFetch(dice, ivec2(mod(vec2(floor((q.x + sin(floor(q.y / 2.0) * 1.7 + TIME * 0.8) * 3.0) / 3.5), floor(q.y / 2.0) * 11.0), 512.0)), 0).r;
 		float on = step(1.0 - near * 0.20, dash);
-		DIFFUSE_LIGHT += (0.10 * exp(-side * side * 2.2 - up * up * 1.2) + on * (0.08 + 0.26 * near)) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;
+		DIFFUSE_LIGHT += (0.07 * exp(-side * side * 2.2 - up * up * 1.2) + on * 0.16 * near) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;
 	}
 }

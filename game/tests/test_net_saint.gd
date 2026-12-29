@@ -1139,4 +1139,14 @@ func _check_call_and_wipe_on_rig() -> void:
 	var hour: NetProtocol.WorldState = c.s.client.hour
 	check(c.s.client.tally_msgs == told + 1 and hour != null and hour.called == 2 and hour.called_at(WorldProgress.BOSS_SAINT)
 		and not hour.called_at(WorldProgress.BOSS_LEADER) and mirror != null and mirror.called, "one world message says so, and the saint's mirror is called")
+	f.frozen = true
+	f.wake(r.host.players_on(Config.MAP_DUNGEON2))
+	f.hit(f.sim.hp, c.peer)
+	_ticks_drawn(r, c, NetProtocol.boss_death_ticks() + r.delay * 2 + 4)
+	check(_mirror2(r, c).sim.state == BossSim.State.DEAD and r.host.called_bits() == 0, "killed: dead on the client too")
+	f.call_back()
+	_ticks_drawn(r, c, r.delay * 2 + 4)
+	mirror = _mirror2(r, c)
+	check(mirror.sim.state == BossSim.State.SLEEP and mirror.sim.pos == f.sim.home and mirror.sim.hp == f.sim.hp and mirror.pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole()),
+		"called again: the saint sleeps in its room there too, whole (%s, %d of %d)" % [BossSim.STATE_NAMES[mirror.sim.state], mirror.sim.hp, f.sim.hp])
 	_free_rig(r)

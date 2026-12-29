@@ -67,11 +67,12 @@ func _tile(x: int, y: int) -> void:
 				well.append(Vector2(x + i, y + j))
 	if not by_floor:
 		return
+	var bare: Array[DeepSpots.Spot] = _plan.spots.bare_about(x, y)
 	for j: int in PER:
 		for i: int in PER:
 			var p: Vector2 = Vector2(x + (i + 0.5) / PER, y + (j + 0.5) / PER)
 			_point((y * PER + j) * _plan.size.x * PER + x * PER + i, p, _off(p, rocks, 1.0), _off(p, dugs, 2.0), 0.0 if sick.is_empty() else _off(p, well, 1.5) - _off(p, sick, 1.5),
-				1.5 if sick.is_empty() else _off(p, sick, 1.5), not sick.is_empty())
+				1.5 if sick.is_empty() else _off(p, sick, 1.5), not sick.is_empty(), DeepSpots.under(p, bare))
 
 
 ## How far `p` lies from the nearest of these tiles, `most` at most.
@@ -81,9 +82,9 @@ static func _off(p: Vector2, tiles: PackedVector2Array, most: float) -> float:
 	return most
 
 
-## Point `k` of the pictures: `rock`, `dug`, `sick` = how far these lie, `into` = how much nearer sick ground is than sound. IMPL (the look the art was made
-## for): all numbers here.
-func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: float, any_sick: bool) -> void:
+## Point `k` of the pictures: `rock`, `dug`, `sick` = how far these lie, `into` = how much nearer sick ground is than sound, `bare` = how much of the paving
+## is lost here (DeepSpots). IMPL (the look the art was made for): all numbers here.
+func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: float, any_sick: bool, bare: float) -> void:
 	var lumps: FastNoiseLite = _ways.lumps
 	var second: bool = _plan.second
 	var n1: float = lumps.get_noise_2d(p.x * 0.17, p.y * 0.17)  # lumps of about three tiles
@@ -93,10 +94,13 @@ func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: floa
 	var way: float = _ways.way[k]
 	var soot: float = _ways.soot[k]
 	var earth: float = 0.36 * smoothstep(0.70, 0.0, rock) + 0.85 * smoothstep(1.6, 0.0, dug) + 0.60 * smoothstep(0.42, 0.80, n1) + 0.16 * n2 - 0.20 * way + (0.16 if second else 0.08)
+	if bare > 0.0:
+		earth = maxf(earth, 1.05 * smoothstep(0.0, 0.55, bare + 0.14 * n2))
 	var skin: float = 0.0
 	if any_sick:  # its shore wanders about half a tile, or it shows the tiles
 		skin = clampf(0.5 + into * 0.55 + (0.34 * lumps.get_noise_2d(p.x * 0.62 + 90.0, p.y * 0.62) + 0.22 * lumps.get_noise_2d(p.x * 1.5, p.y * 1.5 + 60.0)) * smoothstep(1.5, 0.8, sick), 0.0, 1.0)
 	var water: float = 0.33 + 0.50 * n4 - 0.30 * way * float(n4 < 0.75) - 0.25 * smoothstep(0.35, 0.0, rock) if second else 0.16 + 0.42 * n4 + 0.16 * smoothstep(1.0, 0.1, rock) - 0.30 * way
+	water *= 1.0 - 0.6 * bare  # in bare earth it looks like a hole
 	var ash: float = maxf(soot * 0.5 if second else soot * smoothstep(1.0, 0.25, rock), (0.40 if second else 0.62) * smoothstep(0.7, 0.05, rock) * smoothstep(0.10, 0.50, n3)) - 0.2 * way
 	var moss: float = clampf((0.58 if second else 0.52) * smoothstep(0.15, 0.60, n2 - n3 * 0.6) * smoothstep(1.0, 0.25, rock) - 0.3 * way, 0.0, 1.0) * (0.72 if dug <= 0.0 else 1.0)
 	k *= 4

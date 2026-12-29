@@ -297,7 +297,7 @@ var third: ThirdHit = ThirdHit.new(self)
 signal told(note: int, cell: Vector2i, n: int)
 ## The dungeon's ambush rooms (WorldRules.setup_arena; null: none).
 var ambush: Ambush = null
-## The first dungeon's chapel (Main: offline only so far; null: none).
+## The first dungeon's chapel (WorldRules.setup_arena; a guest's: only its priest at prayer, NetCombat; null: none).
 var chapel: Chapel = null
 ## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
@@ -307,7 +307,7 @@ var procession: Procession = null
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).
 var runner: Runner = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
-## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
+## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main).
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
 var road_on: bool = false
@@ -911,10 +911,14 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			ambush.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
+			if procession.priest != null:
+				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
 		if runner != null:
 			runner.step(self)
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
+		if chapel.priest != null:
+			chapel.priest.prayer = chapel.prayed if chapel.fill() > 0.0 else 0
 	if tomb != null and not players.is_empty():
 		edits.append_array(tomb.step(self, players))
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()) and not (tomb != null and tomb.fought(self, players)):

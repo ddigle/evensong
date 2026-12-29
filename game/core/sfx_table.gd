@@ -75,6 +75,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"whip_charge": [-20.0, 2, 1, "rsp_chainmail1", "고행자: 돌진", -3.0],
 	&"priest_chant": [-21.0, 2, 2, "sfx100v2_air_01", "이단 사제: 읊조림 (예고)", -5.0],
 	&"priest_cast": [-20.0, 2, 1, "dark_magic_02", "이단 사제: 술법"],
+	&"dark_prayer": [-21.0, 1, 2, "dark_magic_02", "이단의 기도가 끝남 (예배 방, 행렬)", -8.0],
+	&"runner_call": [-17.0, 1, 2, "sign_horn", "알리러 뛰는 이단: 뿔피리 (예고)"],
 	&"shield_hit": [-22.0, 3, 1, "sfx1_metal_08,sfx1_metal_10", "보호막이 막음", -4.0],
 	&"shield_break": [-20.0, 2, 1, "wm_wood_breaking_01,wm_wood_breaking_02", "보호막 깨짐"],
 	&"hound_growl": [-22.0, 2, 2, "dog_growl,dog_snarl,dog_grumble", "타락한 개: 으르렁 (예고)"],
@@ -87,6 +89,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"spit_hit": [-26.0, 2, 0, "wet_slime_13,wet_slime_16", "뱉은 것이 떨어짐"],
 	&"root_dug": [-21.0, 2, 1, "shovel", "뿌리 아가리를 파냄"],
 	&"snare": [-22.0, 2, 1, "sfx1_spring_06,sfx1_spring_08", "덫에 걸림"],
+	&"tomb_open": [-18.0, 1, 2, "stone_door", "봉인된 무덤이 열림", -5.0],
+	&"boss_called": [-23.0, 1, 1, "quake", "부른 보스가 제 방에 다시 섬", -5.0],
 	# boss 1
 	&"boss_wake": [-17.0, 1, 2, "rsp_giant2", "보스 1: 깨어남"],
 	&"boss_warn_cleave": [-19.0, 1, 2, "tiny_metal_knife_scrape_03", "보스 1: 베기 예고"],
@@ -137,6 +141,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"stroke": [-27.0, 1, 1, "cure8", "함께 사는 생물을 쓰다듬음", 5.0],
 	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
 	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
+	&"pilgrim": [-26.0, 1, 1, "sign_hand_bell", "순례자의 손종: 제단에 닿음, 떠남"],
 	# the altar and the prayer
 	&"prayer_start": [-21.0, 1, 2, "bell_ding3", "기도 시작", -5.0],
 	&"prayer_turn": [-22.0, 1, 2, "bell_ding2", "내 차례"],
@@ -157,12 +162,15 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"gear_break": [-19.0, 1, 2, "wm_metal_slam_01", "장비가 부서짐", 3.0],
 	&"craft_hand": [-25.0, 2, 1, "rsp_cloth,rsp_cloth_heavy", "만들기: 손"],
 	&"craft_wood": [-25.0, 2, 1, "tiny_handsaw", "만들기: 작업대"],
+	&"craft_food": [-24.0, 2, 1, "rsp_bubble,rsp_bubble2,rsp_bubble3", "만들기: 요리", -7.0],
 	&"craft_alchemy": [-24.0, 2, 1, "rsp_bubble,rsp_bubble2,rsp_bubble3", "만들기: 조제대"],
 	&"craft_anvil": [-23.0, 2, 1, "anvil", "만들기: 모루"],
 	&"hammer_hit": [-18.0, 1, 1, "anvil", "망치질: 때가 맞음", 5.0],
 	&"hammer_miss": [-26.0, 1, 1, "wm_hammer_02", "망치질: 빗나감", -5.0],
 	&"gear_first": [-17.0, 1, 2, "bell_ding3", "첫 은 장비", -7.0],
 	&"craft_relic": [-23.0, 2, 1, "bell_ding3", "만들기: 성물 제작대"],
+	&"vow_kept": [-19.0, 1, 1, "sign_vow_kept", "다짐을 지킴"],
+	&"vow_broken": [-22.0, 1, 1, "sign_vow_broken", "다짐이 깨짐"],
 	&"chest_open": [-26.0, 1, 1, "creak2", "상자 열기"],
 	&"chest_close": [-26.0, 1, 1, "tiny_drawer_close_01", "상자 닫기"],
 	&"chest_move": [-29.0, 2, 0, "dropLeather", "상자에 넣고 꺼내기"],
@@ -180,12 +188,13 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
+	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
 	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
-	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"select": 60, &"note": 250,
+	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }
 
 static var _split: Dictionary[StringName, PackedStringArray] = {}

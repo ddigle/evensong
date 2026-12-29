@@ -54,6 +54,7 @@ func first(threads: int = THREADS, soon: bool = true) -> void:
 	_all(func(i: int) -> void: shape.lay(Rect2i(-DeepShape.PAST - 1, rows.x + i, plan.size.x + 2 * DeepShape.PAST + 2, 1)), rows.y - rows.x, threads, soon)
 	WorkerThreadPool.wait_for_task_completion(paths)
 	WorkerThreadPool.wait_for_task_completion(depth)
+	plan.spots = DeepSpots.new(plan, ways)
 	ground = DeepGround.new(plan, ways)
 	_all(func(y: int) -> void: ground.lay(Rect2i(0, y, plan.size.x, 1)), plan.size.y, threads, soon)
 	var from: Vector2i = DeepLot.of(-Vector2i.ONE * DeepShape.PAST)
