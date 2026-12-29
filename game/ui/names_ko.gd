@@ -1028,8 +1028,9 @@ const PROCESSION: Dictionary[StringName, String] = {&"prays": "이단의 행렬�
 	&"stopped": "이단의 행렬이 멈췄습니다 · 땅은 무사합니다", &"done": "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다",
 	&"none": "이단의 행렬은 오지 않았습니다"}
 ## The chapel (Chapel; 임시 글).
-const CHAPEL: Dictionary[StringName, String] = {&"seen": "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요",
-	&"broken": "기도가 끊겨 남은 이단들이 비틀거립니다", &"done": "기도가 끝나 이단들이 보호막을 둘렀습니다"}
+const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
+const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
+const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
 ## The last one of a fight runs for help (Runner; 임시 글).
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
@@ -1051,7 +1052,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
 	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
-	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT}
+	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
+	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

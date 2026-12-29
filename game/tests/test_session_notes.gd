@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_room(main, p)
 	_check_bag(main, p)
 	_check_call(main, p)
+	_check_named(main, p)
 	main.net.client = null
 	main.net.role = role
 	_check_clock_hold()
@@ -36,6 +37,43 @@ static func _session_tick(main: Main, n: int = 1) -> void:
 static func _clear_notes(main: Main) -> void:
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
+
+
+## The name over an elite near a guest is the one of its two tricks the host's record says, as alone (Main._update_trick_names).
+func _check_named(main: Main, p: Player) -> void:
+	main.net.client._combat_on(Config.MAP_SURFACE, main.world)
+	var a: Arena = main.net.client.combat.arena
+	var h: HereticSim = HereticSim.new()
+	h.id = 9
+	h.make(HereticSim.CROSSBOW, true)
+	h.pos = p.sim_position + Vector2(40.0, 0.0)
+	a.heretics.append(h)
+	for trick: bool in [false, true]:
+		h.trick = trick
+		main.net.client.combat_view.sync([p] as Array[Player], true)
+		main._update_trick_names()
+		var node: Heretic = main.net.client.combat_view.heretics.get(h.id, null)
+		check(node != null and node.trick_name != null and node.trick_name.visible and node.trick_name.text == NamesKo.trick(h), "a guest sees its name (its other trick: %s)" % trick)
+	main.net.client.drop_combat()
+	main.net.client.combat = null
+	main._update_trick_names()  # with nothing left to name
+	var guest: SessionClient = main.net.client
+	main.net.client = null
+	main.net.role = NetSession.Role.HOST
+	main.net.options = CliOptions.current()
+	main.net.host = SessionHost.new(main.net)
+	main.net.host.arenas[Config.MAP_SURFACE] = main.arenas[Config.MAP_SURFACE]
+	main.net.host.views[Config.MAP_SURFACE] = main.combat_views[Config.MAP_SURFACE]
+	main.arenas[Config.MAP_SURFACE].heretics.append(h)
+	main.combat_views[Config.MAP_SURFACE].sync([p] as Array[Player], true)
+	main._update_trick_names()
+	var hosts: Heretic = main.combat_views[Config.MAP_SURFACE].heretics.get(h.id, null)
+	check(hosts != null and hosts.trick_name != null and hosts.trick_name.visible, "and so does the host")
+	main.arenas[Config.MAP_SURFACE].heretics.erase(h)
+	main.net.host = null
+	main.net.options = null
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = guest
 
 
 ## start-3: the host lifts the altar (its state's carrying flag comes to this player): said once as it happens, as offline.

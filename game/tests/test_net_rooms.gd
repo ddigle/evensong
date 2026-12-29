@@ -6,6 +6,8 @@ extends "res://tests/test_net_combat.gd"
 ##   - the tomb: a guest's F asks the host, his friends hear who, any second one opens it; its packs are of the players there; won, it is empty and its
 ##     reward lies on every machine
 ##   - the first dungeon's runner: the "!" stands over him on a guest's machine while he runs; how he set out and ended is told to all on the map
+##   - the first dungeon's chapel: the priest's ring closes and his halo fills on a guest's machine as on the host's, one who comes later sees it as far as
+##     it is, and everybody on the map is told as it is seen and as it ends
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
 ## What each machine was told: [note, tile, number, map].
@@ -18,6 +20,7 @@ func run() -> Array[String]:
 	await _check_ambush()
 	await _check_tomb()
 	await _check_runner()
+	await _check_chapel()
 	return failures
 
 
@@ -231,3 +234,59 @@ func _check_runner() -> void:
 	_tick(r, 8)
 	check(_told[421] == [runs, [NetProtocol.Note.RUNNER_CAUGHT, runs[1], 0, Config.MAP_DUNGEON]], "caught: told (%s)" % [_told])
 	_free_rig(r)
+
+
+func _check_chapel() -> void:
+	_host_told.clear()
+	_told.clear()
+	var r: Rig = _rig("paladin", true)
+	r.s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _host_told.append([note, cell, n, map]))
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	if not check(a.chapel != null and a.tricks_on and r.host.arenas[Config.MAP_SURFACE].chapel == null, "the host's first dungeon has it, and named elites"):
+		_free_rig(r)
+		return
+	var guest: Client = _join(r, 431, "archer")
+	var late: Client = _join(r, 432, "cleric")
+	_listen(guest)
+	for m: NetMember in [r.s.local, hm(r, guest)] as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON)
+	_tick(r, 8)
+	var at: Vector2 = a.chapel.gather_for_test(a)
+	var priest: HereticSim = a.chapel.priest
+	for m: NetMember in [r.s.local, hm(r, guest)] as Array[NetMember]:
+		m.player.teleport(at)
+	_tick(r, 60)
+	var seen: Array = [NetProtocol.Note.CHAPEL_SEEN, Aim.feet_cell(priest.pos), 0, Config.MAP_DUNGEON]
+	check(a.chapel.prayed > 30 and _host_told == [seen] and _told[431] == [seen], "seen: told on both (%s, %s)" % [_host_told, _told])
+	var there: Arena = _mirror(r, guest)
+	check(there.chapel != null and there.chapel.priest != null and there.chapel.priest.id == priest.id and absi(there.chapel.prayed - a.chapel.prayed) <= 1
+		and absf(there.chapel.ring_px() - a.chapel.ring_px()) < 0.2,
+		"the ring on the guest's machine is the host's (%d of %d)" % [there.chapel.prayed, a.chapel.prayed])
+	check_eq(HereticKindsView.at_prayer(there), there.chapel.priest, "and his is the halo")
+	r.host.move_to_map(hm(r, late), Config.MAP_DUNGEON)
+	hm(r, late).player.teleport(at)
+	_tick(r, 12)
+	var theirs: Arena = _mirror(r, late)
+	check(theirs.chapel != null and theirs.chapel.priest != null and absi(theirs.chapel.prayed - a.chapel.prayed) <= 2, "one who comes later sees it as far as it is")
+	a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS - 1
+	_tick(r, 8)
+	there = _mirror(r, guest)
+	check(priest.alive() and priest.shield > 0 and there.chapel.ring_px() == 0.0, "done: no ring round him who lives")
+	var end: Array = _told[431].back()
+	check_eq([_told[431].size(), end[0]], [2, NetProtocol.Note.CHAPEL_DONE], "and told (%s)" % [_told])
+	a.chapel.prayed = 60
+	_told[431].clear()
+	a.hit_heretic(priest, 9999, hm(r, guest).player.get_instance_id())
+	_tick(r, 8)
+	var last: Array = _told[431].back()
+	check_eq([_told[431].size(), last[0]], [1, NetProtocol.Note.CHAPEL_BROKEN], "the priest dead: told (%s)" % [_told])
+	there = _mirror(r, guest)
+	check(there.chapel.ring_px() == 0.0 and HereticKindsView.at_prayer(there) == null, "no ring any more")
+	_free_rig(r)
+
+
+## Guest `c`'s picture of its map at the host's own tick.
+static func _mirror(r: Rig, c: Client) -> Arena:
+	c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+	return c.s.client.combat.arena

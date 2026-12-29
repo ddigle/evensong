@@ -5,6 +5,9 @@ extends "res://tools/fight_bot.gd"
 ## (Two seeds whose rooms are alike round where he starts give the same fight.) Its lines end with when (seconds) the prayer was seen, broken off or done.
 
 
+var _said: Array[int] = []
+
+
 func title() -> String:
 	return "chapel"
 
@@ -17,13 +20,17 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	if a.chapel == null:
 		return "no chapel"
 	p.teleport(a.chapel.gather_for_test(a))
+	_said.clear()
+	a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: _said.append(note))
 	return ""
 
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.first = a.chapel.priest
-	for e: StringName in a.chapel.take_events():
-		bot.fight.note += "%s@%d " % [e, bot.fight.seconds]
+	for note: int in _said:
+		var word: String = NetProtocol.Note.find_key(note)
+		bot.fight.note += "%s@%d " % [word.to_lower().trim_prefix("chapel_"), bot.fight.seconds]
+	_said.clear()
 
 
 func won(a: Arena) -> bool:

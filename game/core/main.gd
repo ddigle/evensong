@@ -1797,15 +1797,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
-	if QuietRooms.AMBUSHES.has(id):
-		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
-			a.chapel = Chapel.new()
-			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
-			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
 	a.told.connect(_on_told.bind(id))
-	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
@@ -3402,23 +3396,18 @@ func _note_procession() -> void:
 		hud.note(NamesKo.procession_said(e, a.procession.place - a.data.altar_center_px()), Config.NOTE_GOAL_MS)
 
 
-## The chapel's prayer as this player first sees it, broken off and done: said.
-func _note_chapel() -> void:
-	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
-	if a == null or a.chapel == null:
-		return
-	for e: StringName in a.chapel.take_events():
-		hud.note(NamesKo.CHAPEL[e], Config.NOTE_GOAL_MS)
-
-
 ## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
 ## (Arena.told), the host's in a session (NetSession.told).
 func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if hud == null or player == null:
 		return
+	var near: bool = cell != Walls.NO_CELL and player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
 	if note == NetProtocol.Note.RUNNER_RUNS:
-		_runner_ours = player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
-	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours:
+		_runner_ours = near
+	elif note == NetProtocol.Note.CHAPEL_SEEN:
+		_prayer_ours = near
+	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours \
+			or note in [NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE] and not (_prayer_ours or near):
 		return
 	var friend: String = ""
 	if _in_session() and net.members.has(n) and net.members[n] != net.local:
@@ -3447,6 +3436,8 @@ var _tomb_sure: int = 0
 ## Whether the heretic who ran for help last (Runner: one at a time) ran from a fight near the local player: how it ends is told him too, wherever he
 ## has got to after him.
 var _runner_ours: bool = false
+## The same of the chapel's prayer; who came near only later is told the rest too.
+var _prayer_ours: bool = false
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -3456,9 +3447,9 @@ var _named_elite: int = -1
 
 
 func _update_trick_names() -> void:
-	var a: Arena = arenas.get(current_map, null)
-	var v: CombatView = _combat_view_of(current_map)
-	if a == null or v == null or not a.tricks_on or _in_session():
+	var a: Arena = arena_here()
+	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
+	if a == null or v == null or not is_instance_valid(v) or not a.tricks_on:
 		return
 	var best: int = -1
 	var least: float = INF
@@ -3483,7 +3474,6 @@ func _update_trick_names() -> void:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
-	_note_chapel()
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_note_procession()
 	_note_loaded_bag()
