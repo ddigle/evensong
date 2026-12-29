@@ -24,7 +24,7 @@ extends Node
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the top alone: a hat and a top; _empty none, _full all
-##            (borrowed icons), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
+##            (all but the top as bright outlines: no items yet), _pad the controller on the hat; _named the other look, _two that look with places for a hat and
 ##            a top alone; _pad_empty, _named_empty, _named_pad none worn, the controller on the cloak's empty slot
 ##   makes    the silver ingot's card: what it makes, a weapon now and the armour not yet; _chest one in a chest, _sell at the merchant's, _pad the
 ##            controller on it; _many the planks', more than a row holds; _named with words before the icons; _log the
