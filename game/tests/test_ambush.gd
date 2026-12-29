@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## last an elite (deep in; nearer the arrival one that bears a crystal), its size by the players, its rest, and that it keeps the elites' rest.
 
 const K := preload("res://tests/test_kinds.gd")
+const C := preload("res://tests/test_combat.gd")
 
 var _nodes: Array[Node] = []
 
@@ -32,6 +33,7 @@ func run() -> Array[String]:
 	_check_maps()
 	_check_eyes()
 	_check_again()
+	_check_round_home()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -944,3 +946,29 @@ func _check_main() -> void:
 	check(a.ambush.came.is_empty() and a.ambush.beaten == 1 and not main.hud._note_texts.has(NamesKo.AMBUSH_BEATEN), "left before the end: nothing is said")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Drawn off into a dead end, a wall between it and its room: one of a wave comes home round it; walled in, it stays where that leaves it and does not
+## try again for good; any other foe stops at the wall as ever.
+func _check_round_home() -> void:
+	for how: String in ["round", "shut", "no wave's"]:
+		var d: WorldData = C.open_world(Vector2i(40, 24))
+		for y: int in range(6, 19):
+			C.wall(d, Vector2i(20, y))
+		if how == "shut":
+			for y: int in 24:
+				C.wall(d, Vector2i(20, y))
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(24, 12)), HereticSim.HOUND)
+		h.home = C.feet(Vector2i(12, 12))
+		h.post = Vector2i(12, 12) if how != "no wave's" else Vector2i(-1, -1)
+		var p: Player = Player.new()
+		p.setup(d, "paladin", C.feet(Vector2i(38, 22)))
+		p.vitals.hp = 0
+		add_node(p)
+		var ps: Array[Player] = [p]
+		K.ticks(a, ps, 900)
+		var at: Vector2 = h.pos
+		check((Aim.feet_cell(at) == Vector2i(12, 12)) == (how == "round"), "%s: after a while it stands on %s" % [how, Aim.feet_cell(at)])
+		K.ticks(a, ps, 300)
+		check(h.pos == at and h.state == HereticSim.State.IDLE and h.march.is_empty(), "%s: and there it rests" % how)

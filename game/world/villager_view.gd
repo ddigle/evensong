@@ -97,6 +97,11 @@ func show_name(on: bool, player_feet: Vector2 = Vector2.INF) -> void:
 	tag.position.y = _name_y(player_feet.is_finite() and body_px.intersects(Rect2(-w / 2.0, TOP_Y - UiText.LINE, w, UiText.LINE)))
 
 
+## Whether its name shows, under its feet.
+func named_low() -> bool:
+	return tag.visible and tag.position.y == _name_y(true)
+
+
 static func _name_y(under: bool) -> float:
 	return float((UNDER_Y if under else TOP_Y - UiText.LINE) - HeadName.TOP_Y)
 
