@@ -682,6 +682,12 @@ const RISE_SIZE: int = 13
 ## where it left the hand is refused (the host clamps it to the range; the slack takes float rounding).
 const FLASK_RANGE_SLACK_PX: float = 1.0
 const SHOT_EVENTS_MAX: int = 255
+## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
+## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
+## know is passed over alone (NetCombat.on_shots), the events round it are taken.
+enum Note { AMBUSHED, AMBUSH_BEATEN }
+const NOTE_SIZE: int = 8
+const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
 ## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
@@ -1215,7 +1221,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NEAR_MISS, FIGHT }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE, CAST, CAST_MARK, NEAR_MISS, FIGHT, NOTE }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -1257,7 +1263,7 @@ class ShotEvent:
 	var cell: Vector2i = Vector2i.ZERO
 	var hp: int = 0
 	## v29: CAST: `item` the choice skill, `pos` where its caster stood, `angle` its way, where it comes down in order and, a star each, on whom
-	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit.
+	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
 	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
@@ -3076,6 +3082,14 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u32(at + 5, maxi(e.ticks, 0))
 			for k: int in FightRecord.DID_COUNT:
 				out.encode_u32(at + FIGHT_ROW_AT + 4 * k, maxi(e.row[k], 0) if k < e.row.size() else 0)
+		elif e.kind == ShotEvent.Kind.NOTE:
+			out.resize(at + NOTE_SIZE)
+			out.encode_u8(at, ShotEvent.Kind.NOTE)
+			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
+			out.encode_u8(at + 2, e.id)
+			out.encode_u16(at + 3, NOTE_NOWHERE if e.cell == Walls.NO_CELL else e.cell.x)
+			out.encode_u16(at + 5, NOTE_NOWHERE if e.cell == Walls.NO_CELL else e.cell.y)
+			out.encode_u8(at + 7, clampi(e.count, 0, 255))
 		elif is_boss_event(e.kind):
 			_put_boss_event(out, e, map)  # M12c; 2-4c: the attack by its map's list, RISE
 		elif is_foe_event(e.kind):
@@ -3266,6 +3280,18 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE
+		elif e.kind == ShotEvent.Kind.NOTE:
+			if at + NOTE_SIZE > bytes.size():
+				return s
+			e.sub = bytes.decode_u8(at + 1)  # any: who is told passes over what it does not know
+			e.id = bytes.decode_u8(at + 2)
+			e.cell = Vector2i(bytes.decode_u16(at + 3), bytes.decode_u16(at + 5))
+			if e.cell == Vector2i(NOTE_NOWHERE, NOTE_NOWHERE):
+				e.cell = Walls.NO_CELL
+			e.count = bytes.decode_u8(at + 7)
+			if not valid_map(e.id):
+				return s
+			at += NOTE_SIZE
 		elif is_boss_event(e.kind):
 			var size: int = boss_event_size(e.kind)
 			if at + size > bytes.size() or not _get_boss_event(bytes, at, e, s.map):

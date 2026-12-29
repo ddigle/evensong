@@ -1100,6 +1100,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	if combat.won != null and s.local != null:
 		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
 	combat.won = null
+	for note: NetProtocol.ShotEvent in combat.told:
+		s.told.emit(note.sub, note.cell, note.count, note.id)
+	combat.told.clear()
 
 
 ## M9c: the own skill state as the host has it (cooldowns, the class meter; the HUD's skill row and this machine's refusals read

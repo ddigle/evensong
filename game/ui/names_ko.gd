@@ -1023,6 +1023,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## What an arena has said to those on its map (Arena.told).
+const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"

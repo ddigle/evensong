@@ -478,6 +478,7 @@ func _ready() -> void:
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
+		net.told.connect(_on_told)
 		net.fight_won.connect(_on_fight_won)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
@@ -1793,8 +1794,6 @@ func ensure_combat(id: int) -> bool:
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	if QuietRooms.AMBUSHES.has(id):
-		a.ambush = Ambush.new()
-		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
@@ -1806,6 +1805,7 @@ func ensure_combat(id: int) -> bool:
 		a.procession = Procession.new()
 	if id == Config.MAP_DUNGEON:
 		a.runner = Runner.new()
+	a.told.connect(_on_told.bind(id))
 	a.tricks_on = true
 	a.third.on = true
 	a.road_on = true
@@ -3361,9 +3361,6 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
-## The ambushes sprung (x) and beaten (y) on arena `_ambush_seen_on` at the last look (_note_ambush).
-var _ambushes_seen: Vector2i = Vector2i.ZERO
-var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 
@@ -3431,18 +3428,14 @@ func _note_tomb() -> void:
 			Sfx.play(&"knife_ready", player.sim_position)
 
 
-## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
-func _note_ambush() -> void:
-	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
-	var n: Vector2i = Vector2i(a.ambush.sprung, a.ambush.beaten) if a != null and a.ambush != null else Vector2i.ZERO
-	if a != _ambush_seen_on:
-		_ambush_seen_on = a
-	elif n.y > _ambushes_seen.y:
-		hud.note(NamesKo.AMBUSH_BEATEN, Config.NOTE_GOAL_MS)
-	elif n.x > _ambushes_seen.x:
-		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
+## What there is to say of where the local player is (NetProtocol.Note; the tile and the number are the words' own): his arena's word offline
+## (Arena.told), the host's in a session (NetSession.told).
+func _on_told(note: int, _cell: Vector2i, _n: int, _map: int) -> void:
+	if hud == null or player == null:
+		return
+	hud.note(NamesKo.TOLD[note], Config.NOTE_GOAL_MS)
+	if note == NetProtocol.Note.AMBUSHED:
 		Sfx.play(&"knife_ready", player.sim_position)
-	_ambushes_seen = n
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -3479,7 +3472,6 @@ func _update_trick_names() -> void:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
-	_note_ambush()
 	_note_chapel()
 	_note_runner()
 	_note_tomb()

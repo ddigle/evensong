@@ -104,6 +104,9 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	a.day = day
 	if spread != null and spread.data == a.data:
 		a.spread = spread
+	if QuietRooms.AMBUSHES.has(a.map_id):
+		a.ambush = Ambush.new()
+		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))
 
 
 ## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.
