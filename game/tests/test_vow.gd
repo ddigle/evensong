@@ -268,6 +268,20 @@ func _check_saint() -> void:
 		main.hud._note_texts.clear()
 		main._watch_vow(f)
 		check_eq(_said(main, told), where[1], "told %s" % where[2])
+	# Home to put it away, and back with another piece still on him: told again, there and at the room.
+	main.travel(Config.MAP_SURFACE)
+	main._physics_process(TICK)
+	inv.put_on(Gear.PART_HAT, null)
+	inv.slots[9] = ItemStack.new(&"armor_t2", 1, 0)
+	told = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	main.travel(Config.MAP_DUNGEON2)
+	for at: Vector2 in [far, by_room] as Array[Vector2]:
+		p.teleport(at)
+		main.hud._note_texts.clear()
+		main._physics_process(TICK)
+		check(_said(main, told), "come back with another: told at %s (%s)" % [at, str(main.hud._note_texts)])
+	inv.slots[9] = null
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
 	f.wake([p] as Array[Player])
 	main.hud._note_texts.clear()
 	main._watch_vow(f)
@@ -300,10 +314,49 @@ func _check_saint() -> void:
 	p.meal.soup = 0
 	_wake(main, f)
 	check_eq(main.vow.taken, DRY, "nothing works on: it holds")
-	p.vitals.hp = 40
-	inv.slots[7] = ItemStack.new(&"potion_healing", 1, 0)
+	for id: StringName in [DRY, IRON] as Array[StringName]:
+		for class_id: String in _classes():
+			var blows: String = "%d번" % Vow.number(id, "blows", class_id)
+			check(NamesKo.vow_asks(id, class_id).contains(blows) and NamesKo.vow_now(id, f.record, 1, class_id).contains("0/%d" % Vow.number(id, "blows", class_id))
+				and NamesKo.vow_now(id, f.record, 1, class_id).count("·") == 2, "%s, %s: both it asks, in the card and under the bar" % [id, class_id])
+	# What is refused is not used; the holy water poured is.
+	inv.slots[7] = ItemStack.new(&"mushroom_soup", 1, 0)
 	p.action_slot = 7
-	p.action_grade = 0
+	p.meal.soup = Config.SOUP_AGAIN_TICKS + 1
+	var used: int = p.bottles_used
+	main.potion_impact(p, &"mushroom_soup", Config.DRINK_ANIM)
+	check(p.bottles_used == used and inv.stack_at(7) != null, "a soup refused: not used")
+	p.meal.soup = 0
+	inv.slots[7] = ItemStack.new(Purify.HOLY_WATER, 1, 0)
+	var foul: Vector2i = Vector2i(p.sim_position / Config.TILE)
+	main.current_world().data.set_value(WorldData.Layer.CORRUPTION, foul, 1)
+	main.holy_water_impact(p, foul)
+	check(p.bottles_used == used + 1 and inv.stack_at(7) == null, "holy water poured: used")
+	main.holy_water_impact(p, foul)
+	check_eq(p.bottles_used, used + 1, "none left to pour: not used")
+	main._watch_vow(f)
+	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "holy water: broken")
+	main.hud._note_texts.clear()
+	_fell(main, f)
+
+	# A drink says that it was drunk, not that it works on.
+	_call(main, DRY)
+	_wake(main, f)
+	inv.slots[7] = ItemStack.new(&"potion_buff", 1, ItemDB.Grade.COMMON)
+	p.action_slot = 7
+	p.action_grade = ItemDB.Grade.COMMON
+	main.potion_impact(p, &"potion_buff", Config.DRINK_ANIM)
+	main._watch_vow(f)
+	check(p.vitals.buffed() and main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a strengthening one: broken by the drinking (%s)" % str(main.hud._note_texts))
+	main.hud._note_texts.clear()
+	p.vitals.clear_effects()
+	_fell(main, f)
+	_call(main, DRY)
+	_wake(main, f)
+	p.vitals.hp = 40
+	inv.slots[7] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+	p.action_slot = 7
+	p.action_grade = ItemDB.Grade.COMMON
 	main.potion_impact(p, &"potion_healing", Config.DRINK_ANIM)
 	check(inv.stack_at(7) == null, "setup: drunk")
 	main._watch_vow(f)

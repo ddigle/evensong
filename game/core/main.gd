@@ -600,6 +600,7 @@ func current_world() -> GameWorld:
 ## M3a: shows map `to` (the other one hidden first: a hidden world's darkness does not apply) and
 ## moves the target marker into it.
 func _show_map(to: int) -> void:
+	_vow_told = 0
 	if not worlds.has(to):
 		return
 	for id: int in worlds:
@@ -2859,7 +2860,8 @@ func _take_vow(r: Crafting.Recipe) -> void:
 	_tell_vow()
 
 
-## How near the player had come to the boss of his vow when he was last told what would break it: 0 not yet, 1 in his dungeon, 2 at his room.
+## How near the player had come to the boss of his vow when he was last told what would break it: 0 not yet on this map (_show_map), 1 in his dungeon,
+## 2 at his room.
 var _vow_told: int = 0
 ## What he had used up by the time the fight began (Player.bottles_used).
 var _vow_bottles: int = 0
@@ -2868,18 +2870,19 @@ var _vow_bottles: int = 0
 ## Says what the player has now that would break his vow, if anything.
 func _tell_vow() -> void:
 	var what: Array = Vow.holding(vow.taken, player)
-	if not what.is_empty():
-		hud.note(NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held(what)}), Config.NOTE_GOAL_MS)
+	var text: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held(what)}) if not what.is_empty() else ""
+	if not text.is_empty() and not hud.noting(text):
+		hud.note(text, Config.NOTE_GOAL_MS)
 
 
 ## `f` still sleeps: told once as he comes to its dungeon and once as he comes to its room, each time he goes there.
 func _tell_on_the_way(f: BossFight) -> void:
-	var there: bool = current_map == (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON)
-	var near: bool = there and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position)
-	var now: int = 2 if near else 1 if there else 0
+	if current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON):
+		return
+	var now: int = 2 if f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) else 1
 	if now > _vow_told:
+		_vow_told = now
 		_tell_vow()
-	_vow_told = now if now != 1 else maxi(_vow_told, 1)
 
 
 ## Each step of `f`'s arena, after its fight's word (_log_boss): whether the vow taken with its call still holds, and the line that says how it stands.
@@ -2903,18 +2906,20 @@ func _watch_vow(f: BossFight) -> void:
 			vow.begun = true
 			_vow_unsaved = true
 			_vow_bottles = player.bottles_used
-		why = "fell" if player.vitals.life != Vitals.Life.ALIVE else "held" if not what.is_empty() else _vow_broken_by(f.record)
+		why = _vow_broken_by(f.record, what)
 	if not why.is_empty():
 		_vow_broken(why, f.record, what)
 	else:
 		hud.vow_line = NamesKo.vow_now(vow.taken, f.record, player.get_instance_id(), player.class_id()) if awake else ""
 
 
-## What of the vow the fight `r` has broken by now ("" = nothing).
-func _vow_broken_by(r: FightRecord) -> String:
+## What of the vow the fight `r` has broken by now, the player having `what` (Vow.holding); "" = nothing. A drink says so, not that it works.
+func _vow_broken_by(r: FightRecord, what: Array) -> String:
+	if player.vitals.life != Vitals.Life.ALIVE:
+		return "fell"
 	if Vow.number(vow.taken, "dry", player.class_id()) > 0 and player.bottles_used > _vow_bottles:
 		return "drank"
-	return Vow.broken(vow.taken, r, player.get_instance_id(), player.class_id())
+	return "held" if not what.is_empty() else Vow.broken(vow.taken, r, player.get_instance_id(), player.class_id())
 
 
 func _vow_broken(why: String, r: FightRecord, what: Array = []) -> void:
@@ -2930,7 +2935,7 @@ func _vow_won(r: FightRecord, saint: bool) -> void:
 			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if saint else Config.CALL_LEADER):
 		return
 	var what: Array = Vow.holding(vow.taken, player)
-	var why: String = "fell" if player.vitals.life != Vitals.Life.ALIVE else "held" if not what.is_empty() else _vow_broken_by(r)
+	var why: String = _vow_broken_by(r, what)
 	if why.is_empty():
 		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
 	if not why.is_empty():
