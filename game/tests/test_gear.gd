@@ -1120,12 +1120,28 @@ func _check_bag_clicks(main: Main) -> void:
 	await _click_slot(main, at + 2)
 	check(inv.selected == 2 and inv.selected_stack().durability == Gear.max_durability(&"pickaxe_t1") and inv.stack_at(at + 2).durability == 0,
 		"a click on a new pickaxe with the broken one in hand: the new one in hand, the broken one in the bag")
-	# A session: the host has the inventory and no request moves a stack yet.
+	# Praying: the bag opens and its slots move all the same (the host's rule too: SessionHost._blocked_while_praying).
+	p.prayer_role = Prayer.Role.PRAYING
+	await _click_slot(main, at + 2)
+	check(inv.selected_stack().durability == 0 and inv.stack_at(at + 2).durability > 0, "praying: a click moves them all the same")
+	p.prayer_role = Prayer.Role.NONE
+	# A session: the host has the inventory; the click is a request, the same click again before the answer is none.
 	var role: int = main.net.role
 	main.net.role = NetSession.Role.CLIENT
 	var text: String = inv.describe()
+	p._buffer_use = 5
 	main.click_slot(at)
-	check(inv.describe() == text and main.net.local_ops.is_empty() and main.hud.refused_now() == NamesKo.BAG_SESSION, "in a session: nothing moves here, and the HUD says so")
+	check(p._buffer_use == 0, "in a session: a press kept from before the click is forgotten, as offline")
+	main.click_slot(at)
+	var asked: Array[NetProtocol.InputFrame] = main.net.local_ops.duplicate()
+	check(inv.describe() == text and asked.size() == 1 and asked[0].op == NetProtocol.Op.SWAP and asked[0].slot == at and asked[0].count == inv.selected,
+		"in a session: one request, however often it is clicked, and nothing moves here")
+	main.click_slot(at + 2)
+	check(main.net.local_ops.size() == 2 and main.net.local_ops[1].slot == at + 2, "another slot is another one")
+	main.net.local_ops.clear()
+	inv.slots[inv.selected] = null
+	main.click_slot(Config.INVENTORY_SLOTS - 1)
+	check(inv.stack_at(Config.INVENTORY_SLOTS - 1) == null and main.net.local_ops.is_empty(), "nothing in hand, nothing there: nothing is asked")
 	main.net.role = role
 	p.local_input = false
 	main.toggle_tab()
@@ -1679,15 +1695,11 @@ func _check_wear_click(main: Main) -> void:
 	await _mouse_click(hand, true)
 	check(inv.selected == 0 and inv.armor.id == &"armor_t2", "a Shift+click on anything else is a click")
 	inv.armor = null
-	for bag: bool in [true, false]:  # format-29: a session (no swaps in the bag) wears from the whole bag too
-		main.hud.bag_swaps = bag
-		_hover_armor(main)
-		var from: String = NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear")
-		check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
-		main.hud.hover_at(second)
-		check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")) == bag,
-			"armour in the bag tells of the click that wears it, with swaps (%s) or without" % bag)
-	main.hud.bag_swaps = true
+	_hover_armor(main)
+	var from: String = NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear")
+	check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
+	main.hud.hover_at(second)
+	check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")), "armour in the bag tells of both clicks")
 	main.hud.chest.visible = true
 	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
 	main.hud.chest.visible = false

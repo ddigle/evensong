@@ -54,6 +54,6 @@ func step(folk: VillagerFolk, data: WorldData, feet: Vector2, day: int, brings: 
 	return id
 
 
-## How high the hop is `age` ticks after the hello began (px).
+## How high the hop is `age` ticks after the hello began (px; below 0 it is still to come: VillagerFolk.hop).
 static func hop(age: int) -> float:
-	return HOP_PX * sin(PI * age / HOP_TICKS) if age < HOP_TICKS else 0.0
+	return HOP_PX * sin(PI * age / HOP_TICKS) if age >= 0 and age < HOP_TICKS else 0.0

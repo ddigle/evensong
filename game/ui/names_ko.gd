@@ -163,7 +163,7 @@ static func sensed(n: int) -> String:
 	return "벽 속의 광석 %d곳이 반짝입니다" % n if n > 0 else "둘레 벽에는 광석이 없습니다"
 
 
-const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다."
+const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다. 상인도 조금 팝니다."
 
 
 ## The name of item `id` (with 상급 for a FINE one); an id without one shows as itself.
@@ -365,8 +365,6 @@ const HINTS: Dictionary[String, String] = {
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
-## A click on a bag slot in a session (Main.click_slot).
-const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
 const WEAR_FROM_BAG: String = "가방 갑옷에"
@@ -582,10 +580,12 @@ const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭�
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
-## Before it, to who never had one of his class's better weapons. PROVISIONAL words, as HOLD_OUT's.
+const NEXT_LEADER_POTIONS: String = "던전 깊은 곳의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next four
+## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
-## Once up again from a fall at the leader's: what he went in without.
-const HOLD_OUT: String = "{things} 챙기면 오래 버팁니다"
+## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
+const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
+const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -830,10 +830,13 @@ static func next_weapon(weapon: StringName) -> String:
 	return NEXT_WEAPON.format({"item": item(weapon)})
 
 
-## `lacks`: one or two items.
-static func hold_out(lacks: Array[StringName]) -> String:
-	var last: String = josa(item(lacks[-1]), "을", "를")
-	return HOLD_OUT.format({"things": last if lacks.size() == 1 else josa(item(lacks[0]), "과 ", "와 ") + last})
+## The leader's line, with the potions while bag `inv` holds fewer than do.
+static func next_leader(potions: int) -> String:
+	return NEXT_LEADER if potions >= Main.LEADER_POTIONS else next_step(NEXT_LEADER_POTIONS, potions, Main.LEADER_POTIONS)
+
+
+static func hold_out(lack: StringName) -> String:
+	return LACKS_ARMOR if lack == &"armor_t1" else LACKS_POTIONS.format({"price": Shop.price_of(lack)})
 
 
 static func ore_bought(ore: StringName) -> String:

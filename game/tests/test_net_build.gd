@@ -72,6 +72,7 @@ func run() -> Array[String]:
 	await _check_craft_from_two()
 	await _check_gear_flow()
 	await _check_worn_flow()  # format-29
+	await _check_swap_flow()
 	await _check_chop_flow()
 	await _check_four_builders()
 	await _check_floor_flow()
@@ -1385,6 +1386,125 @@ func _check_chest_flow() -> void:
 	check(worlds_agree(r) and late.surface.data.content_hash() == data.content_hash() and data.chests[key].describe().contains("stone_a x69"),
 		"format-29: and every world hashes as the host's again, the stones still in the chest")
 	_free_rig(r)
+
+
+## A SWAP request on a client's queue (Main.click_slot's: asked once until it is answered). Returns whether it was asked.
+static func swap_click(c: Client, bag: int) -> bool:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SWAP, bag, c.s.local.player.inventory.selected)
+	if c.s.swap_waits(f):
+		return false
+	c.s.local_budget = NetMember.OP_BUDGET_MAX  # the rig runs no NetSession._physics_process, which fills it
+	c.s.queue_op(f)
+	return true
+
+
+## v29: a slot of the bag changes places with the one in hand (SWAP), three ticks of delay each way: nothing moves here before the host's
+## answer, a second click before it asks nothing, what moves is the very piece; the hand's slot is the one it was clicked with. The host's
+## rule is the click's offline: only the downed are refused (Main.click_slot), and a refusal is answered too.
+func _check_swap_flow() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", feet_in(Vector2i(63, 52)), false)
+	var m: NetMember = hm(r, c)
+	var hinv: Inventory = m.player.inventory
+	var cinv: Inventory = c.s.local.player.inventory
+	var round_trip: int = 2 * r.delay + 4
+	var at: int = Config.HOTBAR_SLOTS + 2
+	hinv.clear()
+	hinv.add(&"stone_a", 5)
+	hinv.slots[at] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 44)
+	hinv.slots[at].rune = 5
+	hinv.slots[at].tempered = 2
+	hinv.slots[at + 1] = ItemStack.new(&"axe", 1, ItemDB.Grade.NONE)
+	m.inventory_dirty = true
+	c.s.queue_op(Main.request(NetProtocol.Op.SELECT, 0))
+	_tick(r, round_trip)
+	check(cinv.selected == 0 and cinv.stack_at(at) != null and cinv.stack_at(at).durability == 44, "setup: stones in hand, a worn sword in the bag")
+	var text: String = cinv.describe()
+	check(swap_click(c, at), "a click asks")
+	check(not swap_click(c, at), "a second one while the first waits for a frame does not")
+	_tick(r, r.delay + 1)
+	check(cinv.describe() == text and not swap_click(c, at), "on its way: nothing is foreseen here, and the same click asks nothing")
+	_tick(r, round_trip)
+	check(hinv.stack_at(0) != null and hinv.stack_at(0).id == &"sword_t1" and hinv.count_of(&"stone_a") == 5 and hinv.stack_at(at).id == &"stone_a",
+		"the host: the sword in hand, the stones in its place (%s)" % hinv.describe())
+	check(cinv.describe() == hinv.describe() and cinv.stack_at(0).durability == 44 and cinv.stack_at(0).rune == 5 and cinv.stack_at(0).tempered == 2,
+		"and the client's, the same piece with its cells (%s)" % cinv.describe())
+	check_eq([m.ops_done.get("swap", 0), c.s.client.swaps.size()], [1, 0], "once, however often its frame was sent, and nothing waits any more")
+	check(swap_click(c, at), "answered, the same click is a new one")
+	_tick(r, round_trip)
+	check(cinv.stack_at(0).id == &"stone_a" and cinv.stack_at(at).id == &"sword_t1" and hinv.describe() == cinv.describe(), "and puts them back, on both")
+	# Two different slots before any answer: both run, in order; the wheel after a click does not take it to another slot.
+	check(swap_click(c, at), "setup: a click")
+	_tick(r, 2)
+	check(c.s.local_ops.is_empty() and c.s.client.swaps.size() == 1 and swap_click(c, at + 1), "a click on another slot while the first is on its way is not held up")
+	c.s.queue_op(Main.request(NetProtocol.Op.SELECT, 3))
+	_tick(r, round_trip + 2 * Config.NET_OP_INTERVAL_TICKS)
+	check(cinv.stack_at(0).id == &"axe" and cinv.stack_at(at).id == &"stone_a" and cinv.stack_at(at + 1).id == &"sword_t1" and cinv.selected == 3
+		and hinv.describe() == cinv.describe(), "both, in the slot that was in hand (%s)" % cinv.describe())
+	# An empty slot takes what is in hand; the host runs it with the hand the request names whatever it has selected.
+	refill(m)
+	run_one(r, m, _swap_req(Config.INVENTORY_SLOTS - 1, 0))
+	check(hinv.selected == 3 and hinv.stack_at(0) == null and hinv.stack_at(Config.INVENTORY_SLOTS - 1).id == &"axe", "onto an empty slot: put there, the hotbar's slot named")
+	# As offline: neither an action, the altar in the arms nor a prayer keeps it; down is refused, and answered.
+	var done: int = m.ops_done.get("swap", 0)
+	m.player.action_anim = RigData.Anim.SWORD
+	m.player.action_tick = 0
+	refill(m)
+	run_one(r, m, _swap_req(at, 0))
+	m.player.action_anim = -1
+	m.player.carrying_altar = true
+	refill(m)
+	run_one(r, m, _swap_req(at, 0))
+	m.player.carrying_altar = false
+	m.player.prayer_role = Prayer.Role.PRAYING
+	refill(m)
+	run_one(r, m, _swap_req(at, 0))
+	m.player.prayer_role = Prayer.Role.NONE
+	check_eq(m.ops_done.get("swap", 0), done + 3, "mid-swing, carrying the altar, praying: done as offline (%s)" % m.ops_refused)
+	_tick(r, round_trip)
+	m.player.take_hit(Config.PLAYER_HP_MAX)
+	text = hinv.describe()
+	check(swap_click(c, at), "setup: clicked before the client knows it is down")
+	var down: int = m.refused(SessionHost.WHY_DOWN)
+	_tick(r, round_trip)
+	check(m.refused(SessionHost.WHY_DOWN) == down + 1 and hinv.describe() == text and cinv.describe() == text and c.s.client.swaps.is_empty(),
+		"down: refused, nothing moved, and the client waits no more")
+	m.player.revive_now()
+	# More than the budget in one tick; a request that is lost for good closes the slot only for a while.
+	for t: int in Config.NET_OP_BURST * Config.NET_OP_INTERVAL_TICKS:
+		m.refill_ops()
+	var rate: int = m.refused("rate")
+	for i: int in 10:
+		m.player.begin_tick()
+		r.host.run_frame(m, _swap_req(at, 0))
+	check_eq(m.refused("rate") - rate, 10 - Config.NET_OP_BURST, "ten in one tick: %d rate" % (10 - Config.NET_OP_BURST))
+	_tick(r, round_trip)
+	var lost: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SWAP, at, cinv.selected)
+	lost.seq = 1 << 30
+	c.s.client.swaps[lost] = c.s.tick
+	check(not swap_click(c, at), "one sent and never answered: the slot waits")
+	_tick(r, Config.NET_SWAP_WAIT_TICKS + 1)
+	check(swap_click(c, at), "and not for good")
+	# The host's own: the same request, run on its next frame.
+	var own: Inventory = r.s.local.player.inventory
+	own.clear()
+	own.select(0)
+	own.add(&"stone_a", 5)
+	own.slots[at] = ItemStack.new(&"axe", 1, ItemDB.Grade.NONE)
+	var mine: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SWAP, at, own.selected)
+	r.s.queue_op(mine)
+	check(r.s.swap_waits(Main.request(NetProtocol.Op.SWAP, at, own.selected)), "the host's own click waits for its frame")
+	r.s.queue_op(Main.request(NetProtocol.Op.SELECT, 5))
+	_tick(r, 2 * Config.NET_OP_INTERVAL_TICKS)
+	check(own.stack_at(0) != null and own.stack_at(0).id == &"axe" and own.stack_at(at).id == &"stone_a" and own.selected == 5 and not r.s.swap_waits(mine),
+		"then it is done, in the slot it was clicked with though the wheel turned since (%s)" % own.describe())
+	_free_rig(r)
+
+
+static func _swap_req(bag: int, hand: int) -> NetProtocol.InputFrame:
+	return Main.request(NetProtocol.Op.SWAP, bag, hand)
 
 
 ## format-29 (docs/design/format.md, the row of commit 3): a client wears armour out of the bag's last slot (the ARMOR request names any

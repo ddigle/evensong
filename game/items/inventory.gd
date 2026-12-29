@@ -252,15 +252,17 @@ func move(from: int, to: int) -> bool:
 
 ## A click on bag slot `slot` (Main.click_slot): its stack and the one in hand change places. The same item first fills up the stack in hand
 ## (move); when that has no room they change places too (a new pickaxe for the broken one in hand). False if nothing changed.
-func swap_with_hand(slot: int) -> bool:
+## `hand` = the hotbar slot in hand when it was clicked (-1 = the one in hand now): a session's host runs it later (the SWAP request).
+func swap_with_hand(slot: int, hand: int = -1) -> bool:
+	hand = selected if hand < 0 else hand
 	var there: ItemStack = stack_at(slot)
 	if there == null:
-		return move(selected, slot)
-	if slot == selected:
+		return move(hand, slot)
+	if slot == hand:
 		return false
-	if not move(slot, selected):
-		slots[slot] = slots[selected]
-		slots[selected] = there
+	if not move(slot, hand):
+		slots[slot] = slots[hand]
+		slots[hand] = there
 		changed.emit()
 	return true
 

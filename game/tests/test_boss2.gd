@@ -926,7 +926,7 @@ func _check_file() -> void:
 		"a format 4 file: asleep, not defeated: %s" % v4.error)
 	for path: String in [SaveWorldTest.FIXTURE_WORLD, D2.FIXTURE_V3, FIXTURE_V4]:
 		var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(path))
-		check(old.ok() and old.fitted.is_empty() and old.boss2 == null and not WorldProgress.boss2_dead(old.maps[Config.MAP_SURFACE]),
+		check(old.ok() and SaveWorldTest.only_his_goods(old) and old.boss2 == null and not WorldProgress.boss2_dead(old.maps[Config.MAP_SURFACE]),
 			"%s reads: %s" % [path.get_file(), old.error])
 	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2, 0]), PackedByteArray([0, 1, 5]), PackedByteArray([0, 0, 0])]:
 		sections["BOS2"] = bad

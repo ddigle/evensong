@@ -1341,7 +1341,6 @@ func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
-	hud.bag_swaps = not _in_session()  # click_slot
 	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
@@ -2298,10 +2297,19 @@ func talk_to(id: StringName) -> void:
 		hud.clear_refusal()
 	if r.gave == null:
 		return
+	_hand_over(id, r.gave)
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d" % [id, r.gave.item, r.gave.count, r.gave.reward])
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
+
+
+## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
+func _hand_over(id: StringName, r: VillagerTalk.Request) -> void:
+	for v: VillagerView in folk.views:
+		if v.id == id:
+			Takes3D.handed(r.item, r.count, player.position, v.position)
+	folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
 ## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
@@ -3375,7 +3383,8 @@ func _update_next_step() -> void:
 				met.append(Crafting.RELIC)
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
 				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests, Village.has_green(Village.kind_of(player.data)), _digger_about(),
-				&"" if _leader_met else weapon_wanted(inv, player.class_id()))
+				&"" if _leader_met else weapon_wanted(inv, player.class_id()),
+				map == Config.MAP_DUNGEON and _ticks_run <= _leader_until)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -3405,11 +3414,12 @@ func _digger_about() -> bool:
 ## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
 ## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone). `stores`: what the stations take
 ## from beside the bag (_station_chests). `green`: the village has a green for the stations (Village.has_green): they are put down there. `digger`:
-## another player is the miner (_digger_about). `weapon`: what he is to have before he goes for the leader (weapon_wanted; &"" = nothing).
+## another player is the miner (_digger_about). `weapon`: what he is to have before he goes for the leader (weapon_wanted; &"" = nothing). `there`: he is at
+## the leader's now (_leader_until): his potions are not counted at him while he drinks them.
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
 		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
 		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true,
-		weapon: StringName = &"") -> PackedStringArray:
+		weapon: StringName = &"", there: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -3420,7 +3430,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide, green)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon, there)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -3539,14 +3549,15 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
 		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {},
-		digger: bool = true, weapon: StringName = &"") -> PackedStringArray:
+		digger: bool = true, weapon: StringName = &"", there: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
 			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores, digger)])
 		Tier1.LEADER:
-			return PackedStringArray(["", NamesKo.NEXT_LEADER if weapon.is_empty() else NamesKo.next_weapon(weapon)])
+			var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
+			return PackedStringArray(["", NamesKo.next_leader(potions) if weapon.is_empty() else NamesKo.next_weapon(weapon)])
 		Tier1.RELIC_BENCH:
 			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
 		Tier1.RAISE:
@@ -3563,44 +3574,45 @@ static func weapon_wanted(inv: Inventory, class_id: String) -> StringName:
 	return StringName("%s_t1" % own)
 
 
-## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, and whether a fall there
-## is still to be spoken of or was.
+## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to
+## go to the leader with.
+const LEADER_POTIONS: int = 3
+## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
+## is still to be spoken of, and of what it was.
 const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
 var _leader_met: bool = false
 var _leader_until: int = -1
-var _leader_lacks: Array[StringName] = []
+var _leader_lack: StringName = &""
 var _leader_fell: bool = false
-var _leader_told: bool = false
+var _leader_told: Dictionary[StringName, bool] = {}
 
 
-## Up again from his first fall at the first dungeon's leader, he is told what would have helped, unless he had both.
+## Up again from a fall at the first dungeon's leader, he is told of one thing that would have helped, of each once.
 func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
-	if _leader_told or progress == null or progress.boss_defeated:
+	if progress == null or progress.boss_defeated:
 		return
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON else null
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
-				_leader_lacks = lacks(player.inventory)
+				_leader_lack = lacks(player.inventory)
 			_leader_met = true
 			_leader_until = _ticks_run + LEADER_FALL_TICKS
 		elif _leader_fell and current_map == Config.MAP_SURFACE:
-			_leader_told = true
-			if not _leader_lacks.is_empty():
-				hud.note(NamesKo.hold_out(_leader_lacks), Config.NOTE_GOAL_MS)
+			_leader_fell = false
+			if not _leader_lack.is_empty() and not _leader_told.has(_leader_lack):
+				_leader_told[_leader_lack] = true
+				hud.note(NamesKo.hold_out(_leader_lack), Config.NOTE_GOAL_MS)
 	elif _ticks_run <= _leader_until:
 		_leader_fell = true
 
 
-## Which of armour and a healing potion bag `inv` has not got.
-static func lacks(inv: Inventory) -> Array[StringName]:
-	var out: Array[StringName] = []
-	if inv.armor == null:
-		out.append(&"armor_t1")
-	if inv.count_of(&"potion_healing") == 0:
-		out.append(&"potion_healing")
-	return out
+## What bag `inv` wants the most for the leader: the potions, then armour (&"": it has both).
+static func lacks(inv: Inventory) -> StringName:
+	if inv.count_of(&"potion_healing") < LEADER_POTIONS:
+		return &"potion_healing"
+	return &"armor_t1" if inv.armor == null else &""
 
 
 ## loop 12-23: the boss's relic lies on the ground, its winner's bag being full.
@@ -4954,8 +4966,8 @@ func unequip_armor() -> void:
 
 
 ## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand
-## (Inventory.swap_with_hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
-## host has the inventory): nothing moves, and the HUD says so.
+## (Inventory.swap_with_hand), the way to what went into the bag with the hotbar full. In a session a SWAP request (the host has the
+## inventory: what is shown moves when it comes back); the same click again before that is the same one (NetSession.swap_waits).
 func click_slot(i: int) -> void:
 	if player == null or not player.vitals.alive() or i < 0 or i >= player.inventory.size():
 		return
@@ -4965,7 +4977,13 @@ func click_slot(i: int) -> void:
 			_select_slot(i)
 		return
 	if _in_session():
-		hud.refuse(NamesKo.BAG_SESSION)
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.SWAP, i, inv.selected)
+		if net.swap_waits(f) or (inv.stack_at(i) == null and inv.selected_stack() == null):
+			return
+		player.clear_input_buffer()
+		Sfx.ui(&"select")
+		net.queue_op(f)
+		print("EVENSONG_ITEMS bag request slot=%d hand=%d" % [i, inv.selected])
 		return
 	player.clear_input_buffer()  # a click kept from before was for the other item
 	if inv.swap_with_hand(i):
@@ -6218,7 +6236,8 @@ func put_test_hello(id: StringName) -> void:
 
 
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
-func put_test_favour(id: StringName) -> void:
+## `hands`: false leaves him before that, with it in his bag.
+func put_test_favour(id: StringName, hands: bool = true) -> void:
 	raise_village(true)
 	step_folk()
 	var its: Array[VillagerView] = []
@@ -6239,7 +6258,8 @@ func put_test_favour(id: StringName) -> void:
 			break
 	player.inventory.add(r.item, r.count)
 	talk_to(id)
-	talk_to(id)
+	if hands:
+		talk_to(id)
 	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
 
 

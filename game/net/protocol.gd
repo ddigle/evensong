@@ -41,6 +41,7 @@ extends RefCounted
 ##                 ARMOR   u8 hotbar slot (put on the armour there) or 255 (ARMOR_OFF: take it off)   M7c: the armour click
 ##                         v29: u8 what, u8 value: what 0..23 a slot of the bag, the hotbar's or not (put on what is there; value 0),
 ##                         255 take off (value: the part, 0..5 in Gear.PARTS' order), 254 the hat (ARMOR_HAT; value 0 show it, 1 hide it)
+##                 SWAP    u8 bag slot past the hotbar, u8 the hotbar slot in hand: they change places   v29: the click on the open bag
 ##                 CHEST   u8 map, s16 x, s16 y (a tile of the chest), u8 move (0 = store, 1 = take), u8 slot (store:
 ##                         the inventory slot, take: the chest slot)                M7c: a click in the open chest panel
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
@@ -413,6 +414,8 @@ extends RefCounted
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
 ## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
+## owner's inventory message, done or refused (SessionHost._swap).
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -436,16 +439,17 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked
 ## on; no host takes one yet either).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand"]
+	"hand", "swap"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
-## v29: ARMOR 2 (what, value).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3]
+## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
+## (InputFrame.count) that change places (Inventory.swap_with_hand).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -851,6 +855,8 @@ class InputFrame:
 				if slot == ARMOR_HAT:
 					return "armor hat %s" % ("hidden" if count != 0 else "shown")
 				return "armor off part=%d" % count if slot == ARMOR_OFF else "armor slot=%d" % slot
+			Op.SWAP:
+				return "swap slot=%d hand=%d" % [slot, count]
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -1560,6 +1566,9 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 		Op.HAND:
 			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the villager
 			out.encode_u8(at + 1, f.count & 0xFF)  # the day's low byte
+		Op.SWAP:
+			out.encode_u8(at, clampi(f.slot, 0, 255))  # v29: the bag's slot, then the hand's
+			out.encode_u8(at + 1, clampi(f.count, 0, 255))
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1669,6 +1678,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at)  # v29: whether it is still that day is the host's to say
 			f.count = bytes.decode_u8(at + 1)
 			return f.slot < VillagerTalk.IDS.size()
+		Op.SWAP:
+			f.slot = bytes.decode_u8(at)  # v29: a slot of the bag past the hotbar, and one of the hotbar
+			f.count = bytes.decode_u8(at + 1)
+			return f.slot >= Config.HOTBAR_SLOTS and f.slot < Config.INVENTORY_SLOTS and f.count < Config.HOTBAR_SLOTS
 	return false
 
 

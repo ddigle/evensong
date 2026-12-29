@@ -675,6 +675,19 @@ func _check_worn_codec() -> void:
 		check(fb.size() == NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 2 and fb[fb.size() - 2] == row.x and fb[fb.size() - 1] == row.y and p.ok and p.frames.size() == 1
 			and p.frames[0].op == NetProtocol.Op.ARMOR and p.frames[0].slot == row.x and p.frames[0].count == row.y and p.frames[0].same_request(f),
 			"ARMOR what=%d value=%d round trips (%s)" % [row.x, row.y, f.describe_op()])
+	# The SWAP request: a slot of the bag past the hotbar, then the hotbar's in hand; neither may be the other's.
+	check_eq([NetProtocol.Op.SWAP, NetProtocol.OP_SIZES[NetProtocol.Op.SWAP], NetProtocol.op_has_map(NetProtocol.Op.SWAP)], [25, 2, false], "SWAP: request 25, 2 B, no map")
+	for row: Array in [[Config.HOTBAR_SLOTS, 0, true], [Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS - 1, true], [Config.HOTBAR_SLOTS - 1, 0, false],
+			[Config.INVENTORY_SLOTS, 0, false], [255, 0, false], [Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, false], [Config.HOTBAR_SLOTS, 255, false]]:
+		var bag: int = row[0]
+		var hand: int = row[1]
+		var sf: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SWAP, bag, hand)
+		sf.seq = 10
+		var sb: PackedByteArray = NetProtocol.encode_inputs([sf] as Array[NetProtocol.InputFrame])
+		var sp: NetProtocol.InputPacket = NetProtocol.decode_inputs(sb)
+		check_eq([sb.slice(sb.size() - 3), sp.ok], [PackedByteArray([25, bag, hand]), row[2]], "%s: its bytes, and whether it is a request" % sf.describe_op())
+		check(not sp.ok or (sp.frames[0].same_request(sf) and not sp.frames[0].same_request(Main.request(NetProtocol.Op.SWAP, bag, hand ^ 1))),
+			"%s round trips, and another hand is another request" % sf.describe_op())
 	var other: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
 	check(not other.same_request(Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP)), "the part tells two requests to take off apart")
 	for row: Vector2i in [Vector2i(Config.INVENTORY_SLOTS, 0), Vector2i(100, 0), Vector2i(253, 0), Vector2i(0, 1), Vector2i(Config.INVENTORY_SLOTS - 1, 255),
