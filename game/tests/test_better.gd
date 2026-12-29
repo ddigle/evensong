@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## The merchant's triangle (the "arrow" below: gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better), and that
+## The merchant's arrow (gear better than one's own) in the open bag and an open chest (Gear.bettering, Hud.better_slots, ChestPanel.better), and that
 ## the card of the same slot says so too.
 
 const C := preload("res://tests/test_combat.gd")
@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_rule()
 	_check_cards()
 	_check_every_piece()
+	_check_anvil_card()
 	_check_corner()
 	for what: String in ["better", "better_chest", "better_pad", "better_sell", "better_tool"]:
 		await _check_show(what)
@@ -133,6 +134,17 @@ static func _says_more(c: InfoCard.Content) -> int:
 	return 0
 
 
+## A row's card at the anvil sets what it makes beside the same: with the pickaxe in hand the first sword on the hotbar, not the silver one behind.
+func _check_anvil_card() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(), "paladin", Vector2(160, 160))
+	_nodes.append(p)
+	var inv: Inventory = _bag([&"sword", &"pickaxe"] as Array[StringName])
+	inv.slots[Config.HOTBAR_SLOTS + 1] = ItemStack.new(&"sword_t2", 1, 0)
+	inv.select(1)
+	check_eq(_says_more(InfoCard.of_recipe(Crafting.recipe(&"sword_t1"), "paladin", inv, null, null, p)), 1, "iron at the anvil: more than the first sword, which X takes")
+
+
 ## Any two pieces, one in hand or on and one in the bag: the merchant's own rule for the same piece (Gear.betters), with every class.
 func _check_every_piece() -> void:
 	var ids: Array[StringName] = []
@@ -155,19 +167,36 @@ func _check_every_piece() -> void:
 	check(marked > 100, "setup: some are better: %d" % marked)
 
 
-## The arrow's place is no other mark's, and its shape no cross: each row of its colour wider than the one over it.
+static func _clear(arrow: Array[Vector2i], r: Rect2i) -> bool:
+	return not arrow.any(func(at: Vector2i) -> bool: return r.has_point(at))
+
+
+## The arrow (eyes new to the game chose it): its place, its green in a dark rim, a head wider than its stem. No other mark's px are under it.
 func _check_corner() -> void:
-	var arrow: Rect2i = Rect2i(ShopPanel.BETTER_AT, Vector2i(str(ShopPanel.BETTER[0]).length(), ShopPanel.BETTER.size()))
-	check(not arrow.intersects(Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
-	var last: int = 0
-	for y: int in ShopPanel.BETTER.size() - 1:
+	check_eq(ShopPanel.BETTER_AT, Vector2i(3, 7), "where it stands in the slot")
+	check_eq(ShopPanel.BETTER_COLORS["g"], Color8(0xa8, 0xd8, 0x5c), "green: gold read as a blessing")
+	check(ShopPanel.BETTER_COLORS["k"].get_luminance() < 0.15, "a dark rim")
+	var px: Dictionary[Vector2i, Color] = ShopPanel.better_px(Vector2i(100, 50))
+	var arrow: Array[Vector2i] = []
+	var wide: Array[int] = []
+	for y: int in ShopPanel.BETTER.size():
 		var row: String = ShopPanel.BETTER[y]
-		var wide: int = row.count("g")
-		check(wide == last if y == 0 else wide > last, "row %d: %d wide under %d: no stem" % [y, wide, last])
-		check(wide == 0 or row.contains("g".repeat(wide)), "row %d: filled" % y)
-		last = wide
+		wide.append(row.count("g"))
+		check(wide[y] == 0 or row.contains("g".repeat(wide[y])) and row.count("g") + 2 * row.find("g") == row.length(), "row %d: filled, in the middle" % y)
+		check(row == row.reverse(), "row %d: the same on both sides" % y)
 		for x: int in row.length():
-			check(row[x] == "." or not TIER_STARS.has_point(ShopPanel.BETTER_AT + Vector2i(x, y)), "(%d, %d): off the tier's stars" % [x, y])
+			var at: Vector2i = ShopPanel.BETTER_AT + Vector2i(x, y)
+			check_eq(px.get(Vector2i(100, 50) + at), ShopPanel.BETTER_COLORS.get(row[x]), "(%d, %d): drawn as it is written" % [x, y])
+			if row[x] != ".":
+				arrow.append(at)
+			if row[x] == "g":
+				for by: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+					check(px.has(Vector2i(100, 50) + at + by), "(%d, %d): green within the rim" % [x, y])
+	check_eq(px.size(), arrow.size(), "and nothing else drawn")
+	check_eq(wide, [0, 1, 3, 5, 3, 3, 0] as Array[int], "a head of five on a stem of three, rows of the rim alone over and under it")
+	check(_clear(arrow, TIER_STARS), "clear of the tier's stars")
+	check(_clear(arrow, Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "clear of the durability")
+	check(_clear(arrow, Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "clear of the corner of what is needed")
 	var starred: int = 0
 	for id: StringName in ItemDB.ids():
 		if Config.WEAPON_ATTACKS.has(Gear.base(id)) and Element.of(id).is_empty() and id != Gear.base(id):
@@ -176,14 +205,14 @@ func _check_corner() -> void:
 			check(img.get_pixelv(Vector2i(2, 2)).get_luminance() > 0.7 and img.get_pixelv(Vector2i(1, 2)).a8 == 255 and img.get_pixelv(Vector2i(3, 2)).a8 == 255, "%s: its tier's star is where TIER_STARS says" % id)
 	check(starred >= 10, "setup: %d with stars" % starred)
 	var stone: int = ItemIcons.ELEMENT_MARK.size()
-	check(not arrow.intersects(Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
+	check(_clear(arrow, Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
 	for id: StringName in ItemDB.ids():
 		if Gear.max_durability(id) <= 0:
 			continue
 		var each: int = Shop.pays_for_stack(ItemStack.new(id, 1, 0))
 		var digits: int = str(each).length() * 4 - 1
-		check(not arrow.intersects(Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
-		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - arrow.end.x + 1), "%s: clear of how many he has" % id)
+		check(_clear(arrow, Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
+		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - (ShopPanel.BETTER_AT.x + str(ShopPanel.BETTER[0]).length()) + 1), "%s: clear of how many he has" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(Gear.max_durability(r.output) <= 0 or r.out_grade != ItemDB.Grade.FINE, "%s: no gear is FINE" % r.id)
 
