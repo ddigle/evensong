@@ -139,7 +139,7 @@ func refresh() -> void:
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
 		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
 		now = kept
-	recipes = now
+	recipes = Crafting.own_first(now, class_id)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))

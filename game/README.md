@@ -243,6 +243,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 캐릭터 파일 형식 2(docs/design/format.md): 물건의 `"rune"`·`"element2"`·`"tempered"`, 부위 다섯 `"worn"`, `"hide_hat"`, `"gifts"`, 고정한 레시피 `"pinned"`. 모르는 최상위 키는 지닌 채 다시 쓴다(8 KB까지). 형식 1도 읽고 2로 쓴다. 세부는 `core/character_save.gd`의 머리 주석
 - 다짐(`items/vow.gd`, docs/design/gear-late.md "나"): 보스를 다시 부를 때 조건 하나를 걸고 이기면 제 직업의 은 무기가 그 일의 이름으로 불린다. 혼자 하는 판만. 캐릭터 파일의 `"deeds"`. 보는 것은 `--test-gear=vow`, `vow_fight`, `vow_broken`, `vow_kept`. 로그는 `EVENSONG_VOW`
 - 다짐의 이름 고르기: "내 장비" 창의 무기 줄(`WornPanel.named`)을 클릭하면 `Vow.turn`이 다음 이름을 `names`의 맨 뒤로 옮긴다. 보는 것은 `--test-gear=vow_names`
+- 제작 창의 차례: 제 클래스의 무기를 만드는 줄이 맨 위다(`Crafting.own_first`, 클래스만으로 정하고 가진 것에 따라 움직이지 않는다). 전송하는 번호는 `Crafting.recipes()`의 것 그대로다
 - 설정(2-2): 같은 폴더의 `settings.cfg`(그 전 것은 `.bak`, 처음으로 되돌리려면 둘 다 지운다. 볼륨, 바꾼 키와 게임패드 버튼, 메뉴로 최근에 들어간 주소 넷). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨으로 시작하고, 사람이 Esc의 설정을 열면 그때부터 저장된 설정을 쓴다
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 들어올 때 한 번 보내고(`_rpc_style`, v18) 모두의 화면에 각자 색으로 보인다(2-4a)
 - 남은 가방(playtest2): 쓰러진 채 나가 죽었거나 죽은 채 저장했으면 캐릭터 파일에 `"bag"`(월드 이름·맵·칸)이 붙고, 그 월드를 다시 열면 가방이 아직 있을 때 한 번 알린 뒤 지운다. 없는 파일은 없음, 틀린 값은 버린다(혼자와 호스트. 손님의 것은 호스트의 월드 이름을 몰라 남기지 않는다)

@@ -15,6 +15,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_recipes()
+	_check_own_first()
 	_check_craft_rules()
 	_check_no_room()
 	_check_unlock()
@@ -77,6 +78,41 @@ static func inv_with(items: Array) -> Inventory:
 ## The whole inventory as text (slots and selection) to see that a refused craft changed nothing.
 static func inv_text(inv: Inventory) -> String:
 	return "%s | sel %d" % [inv.describe(), inv.selected]
+
+
+## The anvil's panel begins with the player's own weapon, whatever he has; the rest stands as it stood, and no index moves.
+func _check_own_first() -> void:
+	var index: Array = Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id)
+	var classes: Array[String] = [Thief.ID]
+	classes.append_array(Config.CLASS_WEAPONS.keys())
+	for class_id: String in classes:
+		var orders: Array[Array] = []
+		for rich: bool in [false, true]:
+			var panel: CraftingPanel = CraftingPanel.new()
+			add_node(panel)
+			var inv: Inventory = Inventory.new()
+			for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
+				for i: Crafting.Ingredient in r.inputs:
+					for item: StringName in i.items():
+						inv.seen[item] = true
+			if rich:
+				for item: StringName in [&"ingot_iron", &"planks", &"hide_fine", &"ingot_silver"] as Array[StringName]:
+					inv.add(item, 12)
+			var at: Crafting.StationAt = Crafting.StationAt.new()
+			at.kind = Crafting.ANVIL
+			panel.open_for(at, inv, class_id)
+			orders.append(panel.recipes.map(func(r: Crafting.Recipe) -> StringName: return r.id))
+			var own: int = 0
+			while own < panel.recipes.size() and Gear.base(panel.recipes[own].output) == Combat.class_weapon(class_id):
+				own += 1
+			check(own == 2 and not panel.recipes.slice(own).any(func(r: Crafting.Recipe) -> bool: return not r.is_repair() and Gear.base(r.output) == Combat.class_weapon(class_id)),
+				"%s: his iron and his silver weapon first (%s)" % [class_id, orders[-1].slice(0, 4)])
+			var rest: Array = Crafting.shown_recipes(Crafting.ANVIL, inv).map(func(r: Crafting.Recipe) -> StringName: return r.id)
+			for id: StringName in orders[-1].slice(0, own):
+				rest.erase(id)
+			check_eq(orders[-1].slice(own), rest, "%s: the others as they stood" % class_id)
+		check_eq(orders[0], orders[1], "%s: the same order with the materials and without" % class_id)
+	check_eq(Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id), index, "a CRAFT's index means what it did")
 
 
 func _check_recipes() -> void:

@@ -426,6 +426,16 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	return Element.ALL.any(func(e: StringName) -> bool: return inv.has_seen(Element.variant(r.repair, e)))  # R89: only ever had with an element on
 
 
+## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, the rest as they were. By his class alone, never by what he has: a row
+## stays where the hand learned it. An index (index_of: what is sent) is of recipes(), which this does not touch.
+static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
+	var weapon: StringName = Combat.class_weapon(class_id)
+	var own: Callable = func(r: Recipe) -> bool: return not r.is_repair() and not r.enchants() and not weapon.is_empty() and Gear.base(r.output) == weapon
+	var out: Array[Recipe] = rows.filter(own)
+	out.append_array(rows.filter(func(r: Recipe) -> bool: return not own.call(r)))
+	return out
+
+
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
 ## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
