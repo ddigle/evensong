@@ -230,6 +230,25 @@ func show_at(c: Cast, age: int) -> void:
 			c.spots[i] = now_at
 	while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 		c.done += 1
+		_met_here(c, c.spots[c.done - 1])
+
+
+## Whom a mirror's cast `c` meets at `at`, as they stand here: for the picture (the roots round them, the light out of them).
+func _met_here(c: Cast, at: Vector2) -> void:
+	var a: Arena = _arena.get_ref()
+	for h: HereticSim in a.heretics:
+		if a.in_circle(at, c.radius, h) and not c.past(h.pos):
+			c.meets(h)
+	for q: CreatureSim in a.hunted():
+		if a.creature_in_circle(at, c.radius, q) and not c.past(q.pos):
+			c.meets(q)
+	if a.boss != null and a.boss.in_circle(at, c.radius) and not c.past(a.boss.sim.pos):
+		c.meets(a.boss.sim)
+
+
+## Whether cast `c` is one that shots break on (stops).
+static func breaks(c: Cast) -> bool:
+	return c.cover > 0 or c.skill == Skills.BULWARK
 
 
 ## A mirror: whom player `by` (node instance id) hit, as the host told: name_of -> the tick, at tick `now`.

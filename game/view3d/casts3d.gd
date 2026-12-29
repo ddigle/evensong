@@ -50,6 +50,8 @@ const TREE_STAYS: float = 0.95
 const COIL_WIDE: float = 0.5
 const COIL_THICK: float = 0.1
 const COIL_LEADER: float = 1.9
+## PROVISIONAL (IMPL): in a session the word that a foe is slowed comes after the forest has come up: so long it is waited for (ticks).
+const ROOTS_WAIT: int = 40
 const BARK: Color = Color(0.34, 0.25, 0.16, 0.0)
 const SPROUT: Color = Color(0.5, 0.78, 0.26, 0.5)
 
@@ -176,7 +178,7 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 			Skills.JUDGEMENT: _fall(c, s)
 			Skills.UPHEAVAL: _rise(c, s)
 			Skills.SPIRIT_HERD: _pass(c, s)
-			Skills.NIGHT_FOREST: _bloom_out(c, a)
+			Skills.NIGHT_FOREST: _bloom_out(c, s, a)
 			Skills.BULWARK: bulwark_flung(c, s)
 			Skills.STAR_RAIN: star_lands(c, s)
 			Skills.EVENING_BELL: bell_tolls(c, s)
@@ -189,6 +191,8 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		bulwark_struck(c, s)
 	elif c.skill == Skills.UPHEAVAL:
 		_rocks_stand(c, s)
+	elif c.skill == Skills.NIGHT_FOREST and a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
+		_roots_out(c, s, a)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -413,7 +417,7 @@ func _sprout(c: ChoiceCasts.Cast) -> void:
 
 
 ## The tree stands there at once, the flowers open, and whoever it met drags its roots about.
-func _bloom_out(c: ChoiceCasts.Cast, a: Arena) -> void:
+func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_LAST)
@@ -437,14 +441,28 @@ func _bloom_out(c: ChoiceCasts.Cast, a: Arena) -> void:
 			ease_to(f, ^"scale", Vector3.ONE * rng.randf_range(0.7, 1.0), 0.3, Tween.TRANS_BACK)
 			melt(f, 0.5, 0.8 + rng.randf() * 0.3)
 	bits(over(at, 2.6), 70, Color(1.9, 1.1, 1.25), 1.5, {"box": Vector3(1.2, 0.8, 0.9), "slow": 0.6, "fast": 3.0, "spread": 180.0, "g": -2.0, "size": 1.8, "damp": 1.0})
+	_roots_out(c, s, a)
+
+
+## Its roots go to everyone it met that is slowed by now, once each.
+func _roots_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
+	var at: Vector2 = c.spots[0]
 	for h: HereticSim in a.heretics:
-		if h.slowed() and c.met.has(h.get_instance_id()):
+		if h.slowed() and _first(c, s, h):
 			_bind(at, h, h.pos, h.slow_pct, 1.0)
 	for q: CreatureSim in a.hunted():
-		if q.slowed() and c.met.has(q.get_instance_id()):
+		if q.slowed() and _first(c, s, q):
 			_bind(at, q, q.pos, q.slow_pct, 1.0)
-	if a.boss != null and a.boss.sim != null and a.boss.sim.slowed() and c.met.has(a.boss.sim.get_instance_id()):
+	if a.boss != null and a.boss.sim != null and a.boss.sim.slowed() and _first(c, s, a.boss.sim):
 		_bind(at, a.boss.sim, a.boss.sim.pos, a.boss.sim.slow_pct, COIL_LEADER)
+
+
+static func _first(c: ChoiceCasts.Cast, s: Show, foe: Object) -> bool:
+	var it: int = foe.get_instance_id()
+	var yes: bool = c.met.has(it) and not s.bound.has(it)
+	if yes:
+		s.bound[it] = true
+	return yes
 
 
 func _tree(at: Vector3) -> MeshInstance3D:

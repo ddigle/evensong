@@ -823,16 +823,36 @@ func _check_choice_kept() -> void:
 	b2._apply_test_options(flag)
 	check_eq([b2.player.skills.choice, Skills.slot_skill(b2.player, Skills.Slot.CHOICE), Skills.refusal(b2.player, Skills.Slot.CHOICE)],
 		[Skills.JUDGEMENT, Skills.JUDGEMENT, ""], "opened again with --test-choice: the judgement is in the slot and key 3 plays it")
-	# In a session nothing is read or kept, flag or not (no session plays a choice skill yet).
+	# In a session Main itself reads and keeps nothing, flag or not: its host does (tests/test_net_choice.gd).
 	b2.net.role = NetSession.Role.HOST
 	b2.player.skills.choice = &""
 	b2._fill_choice(b2.player)
 	check(b2.player.skills.choice == &"" and not b2.keep_choice(b2.player, Skills.BULWARK) and b2.world_collection().chosen_at(paladin) == 2
 		and b2.player.skills.choice == &"", "in a session the slot is not filled from the world and nothing is kept")
-	# review: nor does K open the choice panel there, though the flag is on (set by hand: no session's start reads it).
+	# review: nor does K open the choice panel where the host has no choice skills, though this machine's flag is on (set by hand).
 	b2.toggle_collection()
 	check(b2.choice_on and b2.hud.collection.is_open() and not b2.hud.choice.visible, "in a session K opens the collection without the choice panel")
 	b2.close_collection()
+	# Where the host has them it does, and a click asks him: for the other one, in the light, and only then.
+	b2.net.choice_on = true
+	b2.net.options = CliOptions.new()
+	b2.net.host = SessionHost.new(b2.net)
+	b2.player.skills.choice = Skills.JUDGEMENT
+	b2.net.local_ops.clear()
+	b2.toggle_collection()
+	check(b2.hud.choice.visible, "K opens the choice panel in a session whose host has the choice skills")
+	b2.choose_skill(Skills.BULWARK)
+	check(b2.net.local_ops.is_empty(), "no fight here, so no light known: not asked")
+	b2.net.host.arenas[b2.current_map] = b2.arenas[b2.current_map]
+	b2.choose_skill(Skills.JUDGEMENT)
+	check(b2.net.local_ops.is_empty(), "the one it is already: not asked")
+	b2.choose_skill(Skills.BULWARK)
+	check(b2.net.local_ops.size() == 1 and b2.net.local_ops[0].op == NetProtocol.Op.CHOOSE and b2.net.local_ops[0].slot == 1
+		and b2.player.skills.choice == Skills.JUDGEMENT, "the other: the host is asked, and key 3 waits for its word")
+	b2.close_collection()
+	b2.net.host = null
+	b2.net.options = null
+	b2.net.choice_on = false
 	# review: what Main asks the host for is a choice the wire has (0 to Collection.CHOICE_MAX). Another number is not sent: past the most
 	# it would not decode and the packet it rides in would be refused whole, a negative one would go out as 0.
 	b2.net.local_ops.clear()

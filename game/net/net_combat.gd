@@ -720,6 +720,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		if NetProtocol.is_boss_event(e.kind):
 			if boss != null:
 				boss.on_event(e)  # M12c: the boss fight's (2-4c: RISE too)
+				if e.kind == NetProtocol.ShotEvent.Kind.BOLT_END and NetProtocol.BOLT_STOPS[e.why] == "bulwark":
+					broke(e.pos)
 			else:
 				boss_missing += 1
 			continue
@@ -772,6 +774,8 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				foe_shots[e.id].end_tick = e.tick
 				foe_shots[e.id].end_pos = e.pos
 				foe_shots[e.id].stopped = NetProtocol.FOE_BOLT_STOPS[e.why] != "gone"
+			if NetProtocol.FOE_BOLT_STOPS[e.why] == "bulwark":
+				broke(e.pos)
 		NetProtocol.ShotEvent.Kind.FOE_BOMB:
 			var b: BombTrack = BombTrack.new()
 			b.id = e.id
@@ -1246,11 +1250,31 @@ func casts(slot: int, from: float, to: float) -> bool:
 	return false
 
 
-## Whether heal burst `b` came on a beat of a zone its owner has standing (Arena._pulse), not from a heal of his.
+## Something that flew in broke at `at` (the host's word, body height) on the nearest of the casts that stop shots: for the picture.
+func broke(at: Vector2) -> void:
+	var on: ChoiceCasts.Cast = null
+	var least: float = INF
+	for ct: CastTrack in casts_on.values():
+		if not ChoiceCasts.breaks(ct.cast):
+			continue
+		for spot: Vector2 in ct.cast.spots:
+			var far: float = Combat.body_point(spot).distance_to(at)
+			if far < least:
+				least = far
+				on = ct.cast
+	if on != null:
+		on.broken.append(at)
+
+
+## Whether heal burst `b` came on a beat of a zone or a rose window its owner has standing (Arena._pulse, ChoiceCasts._heal), not from a heal of his.
 func _on_beat(b: BurstTrack) -> bool:
 	for z: ZoneTrack in zones.values():
 		var skill: StringName = Skills.BLESSING if z.kind == Arena.ZoneKind.BLESSING else Skills.HEALING_MIST
 		if z.owner == b.owner and b.tick > z.tick and (b.tick - z.tick) % maxi(Skills.num_i(skill, "interval_ticks"), 1) == 0:
+			return true
+	for ct: CastTrack in casts_on.values():
+		var every: int = Skills.num_i(ct.cast.skill, "heal_every")
+		if every > 0 and ct.owner == b.owner and b.tick > ct.tick and (b.tick - ct.tick) % every == 0:
 			return true
 	return false
 

@@ -158,11 +158,11 @@ static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
 	return false
 
 
-## Whether heal `b` is a rose window's (ChoiceCasts._heal: twice a second too).
+## Whether heal `b` is a rose window's (ChoiceCasts._heal: twice a second too). On a client's mirror every heal inside one counts, as for the zones.
 static func _in_window(casts: ChoiceCasts, b: Arena.Burst) -> bool:
 	for c: ChoiceCasts.Cast in casts.list:
 		var every: int = Skills.num_i(c.skill, "heal_every")
-		if every > 0 and c.spots[0].distance_to(b.pos) <= c.radius + PULSE_SLACK_PX and (c.age - b.age) % every == 0:
+		if every > 0 and c.spots[0].distance_to(b.pos) <= c.radius + PULSE_SLACK_PX and (casts.mirror or (c.age - b.age) % every == 0):
 			return true
 	return false
 

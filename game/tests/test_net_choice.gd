@@ -9,6 +9,8 @@ func run() -> Array[String]:
 	await _check_choose()
 	await _check_sword()
 	await _check_late()
+	for cls: String in Config.CHOICE_SKILLS:
+		await _check_class(cls)
 	return failures
 
 
@@ -186,4 +188,109 @@ func _check_late() -> void:
 	watch(r, 1)
 	check(arena.casts.list.has(cast) and skill_events_of(late, NetProtocol.ShotEvent.Kind.CAST).size() == 1, "setup: the sword still stands on the host when the third comes")
 	check(mirrored(late).is_empty() and late.s.client.combat.casts_on.is_empty(), "he is shown none of it")
+	_free_rig(r)
+
+
+## Both choice skills of `cls`, cast by a client of that class three ticks away: on his own machine the same places in the same order at the
+## host's ticks, the foes met there the host's, what flew in broken where the host broke it, and what the skill leaves on the foes and on him.
+func _check_class(cls: String) -> void:
+	var r: Rig = _rig(PALADIN if cls != PALADIN else MINER)
+	r.delay = 3
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var c: Client = _join(r, 101, cls, f)
+	var m: NetMember = hm(r, c)
+	watch(r, 10)
+	var nc: NetCombat = c.s.client.combat
+	for n: int in [1, 2]:
+		var id: StringName = Skills.choice_numbered(cls, n)
+		r.host.collection().choose(Config.CLASSES.find(cls), n)
+		r.host._fill_choice(m)
+		watch(r, 10)
+		check_eq([choice_of(m.player), choice_of(c.s.local.player)], [id, id], "%s: on key 3" % id)
+		var foes: Array[HereticSim] = []
+		var herd: bool = id == Skills.SPIRIT_HERD  # his cursor on his own feet: it runs straight down
+		for off: Vector2 in ([Vector2(4, 30), Vector2(-4, 50)] if herd else [Vector2(26, 0), Vector2(30, 10)]) as Array[Vector2]:
+			var h: HereticSim = arena.spawn_heretic(m.player.sim_position + off, HereticSim.KNIFE, true)
+			h.stun_ticks = 900
+			foes.append(h)
+		m.player.vitals.hp = 40
+		watch(r, 14)
+		if id == Skills.STAR_RAIN:
+			check(not nc.arena.casts.marked(c.s.local.player), "stars: nobody marked yet, his machine knows")
+			for h: HereticSim in foes:
+				arena.hit_heretic(h, 1, m.player.get_instance_id())
+			watch(r, 14)
+			check(foes.all(func(h: HereticSim) -> bool: return nc.arena.casts.marked(c.s.local.player, nc.arena.casts._named(ChoiceCasts.name_of(h)))),
+				"stars: both he hit are marked on his machine")
+		var hp: Array[int] = [foes[0].hp, foes[1].hp]
+		press(r, null, c, key_at(Skills.Slot.CHOICE, m.player.sim_position + (Vector2.ZERO if herd else Vector2(28, 4))))
+		var t: int = tick_until(r, func() -> bool:
+			draw_all(r)
+			return not arena.casts.list.is_empty(), 60)
+		if not check(t < 60, "%s: the host cast it (%s)" % [id, m.ops_refused]):
+			break
+		var cast: ChoiceCasts.Cast = arena.casts.list[0]
+		var mine: ChoiceCasts.Cast = null
+		var landed: Array[int] = []
+		var shown: Array[int] = []
+		var bolts: int = 0
+		var told: int = 0
+		var met_at: int = -1
+		var slowed: bool = false
+		var poisoned: bool = false
+		var heals: Dictionary[int, bool] = {}
+		while not arena.casts.list.is_empty() and t < 900:
+			t += 1
+			if ChoiceCasts.breaks(cast) and cast.age in [30, 60]:
+				var from: Vector2 = Combat.body_point(cast.spots[0]) + Vector2(0, 80)  # out of the dark, from the south
+				var b: BossFight.Bolt = arena._bolt_of(foes[0], Vector2.UP)
+				b.speed = 180.0
+				b.left = 200
+				b.damage = 5
+				b.pos = from
+				b.origin = from
+				arena.bolts.append(b)
+				arena.shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT))
+				bolts += 1
+			watch(r, 1)
+			while landed.size() < cast.done:
+				landed.append(r.s.tick)
+			if mine == null and not mirrored(c).is_empty():
+				mine = mirrored(c)[0]
+				told = r.s.tick
+			while mine != null and shown.size() < mine.done:
+				shown.append(r.s.tick)
+				if met_at < 0 and not mine.met.is_empty():
+					met_at = CastScenes.met_at(mine, nc.arena).size()
+			for h: HereticSim in nc.arena.heretics:
+				slowed = slowed or h.slowed()
+				poisoned = poisoned or h.poisoned()
+			for hb: int in nc.bursts:
+				if nc.bursts[hb].kind == Arena.BurstKind.HEAL:
+					heals[hb] = nc.bursts[hb].pulse
+		if not check(mine != null and mine.spots.size() == cast.spots.size() and mine.skill == id, "%s: his machine shows it" % id):
+			break
+		check(range(cast.spots.size()).all(func(i: int) -> bool: return mine.spots[i].distance_to(cast.spots[i]) < 1.0), "%s: in the same places (%s, %s)" % [id, mine.spots, cast.spots])
+		check(mine.dir.distance_to(cast.dir) < 0.001 and mine.radius == cast.radius and mine.reach == cast.reach and mine.cover == cast.cover, "%s: the same way and as wide" % id)
+		check(landed.size() == cast.spots.size() and shown.size() == landed.size() and range(landed.size()).all(func(i: int) -> bool:
+			return shown[i] == maxi(landed[i], told)), "%s: every blow on the host's tick, or as the word of it comes (%s, %s, %d)" % [id, shown, landed, told])
+		check_eq([bolts, mine.broken.size()], [cast.broken.size(), cast.broken.size()], "%s: what broke on it, and nothing twice (%s)" % [id, arena.stats])
+		if id not in [Skills.STAR_RAIN, Skills.EVENING_BELL]:  # these two show nothing of whom they met
+			check_eq(mine.met.size(), cast.met.size(), "%s: it met the same foes" % id)
+		check(cast.hits > 0 and (foes[0].hp < hp[0] or not foes[0].alive()), "setup: %s hit them" % id)
+		match id:
+			Skills.NIGHT_FOREST: check(slowed, "the forest: they drag its roots on his machine")
+			Skills.MOON_CAPS: check(poisoned, "the caps: they are poisoned on his machine")
+			Skills.BRIGHT_VEIN: check(met_at == 2 and mine.owner_id == c.s.local.player.get_instance_id(), "the vein: a light out of each, to him (%d)" % met_at)
+			Skills.ROSE_WINDOW:
+				check(heals.size() >= 5 and heals.values().all(func(pulse: bool) -> bool: return pulse),
+					"the window: he sees it heal again and again, and none of it is heard as a heal of his own (%s)" % heals)
+		for h: HereticSim in foes:
+			arena.heretics.erase(h)
+		m.player.skills.start_cooldown(Skills.Slot.CHOICE, 0)
+		m.player.skills.resource = 0
+		m.player.teleport(f)
+		watch(r, 30)
 	_free_rig(r)

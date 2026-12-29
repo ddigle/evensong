@@ -1735,6 +1735,22 @@ func _check_casts(main: Main, view: View3D) -> void:
 	check_eq(view.casts._coils.size(), 1, "two forests on one foe: one root round it")
 	view.casts.follow(a, true, 0.016)
 	check(view.casts._coils.is_empty(), "gone too")
+	# a session client's mirror: the forest is up before the word that its foe is slowed
+	a.casts.mirror = true
+	var told: ChoiceCasts.Cast = ChoiceCasts.shown(ChoiceCasts.event(wood, 0, 100))
+	a.casts.show_at(told, told.lands_at(0))
+	a.casts.list.append(told)
+	view.casts.follow(a, true, 0.016)
+	check(told.met.has(held.get_instance_id()) and view.casts._coils.is_empty(), "a mirror's forest met it: no roots till it is slowed")
+	a.slow_heretic(held, 70, 100)
+	for i: int in 3:
+		a.casts.show_at(told, told.age + 1)
+		view.casts.follow(a, true, 0.016)
+	check_eq(view.casts._coils.size(), 1, "then they go round it, once")
+	a.casts.mirror = false
+	a.casts.clear()
+	held.slow_ticks = 0
+	view.casts.follow(a, true, 0.016)
 	a.heretics.erase(held)
 	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
 		var drawn: Array[int] = []
