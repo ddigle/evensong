@@ -299,6 +299,8 @@ var tomb: Tomb = null
 ## The surface's procession (as ambush; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
+## The last one of a fight, who runs for help (the first dungeon; null: none do).
+var runner: Runner = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
 var tricks_on: bool = false
@@ -904,6 +906,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			ambush.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
+		if runner != null:
+			runner.step(self)
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 	if tomb != null and not players.is_empty():
@@ -1242,7 +1246,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	if resting > 0:
 		return  # a hound where its leap ended
-	if h.devout:
+	if h.devout or h.errand:
 		h.has_target = false
 		_march(h)
 		return
