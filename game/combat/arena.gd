@@ -311,6 +311,7 @@ var _spawn_cells_due: bool = false
 ## The grounds walked for the spawn tries (_ground_of), and what blocked the ways then.
 var _grounds: Array[Dictionary] = []
 var _grounds_ways: int = 0
+var _ground_due: bool = false  ## somebody came in the last tick
 var grounds_walked: int = 0  ## how often, for the tests
 ## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
 const SPAWN_CELLS_AHEAD_TICKS: int = 5
@@ -778,11 +779,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
-	if not occupied and not players.is_empty() and spawning and map_id != Config.MAP_SURFACE:
-		# the two walks over the map its first spawn try needs (some 10 ms in a wide dungeon): as somebody comes in, not seconds later in the middle of it
-		if kinds_on:
-			deep_cells()
-		_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
+	if spawning and map_id != Config.MAP_SURFACE and not players.is_empty():
+		# the two walks over the map its first spawn try needs (some 5 ms each in a wide dungeon): as somebody comes in, one a tick, not seconds
+		# later in the middle of it
+		if not occupied:
+			_ground_due = true
+			if kinds_on:
+				deep_cells()
+		elif _ground_due:
+			_ground_due = false
+			_leads_away(Walls.NO_CELL, players, [] as Array[Dictionary])
 	occupied = not players.is_empty()
 	people = maxi(players.size(), 1)
 	paladin_stands = players.any(func(p: Player) -> bool: return p.class_id() == "paladin" and p.vitals.alive())
