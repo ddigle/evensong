@@ -59,11 +59,11 @@ static func swung(s: SkillState, met: bool) -> void:
 		fed(s)
 
 
-## A blade of his met somebody.
-static func fed(s: SkillState) -> void:
+## A blade of his met somebody: `points` more, and the fading waits again.
+static func fed(s: SkillState, points: int = Config.THIEF_RUN_PER_BLADE) -> void:
 	s.since_hurt = 0
 	s.decay_tick = 0
-	s.gain(ID, Config.THIEF_RUN_PER_BLADE)
+	s.gain(ID, points)
 
 
 ## One tick of the run (SkillState.tick): it fades once nobody was met for a while; who is down has none.
@@ -212,8 +212,7 @@ static func land(p: Player, id: StringName, a: Arena, r: Skills.Landed) -> bool:
 			if foe is HereticSim:
 				var h: HereticSim = foe
 				a.knock_heretic(h, h.pos - p.sim_position, Combat.aim_vector(p.action_aim))
-			if _live(foe.get_instance_id()) == null:
-				p.skills.gain(ID, r.spent * Skills.num_i(FINISHER, "back_pct") / 100)
+			fed(p.skills, r.spent * Skills.num_i(FINISHER, "back_pct") / 100 if _live(foe.get_instance_id()) == null else 0)
 			r.wore = Skills.wear_class_weapon(p)
 			return true
 	return false

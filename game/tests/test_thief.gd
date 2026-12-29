@@ -391,11 +391,13 @@ func _check_slip() -> void:
 	var before: float = p.sim_position.x
 	var steps: Array[float] = []
 	var drawn: bool = true
+	var flinched: bool = false  # as one a blow has just struck: it closes his windows
 	while landed.is_empty() and steps.size() < 60:
 		check(not Thief.sliding(p) or p.take_hit(10) == 0, "on his way nothing lands on him")
 		_tick(p, _over(h), -1, true)
 		steps.append(p.sim_position.x - before)
 		drawn = drawn and p.drawn_between()
+		flinched = flinched or p.vitals.struck()
 		before = p.sim_position.x
 	check(steps.size() == 12 and steps.all(func(by: float) -> bool: return is_equal_approx(by, steps[0])), "twelve even steps, a dash pressed on the way does not end it (%s)" % [steps])
 	check_eq(p.sim_position, h.pos + Vector2(Skills.num_f(Thief.SLIP, "past_px"), 0), "behind it")
@@ -405,8 +407,7 @@ func _check_slip() -> void:
 	check_eq(p.facing, RigData.Dir.WEST, "he looks back at it")
 	p.update_draw(0.5)
 	check(drawn and is_equal_approx(p.position.x, roundf(p.sim_position.x - steps[-1] / 2.0)), "he is seen on every bit of the way, the last too")
-	p.vitals.invuln_ticks = 0
-	check(p.take_hit(10) != 0, "there he is as open as ever")
+	check(not flinched and p.vitals.invuln_ticks == 0 and p.take_hit(10) != 0, "there he is as open as ever (%d)" % p.vitals.invuln_ticks)
 	# it falls on the way: he arrives all the same
 	p.vitals = Vitals.new()
 	p.skills.cooldowns.fill(0)
@@ -515,23 +516,24 @@ func _check_finisher() -> void:
 		h.pos = p.sim_position + Vector2(14, 0)
 		landed.clear()
 		_tick(p, _over(h), Skills.Slot.SIGNATURE)
-		for i: int in 24:
+		for i: int in 48:
 			_tick(p, _over(h))
 		check(landed.size() == 1 and landed[0].spent == run and 100000 - h.hp == want and other.hp == 100000, "%d of the run: %d, to the nearest alone (%d)" % [run, want, 100000 - h.hp])
-		check(p.skills.resource == 0 and p.skills.breaks == 0 and p.action_anim < 0, "all of it, over in four tenths of a second, and nothing broke")
+		check(p.skills.resource == 0 and p.skills.breaks == 0 and p.action_anim < 0, "all of it, and nothing broke")
 	p.skills.resource = 70
 	p.skills.cooldowns.fill(0)
 	h.hp = 24
 	h.pos = p.sim_position + Vector2(14, 0)
 	_tick(p, _over(h), Skills.Slot.SIGNATURE)
-	for i: int in 24:
+	for i: int in 48:
 		_tick(p, _over(h))
 	check(not h.alive() and p.skills.resource == 70, "it falls: his run is whole again (%d)" % p.skills.resource)
+	check(p.skills.since_hurt < 48, "and does not fade at once (%d)" % p.skills.since_hurt)
 	a.heretics.clear()
 	p.skills.cooldowns.fill(0)
 	landed.clear()
 	_tick(p, p.sim_position + Vector2(20, 0), Skills.Slot.SIGNATURE)
-	for i: int in 24:
+	for i: int in 48:
 		_tick(p, p.sim_position + Vector2(20, 0))
 	check(landed.size() == 1 and landed[0].why == Skills.WHY_NONE_IN_REACH and p.skills.resource == 70 and p.skills.cooldown(3) == 0, "nobody there: nothing spent")
 	p.take_hit(10)
@@ -554,7 +556,7 @@ func _check_leader() -> void:
 	p.skills.resource = 100
 	hp = a.boss.sim.hp
 	_tick(p, a.boss.aim_point(), Skills.Slot.SIGNATURE)
-	for i: int in 24:
+	for i: int in 48:
 		_tick(p, a.boss.aim_point())
 	check(hp - a.boss.sim.hp == 30 and p.skills.resource == 0, "and the last blow on it")
 	var w: Arena = _arena(C.open_world(Vector2i(40, 20)))

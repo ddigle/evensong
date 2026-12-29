@@ -324,7 +324,7 @@ const THIEF_RUN_FADE_TICKS: int = 6
 const THIEF_RUN_TOLD: int = 20
 ## PROVISIONAL (docs/design/combat.md "시프"): his skills by Skills.Slot (none to choose for key 3 yet) and their numbers, SKILLS' way. Apart from
 ## SKILLS: those go over the wire. The damage of the first two grows with the run, blade by blade, and feeds it; the last spends it. "pace": as
-## THIEF_PACE. Reckoned with knives that come one at a time (12-30, the plain weapons, damage a second): stepping out of every blow he does 17.8 and a
+## THIEF_PACE. Reckoned with knives that come one at a time (12-30, the plain weapons, damage a second): stepping out of every blow he does 17.4 and a
 ## paladin with his skill 17.3; out of none he does 12.4, a miner with his 14.5.
 const THIEF_KIT: Array[StringName] = [&"slip_behind", &"flurry", &"", &"finisher"]
 const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
@@ -334,7 +334,7 @@ const THIEF_SKILLS: Dictionary[StringName, Dictionary] = {
 	&"flurry": {"cooldown": 6 * 60, "anim": RigData.Anim.SWORD, "impact": 1, "damage": 4, "cuts": 4, "cut_ticks": 12, "reach_px": THIEF_REACH_PX, "arc_deg": THIEF_ARC_DEG},
 	## 마무리 일격: the nearest foe before him; `least` of the run at the least, all of it spent, each point `damage_per_run_pct` percent of one more;
 	## `back_pct` percent of what was spent comes back when it falls.
-	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 5, "pace": 2, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
+	&"finisher": {"cooldown": 10 * 60, "anim": RigData.Anim.SWORD, "impact": 3, "damage": 10, "damage_per_run_pct": 20, "least": 50, "back_pct": 100, "reach_px": 28.0,
 		"arc_deg": THIEF_ARC_DEG},
 }
 ## Whose pictures they have till they have their own (SkillIcons).

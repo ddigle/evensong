@@ -8,7 +8,7 @@ extends SceneTree
 
 const AGES: PackedInt32Array = [2, 8, 14]
 const BROKE: PackedInt32Array = [2, 10, 24, 40]
-const SKILLS: Dictionary[StringName, Array] = {&"slip": [2, 6, 10, 14, 20], &"flurry": [8, 20, 32, 44], &"finisher": [8, 17, 23]}
+const SKILLS: Dictionary[StringName, Array] = {&"slip": [2, 6, 10, 14, 20], &"flurry": [8, 20, 32, 44], &"finisher": [8, 20, 32]}
 const KEYS: Dictionary[StringName, StringName] = {&"slip": &"skill_1", &"flurry": &"skill_2", &"finisher": &"skill_signature"}
 const ROOM: Rect2i = Rect2i(-2, -4, 8, 9)
 
@@ -102,7 +102,7 @@ func _skill(name: String, skill: StringName, h: HereticSim, spot: Vector2) -> vo
 	for i: int in 60:
 		_hold(h, spot)
 		await process_frame
-	p.test_aim = Combat.body_centre(h.pos) - p.sim_position
+	p.test_aim = h.pos - p.sim_position - Vector2(0.0, 6.0)
 	var had: int = h.hp
 	var run: int = p.skills.resource
 	Input.action_press(KEYS[skill])
