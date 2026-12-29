@@ -30,6 +30,8 @@ const SWITCH_PX: float = 12.0  # he turns to another foe when it is this much ne
 const FIRST_PX: float = 120.0
 const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
+const WAY_KEPT_TICKS: int = 100  # to one who stays where he is he looks for a new way so much later
+const NO_WAY_TICKS: int = 10 * Config.NET_TICK_RATE  # so long he leaves one no way leads to for the others
 const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 
 
@@ -133,6 +135,8 @@ var seeks_from: int = 0
 var only: StringName = &""
 ## Those he leaves alone.
 var never: PackedStringArray = []
+## How often he manages to dash out of what he cannot walk out of any more (else he walks as far as he gets).
+var dash_chance: float = DASH_CHANCE
 ## Where he stands with a bow or the holy light (px).
 var stand: float = FAR_PX
 ## The tick the fight's time counts from (a leader's waking).
@@ -150,12 +154,18 @@ var _blow: Combat.Attack
 var _foe: HereticSim = null
 var _way: PackedVector2Array = []
 var _way_again: int = 0
+var _way_to: Vector2i = Walls.NO_CELL
+var _no_way: Dictionary[int, int] = {}
 var _was: Vector2 = Vector2.INF
 var _was_at: int = 0
 var _tick: int = 0
 var _potions_at_first: int = 0
 ## Threats he decided to dash through or not (key -> yes).
 var _dash_plan: Dictionary[int, bool] = {}
+## By foe: the attack it was seen to begin last (its bolt in the air is that one still).
+var _aimed: Dictionary[int, int] = {}
+## Whether he means to dash out of the next blow that will hit him here (_lands).
+var _off_by_dash: bool = true
 ## The tick each thing to see coming began (_seen).
 var _since: Dictionary[int, int] = {}
 
@@ -196,6 +206,10 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 		Main.ready_kit(p, whole)
 	if gear == "iron-weapon":
 		inv.armor = null
+	elif gear == "iron-armour":  # nor in the bag: a skill takes the best there
+		for i: int in inv.size():
+			if inv.stack_at(i) != null and inv.stack_at(i).id != Combat.class_weapon(p.class_id()) and Gear.base(inv.stack_at(i).id) == Combat.class_weapon(p.class_id()):
+				inv.remove(i, 1)
 	if gear in ["basic", "iron-armour"]:
 		for i: int in inv.hotbar_size:
 			if inv.stack_at(i) != null and inv.stack_at(i).id == Combat.class_weapon(p.class_id()):
@@ -251,7 +265,7 @@ func over(won: bool, lost: bool) -> bool:
 func _act() -> void:
 	_foe = _pick()
 	var threats: Array[Threat] = _threats()
-	var sees: bool = _has_foe() and _clear(_feet())
+	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
 	var mouse: Vector2 = _aim() if _has_foe() else _p.sim_position
 	var click: bool = false
@@ -264,15 +278,14 @@ func _act() -> void:
 			continue
 		if lands_in > 0 and lands_in + BREATH < t.left:
 			continue  # what he has begun first, then off
-		if not _dash_plan.has(t.key):
-			_dash_plan[t.key] = _rng.randf() < DASH_CHANCE
-		var out: Vector2i = _dash_dir(threats) if _dash_plan[t.key] else Vector2i.ZERO
+		var out: Vector2i = _dash_dir(threats) if _means_to_dash(t) else Vector2i.ZERO
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
 	fight.dashes += int(dash)
 	if _p.action_anim < 0 and not dash and not _p.vitals.dashing() and _has_foe():
 		var due: int = _danger(threats)
+		_off_by_dash = threats.all(func(t: Threat) -> bool: return t.left > due or not t.hurts(_p.sim_position) or _means_to_dash(t))
 		var drink: int = slot_of(_p.inventory, &"potion_healing")
 		var bottle: int = slot_of(_p.inventory, &"potion_poison")
 		_hold(_weapon)
@@ -299,10 +312,17 @@ func _act() -> void:
 	_p.tick_controls(dir, mouse, true, click, click, TICK, dash, false, false, skill)
 
 
+## Whether he will dash out of `t` if he has to: not every time, and he knows before he begins a swing that needs it.
+func _means_to_dash(t: Threat) -> bool:
+	if not _dash_plan.has(t.key):
+		_dash_plan[t.key] = _rng.randf() < dash_chance
+	return _dash_plan[t.key]
+
+
 ## What takes `ticks` to land has landed before the blow due in `due` ticks, with time to be off: a dash cuts what is left of body action `anim`, without
 ## one it has to end first.
 func _lands(ticks: int, anim: int, due: int) -> bool:
-	var dashes: bool = _p.vitals.stamina >= _p.dash_cost() and _p.vitals.dash_cooldown <= ticks
+	var dashes: bool = _off_by_dash and _p.vitals.stamina >= _p.dash_cost() and _p.vitals.dash_cooldown <= ticks
 	return due > (ticks + LATE + 2 if dashes else Player.action_ticks(anim) + WALK_OFF_TICKS)
 
 
@@ -361,6 +381,21 @@ func _want() -> float:
 	return _blow.reach - 8.0 if _melee() else stand
 
 
+## Whether he backs off when it is nearer than that.
+func _keeps_off() -> bool:
+	return dodges and not _melee()
+
+
+## How far its body reaches out toward a blow (px).
+func _body() -> float:
+	return 0.0
+
+
+## Whether a blow at it would meet nothing on the way.
+func _sees() -> bool:
+	return _clear(_feet())
+
+
 func _may_stand(at: Vector2) -> bool:
 	return Movement.can_stand(_p.data, at)
 
@@ -389,6 +424,8 @@ func _pick() -> HereticSim:
 	for h: HereticSim in _a.heretics:
 		if h.alive():
 			var far: float = h.pos.distance_to(_p.sim_position) + (0.0 if _clear(h.pos) else 1000.0) - (SWITCH_PX if h == _foe else 0.0)
+			if _no_way.get(h.id, 0) > _tick:
+				far += 10000.0
 			if far < least:
 				least = far
 				best = h
@@ -411,11 +448,14 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		if _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0:
 			_was = _p.sim_position
 			_was_at = _tick
-		if _way.is_empty() or _tick >= _way_again or _tick - _was_at > HUNG_TICKS:
-			var to: Vector2i = Aim.feet_cell(_feet())
+		var to: Vector2i = Aim.feet_cell(_feet())
+		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
+			_way_to = to
 			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
 			_way_again = _tick + WAY_TICKS
-			if _tick - _was_at > HUNG_TICKS:  # by the middle of his own tile first
+			if _way.is_empty() and _foe != null:
+				_no_way[_foe.id] = _tick + NO_WAY_TICKS
+			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
 				_way_again = _tick + 3 * WAY_TICKS
 				_was_at = _tick
@@ -442,13 +482,13 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 						cost += 4.0 if done == 0 else 1.0
 				for t: Threat in threats:
 					if t.left > done and t.left <= look and t.hurts(at):
-						cost += t.cost * 10.0
+						cost += t.cost * (10.0 + 0.5 * maxf(t.way_out(at), 0.0))  # too late to be out of it: as far as he gets
 				for fire: Arena.Fire in _a.fires + _a.pools:
 					if fire.pos.distance_to(at) <= fire.radius + 3.0:
 						cost += 4.0 + (20.0 if look >= 24 else 0.0)
 				done = look
 			var gap: float = at.distance_to(goal) - want
-			cost += (absf(gap) if dodges and not _melee() or want == 0.0 else maxf(gap, 0.0)) * 0.12 + stop * 0.01 + _place_cost(at)
+			cost += (absf(gap) if want == 0.0 or _keeps_off() else maxf(gap, 0.0)) * 0.12 + stop * 0.01 + _place_cost(at)
 			if not _melee() and sees:
 				cost += 6.0 if not Combat.line_clear(_p.data, Combat.body_point(at), Combat.body_point(goal)) else 0.0
 				for h: HereticSim in _a.heretics:
@@ -457,6 +497,20 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 				best_cost = cost
 				best = d
 	return best
+
+
+## Whether he gets to `point`, a tile off, as Movement.along walks him there.
+func _walks_to(point: Vector2) -> bool:
+	var at: Vector2 = _p.sim_position
+	for i: int in 3 * WAY_TICKS:
+		var dir: Vector2i = Movement.along(PackedVector2Array([point]), at)
+		if dir == Vector2i.ZERO:
+			return true
+		var next: Vector2 = Movement.step(_p.data, at, dir, TICK)
+		if next == at:
+			return false
+		at = next
+	return false
 
 
 ## Ticks to walk straight out of threat `t`.
@@ -514,7 +568,8 @@ func _threats() -> Array[Threat]:
 			_of_foe(h, out)
 	for b: BossFight.Bolt in _a.bolts + _a.spits:
 		if not b.done:
-			out.append(_shot(-1 - b.id * 2, 0, b.damage, b.pos, b.dir, b.left * b.speed * TICK, b.speed))
+			var key: int = _aimed.get(b.shooter, -1 - b.id * 2)
+			out.append(_shot(key, 0, b.damage, b.pos, b.dir, b.left * b.speed * TICK, b.speed))
 	for f: Arena.Flask in _a.bombs:
 		out.append(_circle(-2 - f.id * 2, ceili(f.pos.distance_to(f.target) / (Config.THROW_SPEED * TICK)), f.grade * 3.0,
 			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")))
@@ -531,6 +586,7 @@ func _of_foe(h: HereticSim, out: Array[Threat]) -> void:
 	var key: int = h.id * 1000003 + _tick - h.state_ticks  # the same through one attack
 	var left: int = h.telegraph() - h.state_ticks
 	var gap: int = h.num_i("elite_gap")
+	_aimed[h.id] = key
 	match h.kind:
 		HereticSim.KNIFE:
 			if left < 0 and h.again():
@@ -637,7 +693,7 @@ func _worth(id: StringName, sees: bool) -> bool:
 		&"star_rain":
 			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _a.casts.marked(_p, h))
 	var reach: float = Skills.num_f(id, "reach_px")
-	return sees and far <= (reach - 3.0 if _melee() else reach - 24.0)
+	return sees and far <= (reach - 3.0 + _body() if _melee() else reach - 24.0)
 
 
 func _skill_mouse(id: StringName) -> Vector2:

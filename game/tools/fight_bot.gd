@@ -2,10 +2,10 @@ extends SceneTree
 ## What the bots share that set one player alone (player_bot.gd) against something: the flags, the real game offline with nothing written, a fight for
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
-##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20]
+##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
 ##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--stats]
 ## --gears: also iron-weapon and iron-armour, the one without the other. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
-## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming,
+## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
@@ -19,6 +19,7 @@ var potions: int = 3
 var poison: int = 0
 var herbs: int = 0
 var react: int = PlayerBot.REACT
+var dash_chance: float = PlayerBot.DASH_CHANCE
 var choice: StringName = &""
 var only: StringName = &""
 var never: PackedStringArray = []
@@ -87,6 +88,8 @@ func _initialize() -> void:
 				herbs = value.to_int()
 			"--react":
 				react = value.to_int()
+			"--dash":
+				dash_chance = value.to_float()
 			"--choice":
 				choice = StringName(value)
 			"--only":
@@ -146,7 +149,7 @@ func _go() -> void:
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c, "--time=night", "--weather=clear",
+	main.save_flags = CliOptions.parse(PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -156,6 +159,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	main.ensure_combat(map())
 	var a: Arena = main.arenas[map()]
 	var p: Player = main.player
+	if a.day != null:
+		a.day.pin("night")
 	a.spawning = false
 	a.herd = null
 	a.heretics.clear()
@@ -169,6 +174,7 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 		return null
 	var bot: PlayerBot = player(main, a, p, hand, gear, world_seed)
 	bot.react = react
+	bot.dash_chance = dash_chance
 	bot.only = only
 	bot.never = never
 	bot.stand = stand

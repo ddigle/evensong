@@ -95,6 +95,8 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
+	## The volley under way, or its bolts in the air: one decision to dash for all of them.
+	var _volley: int = 0
 
 	func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> void:
 		super(main, a, p, hand, gear, world_seed)
@@ -147,7 +149,20 @@ class BossPlayer:
 			return 16.0
 		if _foe == null and _f.warded() and _f.sim.state != BossSim.State.ATTACK:
 			return 46.0 if _melee() else 110.0  # it comes after him, off its pool
-		return 38.0 if _melee() and dodges and _soon() else super()
+		return 38.0 if _backs_off() else super()
+
+	## A fighter out of reach of what it is about to start.
+	func _backs_off() -> bool:
+		return _at_leader() and _melee() and dodges and _soon()
+
+	func _keeps_off() -> bool:
+		return super() or _backs_off() or dodges and _at_leader() and _f.warded() and _f.sim.state != BossSim.State.ATTACK
+
+	func _body() -> float:
+		return _f.sim.own("melee_bonus_px") if _at_leader() else 0.0
+
+	func _sees() -> bool:
+		return _pillar >= 0 or super()
 
 	func _may_stand(at: Vector2) -> bool:
 		return super(at) and (_f.room.holds(at) or not _f.room.holds(_p.sim_position))
@@ -215,9 +230,17 @@ class BossPlayer:
 		for i: int in _f.pillars.size():
 			if _f.pillars[i].falling >= 0:
 				out.append(_circle(6000000000000 + i, _f.pillars[i].falling, 20.0, _f.pillars[i].centre(), _f.pillars[i].fall_radius))
+		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == BossSim.Attack.VOLLEY:  # its lanes
+			var to_go: int = BossSim.strike_tick(BossSim.Attack.VOLLEY) - _f.sim.state_ticks
+			if to_go > 0:
+				_volley = 7000000000000 + _tick - _f.sim.state_ticks
+			if to_go > 0 and _seen(_volley):
+				for dir: Vector2 in _f.sim.volley_dirs:
+					out.append(_shot(_volley, to_go, BossSim.attack_num(BossSim.Attack.VOLLEY, "damage"), Combat.body_point(_f.sim.pos), dir,
+						BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"), BossSim.attack_num(BossSim.Attack.VOLLEY, "speed")))
 		for q: BossFight.Bolt in _f.bolts:
 			if not q.done:
-				out.append(_shot(7000000000000 + q.id, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed))
+				out.append(_shot(_volley, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed))
 		var blow: BossSim.Attack = _own_blow()
 		var left: int = BossSim.strike_tick(blow) - _f.sim.state_ticks
 		var key: int = 8000000000000 + _tick - _f.sim.state_ticks
