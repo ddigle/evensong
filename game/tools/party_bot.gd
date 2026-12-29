@@ -8,6 +8,7 @@ extends SceneTree
 ##   taunts   how often he taunted, peels: how often at least one it reached was after another who is up, peeled / boss: how many of them were heretics / the leader
 ##   open     of the fight's time, the share with the taunt ready and somebody it reaches after another
 ##   from     of the conviction he gathered, how much came from taunts
+## and against a boss, at the line's end, how much of his part each gave (given).
 ## A herbalist has the weapon's skill alone without --poison or --herbs. Who is not lifted in 30 s is out. They do not talk, nor share out who takes whom: people do better.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
@@ -34,6 +35,8 @@ class Tally:
 	var downs: int = 0
 	## What each lost, by class.
 	var taken: PackedStringArray = []
+	## Against a boss, what each gave of his part of it (FightRecord.given, percent of its HP by as many as they are: Config.VOW_SHARE_PCT), by class.
+	var given: PackedStringArray = []
 	var taunts: int = 0
 	var peels: int = 0
 	var peeled: int = 0
@@ -96,9 +99,9 @@ func _go() -> void:
 				quit(1)
 				return
 			all.append(t)
-			print("EVENSONG_PARTY at=%s party=%s gear=%s hand=%s habit=%s seed=%s result=%s seconds=%.1f downs=%d taunts=%d peels=%d peeled=%d boss=%d open=%.3f gained=%d by_taunt=%d taken=%s" % [at,
+			print("EVENSONG_PARTY at=%s party=%s gear=%s hand=%s habit=%s seed=%s result=%s seconds=%.1f downs=%d taunts=%d peels=%d peeled=%d boss=%d open=%.3f gained=%d by_taunt=%d taken=%s%s" % [at,
 				"+".join(party), gear, hand, habit, s, t.result, t.seconds, t.downs, t.taunts, t.peels, t.peeled, t.boss, t.open * PlayerBot.TICK / maxf(t.seconds, 0.1), t.gained, t.by_taunt,
-				"/".join(t.taken)])
+				"/".join(t.taken), "" if t.given.is_empty() else " given=" + "/".join(t.given)])
 		rows.append(_row(habit, all))
 	print("\n%s, %s, %s, %s, react %d, %d potions, %d seeds\n%s\n" % [at, "+".join(party), gear, hand, react, potions, seeds.size(), "\n".join(rows)])
 	quit(0)
@@ -217,6 +220,8 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			break
 	for bot: PlayerBot in bots:
 		t.taken.append("%s:%d" % [bot.fight.class_id, bot.fight.taken])
+		if a.boss != null and a.boss.record != null:
+			t.given.append("%s:%d" % [bot.fight.class_id, a.boss.record.given(bot.player().get_instance_id()) * 100 * bots.size() / a.boss.sim.hp_max])
 	root.remove_child(main)
 	main.free()
 	return t
