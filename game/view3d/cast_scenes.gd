@@ -3,7 +3,7 @@ extends CastFx
 ## The pictures of the choice skills that stand or fall in many places (Casts3D plays them): the paladin's bulwark, the archer's stars, the
 ## cleric's bell and window, the miner's vein, the herbalist's moon caps. What a blow does shows when the rules' blow falls (Cast.done).
 ## PROVISIONAL (by eye): every size, count, height and time in here but those the cast itself gives. The cheap picture (View3D.cheap) leaves out the
-## specks that come once a star, a crystal or a pane.
+## specks that come once a star, a crystal or a pane, half the bell's flowers and every crystal's smaller one.
 
 const DOME: String = "res://view3d/casts/dome.gdshader"
 const ROSE: String = "res://view3d/casts/rose.gdshader"
@@ -291,7 +291,7 @@ func bell_tolls(c: ChoiceCasts.Cast, s: Show) -> void:
 	ease_to(s.glow, ^"light_energy", 0.0 if last else 2.4, 0.6)
 	bits(s.yoke.position + Vector3(0.0, -2.4, 0.4), 24, Color(2.6, 1.8, 0.7), 1.0, {"box": Vector3(0.7, 0.1, 0.5), "dir": Vector3.DOWN, "slow": 0.5, "fast": 4.0,
 		"spread": 80.0, "g": -2.0})
-	_flowers_of_light(at, wide * (0.35 + 0.27 * i), 6 + i * 3)
+	_flowers_of_light(at, wide * (0.35 + 0.27 * i), (6 + i * 3) / (2 if View3D.cheap() else 1))
 	if not last:
 		return
 	var rise: Tween = s.yoke.create_tween()
@@ -404,7 +404,7 @@ func vein_breaks(c: ChoiceCasts.Cast, s: Show, a_: Arena) -> void:
 		var a: float = i * 2.4 + 0.6
 		var r: float = wide * (0.3 + 0.62 * float(i) / CRYSTALS)
 		var foot: Vector3 = over(beside(at, Vector2(cos(a), sin(a) / Ground3D.A) * r))
-		for j: int in 2:
+		for j: int in 1 if View3D.cheap() else 2:
 			var high: float = (0.9 + 0.5 * rng.randf()) * (1.0 if j == 0 else 0.6)
 			var n: MeshInstance3D = solid(stone_mesh(i), foot + Vector3(0.28 * j, -high, 0.1 * j), high)
 			n.rotation = Vector3(sin(a) * 0.3, rng.randf() * TAU, -cos(a) * 0.3 - 0.35 * j)

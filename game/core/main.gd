@@ -665,6 +665,8 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	if _ticks_run % ERRAND_TICKS == 0:
+		_note_errands()
 	step_dance()
 	_note_ring()
 	_look_for_shelter()
@@ -1419,6 +1421,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
+	var farm: Farm = farms.get(d.map_id) if not _in_session() else null  # a session's timers are the host's
+	if field != null and farm != null and farm.data == d and farm.ripe_in(cell) > 0:
+		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
@@ -1941,6 +1946,22 @@ func step_folk() -> void:
 	_step_hello(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
+const ERRAND_TICKS: int = 10
+
+
+## Something a villager asked for came into the bag, on any map: a note says how much of it there is by now (VillagerTalk.Visit.gathered).
+func _note_errands() -> void:
+	var p: WorldProgress = world_progress()
+	if visit == null or hud == null or p == null:
+		return
+	for id: StringName in visit.gathered(p, player.inventory):
+		var r: VillagerTalk.Request = visit.open_request(id, p)
+		var have: int = VillagerTalk.held(player.inventory, r.item)
+		hud.recount(NamesKo.errand_of(id), NamesKo.errand(id, r.item, have, r.count), have >= r.count)
+		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % [id, r.item, have, r.count])
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.

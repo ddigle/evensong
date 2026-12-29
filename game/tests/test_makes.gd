@@ -201,6 +201,8 @@ func _check_mending() -> void:
 	_nodes.append(who)
 	var told: int = 0
 	var gone: int = 0
+	var on_its_own: int = 0
+	var cut: int = 0
 	for id: StringName in ItemDB.ids():
 		var most: int = Gear.max_durability(id)
 		var old: String = NamesKo.item_note(id)
@@ -226,23 +228,33 @@ func _check_mending() -> void:
 				for left: int in [most - 1, most / 2, 1, 0] as Array[int]:
 					var s: ItemStack = ItemStack.new(id, 1, 0, left)
 					var note_now: String = InfoCard.note_of(s, inv)
-					check(note_now.ends_with(". 모루 수리: %s %d/%d" % [by, held, row.inputs[0].count]), "%s: %s" % [id, note_now])
+					var mends: String = "모루 수리: %s %d/%d" % [by, held, row.inputs[0].count]
+					check(note_now.ends_with(". " + mends) or note_now.ends_with(".\n" + mends), "%s: %s" % [id, note_now])
 					var longer: int = UiText.wrap(note_now, InfoCard.row_width()).size() - UiText.wrap(old, InfoCard.row_width()).size()
-					check(longer <= 0, "%s: as many rows as before: %s" % [id, note_now])
+					check(longer <= 0 or longer == 1 and UiText.wrap(note_now, InfoCard.row_width())[-1] == mends, "%s: as many rows as before, or one of its own: %s" % [id, note_now])
+					check(note_now.contains("\n") == (UiText.wrap(note_now.replace("\n", " "), InfoCard.row_width()).size() > UiText.wrap(old, InfoCard.row_width()).size()), "%s: on its own only where it would run over: %s" % [id, note_now])
+					on_its_own += int(longer == 1)
 					var after: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
 					Gear.repair_on = false
 					var before: Array[InfoCard.Content] = [InfoCard.of_gear(s, inv, who), InfoCard.of_sale(s, inv, who)]
 					Gear.repair_on = true
 					for k: int in 2:
-						told += int(after[k].says(note_now))
-						gone += int(not after[k].says(note_now))
+						var short: String = note_now.get_slice("\n", note_now.get_slice_count("\n") - 1)
+						told += int(after[k].says(short) or after[k].says(note_now))
+						gone += int(not after[k].says(short) and not after[k].says(note_now))
+						cut += int(short != note_now and after[k].says(short))
 						check(InfoCard.height_of(after[k], InfoCard.rows_of(after[k]).size()) <= InfoCard.BAG_MAX_H, "%s: it fits" % id)
 						check(not before[k].says(note_now), "setup: no repairs, the old words")
 						after[k].reword(note_now, old)
-						check_eq(after[k].blocks, before[k].blocks, "%s (%d left): the other lines as they were" % [id, left])
+						after[k].reword(short, old)
+						var lost: Array[Array] = before[k].blocks.filter(func(b: Array) -> bool: return not after[k].blocks.has(b))
+						check(lost.is_empty() or note_now.contains("\n") and lost.size() == 1 and str(lost[0][0][0]) == InfoCard.third_line(s, who),
+							"%s (%d left): every other line is still there, but the third blow's, the first to go: %s" % [id, left, lost])
+						check(note_now.contains("\n") or after[k].blocks == before[k].blocks, "%s (%d left): and no more of them" % [id, left])
 					if Gear.is_armor(id):
 						check(InfoCard.of_armor(s, "", inv).says(note_now), "%s worn: said too" % id)
-	note("what repairs it: on %d cards, no room for the note on %d" % [told, gone])
+	note("what repairs it: on %d cards, no room for the note on %d; on a line of its own in %d notes, alone on %d cards" % [told, gone, on_its_own, cut])
+	check(on_its_own > 0 and cut > 0, "setup: some notes run over, and some cards have room for what repairs it alone")
 	check(told > gone, "it is there on most")
 	var store: WorldData.Chest = WorldData.Chest.new()
 	Storage.put_in(store.slots, ItemStack.new(SILVER, 5, 0), 5)
