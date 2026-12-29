@@ -1567,7 +1567,8 @@ func _wander(h: HereticSim) -> void:
 		_move_toward(h, to, Config.HERETIC_NIGHT_WANDER_SPEED_PCT / 100.0)
 
 
-## Back toward home; there (or stuck a second) it idles and that spot is home.
+## Back toward home; there (or stuck a second) it idles and that spot is home. One of a wave held up by a wall marches back to its place in the room
+## instead, round it (_march): only with no way there it stays.
 func _go_home(h: HereticSim) -> void:
 	if h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
 		_move_toward(h, h.home)
@@ -1577,6 +1578,11 @@ func _go_home(h: HereticSim) -> void:
 		h.stuck = 0
 	else:
 		h.stuck += 1
+		if h.post.x >= 0 and h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
+			h.home = h.pos  # should there be no way
+			_to_post(h)
+			_set_state(h, HereticSim.State.IDLE)
+			return
 	if h.pos.distance_to(h.home) <= Config.HERETIC_HOME_ARRIVE_PX or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
 		if h.post.x < 0 or h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
 			h.home = h.pos  # its place in a room stays where it is, unless there is no way back
