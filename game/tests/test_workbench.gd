@@ -672,8 +672,7 @@ func _check_pin(main: Main, p: Player) -> void:
 		var view: Vector2i = Vector2i(480, 270)
 		var rows: Array[Crafting.Recipe] = Crafting.recipes_for(kind)
 		c.recipes.assign(rows)
-		var over: Rect2i = CraftingPanel.panel_rect_for(view, rows.size(), c.inputs_max())
-		over = Rect2i(over.end.x - c.panel_rect().size.x, over.position.y, c.panel_rect().size.x, over.size.y)
+		var over: Rect2i = CraftingPanel.panel_rect_for(view, rows.size(), c.inputs_max(), c.panel_rect().size.x)
 		c.recipes.clear()
 		for i: int in Config.INVENTORY_SLOTS:
 			var slot: Rect2i = Rect2i(Hud.slot_origin(i, Config.HOTBAR_SLOTS, view), Vector2i(Hud.SLOT, Hud.SLOT))

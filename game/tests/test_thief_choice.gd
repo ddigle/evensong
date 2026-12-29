@@ -13,6 +13,7 @@ var _nodes: Array[Node] = []
 
 
 func run() -> Array[String]:
+	ItemDB.set_trial(true)
 	_check_rows()
 	_check_chain()
 	_check_two()
@@ -33,6 +34,7 @@ func run() -> Array[String]:
 	await _check_game()
 	for n: Node in _nodes:
 		n.free()
+	ItemDB.set_trial(false)
 	return failures
 
 
@@ -204,7 +206,7 @@ func _check_dead_before() -> void:
 func _check_gear() -> void:
 	var a: Arena = _arena()
 	var p: Player = _one(a, HERE, Thief.CHAIN)
-	p.inventory.add(&"sword_t2", 1)
+	p.inventory.add(&"dagger_t2", 1)
 	p.skills.resource = 100
 	check_eq(Thief.chain_blows(p), PackedInt32Array([12, 16, 20, 24, 28]), "twice as deep with silver, whatever the run")
 	var h: HereticSim = _foe(a, HERE + Vector2(20, 0))

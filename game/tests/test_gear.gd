@@ -1329,6 +1329,11 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now() != null, "vow: its row's card")
 			"vow_names":
 				check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.hint("rename")), "vow_names: the card of the weapon's row")
+			"vow_saint":
+				check(main.crafting_open() and main.hud.card_now().says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(&"remembers_iron", main.player))})), "vow_saint: what breaks it, in the card")
+			"vow_told":
+				check(main.vow.taken == &"remembers_iron" and main._vow_told == 2 and not main.boss_fight().sim.awake() and Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.contains("이대로 깨우면")).size() == 1,
+					"vow_told: at his room, he asleep, and told")
 			"vow_fight", "vow_broken":
 				check(main.boss_fight().sim.awake() and main.hud.vow_line.is_empty() == (what == "vow_broken"), "%s: the line under his bar (%s)" % [what, main.hud.vow_line])
 			"vow_kept":

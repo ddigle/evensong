@@ -32,7 +32,7 @@ const LEADER_C2: String = DOWN + "waitmap:3,dungeon;walkpath:51,36;wait:120;mark
 const ALTAR_HOST_GIVE: String = "--give=relic_bench"
 const ALTAR_HOST: String = "wait:20;select:1;walkto:60,50;walkto:63,52;aimat:63,51;use:1;wait:20;mark:bench;aim:off;walkto:59,52;wait:900"
 const ALTAR_C1_GIVE: String = "--give=boss_relic:1"
-const ALTAR_C1: String = ("waitplaced:63,51,relic_bench;walkto:68,52;walkto:64,53;walkto:64,52;tab;wait:5;craft:1;wait:30;tab;mark:crafted;" +
+const ALTAR_C1: String = ("waitplaced:63,51,relic_bench;walkto:68,52;walkto:64,53;walkto:64,52;tab;wait:5;craft:altar_upgrade;wait:30;tab;mark:crafted;" +
 	"wait:240")
 const ALTAR_C2: String = "walkto:66,53;wait:600"
 const ALTAR_C3: String = "move:0,1,30;move:1,0,20;wait:30;mark:seen;wait:30"

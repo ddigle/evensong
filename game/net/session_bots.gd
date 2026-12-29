@@ -63,8 +63,8 @@ func local_action() -> NetBot.Action:
 			s.bot_tap.emit()  # M10b: `pray` = F pressed and let go (Main: its pick up, then the prayer's tap: PRAY)
 		if a.collection:
 			s.bot_collection.emit()  # M11c: K
-		if a.tab or a.craft_row >= 0:
-			s.bot_ui.emit(a.tab, a.craft_row)
+		if a.tab or a.craft_row >= 0 or not a.craft.is_empty():
+			s.bot_ui.emit(a.tab, a.craft_row, a.craft)
 		if a.store_slot >= 0 or a.take_slot >= 0 or a.unequip:
 			s.bot_gear.emit(a.store_slot, a.take_slot, a.unequip)  # M7c: Main sends CHEST / ARMOR
 		if a.buy_entry >= 0 or a.sell_slot >= 0:

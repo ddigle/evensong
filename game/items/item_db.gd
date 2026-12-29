@@ -134,6 +134,8 @@ class ItemDef:
 
 static var _table: Dictionary[StringName, ItemDef] = {}
 static var _order: Array[StringName] = []
+## Where the trial's items begin in _order (set_trial); -1: there are none.
+static var _trial_from: int = -1
 
 
 ## Every item id in table order (tools, material, gatherables).
@@ -355,6 +357,36 @@ static func _build() -> void:
 		_plain(dish, Kind.FOOD, Config.STACK_MATERIAL, false)
 
 
+## The thief's blades (Config.THIEF_GEAR) stand at the end of the table in a game with --test-thief only (Main, by its own flags; the menu puts
+## them away). Their numbers are not kept for them: what comes to the table next takes them, so no file is written while they are here
+## (SaveStore.stage), and the flag plays in no session (CliOptions).
+static func set_trial(on: bool) -> void:
+	_build()
+	if on == trial():
+		return
+	if on:
+		_trial_from = _order.size()
+		for id: StringName in Config.THIEF_GEAR:
+			var like: ItemDef = _table[Config.THIEF_GEAR[id]]
+			if like.tier == 0:
+				_tool(id, like.action)
+			else:
+				_weapons({id: Config.THIEF_WEAPON} as Dictionary[StringName, StringName], like.tier)
+		for gear_id: StringName in _order.slice(_trial_from + 1):
+			for element: StringName in Element.ALL:
+				_add(_table[gear_id].with_element(element))
+	else:
+		for id: StringName in _order.slice(_trial_from):
+			_table.erase(id)
+		_order.resize(_trial_from)
+		_trial_from = -1
+	Crafting.forget()
+
+
+static func trial() -> bool:
+	return _trial_from >= 0
+
+
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).
 static func _weapons(bases: Dictionary[StringName, StringName], tier: int) -> void:
 	for id: StringName in bases:
@@ -362,7 +394,7 @@ static func _weapons(bases: Dictionary[StringName, StringName], tier: int) -> vo
 		var w: ItemDef = ItemDef.new(id, Kind.TOOL, Config.STACK_TOOL, false, base_def.action)
 		w.base = base_def.id
 		w.tier = tier
-		w.durability = Config.GEAR_DURABILITY.get(id, 0)
+		w.durability = Config.GEAR_DURABILITY.get(Config.THIEF_GEAR.get(id, id), 0)
 		_add(w)
 
 
