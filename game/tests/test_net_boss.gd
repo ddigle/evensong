@@ -93,6 +93,11 @@ func _mirror(r: Rig, c: Client) -> BossFight:
 	return c.s.client.combat.arena.boss
 
 
+## Whether mirror `mf` sleeps in its room as the host's called boss `f` does.
+static func _waits(mf: BossFight, f: BossFight) -> bool:
+	return mf.sim.state == BossSim.State.SLEEP and mf.sim.pos == f.sim.home and mf.sim.hp == f.sim.hp and mf.sim.hp_max == f.sim.hp_max
+
+
 ## The pillars' picture states of fight `f` ("0123").
 static func looks(f: BossFight) -> String:
 	return SessionHost._looks(f)
@@ -1292,9 +1297,8 @@ func _check_boss_late_join() -> void:
 	_free_rig(r)
 
 
-## format-29: a boss called back while its world was played alone lies dead in a session and waits (BossFight.called). The world message
-## says so, and who paid for the call: a client's mirror fight follows it whichever came first, the mirror or the message, so the rubble
-## that takes nothing on the host (BossFight.awaited_ground) takes nothing in the client's preview either.
+## The world message says which boss is called back and who paid for it: a client's mirror fight follows it whichever came first, the mirror or the
+## message: the dead boss stands asleep in its room again on every machine (the payments themselves: tests/test_net_call.gd).
 func _check_called_boss() -> void:
 	var r: Rig = _boss_rig(MINER)
 	var f: BossFight = r.host.boss_fight()
@@ -1311,25 +1315,22 @@ func _check_called_boss() -> void:
 			"setup: killed, drawn dead on the client, nobody called (%s, %s, %s)" % [f.defeated(), mf != null and mf.sim.state == BossSim.State.DEAD, c.hour != null]):
 		_free_rig(r)
 		return
-	var rubble: Vector2i = f.pillars[0].tile
-	check(not BossFight.awaited_ground(r.dungeon.data, rubble) and not BossFight.awaited_ground(first.dungeon.data, rubble),
-		"its pillar's ground waits for nothing, on the host or the client")
 	check(r.host.called_bits() == 0 and c.hour.called == 0 and c.hour.paid == PackedInt32Array([0, 0, 0]), "and the world message said so")
 	_tick(r, 2 * r.delay + 4)
 	var msgs: int = c.tally_msgs
 	_tick(r, 2 * r.delay + 4)
 	check_eq(c.tally_msgs, msgs, "nothing changes: no world message")
-	f.call_back()  # what a file with "killed, its fight asleep" does to a session's fight (WorldSave.apply_boss)
-	check(f.called and f.defeated() and r.host.called_bits() == 1 << WorldProgress.BOSS_LEADER, "called back in a session: it lies there, the call kept")
+	f.call_back()
+	check(f.called and f.sim.state == BossSim.State.SLEEP and r.host.called_bits() == 1 << WorldProgress.BOSS_LEADER, "called back in a session: it sleeps in its room")
 	_tick(r, 2 * r.delay + 4)
 	check(c.tally_msgs == msgs + 1 and c.hour.called == 1 and c.hour.called_at(WorldProgress.BOSS_LEADER) and not c.hour.called_at(WorldProgress.BOSS_SAINT),
 		"one world message says so (%d, %d)" % [c.tally_msgs - msgs, c.hour.called])
-	check(c.combat.arena.boss == mf and mf.called and BossFight.awaited_ground(first.dungeon.data, rubble) and BossFight.awaited_ground(r.dungeon.data, rubble),
-		"the mirror that was there follows: its pillar's ground waits as the host's")
+	check(c.combat.arena.boss == mf and mf.called and _waits(_mirror(r, first), f) and _mirror(r, first).pillars.all(func(p: BossFight.Pillar) -> bool: return p.whole()),
+		"the mirror that was there follows: asleep, whole, its pillars standing (%s %d)" % [BossSim.STATE_NAMES[mf.sim.state], mf.sim.hp])
 	check(r.host.world_progress().set_paid(WorldProgress.BOSS_LEADER, 0x09), "setup: the call paid for by two classes")
 	_tick(r, 2 * r.delay + 4)
-	check(c.tally_msgs == msgs + 2 and c.hour.paid == PackedInt32Array([0x09, 0, 0]) and c.progress.paid == PackedInt32Array([0x09, 0, 0]) and mf.called,
-		"who paid: one message more, kept in the client's progress (%s)" % [c.progress.paid])
+	check(c.tally_msgs == msgs + 2 and c.hour.paid == PackedInt32Array([0x09, 0, 0]) and c.progress.paid == PackedInt32Array([0x09, 0, 0])
+		and c.progress.heard_calls == 1 and mf.called, "who paid: one message more, kept in the client's progress (%s)" % [c.progress.paid])
 	# The message first, the mirror after it: a joiner is told on the surface and then goes down.
 	var late: Client = _join(r, 104, ARCHER)
 	_tick(r, 2 * r.delay + 4)
@@ -1338,19 +1339,34 @@ func _check_called_boss() -> void:
 		check(lc.combat == null or lc.combat.arena.boss == null, "(on the surface it has no mirror fight)")
 		_down(r, late, r.dungeon.arrival_point())
 		var late_mf: BossFight = _mirror(r, late)
-		check(late_mf != null and late_mf.called and late_mf.sim.state == BossSim.State.DEAD and BossFight.awaited_ground(late.dungeon.data, rubble),
-			"going down, its new mirror lies called back")
+		check(late_mf != null and late_mf.called and _waits(late_mf, f), "going down, its new mirror sleeps in its room")
 		# A mirror made anew takes the call from the last message at once: the message that follows a map entry is still on its way then.
 		var told: int = lc.tally_msgs
 		lc._combat_on(Config.MAP_DUNGEON, late.dungeon)
 		var anew: BossFight = lc.combat.arena.boss
-		check(anew != null and anew != late_mf and anew.called and lc.tally_msgs == told and BossFight.awaited_ground(late.dungeon.data, rubble),
-			"its mirror made anew lies called back before any message comes")
-	f.called = false
-	_tick(r, 2 * r.delay + 4)
-	check(c.tally_msgs == msgs + 3 and c.hour.called == 0 and not mf.called and not BossFight.awaited_ground(first.dungeon.data, rubble),
-		"the call gone on the host: a message, and the mirror follows")
-	check(lc.combat != null and lc.combat.arena.boss != null and not lc.combat.arena.boss.called, "the joiner's too")
+		check(anew != null and anew != late_mf and anew.called and lc.tally_msgs == told and _waits(anew, f), "its mirror made anew sleeps there before any message comes")
+	# Awake and killed: dead on both, one who had not a body of the fight too.
+	f.wake(r.host.players_on(Config.MAP_DUNGEON))
+	f.hit(f.sim.hp, r.s.local.player.get_instance_id())
+	_tick(r, NetProtocol.boss_death_ticks() + 2 * r.delay + 10)
+	check(c.hour.called == 0 and c.hour.paid == PackedInt32Array([0, 0, 0]) and c.progress.heard_calls == 0 and not mf.called and _mirror(r, first).sim.state == BossSim.State.DEAD
+		and lc.combat != null and not lc.combat.arena.boss.called and _mirror(r, late).sim.state == BossSim.State.DEAD, "killed again: dead on every machine, the payments gone")
+	# The call and its end heard with no body between (every batch of the fight lost), then a body of the first death come late.
+	var nb: NetBoss = lc.combat.boss
+	nb.on_called(true)
+	check(nb.last.state == BossSim.State.SLEEP, "called: asleep")
+	nb.on_called(false)
+	check(nb.last.state == BossSim.State.DEAD, "called no more: dead")
+	nb.on_called(true)
+	for since: int in [5, 0]:
+		var dying: NetProtocol.BossState = NetProtocol.BossState.new()
+		dying.state = BossSim.State.DEAD
+		dying.since = since
+		dying.hp_max = 100
+		nb.on_body(nb.last_tick, dying)
+		nb.on_rest(nb.last_tick)
+		check(nb.last.state == BossSim.State.SLEEP, "a late body (%d) of the death before the call: asleep all the same" % since)
+	nb.on_called(false)
 	# What a file whose BOS3 says "killed" gives a host's progress (no map has a third boss yet): the clients are told.
 	var hp: WorldProgress = r.host.world_progress()
 	hp.boss3_defeated = true
@@ -1462,8 +1478,8 @@ func _check_relics_at_a_leave() -> void:
 	_tick(r, 8)
 	check(not f.sim.alive() and r.host.world_progress().boss_defeated, "leave: the paladin's frame killed it, the flag set")
 	check_eq(told, [0, 1] as Array[int], "leave: the host, on the surface, hears nothing of a fight he was not in; the paladin does")
-	check(not Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return not x.call.is_empty()),
-		"leave: no row to call it back in a session")
+	check(Crafting.shown_recipes(Crafting.RELIC, Inventory.new(), r.host.world_progress()).any(func(x: Crafting.Recipe) -> bool: return x.call == Config.CALL_LEADER),
+		"leave: the row to call it back")
 	var rel: Array = relics_by_slot(r)
 	var wrong: int = 0
 	for row: Array in rel:

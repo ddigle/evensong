@@ -345,6 +345,7 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
+		_prop(VillageView.TALES[&"innkeeper"], &"long_table")
 		for id: String in ItemView.FABLE_WORLD:
 			if not id.begins_with("wild_"):
 				_prop(ItemView.world_picture(StringName(id)), StringName(id))

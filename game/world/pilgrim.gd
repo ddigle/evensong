@@ -46,6 +46,7 @@ var _told: int = 0  # what a guest was told last of when he set out
 var _spoke: bool = false
 var _said: int = 0
 var _said_at: int = 0
+var _shown: bool = false  # `view` has stood or walked somewhere before
 var _telling: bool = false  # his first line of the night, the tale, is up
 
 
@@ -113,8 +114,13 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 	if view == null or not is_instance_valid(view) or view.get_parent() != parent:
 		hide()
 		view = PilgrimView.new()
+		_shown = false
 		parent.add_child(view)
+	var walked: bool = view.walking
 	view.show_spot(spot(data, ticks), Vector2.ZERO)
+	if view.walking != walked and _shown:
+		Sfx.play(&"pilgrim", view.position)  # come to the altar, or off again
+	_shown = true
 	if _telling and not view.bubble.talking():
 		_telling = false
 		if not view.bubble.told:

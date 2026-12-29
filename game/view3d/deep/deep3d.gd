@@ -16,6 +16,9 @@ extends Cave3D
 ## IMPL: over the floor (units): the flat game's drawings, and how much nearer they are drawn, over the footing's stones; the sheet under it all.
 const OVER: float = 0.02
 const NEARER: float = 0.26
+## IMPL: the sides of the pieces the sheet over the floor is made of (tiles). What brings it nearer (laid.gdshader) is reckoned at the corners: in a triangle
+## that goes on behind the camera it came out the wrong way round, and the pools and fires on the floor were gone (one ending just before the camera: far too near).
+const PIECE: int = 4
 const UNDER: float = -0.4
 const PAST_SHEET: float = 40.0
 ## Of the lit ore: how large its sparkle is (dots), from how far a lamp makes it (units).
@@ -85,8 +88,11 @@ static func relief_of(d: WorldData) -> Image:
 	return DeepLook.new(d.map_id == Config.MAP_DUNGEON2).own("relief").get_image()
 
 
+## Where the boss of `d` is. A session's guest who is not down there has no fight but still knows the place.
 static func lair_of(d: WorldData) -> BossRoom.Layout:
-	return d.boss_fight.room if d.boss_fight != null else null
+	if d.boss_fight != null:
+		return d.boss_fight.room
+	return d.boss_site.layout() if d.boss_site != null else null
 
 
 ## Takes what is `made`; furnish() lays it out.
@@ -421,12 +427,19 @@ func lay(flat: Flat3D) -> void:
 	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())
 	if again:
 		return
+	_node(sheet_over(data.size), _laid, false)
+
+
+## The sheet over a floor of `size` tiles, in pieces (PIECE). Its uv are world px.
+static func sheet_over(size: Vector2i) -> ArrayMesh:
 	var bag: DeepBag = DeepBag.new()
-	var s: Vector2 = Vector2(data.size)
-	var p: PackedVector3Array = [Vector3(0, OVER, 0), Vector3(s.x, OVER, 0), Vector3(s.x, OVER, s.y), Vector3(0, OVER, s.y)]
-	for i: int in [0, 1, 2, 0, 2, 3] as Array[int]:
-		bag.corner(p[i], Vector3.UP, Vector2(p[i].x, p[i].z) * Config.TILE, Vector2.ZERO, Color.WHITE)
-	_node(bag.mesh(), _laid, false)
+	for y: int in range(0, size.y, PIECE):
+		for x: int in range(0, size.x, PIECE):
+			var to: Vector2i = Vector2i(x + PIECE, y + PIECE).min(size)
+			var p: PackedVector3Array = [Vector3(x, OVER, y), Vector3(to.x, OVER, y), Vector3(to.x, OVER, to.y), Vector3(x, OVER, to.y)]
+			for i: int in [0, 1, 2, 0, 2, 3] as Array[int]:
+				bag.corner(p[i], Vector3.UP, Vector2(p[i].x, p[i].z) * Config.TILE, Vector2.ZERO, Color.WHITE)
+	return bag.mesh()
 
 
 func follow_flat(flat: Flat3D) -> void:
