@@ -363,7 +363,7 @@ var _thanked_in: WorldProgress = null  # the world whose pilgrim's thanks were l
 var _thanked_for: int = 0
 var _thanked_on: int = 0
 var _paid_seen: int = 0  # Pilgrim.paid when last looked
-var _guest_night: int = 0  # a guest: the day of the night the pilgrim is here, till it is known what he left (0: none)
+var _guest_night: int = 0  # a guest: the day of the night the pilgrim is here, till it is known what he left (0: none; -day: a crystal, that night)
 ## IMPL: ticks a guest waits, once the pilgrim goes, for the word that a lamp was thanked for; none by then: he left silver.
 const THANKS_LATE_TICKS: int = 60
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
@@ -2070,11 +2070,11 @@ func _note_thanks() -> void:
 		_guest_night = 0
 	elif p.road != _thanked_for:
 		_thanked_on = p.day
-		_guest_night = 0
+		_guest_night = -p.day  # a guest's clock may be behind: he has not left yet by it
 	_thanked_in = p
 	_thanked_for = p.road
 	if net.role == NetSession.Role.CLIENT:
-		if day_clock.ticks < Pilgrim.LEAVES and net.client.pilgrim_from(p.day) > 0:
+		if day_clock.ticks < Pilgrim.LEAVES and _guest_night != -p.day and net.client.pilgrim_from(p.day) > 0:
 			_guest_night = p.day
 		elif _guest_night == p.day and day_clock.ticks >= Pilgrim.LEAVES + THANKS_LATE_TICKS:
 			_guest_night = 0

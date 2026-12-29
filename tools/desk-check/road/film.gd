@@ -26,6 +26,7 @@ func _go() -> void:
 		await physics_frame
 	await _wait(120)
 	if _who == "host":
+		await _wait(300)  # a guest's window comes up some seconds later
 		_main.day_clock.pinned = false
 		_main.world_progress().day = PilgrimRoad.FIRST_DAY - 1
 		_main.world_progress().revision += 1
@@ -38,7 +39,7 @@ func _go() -> void:
 		var d: WorldData = _main.world.data
 		for p: PilgrimRoad.Post in PilgrimRoad.wanted(PilgrimRoad.posts(d)):
 			_main.net.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, p), WorldData.PLACEABLE_LANTERN), Config.MAP_SURFACE)
-		await _wait(60)
+		await _wait(300)
 		_clock(Pilgrim.SETS_OUT - 60)
 		await _wait(120)
 		_stand(_main.pilgrim.spot(d, Pilgrim.SETS_OUT + 480).pos)
@@ -46,12 +47,17 @@ func _go() -> void:
 		await _until(Pilgrim.SETS_OUT + 300 + 180 * i)
 		await _shot("2_walks_%d" % i)
 	if _who == "host":
+		await _wait(240)
 		_stand(_main.pilgrim.way[-1])
 		_clock(Pilgrim.LEAVES - 240)
 	await _until(Pilgrim.LEAVES - 60)
 	await _shot("3_by_the_altar")
 	await _until(Pilgrim.LEAVES + 60)
 	await _shot("4_left")
+	await _until(Pilgrim.LEAVES + 150)  # past Main.THANKS_LATE_TICKS on both: nothing more is said of it
+	await _shot("4_later")
+	if _who == "host":
+		await _wait(240)
 	if _who == "host":  # four days on: every lamp is thanked for
 		_main.world_progress().day = PilgrimRoad.FIRST_DAY + PilgrimRoad.COMES_EVERY
 		_main.world_progress().revision += 1
