@@ -62,8 +62,9 @@ extends RefCounted
 ## without it: the first day, its tier the altar's, nobody served. format-29: a villager this build does not know is kept without a note
 ## (WorldProgress.served_unknown: apart from the ones it knows, gone at the same dawn) and written back after the known ones, NAMED_MAX
 ## names in all; the same name twice refuses the file, known or not.
-## format-29 (version 7, docs/design/format.md; made piece by piece on one branch, so "7" is whole only at its last commit): the maps' snapshot
-## bytes are the wider ones. So far: a chest's slot is EditLog.STACK_BYTES (7: the inscription and the tempered uses of an item that wears at its
+## format-29 (version 7, docs/design/format.md; the first builds of its branch wrote other shapes under the same number, and none of their
+## files was kept: the committed one is tests/fixtures/saves/7): the maps' snapshot
+## bytes are the wider ones: a chest's slot is EditLog.STACK_BYTES (7: the inscription and the tempered uses of an item that wears at its
 ## end; 5 before), and the surface's collection is WorldSnapshot.COLLECTION_BYTES (292 whatever the table holds: the rows registered, every
 ## row's count, the kills, every class's chosen skill; 6 before: u16 the rows registered, u32 kills). A file of version 1 to 6 (TAGS_V1 ..
 ## TAGS_V6) reads as before: its maps' bytes are lifted to this shape first (lift_raw: walked by the slot count its MAP section names and by

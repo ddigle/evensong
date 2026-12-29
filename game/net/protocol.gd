@@ -350,7 +350,7 @@ extends RefCounted
 ## peer would walk another way than its host. No message changed.
 ## 28 (R106, the near village): a new world may hold a third village (Village.Kind.NEAR), whose half-filled cells a version 27 peer knows nothing of.
 ## No message changed.
-## 29 (the wider formats, docs/design/format.md; one number for all of them, made piece by piece): room for the tables to come, before they
+## 29 (the wider formats, docs/design/format.md; one number for all of them): room for the tables to come, before they
 ## grow. An item's number: a state's held-item byte is the item's index + 1 in the whole byte (it shared the byte with the altar carrier's flag,
 ## which left 127 items; now ITEMS_MAX 254, and 255 is refused), the carrier's flag is bit 7 of the state's map byte (bits 0-3 the map, bits
 ## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). A version 28 peer on either

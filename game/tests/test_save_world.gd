@@ -14,8 +14,8 @@ const PLAY_ON_TICKS: int = 420
 const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON]
 ## M13 review: the rich world's healing crop reaches its next stage this many ticks into the play-on.
 const GROW_INTO_PLAY_ON: int = 60
-## M13 review: the committed fixture files (a world and a character this build wrote; _check_fixture). A run with the runner flag
-## --write-save-fixtures writes them again (only when the format changes: FORMAT_VERSION goes up with a migration for the old ones).
+## M13 review: the committed fixture files (a world of format 1 and a character of version 1 that M13's build wrote; _check_fixture). They
+## are never written again: a later format's file is a new one (tests/fixtures/saves/README.md, tools/save-corpus).
 const FIXTURE_WORLD: String = "res://tests/fixtures/saves/m13_world.evw"
 const FIXTURE_CHARACTER: String = "res://tests/fixtures/saves/m13_character.json"
 ## format-29: a world of format 6 and a character of version 1 that the last build before the wider formats wrote by playing (main 98e5aa09,
@@ -23,7 +23,6 @@ const FIXTURE_CHARACTER: String = "res://tests/fixtures/saves/m13_character.json
 ## every later format must still give exactly that.
 const R114_WORLD: String = "res://tests/fixtures/saves/r114_world.evw"
 const R114_CHARACTER: String = "res://tests/fixtures/saves/r114_character.json"
-const Runner := preload("res://tests/run_all.gd")
 const CollectionTest := preload("res://tests/test_collection.gd")
 
 var _dir: String = ""
@@ -222,7 +221,7 @@ func run() -> Array[String]:
 	_check_character_file()
 	_check_character_marks()
 	_check_character_parts()
-	_check_fixture(bytes)
+	_check_fixture()
 	_check_r114()
 	_check_every_world_fixture()
 	_check_every_character_fixture()
@@ -1518,7 +1517,7 @@ static func collection_at(raw: PackedByteArray) -> int:
 ## format-29: the sections of a file this build wrote (`sections`: tag -> payload, sections_of) as a file of world format `version` holds them,
 ## for tests that make an old file out of this build's own (rebuild(as_old(sections, 5), WorldSave.TAGS_V5, 5)): stamping an old number on this
 ## build's sections is no old file any more. The one place that knows the old shapes; each commit that changes a section's shape lowers it here.
-## So far: MAP0..MAP2 (lower_raw: a chest's slots back to five bytes, the collection back to six; the content hash in the section stays,
+## MAP0..MAP2 (lower_raw: a chest's slots back to five bytes, the collection back to six; the content hash in the section stays,
 ## WorldData.content_hash did not change). A map that is not there (one byte) and every other section go as they are: good for the versions
 ## 2 to 6 (a version 1 file's
 ## heretic record is older than this build's ARNn, and nothing here lowers that; FOLK goes without the villagers this build only keeps:
@@ -2071,16 +2070,21 @@ static func marked_in(slots: Array[ItemStack]) -> PackedStringArray:
 
 ## format-29 (docs/design/format.md "시험", the old files): every committed world file, of every format this build reads, opens with no fit
 ## note (the river village's two aside: RIVER_NOTE), each of its maps lifted to this build's shape decodes strictly to the content hash its file
-## names, the new cells are all neutral, and written again by this build (through the sims of all its maps) it is a file of FORMAT_VERSION that
-## reads with nothing fitted as the same world, and saves a second time byte for byte.
+## names, and written again by this build (through the sims of all its maps) it is a file of FORMAT_VERSION that reads with nothing fitted as the
+## same world, and saves a second time byte for byte. A file from before the wider cells (up to FORMAT_OLD_MAPS) has none of them set. One of
+## FORMAT_VERSION written again with nothing stepped is the file itself (the corpus maker opened it once before it kept it: a load starts a
+## map's spawn timer over), and between them those files have every cell set that a game can set (WIDER_SET: all but the places of two more
+## maps and the dungeons' generator, for which this build has one value).
 func _check_every_world_fixture() -> void:
 	var files: PackedStringArray = fixture_files(".evw")
 	var formats: Dictionary[int, int] = {}
 	var with_collection: int = 0
+	var set_somewhere: PackedStringArray = []
 	for path: String in files:
 		var what: String = path.trim_prefix(FIXTURES + "/")
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 		var version: int = bytes.decode_u16(4)
+		var old: bool = version <= WorldSave.FORMAT_OLD_MAPS
 		formats[version] = formats.get(version, 0) + 1
 		var s: WorldSave.Saved = WorldSave.read(bytes)
 		if not check(s.ok(), "%s (format %d) reads: %s" % [what, version, s.error]):
@@ -2106,12 +2110,19 @@ func _check_every_world_fixture() -> void:
 			parts["raw"] = lifted
 			as_now["MAP%d" % m] = map_payload(parts)
 			check_eq(d.content_hash(), hash.hex_encode(), "%s: map %d's content hash is the one its file names" % [what, m])
-			var wider: int = WorldSnapshot.COLLECTION_BYTES - WorldSnapshot.COLLECTION_BYTES_V6 if d.collection != null else 0
-			check_eq(lifted.size(), raw.size() + (EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6) * slots * d.held_chests().size() + wider,
-				"%s: map %d: the lift added two bytes a chest slot, the collection's new cells where the map has one, and nothing else" % [what, m])
-			check(d.chests_marks().is_empty(), "%s: map %d: no chest slot has an inscription or tempered uses" % [what, m])
-			check(d.collection == null or d.collection.counts() == Collection.new().counts() and d.collection.chosen() == Collection.new().chosen(),
-				"%s: map %d: no row of the collection has a count, no class a chosen skill" % [what, m])
+			var counted: bool = d.collection != null and d.collection.counts() != Collection.new().counts()
+			var chose: bool = d.collection != null and d.collection.chosen() != Collection.new().chosen()
+			if old:
+				var wider: int = WorldSnapshot.COLLECTION_BYTES - WorldSnapshot.COLLECTION_BYTES_V6 if d.collection != null else 0
+				check_eq(lifted.size(), raw.size() + (EditLog.STACK_BYTES - EditLog.STACK_BYTES_V6) * slots * d.held_chests().size() + wider,
+					"%s: map %d: the lift added two bytes a chest slot, the collection's new cells where the map has one, and nothing else" % [what, m])
+				check(d.chests_marks().is_empty(), "%s: map %d: no chest slot has an inscription or tempered uses" % [what, m])
+				check(not counted and not chose, "%s: map %d: no row of the collection has a count, no class a chosen skill" % [what, m])
+			else:
+				check_eq(lifted, raw, "%s: map %d: nothing to lift" % [what, m])
+				for row: Array in [["a chest", not d.chests_marks().is_empty()], ["a count", counted], ["a chosen skill", chose]]:
+					if row[1]:
+						set_somewhere.append(str(row[0]))
 			with_collection += 1 if d.collection != null else 0
 			if not s.maps.has(m):
 				check(false, "%s: map %d is in the file, not in what it reads as" % [what, m])
@@ -2119,9 +2130,10 @@ func _check_every_world_fixture() -> void:
 				check(s.hashes[m] == hash.hex_encode() and s.maps[m].content_hash() == hash.hex_encode(), "%s: map %d reads to that hash" % [what, m])
 		# review: the same file with its maps already lifted, still under its old number, is no file (the lift walks them the old way and
 		# answers with no bytes or with what is no map; never with the bytes as they are).
-		var twice: WorldSave.Saved = WorldSave.read(rebuild(as_now, order, version))
-		check(not twice.ok() and twice.maps.is_empty() and twice.error.ends_with(" does not decode"),
-			"%s: its maps in this build's shape under the number %d are refused whole (%s %s)" % [what, version, twice.error, " ".join(twice.fitted)])
+		if old:
+			var twice: WorldSave.Saved = WorldSave.read(rebuild(as_now, order, version))
+			check(not twice.ok() and twice.maps.is_empty() and twice.error.ends_with(" does not decode"),
+				"%s: its maps in this build's shape under the number %d are refused whole (%s %s)" % [what, version, twice.error, " ".join(twice.fitted)])
 		# Written again by this build, through the sims of every map it has.
 		var r: Rig = Rig.loaded(s, true, true)
 		var saint: bool = s.boss2 != null or not s.maps.has(Config.MAP_DUNGEON2)
@@ -2132,68 +2144,95 @@ func _check_every_world_fixture() -> void:
 				"%s: saved by this build it is format %d and reads with nothing fitted: %s %s" % [what, WorldSave.FORMAT_VERSION, s2.error, " ".join(s2.fitted)]):
 			continue
 		check_eq(summary(s2, saint), before, "%s: opened again it is the same world" % what)
-		# format-29, commit 6: no file from before the foes' cells has one set, and written as 7 each is the neutral one.
-		var quiet: bool = s.boss3 == null and s.procession == null
-		for m: int in s.arenas:
-			quiet = quiet and s.arenas[m].elite_rest == Config.HERETIC_ELITE_REST_TICKS
-			for h: WorldSave.HereticRecord in s.arenas[m].heretics:
-				quiet = quiet and record_marks(h).is_empty()
-		var fp: WorldProgress = s.maps[Config.MAP_SURFACE].progress
-		check(quiet and (fp == null or (not fp.boss3_defeated and fp.paid == PackedInt32Array([0, 0, 0]))),
-			"%s: every arena starts with the whole elites' rest, no heretic has a mark, no third boss, nothing paid, no procession" % what)
-		var now: Dictionary[String, PackedByteArray] = sections_of(first)
-		var none: Dictionary[String, PackedByteArray] = foes_none()
-		var neutral: PackedStringArray = []
-		for tag: String in none:
-			if now.get(tag, PackedByteArray()) != none[tag]:
-				neutral.append(tag)
-		var arenas_written: int = 0
-		for m: int in WorldSave.MAPS:
-			var arn: PackedByteArray = now.get("ARN%d" % m, PackedByteArray())
-			if arn.size() <= 4:
-				continue
-			arenas_written += 1
-			var marked: bool = false
-			for at: int in arena_marks_at(arn):
-				marked = marked or arn[at] != 0
-			if marked or arn.decode_u32(arn.size() - 4) != Config.HERETIC_ELITE_REST_TICKS:
-				neutral.append("ARN%d" % m)
-		check(neutral.is_empty() and arenas_written >= 2, "%s: written as 7, every foes' section holds nothing and every arena the whole rest and no mark (%s)" % [
-			what, ", ".join(neutral)])
+		# format-29: written as 7, the sections of a file from before the wider cells hold nothing in them; a file of this format is what it was.
+		var cells: PackedStringArray = wider_set(sections_of(first))
+		if old:
+			check(cells.is_empty() and s.boss3 == null and s.procession == null, "%s: written as 7 no wider cell is set (%s)" % [what, ", ".join(cells)])
+		else:
+			set_somewhere.append_array(cells)
+			if version == WorldSave.FORMAT_VERSION:
+				check_eq(differing(first, bytes), PackedStringArray(), "%s: opened and written with nothing stepped it is the file it was" % what)
 		if not saint:
 			check(s2.boss2 != null and s2.boss2.state == WorldSave.BOSS_ASLEEP and Array(s2.boss2.hits).all(func(hits: int) -> bool: return hits == 0)
 				and not s2.boss2.fallen.has(true) and not WorldProgress.boss2_dead(s2.maps[Config.MAP_SURFACE]),
 				"%s: a file from before the saint's section: written again the saint sleeps, its pillars whole, not defeated" % what)
 		var second: PackedByteArray = Rig.loaded(s2, true, true).capture()
 		check_eq(differing(second, first), PackedStringArray(), "%s: saved a second time the file is the same byte for byte" % what)
-	for v: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_OLD_MAPS + 1):
+	for v: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_VERSION + 1):
 		check(formats.has(v), "a committed world file of format %d" % v)
-	check(not formats.has(WorldSave.FORMAT_VERSION), "no file of format %d is committed while the branch still changes it (format-29's last commit adds them)" % WorldSave.FORMAT_VERSION)
+	var never: PackedStringArray = []
+	for cell: String in WIDER_SET:
+		if not set_somewhere.has(cell):
+			never.append(cell)
+	check(never.is_empty(), "every wider cell a game can set is set in a committed file: not %s" % ", ".join(never))
 	check_eq(with_collection, files.size(), "every committed world's surface has a collection, and only its surface (its six bytes were lifted)")
 	note("format-29: %d world files of formats %s open, save as %d and save again the same" % [files.size(), formats.keys(), WorldSave.FORMAT_VERSION])
 
 
-## format-29: every committed character file (all version 1) reads with no fit note and no new cell set, is written as CharacterSave.VERSION,
-## reads back the same character, and written a second time is the same text (its "saved" line aside).
+## format-29: the wider cells _check_every_world_fixture wants set in some committed file: the chests' and the collection's, and wider_set's.
+const WIDER_SET: PackedStringArray = ["a chest", "a count", "a chosen skill", "FOLK", "SOLD", "TALE", "LIFE", "BOS3", "CALL", "PROC", "rest 0",
+	"rest 1", "rest 2", "mark 0x01", "mark 0x02", "mark 0x04", "mark 0x08", "mark 0x10"]
+
+
+## format-29: which of the cells outside the maps' bytes that version 7 brought are set in `now`, the sections of a file of this build: a
+## section that does not hold its nothing, "FOLK" (somebody this build does not know was served), "rest n" (map n's elites' rest is not
+## the whole one), "mark 0x.." (a bit of some heretic's marks; the root that sank twice is 0x04).
+static func wider_set(now: Dictionary[String, PackedByteArray]) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var none: Dictionary[String, PackedByteArray] = foes_none()
+	none["SOLD"] = PackedByteArray([1, 0])
+	none["TALE"] = PackedByteArray([1, 0])
+	none["LIFE"] = PackedByteArray([1, 0, 0, 0])
+	for tag: String in none:
+		if now.get(tag, PackedByteArray()) != none[tag]:
+			out.append(tag)
+	if lower_folk(now["FOLK"]) != now["FOLK"]:
+		out.append("FOLK")
+	for m: int in Config.MAP_COUNT:
+		var arn: PackedByteArray = now["ARN%d" % m]
+		if arn.size() <= 1:
+			continue  # no such map in this world
+		if arn.decode_u32(arn.size() - 4) != Config.HERETIC_ELITE_REST_TICKS:
+			out.append("rest %d" % m)
+		for at: int in arena_marks_at(arn):
+			for bit: int in 8:
+				if (arn[at] & (1 << bit)) != 0 and not out.has("mark 0x%02x" % (1 << bit)):
+					out.append("mark 0x%02x" % (1 << bit))
+	return out
+
+
+## format-29: every committed character file reads with no fit note, is written as CharacterSave.VERSION, reads back the same character, and
+## written a second time is the same text (its "saved" line aside). One of version 1 has no new cell set; one of version 2 is the same text
+## the first time already, and has them all set but the five parts beside the top (no item of this build is worn on one: a file it wrote
+## cannot have any).
 func _check_every_character_fixture() -> void:
 	var files: PackedStringArray = fixture_files("_character.json")
+	var newest: int = 0
 	for path: String in files:
 		var what: String = path.trim_prefix(FIXTURES + "/")
 		var text: String = FileAccess.get_file_as_string(path)
 		var json: Dictionary = JSON.parse_string(text)
 		var version: float = json.get("version", 0.0)
-		check_eq(roundi(version), 1, "%s is a character file of version 1" % what)
+		var old: bool = roundi(version) == 1
 		var c: CharacterSave.Result = CharacterSave.read(text.to_utf8_buffer())
 		if not check(c.ok() and c.fitted.is_empty(), "%s reads exactly: %s %s" % [what, c.error, " ".join(c.fitted)]):
 			continue
 		var sheet: CharacterSave.Sheet = c.character
-		check(marked_in(sheet.stacks).is_empty() and (sheet.armor == null or not sheet.armor.marked()), "%s: no stack has a rune, a second element or tempered uses" % what)
 		var first: PackedByteArray = CharacterSave.encode(sheet)
 		var written: Dictionary = JSON.parse_string(first.get_string_from_ascii())
 		var written_version: float = written.get("version", 0.0)
 		check_eq(roundi(written_version), CharacterSave.VERSION, "%s: written by this build it is version %d" % [what, CharacterSave.VERSION])
-		check(not first.get_string_from_ascii().contains(CharacterSave.KEY_RUNE) and not first.get_string_from_ascii().contains(CharacterSave.KEY_TEMPERED),
-			"%s: and has none of the new keys (nothing to say)" % what)
+		if old:
+			check(marked_in(sheet.stacks).is_empty() and (sheet.armor == null or not sheet.armor.marked()), "%s: no stack has a rune, a second element or tempered uses" % what)
+			check(not first.get_string_from_ascii().contains(CharacterSave.KEY_RUNE) and not first.get_string_from_ascii().contains(CharacterSave.KEY_TEMPERED),
+				"%s: and has none of the new keys (nothing to say)" % what)
+			check(not sheet.hide_hat and sheet.pinned.is_empty() and sheet.gifts.is_empty() and sheet.kept.is_empty(), "%s: no hat hidden, no recipe kept, no gift, no unknown key" % what)
+		else:
+			newest += 1
+			check_eq(unsaved(first), unsaved(text.to_utf8_buffer()), "%s: written again it is the text it was" % what)
+			check(not marked_in(sheet.stacks).is_empty() and sheet.armor != null and sheet.armor.marked() and sheet.hide_hat and not sheet.pinned.is_empty()
+				and not sheet.gifts.is_empty() and not sheet.kept.is_empty(), "%s: a marked piece in the bag and worn, the hat hidden, a recipe kept, gifts, unknown keys" % what)
+		check(sheet.worn.all(func(st: ItemStack) -> bool: return st == null), "%s: nothing on the five parts" % what)
 		var back: CharacterSave.Result = CharacterSave.read(first)
 		if not check(back.ok() and back.fitted.is_empty(), "%s: and reads with nothing fitted: %s %s" % [what, back.error, " ".join(back.fitted)]):
 			continue
@@ -2201,9 +2240,10 @@ func _check_every_character_fixture() -> void:
 		check(b.describe() == sheet.describe() and str(b.stacks) == str(sheet.stacks) and str(b.armor) == str(sheet.armor) and b.seen == sheet.seen
 			and b.name == sheet.name and b.selected == sheet.selected and b.hair == sheet.hair and b.outfit == sheet.outfit and b.hp == sheet.hp
 			and b.bag_world == sheet.bag_world and b.bag_map == sheet.bag_map and b.bag_cell == sheet.bag_cell and b.place_world == sheet.place_world
-			and b.place_map == sheet.place_map, "%s: the same character" % what)
+			and b.place_map == sheet.place_map and b.hide_hat == sheet.hide_hat and b.pinned == sheet.pinned and b.gifts == sheet.gifts
+			and b.kept == sheet.kept, "%s: the same character" % what)
 		check_eq(unsaved(CharacterSave.encode(b)), unsaved(first), "%s: written a second time the same text" % what)
-	check(files.size() >= 10, "the committed character files are there (%d)" % files.size())
+	check(files.size() >= 11 and newest >= 1, "the committed character files are there (%d, %d of version %d)" % [files.size(), newest, CharacterSave.VERSION])
 
 
 ## A JSON number as a whole number (-1: none or no number).
@@ -3164,15 +3204,9 @@ func _check_character_marks() -> void:
 	note("format-29: character version 2: %d refusals of a piece's keys and of versions 0 and 3" % refused.size())
 
 
-## M13 review: the committed fixture files (FIXTURE_WORLD, FIXTURE_CHARACTER: what this build wrote) read exactly, nothing fitted. A change
-## that would read them otherwise fails here: then FORMAT_VERSION goes up with a migration for the files people have (and the runner flag
-## --write-save-fixtures writes new fixtures).
-func _check_fixture(bytes: PackedByteArray) -> void:
-	var args: Dictionary[String, String] = Runner.parse_args(OS.get_cmdline_user_args())
-	if args.has("write-save-fixtures"):
-		_write(ProjectSettings.globalize_path(FIXTURE_WORLD), bytes)
-		_write(ProjectSettings.globalize_path(FIXTURE_CHARACTER), CharacterSave.encode(fixture_character()))
-		note("wrote the save fixtures")
+## M13 review: the committed fixture files (FIXTURE_WORLD, FIXTURE_CHARACTER: what M13's build wrote) read exactly, nothing fitted. A change
+## that would read them otherwise fails here: then FORMAT_VERSION goes up with a migration for the files people have.
+func _check_fixture() -> void:
 	var s: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_WORLD))
 	if not check(s.ok() and s.fitted.is_empty(), "the fixture world (%s) reads exactly: %s %s" % [FIXTURE_WORLD, s.error, " ".join(s.fitted)]):
 		return

@@ -15,7 +15,8 @@ var altar_tier: int = 0
 ## The boss of the first dungeon was killed (it does not come back: Config.BOSS_RESPAWNS).
 var boss_defeated: bool = false
 ## 2-3 (● gameplay-design §9 R77): the corrupted saint of the second dungeon was killed (it does not come back; the second entrance's spread has
-## stopped for good). Never on the wire or in a snapshot (a session has no boss 2): the world file's own section keeps it (WorldSave "BOS2").
+## stopped for good). Never in a snapshot: the world file's own section keeps it (WorldSave "BOS2"), a session hears it in the world message
+## (NetProtocol.WORLD_DEFEATED_AT).
 var boss2_defeated: bool = false
 ## format-29 (docs/design/format.md): the boss of the third dungeon was killed. No such boss yet: nothing sets it, and it is kept as the world
 ## file (WorldSave "BOS3") or a host's world message has it.
