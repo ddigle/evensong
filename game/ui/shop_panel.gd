@@ -266,7 +266,7 @@ func better(i: int) -> bool:
 
 
 ## The arrow in the slot at `o` of `ci` (the merchant's, the open bag's, a chest's): clear of the tier's stars (top left), the durability (under
-## it), an element's stone and a count (bottom right) and what a sale fetches (top right).
+## it), an element's stone (right), a count (bottom right) and what a sale fetches (top right).
 static func draw_better(ci: CanvasItem, o: Vector2i) -> void:
 	var px: Dictionary[Vector2i, Color] = better_px(o)
 	for at: Vector2i in px:

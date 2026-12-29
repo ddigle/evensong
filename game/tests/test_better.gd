@@ -211,14 +211,19 @@ func _check_corner() -> void:
 					var there: Color = img.get_pixel(x, y)
 					check(TIER_STARS[y][x] not in ["S", "W"] or there.a8 == 255 and there.get_luminance() > (0.95 if TIER_STARS[y][x] == "W" and id.ends_with("_t2") else 0.6), "%s: a star's px at (%d, %d), as TIER_STARS has it" % [id, x, y])
 	check(starred >= 10, "setup: %d with stars" % starred)
-	var stone: int = ItemIcons.ELEMENT_MARK.size()
-	check(_clear(arrow, Rect2i(Vector2i(17 - stone, 17 - stone), Vector2i(stone, stone))), "clear of an element's stone")
+	var stone: Rect2i = Rect2i(Vector2i.ONE + ItemIcons.ELEMENT_AT, Vector2i(str(ItemIcons.ELEMENT_MARK[0]).length(), ItemIcons.ELEMENT_MARK.size()))
+	check(_clear(arrow, stone), "clear of an element's stone")
+	check(Rect2i(1, 1, ItemIcons.SIZE, ItemIcons.SIZE).encloses(stone), "the stone within the icon")
+	check(not stone.intersects(Rect2i(Hud.DUR_AT, Hud.DUR_SIZE)), "the stone clear of the durability")
+	check(not stone.intersects(Rect2i(Hud.SLOT - 2 - Hud.NEEDED, 2, Hud.NEEDED, Hud.NEEDED)), "the stone clear of the corner of what is needed")
 	for id: StringName in ItemDB.ids():
 		if Gear.max_durability(id) <= 0:
 			continue
 		var each: int = Shop.pays_for_stack(ItemStack.new(id, 1, 0))
 		var digits: int = str(each).length() * 4 - 1
-		check(_clear(arrow, Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)), "%s: clear of its price, %d" % [id, each])
+		var price: Rect2i = Rect2i(Hud.SLOT - 3 - digits, 2, digits + 1, 6)
+		check(_clear(arrow, price), "%s: clear of its price, %d" % [id, each])
+		check(not stone.intersects(price), "%s: the stone clear of its price" % id)
 		check(Shop.offers().all(func(o: Shop.Offer) -> bool: return o.item != id or str(o.cap).length() * 4 <= Hud.SLOT - 3 - (ShopPanel.BETTER_AT.x + str(ShopPanel.BETTER[0]).length()) + 1), "%s: clear of how many he has" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(Gear.max_durability(r.output) <= 0 or r.out_grade != ItemDB.Grade.FINE, "%s: no gear is FINE" % r.id)
