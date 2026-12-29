@@ -150,6 +150,43 @@ func _check_boss(main: Main) -> void:
 	f.set_pillar_state(2, 1, -1, false)
 	_session_tick(main)
 	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 2, "a new fight: its first pillar said again")
+	check(not " ".join(main.hud._note_texts).contains("배입니다"), "woken by one: nothing of its strength")
+	for n: int in [2, 4, 9] as Array[int]:
+		b.state = BossSim.State.SLEEP
+		b.hp_max = b.own_hp_for(1)
+		_session_tick(main)
+		_clear_notes(main)
+		b.state = BossSim.State.CHASE
+		b.hp_max = b.own_hp_for(n)
+		b.hp = b.hp_max
+		_session_tick(main)
+		_session_tick(main)
+		check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1))), 1, "woken by %d: said once (%s)" % [n, main.hud._note_texts])
+	_clear_notes(main)
+	b.state = BossSim.State.SLEEP
+	_session_tick(main)
+	check(not " ".join(main.hud._note_texts).contains("배입니다"), "asleep again, for nine as it was: not said")
+	b.state = BossSim.State.CHASE
+	_session_tick(main)
+	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, 9, 7.4)), 1, "woken by the same nine again: said again")
+	b.state = BossSim.State.SLEEP
+	b.hp_max = b.own_hp_for(2)
+	_session_tick(main)
+	b.state = BossSim.State.CHASE
+	_session_tick(main)
+	_clear_notes(main)
+	b.hp_max = b.own_hp_for(3)
+	_session_tick(main)
+	_session_tick(main)
+	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, 3, 2.6)), 1, "a third joins the fight: said again (%s)" % [main.hud._note_texts])
+	main._watched_fight = null
+	_clear_notes(main)
+	_session_tick(main)
+	_session_tick(main)
+	check(not " ".join(main.hud._note_texts).contains("배입니다"), "come upon it already awake: only what comes after is said")
+	b.state = BossSim.State.SLEEP
+	b.hp_max = b.own_hp_for(1)
+	b.hp = b.hp_max
 	main.current_map = Config.MAP_SURFACE
 	main.net.client.combat = null
 	main.net.local = null

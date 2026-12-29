@@ -86,6 +86,8 @@ class Visit:
 	var feast: bool = false
 	## The day of the sky (Main.sky_day); below 0: the progress's own.
 	var today: int = -1
+	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
+	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
@@ -186,6 +188,10 @@ class Visit:
 			return null
 		return VillagerTalk.request(id, world_seed, p.day, p.day_tier)
 
+	## Its words for request `r`: with where the elite of the day stands, if there is one to be found.
+	func asks(id: StringName, r: Request) -> String:
+		return NamesKo.villager_ask(id, r.item, r.count, r.reward, mark)
+
 	## Whether `id` told its request today.
 	func told(id: StringName, p: WorldProgress) -> bool:
 		return p != null and _told.get(id, 0) == p.day
@@ -270,7 +276,7 @@ class Visit:
 				_skies.erase(id)
 				_since.erase(id)
 			_told[id] = p.day
-			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
+			out.text = asks(id, r)
 			return out
 		out.text = _chapter(id, p)
 		if out.text.is_empty():
@@ -430,7 +436,7 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	var rows: Array[Array] = rows_at(id, tier)
 	if rows.is_empty():
 		return null
-	var row: Array = _turn_of(id, rows, _mix("%d %s" % [world_seed, id]) + day)
+	var row: Array = _turn_of(id, rows, _first_turn(id, world_seed) + day)
 	var least: int = row[2]
 	var most: int = row[3]
 	var each: int = row[4]
@@ -439,6 +445,22 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	r.count = least + _mix("%d %s %d" % [world_seed, id, day]) % (most - least + 1)
 	r.reward = r.count * each
 	return r
+
+
+static func _first_turn(id: StringName, world_seed: int) -> int:
+	return _mix("%d %s" % [world_seed, id])
+
+
+## How many requests for a crystal the villagers of world `world_seed` have had up to day `day`, counted from some day long before the first: one more
+## with each.
+static func crystals_asked(world_seed: int, day: int) -> int:
+	var n: int = 0
+	for id: StringName in Config.VILLAGER_REQUESTS:
+		var rows: Array = Config.VILLAGER_REQUESTS[id]
+		for i: int in rows.size():
+			if Element.CRYSTALS.has(rows[i][0]):
+				n += (_first_turn(id, world_seed) + day - i) / rows.size()
+	return n
 
 
 ## Whose turn it is of `id`'s rows, `rows` being those open now: the turns go over all of them, so that a tier's new row does not shift them (the
@@ -461,14 +483,23 @@ static func _mix(text: String) -> int:
 	return text.md5_text().left(8).hex_to_int()
 
 
-## The items that answer a request for `item` (any stone for a stone, Config.STONES).
+## The items that answer a request for `item` (any stone for a stone, Config.STONES; any crystal for a crystal).
 static func answers(item: StringName) -> Array[StringName]:
 	var out: Array[StringName] = []
 	if Config.STONES.has(item):
 		out.assign(Config.STONES)
+	elif Element.CRYSTALS.has(item):
+		out.assign(Element.CRYSTALS)
 	else:
 		out.append(item)
 	return out
+
+
+## Whether one of those who live in the village of surface `data` by now still asks for a crystal on `p`'s day (DayMark).
+static func wants_crystal(data: WorldData, p: WorldProgress) -> bool:
+	return Village.grows(Village.kind_of(data)) and IDS.any(func(id: StringName) -> bool:
+		var r: Request = request(id, data.world_seed, p.day, p.day_tier) if not p.served.has(id) else null
+		return r != null and Element.CRYSTALS.has(r.item) and lives(data, id))
 
 
 ## How many things in `inv` answer a request for `item`, of any grade.
@@ -517,10 +548,15 @@ static func hand_over(id: StringName, r: Request, inv: Inventory, p: WorldProgre
 	return ""
 
 
-## Takes the request's things out of `inv`: the plainest grade first, from the last slot on (the hotbar's stay longest, as Shop.take_money).
+## Takes the request's things out of `inv`: the plainest grade first, from the last slot on (the hotbar's stay longest, as Shop.take_money). Of the
+## crystals an odd one first: those of a pair are kept for an enchant (Config.ELEMENT_CRYSTALS of one element).
 static func _take(inv: Inventory, r: Request) -> void:
 	var need: int = r.count
-	for id: StringName in answers(r.item):
+	var ids: Array[StringName] = answers(r.item)
+	if Element.CRYSTALS.has(r.item):
+		var spare: Array[StringName] = ids.filter(func(id: StringName) -> bool: return inv.count_of(id) % Config.ELEMENT_CRYSTALS != 0)
+		ids = spare + ids.filter(func(id: StringName) -> bool: return not spare.has(id))
+	for id: StringName in ids:
 		for grade: int in ItemDB.GRADE_NAMES.size():
 			for slot: int in range(inv.size() - 1, -1, -1):
 				var s: ItemStack = inv.stack_at(slot)
