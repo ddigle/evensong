@@ -1112,8 +1112,8 @@ func _check_betters() -> void:
 		"nothing over itself, nor a plank")
 
 
-## The anvil's pictures are there on --map=new too: its village takes the stations on its greens (Village.has_green), and a chest beside them, which
-## no ground of that map did before (the village's own floor took nothing, and outside it a chest stands only in the light).
+## The anvil's pictures are there on --map=new too: its village takes the stations on its green (Village.has_green), and a chest beside them (before
+## the green they stood outside the village, 23 tiles from the altar, where no chest stands: one stands only in the village or the light).
 func _check_shows_on_the_new_map() -> void:
 	Village.new_kind = Village.Kind.RIVER
 	for what: String in ["compare", "peek"] as Array[String]:
@@ -1125,7 +1125,7 @@ func _check_shows_on_the_new_map() -> void:
 		await await_frames(GearShow.AFTER + 3)
 		var d: WorldData = main.world.data
 		check(Village.kind_of(d) == Village.Kind.RIVER and Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)) and Movement.can_stand(d, main.player.sim_position),
-			"%s: on a green of the new village" % what)
+			"%s: on the green of the new village" % what)
 		if what == "compare":
 			check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "at the anvil, the silver armour's row")
 		else:

@@ -33,7 +33,7 @@ WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step c
 FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
 STEPS = 6      # the points between two of a stream's
 FINE = 4      # sub-cells along a cell's side (WorldData.FINE)
-GREEN = 60      # PROVISIONAL: the fewest cells of the greens together (the five stations and a few chests are three cells wide each, with room to walk between)
+GREEN = 30      # PROVISIONAL: the fewest cells of the green (the five stations and three chests, three cells wide each, with room to walk between)
 
 
 def need(ok, what):
@@ -214,10 +214,11 @@ def make(p):
     places = {PLACES.get(k, k): near(cell(c)) for k, c in p["places"].items()}
     need(all(c in set(every) - shut[0] for c in places.values()), "a place is shut")
 
-    # the greens: lawn left open like the store yard, to put stations and chests on (a chest must stand in the village or the light, and a station takes its
-    # materials from the chests beside it): one south of the plaza, one over the stream. Of the plan's boxes (x0, z0, x1, z1) only the low lawn where nothing
-    # ever stands, a cell off the water, the planks, the terrace and the ramps (the ground slopes there), off every way of the people's and a cell off their
-    # places and the starts
+    # the green: lawn south of the plaza left open like the store yard, to put stations and chests on (a chest must stand in the village or the light, and a
+    # station takes its materials from the chests beside it; the yard holds one of each at most). Of the plan's boxes (x0, z0, x1, z1) only the low lawn where
+    # nothing ever stands, a cell off the water, the planks, the terrace and the ramps (the ground slopes there), off every way of the people's and a cell off
+    # their places and the starts. It stays nearer the altar than creatures come up at any tier (12 tiles: Creatures.spawn_ok), which the lawn over the
+    # stream does not: that one is left shut.
     trod = {c for v in villagers for leg in (*v["day"], v["evening"], v["home"]) for c in leg}
     kept = set(places.values()) | {cell(c) for c in p["starts"]}
     about = lambda c: {(c[0] + i, c[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)}

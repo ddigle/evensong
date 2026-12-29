@@ -174,7 +174,7 @@ func _chest_by_the_anvil(of: StringName = &"armor_t2") -> Rect2i:
 			Storage.put_in(chest.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		if Crafting.chests_near(d, at).has(chest):
 			return d.footprint_at(c)
-	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # on --map=new, whose light falls on the village's own ground
+	print("EVENSONG_GEAR %s: no chest may stand by the anvil here" % what)  # a village whose ground takes none where the anvil went (the river one, before its green)
 	return Rect2i()
 
 

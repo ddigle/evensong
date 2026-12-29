@@ -529,7 +529,7 @@ const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{nee
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
 const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village, or the oak one with its open grass
-const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's nearer green (Village.has_green)
+const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's green (Village.has_green)
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
@@ -1075,11 +1075,11 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
-## The same reasons said in a village whose lawn is its own but for its greens (Village.has_green, the river village): "빈 풀밭" would send him to grass
-## that refuses too, so they are named. PROVISIONAL words.
+## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
+## that refuses too, so the green is named. PROVISIONAL words.
 const REFUSALS_GREEN: Dictionary[String, String] = {
-	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 남쪽이나 개울 건너 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 남쪽이나 개울 건너 풀밭을 고르세요",
-	Storage.WHY_HOME: "제단 빛 안이나 광장 남쪽·개울 건너 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 남쪽이나 개울 건너 풀밭에 놓으세요",
+	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 남쪽 풀밭을 고르세요",
+	Storage.WHY_HOME: "제단 빛 안이나 광장 남쪽 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 남쪽 풀밭에 놓으세요",
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
 const ONLY: String = " only"
@@ -1091,7 +1091,7 @@ static func knows_refusal(why: String) -> bool:
 
 
 ## 2-3: what the HUD says for a key refused for `why` while doing `what` ("" = anything). Never the log's string. `green`: in a village with
-## greens (REFUSALS_GREEN).
+## a green (REFUSALS_GREEN).
 static func refusal(why: String, what: String = "", green: bool = false) -> String:
 	var here: Dictionary = REFUSALS_FOR.get(what, {})
 	var text: String = here.get(why, REFUSALS_GREEN.get(why, "") if green else "")
