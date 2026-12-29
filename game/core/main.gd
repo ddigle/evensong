@@ -2730,7 +2730,7 @@ func toggle_collection() -> void:
 	if _praying_refuses("collection"):
 		return
 	hud.collection.open_for(col)
-	if choice_on and not _in_session():
+	if _choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -2772,11 +2772,18 @@ func choose_skill(id: StringName) -> void:
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
+## Whether key 3's choice skills are in this game: played alone, with --test-choice. Without the flag nothing of them is: the slot is not
+## filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the game is not decided yet).
+## A session has none (no host takes a choice, choose_request).
+func _choice_plays() -> bool:
+	return choice_on and not _in_session()
+
+
 ## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
 ## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
-## whether the cell or the slot changed. Played alone only: no host takes a choice yet (choose_request).
+## whether the cell or the slot changed. Only where the choice skills play (_choice_plays): elsewhere false, and nothing changes.
 func keep_choice(p: Player, id: StringName) -> bool:
-	if _in_session() or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+	if not _choice_plays() or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
 		return false
 	var was: StringName = p.skills.choice
 	var col: Collection = world_collection()
@@ -2786,23 +2793,24 @@ func keep_choice(p: Player, id: StringName) -> bool:
 	return kept or p.skills.choice != was
 
 
-## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none).
+## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here
+## (_fill_choice puts it into his slot only with --test-choice).
 func kept_choice(p: Player) -> StringName:
 	var col: Collection = world_collection()
 	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
 
 
-## Player `p`'s slot 3 as the world has it: the skill his class has chosen there (kept_choice), whatever the flags say. With none chosen and
-## --test-choice the first choice skill of his class goes in by itself, in his slot only: the flag writes nothing a save keeps.
-## Not in a session: no session plays a choice skill yet (Skills.slot_skill).
+## Player `p`'s slot 3 where the choice skills play (_choice_plays: alone, with --test-choice): the skill his class has chosen in this world
+## (kept_choice), or with none chosen the first choice skill of his class, in his slot only (the flag by itself writes nothing a save keeps).
+## Elsewhere his slot is left as it is (a run without the flag: empty, and the world's cell as the file had it; a session: Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
-	if _in_session():
+	if not _choice_plays():
 		return
 	var kept: StringName = kept_choice(p)
 	var can: Array[StringName] = Skills.choices(p.class_id())
 	if not kept.is_empty():
 		p.skills.choice = kept
-	elif choice_on and not can.has(p.skills.choice):
+	elif not can.has(p.skills.choice):
 		p.skills.choice = can[0] if not can.is_empty() else &""
 
 

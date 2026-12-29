@@ -814,6 +814,25 @@ func _check_no_mark_main() -> void:
 	a.hit_heretic(foe, 9999)
 	main.skill_impact(p, Skills.STAR_RAIN)
 	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
+	# format-29: a client that lost its host plays on alone in the host's world (Main._go_offline_combat fills his slot again). The skill his
+	# class chose in that world is his with --test-choice only: without the flag the slot stays as the session left it, empty.
+	var archer: int = Config.CLASSES.find("archer")
+	var flag_was: bool = main.choice_on
+	p.skills.choice = Skills.SPIRIT_HERD
+	main._fill_choice(p)
+	check(not flag_was and p.skills.choice == Skills.SPIRIT_HERD, "without --test-choice Main leaves the slot as it is (what a tool put there stays)")
+	check(main.world_collection() != null and main.world_collection().choose(archer, 2), "setup: the world's archers chose the star rain")
+	for flag: bool in [false, true]:
+		main.choice_on = flag
+		p.skills.choice = &""  # SessionClient.on_welcome
+		for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+			var sig: Signal = pair[0]
+			var to: Callable = pair[1]
+			sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+		main._go_offline_combat()
+		check_eq([p.skills.choice, main.world_collection().chosen_at(archer)], [Skills.STAR_RAIN if flag else &"", 2],
+			"the host lost, %s --test-choice: %s, the world's cell as it was" % ["with" if flag else "without", "the world's star rain" if flag else "nothing in the slot"])
+	main.choice_on = flag_was
 
 
 ## The window's point is where the mouse is, though it is over a leader's figure: it is for whoever stands there.
