@@ -133,9 +133,10 @@ static func table(fights: Array[Fight]) -> String:
 var drinks: bool = true
 var casts: bool = true
 var dodges: bool = true
-## Between a novice (0) and an ordinary hand (1): of the attacks he could see coming the share he minds, drawn once for each attack, and of his
-## time (by CARE_TICKS) the share in which he keeps the distance and holds his blows as the ordinary hand does.
+## Between a novice (0) and an ordinary hand (1): of the attacks he could see coming the share he minds, drawn once for each attack (minds), and of
+## his time (by CARE_TICKS) the share in which he keeps the distance and holds his blows as the ordinary hand does (cares).
 var minds: float = 1.0
+var cares: float = 1.0
 var _minded: Dictionary[int, bool] = {}
 var _minding: RandomNumberGenerator = RandomNumberGenerator.new()  # its own: his dash rolls stay those of the ordinary hand
 var react: int = REACT
@@ -712,18 +713,18 @@ func _threats() -> Array[Threat]:
 ## Those of them he minds.
 func _heeded() -> Array[Threat]:
 	var all: Array[Threat] = _threats()
-	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _minds_it(t.act if t.act != 0 else t.key))
+	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds))
 
 
-func _minds_it(what: int) -> bool:
+func _drawn(what: int, share: float) -> bool:
 	if not _minded.has(what):
-		_minded[what] = _minding.randf() < minds
+		_minded[what] = _minding.randf() < share
 	return _minded[what]
 
 
 ## Whether he keeps the distance and holds his blows now.
 func _careful() -> bool:
-	return dodges and (minds >= 1.0 or _minds_it(9000000000000 + _tick / CARE_TICKS))
+	return dodges and (cares >= 1.0 or _drawn(9000000000000 + _tick / CARE_TICKS, cares))
 
 
 ## Whether what goes by `key` has been there to see for `react` ticks (a second leap or charge is a new one).
