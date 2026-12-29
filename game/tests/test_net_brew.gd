@@ -130,7 +130,8 @@ func _session_brew() -> void:
 		check(poisoned.has(1.0) or poisoned.has(1), "brew/%s: it saw the heretic poisoned (%s)" % [c.name, poisoned])
 		check_eq(str(cc.get("hash", "")), str(host_surface.get("hash", "?")), "brew/%s: its last enemy view = the host's" % c.name)
 		var p: Dictionary = c.result.get("prediction", {})
-		check_eq(_num(p, "vitals_corrections"), 0.0, "brew/%s: the prediction's own vitals and effects never off the host's" % c.name)
+		_check_corrections("brew/%s" % c.name, host, c, "vitals corrections", _num(p, "vitals_corrections"), 0.0,
+			"brew/%s: the prediction's own vitals and effects never off the host's" % c.name)
 	var c1c: Dictionary = c1.result.get("combat", {})
 	check(_num(c1c, "flask_events") >= 8.0, "brew/c1: the bottles' events reached it (%s: the host's two, its own two)" % c1c.get("flask_events"))
 	var c1p: Dictionary = c1.result.get("prediction", {})
@@ -196,5 +197,6 @@ func _session_brew4() -> void:
 		check_eq(str(cc.get("hash", "")), str(host_surface.get("hash", "?")), "brew4/%s: its last enemy view = the host's" % c.name)
 		check(_num(cc, "flask_events") >= 4.0, "brew4/%s: the bottles' events reached it (%s)" % [c.name, cc.get("flask_events")])
 		var p: Dictionary = c.result.get("prediction", {})
-		check_eq(_num(p, "vitals_corrections"), 0.0, "brew4/%s: the prediction's own vitals never off the host's" % c.name)
+		_check_corrections("brew4/%s" % c.name, host, c, "vitals corrections", _num(p, "vitals_corrections"), 0.0,
+			"brew4/%s: the prediction's own vitals never off the host's" % c.name)
 	_fight_traffic_notes("brew4", host, cs[0])

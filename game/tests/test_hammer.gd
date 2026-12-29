@@ -105,11 +105,11 @@ func _check_main() -> void:
 		first.durability = 50
 		var iron: int = inv.count_of(&"ingot_iron")
 		var told: InfoCard.Content = panel.card()
-		check(told.says(NamesKo.HAMMER_THEN) and InfoCard.height_of(told, InfoCard.rows_of(told).size()) <= InfoCard.BESIDE_MAX_H,
+		check(told.says(NamesKo.hammer_then()) and InfoCard.height_of(told, InfoCard.rows_of(told).size()) <= InfoCard.BESIDE_MAX_H,
 			"the repair's own card tells of it before, and fits")
 		main.craft_row(row)
 		check(first.durability == 120 and panel.hammer != null and panel.hammer.piece == first, "the worse sword mended, its metal hot")
-		check(panel.card().says(NamesKo.hammer_how()), "the card says how")
+		check(panel.card().says(NamesKo.HAMMER_MENDED), "the card says it is mended whatever comes")
 		var words: Array[String] = [NamesKo.HAMMER_NOW]
 		words.append_array(NamesKo.HAMMER_ENDS.values())
 		for word: String in words:

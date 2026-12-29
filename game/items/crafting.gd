@@ -419,6 +419,50 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 	return out
 
 
+## What `id` is a material of, for a player of `class_id` with `inv`: [item, whether his class may and the materials are there
+## (with `chests` beside the station)], those first, each once. A full bag is not looked at (refusal copies the bag). A card asks
+## this every frame: it is counted again when the bag, what he has had, his class or the chests changed (_makes_key: what is in them, for a slot is also
+## written without Inventory.changed). The list is shared: not to be changed.
+## Only of the rows the stations show him (shown_recipes: unlocked), and of those what makes an item: no repair, enchant, raise or call.
+static func makes(id: StringName, class_id: String, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[Array]:
+	var key: Array = [id, class_id, inv.seen.hash()]
+	_note_slots(key, inv.slots)
+	for chest: WorldData.Chest in chests:
+		_note_slots(key, chest.slots)
+	if key == _makes_key:
+		return _makes
+	makes_counted += 1
+	var now: Dictionary[StringName, bool] = {}
+	for r: Recipe in recipes():
+		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or not unlocked(r, inv) \
+				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
+			continue
+		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
+	var out: Array[Array] = []
+	for can: bool in [true, false]:
+		for item: StringName in now:
+			if now[item] == can:
+				out.append([item, can])
+	_makes_key = key
+	_makes = out
+	return out
+
+
+static var _makes_key: Array = []
+static var _makes: Array[Array] = []
+## How many times it was counted (tests).
+static var makes_counted: int = 0
+
+
+static func _note_slots(key: Array, slots: Array[ItemStack]) -> void:
+	for s: ItemStack in slots:
+		if s != null:
+			key.append(s.id)
+			key.append(s.count)
+			key.append(s.grade)
+	key.append(-1)
+
+
 ## M7a: the hand "station" on map `map_id` (no fixture: Main.toggle_hand opens it, M7-fix's key C).
 static func hand_station(map_id: int) -> StationAt:
 	var at: StationAt = StationAt.new()
@@ -563,13 +607,20 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
 			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
 		return out
+	return chests_about(data, at.rect)
+
+
+## chests_near's reach and order round footprint `about` (a chest's own: itself first). What a wall hides from either end is hidden from both
+## (the line passes other tiles the other way round), so of two chests each reaches the other or neither does.
+static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
 	var far: Dictionary[Vector2i, int] = {}
 	for key: Vector2i in data.chests:  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
 		if data.get_value(WorldData.Layer.PLACEABLE, key) != WorldData.PLACEABLE_CHEST:
 			continue
 		var rect: Rect2i = data.footprint_at(key)
-		var d: int = _gap(rect, at.rect)
-		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, at.rect, rect):
+		var d: int = _gap(rect, about)
+		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect) or _walled_off(data, rect, about):
 			continue
 		far[key] = d
 	var keys: Array[Vector2i] = far.keys()
@@ -630,6 +681,35 @@ static func chests_have(i: Ingredient, chests: Array[WorldData.Chest]) -> int:
 			if _does(s, i):
 				n += s.count
 	return n
+
+
+## The inputs of `r` (null: none) `inv` and `chests` have too little of.
+static func short_of(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	if r != null and inv != null:
+		for i: Ingredient in r.inputs:
+			if have_input(inv, i, chests) < i.count:
+				out.append(i)
+	return out
+
+
+## The ore the bars of `short` (short_of) that are short melt from, as much as makes them good; none of it when `inv` and `chests` have that much. One
+## step back, and of bars alone: a plank's log is not told of; nor of a melting the furnace does not list yet (unlocked).
+static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[WorldData.Chest]) -> Array[Ingredient]:
+	var out: Array[Ingredient] = []
+	for i: Ingredient in short:
+		for r: Recipe in recipes():
+			if r.is_repair() or r.output != i.item or r.inputs.size() != 1 or not str(r.inputs[0].item).begins_with("ore_") or not unlocked(r, inv):
+				continue
+			var ore: Ingredient = Ingredient.new(r.inputs[0].item, ceili(float(i.count - have_input(inv, i, chests)) / r.out_count) * r.inputs[0].count)
+			if have_input(inv, ore, chests) < ore.count:
+				out.append(ore)
+	return out
+
+
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
+static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
 
 
 ## Whether stack `s` of a chest does for input `i`.
@@ -893,6 +973,50 @@ static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Ches
 	if stored > 0:
 		inv.changed.emit()  # the panels count the chests too
 	return stored
+
+
+## What a Shift+click would make now: how many times, and whether it leaves off before finer inputs than its first ones (goes_on).
+class Batch:
+	extends RefCounted
+	var times: int = 0
+	var spares: bool = false
+
+
+## Whether a Shift+click goes on to make `r` once more (Main.craft_many), its first one made of inputs of their own grade (`exact`, exact_inputs):
+## while it may be made, and not on to the finer ones.
+static func goes_on(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest],
+		exact: bool) -> bool:
+	return refusal(r, class_id, inv, progress, surface, chests).is_empty() and (not exact or exact_inputs(inv, r, chests))
+
+
+## The Shift+click on `r` tried on copies.
+static func batch(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> Batch:
+	var b: Batch = Batch.new()
+	if not makes_many(r) or not refusal(r, class_id, inv, progress, surface, chests).is_empty():
+		return b
+	var bag: Inventory = copy_of(inv)
+	var boxes: Array[WorldData.Chest] = []
+	for chest: WorldData.Chest in chests:
+		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
+		for i: int in chest.slots.size():
+			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
+		boxes.append(box)
+	var exact: bool = exact_inputs(bag, r, boxes)
+	while b.times == 0 or b.times < Config.CRAFT_MANY and goes_on(r, class_id, bag, progress, surface, boxes, exact):
+		craft(r, class_id, bag, progress, surface, boxes)
+		b.times += 1
+	b.spares = b.times < Config.CRAFT_MANY and refusal(r, class_id, bag, progress, surface, boxes).is_empty()
+	return b
+
+
+## Input `i` of `n` crafts together.
+static func input_of(i: Ingredient, n: int) -> Ingredient:
+	var all: Ingredient = Ingredient.new(i.item, i.count * n, i.grade)
+	all.others = i.others
+	all.or_finer = i.or_finer
+	all.stays = i.stays
+	return all
 
 
 ## A detached copy of `inv` (stacks, selection, what it has seen; M7a: the worn armour) to try a craft on.

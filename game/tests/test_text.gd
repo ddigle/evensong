@@ -290,6 +290,9 @@ func _check_refusals() -> void:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			_korean(NamesKo.refusal(why, what), "%s: %s" % [what, why])
 			check(NamesKo.refusal(why, what) != NamesKo.refusal(why), "%s: %s says more than the plain line" % [what, why])
+	for why: String in NamesKo.REFUSALS_GREEN:
+		_korean(NamesKo.refusal(why, "", true), "green: %s" % why)
+		check(NamesKo.REFUSALS.has(why) and NamesKo.refusal(why, "", true) != NamesKo.refusal(why), "green: %s is a plain line's reason, said with the greens named" % why)
 
 
 func _scripts(dir: String) -> PackedStringArray:
@@ -457,6 +460,8 @@ func _check_fits() -> void:
 	for what: String in NamesKo.REFUSALS_FOR:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			widest = _wider(widest, NamesKo.refusal(why, what))
+	for why: String in NamesKo.REFUSALS_GREEN:
+		widest = _wider(widest, NamesKo.refusal(why, "", true))
 	check(UiText.width(widest) <= VIEW.x - 2 * InfoCard.MARGIN, "the widest refusal fits one line: '%s' %d px" % [widest, UiText.width(widest)])
 	_check_milestone_fits()
 
@@ -476,9 +481,24 @@ func _check_milestone_fits() -> void:
 	var prayer: PackedStringArray = [NamesKo.prayer_opens(false), NamesKo.prayer_opens(true), NamesKo.prayer_done(r, true),
 		NamesKo.prayer_done(r, false), NamesKo.PRAYER_DONE_NO_FAITH.format({"lit": 9, "n": 9}), NamesKo.PRAYER_STOPPED, NamesKo.PRAYER_NOBODY,
 		NamesKo.PRAYER_NOBODY_OTHERS, NamesKo.PRAYER_NOBODY_ENDED]
+	var ids: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Storage.STOWED.has(ItemDB.get_def(id).kind):
+			ids.append(id)
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool: return UiText.width(NamesKo.item(a)) > UiText.width(NamesKo.item(b)))
+	var stowed: Storage.Stowed = Storage.Stowed.new()
+	stowed.full = true
+	for i: int in 12:
+		stowed.items[ids[i]] = 99
+	var stowed_lines: PackedStringArray = [NamesKo.stowed(stowed)]
+	stowed.beside = true
+	stowed_lines.append(NamesKo.stowed(stowed))
+	stowed.full = false
+	stowed_lines.append(NamesKo.stowed(stowed))
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
-		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
+	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11

@@ -122,6 +122,7 @@ func close() -> void:
 ## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws. A repair row whose item is whole now stays, dimmed, until
 ## the panel closes, and the selection stays on its recipe: a second press or click meets the same row, not what moved up into its place.
 func refresh() -> void:
+	_batch = null
 	var was: Crafting.Recipe = selected_recipe()
 	var now: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
@@ -205,8 +206,23 @@ static func names_width(shown: Array[Crafting.Recipe]) -> int:
 	return w
 
 
-## 2-3: what the card says: the selected recipe, or that none is known yet. `who`: the player (InfoCard.of_recipe).
-func card(who: Player = null) -> InfoCard.Content:
+var _batch: Crafting.Batch = null
+var _batch_of: Crafting.Recipe = null
+
+
+## What a Shift+click on the selected recipe would make. The card asks every frame: tried once for each recipe and state of the bag (refresh).
+func batch_now() -> Crafting.Batch:
+	var r: Crafting.Recipe = selected_recipe()
+	if _batch == null or _batch_of != r:
+		_batch_of = r
+		_batch = Crafting.batch(r, class_id, inventory, progress, surface, chests)
+	return _batch
+
+
+## 2-3: what the card says: the selected recipe, or that none is known yet. `who`: the player (InfoCard.of_recipe). While Shift is held it is of
+## the batch: how many times, and the materials of all of them; a controller, whose X makes it with nothing held, is told the times alone.
+## `quiet`: X is not the recipe's now (Hud._by_the_pad).
+func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
@@ -214,10 +230,11 @@ func card(who: Player = null) -> InfoCard.Content:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
-	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers)
+	var b: Crafting.Batch = batch_now() if hammers and not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, hammers, b, not Pad.on)
 	if hammers and r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
-		c.line(NamesKo.HAMMER_THEN, UiText.DIM)
+		c.line(NamesKo.hammer_then(), UiText.DIM)
 	return c
 
 
@@ -399,7 +416,7 @@ func _draw() -> void:
 				var id: StringName = taken[j][0]
 				var n: int = taken[j][1]
 				_slot(input_slot(i, 1 + j), id, n, r.inputs[0].grade)
-				if not chests.is_empty() and Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id):
+				if mends_from_chest(r, id):
 					_chest_mark(input_slot(i, 1 + j))
 		else:
 			for j: int in r.inputs.size():
@@ -477,6 +494,11 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 		_number(count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
+
+
+## Whether repair `r` takes some of `id`, one of the items its material may be, out of a chest: the mark on that item's slot.
+func mends_from_chest(r: Crafting.Recipe, id: StringName) -> bool:
+	return not chests.is_empty() and Crafting.plan(inventory, r.inputs[0], chests).any(func(t: Crafting.Take) -> bool: return t.chest != null and t.item == id)
 
 
 ## On the input slot at `o`: some of it comes out of a chest beside the station.

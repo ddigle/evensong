@@ -18,6 +18,8 @@ const BURSTS: Dictionary[int, float] = {Arena.BurstKind.TAUNT: 0.6, Arena.BurstK
 const SPLASHES: Array[Color] = [Color(1.0, 0.6, 0.45), Color(1.0, 0.55, 0.18), Color(0.9, 0.82, 0.28)]
 const SPLASH: float = 0.7
 const BURST_SEC: float = 0.45
+## PROVISIONAL (by eye): a basic blow's burst (Arena.Burst.blow) lights at most this part of what the skill's whose picture it borrows does.
+const BLOW_MOST: float = 0.4
 
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
@@ -44,11 +46,17 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 		_sec.append(SEC)
 
 
-## A skill's burst of `kind` that begins at `feet` on the map `host` draws.
-static func burst(host: CanvasItem, feet: Vector2, kind: int) -> void:
+## A skill's burst of `kind`, `radius` px wide, that begins at `feet` on the map `host` draws. `blow`: a basic blow's.
+static func burst(host: CanvasItem, feet: Vector2, kind: int, radius: float, blow: bool = false) -> void:
 	if BURSTS.has(kind) and _seen(host):
 		var c: Color = CombatView.BURST_COLOURS[kind][0]
-		View3D.live.glints.flash(feet, 8.0, c, BURSTS[kind], BURST_SEC)
+		View3D.live.glints.flash(feet, 8.0, c, BURSTS[kind] * share(kind, radius, blow), BURST_SEC)
+
+
+## How much of its light a burst has: one drawn smaller than its strip has as much less, a skill's too (a small pool cleansed: 16 of 20 px, 0.8).
+static func share(kind: int, radius: float, blow: bool) -> float:
+	var sheet: StringName = SkillVfx.burst_sheet(kind, radius)
+	return minf(SkillVfx.scale_for(sheet, radius) if sheet != &"" else 1.0, BLOW_MOST if blow else 1.0)
 
 
 ## A thrown potion with effect `effect` breaks at `feet`.

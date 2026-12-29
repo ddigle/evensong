@@ -106,6 +106,26 @@ var slow_next: Vector2i = Vector2i.ZERO
 ## was carried when the world was saved and the file has it back, WorldSave.apply_arena)
 ## reached it where it stood; it walks straight out (Arena._walk_out_of_light) and this goes off once its box is outside.
 var lit_out: bool = false
+## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
+var march: PackedVector2Array = []
+## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
+var march_by: Vector2i = Vector2i(-1, -1)
+var astray: bool = false
+## Its own place in the wave's room ((-1, -1): none, or it gave up), which stays its home however often it is drawn off a little; and whether it is
+## off its march to look where it last saw its prey (Arena._seek): then back there.
+var post: Vector2i = Vector2i(-1, -1)
+var seeking: bool = false
+## How often it lost sight of its prey, on its march or from its place in the room, since it last struck, and where it last saw it. When, by its clock,
+## that last counted, and whether it looked up from its blind walk before that was over (a blow, poison, a taunt: look_now): then no loss counts
+## within Config.AMBUSH_BLIND_TICKS of the one before.
+var losses: int = 0
+var lost_at: int = 0
+var stirred: bool = false
+var seen_at: Vector2 = Vector2.ZERO
+## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
+var blind_ticks: int = 0
+## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).
+var bearer: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0

@@ -180,6 +180,7 @@ var dummies: Array[Character] = []
 ## R92: the oak village's people on this machine (null: another world), the surface data they were made for, and this run's talks with them.
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
+var hello: VillagerHello = VillagerHello.new()
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
@@ -355,7 +356,7 @@ var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
-var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
+var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -366,6 +367,11 @@ var _beasts_met: bool = false  # they were stepped once: whoever comes from then
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
+## The local player in that dance (step_dance), and the last day one of the dancers spoke of it.
+var along: DanceAlong = DanceAlong.new()
+## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
+var _along_too: Dictionary[int, DanceAlong] = {}
+var _along_said: int = -1
 var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
 var star: FallingStar = FallingStar.new()
@@ -650,6 +656,7 @@ func _physics_process(delta: float) -> void:
 	_guide_tick()  # playtest: guide (view only), in a session too
 	_update_head_names()  # R84
 	_update_trick_names()
+	player.third_on = arenas.has(current_map) and arenas[current_map].third.on and not _in_session()
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -658,6 +665,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
+	step_dance()
 	_note_ring()
 	_look_for_shelter()
 	step_beasts()
@@ -685,6 +693,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if bot != null:
 		_bot_tick(delta)
+	if CliOptions.current().test_dance and player.data == world.data:
+		var way: Vector2i = DanceAlong.steer(day_clock.ticks, player.sim_position, world.data.altar_center_px()) if feast else Vector2i.ZERO
+		player.tick_controls(way, player.sim_position, false, false, false, delta)
 	_track_f_tap()  # M10a: an F press let go soon enough that nothing took is the prayer's tap
 	for map: int in worlds:
 		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map (offline: the dummies never count), a shorter wait down
@@ -1011,7 +1022,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## too, not for a tool's swing or a blow, which is heard itself). The log lines stay as they are.
 func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 	if hud != null and not why.is_empty():
-		hud.refuse(NamesKo.refusal(why, what), knock)
+		hud.refuse(NamesKo.refusal(why, what, player != null and is_instance_valid(player) and Village.has_green(Village.kind_of(player.data))), knock)
 
 
 ## 2-3: the local player's request `f` goes to the host (NetSession.request_made): what this machine's world says against it is told at
@@ -1318,6 +1329,20 @@ func _show_prompt() -> void:
 		hud.show_prompt("")
 	else:
 		hud.show_prompt(k[0], k[1])
+	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
+	if hud.peeking:
+		hud.peek = peek_for(player, hud.pin_needs)
+
+
+## What the chest player `p` aims at holds most of (Hud._draw_peek), what the kept recipe still `needs` of it (Hud.pin_needs) first. In a session too: a client's world has every chest's contents, those of the
+## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
+static func peek_for(p: Player, needs: Callable = Callable()) -> Dictionary[StringName, int]:
+	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
+	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
+	var short: Array[Crafting.Ingredient] = []
+	if there != null and needs.is_valid():
+		short = needs.call(there)
+	return Storage.most_of(there, Hud.PEEKS, short)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1352,7 +1377,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.SHOP:
 			return PackedStringArray([f, "상인"])
 		FKey.Does.CHEST:
-			return PackedStringArray([f, "창고"])
+			return PackedStringArray([f, NamesKo.PROMPT_CHEST])
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
@@ -1646,7 +1671,11 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	if QuietRooms.AMBUSHES.has(id):
+		a.ambush = Ambush.new()
+		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	a.tricks_on = true
+	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
@@ -1779,8 +1808,13 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty(), kept.size()])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
+	for e: EditLog.WorldEdit in sown:
+		land.apply_edit(e)
+		if farms.has(Config.MAP_SURFACE):
+			farms[Config.MAP_SURFACE].sync_cell(e.cell)
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size(), sown.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -1878,6 +1912,7 @@ func step_folk() -> void:
 			visit.requests = not _in_session()
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			hello = VillagerHello.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -1903,8 +1938,68 @@ func step_folk() -> void:
 	if visit != null:
 		visit.step()
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
+	_step_hello(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+
+
+## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
+func _step_hello(here: bool) -> void:
+	if visit == null:
+		return
+	var busy: bool = player.carrying_altar or player.prayer_role != Prayer.Role.NONE or _in_fight(player)
+	var id: StringName = hello.step(folk, world.data, player.sim_position if here and not busy else Vector2.INF, visit.today)
+	if id.is_empty():
+		return
+	var p: WorldProgress = world_progress()
+	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
+	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
+	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## Whether player `p` is being hit, dashes or is in the middle of a blow or a tool's work.
+func _in_fight(p: Player) -> bool:
+	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or p.vitals.dash_ticks > 0 or p.action_anim >= 0
+
+
+## One tick of the local player in the village's dance (DanceAlong), on this machine only: his figure's hop, and a word from the nearest dancer the first
+## time in a day that he went round with them. Nothing while he is hit or fights, is down, carries, prays or has a panel open.
+func step_dance() -> void:
+	var there: bool = feast and world.visible and player.data == world.data
+	if not there:
+		along.rest()
+	else:
+		var free: bool = player.vitals.alive() and not player.ui_locked and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE
+		if along.step(day_clock.ticks, player.sim_position, world.data.altar_center_px(), free, _in_fight(player)) and _along_said != sky_day():
+			_along_said = sky_day()
+			var who: StringName = folk.near(player.sim_position, Vector2.ZERO, true, INF)
+			var word: String = NamesKo.FEAST_ALONG.get(who, "")
+			folk.say(who, word)
+			print("EVENSONG_DANCE day=%d who=%s" % [_along_said, who])
+	player.character.rig.position.y = -roundf(along.hop)
+	_step_dance_too(there)
+
+
+## The others in the same dance, seen on this machine to hop as each sees himself. Without a word: that is on his own.
+func _step_dance_too(there: bool) -> void:
+	var now: Dictionary[int, DanceAlong] = {}
+	for p: Player in players_on(Config.MAP_SURFACE) if there else [] as Array[Player]:
+		if p == player:
+			continue
+		var id: int = p.get_instance_id()
+		var his: DanceAlong = _along_too.get(id)
+		if his == null:
+			his = DanceAlong.new()
+			his.high = along.high
+		his.step(day_clock.ticks, p.sim_position, world.data.altar_center_px(), p.vitals.alive() and not p.carrying_altar
+			and p.prayer_role == Prayer.Role.NONE, _in_fight(p))
+		p.character.rig.position.y = -roundf(his.hop)
+		now[id] = his
+	for id: int in _along_too:
+		var gone: Player = instance_from_id(id) as Player if not now.has(id) and is_instance_id_valid(id) else null
+		if gone != null:
+			gone.character.rig.position.y = 0.0
+	_along_too = now
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
@@ -2047,6 +2142,7 @@ func _favour_words(id: StringName, watered: int = 0) -> String:
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
+	hello.met(id, visit.today)
 	if visit.tells_again(id, world_progress()):
 		folk.say(id, _favour_words(id))  # as it is now: the ore may be dug by now
 		if hud != null:
@@ -2385,6 +2481,9 @@ func _log_boss(a: Arena) -> void:
 			continue
 		if e.begins_with("killed"):
 			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+			if a.boss.record != null and player != null and not _in_session():
+				hud.show_record(NamesKo.fight_record(a.boss.record, a.boss.saint(), player.get_instance_id(), player.class_id(),
+					a.boss.record.remember(a.boss.saint(), player.class_id())))
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2561,6 +2660,25 @@ func put_test_boss(options: CliOptions) -> void:
 			dungeon.entities.add_child(a)
 		a.set_world(dungeon.data, player.sim_position + Vector2(ALLY_OFFSETS[i % ALLY_OFFSETS.size()]))
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
+
+
+## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+func put_test_room(options: CliOptions) -> void:
+	if options.test_room.is_empty() or _in_session():
+		return
+	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	if current_map != map:
+		travel(map)
+	if not ensure_combat(map):
+		return
+	var a: Arena = arenas[map]
+	if a.ambush == null or a.ambush.places.is_empty():
+		push_warning("--test-room: this world's dungeon has no such room")
+		return
+	ready_kit(player)
+	a.elite_rest = 0
+	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	camera.follow()
 
 
 ## 2-3: --boss2: the altar at the tier that opens the second entrance, then down there with the class's tier-1 weapon in hand, the iron armour
@@ -2899,6 +3017,9 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
+## The ambushes sprung (x) and beaten (y) on arena `_ambush_seen_on` at the last look (_note_ambush).
+var _ambushes_seen: Vector2i = Vector2i.ZERO
+var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 
@@ -2916,6 +3037,20 @@ func _update_head_names() -> void:
 		var near: bool = m.map_id == net.local.map_id and m.player.vitals.life != Vitals.Life.DEAD and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
 		var name_text: String = net.names.get(slot, "")
 		m.player.show_head_name(name_text, near)
+
+
+## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
+func _note_ambush() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	var n: Vector2i = Vector2i(a.ambush.sprung, a.ambush.beaten) if a != null and a.ambush != null else Vector2i.ZERO
+	if a != _ambush_seen_on:
+		_ambush_seen_on = a
+	elif n.y > _ambushes_seen.y:
+		hud.note(NamesKo.AMBUSH_BEATEN, Config.NOTE_GOAL_MS)
+	elif n.x > _ambushes_seen.x:
+		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
+		Sfx.play(&"knife_ready", player.sim_position)
+	_ambushes_seen = n
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -2952,6 +3087,7 @@ func _update_trick_names() -> void:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_ambush()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -3018,7 +3154,8 @@ func _update_next_step() -> void:
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
-				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
+				Village.has_green(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -3028,7 +3165,7 @@ func _update_next_step() -> void:
 				met = _next_met.duplicate()
 				met.append(Crafting.RELIC)
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.has_open_ground(Village.kind_of(player.data)), stored, gone)
+				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests, Village.has_green(Village.kind_of(player.data)))
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -3046,21 +3183,22 @@ func _update_next_step() -> void:
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
 ## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
-## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone).
+## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone). `stores`: what the stations take
+## from beside the bag (_station_chests). `green`: the village has a green for the stations (Village.has_green): they are put down there.
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
 		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
-		gone: Array[StringName] = []) -> PackedStringArray:
+		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}, green: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH_GREEN if green else NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met, gone, relic_stored):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
-				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone)
+				return PackedStringArray(["", NamesKo.next_place(what, village and not wide, green)])
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -3138,9 +3276,10 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 
 
 ## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored`, `miner`
-## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place).
+## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place); `green`: as next_step's.
 static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
-		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false) -> PackedStringArray:
+		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false,
+		stores: Dictionary[StringName, Array] = {}, green: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
@@ -3151,10 +3290,10 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 		Tier2.RAISE:
 			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
 				if inv.count_of(Crafting.station_icon(Crafting.RELIC)) > 0:
-					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded)])
+					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded, green)])
 				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
-					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded)])
-				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner)])
+					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded, green)])
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -3177,16 +3316,16 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
-		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = []) -> PackedStringArray:
+		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
-			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner)])
+			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores)])
 		Tier1.LEADER:
 			return PackedStringArray(["", NamesKo.NEXT_LEADER])
 		Tier1.RELIC_BENCH:
-			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner)])
+			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores)])
 		Tier1.RAISE:
 			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
@@ -3210,18 +3349,18 @@ static func _planks_a_log() -> int:
 
 ## loop 12-23: what to do next for station item `what` (the anvil, the relic bench): its first input that is short (the ore first, or the ore
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
-## the line is the one place that names them.
-static func station_step(what: StringName, inv: Inventory, miner: bool) -> String:
+## the line is the one place that names them. Each is counted with the chests (`stores`) of the station that uses it up: the ore where it is smelted.
+static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}) -> String:
 	for id: StringName in [&"ore_iron", &"ingot_copper", &"ingot_iron", Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
 		var ing: Crafting.Ingredient = station_input(what, id, false)
-		var have: int = count_any(inv, ing) if ing != null else 0
+		var have: int = count_with(stores, what, inv, ing) if ing != null else 0
 		if ing == null or have >= ing.count:
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
 			return NamesKo.next_anvil(have, ing.count, miner)
 		if smelted != null:
-			var ore: int = count_any(inv, smelted)
+			var ore: int = count_with(stores, id, inv, smelted)
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
@@ -3230,8 +3369,9 @@ static func station_step(what: StringName, inv: Inventory, miner: bool) -> Strin
 		var log: Crafting.Ingredient = station_input(id, &"log", false)
 		if id == &"planks" and log != null:
 			var logs: int = ceili(float(ing.count - have) / _log_makes) * log.count
-			if count_any(inv, log) < logs:
-				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), count_any(inv, log), logs)
+			var cut: int = count_with(stores, id, inv, log)
+			if cut < logs:
+				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), cut, logs)
 		return NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS if id == &"planks" else NamesKo.NEXT_INPUT, what, NamesKo.ingredient(ing), have, ing.count)
 	return NamesKo.NEXT_MAKE_ANVIL if what == Crafting.ANVIL else NamesKo.NEXT_RELIC_BENCH
 
@@ -3259,6 +3399,7 @@ const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
 ## Those that stand on the maps looked at.
 var _standing: Array[StringName] = []
+var _station_chests: Dictionary[StringName, Array] = {}  # chests_by_station, as last looked at: the chests themselves, so what is in them is as of now
 var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _relic_stands: bool = false  # a relic bench stands on the surface, as last seen up there
@@ -3306,7 +3447,37 @@ func _stations_gone() -> Array[StringName]:
 			_standing.append(Crafting.STATION_OF[value])
 	if above:
 		_relic_stands = _standing.has(Crafting.RELIC)
+	_station_chests.clear()
+	if not _in_session():
+		_station_chests = chests_by_station(maps)
 	return _gone
+
+
+## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
+## station, those with none left out. Offline only, as the crafting itself (_craft_chests).
+static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
+	var out: Dictionary[StringName, Array] = {}
+	for d: WorldData in maps:
+		if d.chests.is_empty():
+			continue
+		for value: int in Crafting.STATION_OF:
+			var at: Crafting.StationAt = Crafting.StationAt.new()
+			at.kind = Crafting.STATION_OF[value]
+			at.map = d.map_id
+			if at.kind != Crafting.WORKBENCH and at.kind != Crafting.ANVIL:
+				continue
+			var i: int = d.layers[WorldData.Layer.PLACEABLE].find(value)
+			while i >= 0:
+				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+				at.rect = d.footprint_at(c)
+				if at.rect.position == c:  # once a footprint
+					var near: Array[WorldData.Chest] = Crafting.chests_near(d, at)
+					if not near.is_empty():
+						if not out.has(at.kind):
+							out[at.kind] = []
+						out[at.kind].append(near)
+				i = d.layers[WorldData.Layer.PLACEABLE].find(value, i + 1)
+	return out
 
 
 ## Whether item `id` lies on map `d` or in a storage chest there.
@@ -3410,6 +3581,17 @@ static func count_any(inv: Inventory, ing: Crafting.Ingredient) -> int:
 	for id: StringName in ing.items():
 		n += inv.count_of(id)
 	return n
+
+
+## count_any, and what the chests beside a station that makes `output` hold of `ing` (`stores`: chests_by_station; the one station that has the
+## most: a craft takes from one's). Only of what the bag has held: before that the station lists no row for it (Crafting.unlocked).
+static func count_with(stores: Dictionary[StringName, Array], output: StringName, inv: Inventory, ing: Crafting.Ingredient) -> int:
+	var stored: int = 0
+	var r: Crafting.Recipe = Crafting.recipe(output) if not stores.is_empty() and ing.items().any(inv.has_seen) else null
+	if r != null and stores.has(r.station):
+		for near: Array[WorldData.Chest] in stores[r.station]:
+			stored = maxi(stored, Crafting.chests_have(ing, near))
+	return count_any(inv, ing) + stored
 
 
 ## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
@@ -4152,10 +4334,8 @@ func craft_many(i: int) -> void:
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
-		if not Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+		if not Crafting.goes_on(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests, exact):
 			return  # the first said why if it was none at all
-		if exact and not Crafting.exact_inputs(player.inventory, r, hud.crafting.chests):
-			return
 		craft_row(hud.crafting.recipes.find(r))
 
 
@@ -4506,6 +4686,8 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
+	hud.chest.stows = not _in_session()
+	hud.chest.class_id = player.class_id()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
@@ -4593,10 +4775,29 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 func _chest_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
+		chest_stow()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
+## one slot a request.
+func chest_stow() -> void:
+	if not chest_open() or _in_session():
+		return
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	if m.items.is_empty():
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		if hud.card_now() != null:
+			say_refused(why)
+		else:
+			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+		return
+	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
+	hud.note(NamesKo.stowed(m))
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -5671,6 +5872,25 @@ func put_test_collection(n: int, kills: int) -> void:
 		col.put_test(n, kills)
 
 
+## --test-hello: the local player three tiles from villager `id` (east of it, or north), where the clock has it, in its sight: it says hello.
+func put_test_hello(id: StringName) -> void:
+	raise_village(true)
+	step_folk()
+	var its: Array[VillagerView] = []
+	if folk != null and world.visible:
+		its.assign(folk.views.filter(func(v: VillagerView) -> bool: return v.id == id and v.visible))
+	for i: int in 16 if not its.is_empty() else 0:
+		var at: Vector2 = its[0].position + Vector2.from_angle(i * TAU / 16.0 - (PI / 2.0 if CliOptions.current().test_hello_north else 0.0)) * 3.0 * Config.TILE
+		var c: Vector2i = Aim.feet_cell(at)
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c) and Combat.ground_clear(world.data, its[0].position, at):
+			player.teleport(at)
+			camera.follow()
+			hello._wait = 0  # before it walks on
+			print("EVENSONG_TEST_HELLO id=%s at=%s" % [id, c])
+			return
+	print("EVENSONG_TEST_HELLO none")
+
+
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
 func put_test_favour(id: StringName) -> void:
 	raise_village(true)
@@ -5794,6 +6014,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
 	put_test_boss(options)  # M12a
+	put_test_room(options)
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
@@ -5801,10 +6022,21 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_sown:
+		put_test_sown()
+	if options.test_dance and player.data != world.data:
+		print("EVENSONG_TEST_DANCE surface only")
+	elif options.test_dance:
+		player.local_input = false
+		if options.test_dance_px > 0.0:
+			along.high = Vector2(1.0, 1.5) * options.test_dance_px
+		player.teleport(Feast.point(world.data.altar_center_px(), 0.4))
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_hello.is_empty():
+		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
 		put_test_favour(options.test_favour)
 	for d: Vector2i in options.test_durability:
@@ -5832,7 +6064,11 @@ func _apply_test_options(options: CliOptions) -> void:
 
 
 ## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player, and its morning's note.
+## Nothing for one who is not on the surface, here and in put_test_sown.
 func put_test_ring() -> void:
+	if player.data != world.data:
+		print("EVENSONG_TEST_RING surface only")
+		return
 	var d: WorldData = world.data
 	var from: Vector2i = Aim.feet_cell(player.sim_position)
 	var zone: SafeZone = SafeZone.for_world(d)
@@ -5854,6 +6090,29 @@ func put_test_ring() -> void:
 	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
 	_ring_due = true
 	_note_ring()
+
+
+## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
+func put_test_sown() -> void:
+	if player.data != world.data or world_progress() == null:
+		print("EVENSONG_TEST_SOWN surface only")
+		return
+	var day: int = world_progress().day + 1
+	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
+		day += 1
+	var got: Array[EditLog.WorldEdit] = WildGrowth.sown(world.data, day)
+	print("EVENSONG_TEST_SOWN at=%s" % (got[0].cell if not got.is_empty() else Vector2i(-1, -1)))
+	if got.is_empty():
+		return
+	world.apply_edit(got[0])
+	if ensure_farm(Config.MAP_SURFACE):
+		farms[Config.MAP_SURFACE].sync_cell(got[0].cell)
+	for off: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)] as Array[Vector2i]:
+		var c: Vector2i = got[0].cell + off
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c):
+			player.teleport(Arena.spawn_feet(c))
+			camera.follow()
+			return
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a

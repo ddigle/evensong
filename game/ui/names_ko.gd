@@ -89,8 +89,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "던전 벽에서 캡니다. 상인도 조금 팝니다."],
 	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팝니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
-	&"ingot_copper": ["장비와 성물 제작대에 드는 구리입니다.", "모루에서 구리 광석을 녹입니다."],
-	&"ingot_iron": ["장비와 창고 상자에 드는 철입니다.", "모루에서 철광석을 녹입니다."],
+	&"ingot_copper": ["장비와 성물 제작대에 드는 주괴입니다.", "모루에서 구리 광석을 녹입니다."],
+	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
 	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다. {demolish}: 다시 줍기"],
@@ -115,7 +115,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
 	# ● R79: the silver gear.
-	&"ingot_silver": ["은 장비를 만드는 은입니다.", "모루에서 은광석을 녹입니다."],
+	&"ingot_silver": ["은 장비에 드는 주괴입니다.", "모루에서 은광석을 녹입니다."],
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_first}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_first}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_first}. 모루에서 고칩니다."],
@@ -331,6 +331,9 @@ const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까�
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
 ## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
 ## first time it shows (PROMPT_NOTES, Hud.show_prompt).
+const PROMPT_CHEST: String = "창고"
+## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
+const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
@@ -348,10 +351,11 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
-	"pin": "{drop}: 고정", "unpin": "{drop}: 풀기", "pad_pin": "{pad_pin}: 고정", "pad_unpin": "{pad_pin}: 풀기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기",
+	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
+	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
 ## A click on a bag slot in a session (Main.click_slot).
@@ -475,6 +479,12 @@ static func recipe_does(r: Crafting.Recipe) -> String:
 	return text + (" 새 빛 안의 오염도 걷힙니다." if r.cleanses() else "")
 
 
+## Whether the card's second line on what `r` makes says only that this station makes it of this input ("모루에서 은광석을 녹입니다."): so does its row.
+static func only_made(r: Crafting.Recipe) -> bool:
+	var note: String = item_note(r.output)
+	return r.inputs.size() == 1 and note.count(".") == 1 and note.begins_with(station(r.station) + "에서 " + item(r.inputs[0].item))
+
+
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
@@ -497,6 +507,24 @@ const BOSS_WARDED: String = "웅덩이 위 · 받는 피해 {n}%"  # playtest 12
 
 static func boss(saint: bool) -> String:
 	return BOSS_SAINT if saint else BOSS_LEADER
+
+
+## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it alone: how long (`before`: the best time's ticks
+## till now, 0 none; one called back says so and has its own), what every class does, and what is its own.
+static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
+	var first: String = "%s%s · %s" % ["다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+	if before > 0:
+		first += " (가장 빨랐을 때 %s)" % span(before)
+	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
+		r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR)]]
+	match class_id:
+		"paladin": out.append("멈춰 세움 %d · 맹세가 막은 피해 %d" % [r.of(id, FightRecord.Did.STUNS), r.of(id, FightRecord.Did.WARDED)])
+		"archer": out.append("맞힌 공격 %d · 1초에 피해 %d" % [r.of(id, FightRecord.Did.HITS),
+			roundi(r.of(id, FightRecord.Did.DAMAGE) * float(Config.NET_TICK_RATE) / maxi(r.ticks, 1))])
+		"cleric": out.append("채운 체력 %d · 지운 웅덩이 %d" % [r.of(id, FightRecord.Did.HEALED), r.of(id, FightRecord.Did.POOLS)])
+		"miner": out.append("무너뜨린 기둥 %d · 잔해로 준 피해 %d" % [r.of(id, FightRecord.Did.PILLARS), r.of(id, FightRecord.Did.DEBRIS)])
+		"herbalist": out.append("독으로 준 피해 %d · 채운 체력 %d" % [r.of(id, FightRecord.Did.POISON), r.of(id, FightRecord.Did.HEALED)])
+	return out
 
 
 ## What the boss bar's state means ("" = nothing special): a pillar's debris opened it, or the saint stands on a pool.
@@ -525,6 +553,7 @@ const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{nee
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
 const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village, or the oak one with its open grass
+const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's green (Village.has_green)
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
@@ -541,6 +570,7 @@ const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
 const NEXT_PLACE: String = "{what} 들고 마을 밖 빈 땅을 클릭해 놓기"
 const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓기"
+const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
@@ -602,6 +632,10 @@ const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.",
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
+const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
+	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
+	&"miller": "빙글빙글 잘 도십니다. 풍차가 부러워하겠어요."}
 ## A closed room (Shelter): the HUD's sign in one, what the first says, and what another lacks.
 const SHELTER: String = "쉼터"
 const SHELTER_FIRST: String = "쉼터입니다 · 문을 닫아 두면 체력이 천천히 찹니다"
@@ -753,6 +787,12 @@ static func way_prompt(to: int, repairs: int = 0) -> String:
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
+## The note of gear `id` with what the anvil takes for it (held / needed, as its row's materials read) in place of "모루에서 고칩니다.", its last words.
+## The rare armour's either hide is a hide, as those words have it: with both named it is a row longer.
+static func mend_note(id: StringName, i: Crafting.Ingredient, have: int) -> String:
+	return "%s모루 수리: %s %d/%d" % [item_note(id).get_slice("모루에서 ", 0), ingredient(i) if i.others.is_empty() else "가죽", have, i.count]
+
+
 static func to_mend(repairs: int) -> String:
 	return " · 고칠 것 %d" % repairs if repairs > 0 else ""
 
@@ -771,9 +811,9 @@ static func next_input(text: String, what: StringName, of: String, have: int, ne
 	return text.format({"what": item(what), "of": of, "have": have, "need": need, "from": from})
 
 
-## A station made and still in the bag: put it down (`village`: outside the start village).
-static func next_place(what: StringName, village: bool) -> String:
-	return (NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+## A station made and still in the bag: put it down (`village`: outside the start village; `green`: on that village's green).
+static func next_place(what: StringName, village: bool, green: bool = false) -> String:
+	return (NEXT_PLACE_GREEN if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
 
 
 static func next_enter2(way: Vector2i) -> String:
@@ -831,11 +871,16 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
+## Dashed through a blow (Feel.near_miss).
+const NEAR_MISS: String = "비켰다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
 	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+## An ambush was sprung (Ambush; 임시 글).
+const AMBUSHED: String = "발소리가 다가옵니다"
+const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
@@ -1051,6 +1096,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
+	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
@@ -1065,6 +1111,12 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
+## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
+## that refuses too, so the green is named. PROVISIONAL words.
+const REFUSALS_GREEN: Dictionary[String, String] = {
+	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 남쪽 풀밭을 고르세요",
+	Storage.WHY_HOME: "제단 빛 안이나 광장 남쪽 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 남쪽 풀밭에 놓으세요",
+}
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
 const ONLY: String = " only"
 
@@ -1074,10 +1126,13 @@ static func knows_refusal(why: String) -> bool:
 	return REFUSALS.has(why) or not _only(why).is_empty()
 
 
-## 2-3: what the HUD says for a key refused for `why` while doing `what` ("" = anything). Never the log's string.
-static func refusal(why: String, what: String = "") -> String:
+## 2-3: what the HUD says for a key refused for `why` while doing `what` ("" = anything). Never the log's string. `green`: in a village with
+## a green (REFUSALS_GREEN).
+static func refusal(why: String, what: String = "", green: bool = false) -> String:
 	var here: Dictionary = REFUSALS_FOR.get(what, {})
-	var text: String = here.get(why, REFUSALS.get(why, ""))
+	var text: String = here.get(why, REFUSALS_GREEN.get(why, "") if green else "")
+	if text.is_empty():
+		text = REFUSALS.get(why, "")
 	if text.is_empty():
 		var only: String = _only(why)
 		text = only + ("만 만듭니다" if what == "recipe" else "만 할 수 있습니다") if not only.is_empty() else REFUSED_ANY
@@ -1134,16 +1189,33 @@ static func with_key(label: String) -> String:
 
 
 ## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
-const WORN_TITLE: String = "입은 것"
+const WORN_TITLE: String = "내 장비"
 const WORN_NO_ARMOR: String = "입은 갑옷이 없습니다"
 const WORN_NO_WEAPON: String = "든 무기가 없습니다"
 const WORN_KNIFE: String = "이단의 칼"
 const WORN_SHOT: String = "석궁"
 const WORN_HALF: String = "절반"
+const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
 
 
 static func worn_defence(armor: int, shared: int) -> String:
 	return "방어 %d = 갑옷 %d + 컬렉션 %d" % [armor + shared, armor, shared]
+
+
+## The parts worn (WornPanel.PARTS), what an empty one's card says, all that is worn in one word, one part's defence, and the sum of them.
+const PARTS: Dictionary[StringName, String] = {
+	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
+}
+const PART_EMPTY: String = "비어 있습니다."
+const WORN_ALL: String = "입은 것"
+
+
+static func part_defence(n: int) -> String:
+	return "방어 %d" % n
+
+
+static func worn_sum(worn: int, shared: int) -> String:
+	return "방어 %d" % worn if shared == 0 else "방어 %d = 장비 %d + 컬렉션 %d" % [worn + shared, worn, shared]
 
 
 ## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
@@ -1178,14 +1250,15 @@ const NEVER_WEARS: String = "닳지 않음"
 ## The one more blow after a repair (Hammer): the header's word while the metal brightens and after, the card's, the note, what a card says of it.
 ## (Short calls in the plain form on purpose, the smith's own voice; the card and the note speak as every other does.)
 const HAMMER_NOW: String = "한 번 더!"
-const HAMMER_THEN: String = "고친 뒤 때를 맞춰 한 번 더 누릅니다."
+const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
 
 
-static func hammer_how() -> String:
-	return "가장 밝을 때 한 번 더 누르면 앞으로 %d번은 닳지 않습니다. 놓쳐도 다 고쳐졌습니다." % Config.HAMMER_KEEPS
+## On the repair's card before it: what the blow is for and when. While the metal brightens there is no time to read it (HAMMER_FROM_TICKS).
+static func hammer_then() -> String:
+	return "고친 뒤 가장 밝을 때 한 번 더 누르면 %d번은 닳지 않습니다." % Config.HAMMER_KEEPS
 
 
 static func first_silver(id: StringName) -> String:
@@ -1198,6 +1271,21 @@ static func hammered(id: StringName) -> String:
 
 static func tempered(left: int) -> String:
 	return "앞으로 %d번은 안 닳음" % left
+
+
+## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.
+static func stowed(m: Storage.Stowed) -> String:
+	var parts: PackedStringArray = []
+	for id: StringName in m.items:
+		if parts.size() < (1 if m.beside and m.full else 2):
+			parts.append("%s %d" % [item(id), m.items[id]])
+	var more: int = m.items.size() - parts.size()
+	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" (곁 창고에도)" if m.beside else "") + (" · 일부 남음" if m.full else "")
+
+
+## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
+static func batch(b: Crafting.Batch, tight: bool = false) -> String:
+	return hint("craft_or_n" if tight else "craft_n_spares" if b.spares else "craft_n").format({"n": b.times})
 
 
 ## What a recipe's card adds to a material's line: how many of it come out of the chests beside the station (Crafting.plan).
@@ -1246,6 +1334,16 @@ static func gear_broken(id: StringName) -> String:
 	if Gear.is_armor(id):
 		return "부서져서 피해를 막지 못합니다. 모루에서 고치세요."
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
+
+
+## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+const THIRD_HITS: Dictionary[StringName, String] = {
+	&"sword": "이어서 셋째로 맞히면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 맞힌 화살은 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 맞히면 옆의 적 둘까지 절반이 번집니다.",
+	&"pickaxe": "이어서 셋째로 맞히면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 맞히면 적이 1초 동안 느려집니다.",
+}
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
@@ -1409,8 +1507,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["비가 오면 물뿌리개는 쉬어도 됩니다. 심은 작물은 알아서 젖어요.", {"sky": [Weather.Kind.RAIN]}],
 		["이런 날은 흙이 부드러워서 괭이가 쑥쑥 들어가요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 깊네요. 밭두렁에서 발을 헛디디지 않게 조심하세요.", {"sky": [Weather.Kind.FOG]}],
-		["둥글게 돋은 버섯은 하루 그냥 둬 보세요. 이튿날 한가운데에 약초가 나더군요.", {"sky": [Weather.Kind.FOG]}],
+		["둥글게 돋은 버섯은 하루 그냥 둬 보세요. 이튿날 한가운데에 약초가 나더군요.", {"sky": [Weather.Kind.FOG], "alone": true}],
 		["바람이 세네요. 울타리가 또 넘어갈까 봐 걱정입니다.", {"sky": [Weather.Kind.WIND]}],
+		["바람 분 이튿날에는 빈 밭을 보세요. 심지도 않은 싹이 나 있기도 해요.", {"sky": [Weather.Kind.WIND], "alone": true}],
 		["새벽 공기는 달아요. 그때 물을 주면 작물이 더 좋아하는 것 같아요.", {}],
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
@@ -1525,6 +1624,44 @@ const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 }
 
 
+## What each says to a player it sees for the first time that day (VillagerHello): that it has a request (another one the next day), else a word in the
+## rain, by day, and from dusk on. PROVISIONAL words, all of them.
+const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?"],
+		&"rain": ["비 맞으셨네요! 이쪽으로 오세요."],
+		&"day": ["안녕하세요! 오늘도 부지런하시네요."],
+		&"late": ["이제 들어오세요? 고생하셨어요."],
+	},
+	&"innkeeper": {
+		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요."],
+		&"rain": ["어머, 다 젖으셨네요! 어서 오세요."],
+		&"day": ["어서 오세요! 잘 주무셨어요?"],
+		&"late": ["어서 오세요. 오늘도 무사히 오셨네요."],
+	},
+	&"smith": {
+		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다."],
+		&"rain": ["비가 옵니다. 쇠붙이는 닦아 두십시오."],
+		&"day": ["오셨습니까. 다친 데는 없으시지요?"],
+		&"late": ["늦으셨군요. 살펴 다니십시오."],
+	},
+	&"miller": {
+		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?"],
+		&"rain": ["비가 오네요. 밀가루가 젖지 않아야 할 텐데요."],
+		&"day": ["반갑습니다! 오늘 바람은 어떻던가요?"],
+		&"late": ["반갑습니다. 저녁 바람이 좋지요?"],
+	},
+}
+
+
+## `id`'s hello on day `day`, in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind); `asks`: it has a request to tell of.
+static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day: int) -> String:
+	var all: Dictionary = VILLAGER_HELLOS.get(id, {})
+	var when: StringName = &"asks" if asks else (&"rain" if sky == Weather.Kind.RAIN else (&"day" if phase == DayClock.Phase.DAY else &"late"))
+	var lines: Array = all.get(when, [""])
+	return lines[posmod(day, lines.size())]
+
+
 static func villager(id: StringName) -> String:
 	return VILLAGERS.get(id, "")
 
@@ -1554,7 +1691,7 @@ const FAVOUR_WEATHER: Array[String] = [
 	"고맙습니다. 바람을 보니 내일 아침은 맑겠습니다.",
 	"고맙습니다. 내일 아침은 비가 오겠습니다. 밭에 물은 안 주셔도 돼요.",
 	"고맙습니다. 내일 아침은 안개가 끼겠습니다. 버섯이 둥글게 돋기도 하는 날이지요.",
-	"고맙습니다. 내일 아침은 바람이 세게 불겠습니다.",
+	"고맙습니다. 내일 아침은 바람이 세겠어요. 풍차가 신나게 돌겠네요.",
 ]
 const FAVOUR_SHRINE: String = "정말 고마워요. 손님들이 그러는데, 여기서 {way}에 이단 사당이 서 있대요."
 const FAVOUR_NO_SHRINE: String = "정말 고마워요. 이제 서 있는 이단 사당이 없다고 손님들이 좋아해요."

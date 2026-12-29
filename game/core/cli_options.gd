@@ -73,7 +73,7 @@ extends RefCounted
 ##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
-##   --test-no-spawns             no heretic spawns (offline and host; the test heretics still come)
+##   --test-no-spawns             no heretic spawns, no ambush springs (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
 ## M5a (offline screenshot / test flag):
@@ -90,11 +90,18 @@ extends RefCounted
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
 ##   --test-ring                  a ring of mushrooms that was left a day, with its herbs (WildGrowth.kept), at the free place on the surface nearest to
-##                                the local player, and him before it
+##                                the local player, and him before it (nothing when he starts on another map)
+##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
+##                                on another map)
+##   --test-dance[=<px>]          the local player goes round with the village's dance (DanceAlong), when there is one: with --seed, --time and
+##                                --test-altar-tier as for the dance itself; px: how high he hops (half as much again at the rest).
+##                                Nothing when he starts on another map
 ##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
 ##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
+##   --test-hello=<villager>[:north]   the local player three tiles from that villager (as --test-favour's), who says hello to him (VillagerHello);
+##                                :north: behind it, where its words may lie over him
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
 ##                                The fox is put in the world's collection for it: with --save it is saved so
@@ -127,6 +134,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes (View3D.HERO_MOST; 0: all there is)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
@@ -178,6 +186,7 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
+##   --test-room=<ambush|ambush2>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -273,6 +282,8 @@ var test_shrine_hp: int = 0
 var test_dungeon_heretics: Array[Vector2i] = []
 var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
+## --test-room: "", "ambush", "ambush2".
+var test_room: String = ""
 var test_start_hp: Dictionary[String, int] = {}
 ## M5a test flag: [tile (Vector2i), crop kind (Farming.KIND_*), stage, wet, fast] per field.
 var test_fields: Array[Array] = []
@@ -301,9 +312,14 @@ var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
+var test_sown: bool = false
+var test_dance: bool = false
+var test_dance_px: float = 0.0
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
 var test_favour: StringName = &""
+var test_hello: StringName = &""
+var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
@@ -313,6 +329,9 @@ var test_collection_kills: int = 0
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
+var test_bits_light: float = -1.0
+var test_bits_size: float = 1.0
 ## --test-hero-light (below 0: View3D.HERO_MOST).
 var test_hero_light: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
@@ -408,6 +427,9 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	if out.is_empty():
 		errors.append("%s: expected --test-creature=<kind>:<n>[,...]" % raw)
 	return out
+
+
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -728,6 +750,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_shelter = true
 			"test-ring":
 				o.test_ring = true
+			"test-sown":
+				o.test_sown = true
+			"test-dance":
+				o.test_dance = true
+				o.test_dance_px = value.to_float()
 			"test-tracks":
 				o.test_tracks = true
 				o.test_tracks_of = StringName(value)
@@ -737,12 +764,21 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_favour = StringName(value)
 				if not VillagerTalk.knows(o.test_favour):
 					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
+			"test-hello":
+				o.test_hello = StringName(value.trim_suffix(":north"))
+				o.test_hello_north = value.ends_with(":north")
+				if not VillagerTalk.knows(o.test_hello):
+					o.errors.append("%s: expected --test-hello=<farmer|innkeeper|smith|miller>[:north]" % raw)
 			"test-greet":
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:
 					o.errors.append("%s: expected --test-greet[=stroke]" % raw)
 			"test-no-creatures":
 				o.test_no_creatures = true
+			"test-room":
+				if value not in TEST_ROOMS:
+					o.errors.append("%s: expected --test-room=<%s>" % [raw, "|".join(TEST_ROOMS)])
+				o.test_room = value
 			"test-boss", "boss2":
 				o.test_boss = true  # M12a
 				o.boss2 = o.boss2 or key == "boss2"  # 2-3
@@ -803,6 +839,14 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-bits":
+				var how: PackedStringArray = value.split(":")
+				if how.size() > 2 or not how[0].is_valid_float() or how[0].to_float() < 0.0 or how[0].to_float() > 1.0 \
+						or how.size() == 2 and (not how[1].is_valid_float() or how[1].to_float() < 0.1 or how[1].to_float() > 4.0):
+					o.errors.append("%s: expected --test-bits=<0..1>[:<0.1..4>]" % raw)
+				else:
+					o.test_bits_light = how[0].to_float()
+					o.test_bits_size = how[1].to_float() if how.size() == 2 else 1.0
 			"test-hero-light":
 				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 9.0:
 					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)

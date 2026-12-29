@@ -274,6 +274,11 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
+## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
+## (a leader and one that charges or shoots do not).
+const NEAR_MISS_STAMINA: int = 20
+const NEAR_MISS_STUN_TICKS: int = 40
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
 ## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
@@ -286,6 +291,20 @@ const INPUT_BUFFER_TICKS: int = 12
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
+## PROVISIONAL (docs/design/combat.md "기본 공격의 셋째 타"; ThirdHit): blows no farther apart than this are one run (tools/pack_bot.gd: with 90 the
+## step from one foe to the next broke most of them). What the third does, by base weapon: push_px (all of it, with the blow's own), stun_ticks, slow_pct
+## for slow_ticks, spread_pct of the damage on whoever stands within spread_px of the one struck, through: the arrow flies on to one more. Then its
+## picture (an Arena.BurstKind, borrowed with its sound), show_px wide, show_at_px before him or (show_on) over each it struck.
+const THIRD_GAP_TICKS: int = 150
+## PROVISIONAL: how many the third bolt spreads to, the nearest first (with no end to it five in a heap gave the cleric two thirds more).
+const THIRD_SPREAD_MOST: int = 2
+const THIRD_HITS: Dictionary[StringName, Dictionary] = {
+	&"sword": {"push_px": 14.0, "burst": Arena.BurstKind.SLAM, "show_px": 14.0, "show_at_px": 18.0},
+	&"bow": {"through": 1.0, "burst": Arena.BurstKind.RAIN, "show_px": 10.0},
+	&"holy_light": {"spread_px": 24.0, "spread_pct": 50.0, "burst": Arena.BurstKind.HOLY, "show_px": 24.0},
+	&"pickaxe": {"stun_ticks": 20.0, "burst": Arena.BurstKind.DAZE, "show_px": 10.0, "show_on": 1.0},
+	&"sickle": {"slow_pct": 50.0, "slow_ticks": 60.0, "burst": Arena.BurstKind.SWEEP, "show_px": 22.0},
+}
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
@@ -356,7 +375,9 @@ const START_WEAPON_SLOT: int = 7
 ## frame, repeated while held).
 const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	&"sword": [0, 14, 26.0, 120.0, 2, 0.0],  # playtest 12-24 (사람이 정함: a shorter wind-up): was frame 4; the swing is as long as before
-	&"pickaxe": [0, 10, 22.0, 90.0, 3, 0.0],
+	# 120, as wide as the sickle's (it was 90): at 90 the hounds of the dungeon 2 ambush slipped beside it, and the miner alone lived through 96
+	# of ambush_bot's 160, now 145 (the herbalist 140). Mining looks at the marked tile only; what counts as aimed at a foe: PICK_POINT_ARC_DEG.
+	&"pickaxe": [0, 10, 22.0, 120.0, 3, 0.0],
 	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
 	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
@@ -456,6 +477,9 @@ const BODY_HIT_HEIGHT_PX: float = 28.0
 ## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
 ## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
 const PICK_POINT_INSET_PX: float = 1.0
+## PROVISIONAL (not in docs): and how wide around the aim that figure's feet may be, the pickaxe's old swing. Its blow is wider now
+## (WEAPON_ATTACKS); with that here too, a swing at a wall that mined would turn on somebody at the miner's side.
+const PICK_POINT_ARC_DEG: float = 90.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 
@@ -1783,11 +1807,49 @@ const HERETIC_ELITE_PCT_NIGHT: int = 20
 const HERETIC_ELITE_PCT_DEEP: int = 30
 const HERETIC_ELITE_DEEP_TILES: int = 30
 ## PROVISIONAL (docs/design/foes.md 5): after an elite spawns, no other on that map for this long, so hunting nothing but elites stays under
-## the income ceilings of docs/design/spine.md (alone, money an hour: dungeon 1 ~650, dungeon 2 ~1,580; without it ~1,020 and ~3,480; were
-## every spawn tile a deep one: 853 and 1,728). That rests on HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the
-## tick's spawn try (Arena.step): change either and count again. By HERETIC_PER_PLAYER_PCT with 1, 2, 3, 5, 9 players, the whole party's: the night's
-## surface 316, 324, 336, 372, 372; dungeon 1 624, 684, 768, 864, 900; dungeon 2 1,400, 1,500, 1,680, 1,820, 1,840 (each one's share falls).
+## the income ceilings of docs/design/spine.md (alone; without it, --rest=0, 1,028 and 3,493 money an hour in the dungeons). That rests on
+## HERETIC_ELITE_PCT_DEEP being 30 and on the rest being counted down before the tick's spawn try (Arena.step): change either and count again
+## (tools/elite_income.gd: every foe falls as it comes, the mean of eight seeds). With 1, 2, 3, 5
+## players (more are as 5), the whole party's: the surface 308, 326, 337, 379 (the night's third of an hour); dungeon 1 656, 744, 791, 876; dungeon 2
+## 1,568, 1,603, 1,785, 1,908; the wide ones 648 to 893 and 1,618 to 1,955. Each one's share falls, but the money lies on the ground for whoever takes
+## it: one who gets it all among five has 23, 34 and 22% more than alone.
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
+## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
+## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
+## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
+## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16) and
+## 19 / 15 of 20 in dungeon 2 (silver 19 / 17). Every fight was over within a minute.
+const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
+const AMBUSH_MIDDLE_TILES: int = 1
+const AMBUSH_WARN_TICKS: int = 60
+const AMBUSH_GAP_TICKS: int = 240
+const AMBUSH_REST_TICKS: int = 10 * 60 * 60
+const AMBUSH_FROM_TILES: Array[int] = [4, 18]
+const AMBUSH_ABREAST: int = 4
+const AMBUSH_WAY_TILES: int = 900
+## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
+const AMBUSH_SHUT_OUT: int = 3
+## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX; and a blow has it look
+## at once): at a corner that hid and showed him by turns it stood for good. What it then loses counts only so long after the loss before.
+const AMBUSH_BLIND_TICKS: int = 60
+## Having lost it so many times without a blow of its own between, on its march or at rest in the room, it goes to where it last saw it instead, with eyes for nobody farther off for so
+## long; nobody there, back to its own place in the room (HereticSim.post), if the way stays open: one shut in its face leaves it there, as on any
+## march. After twice as many it goes no farther and is as any other from there on.
+const AMBUSH_LOSSES: int = 3
+const AMBUSH_SEEK_TICKS: int = 180
+## The way back to its march for one that was drawn off (WayMap): so many tiles of the map are looked at a tick, at most MARCH_MAP_TILES in all (a
+## wide dungeon has 6,120; a wave shares one map and waits 10 ticks at most, but each that seeks where it last saw its prey has its own, one after
+## the other: five of them in the widest wait up to 44), and from the wave's middle to its own place at most MARCH_LAST_TILES.
+const MARCH_MAP_STEP: int = 250
+const MARCH_MAP_TILES: int = 8000
+const MARCH_LAST_TILES: int = 100
+## A map nobody has asked for so long is dropped.
+const MARCH_MAP_REST_TICKS: int = 600
+const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL: what the last of an ambush leaves where no elite may come.
+const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of
@@ -2506,6 +2568,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
+const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

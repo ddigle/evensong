@@ -95,6 +95,9 @@ const REFUSED_PLATE: float = 0.72
 ## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
 ## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
 const NOTE_PAD: int = 3
+## IMPL: the record of a won fight: its top (Config.NOTES_SHOWN notes end over it) and its margin.
+const RECORD_TOP: int = 58
+const RECORD_PAD: int = 4
 ## PROVISIONAL (playtest 12-11): px between the first note and what stands at the top middle over it (notes_at): the boss bar's frame,
 ## or the down bars' words and the respawn count.
 const NOTES_UNDER: int = 3
@@ -326,8 +329,10 @@ func _init() -> void:
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
+	chest.needs = pin_needs
 	add_child(chest)
 	shop = ShopPanel.new()
+	shop.needs = pin_needs
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
@@ -386,6 +391,9 @@ func bind_player(p: Player) -> void:
 var _skill_text: String = ""
 var _skill_text_refused: bool = false
 var _skill_text_until: int = 0
+## show_record: its lines and until when (ms).
+var _record: PackedStringArray = []
+var _record_until: int = 0
 
 
 func _on_skill_started(_slot: int, id: StringName) -> void:
@@ -440,7 +448,7 @@ func show_next_step(words: String, key: String = "") -> void:
 		_redraw_soon()
 
 
-## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
 	return not next_step.is_empty() and _top_middle_free()
@@ -449,7 +457,7 @@ func next_step_shown() -> bool:
 func _top_middle_free() -> bool:
 	if open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
 		return false
-	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() or not record_now().is_empty():
 		return false
 	return player == null or not is_instance_valid(player) or player.vitals.alive()
 
@@ -550,6 +558,45 @@ func _redraw_soon() -> void:
 	_dirty = true
 
 
+## What the chest aimed at holds most of (Main._show_prompt: item -> how many; `peeking` with none: it is empty), drawn beside the prompt.
+var peek: Dictionary[StringName, int] = {}
+var peeking: bool = false
+## IMPL (px): how many, their icons' step, and the room left before the skill row and after the prompt.
+const PEEKS: int = 3
+## IMPL (px): the side of the gold corner on a slot with what the kept recipe is short of (draw_needed).
+const NEEDED: int = 6
+const PEEK_STEP: int = 18
+const PEEK_GAP: int = 6
+
+
+## The place of the peek beside prompt `at` (prompt_rect): `n` icons, as many as end before the skill row, or for none the words, if they do.
+static func peek_rect(at: Rect2i, n: int, hotbar: int, view: Vector2i) -> Rect2i:
+	var x: int = at.end.x + PEEK_GAP
+	var room: int = skill_slot_origin(0, hotbar, view).x - 1 - x
+	var w: int = UiText.width(NamesKo.CHEST_EMPTY) if n == 0 else clampi(room / PEEK_STEP, 0, n) * PEEK_STEP - 2
+	return Rect2i(x, at.position.y - 1, w if w > 0 and w < room else 0, SLOT - 2)
+
+
+func _draw_peek(at: Rect2i, view: Vector2i) -> void:
+	var r: Rect2i = peek_rect(at, peek.size(), inventory.hotbar_size, view)
+	if not r.has_area():
+		return
+	canvas.draw_rect(Rect2(r.grow_individual(1, 0, 1, 0)), Color(FILL, REFUSED_PLATE))
+	if peek.is_empty():
+		UiText.draw(canvas, r.position + Vector2i(0, 1), NamesKo.CHEST_EMPTY, UiText.DIM)
+		return
+	var o: Vector2i = r.position
+	for id: StringName in peek:
+		if o.x >= r.end.x:
+			return
+		var tex: Texture2D = ItemIcons.texture_for(id)
+		if tex != null:
+			canvas.draw_texture(tex, Vector2(o))
+		if peek[id] > 1:
+			_draw_number(peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
+		o.x += PEEK_STEP
+
+
 ## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
 func show_prompt(key: String, words: String = "") -> void:
 	var was: PackedStringArray = prompt
@@ -571,6 +618,41 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS.
+func show_record(lines: PackedStringArray) -> void:
+	_record = lines
+	_record_until = Time.get_ticks_msec() + Config.RECORD_MS
+	_redraw_soon()
+
+
+## Its lines now: none once its time is over, and none meanwhile under a panel, a boss's bar, a prayer or while the player is down (they have the place).
+func record_now() -> PackedStringArray:
+	if Time.get_ticks_msec() >= _record_until or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open() \
+			or boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty() \
+			or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return PackedStringArray()
+	return _record
+
+
+## Where it stands in a view of `view` px: under four notes, over the player's head.
+static func record_rect(lines: PackedStringArray, view: Vector2i) -> Rect2i:
+	var w: int = 0
+	for line: String in lines:
+		w = maxi(w, UiText.width(line))
+	return Rect2i((view.x - w) / 2 - RECORD_PAD, RECORD_TOP, w + 2 * RECORD_PAD, lines.size() * UiText.LINE + RECORD_PAD)
+
+
+func _draw_record(view: Vector2i, now: int) -> void:
+	var lines: PackedStringArray = record_now()
+	if lines.is_empty():
+		return
+	var a: float = clampf(float(_record_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+	var at: Rect2i = record_rect(lines, view)
+	canvas.draw_rect(Rect2(at), Color(FILL, REFUSED_PLATE * a))
+	for i: int in lines.size():
+		UiText.draw(canvas, Vector2i(view.x / 2, at.position.y + RECORD_PAD / 2 + i * UiText.LINE), lines[i], Color(UiText.GOLD if i == 0 else UiText.INK, a), 1)
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
@@ -692,6 +774,8 @@ func _pin(r: Crafting.Recipe) -> void:
 	_pin_told = r != null and _pin_full()  # complete already: nothing to wait for
 	_pin_seen = _pin_look()
 	crafting.queue_redraw()
+	chest.queue_redraw()
+	shop.queue_redraw()
 	_redraw_soon()
 
 
@@ -705,6 +789,24 @@ func _pin_look() -> Vector2i:
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
 	return out
+
+
+## What the kept recipe is still short of (none kept: nothing), by the count its line shows, then the ore of its bars: what a chest or the merchant has of it is marked
+## (draw_needed) and is first in the look at a shut chest (Main.peek_for). Nothing in chest `at` beside its station: that line has counted it.
+func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
+	if at != null and pin_chests.has(at):
+		return []
+	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	return short + Crafting.ores_of(short, inventory, pin_chests)
+
+
+## A gold corner, top right, on the slot at `o` of `ci`: clear of the triangle of better gear (bottom left) and of a count (bottom right).
+static func draw_needed(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in NEEDED:
+		var from: int = SLOT - 2 - NEEDED + y
+		ci.draw_rect(Rect2(Vector2(o + Vector2i(from, 2 + y)), Vector2.ONE), FRAME_DARK)
+		if y < NEEDED - 1:
+			ci.draw_rect(Rect2(Vector2(o + Vector2i(from + 1, 2 + y)), Vector2(NEEDED - 1 - y, 1)), SELECT)
 
 
 func _pin_full() -> bool:
@@ -820,7 +922,10 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return " ".join(pin_line()) + "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
+	var record: int = record_now().size()
+	if record > 0 and _record_until - now < Config.NOTE_FADE_MS:
+		anim = true
+	return " ".join(pin_line()) + (str(peek) if peeking else "") + "%s|%d|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), record, _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -939,6 +1044,8 @@ func _draw_text() -> void:
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			if peeking:
+				_draw_peek(prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view), view)
 			y -= UiText.LINE + 1
 		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
@@ -961,6 +1068,7 @@ func _draw_text() -> void:
 		UiText.draw(canvas, note_at, rows[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
+	_draw_record(view, now)
 
 
 ## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
@@ -1042,7 +1150,7 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -1053,9 +1161,11 @@ func card_now() -> InfoCard.Content:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG if bag_swaps else NamesKo.WEAR_FROM_HOTBAR
-		return InfoCard.of_armor(inventory.armor, from)
+		return InfoCard.of_armor(inventory.armor, from, inventory, crafting.chests)
+	if not worn.part_at(hover_point).is_empty():
+		return worn.part_card(worn.part_at(hover_point))
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who()), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
+		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
@@ -1542,8 +1652,18 @@ func _draw_hud() -> void:
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
+	for i: int in better_slots():
+		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or inventory.armor != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green triangle). None while it is shut: the hotbar is
+## looked at in a fight.
+func better_slots() -> Array[int]:
+	if not open or inventory == null or player == null or not is_instance_valid(player):
+		return []
+	return Gear.bettering(inventory, player.class_id())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
@@ -1881,6 +2001,7 @@ func pad_targets() -> Array[Rect2i]:
 		for i: int in inventory.size():
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+		out.append_array(worn.slots())
 		if player != null and is_instance_valid(player) and player.skills_on:
 			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
 				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
