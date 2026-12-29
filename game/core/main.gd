@@ -4656,6 +4656,7 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.stows = not _in_session()
+	hud.chest.class_id = player.class_id()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)

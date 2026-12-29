@@ -1583,8 +1583,18 @@ func _draw_hud() -> void:
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
+	for i: int in better_slots():
+		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or inventory.armor != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's arrow). None while it is shut: the hotbar is
+## looked at in a fight.
+func better_slots() -> Array[int]:
+	if not open or inventory == null or player == null or not is_instance_valid(player):
+		return []
+	return Gear.bettering(inventory, player.class_id(), Main.weapon_slot(inventory, player.class_id()))
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
