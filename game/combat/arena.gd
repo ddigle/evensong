@@ -292,6 +292,8 @@ var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
 ## The dungeon's ambush rooms (Main: offline only so far; null: none).
 var ambush: Ambush = null
+## The first dungeon's chapel (as ambush; null: none).
+var chapel: Chapel = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main: offline only so far).
@@ -769,8 +771,8 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive():
-			n += 1
+		if h.alive() and not h.praying:
+			n += 1  # those at prayer in their room leave the rest of the dungeon as it was
 	return n
 
 
@@ -851,6 +853,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
 			ambush.step(self, players)
+	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
+		chapel.step(self, players)
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()):
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
@@ -1130,6 +1134,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.walking = false
 		if h.watch_ticks > 0:
 			h.watch_ticks += 1
+		return
+	if h.praying and h.alive():
+		h.walking = false
 		return
 	if h.sink_in > 0 and h.alive():
 		_step_sink(h)
@@ -3266,8 +3273,13 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
 ## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
-## there: only the altar's light keeps them out.)
+## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away.
 func kept_quiet(feet: Vector2) -> bool:
+	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or lamps_hold(feet)
+
+
+## The part of kept_quiet that the players' lamps do.
+func lamps_hold(feet: Vector2) -> bool:
 	if road_on and map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
 		var c: Vector2i = Aim.feet_cell(feet)
 		return not _ways_down().any(func(way: Rect2i) -> bool: return way.has_area() and way.grow(Config.SHELTER_KEEP_SURFACE_TILES).has_point(c))
