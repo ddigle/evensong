@@ -244,8 +244,8 @@ func _check_welcome() -> void:
 	for met: int in [-1, 600] as Array[int]:
 		if met >= 0:
 			var hello: VillagerHello = VillagerHello.new()
-			hello.greeted(met)
-			hello.greeted(met + 900)  # he is spoken to again: that makes it no longer
+			hello.spoken(met)
+			hello.spoken(met + 900)  # he is spoken to again: that makes it no longer
 			folk.first_day(true, player, hello.waits)
 		var p: Villagers.Plan = folk.plans[0]
 		var leaves: int = Config.VILLAGER_WELCOME_LAST if met < 0 else met + Config.VILLAGER_WELCOME_TICKS
@@ -1620,7 +1620,10 @@ func _check_main() -> void:
 	main.step_folk()
 	check(not main.folk._first and not main.folk.plans[0].at(0).outdoors, "day 1 of a world raised long ago (a file from before the days were counted): at home, as ever")
 	main.world_progress().day_tier = 0
-	main.step_folk()
+	p.teleport(main.world.spawn_point(0))
+	for i: int in VillagerHello.FIRST_TICKS + 2:
+		main.step_folk()
+	check(_view(main, &"farmer").bubble.talking() and main.hello.waits == Config.VILLAGER_WELCOME_LAST, "he says hello by himself and goes on waiting for a word")
 	main.talk_to(&"farmer")
 	main._folk_data = null  # as back from the dungeon: the people are put up anew
 	main.step_folk()

@@ -18,7 +18,8 @@ extends RefCounted
 ## out keeps it in: it comes out as that ends.
 ##
 ## welcome: a new world's first morning (docs/design/life.md, ○): who lives there from the start stands a few steps from where the player comes into the
-## world as the day begins, till a while after it has said hello (VillagerHello.waits), and walks from there into its day, which is as ever from then on.
+## world as the day begins, till a while after he has spoken to it (VillagerHello.waits), and walks from there into its day, which is as ever from then on. So that morning alone the
+## machines of a session may have it at two places: each waits for its own player.
 ##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.

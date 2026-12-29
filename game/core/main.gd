@@ -2292,7 +2292,6 @@ func _step_hello(here: bool) -> void:
 		func(who: StringName) -> bool: return p != null and not hello.is_known(who, p.day) and visit.brings(who, p, player.inventory))
 	if id.is_empty():
 		return
-	hello.greeted(day_clock.ticks)
 	if hello.brought:
 		hello.knows(id, p.day)
 		folk.hail(id, NamesKo.VILLAGER_BROUGHT[id])
@@ -2541,7 +2540,7 @@ func _favour_words(id: StringName, watered: int = 0) -> String:
 ## session by asking the host.
 func talk_to(id: StringName) -> void:
 	hello.met(id, visit.today)
-	hello.greeted(day_clock.ticks)
+	hello.spoken(day_clock.ticks)
 	if _asked != null:
 		return  # what was handed over is on its way: the answer first
 	if hud != null:

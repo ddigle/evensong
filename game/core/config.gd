@@ -2485,7 +2485,7 @@ const VILLAGER_HOME_TICKS: int = 60 * 60
 const VILLAGER_FADE_TICKS: int = 20
 ## PROVISIONAL (○ docs/design/life.md "첫날 아침"): in a new world the farmer waits for its player by the altar (Villagers.welcome): no nearer to where he comes
 ## into the world than this (px; F reaches VILLAGER_TALK_PX), with a hello for one who comes or goes this near (px; on other days
-## VillagerHello.REACH_PX), this long after they met (ticks of the clock: the first logs are felled and brought by then), and to this tick of the day at
+## VillagerHello.REACH_PX), this long after he spoke to him (ticks of the clock: the first logs are felled and brought by then), and to this tick of the day at
 ## the latest.
 const VILLAGER_WELCOME_PX: float = 40.0
 const VILLAGER_WELCOME_HELLO_PX: float = 8.0 * TILE
@@ -2523,6 +2523,7 @@ const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
 		[&"stone_a", 2, 6, 9, 2], [&"potion_healing", 2, 1, 2, 9]],
 }
 ## PROVISIONAL (○, as VILLAGER_WELCOME_PX): what one asks for on a new world's first day: the next step has its player fell a tree just then.
+## Not for one who asks for crystals: VillagerTalk.crystals_asked counts by the turns alone.
 const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &"log"}
 
 # --- IMPL (agent choices) -------------------------------------------------------------------
