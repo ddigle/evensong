@@ -34,6 +34,8 @@ var since_hurt: int = 0
 var decay_tick: int = 0
 ## Thief: which blade of the pair his next swing is (0, 1: Thief.second).
 var blade: int = 0
+## Thief: this run was full already (Thief.grow).
+var filled: bool = false
 ## Thief: the ticks left in which his next blade adds more to the run, after a dash (Thief.dashed).
 var dashed: int = 0
 ## Thief: how often a blow broke his run, and what the last one took of it (Thief.broken), for the picture: spent, it is not broken.
@@ -73,6 +75,7 @@ func copy() -> SkillState:
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick
 	c.blade = blade
+	c.filled = filled
 	c.dashed = dashed
 	c.breaks = breaks
 	c.broke = broke
