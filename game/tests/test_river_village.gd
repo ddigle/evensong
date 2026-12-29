@@ -146,24 +146,26 @@ func _check_mown(d: WorldData, bare: Array[Vector2i]) -> void:
 	var on: Vector2 = Vector2(mine[0]) - land.middle
 	var off: Vector2 = Vector2(Village.layout(Village.Kind.RIVER).floor_cells[0]) - land.middle
 	var rows: PackedFloat32Array = []
-	for p: Array in [[on, 9, 0], [on, 10, 0], [on, 6, 16], [on, 8, 16], [off, 14, 0], [off, 14, 16]]:  # where, dots high, x in the atlas
+	for p: Array in [[on, 9, 0], [on, 10, 0], [on, 6, 16], [on, 8, 16], [on, 6, 16, 12], [off, 14, 0], [off, 14, 16]]:  # where, dots high, x in the atlas, dots over the ground
 		var at: Vector2 = p[0]
 		var high: int = p[1]
 		var from: int = p[2]
-		rows.append_array([0.25, 0, 0, at.x, 0, high / ThinTown.DOTS, 0, 0, 0, 0, 1, at.y, 1, 1, 1, 1, from, 0, 0, 0])
+		var up: int = p[3] if p.size() > 3 else 0
+		rows.append_array([0.25, 0, 0, at.x, 0, high / ThinTown.DOTS, 0, land.height_at((at + land.middle + Vector2(0.5, 0.5)) * Config.TILE) + up / ThinTown.DOTS, 0, 0, 1, at.y, 1, 1, 1, 1, from, 0, 0, 0])
 	var n: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	n.multimesh = MultiMesh.new()
 	n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	n.multimesh.use_colors = true
 	n.multimesh.use_custom_data = true
-	n.multimesh.instance_count = 6
+	n.multimesh.instance_count = 7
 	n.multimesh.buffer = rows
 	n.material_override = look
-	check_eq(ThinTown.mow(n, open), 2, "the tall grass and the flower go")
+	check_eq(ThinTown.mow(n, open), 3, "the tall grass, the flower and one that stood on a bush go")
 	var left: Array[int] = []
 	for i: int in n.multimesh.instance_count:
 		left.append(roundi(n.multimesh.buffer[i * ThinTown.STRIDE + 5] * ThinTown.DOTS))
 	check_eq(left, [9, 6, 14, 14] as Array[int], "short grass and buds stay, and all beside the cells")
+	check_eq(ThinTown.mow(n, open), 0, "mown again: nothing")
 	n.free()
 
 

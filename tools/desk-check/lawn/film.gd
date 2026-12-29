@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func _go() -> void:
-	var blind: bool = DisplayServer.get_name() == "headless"
+	var blind: bool = DisplayServer.get_name() == "headless" or OS.get_environment("OUT").is_empty()  # then only the course is run
 	while not current_scene is Main or View3D.live == null and not blind:
 		await process_frame
 	var main: Main = current_scene
@@ -53,7 +53,7 @@ func _go() -> void:
 
 
 func _shot(name: String) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.get_environment("OUT").is_empty():
 		return
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/green_%s.png" % [OS.get_environment("OUT"), name])

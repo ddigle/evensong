@@ -8,7 +8,7 @@ extends SceneTree
 ## Nothing else changes: every piece keeps its material, its metadata (Town3D goes by them) and its place.
 
 const DONE: StringName = &"thinned"
-const MOWN: StringName = &"mown"
+const MOWN: StringName = &"mown"  # for who looks at it: it is mown anew each time, for the cells may have changed
 ## PROVISIONAL (chosen blind by two, 12-30): what stays of the lawn, up to so many dots high, and of the flowers.
 const LAWN: float = 9.0
 const HEADS: float = 6.0
@@ -44,17 +44,16 @@ func _init() -> void:
 		if a.begins_with("--into="):
 			into = a.trim_prefix("--into=")
 	var scene: Node3D = (load(from) as PackedScene).instantiate() as Node3D
-	if scene.has_meta(DONE) and scene.has_meta(MOWN):
+	var was: int = scene.get_child_count()
+	var gone: int = 0
+	var open: Dictionary[Vector2i, bool] = open_cells()
+	for n: Node in scene.get_children():
+		if n is MultiMeshInstance3D and _shader(n as MultiMeshInstance3D) == "plants.gdshader":
+			gone += mow(n as MultiMeshInstance3D, open)
+	if scene.has_meta(DONE) and gone == 0:
 		print("EVENSONG_THIN nothing to do: %s is thinned and mown" % from)
 		quit()
 		return
-	var was: int = scene.get_child_count()
-	var gone: int = 0
-	if not scene.has_meta(MOWN):
-		var open: Dictionary[Vector2i, bool] = open_cells()
-		for n: Node in scene.get_children():
-			if n is MultiMeshInstance3D and _shader(n as MultiMeshInstance3D) == "plants.gdshader":
-				gone += mow(n as MultiMeshInstance3D, open)
 	if not scene.has_meta(DONE):
 		for n: Node in scene.get_children():
 			if n is MultiMeshInstance3D:
@@ -86,12 +85,13 @@ static func open_cells() -> Dictionary[Vector2i, bool]:
 	return out
 
 
-## Takes from `n` what stands on the cells `open` and is higher than a lawn; how many.
+## Takes from `n` what stands on the cells `open` and reaches higher over the ground than a lawn (a flower on a bush too); how many.
 static func mow(n: MultiMeshInstance3D, open: Dictionary[Vector2i, bool]) -> int:
 	var all: MultiMesh = n.multimesh
 	if not all.use_colors or not all.use_custom_data:
 		return 0
-	var mid: Vector2 = Village.layout(Village.Kind.RIVER).land.middle + Vector2(0.5, 0.5)
+	var land: VillageLand = Village.layout(Village.Kind.RIVER).land
+	var mid: Vector2 = land.middle + Vector2(0.5, 0.5)
 	var sheet: Texture2D = (n.material_override as ShaderMaterial).get_shader_parameter(&"atlas")
 	var atlas: Image = sheet.get_image()
 	if atlas.is_compressed():
@@ -101,9 +101,11 @@ static func mow(n: MultiMeshInstance3D, open: Dictionary[Vector2i, bool]) -> int
 	for i: int in all.instance_count:
 		var row: PackedFloat32Array = rows.slice(i * STRIDE, (i + 1) * STRIDE)
 		var at: Vector3 = n.transform * Vector3(row[3], row[7], row[11])
-		if open.has(Vector2i((Vector2(at.x, at.z) + mid).floor())):
+		var on: Vector2 = Vector2(at.x, at.z) + mid
+		if open.has(Vector2i(on.floor())):
 			var size: Vector2i = Vector2i(roundi(Vector3(row[0], row[4], row[8]).length() * DOTS), roundi(Vector3(row[1], row[5], row[9]).length() * DOTS))
-			if size.y > HEADS and (size.y > LAWN or _flowers(atlas, Rect2i(Vector2i(int(absf(row[16])), int(row[17])), size))):
+			var top: int = size.y + maxi(roundi((at.y - land.height_at(on * Config.TILE)) * DOTS), 0)
+			if top > HEADS and (top > LAWN or _flowers(atlas, Rect2i(Vector2i(int(absf(row[16])), int(row[17])), size))):
 				continue
 		stay.append_array(row)
 	var left: int = stay.size() / STRIDE
