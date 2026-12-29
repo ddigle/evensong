@@ -1331,15 +1331,18 @@ func _show_prompt() -> void:
 		hud.show_prompt(k[0], k[1])
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
-		hud.peek = peek_for(player, hud.pin_needs())
+		hud.peek = peek_for(player, hud.pin_needs)
 
 
-## What the chest player `p` aims at holds most of (Hud._draw_peek), what the kept recipe still `needs` first. In a session too: a client's world has every chest's contents, those of the
+## What the chest player `p` aims at holds most of (Hud._draw_peek), what the kept recipe still `needs` of it (Hud.pin_needs) first. In a session too: a client's world has every chest's contents, those of the
 ## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
-static func peek_for(p: Player, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
+static func peek_for(p: Player, needs: Callable = Callable()) -> Dictionary[StringName, int]:
 	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
 	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
-	return Storage.most_of(there, Hud.PEEKS, needs)
+	var short: Array[Crafting.Ingredient] = []
+	if there != null and needs.is_valid():
+		short = needs.call(there)
+	return Storage.most_of(there, Hud.PEEKS, short)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1674,6 +1677,7 @@ func ensure_combat(id: int) -> bool:
 		if QuietRooms.chapel(w.data.world_seed, w.data.size, id).has_area():
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(w.data.world_seed, w.data.size, id)
+			a.chapel.door = QuietRooms.chapel_door(w.data.world_seed, w.data.size, id)
 	if id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
 	a.tricks_on = true
@@ -2484,6 +2488,9 @@ func _log_boss(a: Arena) -> void:
 			continue
 		if e.begins_with("killed"):
 			hud.note(NamesKo.boss_fell_again(a.boss.saint()) if e.ends_with("called") else NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+			if a.boss.record != null and player != null and not _in_session():
+				hud.show_record(NamesKo.fight_record(a.boss.record, a.boss.saint(), player.get_instance_id(), player.class_id(),
+					a.boss.record.remember(a.boss.saint(), player.class_id())))
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
@@ -2672,7 +2679,7 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if map != Config.MAP_SURFACE and (a.ambush == null or a.ambush.places.is_empty()):
+	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
 	ready_kit(player)

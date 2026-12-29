@@ -281,6 +281,9 @@ var _snd_tick: int = 0
 var _snd_dash: bool = false
 ## A blow has passed them by in this dash already (near_miss).
 var _near_missed: bool = false
+## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
+var blows_taken: int = 0
+var ward_saved: int = 0
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -947,10 +950,13 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
 	var steady: bool = pool and gear_on and Gear.steady(inventory)
+	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
 	if skills_on:
+		var whole: int = amount
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
+		saved = whole - amount
 	var hp_before: int = vitals.hp
 	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
 	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
@@ -958,6 +964,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var events: int = st.hurt(amount, steady, pool)
 	if events == 0:
 		return 0
+	blows_taken += 1
+	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
 	load_sim(st)

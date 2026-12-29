@@ -4,14 +4,18 @@ extends RefCounted
 ## nearer the arrival than elites come, an ordinary one with a crystal on him) and his flock at prayer, their
 ## backs turned, who see nobody until one is hit or someone comes close, so that this time the players strike first. The prayer runs from the
 ## moment it is first seen, woken or not. Stepped by its arena while someone is on the map; nothing of it is saved (a world read: those who
-## were there are ordinary ones, and new ones gather once the elites have rested).
+## were there are ordinary ones, and new ones gather once the elites have rested and the old ones are dead).
 
 var floor: Rect2i = Rect2i()
+## The side of the room somebody from the arrival comes in by: they turn their backs to it, and nobody stands in the
+## straight way from it to the priest.
+var door: Vector2i = Vector2i(0, 1)
 var priest: HereticSim = null
 var flock: Array[HereticSim] = []
 ## Ticks of the prayer so far (0: not seen yet; -1: over, broken off or done).
 var prayed: int = 0
 var rest: int = 0
+var _fell: bool = false
 var _hp: Dictionary[int, int] = {}
 var _events: Array[StringName] = []
 
@@ -23,6 +27,11 @@ func gathered() -> bool:
 ## How far the prayer has come (0..1; 0: none under way): the circle under the priest.
 func fill() -> float:
 	return float(prayed) / Config.CHAPEL_PRAYER_TICKS if gathered() and prayed > 0 and priest.alive() else 0.0
+
+
+## The gold ring on the floor (px; 0: none): it closes on the priest as his prayer nears its end. No blow: nothing in it hurts.
+func ring_px() -> float:
+	return lerpf(Config.CHAPEL_RING_PX, Config.TILE / 2.0, fill()) if fill() > 0.0 else 0.0
 
 
 func take_events() -> Array[StringName]:
@@ -39,6 +48,9 @@ func step(a: Arena, players: Array[Player]) -> void:
 		if rest == 0 and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
 			_gather(a, players)
 		return
+	if not priest.alive() and not _fell:
+		_fell = true
+		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS  # now and not as they gather: he may be there unseen for an hour, and the ambushes wait for it
 	if _praying() and _disturbed(a, players):
 		_wake()
 	if prayed == 0 and _seen(a, players):
@@ -90,8 +102,8 @@ func _wake() -> void:
 		h.look_now = true
 
 
-## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.spawn_ok) and out of every player's sight; and no
-## heretic left in the room, so that those a saved world was read with are not joined by as many again.
+## They come out of nowhere only while nobody sees it: every place free as for any spawn (Arena.stands_ok, lamps_hold) and out of every player's
+## sight; and no heretic left in the room, so that those a saved world was read with are not joined by as many again.
 func _gather(a: Arena, players: Array[Player]) -> void:
 	if a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and floor.has_point(Aim.feet_cell(h.pos))):
 		return
@@ -101,9 +113,9 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 		kinds.append(Config.CHAPEL_FLOCK[i % Config.CHAPEL_FLOCK.size()])
 	var at: Array[Vector2] = [middle]
 	for i: int in kinds.size():
-		at.append(middle + Vector2(0.0, Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
+		at.append(middle + (Vector2(door) * Config.CHAPEL_RING_PX).rotated(TAU * (i + 0.5) / kinds.size()))
 	for feet: Vector2 in at:
-		if not a.spawn_ok(feet, players) or Ambush._seen(a, players, feet):
+		if not a.stands_ok(feet, players) or a.lamps_hold(feet) or Ambush._seen(a, players, feet):
 			return
 	var deep: bool = a.deep_cells().has(floor.get_center())
 	priest = a.spawn_heretic(middle, HereticSim.PRIEST, deep)
@@ -113,10 +125,10 @@ func _gather(a: Arena, players: Array[Player]) -> void:
 		flock.append(a.spawn_heretic(at[i + 1], kinds[i]))
 	for h: HereticSim in _all():
 		h.praying = true
-		h.facing = RigData.facing_toward(h.pos, middle) if h != priest else RigData.Dir.NORTH
+		h.facing = RigData.facing_toward(Vector2(door), Vector2.ZERO)
 		_hp[h.id] = h.hp
 	prayed = 0
-	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+	_fell = false
 	a.count("chapels")
 
 
@@ -126,7 +138,7 @@ func gather_for_test(a: Arena) -> Vector2:
 	var middle: Vector2 = Arena.spawn_feet(floor.get_center())
 	for far: int in [6, 5, 7, 8, 4]:
 		for i: int in 16:
-			var feet: Vector2 = middle + Vector2(0.0, far * Config.TILE).rotated(TAU * i / 16.0)
+			var feet: Vector2 = middle + (Vector2(door) * far * Config.TILE).rotated(TAU * i / 16.0)
 			if Movement.can_stand(a.data, feet) and Combat.line_clear(a.data, Combat.body_point(feet), Combat.body_point(middle)):
 				return feet
 	return middle

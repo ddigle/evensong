@@ -2,8 +2,9 @@ extends SceneTree
 ## Films another player hopping in the village's dance as this machine draws him (Main._step_dance_too), beside the local one. The other is an offline
 ## ally walked round by this script: a session's are drawn by the same lines (tests/test_net_life.gd has the session). For list.txt:
 ##   script|with.gd|--seed=8 --time=37200 --test-altar-tier=2 --village=near --test-dance=4 --test-ally=archer --test-no-spawns --test-no-creatures
-## Pictures: OUT/with_<ticks since the turn began>_<own hop, px * 10>_<the other's>.png, over a beat and a half, then one at the rest.
-const AGES: PackedInt32Array = [300, 306, 312, 318, 324, 330, 336, 342, 348, 354, 420]
+## Pictures: OUT/with_<ticks since the turn began>_<own hop, px * 10>_<the other's>.png, over a beat and a half, then one at the ring's rest.
+const AGES: PackedInt32Array = [300, 306, 312, 318, 324, 330, 336, 342, 348, 354]
+const REST: int = 14
 
 
 func _initialize() -> void:
@@ -23,7 +24,9 @@ func _go() -> void:
 	var turn: int = maxi(ceili((main.day_clock.ticks - Feast.TURNS_FROM) / float(Feast.TURN_TICKS)), 0)
 	var from: int = Feast.TURNS_FROM + turn * Feast.TURN_TICKS
 	var shots: Dictionary[String, Image] = {}
-	for age: int in AGES:
+	var ages: PackedInt32Array = AGES.duplicate()
+	ages.append(Feast.round_ticks() + REST)
+	for age: int in ages:
 		while main.day_clock.ticks < from + age:
 			if main.feast:
 				ally.tick_controls(DanceAlong.steer(main.day_clock.ticks, ally.sim_position, middle), ally.sim_position, false, false, false, 1.0 / 60.0)

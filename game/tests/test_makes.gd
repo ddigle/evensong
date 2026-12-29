@@ -134,6 +134,13 @@ func _check_counted() -> void:
 	check([&"armor_t2", true] in Crafting.makes(SILVER, "paladin", inv), "the stack grown")
 	inv.slots[3] = null
 	check([&"armor_t2", false] in Crafting.makes(SILVER, "paladin", inv), "the slot emptied")
+	var herbs: Inventory = _all_seen()
+	herbs.slots[0] = ItemStack.new(&"wild_healing", 2, ItemDB.Grade.COMMON)
+	var common: Array[Array] = Crafting.makes(&"wild_healing", "herbalist", herbs).duplicate()
+	n = Crafting.makes_counted
+	herbs.slots[0].grade = ItemDB.Grade.FINE
+	Crafting.makes(&"wild_healing", "herbalist", herbs)
+	check(Crafting.makes_counted == n + 1 and not common.is_empty(), "another grade: counted again")
 	inv.seen.erase(&"planks")
 	check_eq(_named(Crafting.makes(SILVER, "paladin", inv)), [&"armor_t2"] as Array[StringName], "had other things")
 
@@ -268,6 +275,20 @@ func _check_shows() -> void:
 			var on: Vector2 = Vector2(Hud.slot_origin(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SILVER), bag.hotbar_size, main.hud.view_size())) + Vector2(5, 5)
 			main.hud.hover_at(on)
 			check(main.crafting_open() and [&"armor_t2", true] in _icons_in(main.hud.card_now()), "at the anvil: with the chest's silver")
+			# A worn piece's card counts the same chest: a silver sword's in the bag, a silver armour's on.
+			bag.wear(ItemStack.new(&"armor_t2", 1, 0, 9))
+			var free: int = bag.slots.find(null)
+			bag.slots[free] = ItemStack.new(&"sword_t2", 1, 0, 9)
+			var held: int = bag.count_of(SILVER)
+			var with_chest: int = Crafting.have_input(bag, Crafting.recipe(&"repair_sword_t2").inputs[0], main.hud.crafting.chests)
+			var view: Vector2i = main.hud.view_size()
+			for at: Vector2i in [Hud.slot_origin(free, bag.hotbar_size, view), Hud.armor_slot_origin(bag.hotbar_size, view)] as Array[Vector2i]:
+				main.hud.hover_at(Vector2(at) + Vector2(5, 5))
+				var worn: InfoCard.Content = main.hud.card_now()
+				check(worn.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return str(seg[0]).contains(" %d/1" % with_chest))), "at the anvil: %s is mended with the chest's silver too: %s" % [worn.icon, worn.blocks])
+			check(free >= 0 and with_chest > held, "setup: %d in the bag, %d with the chest's" % [held, with_chest])
+			bag.wear(null)
+			bag.slots[free] = null
 			main.close_crafting()
 			main.hud.set_open(true)
 			main.hud.hover_at(on)
