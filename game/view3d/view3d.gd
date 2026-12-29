@@ -42,6 +42,9 @@ const CAVE_WIDE: float = 0.26
 ## 5.9 (his own light 2.5, the arch's 2.4, both within a tile of his chest) and a dark corridor 3.0: his face was white or yellow. PROVISIONAL: chosen
 ## blind from 90 pairs, 12-29.
 const HERO_MOST: float = 1.5
+## The same in a wide dungeon's own picture (Deep3D), where nothing gets brighter than white: whoever is near the player has 1.6 to 2.7 of it everywhere, and
+## white cloth was one yellow patch. PROVISIONAL: chosen blind by three, 12-30, of 0.8 to 1.5 and all there is.
+const DEEP_MOST: float = 1.25
 ## The lights of what somebody does (a skill's flash, a burst, a star's fall) are in this group: they shine on him whole.
 const DEEDS: StringName = &"deed_lights"
 const CHEST: float = 0.8  ## where it is measured, over his feet
@@ -147,6 +150,11 @@ var ghost: Ghost3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
+## How many times the light the figures and what is put down take (card.gdshader): more than once by day in the river village alone (Town3D.lift).
+var lift: float = 1.0:
+	set(v):
+		lift = v
+		RenderingServer.global_shader_parameter_set(&"folk_lift", v)
 var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
@@ -1454,12 +1462,12 @@ func _mark_lamps() -> void:
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
-## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. Not in a wide dungeon's own
-## picture (Deep3D): its lamps give him less than that.
+## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. In a wide dungeon's
+## own picture (Deep3D) it is DEEP_MOST. That is what he shows of it, `lift` and all.
 func _calm_folk(delta: float = INF) -> void:
 	var asked: float = CliOptions.current().test_hero_light
-	var most: float = asked if asked >= 0.0 else HERO_MOST
-	if most <= 0.0 or delve != null:
+	var most: float = (asked if asked >= 0.0 else HERO_MOST if delve == null else DEEP_MOST) / lift
+	if most <= 0.0:
 		return
 	var deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS)
 	var turn: int = Engine.get_process_frames()
@@ -1486,10 +1494,12 @@ static func calm(lamps: float, deeds: float, most: float) -> float:
 func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS), shares: Dictionary[int, Vector2] = {},
 		step: float = INF, look: bool = true) -> Vector2:
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
-	var sum: Vector2 = Vector2(_falls(near_lamp, near_lamp.position, at) + _falls(altar_lamp, altar_lamp.position, at), 0.0)
+	var sum: Vector2 = Vector2(falls(near_lamp, near_lamp.position, at) + falls(altar_lamp, altar_lamp.position, at), 0.0)
+	if delve != null:
+		sum += delve.lamps.on_card(at)
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
-		var much: float = _falls(l, l.position, at)
+		var much: float = falls(l, l.position, at)
 		if much < 0.01:
 			shares.erase(id)
 		elif _deeds.has(id):
@@ -1509,11 +1519,11 @@ func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEE
 			sum.x += much * share.x
 	for n: Node in deeds:
 		var l: OmniLight3D = n as OmniLight3D
-		sum.y += _falls(l, to_local(l.global_position), at)
+		sum.y += falls(l, to_local(l.global_position), at)
 	return sum
 
 
-static func _falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:
+static func falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:
 	var to: Vector3 = from - at
 	var d: float = maxf(to.length(), 0.01)
 	if not l.visible or d >= l.omni_range:
@@ -1580,6 +1590,7 @@ static func _mark_color(look: int) -> Color:
 ## gold and its shade violet, so that the grass keeps its green.
 func _set_hour(v: float, dawn: bool = false) -> void:
 	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
+	lift = 1.0
 	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
@@ -1613,6 +1624,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	env.fog_light_color = far
 	if town != null:
 		town.set_hour(v)
+		lift = town.lift()
 		town.air_into(env, sun, dawn)
 		env.glow_enabled = not cheap() and town.glows()
 	_flies.visible = v > 0.55
