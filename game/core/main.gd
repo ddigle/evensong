@@ -4310,14 +4310,19 @@ var _leader_until: int = -1
 var _leader_lack: StringName = &""
 var _leader_fell: bool = false
 var _leader_told: Dictionary[StringName, bool] = {}
+## What he lacks who had the potions and got out of nothing: before any armour (docs/design/balance.md: who never dodges loses with all of it).
+const LACK_DODGE: StringName = &"dodge"
+var first_dodge: FirstDodge = FirstDodge.new()
 
 
 ## Up again from a fall at the first dungeon's leader, he is told of one thing that would have helped, of each once.
 func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
+	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
+	first_dodge.step(f, player)
+	player.show_head_name(NamesKo.get_out(), first_dodge.left > 0, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
-	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON else null
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -4326,6 +4331,8 @@ func _watch_leader() -> void:
 			_leader_until = _ticks_run + LEADER_FALL_TICKS
 		elif _leader_fell and current_map == Config.MAP_SURFACE:
 			_leader_fell = false
+			if _leader_lack != &"potion_healing" and not first_dodge.knows and not _leader_told.has(LACK_DODGE):
+				_leader_lack = LACK_DODGE
 			if not _leader_lack.is_empty() and not _leader_told.has(_leader_lack):
 				_leader_told[_leader_lack] = true
 				hud.note(NamesKo.hold_out(_leader_lack), Config.NOTE_GOAL_MS)

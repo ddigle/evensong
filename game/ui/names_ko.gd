@@ -737,6 +737,9 @@ const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 ## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
 const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
+const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
+## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
+const GET_OUT: String = "{key} 벗어나세요"
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -1026,7 +1029,13 @@ static func next_leader(potions: int) -> String:
 
 
 static func hold_out(lack: StringName) -> String:
+	if lack == Main.LACK_DODGE:
+		return LACKS_DODGE.format({"dash": with_key(GameSettings.action_label(&"dash"))})
 	return LACKS_ARMOR if lack == &"armor_t1" else LACKS_POTIONS.format({"price": Shop.price_of(lack)})
+
+
+static func get_out() -> String:
+	return GET_OUT.format({"key": Hud.key_tag(GameSettings.action_label(&"dash"))})
 
 
 static func ore_bought(ore: StringName) -> String:
