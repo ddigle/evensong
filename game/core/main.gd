@@ -1325,7 +1325,7 @@ func _show_prompt() -> void:
 
 ## What the chest player `p` aims at holds most of (Hud._draw_peek). In a session too: a client's world has every chest's contents, those of the
 ## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
-func peek_for(p: Player) -> Dictionary[StringName, int]:
+static func peek_for(p: Player) -> Dictionary[StringName, int]:
 	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
 	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
 	return Storage.most_of(there, Hud.PEEKS)
