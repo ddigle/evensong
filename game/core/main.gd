@@ -724,6 +724,8 @@ func _physics_process(delta: float) -> void:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 			_look_for_morning()
 			_await_hone()
+			_await_hand()
+			_note_served()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
 		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
@@ -2106,7 +2108,7 @@ func _note_lantern_how() -> void:
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
-## surface opened or received (its data is new) gets them anew; in a session they only talk (VillagerTalk.Visit.requests off). They block nothing.
+## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
 	if world == null or world.data == null:
 		return
@@ -2121,7 +2123,7 @@ func step_folk() -> void:
 		var kind: int = Village.kind_of(world.data)
 		if visit != null and visit.world_seed == world.data.world_seed and _folk_kind == kind:
 			visit.data = world.data
-			visit.requests = not _in_session()
+			visit.alone = not _in_session()
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
 			hello = VillagerHello.new()
@@ -2411,51 +2413,131 @@ func _note_waiting_plots() -> void:
 		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
 
 
-## What `id` does in return for its request (VillageFavour): the farmer's watering is done here; the words, "" for none.
+## What `id` does in return for its request (VillageFavour), alone: the farmer's watering is done here; the words, "" for none.
 func _favour(id: StringName) -> String:
 	var watered: int = 0
 	if id == &"farmer" and ensure_farm(Config.MAP_SURFACE):
-		for c: Vector2i in VillageFavour.dry_plots(world.data):
-			var r: Farm.Result = farms[Config.MAP_SURFACE].water(Villagers.feet(c + Vector2i.DOWN), c)  # beside it, as one waters
-			for e: EditLog.WorldEdit in r.edits:
-				world.apply_edit(e)
-			watered += 1 if r.ok() else 0
-	var text: String = _favour_words(id, watered)
-	print("EVENSONG_VILLAGE favour id=%s watered=%d: %s" % [id, watered, text])
-	return text
+		watered = VillageFavour.water(world.data, farms[Config.MAP_SURFACE], world.apply_edit)
+	return _favour_words(id, watered)
 
 
 func _favour_words(id: StringName, watered: int = 0) -> String:
-	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	# A guest has the dungeon only while he is in it, or as he left it: the smith thanks him and tells of no ore.
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON) if net.role != NetSession.Role.CLIENT else null
 	return VillageFavour.words(id, world.data, dw.data if dw != null else null, world_progress().day, player.sim_position, player.class_id(), watered)
 
 
-## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
+## R92: F at villager `id`: it says its line in the bubble; it may tell the day's request or take what it asked for (the silver is in the bag then), in a
+## session by asking the host.
 func talk_to(id: StringName) -> void:
 	hello.met(id, visit.today)
+	if _asked != null:
+		return  # what was handed over is on its way: the answer first
+	if hud != null:
+		hud.clear_refusal()
 	if visit.tells_again(id, world_progress()):
 		folk.say(id, _favour_words(id))  # as it is now: the ore may be dug by now
-		if hud != null:
-			hud.clear_refusal()
 		return
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
 	if visit.brings(id, world_progress(), player.inventory):
 		hello.knows(id, world_progress().day)
-	var favour: String = _favour(id) if r.gave != null else ""
-	folk.say(id, r.text if favour.is_empty() or r.ends else favour)
+	if r.asked != null:
+		_ask_hand(id, r.asked)
+	elif r.gave != null:
+		_thanked(id, r, _favour(id))
+	else:
+		folk.say(id, r.text)
+
+
+## Villager `id` has what it asked for and says so: `r`, or its favour's words `favour` (VillageFavour, "": none).
+func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
+	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
+	if folk != null and current_map == Config.MAP_SURFACE:
+		folk.say(id, r.text if favour.is_empty() or r.ends else favour)
+		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
 		visit.told_favour(id, world_progress())
-	if hud != null:
-		hud.clear_refusal()
-	if r.gave == null:
-		return
-	_hand_over(id, r.gave)
-	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d" % [id, r.gave.item, r.gave.count, r.gave.reward])
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
 		if not r.gifts.is_empty():
 			hud.note(NamesKo.tale_gift(r.gifts), Config.NOTE_GOAL_MS)
+
+
+## The hand-over a session's host was asked for (null: none), and those served today that this machine knows of, on which day.
+var _asked: VillagerTalk.Asked = null
+var _served_seen: Array[StringName] = []
+var _served_day: int = 0
+## IMPL: the silver comes no later than this (ticks) after the word that a villager was served, or it was someone else's.
+const SILVER_LATE_TICKS: int = 30
+
+
+## In a session: asks the host to take request `r` for villager `id` (SessionHost._hand). Nothing is said before it has (_await_hand).
+func _ask_hand(id: StringName, r: VillagerTalk.Request) -> void:
+	_asked = VillagerTalk.Asked.new()
+	_asked.id = id
+	_asked.r = r
+	_asked.money = Shop.money_in(player.inventory)
+	_asked.dry = VillageFavour.dry_plots(world.data).size()
+	_asked.until = _ticks_run + BLOW_WAIT_TICKS
+	net.queue_op(request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(id), world_progress().day & 0xFF))
+
+
+## The host's answer to that: the villager served and the silver in the bag. Served without it, someone else was first; neither, it is not to be had now.
+func _await_hand() -> void:
+	if _asked == null:
+		return
+	var a: VillagerTalk.Asked = _asked
+	var p: WorldProgress = world_progress()
+	if p.served.has(a.id) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
+		_asked = null
+		_served_seen.append(a.id)
+		_thanked(a.id, VillagerTalk.given(a.id, a.r, p), _favour_words(a.id, a.dry) if current_map == Config.MAP_SURFACE else "")
+	elif p.served.has(a.id):
+		a.late += 1
+		_asked = null if a.late > SILVER_LATE_TICKS else a  # _note_served tells of it
+	elif _ticks_run >= a.until:
+		_asked = null
+		say_refused_text(NamesKo.REFUSED_ANY)
+
+
+## In a session: a villager was served by someone else. It is seen like one's own (what is brought flies to it from whoever stands nearest, and it hops), and
+## one whom it had told what it wants hears that it has it. Not of the day one came in on: what was served before that is no news.
+func _note_served() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or visit == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	if _served_day != p.day:
+		_served_seen.clear()
+		if _served_day == 0:
+			_served_seen.append_array(p.served)
+		_served_day = p.day
+	for id: StringName in p.served:
+		if _served_seen.has(id) or _asked != null and _asked.id == id:
+			continue
+		_served_seen.append(id)
+		if folk != null and current_map == Config.MAP_SURFACE:
+			_show_served(id)
+		if visit.told(id, p) and hud != null:
+			hud.note(NamesKo.ERRAND_BY_OTHER.format({"who": NamesKo.villager(id)}))
+
+
+## IMPL: how near (px) the one who brought a villager something stands to it at the most: what is told of it is on its way a while.
+const BROUGHT_PX: float = 6.0 * Config.TILE
+
+
+func _show_served(id: StringName) -> void:
+	var r: VillagerTalk.Request = VillagerTalk.request(id, world.data.world_seed, world_progress().day, world_progress().day_tier)
+	for v: VillagerView in folk.views:
+		if v.id != id or not v.visible:
+			continue
+		var giver: Player = null
+		for q: Player in players_on(Config.MAP_SURFACE):
+			if q != player and q.position.distance_to(v.position) <= BROUGHT_PX and (giver == null or q.position.distance_to(v.position) < giver.position.distance_to(v.position)):
+				giver = q
+		if giver != null:
+			Takes3D.handed(r.item, r.count, giver.position, v.position, false)
+		folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
@@ -4204,7 +4286,10 @@ func _go_offline_combat() -> void:
 		var handler: Callable = pair[1]
 		sig.connect(handler)
 	if visit != null:
-		visit.requests = true  # R92: a session's villagers ask for nothing, a solo game's do
+		visit.alone = true
+	_asked = null  # no answer comes any more
+	_hone_asked = &""
+	_served_day = 0
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):

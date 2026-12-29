@@ -20,7 +20,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
-	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
+	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "긴자루버섯",
 	&"mushroom_ash": "잿빛버섯",
 	# 2-3: the stones (R83: Config.STONES, every recipe takes any of them) told apart by their pictures.
 	&"stone_a": "돌", &"stone_b": "조약돌", &"stone_c": "납작돌", &"stone_mossy": "이끼 낀 돌", &"stone_veined": "줄무늬 돌",
@@ -1246,12 +1246,12 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
+	VillagerTalk.WHY_OTHER_DAY: "날이 바뀌어 부탁도 바뀌었습니다",
 	VillagerTalk.WHY_FULL_GIFT: "선물을 받을 자리가 가방에 모자랍니다",
 	# The smith's grindstone (VillageTales.hone_refusal). PROVISIONAL words.
 	VillageTales.WHY_DONE: "오늘은 이미 손질했습니다 · 내일 아침에 다시", VillageTales.WHY_HAND: "손질할 무기나 연장을 손에 드세요",
 	VillageTales.WHY_PLAIN: "이것은 닳지 않아 손질할 것이 없습니다", VillageTales.WHY_BROKEN: "부서진 것은 모루에서 먼저 고치세요",
 	VillageTales.WHY_KEEN: "방금 손질한 듯합니다 · 쓰고 나서 다시 오세요",
-	VillagerTalk.WHY_SESSION: "같이 할 때는 주민의 부탁이 없습니다",  # v29: a HAND request (no host takes one yet; nothing sends one)
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
 const REFUSALS_FOR: Dictionary[String, Dictionary] = {
@@ -1642,6 +1642,8 @@ const ERRAND_MORE: String = "{one} 외 {more}"
 const ERRAND_OTHERS: Array[String] = ["둘", "셋"]
 const ERRAND_COUNT: String = "{item} {have}/{need}"
 const ERRAND_WHOLE: String = " · 다 모았습니다"
+## In a session: someone else has brought what this villager had told us it wants. PROVISIONAL words.
+const ERRAND_BY_OTHER: String = "{who}의 부탁은 다른 이가 들어주었습니다"
 ## The merchant's price is past his silver for the first time (Main._say_what_sells). PROVISIONAL words.
 const SELLS_HOW: String = "{item} 팔면 하나 {price}닢 · 가방에서 그 칸을 고르세요"
 const SELLS_NONE: String = "들의 {things} 가져오면 상인이 하나 {price}닢에 삽니다"
@@ -1729,9 +1731,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
 		["발이 꼬여도 아무도 안 웃어요. 같이 도시지요.", {"feast": true, "at": _LATE}],
-		["그때 쥐고 온 씨앗이 아직도 이 밭에서 돌고 있습니다.", {"tale": VillageTales.BEGINS, "alone": true}],
-		["허수아비 옷은 제가 입던 거예요. 새들이 저인 줄 알더군요.", {"tale": VillageTales.GIVES + 1, "alone": true}],
-		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS, "alone": true}],
+		["그때 쥐고 온 씨앗이 아직도 이 밭에서 돌고 있습니다.", {"tale": VillageTales.BEGINS}],
+		["허수아비 옷은 제가 입던 거예요. 새들이 저인 줄 알더군요.", {"tale": VillageTales.GIVES + 1}],
+		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS}],
 	],
 	&"innkeeper": [
 		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
@@ -1769,9 +1771,9 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
 		["바람이 불면 풀무질을 덜 해도 됩니다. 이런 날은 불이 잘 붙지요.", {"sky": [Weather.Kind.WIND]}],
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
-		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS, "alone": true}],
-		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 1, "alone": true}],
-		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS, "alone": true}],
+		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS}],
+		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 1}],
+		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
 		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
 		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],

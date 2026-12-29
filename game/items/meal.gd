@@ -2,7 +2,8 @@ class_name Meal
 extends RefCounted
 ## What a player has eaten of the three dishes (docs/design/life.md "요리와 사육", ○) and how it goes on working; the raw meat heals at once, as a
 ## potion does (Potions). One for each Player, so it goes with him from map to map; Arena._altar_regen steps it on the map he is on. It is not among his
-## Vitals: those are sent with every state while a timer in them runs (Vitals.idle), and a soup works for ten minutes. Not saved.
+## Vitals: those are sent with every state while a timer in them runs (Vitals.idle), and a soup works for ten minutes. Not saved. In a session it works on
+## the host, which tells his machine when it changes (a FOOD event, SessionHost._food_changes); that one only counts it down (told, follow).
 ##   - the roast (ROAST) gives Config.ROAST_HEAL_HP over Config.ROAST_TICKS, whatever happens to him meanwhile
 ##   - the soup (SOUP) gives one HP every Config.SOUP_EVERY_TICKS for Config.SOUP_TICKS, twice as often in a closed shelter (Shelter), and rests for
 ##     Config.MEAL_WAIT_TICKS after he lost HP; its time runs on
@@ -12,7 +13,7 @@ extends RefCounted
 const ROAST: StringName = &"roast_meat"
 const SOUP: StringName = &"mushroom_soup"
 const STEW: StringName = &"pot_stew"
-## In the order of their numbers in a FOOD event (NetProtocol.PrayerEvent, 1 the first), which nothing sends yet: only ever added to, at the end.
+## In the order of their numbers in a FOOD event (NetProtocol.PrayerEvent, 1 the first; a stew goes out as the soup it is): only ever added to, at the end.
 const DISHES: Array[StringName] = [ROAST, SOUP, STEW]
 
 const WHY_HURT: String = "hurt a moment ago"
@@ -26,6 +27,9 @@ var soup: int = 0
 var wait: int = 0
 ## He has just eaten a stew: the arena gives those about him theirs (shared).
 var pot: bool = false
+## On a guest's machine: the host's ticks they end at (told).
+var _roast_to: int = 0
+var _soup_to: int = 0
 var _beat: int = 0
 var _hp: int = 0
 
@@ -92,6 +96,25 @@ func step(p: Player, sheltered: bool) -> int:
 	var got: int = p.heal_hp(gives) if gives > 0 else 0
 	_hp = p.vitals.hp
 	return got
+
+
+## A guest's own, by the host's word: dish number `food` of DISHES (from 1) works until its tick `until`; 0: nothing works any more.
+func told(food: int, until: int) -> void:
+	if food == 0:
+		_roast_to = 0
+		_soup_to = 0
+	elif food == DISHES.find(ROAST) + 1:
+		_roast_to = until
+	else:
+		_soup_to = until
+
+
+## One tick of that for player `p`, whose this is, at the host's tick `now`: what is left, and the wait after a loss of HP. The HP come from the host.
+func follow(p: Player, now: int) -> void:
+	roast = clampi(_roast_to - now, 0, Config.ROAST_TICKS)
+	soup = clampi(_soup_to - now, 0, Config.SOUP_TICKS)
+	wait = Config.MEAL_WAIT_TICKS if p.vitals.hp < _hp else maxi(wait - 1, 0)
+	_hp = p.vitals.hp
 
 
 ## What the roast has given `ticks` after it was eaten.

@@ -951,6 +951,7 @@ func tick(action: NetBot.Action) -> void:
 	# M9c: the own skill state as the host last sent it, run on here by its rule up to the host's time as heard (the host runs the
 	# same copy, _send_skills).
 	_run_skills_copy(me)
+	me.meal.follow(me, host_now())
 	prayer_net.tick(s, host_now())  # M10b: the prayer's ages, the meditations, every player's zeal
 	_run_clock()  # 2-4a
 	_show_crept()

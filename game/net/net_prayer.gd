@@ -107,7 +107,10 @@ static func _role(p: Player, role: int, face: int = -1, from: int = -1) -> void:
 func apply(s: NetSession, events: Array[NetProtocol.PrayerEvent], local_tick: int, on_surface: bool) -> void:
 	for e: NetProtocol.PrayerEvent in events:
 		if e.kind == NetProtocol.PrayerEvent.Kind.FOOD:
-			continue  # format-29: on the wire, played by nothing yet (no host sends one)
+			if s != null and s.local != null and e.slot == s.local.slot:
+				s.local.player.meal.told(e.food, e.tick + e.ticks)
+				taken += 1
+			continue
 		if e.kind == NetProtocol.PrayerEvent.Kind.ZEAL:
 			if e.pct > 0:
 				zeal[e.slot] = Vector2i(e.pct, e.tick + e.ticks)

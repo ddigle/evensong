@@ -33,7 +33,6 @@ func run() -> Array[String]:
 	_check_choose_codec()
 	await _check_choose_refused()
 	_check_hand_codec()
-	await _check_hand_refused()
 	await _check_day_cells()
 	await _check_third()
 	await _check_skill_requests()
@@ -723,65 +722,10 @@ func _check_hand_codec() -> void:
 		check(NetProtocol.decode_inputs(b2).ok, "any day's low byte is one (%d)" % day)
 
 
-## v29: a session's villagers ask for nothing, so the host refuses every HAND with that (VillagerTalk.WHY_SESSION), whoever it names,
-## whatever day it says and however its sender stands; nobody is served, no favour is counted, no world message goes out for it.
-func _check_hand_refused() -> void:
-	var r: Rig = _rig(PALADIN)
-	await await_frames(1)
-	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
-	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
-	var am: NetMember = hm(r, ac)
-	_tick(r, 4)
-	var progress: WorldProgress = r.host.world_progress()
-	if not check(progress != null and progress.served.is_empty() and progress.tales.is_empty(), "setup: the session's world has its progress, nobody served"):
-		_free_rig(r)
-		return
-	var revision: int = progress.revision
-	var told: int = ac.s.client.tally_msgs
-	var why: String = VillagerTalk.WHY_SESSION
-	var refused: int = am.refused(why)
-	ac.s.queue_op(Main.request(NetProtocol.Op.HAND, 2, progress.day))
-	_tick(r, 2 * r.delay + 4)
-	check_eq(am.refused(why) - refused, 1, "a client's HAND reaches the host and is refused: a session's villagers ask for nothing")
-	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d hand map=%d villager=2 day=%d: %s" % [
-		am.slot, Config.MAP_SURFACE, progress.day & 0xFF, why])), "said so in the host's log, with the villager and the day it named")
-	var own: int = r.s.local.refused(why)
-	r.s.queue_op(Main.request(NetProtocol.Op.HAND, 0, progress.day))
-	_tick(r, 4)
-	check_eq(r.s.local.refused(why) - own, 1, "the host's own HAND too")
-	# Every one: each villager, another day's, another map's, a downed player's. That answer comes before any other.
-	refused = am.refused(why)
-	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
-	var budget: int = am.op_budget
-	var sent: int = 0
-	for i: int in VillagerTalk.IDS.size():
-		r.host.run_frame(am, _hand(Config.MAP_SURFACE, i, progress.day))
-		sent += 1
-	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day + 1))
-	r.host.run_frame(am, _hand(Config.MAP_DUNGEON, 1, progress.day))
-	am.player.take_hit(Config.PLAYER_HP_MAX)
-	r.host.run_frame(am, _hand(Config.MAP_SURFACE, 1, progress.day))
-	sent += 3
-	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(why) - refused == sent
-		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
-		"each villager, another day's, another map's, a downed player's: that answer each time, never another, no budget spent (%s)" % [am.ops_refused])
-	_tick(r, 2 * r.delay + 4)
-	check(progress.served.is_empty() and progress.tales.is_empty() and progress.revision == revision and ac.s.client.tally_msgs == told,
-		"nothing changed: nobody served, no favour counted, the progress' revision, no world message for it")
-	_free_rig(r)
-
-
-## A HAND request on map `map` to villager `i` of VillagerTalk.IDS, asked on day `day`.
-static func _hand(map: int, i: int, day: int) -> NetProtocol.InputFrame:
-	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, i, day)
-	f.map = map
-	return f
-
-
 ## v29: the day's cells of the world message in a session. A world played alone to its fifth day, with villagers served, favours counted, a
 ## pilgrim road repaid and the day marked, is hosted: the joiner is told all of it but the marks and keeps it in its progress, so it is the
 ## same day, under the same sky, with the same words and the same money left at the merchant's on both; and the same on the next day, whose
-## dawn it sees by its own clock. A favour more on the host (none can be done in a session: set here) is one message more; a mark is none.
+## dawn it sees by its own clock. A favour more on the host (set here; tests/test_net_day.gd hands one over) is one message more; a mark is none.
 func _check_day_cells() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
@@ -821,8 +765,8 @@ func _check_day_cells() -> void:
 	check(p.people == 2 and c.progress.people == 2 and Shop.still_buys(&"stone_a", p) == Shop.still_buys(&"stone_a", c.progress),
 		"two play: the merchant has the same money for both (%d)" % Shop.still_buys(&"stone_a", p))
 	for id: StringName in VillagerTalk.IDS:
-		check_eq(VillagerTalk.lines_for(id, DayClock.Phase.DAY, c.progress, ac.s.world.data, Weather.Kind.CLEAR, false, false),
-			VillagerTalk.lines_for(id, DayClock.Phase.DAY, p, r.surface.data, Weather.Kind.CLEAR, false, false), "%s says the same to both" % id)
+		check_eq(VillagerTalk.lines_for(id, DayClock.Phase.DAY, c.progress, ac.s.world.data),
+			VillagerTalk.lines_for(id, DayClock.Phase.DAY, p, r.surface.data), "%s says the same to both" % id)
 	if ac.s.day == null:
 		ac.s.day = DayClock.new()  # this rig's joiner has no clock of its own, and without one no sky
 	check(ac.s.sky_day() == 5 and r.s.sky_day() == 5, "the sky is the fifth day's on both, as it was alone (%d, %d)" % [ac.s.sky_day(), r.s.sky_day()])
