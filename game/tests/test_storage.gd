@@ -269,6 +269,14 @@ func _check_peek() -> void:
 			and r.position.y > Hud.refused_at(hot, view).y + UiText.LINE, "%d: clear of the prompt, the skill row, the hotbar and a refusal: %s" % [n, r])
 		check(n == 0 or r.size.x == n * Hud.PEEK_STEP - 2, "%d icons fit" % n)
 	check_eq(Hud.peek_rect(Rect2i(at.position, at.size + Vector2i(20, 0)), 3, hot, view).size.x, 2 * Hud.PEEK_STEP - 2, "a longer key's name: two")
+	var hidden: int = 0
+	for key: String in ["F", "Space", "Shift", "NumLock", "Backspace", "마우스 5", "Kp Subtract", "Page Down Page Down"]:
+		var by: Rect2i = Hud.prompt_rect(key, NamesKo.PROMPT_CHEST, hot, view)
+		for n: int in Hud.PEEKS + 1:
+			var r: Rect2i = Hud.peek_rect(by, n, hot, view)
+			hidden += 1 if n == 0 and not r.has_area() else 0
+			check(r.size.x >= 0 and (not r.has_area() or r.end.x < Hud.skill_slot_origin(0, hot, view).x), "'%s', %d: before the skill row or not at all: %s" % [key, n, r])
+	check(hidden > 0 and Hud.peek_rect(at, 0, hot, view).has_area(), "setup: the words left out for a key's long name, not for F")
 	var most: int = 0
 	for id: StringName in ItemDB.ids():
 		most = maxi(most, ItemDB.get_def(id).stack_max * Config.CHEST_SLOTS)
