@@ -91,7 +91,7 @@ static func needs_bodies(f: NetProtocol.InputFrame) -> bool:
 static func blow_reach(p: Player) -> float:
 	if p.action_anim < 0:
 		return 0.0
-	var a: Combat.Attack = Combat.attack_for(p.action_item)
+	var a: Combat.Attack = Combat.attack_of(p, p.action_item)
 	if a != null:
 		return a.reach
 	if p.action_anim == RigData.Anim.THROW and Potions.is_potion(p.action_item):
