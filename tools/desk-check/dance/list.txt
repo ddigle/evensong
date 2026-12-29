@@ -1,0 +1,2 @@
+script|film.gd|--seed=8 --time=37200 --test-altar-tier=2 --village=near --test-dance --test-no-spawns --test-no-creatures
+script|film.gd|--seed=8 --time=37200 --test-altar-tier=2 --village=near --test-dance=4 --test-no-spawns --test-no-creatures
