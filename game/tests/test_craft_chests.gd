@@ -11,6 +11,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_near()
+	_check_about()
 	_check_plan()
 	_check_craft()
 	_check_bag_only()
@@ -64,6 +65,40 @@ static func knowing(r: Crafting.Recipe) -> Inventory:
 	return inv
 
 
+## Round an open chest (Storage.stow's order): itself first though another next to it stands before it in the rows, then those in reach; none behind a wall.
+func _check_about() -> void:
+	var d: WorldData = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var at: Vector2i = Vector2i(20, 10)
+	var before: WorldData.Chest = chest(d, at - Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0))  # chests never touch (WorldData.footprint_at)
+	var shut: WorldData.Chest = chest(d, at + Vector2i(0, 4))  # not on the wall's face, where none can stand
+	var mine: WorldData.Chest = chest(d, at)
+	for x: int in range(at.x - 6, at.x + 9):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, at.y + 2), Walls.pack(Walls.KIND_STONE, 0))
+	var most: int = ItemDB.get_def(&"planks").stack_max
+	for c: WorldData.Chest in [before, shut, mine] as Array[WorldData.Chest]:
+		c.slots.fill(ItemStack.new(&"stone_a", 1, 0))
+		c.slots[0] = ItemStack.new(&"planks", most - 3, 0)
+	var about: Array[WorldData.Chest] = Crafting.chests_about(d, d.footprint_at(at))
+	check(about.size() == 2 and about[0] == mine and about[1] == before, "the open one, the one beside it, not the one behind the wall")
+	var inv: Inventory = Inventory.new()
+	inv.slots[inv.hotbar_size] = ItemStack.new(&"planks", 8, 0)
+	var m: Storage.Stowed = Storage.stow(inv, about)
+	check(mine.slots[0].count == most and before.slots[0].count == most and shut.slots[0].count == most - 3 and inv.count_of(&"planks") == 2 and m.full,
+		"the open one filled, then its neighbour; the rest stays in the bag")
+	# Past a wall's end the line from one chest crosses it and the line back does not: neither reaches the other.
+	d = WorldData.new(Vector2i(40, 24))
+	d.map_id = Config.MAP_DUNGEON
+	var up: Vector2i = Vector2i(15, 6)
+	var down: Vector2i = Vector2i(13, 8)
+	var a: WorldData.Chest = chest(d, up)
+	var b: WorldData.Chest = chest(d, down)
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a, b] and Crafting.chests_about(d, d.footprint_at(down)) == [b, a], "no wall: each reaches the other")
+	d.set_value(WorldData.Layer.WALL, Vector2i(14, 6), Walls.pack(Walls.KIND_STONE, 0))
+	check(Crafting._walled_off(d, d.footprint_at(up), d.footprint_at(down)) != Crafting._walled_off(d, d.footprint_at(down), d.footprint_at(up)), "setup: walled off one way alone")
+	check(Crafting.chests_about(d, d.footprint_at(up)) == [a] and Crafting.chests_about(d, d.footprint_at(down)) == [b], "a wall in one of the two ways: neither")
+
+
 func _check_near() -> void:
 	var far: int = Config.CRAFT_CHEST_TILES
 	var d: WorldData = world_with_anvil()
@@ -87,6 +122,14 @@ func _check_near() -> void:
 	for x: int in range(ANVIL_AT.x - 4, ANVIL_AT.x + 8):
 		d.set_value(WorldData.Layer.WALL, Vector2i(x, ANVIL_AT.y + 2), 0)
 	check(Crafting.chests_near(d, anvil(d)).has(south), "the wall gone: it counts again")
+	# Between the anvil and the chest beside it, one tile of wall: on their own row, or a row up with its face on theirs. A door open or shut the same.
+	var gap: Vector2i = ANVIL_AT + Vector2i(Config.ANVIL_FOOTPRINT.x, 0)
+	for up: int in [0, 1]:
+		for kind: int in [Walls.KIND_STONE, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+			d.set_value(WorldData.Layer.WALL, gap + Vector2i(0, -up), Walls.pack(kind, 0))
+			var row: Array[WorldData.Chest] = Crafting.chests_near(d, anvil(d))
+			check(not row.has(east) and row.has(north) and row.has(south), "past %s, %s" % [Walls.KIND_NAMES[kind], "over its face" if up == 1 else "on its own row"])
+		d.set_value(WorldData.Layer.WALL, gap + Vector2i(0, -up), 0)
 	var house: Rect2i = Rect2i(ANVIL_AT + Vector2i(0, 2), Vector2i(3, 1))
 	d.put_placeable(house, WorldData.PLACEABLE_VILLAGE)
 	check(not Crafting.chests_near(d, anvil(d)).has(south) and Crafting.chests_near(d, anvil(d)).has(north), "behind a house")
@@ -114,6 +157,18 @@ func _check_plan() -> void:
 	check_eq(Crafting.from_chests(inv, i, [near, next]), i.count - 1, "what comes out of the chests")
 	inv.add(i.item, i.count)
 	check_eq(Crafting.from_chests(inv, i, [near, next]), 0, "enough in the bag: nothing out of them")
+	check(Crafting.plan(inv, i, [near, next]).all(func(t: Crafting.Take) -> bool: return t.count > 0), "nor a take of none")
+	# Any of an input's items out of a chest, not its first alone.
+	var kinds: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		for g: Crafting.Ingredient in r.inputs:
+			for id: StringName in g.others:
+				if g.stays:
+					continue
+				kinds += 1
+				var other: WorldData.Chest = box([ItemStack.new(id, g.count, maxi(g.grade, 0))])
+				check(Crafting.chests_have(g, [other]) == g.count and Crafting.from_chests(Inventory.new(), g, [other]) == g.count, "%s: %s out of a chest" % [r.id, id])
+	check(kinds > 0, "setup: some input takes several items")
 	# Gear in a chest is never a material, whatever a recipe asks for.
 	var blade: Crafting.Ingredient = Crafting.Ingredient.new(&"sword_t1", 1)
 	var rack: WorldData.Chest = box([ItemStack.new(&"sword_t1", 1, 0, 9), ItemStack.new(&"sword_t1", 1, 0)])
@@ -224,6 +279,10 @@ func _check_cards() -> void:
 				var c: InfoCard.Content = InfoCard.of_recipe(r, who, inv, null, null, null, [store], many)
 				var told: bool = c.says(NamesKo.hint("craft_many")) and c.says(NamesKo.hint("craft")) or c.says(NamesKo.hint("craft_or_many"))
 				check_eq(told, many and Crafting.makes_many(r) and Crafting.refusal(r, who, inv, null, null, [store]).is_empty(), "%s for a %s: Shift told of" % [r.id, who])
+				for i: Crafting.Ingredient in r.inputs:
+					var n: int = Crafting.from_chests(inv, i, Crafting.stores(r, [store]))
+					if n > 0:
+						check(_tells_stored(c, i, n), "%s for a %s: %d of %s out of the chest, beside it or right under it" % [r.id, who, n, i.item])
 				var rows: Array[Array] = InfoCard.rows_of(c)
 				var h: int = InfoCard.height_of(c, rows.size())
 				check(h <= InfoCard.BESIDE_MAX_H, "%s for a %s: %d px" % [r.id, who, h])
@@ -323,6 +382,12 @@ func _check_main() -> void:
 		store.slots.fill(null)
 		Storage.put_in(store.slots, ItemStack.new(iron.item, 3, maxi(iron.grade, 0)), 3)
 		panel.refresh()
+		check(panel.mends_from_chest(mend, iron.item) and not panel.mends_from_chest(mend, &"planks"), "its iron marked as the chest's")
+		inv.add(iron.item, iron.count, maxi(iron.grade, 0))
+		check(not panel.mends_from_chest(mend, iron.item), "enough in the bag: no mark")
+		for s: int in inv.size():
+			if inv.stack_at(s) != null and inv.stack_at(s).id == iron.item:
+				inv.slots[s] = null
 		main.craft_row(panel.recipes.find(mend))
 		check(blade.durability == blade.max_durability() and in_chest(store, iron.item) == 3 - iron.count and panel.hammer != null, "mended with the chest's iron")
 	# In a session (either side) the bag alone.
@@ -471,6 +536,30 @@ func _check_main_many() -> void:
 		"two at its own grade, the finer herbs left: %d, %d" % [inv.count_of(potion.output), inv.count_of(herb.item, ItemDB.Grade.FINE)])
 	main.craft_many(panel.recipes.find(potion))
 	check(inv.count_of(potion.output) == 7 * potion.out_count and inv.count_of(herb.item) == 0, "pressed again: five out of the finer ones")
+	# Where the herbs lie, in the bag (own grade, finer) and in the chest beside it (own grade), in herbs; how many are made and the finer ones left.
+	var n: int = herb.count
+	check(n > 1, "setup: %s takes several herbs" % potion.id)
+	for row: Array[int] in [[n, 3 * n, 0, 1, 3 * n], [1, 3 * n - 1, 0, 3, 0], [0, 3 * n, 2 * n, 2, 3 * n], [0, 0, 3 * n, 3, 0]] as Array[Array]:
+		inv.clear()
+		var beside: WorldData.Chest = box([])
+		if row[0] > 0:
+			inv.add(herb.item, row[0], herb.grade)
+		if row[1] > 0:
+			inv.add(herb.item, row[1], ItemDB.Grade.FINE)
+		if row[2] > 0:
+			Storage.put_in(beside.slots, ItemStack.new(herb.item, row[2], herb.grade), row[2])
+		for i: Crafting.Ingredient in potion.inputs.slice(1):
+			if row[0] + row[1] > 0:
+				inv.add(i.item, 5 * i.count, maxi(i.grade, 0))
+			else:
+				Storage.put_in(beside.slots, ItemStack.new(i.item, 5 * i.count, maxi(i.grade, 0)), 5 * i.count)
+		panel.chests = [beside]
+		main.hud._refused_until = 0
+		panel.refresh()
+		main.craft_many(panel.recipes.find(potion))
+		check(inv.count_of(potion.output) == row[3] * potion.out_count and inv.count_of(herb.item, ItemDB.Grade.FINE) == row[4] and main.hud.refused_now().is_empty(),
+			"%s: %d made, %d finer left, '%s'" % [row, inv.count_of(potion.output), inv.count_of(herb.item, ItemDB.Grade.FINE), main.hud.refused_now()])
+		check(in_chest(beside, herb.item) == 0, "%s: the chest's herbs are used" % [row])
 	# The cards with one row for both keys (_check_many): the pad on an empty slot takes that one away too.
 	var tight: int = 0
 	for x: Crafting.Recipe in Crafting.recipes():
@@ -493,6 +582,25 @@ func _check_main_many() -> void:
 	check(tight > 0, "setup: some card has one row for both")
 	main.queue_free()
 	await await_frames(1)
+
+
+## Whether card `c` says that `n` of input `i` come out of a chest: after its name in one line, else in the next one alone.
+static func _tells_stored(c: InfoCard.Content, i: Crafting.Ingredient, n: int) -> bool:
+	var from: String = NamesKo.from_chests(n)
+	var names: PackedStringArray = [NamesKo.ingredient(i)]
+	for id: StringName in i.items():
+		names.append(NamesKo.ingredient(Crafting.Ingredient.new(id, i.count, i.grade)))
+	for k: int in c.blocks.size():
+		for seg: Array in c.blocks[k]:
+			var text: String = seg[0]
+			for by: String in names:
+				if text.begins_with(by + " ") and text.ends_with(" · " + from):
+					return true
+		var last: String = c.blocks[k][-1][0]
+		for by: String in names:
+			if last.begins_with(by + " ") and k + 1 < c.blocks.size() and c.blocks[k + 1].size() == 1 and c.blocks[k + 1][0][0] == from:
+				return true
+	return false
 
 
 static func _tells_many(c: InfoCard.Content) -> bool:

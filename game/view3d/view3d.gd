@@ -45,6 +45,12 @@ const HERO_MOST: float = 1.5
 ## The lights of what somebody does (a skill's flash, a burst, a star's fall) are in this group: they shine on him whole.
 const DEEDS: StringName = &"deed_lights"
 const CHEST: float = 0.8  ## where it is measured, over his feet
+## Whether a lamp is behind the rock is looked at there and this far to both sides of it (px), and what comes of it takes this long: about as long as he
+## takes to walk out of a shadow. Measured by the cave's own triangles over the walks through three dungeons (69,000 frames of 1.2 px, 12-29): what
+## he takes changes by more than 3% in 6 of them, by 4.9% at most (28.9% when a shrine's own stand hid its fire); standing, nowhere over HERO_MOST by 7%.
+const SHADE_AT: Array[float] = [-5.0, 0.0, 5.0]
+const SHADE_SEC: float = 0.15
+const SHADE_LOOKS: int = 3  # as many players are looked at a frame, in turn (a look takes 57 us)
 ## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
@@ -566,6 +572,7 @@ func _stop(for_good: bool = false) -> void:
 	MapCam.use(MapCam.OLD)
 	_set_middle(Vector3.ZERO)
 	_lamps.clear()
+	_deeds.clear()
 	_altar_lit = -1.0
 	_smoke.clear()
 	_marks.clear()
@@ -1183,6 +1190,7 @@ func _follow(delta: float) -> void:
 		_sky = Weather.new()  # no weather below, whatever it does above
 	RenderingServer.global_shader_parameter_set(&"wet", _sky.damp)
 	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
+	solids.wind = _sky.wind
 	_floor_mat.set_shader_parameter(&"rain", _sky.rain)
 	if _leaves != null:
 		_blow(_sky.wind)
@@ -1216,7 +1224,7 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
-	_calm_folk()
+	_calm_folk(delta)
 	_mark_lamps()
 
 
@@ -1357,16 +1365,24 @@ func _mark_lamps() -> void:
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
-## DEEDS, the bosses' fire, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. Not in a wide dungeon's own
+## DEEDS, the bosses' fire, a village beast's flare, what flies and what burns on the ground. The ground, the foes and the lamps stay as they are. Not in a wide dungeon's own
 ## picture (Deep3D): its lamps give him less than that.
-func _calm_folk() -> void:
+func _calm_folk(delta: float = INF) -> void:
 	var asked: float = CliOptions.current().test_hero_light
 	var most: float = asked if asked >= 0.0 else HERO_MOST
 	if most <= 0.0 or delve != null:
 		return
-	for p: Player in cards.folk():
+	var deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS)
+	var turn: int = Engine.get_process_frames()
+	var folk: Array[Player] = cards.folk()
+	var turns: int = ceili(float(folk.size()) / SHADE_LOOKS)
+	for p: Player in folk:
 		var c: Cards3D.Card = cards._of[p]
-		var light: Vector2 = light_on(c.at)
+		turn += 1
+		if c.at.distance_to(c.shared_at) > Config.TILE:  # new, or put somewhere else
+			c.shares.clear()
+		c.shared_at = c.at
+		var light: Vector2 = light_on(c.at, deeds, c.shares, delta / SHADE_SEC, delta == INF or turn % turns == 0)
 		c.mesh.set_instance_shader_parameter(&"calm", calm(light.x, light.y, most))
 
 
@@ -1376,22 +1392,33 @@ static func calm(lamps: float, deeds: float, most: float) -> float:
 
 
 ## The light on the chest of who stands at `p` (world px), as the renderer has it on a card (its fall, and diffuse_lambert_wrap on the card's normal):
-## x of the lamps, one behind a wall left out, y of the rest.
-func light_on(p: Vector2) -> Vector2:
+## x of the lamps, y of the rest (`deeds`: DEEDS' and _deeds'). A lamp that throws shadows (_shadows) counts by how much of the card it reaches past
+## the rock: `shares` has what that was, and it moves by at most `step` toward what the last `look` saw. One that throws none shines through everything, in the picture too.
+func light_on(p: Vector2, deeds: Array[Node] = get_tree().get_nodes_in_group(DEEDS), shares: Dictionary[int, Vector2] = {},
+		step: float = INF, look: bool = true) -> Vector2:
 	var at: Vector3 = ground.at(p) + Vector3(0.0, CHEST, 0.0)
 	var sum: Vector2 = Vector2(_falls(near_lamp, near_lamp.position, at) + _falls(altar_lamp, altar_lamp.position, at), 0.0)
 	for id: int in _lamps:
 		var l: OmniLight3D = _lamps[id]
 		var much: float = _falls(l, l.position, at)
 		if much < 0.01:
-			continue
-		if _deeds.has(id):
+			shares.erase(id)
+		elif _deeds.has(id):
 			sum.y += much
-			continue
-		var from: Vector2 = Ground3D.px_of(l.position)
-		if l.position.distance_to(at) < 1.0 or Combat.line_clear(world.data, p, from, Rect2i(Aim.cell_of(from), Vector2i.ONE)):
+		elif cave == null or not l.shadow_enabled or l.position.distance_to(at) < 1.0:  # his own may be in the rock he leans on
+			shares.erase(id)
 			sum.x += much
-	for n: Node in get_tree().get_nodes_in_group(DEEDS):
+		else:
+			var is_new: bool = not shares.has(id)
+			var share: Vector2 = Vector2.ZERO if is_new else shares[id]
+			if look or is_new:
+				share.y = 0.0
+				for off: float in SHADE_AT:
+					share.y += float(cave.clear(at + Vector3(off * Ground3D.PX, 0.0, 0.0), l.position)) / SHADE_AT.size()
+			share.x = share.y if is_new else move_toward(share.x, share.y, step)
+			shares[id] = share
+			sum.x += much * share.x
+	for n: Node in deeds:
 		var l: OmniLight3D = n as OmniLight3D
 		sum.y += _falls(l, to_local(l.global_position), at)
 	return sum

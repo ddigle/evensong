@@ -110,6 +110,12 @@ var lit_out: bool = false
 var march: PackedVector2Array = []
 ## It prays in the chapel and sees nobody (Chapel; the host's AI only, not saved).
 var praying: bool = false
+## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
+var march_by: Vector2i = Vector2i(-1, -1)
+var astray: bool = false
+## How often it lost sight of its prey on its march since it last struck, and where it last saw it.
+var losses: int = 0
+var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush; not saved).

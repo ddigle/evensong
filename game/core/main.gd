@@ -354,7 +354,8 @@ var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
-var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
+var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
+var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -1317,6 +1318,17 @@ func _show_prompt() -> void:
 		hud.show_prompt("")
 	else:
 		hud.show_prompt(k[0], k[1])
+	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
+	if hud.peeking:
+		hud.peek = peek_for(player)
+
+
+## What the chest player `p` aims at holds most of (Hud._draw_peek). In a session too: a client's world has every chest's contents, those of the
+## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
+func peek_for(p: Player) -> Dictionary[StringName, int]:
+	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
+	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
+	return Storage.most_of(there, Hud.PEEKS)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1351,7 +1363,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.SHOP:
 			return PackedStringArray([f, "상인"])
 		FKey.Does.CHEST:
-			return PackedStringArray([f, "창고"])
+			return PackedStringArray([f, NamesKo.PROMPT_CHEST])
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
@@ -1759,6 +1771,12 @@ func _grow_wild(day: int) -> void:
 	var bodies: Array[Vector2] = []
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
+	var kept: Array[EditLog.WorldEdit] = WildGrowth.kept(land.data, day)
+	_kept_at = Vector2.INF
+	for e: EditLog.WorldEdit in kept:
+		land.apply_edit(e)
+	if not kept.is_empty():
+		_kept_at = (Vector2(kept[0].cell) + Vector2(0.5, 0.5)) * Config.TILE
 	var rained: bool = WildGrowth.rained_on(land.data.world_seed, day - 1)
 	var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(land.data, day, rained, bodies)
 	for e: EditLog.WorldEdit in grown:
@@ -1778,8 +1796,13 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty()])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
+	for e: EditLog.WorldEdit in sown:
+		land.apply_edit(e)
+		if farms.has(Config.MAP_SURFACE):
+			farms[Config.MAP_SURFACE].sync_cell(e.cell)
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size(), sown.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -2146,12 +2169,16 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_road_morning()
 
 
-## This morning's ring of mushrooms, and which way it lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+## This morning's ring of mushrooms, and the one herbs came up in, and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() or hud == null or player == null or world == null or player.data != world.data:
 		return
-	hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _ring_at.is_finite():
+		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _kept_at.is_finite():
+		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
 	_ring_at = Vector2.INF
+	_kept_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -4551,6 +4578,7 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
+	hud.chest.stows = not _in_session()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
@@ -4638,10 +4666,29 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 func _chest_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
+		chest_stow()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
+## one slot a request.
+func chest_stow() -> void:
+	if not chest_open() or _in_session():
+		return
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	if m.items.is_empty():
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		if hud.card_now() != null:
+			say_refused(why)
+		else:
+			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+		return
+	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
+	hud.note(NamesKo.stowed(m))
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -5845,6 +5892,10 @@ func _apply_test_options(options: CliOptions) -> void:
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
 	if options.test_shelter:
 		put_test_shelter()
+	if options.test_ring:
+		put_test_ring()
+	if options.test_sown:
+		put_test_sown()
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
@@ -5873,6 +5924,58 @@ func _apply_test_options(options: CliOptions) -> void:
 	if not options.test_gear.is_empty() and not _in_session():
 		GearShow.start(self, options.test_gear, options.frames)
 	marker.refresh()
+
+
+## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player, and its morning's note.
+## Nothing for one who is not on the surface, here and in put_test_sown.
+func put_test_ring() -> void:
+	if player.data != world.data:
+		print("EVENSONG_TEST_RING surface only")
+		return
+	var d: WorldData = world.data
+	var from: Vector2i = Aim.feet_cell(player.sim_position)
+	var zone: SafeZone = SafeZone.for_world(d)
+	var best: Vector2i = Vector2i(-1, -1)
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if (best.x < 0 or (c - from).length_squared() < (best - from).length_squared()) and (WildGrowth.RING + WildGrowth.RING_HEART).all(
+					func(off: Vector2i) -> bool: return WildGrowth.spot_ok(d, c + off, Terrain.GRASS, zone)):
+				best = c
+	print("EVENSONG_TEST_RING at=%s" % best)
+	if best.x < 0:
+		return
+	for off: Vector2i in WildGrowth.RING + WildGrowth.RING_HEART:
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, best + off,
+			WorldItems.value_of(WildGrowth.RING_OF[0] if WildGrowth.RING.has(off) else WildGrowth.HEART_OF[0])))
+	player.teleport(Arena.spawn_feet(best + Vector2i(0, 5)))
+	camera.follow()
+	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
+	_ring_due = true
+	_note_ring()
+
+
+## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
+func put_test_sown() -> void:
+	if player.data != world.data or world_progress() == null:
+		print("EVENSONG_TEST_SOWN surface only")
+		return
+	var day: int = world_progress().day + 1
+	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
+		day += 1
+	var got: Array[EditLog.WorldEdit] = WildGrowth.sown(world.data, day)
+	print("EVENSONG_TEST_SOWN at=%s" % (got[0].cell if not got.is_empty() else Vector2i(-1, -1)))
+	if got.is_empty():
+		return
+	world.apply_edit(got[0])
+	if ensure_farm(Config.MAP_SURFACE):
+		farms[Config.MAP_SURFACE].sync_cell(got[0].cell)
+	for off: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)] as Array[Vector2i]:
+		var c: Vector2i = got[0].cell + off
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c):
+			player.teleport(Arena.spawn_feet(c))
+			camera.follow()
+			return
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a

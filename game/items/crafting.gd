@@ -563,13 +563,20 @@ static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
 			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
 		return out
+	return chests_about(data, at.rect)
+
+
+## chests_near's reach and order round footprint `about` (a chest's own: itself first). What a wall hides from either end is hidden from both
+## (the line passes other tiles the other way round), so of two chests each reaches the other or neither does.
+static func chests_about(data: WorldData, about: Rect2i) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
 	var far: Dictionary[Vector2i, int] = {}
 	for key: Vector2i in data.chests:  # only those opened or filled so far: looking makes none (WorldData.chest_at does)
 		if data.get_value(WorldData.Layer.PLACEABLE, key) != WorldData.PLACEABLE_CHEST:
 			continue
 		var rect: Rect2i = data.footprint_at(key)
-		var d: int = _gap(rect, at.rect)
-		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, at.rect, rect):
+		var d: int = _gap(rect, about)
+		if d > Config.CRAFT_CHEST_TILES or _walled_off(data, about, rect) or _walled_off(data, rect, about):
 			continue
 		far[key] = d
 	var keys: Array[Vector2i] = far.keys()
@@ -586,13 +593,13 @@ static func _gap(a: Rect2i, b: Rect2i) -> int:
 	return maxi(dx, dy)
 
 
-## Whether a wall, a door (open too: what can be made does not change with it) or something of the village (a house, its walls) stands between
-## the middles of footprints `a` and `b`.
+## Whether a wall, a door or something of the village (a house, its walls) stands between the middles of footprints `a` and `b`. An open door as a
+## shut one, its face below it too (Walls.blocks lets both through): what can be made does not change with it.
 ## Furniture does not count: the station and the chests block a line themselves (Combat.blocks_line).
 static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
 	var t: float = float(Config.TILE)
 	for c: Vector2i in Combat.cells_on_line((Vector2(a.position) + Vector2(a.size) / 2.0) * t, (Vector2(b.position) + Vector2(b.size) / 2.0) * t):
-		if Walls.blocks(data, c) or Walls.is_open_door(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		if Walls.is_wall(data, c) or Walls.is_face(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
 			return true
 	return false
 
