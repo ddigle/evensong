@@ -518,7 +518,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		_round_till = _tick + 3 * WAY_TICKS
 		_nearer_till = _round_till
 		_foe_hp_at = _tick
-	if (waits or sees) and (_tick >= _round_till or waits and not lifts):
+	if _clear(stay) if waits and not lifts else sees and _tick >= _round_till:
 		_way.clear()
 	else:  # round the corner
 		var to: Vector2i = Aim.feet_cell(goal)
