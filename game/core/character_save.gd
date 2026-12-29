@@ -44,6 +44,9 @@ extends RefCounted
 ##   optional "stays": ["<item id>", ...]  (what is to stay in the bag when the chest's key puts its like away, ChestPanel.stays; written only while
 ##   there is one. Added after version 2 was fixed, so the number is the same: a build without it carries the key as it is. A name this
 ##   build has no item for is kept and written back, without a note; what cannot be an item's name is left out with one, never a refusal)
+##   optional "deeds": {"names": ["<vow>", ...], "taken": {"vow": "<vow>", "world": "<world name>", "begun": <true|false>}}  (Vow: the deeds
+##   his silver weapon goes by, the last one shown, and the one a boss was called back with; written only when there is something. A name this
+##   build has no vow for is kept and written back; what cannot be a name is left out with a note, never a refusal. Added like "stays")
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty.
 ## An unknown id in "seen" is skipped.
@@ -65,7 +68,7 @@ const KEY_TEMPERED: String = "tempered"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
-	"place", "worn", "hide_hat", "pinned", "gifts", "stays"]
+	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds"]
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
@@ -110,6 +113,8 @@ class Sheet:
 	var pinned: StringName = &""
 	## What is to stay in the bag (ChestPanel.stays), by item name, as marked. The screen's too.
 	var stays: Array[StringName] = []
+	## The deeds of his silver weapon, and the vow he is under (Main's).
+	var vow: Vow = Vow.new()
 	## format-29: the once-only gifts it has had, by name, as the file wrote them (give_hat).
 	var gifts: PackedStringArray = []
 	## format-29: the file's keys this build has no word for, as they were read (written back after its own: encode).
@@ -268,6 +273,13 @@ static func encode(c: Sheet) -> PackedByteArray:
 		root["pinned"] = String(c.pinned)  # format-29
 	if not c.stays.is_empty():
 		root["stays"] = c.stays.slice(0, STAYS_MAX).map(func(id: StringName) -> String: return String(id))
+	var deeds: Dictionary = {}
+	if not c.vow.names.is_empty():
+		deeds["names"] = c.vow.names.map(func(id: StringName) -> String: return String(id))
+	if not c.vow.taken.is_empty() and not c.vow.world.is_empty():
+		deeds["taken"] = {"vow": String(c.vow.taken), "world": c.vow.world, "begun": c.vow.begun}
+	if not deeds.is_empty():
+		root["deeds"] = deeds
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
 		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
 	if c.hp < Config.PLAYER_HP_MAX:
@@ -619,6 +631,7 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 			fitted.append("pinned %s is no recipe this game's %s may keep on the screen: none is kept" % [str(pinned_v).left(GIFT_NAME_MAX),
 				c.class_id])
 	c.stays = _read_stays(root.get("stays", []), fitted)
+	c.vow = _read_deeds(root.get("deeds", {}), fitted)
 	var gifts_v: Variant = root.get("gifts", [])
 	if typeof(gifts_v) != TYPE_ARRAY:
 		return "gifts is not a list"
@@ -652,6 +665,34 @@ static func _read_stays(v: Variant, fitted: PackedStringArray) -> Array[StringNa
 				dropped += 1
 	if dropped > 0:
 		fitted.append("stays: %d entries left out (no item's name, or past the first %d)" % [dropped, STAYS_MAX])
+	return out
+
+
+## "deeds" (see the top): what of it reads.
+static func _read_deeds(v: Variant, fitted: PackedStringArray) -> Vow:
+	var out: Vow = Vow.new()
+	if typeof(v) != TYPE_DICTIONARY:
+		fitted.append("deeds is not an object: none")
+		return out
+	var deeds: Dictionary = v
+	var names: Variant = deeds.get("names", [])
+	var dropped: int = 0 if typeof(names) == TYPE_ARRAY else 1
+	if dropped == 0:
+		var list: Array = names
+		for name: Variant in list:
+			if typeof(name) != TYPE_STRING or not gift_name(str(name)) or out.names.size() >= GIFTS_MAX:
+				dropped += 1
+			elif not out.names.has(StringName(str(name))):
+				out.names.append(StringName(str(name)))
+	if deeds.has("taken"):
+		var t: Dictionary = deeds["taken"] if typeof(deeds["taken"]) == TYPE_DICTIONARY else {}
+		if gift_name(str(t.get("vow", ""))) and SaveStore.name_refusal(str(t.get("world", ""))).is_empty() and typeof(t.get("begun", false)) == TYPE_BOOL:
+			out.take(StringName(str(t["vow"])), str(t["world"]))
+			out.begun = t.get("begun", false)
+		else:
+			dropped += 1
+	if dropped > 0:
+		fitted.append("deeds: %d entries left out" % dropped)
 	return out
 
 
