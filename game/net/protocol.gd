@@ -381,12 +381,11 @@ extends RefCounted
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its road, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
-## refuse it. No lane has a number yet, so this build sends n = 0 (a message that names some is walked and taken as its numbers). A new
+## refuse it. The lanes are Config.SHOP_LANES' in its order, up to the last with any money (more of them, or a last one of 0, refuse it). A new
 ## request, HAND (op 24, 3 B: u8 map, u8 the villager, u8 the day's low byte), which this build's host refuses every time
 ## (VillagerTalk.WHY_SESSION: a session's villagers ask for nothing). A prayer event, FOOD (kind 11, 9 B: u8 slot, u8 the food, 0 = it
-## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. Nothing a session shows or decides reads any of
-## these: no host passes a day, and a client keeps the day, its tier and who was served beside its clock (SessionClient.hour), not in its
-## progress (only the favours and the road go there, which nothing reads: SessionClient._keep_tales).
+## ended, u16 its ticks left, FOOD_TICKS_MAX the most), which nothing sends or plays yet. The host passes the days (SessionHost._step_day); a
+## client keeps all of this in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch) and the marks' bits 3-5, where the kind was, are
 ## spare (MARKS_SPARE: 0, one set refuses the batch), so a kind table may grow past eight. The world message has a cell for each of three
@@ -1178,7 +1177,7 @@ class WorldState:
 	var day: int = 1
 	var day_tier: int = 0
 	var served: int = 0
-	## format-29: the money the merchant bought today, a number a lane (no lane has a number yet: empty from this build's host), the
+	## format-29: the money the merchant bought today, a number a lane (Config.SHOP_LANES' order; whatever is past its end: none), the
 	## favours each villager has had (VillagerTalk.IDS' order; whoever is past its end has had none), the pilgrim road (WorldProgress.road).
 	var bought: PackedInt32Array = PackedInt32Array()
 	var tales: PackedByteArray = PackedByteArray()
@@ -3965,14 +3964,29 @@ static func tale_list(progress: WorldProgress) -> PackedByteArray:
 	return out
 
 
+## The money the merchant bought today as the world message's list: one number a lane in Config.SHOP_LANES' order, up to the last with any (nothing
+## bought: empty; a name the table has not is not sent).
+static func lane_list(progress: WorldProgress) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var i: int = 0
+	for lane: StringName in Config.SHOP_LANES:
+		var spent: int = progress.bought.get(lane, 0) if progress != null else 0
+		i += 1
+		if spent > 0:
+			out.resize(i)
+			out[i - 1] = mini(spent, WorldProgress.SOLD_MAX)
+	return out
+
+
 ## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
-## no favours, no road); no lane's money (n = 0: no lane has a number yet). format-29: `called` the bosses that lie called back (bit i:
+## no favours, no road), the lanes' money up to the last that has any (lane_list). format-29: `called` the bosses that lie called back (bit i:
 ## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
 static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
+	var lanes: PackedInt32Array = lane_list(progress)
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(world_size(0, tales.size()))
+	out.resize(world_size(lanes.size(), tales.size()))
 	out.encode_u8(WORLD_TIER_AT, progress.altar_tier if progress != null else 0)
 	out.encode_u8(WORLD_DEFEATED_AT, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
 		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0)
@@ -3986,8 +4000,10 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	out.encode_u8(WORLD_DAY_TIER_AT, progress.day_tier if progress != null else 0)
 	out.encode_u16(WORLD_SERVED_AT, served_bits(progress))
 	var at: int = WORLD_LANES_AT
-	out.encode_u8(at, 0)
-	at += 1
+	out.encode_u8(at, lanes.size())
+	for i: int in lanes.size():
+		out.encode_u16(at + 1 + 2 * i, lanes[i])
+	at += 1 + 2 * lanes.size()
 	out.encode_u8(at, tales.size())
 	for i: int in tales.size():
 		out.encode_u8(at + 1 + i, tales[i])
@@ -3999,7 +4015,8 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 ## M12c: the world message, or ok = false (its size, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is no boss's; 2-4a: an hour past
 ## the day's end). format-29: its size is walked by its two counts (too short for its fixed cells, for the lanes it counts or for the
 ## villagers it counts, or a byte after its road: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
-## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any).
+## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any), and
+## the same of the lanes: one more than Config.SHOP_LANES has, a last one of 0.
 ## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
@@ -4042,7 +4059,7 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
 		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
-		and (villagers == 0 or w.tales[villagers - 1] != 0)
+		and (villagers == 0 or w.tales[villagers - 1] != 0) and lanes <= Config.SHOP_LANES.size() and (lanes == 0 or w.bought[lanes - 1] != 0)
 	return w
 
 

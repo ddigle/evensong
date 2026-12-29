@@ -2230,14 +2230,23 @@ func _setup_spread() -> void:
 
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
-## (_send_world). format-29: no day is counted here, but the night the file's procession was of ends here as it does alone (the same edge
-## of the clock: WorldProgress.day_began), and from then on the host writes none.
+## (_send_world). Past its end the night's procession of the file is over and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
 	day.step()
 	if s.loaded != null and WorldProgress.day_began(before, day.ticks):
 		s.loaded.procession = null
+	var progress: WorldProgress = world_progress()
+	if progress != null:
+		progress.people = s.members.size()
+		var stood: Array[StringName] = VillageTales.standing(progress)  # the day's end takes away who was served on it
+		if progress.pass_time(before, day.ticks):
+			_changed = true
+			s.log_event("day", "day=%d tier=%d" % [progress.day, progress.day_tier])
+			if not s.bots.finishing:
+				_break_day(stood)
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
@@ -2245,6 +2254,25 @@ func _step_day() -> void:
 		star.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+
+
+## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.
+func _break_day(stood: Array[StringName]) -> void:
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w == null or w.data == null:
+		return
+	var bodies: Array[Vector2] = []
+	for p: Player in players_on(Config.MAP_SURFACE):
+		bodies.append(p.sim_position)
+	var farm: Farm = farm_of(Config.MAP_SURFACE)
+	var before: int = s.log_for(Config.MAP_SURFACE).size()
+	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+		apply_world_edit(e, Config.MAP_SURFACE, true)
+		if e.kind == EditLog.Kind.CELL:
+			farm.sync_cell(e.cell))
+	var last: int = s.log_for(Config.MAP_SURFACE).size()
+	s.log_event("morning", "edits=%d index=%d world=%s" % [last - before, last - 1, s.edit_hash_text(w.data)])
+	s.day_broke.emit(m)
 
 
 ## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for
@@ -3137,7 +3165,7 @@ func _sell(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if held != null and not NetProtocol.shows(frame, held):
 		why = WHY_SLOT_CHANGED
 	if why.is_empty():
-		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all)
+		d = shop().sell(m.player.inventory, frame.slot, frame.sell_all, world_progress())
 		why = d.why
 	if not why.is_empty():
 		_refuse_shop(m, frame, why)

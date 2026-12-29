@@ -9,9 +9,9 @@ extends "res://tests/test_net_session.gd"
 ## the machines are. The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
 ## The runner flag --net-keep applies.
 
-## A clock just before the villagers gather for a dance, and a seed whose session dances that evening however long (up to WAIT_SEC) the day stood still
-## for it: by that a session's day has another number (Weather.session_key).
+## A clock just before the villagers gather for a dance, a seed, and the day of its world that ends in one (the driver sets the host's).
 const SEED: int = 342
+const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
 const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80
@@ -27,8 +27,8 @@ func run() -> Array[String]:
 	_keep = Runner.parse_args(OS.get_cmdline_user_args()).has("net-keep")
 	_run_dir = ProjectSettings.globalize_path("user://net_test").path_join("life_%d_%d" % [OS.get_process_id(), Time.get_ticks_msec()])
 	DirAccess.make_dir_recursive_absolute(_run_dir)
-	for held: int in range(0, WAIT_SEC * Config.NET_TICK_RATE + 1, 300):
-		check(Feast.on(SEED, Weather.session_key(AT, held, held)), "seed %d dances on the evening after %d ticks of waiting" % [SEED, held])
+	var day: int = Driver.get_script_constant_map()["DAY"]
+	check(Feast.on(SEED, day), "seed %d dances on the evening of day %d" % [SEED, day])
 	await _session_life()
 	_check_logs()
 	if failures.is_empty() and not _keep:

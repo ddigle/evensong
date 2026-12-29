@@ -575,16 +575,15 @@ func _check_main() -> void:
 	main.net.world = main.world
 	main.net.day = DayClock.new()
 	for i: int in 12:
-		main.net.tick = i * DayClock.cycle()
+		main.world_progress().day = i + 1
 		if Procession.comes(main.world_seed(), main.sky_day()):
 			break
-	check(Procession.comes(main.world_seed(), main.sky_day()), "setup: a night of theirs by the session's clock (day %d)" % main.sky_day())
+	check(Procession.comes(main.world_seed(), main.sky_day()), "setup: a night of theirs (day %d)" % main.sky_day())
 	main._call_procession()
 	check(a.procession.source < 0, "and none is called")
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.world = null
 	main.net.day = null
-	main.net.tick = 0
 	a.procession.take_events()
 	a.heretics.clear()
 	_check_saved(main)

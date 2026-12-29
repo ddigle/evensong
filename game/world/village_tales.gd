@@ -5,7 +5,7 @@ extends RefCounted
 ## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
 ## not wear for its next uses; and lantern posts), and the miller's but for its end (his pinwheel tells tomorrow morning's weather). The words:
 ## NamesKo.VILLAGER_TALES.
-## Played alone only, as the requests are; in a session the things are to be seen and the rest waits for the session's days.
+## In a session the things stand and the seeds come as alone; the tales are told alone only, as the requests are.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3
@@ -56,10 +56,9 @@ static func most(id: StringName) -> int:
 	return WorldProgress.TALE_MAX if GIFTS.has(id) else ENDS - 1
 
 
-## Whether what the village has of `id` stands: from the dawn after the favour that brings it. `alone`: played alone; a session's host passes no
-## day, and its clients know nothing of who was served, so there it stands at once.
-static func stands(p: WorldProgress, id: StringName, alone: bool = true) -> bool:
-	return p != null and p.tale(id) >= GIVES and not (alone and p.tale(id) == GIVES and p.served.has(id))
+## Whether what the village has of `id` stands: from the dawn after the favour that brings it.
+static func stands(p: WorldProgress, id: StringName) -> bool:
+	return p != null and p.tale(id) >= GIVES and not (p.tale(id) == GIVES and p.served.has(id))
 
 
 ## The part of `id`'s tale it has to tell now (BEGINS, GIVES; 0: none). The end is told as the last thing is handed over.
@@ -70,10 +69,10 @@ static func chapter(p: WorldProgress, id: StringName) -> int:
 
 
 ## Those of THINGS whose thing stands in the world of `p`.
-static func standing(p: WorldProgress, alone: bool = true) -> Array[StringName]:
+static func standing(p: WorldProgress) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in THINGS:
-		if stands(p, id, alone):
+		if stands(p, id):
 			out.append(id)
 	return out
 

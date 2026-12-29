@@ -680,10 +680,9 @@ static func _hand(map: int, i: int, day: int) -> NetProtocol.InputFrame:
 
 
 ## v29: the day's cells of the world message in a session. A world played alone to its fifth day, with villagers served, favours counted, a
-## pilgrim road repaid and the day marked, is hosted: the joiner is told all of it but the marks, keeps the favours and the road in its
-## progress, and the day, its tier and who was served beside its clock only: its progress stays a new world's there, so its villagers say
-## what they said before these cells were sent. A favour more on the host (none can be done in a session: set here) is one message more;
-## a mark is none.
+## pilgrim road repaid and the day marked, is hosted: the joiner is told all of it but the marks and keeps it in its progress, so it is the
+## same day, under the same sky, with the same words and the same money left at the merchant's on both; and the same on the next day, whose
+## dawn it sees by its own clock. A favour more on the host (none can be done in a session: set here) is one message more; a mark is none.
 func _check_day_cells() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
@@ -711,31 +710,23 @@ func _check_day_cells() -> void:
 	if not check(hour != null and hour.ok and c.progress != null and c.bad_tally == 0, "the joiner took the world message"):
 		_free_rig(r)
 		return
-	check(hour.day == 5 and hour.day_tier == 1 and hour.served == 0b1001 and hour.bought.is_empty() and hour.tales == PackedByteArray([3, 0, 0, 255])
+	check(hour.day == 5 and hour.day_tier == 1 and hour.served == 0b1001 and hour.bought == PackedInt32Array([120]) and hour.tales == PackedByteArray([3, 0, 0, 255])
 		and hour.road == p.road and p.road == 0xF01D, "it was told the day, its tier, the farmer and the miller served, their favours, the roads' two bytes (%d %d %d %s %d)" % [
 		hour.day, hour.day_tier, hour.served, hour.tales, hour.road])
 	check(c.progress.tales == ({&"farmer": 3, &"miller": 255} as Dictionary[StringName, int]) and c.progress.road == 0xF01D
 		and c.progress.road_place(0) == 2 and c.progress.road_place(1) == WorldProgress.ROAD_PLACE_MAX and c.progress.road_place(2) == -1 and c.progress.road_place(3) == 0,
 		"its progress keeps the favours of the villagers the table has and the road (%s %d)" % [c.progress.tales, c.progress.road])
-	check(c.progress.day == 1 and c.progress.day_tier == 0 and c.progress.served.is_empty() and c.progress.bought.is_empty()
-		and c.progress.marks == 0 and c.progress.marks_yesterday == 0,
-		"and is a new world's in what something reads: the first day, tier 0, nobody served; nothing bought, no marks")
-	# What that keeps as it was: a villager's lines begin at a line of the progress' day, so with the host's day they would begin elsewhere.
-	var fresh: WorldProgress = WorldProgress.new()
-	var told: WorldProgress = WorldProgress.new()
-	told.day = hour.day
-	var differ: int = 0
+	check(c.progress.day == 5 and c.progress.day_tier == 1 and c.progress.served == ([&"farmer", &"miller"] as Array[StringName])
+		and c.progress.bought == ({&"stone": 120} as Dictionary[StringName, int]) and c.progress.marks == 0 and c.progress.marks_yesterday == 0,
+		"and the day itself: its number, the tier it began at, who was served, the money spent; no marks (%s %s)" % [c.progress.served, c.progress.bought])
+	check(p.people == 2 and c.progress.people == 2 and Shop.still_buys(&"stone_a", p) == Shop.still_buys(&"stone_a", c.progress),
+		"two play: the merchant has the same money for both (%d)" % Shop.still_buys(&"stone_a", p))
 	for id: StringName in VillagerTalk.IDS:
 		check_eq(VillagerTalk.lines_for(id, DayClock.Phase.DAY, c.progress, ac.s.world.data, Weather.Kind.CLEAR, false, false),
-			VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false), "%s says to the joiner what it said to one before" % id)
-		if VillagerTalk.lines_for(id, DayClock.Phase.DAY, told, ac.s.world.data, Weather.Kind.CLEAR, false, false) \
-				!= VillagerTalk.lines_for(id, DayClock.Phase.DAY, fresh, ac.s.world.data, Weather.Kind.CLEAR, false, false):
-			differ += 1
-	check(differ > 0, "(with the day taken into the progress %d of them would begin at another line: why it is not)" % differ)
+			VillagerTalk.lines_for(id, DayClock.Phase.DAY, p, r.surface.data, Weather.Kind.CLEAR, false, false), "%s says the same to both" % id)
 	if ac.s.day == null:
 		ac.s.day = DayClock.new()  # this rig's joiner has no clock of its own, and without one no sky
-	check(ac.s.sky_day() == Weather.session_key(hour.clock, hour.tick, c.host_now()) and ac.s.sky_day() >= Weather.SESSION_DAYS,
-		"the joiner's sky goes by the session's key as before (%d), not by the day it was told" % ac.s.sky_day())
+	check(ac.s.sky_day() == 5 and r.s.sky_day() == 5, "the sky is the fifth day's on both, as it was alone (%d, %d)" % [ac.s.sky_day(), r.s.sky_day()])
 	# Later: a favour more is a message more (the progress moved), a mark is none (the host's alone).
 	var msgs: int = c.tally_msgs
 	p.mark(WorldProgress.MARK_LED)
@@ -746,12 +737,28 @@ func _check_day_cells() -> void:
 	p.tales.erase(&"miller")
 	_tick(r, 2 * r.delay + 4)
 	check(c.tally_msgs == msgs + 1 and c.hour.served == 0b0100 and c.hour.tales == PackedByteArray([3, 0, 1])
-		and c.progress.tales == ({&"farmer": 3, &"smith": 1} as Dictionary[StringName, int]) and c.progress.served.is_empty(),
-		"the smith served and the miller's favours gone on the host: one message, the joiner's favours follow (%s)" % [c.progress.tales])
+		and c.progress.tales == ({&"farmer": 3, &"smith": 1} as Dictionary[StringName, int]) and c.progress.served == ([&"smith"] as Array[StringName]),
+		"the smith served and the miller's favours gone on the host: one message, the joiner's follow (%s %s)" % [c.progress.tales, c.progress.served])
 	check(p.set_road_place(0, -1) and p.road_place(0) == -1, "setup: the first road's repaid place taken back")
 	_tick(r, 2 * r.delay + 4)
 	check(c.tally_msgs == msgs + 2 and c.progress.road == p.road and c.progress.road_place(0) == -1 and c.progress.road_place(1) == 14 and c.progress.road_place(3) == 0,
 		"the road too")
+	# The night's end: each by its own clock, in the same tick of the host's, before a word of it could have arrived.
+	r.host.day.set_ticks(DayClock.cycle() - 20)
+	r.host._phase_sent = -1
+	_tick(r, 2 * r.delay + 4)
+	check(c.progress.day == 5 and p.day == 5 and c.hour.clock > DayClock.cycle() - 21, "setup: the last ticks of the night, and the joiner knows (%d)" % c.hour.clock)
+	var early: int = 0
+	var late: int = 0
+	for i: int in 30:
+		_tick(r, 1)
+		early += int(c.progress.day == 6 and p.day == 5)
+		late += int(c.progress.day == 5 and p.day == 6)
+	check(p.day == 6 and c.progress.day == 6 and early == 0 and late <= r.delay + 1, "the sixth day on both, the joiner's no later than the way to it (%d early, %d late)" % [early, late])
+	check(p.served.is_empty() and c.progress.served.is_empty() and p.bought.is_empty() and c.progress.bought.is_empty() and p.day_tier == p.altar_tier and c.progress.day_tier == p.day_tier,
+		"nobody served, nothing bought yet on either")
+	_tick(r, 2 * r.delay + 4)
+	check(c.progress.day == 6 and ac.s.sky_day() == r.s.sky_day(), "and so it stays with the message of it")
 	check_eq(c.bad_tally, 0, "no world message was refused")
 	_free_rig(r)
 

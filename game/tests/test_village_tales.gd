@@ -45,7 +45,6 @@ func _check_numbers() -> void:
 			var p: WorldProgress = _with(n, today)
 			var stands: bool = n > 7 or n == 7 and not today
 			check_eq(VillageTales.stands(p, &"farmer"), stands, "%d favours, today %s: the scarecrow" % [n, today])
-			check_eq(VillageTales.stands(p, &"farmer", false), n >= 7, "%d favours: in a session it goes by the number alone" % n)
 			check_eq(VillageTales.chapter(p, &"farmer"), 0 if n < 3 or n >= 12 else (7 if stands else 3), "%d favours, today %s: what he has to tell" % [n, today])
 		check_eq(VillageTales.gifts(&"farmer", n).size(), 2 if n == 12 else 0, "favour %d: gifts" % n)
 	check(not VillageTales.stands(null, &"farmer") and VillageTales.chapter(null, &"farmer") == 0, "no progress: nothing")
