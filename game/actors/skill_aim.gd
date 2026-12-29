@@ -24,9 +24,11 @@ static func key_down(s: int) -> bool:
 
 ## The same with the keys given: `pressed` this tick, `dash` this tick, whether a slot's key is `down`.
 func step(p: Player, pressed: int, dash: bool, down: Callable) -> int:
-	if not on or not _free(p) or p.dash_goes(dash):
-		slot = -1  # nothing is let go: a dash that starts, a window, a fall call it off
+	if not on or not _free(p):
+		slot = -1  # nothing is let go: a window, a fall call it off
 		return pressed
+	if p.dash_goes(dash):
+		slot = -1  # so does a dash that starts; a key pressed with it is held as ever
 	if pressed >= 0:
 		slot = pressed if ACTIONS.has(pressed) and _holds(p, pressed) else -1
 		if slot < 0:
