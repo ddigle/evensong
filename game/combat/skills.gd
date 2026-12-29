@@ -132,6 +132,19 @@ static func choice_numbered(class_id: String, n: int) -> StringName:
 	return &""
 
 
+## Choice skill `id` as one byte on the wire: its class's place in Config.CLASSES and its row's number, the two a saved world keeps too.
+static func choice_code(id: StringName) -> int:
+	for class_id: String in Config.CHOICE_SKILLS:
+		if choices(class_id).has(id):
+			return Config.CLASSES.find(class_id) << 4 | num_i(id, "number")
+	return 0
+
+
+## The choice skill of byte `code` (&"": none of this build's).
+static func choice_coded(code: int) -> StringName:
+	return choice_numbered(Config.CLASSES[code >> 4], code & 15) if code >> 4 < Config.CLASSES.size() and code & 15 != 0 else &""
+
+
 static func is_choice(id: StringName) -> bool:
 	return Config.CHOICE_ROWS.has(id)
 
