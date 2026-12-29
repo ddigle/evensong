@@ -149,6 +149,8 @@ const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
 const RUN_BROKE_MS: int = 700
+## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
+const NEXT_ALPHA: float = 0.45
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -1918,6 +1920,10 @@ func _draw_skill_row() -> void:
 			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
 				Color(SKILL_TEXT_REFUSED, gone))
+		if player.skills.dashed > 0:  # a thief's next blade: what it would add shows ahead of the run
+			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
+			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)
+			canvas.draw_rect(Rect2(bar.position.x + at, bar.position.y, next - at, bar.size.y), Color(colour, NEXT_ALPHA))
 		if Skills.signature_cost(class_id) <= 0:
 			return
 		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)

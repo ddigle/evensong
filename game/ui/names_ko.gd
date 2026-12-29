@@ -1004,7 +1004,7 @@ const THIEF_INFO: Dictionary[StringName, String] = {
 }
 const THIEF_SPENDS: String = "연계를 모두 씁니다 (%d 이상)"
 const THIEF_RUN_NAME: String = "연계"
-const THIEF_RUN: String = "연계 · 맞힌 칼질마다 {blade} 찹니다. {most}이면 피해 +{pct}%, 맞으면 0"
+const THIEF_RUN: String = "연계 · 맞히면 +{blade}(대시 뒤 +{dash}). {most}이면 피해 +{pct}%, 맞으면 0"
 const THIEF_RUN_BROKEN: String = "연계 끊김"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
@@ -1622,7 +1622,7 @@ static func _beat(ticks: int) -> String:
 ## How class `class_id`'s meter fills ("" for none).
 static func resource_how(class_id: String) -> String:
 	if class_id == Thief.ID:
-		return THIEF_RUN.format({"blade": Config.THIEF_RUN_PER_BLADE, "most": Config.THIEF_RUN_MOST, "pct": roundi(Config.THIEF_RUN_MOST * Config.THIEF_RUN_PCT)})
+		return THIEF_RUN.format({"blade": Config.THIEF_RUN_PER_BLADE, "dash": Config.THIEF_DASH_RUN, "most": Config.THIEF_RUN_MOST, "pct": roundi(Config.THIEF_RUN_MOST * Config.THIEF_RUN_PCT)})
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK, "blow": Config.MINER_ENDURANCE_PER_BLOW,
 		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX})
