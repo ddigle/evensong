@@ -1065,16 +1065,21 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 const THIEF: String = "시프"
 const TRIAL: String = "시험 판 · 저장하지 않습니다"
 const THIEF_START: String = "시프: 맞힐수록 연계가 쌓여 피해가 오르고, 맞으면 끊깁니다"
-const THIEF_SKILLS: Dictionary[StringName, String] = {&"slip_behind": "파고들기", &"flurry": "연속 베기", &"finisher": "마무리 일격"}
+const THIEF_SKILLS: Dictionary[StringName, String] = {&"slip_behind": "파고들기", &"flurry": "연속 베기", &"finisher": "마무리 일격",
+	&"shadow_chain": "그림자 잇기", &"shed_skin": "허물벗기"}
 const THIEF_INFO: Dictionary[StringName, String] = {
 	&"slip_behind": "마우스 가까운 적의 뒤로 파고들어 피해 {damage}. 가는 동안 다치지 않습니다.",
 	&"flurry": "선 자리에서 앞을 {cuts}번 벱니다. 한 번에 피해 {damage}.",
 	&"finisher": "앞의 적 하나를 내리쳐 피해 {damage}~{damage_most}. 쓰러뜨리면 쓴 연계가 돌아옵니다.",
+	&"shadow_chain": "그림자가 마우스 가까운 적부터 {link_px} 안의 다음 적으로 다섯까지 이어 벱니다. 피해 {damage}~{damage_most}, 뒤로 갈수록 깊습니다. 베는 동안 다치지 않습니다.",
+	&"shed_skin": "{husk_ticks} 동안 맞는 첫 공격을 허물이 대신 맞습니다. 연계가 끊기지 않고, 곁의 적이 멈칫합니다. 불과 독, 웅덩이는 막지 못합니다.",
 }
 const THIEF_SPENDS: String = "연계를 모두 씁니다 (%d 이상)"
 const THIEF_RUN_NAME: String = "연계"
 const THIEF_RUN: String = "연계 · 맞히면 +{blade}(대시 뒤 +{dash}). {most}이면 피해 +{pct}%, 맞으면 0"
 const THIEF_RUN_BROKEN: String = "연계 끊김"
+## His husk took a blow (Feel.shed).
+const THIEF_SHED: String = "허물이 맞음"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
@@ -1681,7 +1686,7 @@ static func skill_rests(id: StringName) -> String:
 	if rest <= 0:
 		return ""
 	var far: float = Skills.num_f(id, "range_px")
-	var told: bool = str(SKILL_INFO.get(id, CHOICE_INFO.get(id, ""))).contains("{range_px}")
+	var told: bool = str(SKILL_INFO.get(id, CHOICE_INFO.get(id, THIEF_INFO.get(id, "")))).contains("{range_px}")
 	return SKILL_COOLDOWN % span(rest) + (SKILL_REACHES % roundi(far / Config.TILE) if far > 0.0 and not told else "")
 
 

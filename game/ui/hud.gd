@@ -153,6 +153,9 @@ const SKILL_READY_FLASH_MS: int = 600
 const RUN_BROKE_MS: int = 700
 ## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
 const NEXT_ALPHA: float = 0.45
+## A thief's husk (Thief.HUSK) guards the run: a pale frame round its bar, the top of it as long as the husk has left; gold for a moment (RUN_BROKE_MS) when
+## it took a blow, gone at once when it ran out. PROVISIONAL (by eye).
+const HUSK_FRAME: Color = Color8(0x9f, 0xd8, 0xe0)
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -270,6 +273,9 @@ var _r_flash_until: int = 0
 var _run_breaks: int = 0
 var _run_broke: int = 0
 var _run_broke_until: int = 0
+## How many of his husks had taken a blow then, and how long the bar shows the last.
+var _husks_struck: int = 0
+var _husk_struck_until: int = 0
 ## The words that stand in the bottom left all the while (NamesKo.TRIAL; "": none).
 var trial: String = ""
 ## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
@@ -540,6 +546,7 @@ func _notification(what: int) -> void:
 		if _refused_until != 0:
 			_refused_until += by
 		_r_flash_until += by
+		_husk_struck_until += by
 		for kind: int in _effect_since:
 			_effect_since[kind] += by
 		for plain: StringName in _wear_flash:
@@ -1719,6 +1726,10 @@ func skills_key() -> String:
 	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))
+	if player.skills.sheds != _husks_struck:
+		_husks_struck = player.skills.sheds
+		_husk_struck_until = now + RUN_BROKE_MS
+	parts.append("husk%d%s" % [player.skills.husk, "!" if now < _husk_struck_until else ""])
 	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
@@ -1939,6 +1950,12 @@ func _draw_skill_row() -> void:
 			var kept: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + kept, bar.position.y - 1, ceili(float(_run_broke) / cap * bar.size.x) - kept, bar.size.y + 2),
 				Color(SKILL_TEXT_REFUSED, gone))
+		if player.skills.husk > 0 or Time.get_ticks_msec() < _husk_struck_until:
+			var round_it: Rect2i = bar.grow(1)
+			_frame(round_it, HUSK_FRAME if player.skills.husk > 0 else SELECT)
+			if player.skills.husk > 0:
+				var left: int = ceili(float(player.skills.husk) / Skills.num_i(Thief.HUSK, "husk_ticks") * round_it.size.x)
+				canvas.draw_rect(Rect2(round_it.position.x + left, round_it.position.y, round_it.size.x - left, 1), FRAME_DARK)
 		if player.skills.dashed > 0:  # a thief's next blade: what it would add shows ahead of the run
 			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)

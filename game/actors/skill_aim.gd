@@ -60,4 +60,4 @@ static func _holds(p: Player, s: int) -> bool:
 ## Whether skill `id` comes down on a place of its own: a circle on a point or round him, a line, his marked foes. (A swing or an arrow goes the
 ## way he looks.)
 static func has_place(id: StringName) -> bool:
-	return not id.is_empty() and (Skills.num_f(id, "radius_px") > 0.0 or id == Skills.STAR_RAIN)
+	return not id.is_empty() and (Skills.num_f(id, "radius_px") > 0.0 or id == Skills.STAR_RAIN or id == Thief.CHAIN)

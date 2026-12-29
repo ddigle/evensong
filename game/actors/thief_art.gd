@@ -5,9 +5,10 @@ extends RefCounted
 
 const ARC_UP: int = 8
 ## PROVISIONAL (by eye): which frame of the sheet each frame of the action shows. "up", the second blade of a pair: from low, where the first one ended,
-## up to where the next one starts. His skills by their ids: each arc on a frame that lands.
+## up to where the next one starts. His skills by their ids: each arc on a frame that lands; HUSK has none, he ducks out of it.
 const PLAYS: Dictionary[StringName, Array] = {&"up": [5, 4, ARC_UP, 1, 0, 0, 0, 0], &"slip_behind": [1, 1, 1, 1, 2, 3, 4, 5],
-	&"flurry": [1, 2, 5, ARC_UP, 1, 2, 5, ARC_UP], &"finisher": [0, 1, 1, 2, 3, 4, 5, 5]}
+	&"flurry": [1, 2, 5, ARC_UP, 1, 2, 5, ARC_UP], &"finisher": [0, 1, 1, 2, 3, 4, 5, 5],
+	&"shadow_chain": [1, 2, 3, 5, 5, 5, 5, 4], &"shed_skin": [0, 5, 5, 5, 5, 4, 0, 0]}
 ## The sheet's frames the made one is of, and the arc's two colours: the blade's too, but round that there is a dark line.
 const RAISED: int = 1
 const ARC: int = 2
