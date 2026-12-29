@@ -1807,6 +1807,29 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 ## 1,568, 1,603, 1,785, 1,908; the wide ones 648 to 893 and 1,618 to 1,955. Each one's share falls, but the money lies on the ground for whoever takes
 ## it: one who gets it all among five has 23, 34 and 22% more than alone.
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
+## PROVISIONAL (○ docs/design/foes.md, 발굴 2; offline only so far): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
+## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
+## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
+## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (no class fewer than 2 of 4; basic gear 11 / 14) and
+## 19 / 18 of 20 in dungeon 2 (the miner 3 / 2 of 4, the others all). Every fight was over within a minute.
+const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
+const AMBUSH_MIDDLE_TILES: int = 1
+const AMBUSH_WARN_TICKS: int = 60
+const AMBUSH_GAP_TICKS: int = 240
+const AMBUSH_REST_TICKS: int = 10 * 60 * 60
+const AMBUSH_FROM_TILES: Array[int] = [4, 18]
+const AMBUSH_ABREAST: int = 4
+const AMBUSH_WAY_TILES: int = 900
+## With no way in so many times in a row, AMBUSH_GAP_TICKS apart, the rest of the wave gives up.
+const AMBUSH_SHUT_OUT: int = 3
+## One of the wave that lost sight of its prey walks on this long before it looks again (but for who is within AMBUSH_CLOSE_PX): at a corner that
+## hid and showed him by turns it stood for good.
+const AMBUSH_BLIND_TICKS: int = 60
+const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL: what the last of an ambush leaves where no elite may come.
+const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of

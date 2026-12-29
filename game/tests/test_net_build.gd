@@ -1178,6 +1178,11 @@ func _check_chest_flow() -> void:
 	_tick(r, 3)
 	check(a.surface.data.chest_at(key).slots[0] != null and b.surface.data.chest_at(key).slots[0].count == 99,
 		"both clients see 99 stones in the chest (a chest slot edit)")
+	var looks: Player = a.s.local.player
+	var aimed: int = looks.aim_sector
+	looks.aim_sector = Aim.Sector.SOUTH_EAST  # from two tiles beside CHEST_FEET: the chest's near end
+	check_eq(Main.peek_for(looks), {&"stone_a": 99} as Dictionary[StringName, int], "and aimed at it says so to a client")
+	looks.aim_sector = aimed
 	var total_before: int = data.chest_at(key).slots[0].count + ma.player.inventory.count_of(&"stone_a") \
 		+ mb.player.inventory.count_of(&"stone_a")
 	# Same tick: both take slot 0 (the archer's packet reaches the host first: the host still runs slot order).
