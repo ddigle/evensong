@@ -2,10 +2,12 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "foot.gdshaderinc"
+#include "window.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
+global uniform vec3 hero;
 global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
@@ -16,6 +18,7 @@ instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its ow
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
+instance uniform float yields : instance_index(9) = 0.0;    // a foe: how much he thins out where he hides the player (Cards3D._yield)
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 const int FEET = 16;    // Decor3D.FEET
@@ -62,7 +65,11 @@ void vertex() {
 
 void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
-	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
+	float whole = there;
+	if (yields > 0.0) {
+		whole = min(whole, 1.0 - yields * figure_window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero));
+	}
+	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > whole) {
 		discard;
 	}
 	vec2 size = vec2(textureSize(sheet, 0));

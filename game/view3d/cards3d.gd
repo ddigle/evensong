@@ -21,6 +21,8 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
+## PROVISIONAL (by eye): how long (s) a foe right before the player takes to thin out over him, and to be whole again when he is about to strike.
+const YIELD_SEC: float = 0.1
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
@@ -87,6 +89,7 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
+	var yields: float = 0.0  # too
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
@@ -636,6 +639,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.there = there
 			c.mesh.set_instance_shader_parameter(&"there", there)
 		c.mesh.visible = there > 0.02
+		if n is Heretic:
+			_yield(c, n as Heretic, delta)
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 		if embers != null and n is Heretic:
 			_brand(c, n as Heretic, at, Vector2(foot), there)
@@ -657,6 +662,15 @@ static func _marking() -> Shader:
 		_marks.code = View3D.shader("res://view3d/card.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, 1;").replace(
 			"#include \"", "#include \"res://view3d/")
 	return _marks
+
+
+## A foe right before the player thins out over him (window.gdshaderinc), so that he is not lost in a pack. Not while he is about to strike: his whole
+## figure warns of it, a knife's stab has no other sign (DeepWarn).
+func _yield(c: Card, h: Heretic, delta: float) -> void:
+	var much: float = move_toward(c.yields, 0.0 if h.winds_up else 1.0, delta / YIELD_SEC)
+	if much != c.yields:
+		c.yields = much
+		c.mesh.set_instance_shader_parameter(&"yields", much)
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.

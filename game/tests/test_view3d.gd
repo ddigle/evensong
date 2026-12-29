@@ -299,6 +299,34 @@ func _check_coal(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## Who stands right before the player thins out over him, but not while he is about to strike; the player himself and a friend never do.
+func _check_yield(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(0, 2), HereticSim.KNIFE)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0)
+	var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
+	var card: Cards3D.Card = view.cards._of[node]
+	check_eq(card.mesh.get_instance_shader_parameter(&"yields"), 1.0, "a foe who does nothing gives way")
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 0
+	node.show_sim(h)
+	view.cards.follow(main.player.position, Cards3D.YIELD_SEC / 2.0)
+	check(h.telegraphing() and is_equal_approx(card.yields, 0.5), "about to strike he comes back (%.2f)" % card.yields)
+	view.cards.follow(main.player.position)
+	check_eq(card.mesh.get_instance_shader_parameter(&"yields"), 0.0, "all of him: a stab has no other sign")
+	h.state_ticks = h.telegraph()
+	node.show_sim(h)
+	view.cards.follow(main.player.position)
+	check_eq(card.yields, 1.0, "his blow done he gives way again")
+	check_eq(view.cards._of[main.player].mesh.get_instance_shader_parameter(&"yields"), 0.0, "the player's own card is whole")
+	var feet: Vector2 = main.player.sim_position
+	check(view.ground.at(feet + Vector2(0, 1)).z - view.ground.at(feet).z > 0.03, "a px nearer is before him to window.gdshaderinc")
+	a.heretics.assign(had)
+
+
 ## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
 func _check_wall_shade(view: View3D) -> void:
 	var d: WorldData = view.world.data
@@ -1041,6 +1069,7 @@ func _check_game() -> void:
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
+	_check_yield(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
