@@ -88,7 +88,7 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	_data = data
 	_ground = ground
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://view3d/card.gdshader") as Shader
+	_mat.shader = View3D.shader("res://view3d/card.gdshader")
 	_mat.set_shader_parameter(&"sheet", load("res://art/env/wild.png") as Texture2D)
 
 

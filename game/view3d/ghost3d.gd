@@ -104,7 +104,7 @@ func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
 	var tex: Texture2D = BuildView.sheet() if file.is_empty() else load(Solids3D.DIR + file + ".png") as Texture2D
 	if not _mats.has(tex):
 		_mats[tex] = ShaderMaterial.new()
-		_mats[tex].shader = load("res://view3d/ghost.gdshader") as Shader
+		_mats[tex].shader = View3D.shader("res://view3d/ghost.gdshader")
 		_mats[tex].set_shader_parameter(&"atlas", tex)
 	_mats[tex].set_shader_parameter(&"refused", 0.0 if allowed else 1.0)
 	shown.mesh = m
