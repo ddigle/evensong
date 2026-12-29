@@ -67,7 +67,7 @@ a는 스킬마다 네 판(칸 = 판 × 16 + 스킬 순서: taunt, piercing_arrow
 
 ## 4. 시프의 스킬 셋 (2026-12-30, 생성 0회)
 
-시험 판의 시프(`--test-thief`)가 관통 화살, 내려치기, 심판의 검을 빌려 쓰고 있었다. 3절과 같은 법으로 손으로 찍은 지도(`src/choice.py`의 `THIEF`)로 제 그림을 준다. 보랏빛 자국과 단검이 셋을 한 사람의 것으로 묶는다.
+시험 판의 시프(`--test-thief`)가 꿰뚫는 화살, 내려치기, 심판의 검을 빌려 쓰고 있었다. 3절과 같은 법으로 손으로 찍은 지도(`src/choice.py`의 `THIEF`)로 제 그림을 준다. 보랏빛 자국과 단검이 셋을 한 사람의 것으로 묶는다.
 
 - 다시 만들기: `uv run -q --no-project --with pillow python -B assets/concept/05-ui/fable-skills/src/build.py thief --copy` → Godot `--import`. 다른 아이콘은 건드리지 않는다
 - 대조표 `contact_thief_f01.png`: 위 빌려 쓰던 것, 아래 새것. 스킬 줄 그대로, 8배, 3배, 1배
