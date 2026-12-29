@@ -223,6 +223,12 @@ func stroke(b: Beast) -> void:
 		b.greets_at = b.sim.pos
 
 
+## He is in a fight: who goes after him turns home.
+func let_go() -> void:
+	for b: Beast in beasts:
+		b.follows = mini(b.follows, 1)
+
+
 ## A stroked one goes after him, its pose `p`: by the way he went, wherever that is open to it (the light, no field, not the prayer's circle; where it is not
 ## it waits for him to come round), then home. He has not walked off by the time it minds him no more: nothing comes of it.
 func _follow(b: Beast, p: Pose, data: WorldData, zone: SafeZone, feet: Vector2) -> void:

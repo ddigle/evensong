@@ -241,8 +241,26 @@ func _check_follows() -> void:
 			check(false, "out of the light after him, tick %d" % i)
 			break
 	check(not zone.is_in_safe_zone(feet), "he is out there")
+	# stroked again on the way: all of its time anew; a fight: home at once
+	all = _all(d, parent, 100)
+	stag = all.beasts[0]
+	all.stroke(stag)
+	feet = home + inward * 5.0 * Config.TILE
+	for i: int in 300:
+		all.step(parent, d, 1, 125, feet)
+	var by: Vector2 = stag.sim.pos + (feet - stag.sim.pos).limit_length(VillageBeasts.STROKE_PX - 4.0)
+	check(stag.led and all.near(by) == stag, "one step nearer and he strokes it again")
+	all.stroke(stag)
+	all.step(parent, d, 1, 125, by)
+	check(stag.led and stag.follows == VillageBeasts.FOLLOW_TICKS - 1, "and it goes on after him")
+	all.let_go()
+	all.step(parent, d, 1, 125, by)
+	check(stag.follows == 0 and stag.homeward and not stag.run.is_empty(), "a fight: home")
+	stag.run.clear()
+	stag.follows = 0
 	# he is gone; a wall put up right before it; the altar lifted
 	stag.follows = VillageBeasts.FOLLOW_TICKS
+	stag.led = true
 	all.step(parent, d, 1, 125)
 	check(stag.follows == 0, "he is gone from the map: over")
 	stag.run.clear()
@@ -664,6 +682,23 @@ func _check_flag() -> void:
 		CliOptions.current().test_greet = ""
 		fox = main.beasts.beasts[0]
 		check(main.beasts.near(main.player.sim_position) == fox and fox.flare.energy > VillageBeasts.FLARE * 0.9, "village %d: he is by it and it glows" % kind)
+		# F strokes it: it is to go after him; at a tool's work still, not once he is hit or at arms
+		var p: Player = main.player
+		p.data.set_value(WorldData.Layer.VEGETATION, p.action_cell, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value())
+		for row: Array in [[&"watering_can", &"", 0, true], [&"sickle", &"", 0, true], [&"", &"", 0, true], [&"sword", &"", 0, false], [&"", &"smite", 0, false],
+				[&"", &"", 5, false]] as Array[Array]:
+			fox.run.clear()
+			main.beasts.stroke(fox)
+			p.action_item = row[0]
+			p.action_skill = row[1]
+			p.vitals.hurt_ticks = row[2]
+			p.action_anim = -1 if p.action_item.is_empty() and p.action_skill.is_empty() else RigData.Anim.WATERING
+			main.step_beasts()
+			check_eq(fox.follows > 0, row[3], "village %d: it goes on after him: %s" % [kind, row])
+		p.action_anim = -1
+		p.action_item = &""
+		p.action_skill = &""
+		p.vitals.hurt_ticks = 0
 		main.queue_free()
 		await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
