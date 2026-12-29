@@ -40,6 +40,9 @@ const RISE_SEC: float = 1.2
 const RISE_PUFFS: int = 10
 ## R93: which plant cells keep their plants.
 const PLANT_ON: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE, WorldData.PLACEABLE_VILLAGE_FLOOR]
+## The farmer's new scarecrow (VillageTales): the flat picture of Cards3D's body, and where in it its foot is (props.json, "origin").
+const SCARECROW: Texture2D = preload("res://art/env/scarecrow_f01.png")
+const SCARECROW_FOOT: Vector2 = Vector2(24, 45)
 
 
 ## Something drawn or lit that comes or goes with a plot (`group`: from it on, `until`: before it; &"" = always).
@@ -55,6 +58,9 @@ class Part:
 var data: WorldData
 ## The standing pieces (children of the entities node, freed with this view's next setup), those of plots that do not stand (hidden) too.
 var standing: Array[Node2D] = []
+## The farmer's new scarecrow (null: the old one stands), and that the scene drawn here has an old one it cannot take away (Town3D): then none comes.
+var scarecrow: Node2D
+var scarecrow_held: bool = false
 var kind: int = Village.Kind.NONE
 var _layout: Village.Layout
 var _origin: Vector2i = Vector2i.ZERO
@@ -116,6 +122,7 @@ func _clear() -> void:
 	_parts.clear()
 	_tall.clear()
 	_plants.clear()
+	scarecrow = null
 	for e: SolidStage.Seen in _seen:
 		_stage.drop(e)
 	_seen.clear()
@@ -128,6 +135,32 @@ func _clear() -> void:
 				n.free()
 	standing.clear()
 	_lights.clear()
+
+
+## The farmer's new scarecrow in the old one's place, or that one again.
+func show_scarecrow(on: bool) -> void:
+	on = on and not scarecrow_held and kind != Village.Kind.NONE and VillageTales.scarecrow_foot(data).is_finite()
+	if on == (scarecrow != null):
+		return
+	for part: Part in _parts:
+		if part.spec != null and part.spec.what == StringName(VillageTales.OLD_MODEL):
+			part.node.visible = not on
+	if not on:
+		standing.erase(scarecrow)
+		scarecrow.queue_free()
+		scarecrow = null
+		return
+	scarecrow = Node2D.new()
+	scarecrow.name = &"Scarecrow"
+	scarecrow.position = VillageTales.scarecrow_foot(data)
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = SCARECROW
+	sp.centered = false
+	sp.position = -SCARECROW_FOOT
+	sp.light_mask = Config.LIGHT_LAYER_ACTORS
+	scarecrow.add_child(sp)
+	_entities.add_child(scarecrow)
+	standing.append(scarecrow)
 
 
 func _part(node: CanvasItem, group: Variant, until: Variant = "") -> Part:

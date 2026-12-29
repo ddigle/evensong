@@ -1222,7 +1222,7 @@ func card_now() -> InfoCard.Content:
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():
-		return InfoCard.of_sale(stack, inventory, _who())
+		return InfoCard.of_sale(stack, inventory, _who(), shop.day)
 	if chest.is_open():
 		var i: int = chest.chest_slot_at(hover_point)
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null

@@ -128,7 +128,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 
 
 ## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
-## (null in a session).
+## fight, in a session the host's or this machine's mirror (Main.arena_here; null: none there).
 func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
 	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))

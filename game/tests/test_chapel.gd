@@ -162,16 +162,21 @@ func _check_done(s: int) -> void:
 	var ps: Array[Player] = made[2]
 	_stand_off(a, ps[0], 4)
 	K.ticks(a, ps, 2)
+	var dead: HereticSim = a.chapel.flock[0]
+	a.hit_heretic(dead, 100000)
 	a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS - 1
 	K.ticks(a, ps, 1)
 	check_eq(a.chapel.take_events(), [&"seen", &"done"] as Array[StringName], "done")
+	check(dead.shield == 0 and not dead.alive(), "one who fell before that has none")
 	for h: HereticSim in a.chapel._all():
+		if h == dead:
+			continue
 		check(h.shield == priest_num("shield_hp") and h.shield_ticks == priest_num("shield_ticks") and not h.praying, "every one of them awake, with a shield")
 	check_eq(a.chapel.fill(), 0.0, "no ring any more")
 
 
 func _check_wakes(s: int) -> void:
-	for how: String in ["hit", "near"]:
+	for how: String in ["hit", "near", "stunned"]:
 		var made: Array = _gathered(s)
 		var a: Arena = made[0]
 		var ps: Array[Player] = made[2]
@@ -180,6 +185,8 @@ func _check_wakes(s: int) -> void:
 		K.ticks(a, ps, 2)
 		if how == "hit":
 			h.hp -= 1
+		elif how == "stunned":
+			a.stun_heretic(h, 30)
 		else:
 			ps[0].sim_position = h.pos + (h.pos - a.chapel.priest.pos).normalized() * 20.0
 		K.ticks(a, ps, 1)
@@ -222,6 +229,25 @@ func _check_unseen(s: int) -> void:
 		a.elite_rest = 0
 		K.ticks(a, ps, 1)
 	check(a.chapel.gathered(), "out of sight: they do")
+	# a wall where one of them would stand
+	var spot: Vector2i = Aim.feet_cell(a.chapel.flock[1].pos)
+	a.heretics.clear()
+	a.chapel._over()
+	C.wall(a.data, spot)
+	for t: int in 3 * Config.NET_TICK_RATE:
+		a.chapel.rest = 0
+		a.elite_rest = 0
+		K.ticks(a, ps, 1)
+	check(not a.chapel.gathered(), "a place built over: they do not")
+	# one more for every two players after the first
+	a.data.set_value(WorldData.Layer.WALL, spot, 0)
+	for n: int in [1, 2, 3, 5, 9] as Array[int]:
+		a.heretics.clear()
+		a.chapel._over()
+		a.people = n
+		a.chapel._gather(a, ps)
+		check_eq(a.chapel.flock.size(), Config.CHAPEL_FLOCK.size() + (mini(n, Config.HERETIC_PLAYERS_MAX) - 1) / 2, "%d players: so many with him" % n)
+	a.people = 1
 
 
 ## A world saved with them at prayer and read back has them as ordinary heretics and a chapel that knows nothing of them: no second flock comes while
@@ -492,6 +518,7 @@ func _check_main() -> void:
 	check(not DeepWarn.tells and flat != null and flat.arena == a and flat._drawn_any, "the ordinary dungeon's ground is drawn anew while they pray")
 	check(is_equal_approx(rings[0].wide, a.chapel.ring_px()) and a.chapel.ring_px() > Config.TILE / 2.0 and a.chapel.ring_px() <= Config.CHAPEL_RING_PX, "the ring closes (%.1f px)" % a.chapel.ring_px())
 	check(rings.size() == 1 and rings[0].fill == 1.0 and DeepSign.ring(Vector2.ZERO, 10.0).fill == 0.0, "its ring is the gold one, not the player's")
+	_check_halo(main, a)
 	# held still by --test-no-spawns they pray on all the same; and a world without a chapel says so
 	a.spawning = false
 	var so_far: int = a.chapel.prayed
@@ -501,3 +528,30 @@ func _check_main() -> void:
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The halo over the priest at prayer, the bar under it and his marks and his trick's name over it, on a wide dungeon too; the prayer done, all of them go down.
+func _check_halo(main: Main, a: Arena) -> void:
+	var priest: HereticSim = a.chapel.priest
+	var node: Heretic = main._combat_view_of(main.current_map).heretics[priest.id]
+	check(node.halo != null and node.halo.visible and node.halo.lit == PrayerHalo.lit_for(a.chapel.fill()), "a halo as full as the prayer has come")
+	for h: HereticSim in a.chapel.flock:
+		check(main._combat_view_of(main.current_map).heretics[h.id].halo == null, "none over the flock")
+	var was: bool = DeepWarn.tells
+	DeepWarn.tells = true
+	priest.poison_damage = 1
+	priest.poison_ticks = 600
+	priest.poison_timer = 60
+	main._physics_process(1.0 / 60.0)
+	node.show_trick("x", true)
+	DeepWarn.tells = was
+	var top: float = node.halo.position.y - PrayerHalo.RY - 1
+	var marks: float = node.marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE
+	check(node.halo.visible and node.halo.position.y + PrayerHalo.RY + 1 < node.bar.position.y - 1 and marks <= top, "the bar, the halo, the marks (%.0f, %.0f, %.0f)" % [node.bar.position.y, top, marks])
+	check(node.trick_name.position.y + HeadName.TOP_Y + UiText.LINE <= marks - EffectMarks.FABLE_SIZE, "and the name")
+	var had: int = a.chapel.prayed
+	a.chapel.prayed = -1
+	main._combat_view_of(main.current_map).sync([main.player], true)
+	check(not node.halo.visible and node.marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE > marks, "the prayer over: no halo, the marks back on the bar")
+	a.chapel.prayed = had
+	priest.poison_ticks = 0

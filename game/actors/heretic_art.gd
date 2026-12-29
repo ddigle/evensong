@@ -15,7 +15,7 @@ extends RefCounted
 
 ## R75 (the second dungeon's corrupted: hound, bloated, root): their own manifest (CORRUPTED_MANIFEST, the same form: "kinds" and "fx", its files
 ## relative to CORRUPTED_DIR, made by assets/concept/03-pixel/fable-corrupted/src/build.py) is read beside the heretics'. Their poses:
-##   the hound      the crouch (the hold looping), the leap (the key) held while it lunges, then the bite and the landing (LAND_TICKS)
+##   the hound      the crouch (the hold looping), the leap (the key) held while it lunges, then the bite and the landing (LAND_TICKS), held while it rests
 ##   the bloated    the sheet swells: the hold flashing, the widest column (the key) just before it bursts; killed, its body swells the same
 ##                  way till it bursts, then lies as the death sheet's heap
 ##   the root       as the crossbow (its walk, a sway, is never used: it does not walk)
@@ -33,7 +33,7 @@ const ATTACK_ANIM: Dictionary[StringName, String] = {
 ## IMPL: ticks per frame of the looping pictures (a charge: about four times its walking speed; the flagellant's stun; the effects).
 const CHARGE_FRAME_TICKS: int = 3
 const STUN_FRAME_TICKS: int = 8
-## R75 IMPL: a lunge over, the bite's column and the next (landing) show this long.
+## R75 IMPL: a lunge over, the bite's column and the next (landing, low on its legs) show this long, the landing till its rest is over.
 const LAND_TICKS: int = 12
 const FX_FRAME_TICKS: int = 6
 ## A mask pixel at least this opaque glows (the boss's rule, BossView.GLOW_MIN_ALPHA).
@@ -220,10 +220,10 @@ static func pose(h: HereticSim) -> Array:
 			return _attack_pose(h)
 		HereticSim.State.CHASE:  # R75: a hound that just lunged
 			var since: int = h.cooldown_ticks() - h.cooldown
-			if h.kind == HereticSim.HOUND and h.lunged and since < LAND_TICKS:
+			if h.kind == HereticSim.HOUND and h.rest_left() > 0:
 				var lunge: Dictionary = anim_row(h.kind, "attack")
 				if lunge.has("bite"):
-					return ["attack", num(lunge, "bite") + since * 2 / LAND_TICKS]
+					return ["attack", num(lunge, "bite") + mini(since * 2 / LAND_TICKS, 1)]
 	return ["walk" if h.anim() == HereticSim.Anim.WALK else "idle", h.frame()]
 
 

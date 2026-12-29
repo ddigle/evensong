@@ -1251,6 +1251,8 @@ func on_world_rows(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	rows_msgs += 1
+	var mine: int = Config.CLASSES.find(s.local.class_id) if s.local != null else -1
+	var was: int = collection.chosen_at(mine)
 	collection.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts)
 	var at: int = collection.count()
 	var fresh: Array[StringName] = collection.take_fresh()
@@ -1258,6 +1260,8 @@ func on_world_rows(payload: PackedByteArray) -> void:
 		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
 	_tell_collection()
 	_fill_choice()
+	if s.choice_on and rows_msgs > 1 and collection.chosen_at(mine) != was:  # his first choice may be the skill that was there already
+		s.choice_filled.emit(s.local.player.skills.choice)
 
 
 ## Key 3 of the local player is what its class chose in the host's world, where the choice skills play (the host fills its own copy by the same
@@ -1268,11 +1272,7 @@ func _fill_choice() -> void:
 	s.local.player.choice_shared = s.choice_on
 	if not s.choice_on:
 		return
-	var was: StringName = s.local.player.skills.choice
-	var id: StringName = Skills.choice_of(s.local.class_id, collection.chosen_at(Config.CLASSES.find(s.local.class_id)))
-	s.local.player.skills.choice = id
-	if was != id:
-		s.choice_filled.emit(id)
+	s.local.player.skills.choice = Skills.choice_of(s.local.class_id, collection.chosen_at(Config.CLASSES.find(s.local.class_id)))
 
 
 ## M12c: the world message: the world's progress (a new tier redraws the surface's light and altar from the host's number) and, 2-4a, the
