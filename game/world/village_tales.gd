@@ -2,8 +2,9 @@ class_name VillageTales
 extends RefCounted
 ## A villager's tale (docs/design/life.md "이야기줄", ○): so many favours (WorldProgress.tales, saved and sent already) and it begins, so many more and
 ## the village has something new of his, and at the last it ends with a gift. Everything is read off the number, so there is no cell for any of it. So
-## far the farmer's: his new scarecrow, a seed by it each morning, and seeds as it ends. The words: NamesKo.VILLAGER_TALES.
-## Played alone only, as the requests are; in a session the scarecrow is to be seen and the rest waits for the session's days.
+## far the farmer's (his new scarecrow, a seed by it each morning, and seeds as it ends) and the smith's (his new grindstone: once a day what is held does
+## not wear for its next uses; and lantern posts). The words: NamesKo.VILLAGER_TALES.
+## Played alone only, as the requests are; in a session the things are to be seen and the rest waits for the session's days.
 
 ## PROVISIONAL (life.md): how many favours it takes; one a day.
 const BEGINS: int = 3
@@ -12,17 +13,30 @@ const ENDS: int = 12
 ## PROVISIONAL: what each gives as its tale ends, in the hand-over itself (VillagerTalk.hand_over: no room for it, no hand-over).
 const GIFTS: Dictionary[StringName, Array] = {
 	&"farmer": [[&"seed_healing", 3], [&"seed_buff", 3]],
+	&"smith": [[&"lantern", 3]],
 }
 ## What lies by the scarecrow of a morning, day about (the poison herb's seed is the herbalist's, ● R37).
 const SEEDS: Array[StringName] = [&"seed_healing", &"seed_buff"]
-## The old scarecrow's model in the villages that have it among their pieces, and where it stands in the river village's scene (tiles from the middle).
-const OLD_MODEL: String = "scare"
-const RIVER_AT: Vector2 = Vector2(-25.6, 9.3)
+## Whose things stand in the village: the model each takes the place of where the village has that among its pieces, and where it stands in the river
+## village (tiles from the middle of its scene): the farmer's in its old one's place, the smith's before the smithy, where there was none.
+const OLD_MODEL: Dictionary[StringName, StringName] = {&"farmer": &"scare", &"smith": &"grind"}
+const RIVER_AT: Dictionary[StringName, Vector2] = {&"farmer": Vector2(-25.6, 9.3), &"smith": Vector2(24.0, 0.0)}
+## The plot a thing belongs to: not before that stands.
+const PLOT: Dictionary[StringName, StringName] = {&"smith": &"smithy"}
 ## PROVISIONAL (by eye): a seed lies on one of the nearest free tiles to its foot, one before it (south) taken for so much nearer: so many of them count, no
 ## further than so many tiles.
 const BEFORE: float = 0.5
 const SPOTS: int = 4
 const REACH: int = 5
+## IMPL: how far to each side of its foot (px) the grindstone takes up a tile, so that where it stands astride two either is it.
+const HALF_WIDTH: int = 4
+## Why the grindstone does nothing (hone_refusal); none of them takes the day's turn.
+const WHY_SESSION: String = "the grindstone is not for a session yet"
+const WHY_DONE: String = "the grindstone was used today"
+const WHY_HAND: String = "no weapon or tool in hand for the grindstone"
+const WHY_PLAIN: String = "what is in hand never wears"
+const WHY_BROKEN: String = "broken: the anvil comes first"
+const WHY_KEEN: String = "it has all its uses yet"
 
 
 ## What `id` gives for its favour number `n`: rows of [item, how many].
@@ -43,35 +57,80 @@ static func chapter(p: WorldProgress, id: StringName) -> int:
 	return GIVES if stands(p, id) else BEGINS
 
 
-## Where the farmer's scarecrow stands in `data`'s village (its foot, world px), the old one and the new; INF: that village has none.
-static func scarecrow_foot(data: WorldData) -> Vector2:
+## Those of OLD_MODEL whose thing stands in the world of `p`.
+static func standing(p: WorldProgress, alone: bool = true) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for id: StringName in OLD_MODEL:
+		if stands(p, id, alone):
+			out.append(id)
+	return out
+
+
+## Where `id`'s thing stands in `data`'s village (its foot, world px), the old one and the new; INF: that village has none.
+static func foot(data: WorldData, id: StringName) -> Vector2:
 	var kind: int = Village.kind_of(data)
 	var l: Village.Layout = Village.layout(kind)
 	if kind == Village.Kind.RIVER:
-		return (Vector2(Village.origin_of(data)) + l.land.middle + Vector2(0.5, 0.5) + RIVER_AT) * Config.TILE
+		return (Vector2(Village.origin_of(data)) + l.land.middle + Vector2(0.5, 0.5) + RIVER_AT[id]) * Config.TILE
 	for e: Variant in l.pieces:
 		var piece: Dictionary = e
-		if str(piece["solid"]).get_file() == OLD_MODEL:
+		if str(piece["solid"]).get_file() == String(OLD_MODEL[id]):
 			return Vector2(Village.origin_of(data) * Config.TILE) + Vector2(Village.num(piece["x"]), Village.num(piece["y"]))
 	return Vector2.INF
 
 
-## The tiles its seed may lie on, the best first: open by the village's own plan, no plot of its garden and not the one it stands on.
+## The tiles the smith's grindstone takes up (none: that village has none, or no smithy yet).
+static func stone_tiles(data: WorldData) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var at: Vector2 = foot(data, &"smith")
+	if not at.is_finite() or not Village.raised(data, PLOT[&"smith"]):
+		return out
+	for off: int in [-HALF_WIDTH, HALF_WIDTH] as Array[int]:
+		var c: Vector2i = Vector2i(((at + Vector2(off, 0.0)) / Config.TILE).floor())
+		if not out.has(c):
+			out.append(c)
+	return out
+
+
+## Why the grindstone does nothing for `piece` in hand (null: an empty hand) in the world of `p` ("": it does).
+static func hone_refusal(p: WorldProgress, piece: ItemStack) -> String:
+	if p == null or p.marked(WorldProgress.MARK_HONED):
+		return WHY_DONE
+	if piece == null or piece.def() == null or piece.def().kind != ItemDB.Kind.TOOL:
+		return WHY_HAND
+	if piece.max_durability() == 0:
+		return WHY_PLAIN
+	if piece.broken():
+		return WHY_BROKEN
+	return WHY_KEEN if piece.tempered >= Config.HAMMER_KEEPS else ""
+
+
+## The day's turn at the grindstone: `piece` does not wear for its next Config.HAMMER_KEEPS uses, as after the blow at the anvil (Hammer); what was left of
+## those is made up to them, not added to. "" or why not.
+static func hone(p: WorldProgress, piece: ItemStack) -> String:
+	var why: String = hone_refusal(p, piece)
+	if why.is_empty():
+		piece.tempered = Config.HAMMER_KEEPS
+		p.mark(WorldProgress.MARK_HONED)
+	return why
+
+
+## The tiles the farmer's seed may lie on, the best first: open by the village's own plan, no plot of its garden and not the one it stands on.
 static func spots(data: WorldData) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var foot: Vector2 = scarecrow_foot(data)
-	if not foot.is_finite():
+	var at: Vector2 = foot(data, &"farmer")
+	if not at.is_finite():
 		return out
 	var l: Village.Layout = Village.layout_of(data)
-	foot /= Config.TILE
-	var from: Vector2i = Vector2i(foot.floor())
+	at /= Config.TILE
+	var from: Vector2i = Vector2i(at.floor())
 	for y: int in range(from.y - REACH, from.y + REACH + 1):
 		for x: int in range(from.x - REACH, from.x + REACH + 1):
 			var v: Vector2i = Vector2i(x, y) - Village.origin_of(data)
 			if Vector2i(x, y) != from and data.in_bounds(Vector2i(x, y)) and not l.solid_at.has(v) and not l.soil.has(v):
 				out.append(Vector2i(x, y))
 	var far: Callable = func(c: Vector2i) -> float:
-		return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(foot) - (BEFORE if c.y > from.y else 0.0)
+		return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(at) - (BEFORE if c.y > from.y else 0.0)
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return far.call(a) < far.call(b))
 	return out.slice(0, SPOTS)
 
