@@ -5,16 +5,18 @@ extends "res://tests/test_net_session.gd"
 ##   - what either picks flies up in its colour on both machines
 ##   - a villager's hello comes on each machine by itself, with no word of a request, and nothing of it goes to the host
 ##   - each sees both hop in the dance: the other's is worked out from where he goes, nothing of it is sent
-## The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
+## The day stands still before that evening until both are where they should be and were greeted (the driver), so nothing here goes by how fast
+## the machines are. The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
 ## The runner flag --net-keep applies.
 
-## A seed whose session dances on its first evening, and a clock 600 ticks before the villagers gather for it.
+## A seed whose session dances on its first evening, and a clock just before the villagers gather for it.
 const SEED: int = 4
+const AT: int = Feast.FROM - 60
 const LAG: int = 80
 ## The beat goes by the day's clock: the two machines' at one moment are no more than so many ticks apart (a hop is Feast.BEAT_TICKS long).
 const APART_TICKS: float = 6.0
-const HOST_BOT: String = "wait:200;walkto:69,49;aimat:70,49;pick;wait:60;aim:off;mark:picked;walkto:67,49;wait:1300"
-const GUEST_BOT: String = "wait:200;walkto:58,49;aimat:57,49;pick;wait:60;aim:off;mark:picked;walkto:60,49;wait:1300"
+const HOST_BOT: String = "wait:200;walkto:69,49;aimat:70,49;pick;wait:60;aim:off;mark:picked;walkto:67,49;wait:1000"
+const GUEST_BOT: String = "wait:200;walkto:58,49;aimat:57,49;pick;wait:60;aim:off;mark:picked;walkto:60,49;wait:1000"
 
 
 func run() -> Array[String]:
@@ -23,7 +25,7 @@ func run() -> Array[String]:
 	_keep = Runner.parse_args(OS.get_cmdline_user_args()).has("net-keep")
 	_run_dir = ProjectSettings.globalize_path("user://net_test").path_join("life_%d_%d" % [OS.get_process_id(), Time.get_ticks_msec()])
 	DirAccess.make_dir_recursive_absolute(_run_dir)
-	check(Feast.on(SEED, Weather.session_key(Feast.FROM - 600, 0, 0)), "seed %d dances on a session's first evening" % SEED)
+	check(Feast.on(SEED, Weather.session_key(AT, 0, 0)), "seed %d dances on a session's first evening" % SEED)
 	await _session_life()
 	_check_logs()
 	if failures.is_empty() and not _keep:
@@ -34,7 +36,7 @@ func run() -> Array[String]:
 
 
 func _start(dir: String, name: String, flags: Array) -> Instance:
-	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/life_driver.gd"], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=70",
+	return _launch_plain(dir, name, ["--script", "res://tests/fixtures/life_driver.gd"], ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=90",
 		"--test-no-spread", "--test-no-spawns", "--test-no-creatures"] + flags)
 
 
@@ -44,12 +46,12 @@ func _session_life() -> void:
 	if not check(port > 0, "life: free port"):
 		return
 	var host: Instance = _start(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--class=paladin", "--seed=%d" % SEED,
-		"--time=%d" % (Feast.FROM - 600), "--bot=" + HOST_BOT])
+		"--time=%d" % (AT), "--bot=" + HOST_BOT])
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "life: host listens"):
 		await _reap()
 		return
 	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + GUEST_BOT])
-	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 70.0), "life: both wrote their results")
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 90.0), "life: both wrote their results")
 	await _reap()
 	if not _load_results(dir, [host, guest]):
 		return
@@ -60,12 +62,17 @@ func _session_life() -> void:
 		var hellos: int = _count_lines(lines, "EVENSONG_VILLAGE hello id=")
 		check(hellos > 0, "life/%s: a villager said hello" % inst.name)
 		check_eq(_count_lines(lines, "asks=false"), hellos, "life/%s: and none had a request" % inst.name)
+		for line: String in lines:
+			if line.contains("LIFE hello id="):  # a step's way more than its reach: the villager or he may have gone one since
+				check(line.get_slice(" far=", 1).to_float() <= VillagerHello.REACH_PX + 4.0, "life/%s: greeted for being near himself (%s)" % [inst.name, line])
 		for id: StringName in [&"wild_healing", &"mushroom_c"] as Array[StringName]:
 			var c: Color = Debris3D.lit(Debris3D.PICKED[id])
 			check_eq(_count_lines(lines, "LIFE bits %.2f,%.2f,%.2f" % [c.r, c.g, c.b]), 1, "life/%s: the %s picked flew up in its colour" % [inst.name, id])
 		check_eq(_count_lines(lines, "LIFE feast others=1"), 1, "life/%s: the village danced, the other there" % inst.name)
 		check_eq(_count_lines(lines, "LIFE own_hop"), 1, "life/%s: hopped along on its own machine" % inst.name)
 		check_eq(_count_lines(lines, "LIFE ally_hop"), 1, "life/%s: and saw the other hop" % inst.name)
+		check_eq(_count_lines(lines, "LIFE together"), 1, "life/%s: the two in the air at once" % inst.name)
+		check_eq(_count_lines(lines, "LIFE odd"), 0, "life/%s: and always as high as each other" % inst.name)
 	var ours: float = _clock_at_zero(host)
 	var theirs: float = _clock_at_zero(guest)
 	check(absf(ours - theirs) <= APART_TICKS, "life: one beat on both, %.1f ticks apart" % (theirs - ours))
@@ -73,14 +80,15 @@ func _session_life() -> void:
 		LAG, theirs - ours, _ms_of(guest, "LIFE ally_hop") - _ms_of(host, "LIFE own_hop"), _ms_of(host, "LIFE ally_hop") - _ms_of(guest, "LIFE own_hop")])
 
 
-## The day's tick `inst` would have had at the wall clock's 0 (of this hour): the mean of what it printed.
+## The day's tick `inst` would have had at the wall clock's 0: the mean of what it printed while the ring turned.
 func _clock_at_zero(inst: Instance) -> float:
 	var sum: float = 0.0
 	var n: int = 0
 	for line: String in _log_lines(inst):
 		if line.contains("LIFE clock "):
-			sum += line.get_slice("LIFE clock ", 1).get_slice(" ", 0).to_int() - (_ms_in(line) % 3600000) * 0.06
+			sum += line.get_slice("LIFE clock ", 1).get_slice(" ", 0).to_int() - _ms_in(line) * 0.06
 			n += 1
+	check(n > 0, "life/%s: told its clock in the dance" % inst.name)
 	return sum / maxi(n, 1)
 
 
