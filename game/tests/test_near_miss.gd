@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_window()
 	_check_others()
 	_check_leader()
+	_check_told()
 	for n: Node in _nodes:
 		n.free()
 	return failures
@@ -146,3 +147,18 @@ func _check_leader() -> void:
 	check(not a.boss._hurt_player(p, 20, "slam") and not a.boss._hurt_player(p, 20, "cross"), "both pass")
 	check(p.vitals.stamina == left + Config.NEAR_MISS_STAMINA and K.stat(a, "near_misses") == 1, "his blow counts once a dash")
 	check_eq(a.boss.sim.stun_ticks, 0, "he does not reel")
+
+
+## What a client takes for the host's near miss: more stamina, no more than one gives, and nothing else (Prediction.near_miss_event).
+func _check_told() -> void:
+	var mine: Vitals = Vitals.new()
+	mine.stamina = 50
+	mine.dash_ticks = 5
+	for row: Array in [[Config.NEAR_MISS_STAMINA, 0, true], [1, 0, true], [Config.NEAR_MISS_STAMINA + 1, 0, false], [0, 0, false], [-1, 0, false],
+			[Config.NEAR_MISS_STAMINA, 1, false]]:
+		var more: int = row[0]
+		var ticks: int = row[1]
+		var host: Vitals = mine.copy()
+		host.stamina += more
+		host.dash_ticks += ticks
+		check_eq(Prediction.near_miss_event(mine, host), row[2], "%+d stamina, %+d ticks of the dash" % [more, ticks])

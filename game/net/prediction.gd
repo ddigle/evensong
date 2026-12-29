@@ -43,7 +43,8 @@ extends RefCounted
 ## M6b, potions: the prediction plays a drink or a throw like any action (the frame's USE / THROW), never its
 ## effect. The effects are part of the Vitals (the effects block): a buff or a poison running down is stepped
 ## alike here and on the host (its walking speed, its poison ticks), but one put on (a drink's effect frame, a
-## splash; or one made longer or stronger) is the host's event (effect_event), like a hit, and so is a heal.
+## splash; or one made longer or stronger) is the host's event (effect_event), like a hit, and so is a heal. So is what a blow dashed through
+## gives back (near_miss_event).
 ##
 ## M5c: the paladin's purification channel is predicted like an action (a CHANNEL frame starts it, PlayerSim runs it, every
 ## frame of it is recorded: the host's clock of it; a state carries its ticks and a mismatch is an action correction);
@@ -214,7 +215,8 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 	# quiet client, SessionHost "host_steps") is not told apart here: a state it made counts as a vitals correction
 	# when its timers ran ahead of the prediction's (README "M6b 예측", known issues).
 	var event: bool = predicted.vit.hp != host.vit.hp or predicted.vit.life != host.vit.life \
-		or predicted.vit.revive_ticks != host.vit.revive_ticks or effect_event(predicted.vit, host.vit)
+		or predicted.vit.revive_ticks != host.vit.revive_ticks or effect_event(predicted.vit, host.vit) \
+		or near_miss_event(predicted.vit, host.vit)
 	if event:
 		if error > 0.0 or predicted.facing != state.facing or predicted.action != state.action \
 				or predicted.action_tick != state.action_tick or predicted.channel_tick != state.channel \
@@ -262,6 +264,17 @@ const REPLAY_JUMP_EPSILON_PX: float = 0.001
 static func effect_event(pred: Vitals, host: Vitals) -> bool:
 	return host.buff_ticks > pred.buff_ticks or host.buff_pct > pred.buff_pct or host.poison_ticks > pred.poison_ticks \
 		or host.poison_damage > pred.poison_damage
+
+
+## A blow passed this player in their dash (Arena.near_miss, the host's to judge): the host has them at more stamina than the prediction, by no more
+## than that gives, and at nothing else otherwise.
+static func near_miss_event(pred: Vitals, host: Vitals) -> bool:
+	var more: int = host.stamina - pred.stamina
+	if more <= 0 or more > Config.NEAR_MISS_STAMINA:
+		return false
+	var without: Vitals = host.copy()
+	without.stamina = pred.stamina
+	return without.same_wire(pred)
 
 
 ## M3b: the host moved this player to map `p_map` (data `p_data`) and says where it stands there after
