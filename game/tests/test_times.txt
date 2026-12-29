@@ -117,6 +117,7 @@ test_skill_counters.gd 64
 test_skills.gd 4162
 test_skills_m9b.gd 2428
 test_skills_review.gd 5799
+test_slots.gd 5693
 test_solid_view.gd 863
 test_spread.gd 11910
 test_star.gd 430
