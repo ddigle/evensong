@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_joined()
 	_check_apart()
 	_check_crowd()
+	_check_sparks()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -136,4 +137,19 @@ func _check_crowd() -> void:
 			most = maxi(most, _numbers().size())
 			on += _covered()
 	check(most >= 15 and on == 0, "a crowd with %d numbers at once: %d pairs drawn on each other" % [most, on])
+	_clear()
+
+
+## The spark of full size on a foe is the hollow one: from its second frame on nothing is drawn where the body is.
+func _check_sparks() -> void:
+	_blow(_foe, 9)
+	var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark
+	var src: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/03-pixel/fable-hit-star/hit_star_f01.png")
+	if check(spark != null and spark.texture == Feel.STAR and spark.texture.get_size() == Feel.SPARK.get_size(), "a foe that is struck: the star, on the other's grid"):
+		check_eq(FileAccess.get_md5(spark.texture.resource_path), FileAccess.get_md5(src), "a byte copy of fable-hit-star")
+		var cell: Vector2i = Vector2i(spark.texture.get_size()) / Feel.SPARK_GRID
+		var picture: Image = spark.texture.get_image()
+		for frame: int in range(1, Feel.SPARK_FRAMES):
+			var at: Vector2i = Vector2i(frame % Feel.SPARK_GRID.x, frame / Feel.SPARK_GRID.x) * cell + Vector2i(Feel.SPARK_ORIGIN)
+			check(picture.get_region(Rect2i(at - Vector2i(3, 3), Vector2i(7, 7))).is_invisible(), "frame %d: its middle is empty" % frame)
 	_clear()
