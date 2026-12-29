@@ -50,6 +50,9 @@ var _counts: PackedInt32Array = []
 var _chosen: PackedByteArray = []
 ## Whether what is done on this machine counts here: not in a guest's copy, which only takes what the host says.
 var counts_here: bool = true
+## The table before the classes had their pages: its rows, and how many of them lit the archer's arrows.
+const OLD_ROWS: int = 8
+const OLD_LIT: int = 3
 ## The foes a row has counted (row -> their instance ids), each once. This run's memory only, gone once the row is full.
 var _met: Dictionary[int, Dictionary] = {}
 
@@ -134,12 +137,18 @@ func register(id: StringName) -> bool:
 	return true
 
 
+## Registers entry `id` for what was just done, with its whole count (a row registered before rows were counted has none: arrows_dimmed).
+func _enter(id: StringName) -> void:
+	if register(id):
+		put_count(number_of(id), _need(number_of(id)))
+
+
 ## Registers the entries of rule `how` on `what`.
 func _note(how: String, what: StringName) -> void:
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		if row["how"] == how and row["what"] == what:
 			var id: StringName = row["id"]
-			register(id)
+			_enter(id)
 
 
 ## A creature of `kind` was killed, by anyone (a capture is no kill). A rare kind's own entry takes a capture, so its kill only counts.
@@ -151,7 +160,7 @@ func note_kill(kind: StringName) -> void:
 		var need: int = row["count"]
 		if row["how"] == "kills" and kills >= need:
 			var id: StringName = row["id"]
-			register(id)
+			_enter(id)
 
 
 ## A creature of `kind` was captured (the archer's to do).
@@ -233,7 +242,7 @@ func note_inventory(inv: Inventory) -> void:
 		var id: StringName = row["id"]
 		var what: StringName = row["what"]
 		if row["how"] == "item" and not has(id) and inv.gained.has(what):
-			register(id)
+			_enter(id)
 
 
 ## M11c: the registered entries as bits (bit i = Config.COLLECTION_ENTRIES row i). format-29: BITS_BYTES bytes, row i in byte i / 8 at bit
@@ -461,10 +470,27 @@ func counted_for(which: StringName) -> int:
 	return page_count(Config.COLLECTION_CLASS) if which == &"class" else count()
 
 
-## Whether the archer's arrows may have been stronger here and are not any more: until his own page asked for all its rows, any three lit them. Only
-## till he captures something (that row counts since then).
+## Whether the archer's arrows were stronger here once and are not now: any OLD_LIT rows lit them, his page's five do. A row registered then has no count;
+## one entered since has its whole (_enter), and `told_dimmed` gives these theirs, so that it is told once in a world's life.
 func arrows_dimmed() -> bool:
-	return counts_here and count() >= 3 and not benefit(&"class") and count_at(number_of(&"first_rare_essence")) == 0
+	return counts_here and not benefit(&"class") and _uncounted().size() >= OLD_LIT
+
+
+func told_dimmed() -> void:
+	for i: int in _uncounted():
+		put_count(i, _need(i))
+
+
+func _uncounted() -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	for i: int in OLD_ROWS:
+		if has(id_at(i)) and _counts[i] == 0:
+			out.append(i)
+	return out
+
+
+static func _need(i: int) -> int:
+	return row_at(i)["count"]
 
 
 ## The world benefit (M12 can read this; M11b's effect is restock_ticks).
