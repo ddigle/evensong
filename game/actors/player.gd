@@ -292,6 +292,8 @@ var _snd_dash: bool = false  ## and one that slips past a foe (Thief): it sounds
 var _near_missed: bool = false
 ## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
 var blows_taken: int = 0
+## Bottles drunk, thrown and poured and dishes eaten, the same way (offline Main's: Vow).
+var bottles_used: int = 0
 var ward_saved: int = 0
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF

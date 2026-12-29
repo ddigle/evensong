@@ -529,6 +529,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
+	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
+	if not held.is_empty():
+		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
 	if why.is_empty():
 		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
