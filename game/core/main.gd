@@ -355,7 +355,7 @@ var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
-var _ring_due: bool = false  # its morning's fog has come: told of as soon as he is on the surface
+var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -1318,6 +1318,17 @@ func _show_prompt() -> void:
 		hud.show_prompt("")
 	else:
 		hud.show_prompt(k[0], k[1])
+	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
+	if hud.peeking:
+		hud.peek = peek_for(player)
+
+
+## What the chest player `p` aims at holds most of (Hud._draw_peek). In a session too: a client's world has every chest's contents, those of the
+## join (WorldSnapshot) and each slot's edit since; a chest not there yet was never filled.
+func peek_for(p: Player) -> Dictionary[StringName, int]:
+	var key: Vector2i = p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position
+	var there: WorldData.Chest = p.data.chests.get(key)  # WorldData.chest_at would make one
+	return Storage.most_of(there, Hud.PEEKS)
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1352,7 +1363,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.SHOP:
 			return PackedStringArray([f, "상인"])
 		FKey.Does.CHEST:
-			return PackedStringArray([f, "창고"])
+			return PackedStringArray([f, NamesKo.PROMPT_CHEST])
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
@@ -1646,6 +1657,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
+	if QuietRooms.AMBUSHES.has(id):
+		a.ambush = Ambush.new()
+		a.ambush.setup(QuietRooms.ambushes(w.data.world_seed, w.data.size, id))
 	a.tricks_on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
@@ -1779,8 +1793,13 @@ func _grow_wild(day: int) -> void:
 		land.apply_edit(e)
 	if not ring.is_empty():
 		_ring_at = (Vector2(ring[0].cell - WildGrowth.RING[0]) + Vector2(0.5, 0.5)) * Config.TILE
-	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
-		not ring.is_empty(), kept.size()])
+	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(land.data, day, bodies)
+	for e: EditLog.WorldEdit in sown:
+		land.apply_edit(e)
+		if farms.has(Config.MAP_SURFACE):
+			farms[Config.MAP_SURFACE].sync_cell(e.cell)
+	print("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms, grown.size() - herbs - mushrooms, rained,
+		not ring.is_empty(), kept.size(), sown.size()])
 
 
 ## The day the pilgrims' road goes by (-1: none; played alone only): the sky's, and with --test-road the world's own, for a screenshot too.
@@ -2563,6 +2582,25 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
+## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+func put_test_room(options: CliOptions) -> void:
+	if options.test_room.is_empty() or _in_session():
+		return
+	var map: int = Config.MAP_DUNGEON2 if options.test_room == "ambush2" else Config.MAP_DUNGEON
+	if current_map != map:
+		travel(map)
+	if not ensure_combat(map):
+		return
+	var a: Arena = arenas[map]
+	if a.ambush == null or a.ambush.places.is_empty():
+		push_warning("--test-room: this world's dungeon has no such room")
+		return
+	ready_kit(player)
+	a.elite_rest = 0
+	player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	camera.follow()
+
+
 ## 2-3: --boss2: the altar at the tier that opens the second entrance, then down there with the class's tier-1 weapon in hand, the iron armour
 ## on and some healing potions and holy water.
 func _ready_for_saint(options: CliOptions) -> void:
@@ -2933,6 +2971,9 @@ var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
 var _first_dusk_said: bool = false
+## The ambushes sprung (x) and beaten (y) on arena `_ambush_seen_on` at the last look (_note_ambush).
+var _ambushes_seen: Vector2i = Vector2i.ZERO
+var _ambush_seen_on: Arena = null
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 
@@ -2950,6 +2991,20 @@ func _update_head_names() -> void:
 		var near: bool = m.map_id == net.local.map_id and m.player.vitals.life != Vitals.Life.DEAD and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
 		var name_text: String = net.names.get(slot, "")
 		m.player.show_head_name(name_text, near)
+
+
+## An ambush sprung on this map: said, with a sound; all of it fallen: said (none at the first look at a map's).
+func _note_ambush() -> void:
+	var a: Arena = arenas.get(current_map, null) if not _in_session() else null
+	var n: Vector2i = Vector2i(a.ambush.sprung, a.ambush.beaten) if a != null and a.ambush != null else Vector2i.ZERO
+	if a != _ambush_seen_on:
+		_ambush_seen_on = a
+	elif n.y > _ambushes_seen.y:
+		hud.note(NamesKo.AMBUSH_BEATEN, Config.NOTE_GOAL_MS)
+	elif n.x > _ambushes_seen.x:
+		hud.note(NamesKo.AMBUSHED, Config.NOTE_GOAL_MS)
+		Sfx.play(&"knife_ready", player.sim_position)
+	_ambushes_seen = n
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -2986,6 +3041,7 @@ func _update_trick_names() -> void:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_ambush()
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -4550,6 +4606,7 @@ func open_chest(rect: Rect2i) -> void:
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
 	if chest == null:
 		return
+	hud.chest.stows = not _in_session()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
@@ -4637,10 +4694,29 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 func _chest_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
+		chest_stow()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). Offline only so far: a session's host moves
+## one slot a request.
+func chest_stow() -> void:
+	if not chest_open() or _in_session():
+		return
+	var m: Storage.Stowed = Storage.stow(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	if m.items.is_empty():
+		var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_NOTHING_ALIKE
+		if hud.card_now() != null:
+			say_refused(why)
+		else:
+			hud.note(NamesKo.refusal(why))  # nothing pointed at, an empty hand: no card to say it in
+		return
+	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
+	hud.note(NamesKo.stowed(m))
 
 
 ## A potion's effect frame (drink) or release frame (throw) for player `p` (Player.action_slot / action_grade
@@ -5838,6 +5914,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
 	put_test_boss(options)  # M12a
+	put_test_room(options)
 	if not options.test_fields.is_empty():
 		apply_test_fields(options.test_fields)  # M5a
 	put_test_build(current_world(), options.test_build)  # M7b: pieces put down without the rules (screenshots, tests)
@@ -5845,6 +5922,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_sown:
+		put_test_sown()
 	if options.test_tracks:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
@@ -5876,7 +5955,11 @@ func _apply_test_options(options: CliOptions) -> void:
 
 
 ## --test-ring: a ring of mushrooms that was left a day, with its herbs, at the free place on the surface nearest to the local player, and its morning's note.
+## Nothing for one who is not on the surface, here and in put_test_sown.
 func put_test_ring() -> void:
+	if player.data != world.data:
+		print("EVENSONG_TEST_RING surface only")
+		return
 	var d: WorldData = world.data
 	var from: Vector2i = Aim.feet_cell(player.sim_position)
 	var zone: SafeZone = SafeZone.for_world(d)
@@ -5898,6 +5981,29 @@ func put_test_ring() -> void:
 	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
 	_ring_due = true
 	_note_ring()
+
+
+## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.
+func put_test_sown() -> void:
+	if player.data != world.data or world_progress() == null:
+		print("EVENSONG_TEST_SOWN surface only")
+		return
+	var day: int = world_progress().day + 1
+	while not WildGrowth.blew_on(world.data.world_seed, day - 1):
+		day += 1
+	var got: Array[EditLog.WorldEdit] = WildGrowth.sown(world.data, day)
+	print("EVENSONG_TEST_SOWN at=%s" % (got[0].cell if not got.is_empty() else Vector2i(-1, -1)))
+	if got.is_empty():
+		return
+	world.apply_edit(got[0])
+	if ensure_farm(Config.MAP_SURFACE):
+		farms[Config.MAP_SURFACE].sync_cell(got[0].cell)
+	for off: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)] as Array[Vector2i]:
+		var c: Vector2i = got[0].cell + off
+		if world.data.in_bounds(c) and not Movement.is_blocked(world.data, c):
+			player.teleport(Arena.spawn_feet(c))
+			camera.follow()
+			return
 
 
 ## --test-shelter: a closed, lit room (its floor 5 x 3 tiles under the north wall's face) on the shown map, the nearest to the local player that makes a

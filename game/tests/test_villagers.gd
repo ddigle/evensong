@@ -850,6 +850,19 @@ func _check_lines() -> void:
 					first = said
 			check_eq(first, VillagerTalk.remark(id, DayClock.Phase.DAY, p2, 0, null, Weather.Kind.RAIN), "%s, rain on day %d after many talks" % [id, day])
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
+	# the farmer's two hints of what a morning brings: each under its own sky, and never in a session (nothing grows there)
+	for hint: Array in [["하루 그냥 둬 보세요", Weather.Kind.FOG], ["심지도 않은 싹", Weather.Kind.WIND]] as Array[Array]:
+		var part: String = hint[0]
+		var of_it: Callable = func(text: String) -> bool: return text.contains(part)
+		for sky: int in Weather.Kind.values():
+			var alone: int = Array(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DAY, null, null, sky)).filter(of_it).size()
+			check_eq(alone, 1 if sky == hint[1] else 0, "'%s' under a sky of %s" % [part, Weather.NAMES[sky]])
+			for requests: bool in [true, false] as Array[bool]:
+				var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, requests)
+				var said: Array[String] = []
+				for talks: int in 20:
+					said.append(visit.talk(&"farmer", null, null, DayClock.Phase.DAY, sky).text.replace("\n", " "))
+				check_eq(said.any(of_it), requests and sky == hint[1], "'%s' said, %s, %s" % [part, Weather.NAMES[sky], "alone" if requests else "in a session"])
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
 	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])
 	var by_altar: int = 0
@@ -1246,6 +1259,10 @@ func _check_main() -> void:
 	main._folk_data = null
 	main.step_folk()
 	check(main.folk.views.size() == 4 and not main.visit.requests, "a session: the same people, no requests")
+	main.visit = null
+	main._folk_data = null
+	main.step_folk()
+	check(main.visit != null and not main.visit.requests, "nor for one who meets them in the session first")
 	_stand_by(main, &"farmer", Vector2(-20, 0), east)
 	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "the HUD: talk")
 	main.net.local_ops.clear()
