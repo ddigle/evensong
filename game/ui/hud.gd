@@ -1081,7 +1081,7 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who())
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots

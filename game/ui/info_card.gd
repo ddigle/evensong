@@ -18,9 +18,18 @@ const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_
 const BESIDE_MAX_H: int = 103
 ## IMPL: the most a card over the bag's left may take and still start under the effects' row with a refusal's line (tests/test_gear.gd).
 const BAG_MAX_H: int = 166
+## IMPL: a row of item icons (Content.icons): its height, an icon's step, and how many stand in it; of more the last place is "+n".
+const ICONS_H: int = 18
+const ICON_STEP: int = 17
+const ICONS_MAX: int = 8
+## --test-gear=makes_named, makes_log_own: the other ways to show what a material makes (○, docs/design/gear.md): words before the icons; without what
+## another class alone makes.
+static var test_label: String = ""
+static var test_own: bool = false
 
 
-## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
+## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows. A row of icons is
+## one with no text and them as its third (icons).
 class Content:
 	extends RefCounted
 	var icon: StringName = &""
@@ -37,11 +46,23 @@ class Content:
 		if not text.is_empty():
 			blocks.append([[text, color]])
 
+	## A row of item icons: [item, whether it is bright] each.
+	func icons(items: Array[Array]) -> void:
+		if not items.is_empty():
+			blocks.append([[InfoCard.test_label, UiText.DIM, items]])
+
+	static func has_icons(block: Array) -> bool:
+		var first: Array = block[0]
+		return first.size() > 2
+
+	func leave_icons_out() -> void:
+		blocks = blocks.filter(func(block: Array) -> bool: return not has_icons(block))
+
 	## Takes the lines that say one of `texts` out.
 	func leave_out(texts: PackedStringArray) -> void:
 		for i: int in range(blocks.size() - 1, -1, -1):
 			var first: Array = blocks[i][0]
-			if blocks[i].size() == 1 and texts.has(str(first[0])):
+			if blocks[i].size() == 1 and not has_icons(blocks[i]) and texts.has(str(first[0])):
 				blocks.remove_at(i)
 
 	## The line `text` says `by` now ("": it goes).
@@ -93,7 +114,7 @@ func show_content(c: Content, at: Vector2i, beside: bool) -> void:
 
 ## The card's height for `n` rows of text.
 static func height_of(c: Content, n: int) -> int:
-	return 2 * PAD + (HEADER if not c.title.is_empty() else 0) + n * UiText.LINE
+	return 2 * PAD + (HEADER if not c.title.is_empty() else 0) + n * UiText.LINE + c.blocks.filter(Content.has_icons).size() * (ICONS_H - UiText.LINE)
 
 
 ## The width a row's text may take: the card's inside less the 1 px rim UiText.draw puts past width() (playtest2 dungeon1-4: a line as wide
@@ -110,6 +131,9 @@ static func rows_of(c: Content) -> Array[Array]:
 	var inside: int = row_width()
 	var out: Array[Array] = []
 	for block: Array in c.blocks:
+		if Content.has_icons(block):
+			out.append([[0, block[0][0], block[0][1], block[0][2]]])
+			continue
 		if block.size() == 1:
 			var text: String = block[0][0]
 			var color: Color = block[0][1]
@@ -157,12 +181,40 @@ func _draw() -> void:
 		draw_rect(Rect2(at.x, at.y + HEADER - 4, rect.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 		at.y += HEADER
 	for row: Array in _rows:
+		var lead: Array = row[0]
+		if lead.size() > 3:
+			var items: Array[Array] = lead[3]
+			_draw_icons(at, str(lead[1]), items)
+			at.y += ICONS_H
+			continue
 		for seg: Array in row:
 			var x: int = seg[0]
 			var text: String = seg[1]
 			var color: Color = seg[2]
 			UiText.draw(self, at + Vector2i(x, 0), text, color)
 		at.y += UiText.LINE
+
+
+func _draw_icons(at: Vector2i, label: String, items: Array[Array]) -> void:
+	var before: int = 0 if label.is_empty() else UiText.width(label) + 5
+	var n: int = icons_shown(items.size(), before)
+	if before > 0:
+		UiText.draw(self, at + Vector2i(0, 2), label, UiText.DIM)
+		at.x += before
+	for i: int in n:
+		var id: StringName = items[i][0]
+		var bright: bool = items[i][1]
+		var tex: Texture2D = ItemIcons.texture_for(id)
+		if tex != null:
+			draw_texture(tex, Vector2(at + Vector2i(i * ICON_STEP - 1, 0)), Color.WHITE if bright else Color(1, 1, 1, Hud.SKILL_DIM_ALPHA))
+	if n < items.size():
+		UiText.draw(self, at + Vector2i(n * ICON_STEP + 1, 2), "+%d" % (items.size() - n), UiText.DIM)
+
+
+## How many of `n` icons a row shows, `before` px of it taken: all, or one place less for "+n".
+static func icons_shown(n: int, before: int = 0) -> int:
+	var most: int = mini((row_width() - before + 1) / ICON_STEP, ICONS_MAX)
+	return n if n <= most else most - 1
 
 
 func _frame(r: Rect2i, color: Color) -> void:
@@ -256,6 +308,8 @@ static func _low(s: ItemStack) -> bool:
 
 ## Leaves lines of `texts` out of `c` in turn until it is no taller than `most`.
 static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
+	if height_of(c, rows_of(c).size()) > most:
+		c.leave_icons_out()  # the first to go
 	for text: String in texts:
 		if height_of(c, rows_of(c).size()) <= most:
 			return
@@ -274,9 +328,15 @@ static func _damage(s: ItemStack, who: Player) -> int:
 
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
 ## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: the
-## third blow goes first (third_line), then who uses it, then the item's own words.
-static func of_gear(s: ItemStack, inv: Inventory, who: Player = null) -> Content:
+## third blow goes first (third_line), then who uses it, then the item's own words. A material: what it makes (Crafting.makes, `chests` those beside
+## the open station), the first of all to go.
+static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
 	var c: Content = of_stack(s, who)
+	if inv != null:
+		var made: Array[Array] = Crafting.makes(s.id, who.class_id() if who != null else "", inv, chests)
+		if test_own and who != null:
+			made = made.filter(func(row: Array) -> bool: return Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.output == row[0] and r.allows(who.class_id())))
+		c.icons(made)  # under the stations it goes to
 	var mine: ItemStack = Gear.rival(inv, s)
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
