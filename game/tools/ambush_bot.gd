@@ -7,7 +7,10 @@ extends SceneTree
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
-## or has nobody and stands outside the room, a minute after he is gone.
+## or has nobody and stands outside the room, a minute after he is gone; and
+##   ... -- --peek=20,55 [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+## somebody on the ways out of the room who for half a minute is seen so many ticks (0: till one of them sees him) and gone so many: who has nobody
+## and stands outside the room a minute later, how many of those gave up (Config.AMBUSH_LOSSES), and how far from its place who is left stands.
 
 const TICK: float = 1.0 / 60.0
 const BY_PX: float = 24.0
@@ -22,6 +25,7 @@ var gears: PackedStringArray = ["basic", "iron"]
 var seeds: PackedStringArray = ["1", "2", "3", "4"]
 var sweep: bool = false
 var corner: bool = false
+var peek: PackedInt32Array = []
 
 
 func _initialize() -> void:
@@ -46,6 +50,11 @@ func _initialize() -> void:
 				corner = value == PackedStringArray(["corner"])
 			"--sweep":
 				sweep = true
+			"--peek":
+				if value.size() != 2 or not value[0].is_valid_int() or not value[1].is_valid_int() or value[0].to_int() < 0 or value[1].to_int() < 1:
+					_wrong("%s: ticks seen and ticks gone" % arg)
+					return
+				peek = [value[0].to_int(), value[1].to_int()]
 			_:
 				_wrong("there is no %s" % arg)
 				return
@@ -73,7 +82,10 @@ func _wrong(why: String) -> void:
 
 
 func _go() -> void:
-	if sweep:
+	if not peek.is_empty():
+		for s: String in seeds:
+			await _peek(s.to_int())
+	elif sweep:
 		for s: String in seeds:
 			await _stand(s.to_int())
 	else:
@@ -233,6 +245,60 @@ func _stand(world_seed: int) -> void:
 					walking.append("%s %s" % [spot, h.kind])
 	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [map, world_seed, stands,
 		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6), outside.size(), outside.slice(0, 6)])
+	_close(main)
+
+
+func _peek(world_seed: int) -> void:
+	var main: Main = await _open("paladin", world_seed)
+	var a: Arena = main.arenas[map]
+	var p: Player = main.player
+	var ps: Array[Player] = [p]
+	var rounds: int = 0
+	var left: int = 0
+	var gave_up: int = 0
+	var outside: PackedStringArray = []
+	var off: PackedFloat32Array = []
+	for place: Ambush.Place in a.ambush.places:
+		for spot: int in 4:
+			rounds += 1
+			a.heretics.clear()
+			a.elite_rest = 0
+			for o: Ambush.Place in a.ambush.places:
+				o.rest = 0 if o == place else 99999
+			a.ambush.emptied()
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.sim_position = Arena.spawn_feet(place.floor.get_center())
+			a.step(ps)
+			var ways: Array[Vector2i] = Ambush._ways_in(a, [] as Array[Player], place.floor, place.floor.get_center(), 60)
+			var tired: Dictionary[int, bool] = {}
+			var gone: int = 0
+			var seen: int = 0
+			for t: int in 90 * 60:
+				a.spawn_timer = 1
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				if gone > 0:
+					gone -= 1
+				elif seen >= peek[0] and (peek[0] > 0 or a.heretics.any(func(h: HereticSim) -> bool: return h.has_target)):
+					gone = peek[1]
+					seen = 0
+				else:
+					seen += 1
+				p.sim_position = Vector2(-500, -500) if gone > 0 or t >= 30 * 60 else Arena.spawn_feet(ways[(spot * 13 + t / 400) % ways.size()])
+				a.step(ps)
+				for h: HereticSim in a.ambush.came:
+					if h.losses >= 2 * Config.AMBUSH_LOSSES:
+						tired[h.id] = true
+			for h: HereticSim in a.ambush.came:
+				if not h.alive():
+					continue
+				left += 1
+				off.append(h.pos.distance_to(WayMap.middle_of(h.post)) if h.post.x >= 0 else 0.0)
+				if not h.has_target and not place.floor.has_point(Aim.feet_cell(h.pos)):
+					outside.append("%s@%s %s" % [world_seed, Aim.feet_cell(h.pos), h.kind])
+					gave_up += int(tired.has(h.id))
+	off.sort()
+	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from their places %d px, at most %d" % [peek[0], peek[1], map, world_seed, rounds, left, outside.size(), gave_up,
+		outside.slice(0, 6), roundi(off[off.size() / 2]) if not off.is_empty() else 0, roundi(off[-1]) if not off.is_empty() else 0])
 	_close(main)
 
 
