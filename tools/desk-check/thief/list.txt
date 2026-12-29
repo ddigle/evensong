@@ -1,1 +1,2 @@
 script|film.gd|--test-thief --test-no-spawns --test-no-creatures --weather=clear
+script|choice.gd|--test-thief --test-choice --test-no-spawns --test-no-creatures --weather=clear

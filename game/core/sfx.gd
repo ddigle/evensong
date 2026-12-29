@@ -20,7 +20,7 @@ const ACTION_EVENTS: Dictionary[int, StringName] = {
 ## The skills whose own effect is heard where it lands (SfxEars): their action's frame is silent.
 const HEARD_WHERE_THEY_LAND: Array[StringName] = [
 	&"taunt", &"heal", &"ground_slam", &"crushing_blow", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain",
-	&"blessing", &"rockfall",
+	&"blessing", &"rockfall", &"shed_skin",
 ]
 ## Where the bag changes (bag_event): at the merchant, at a chest, or a crafting station's kind.
 const AT_SHOP: StringName = &"shop"

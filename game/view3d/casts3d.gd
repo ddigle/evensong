@@ -1,5 +1,5 @@
 class_name Casts3D
-extends CastScenes
+extends ThiefScenes
 ## The choice skills (key 3) in 3D: looks at the arena's casts (ChoiceCasts) and shows each from the tick it began; what comes down comes down
 ## when the rules say so (Cast.done), so a blow is felt where and when it is seen. View only.
 
@@ -35,6 +35,7 @@ const ROCKS_WARN: int = 40
 const ROCKS_FLASH: int = 7
 ## PROVISIONAL (by eye): the light on the place a skill is aimed at.
 const AIM_FOE_PX: float = 10.0  # under a marked foe
+const AIM_DEEPER_PX: float = 1.5  # the thief's chain: under each so much larger than under the one before
 const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
@@ -92,12 +93,12 @@ func ready_all() -> void:
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
 		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1})]
-	one.append_array(ready_scenes())
 	for r: Array in HERD:
 		var kind: StringName = r[0]
 		if one.all(func(n: Node3D) -> bool: return (n as GeometryInstance3D).material_override != _ghost(kind)):
 			one.append(_card(kind, 0.02))
 			one[-1].position = over(at, -1.0)
+	one.append_array(ready_scenes())
 	one.append(solid(_coil_mesh(), over(at, -1.0), 0.02))
 	one.append(_tree(over(at, -1.0)))
 	for n: Node3D in one:
@@ -143,7 +144,7 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 		n.visible = i < many
 		if i >= many:
 			continue
-		var wide: float = (c.radius if c.radius > 0.0 else AIM_FOE_PX) * PX
+		var wide: float = (c.radius if c.radius > 0.0 else AIM_FOE_PX + (AIM_DEEPER_PX * i if c.skill == Thief.CHAIN else 0.0)) * PX
 		var along_: Vector2 = (ends[-1] - ends[0]) * PX if strip else Vector2.ZERO
 		var mid: Vector2 = (ends[0] + ends[-1]) / 2.0 if strip else ends[i]
 		n.scale = Vector3(absf(along_.x) + wide * 2.1, 1.0, (absf(along_.y) + wide * 2.1) / Ground3D.A)
@@ -170,6 +171,7 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 			Skills.ROSE_WINDOW: window_opens(c, _shows[c.id])
 			Skills.BRIGHT_VEIN: vein_runs(c, _shows[c.id])
 			Skills.MOON_CAPS: caps_thrown(c, _shows[c.id])
+			Thief.CHAIN: chain_out(c, _shows[c.id])
 	var s: Show = _shows[c.id]
 	home = s.root
 	while s.done < c.done:
@@ -185,8 +187,11 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 			Skills.ROSE_WINDOW: window_breaks(c, s)
 			Skills.BRIGHT_VEIN: vein_breaks(c, s, a)
 			Skills.MOON_CAPS: caps_up(c, s)
+			Thief.CHAIN: chain_cuts(c, s)
 	if c.skill == Skills.STAR_RAIN:
 		stars_wait(c, s)
+	elif c.skill == Thief.CHAIN:
+		chain_runs(c, s)
 	elif c.skill == Skills.BULWARK:
 		bulwark_struck(c, s)
 	elif c.skill == Skills.UPHEAVAL:
@@ -355,13 +360,6 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 		if glow != null:
 			glow.queue_free()
 		still(trail))
-
-
-## The sheet's way (RigData.Dir) for one that runs along `dir`: sideways unless it goes more up or down than that.
-static func way_of(dir: Vector2) -> int:
-	if absf(dir.x) >= absf(dir.y):
-		return RigData.Dir.WEST if dir.x < 0.0 else RigData.Dir.EAST
-	return RigData.Dir.NORTH if dir.y < 0.0 else RigData.Dir.SOUTH
 
 
 ## One of the herd, not seen yet.

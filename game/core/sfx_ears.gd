@@ -28,11 +28,11 @@ const BURSTS: Dictionary[int, StringName] = {
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
 	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist",
 	Skills.BULWARK: &"holy_burst", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"toll", Skills.ROSE_WINDOW: &"holy_burst",
-	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"mist"}
+	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"mist", Thief.CHAIN: &"sword"}
 ## One that stands a while before that -> what is heard as it goes up.
 const CAST_STARTS: Dictionary[StringName, StringName] = {Skills.BULWARK: &"oath", Skills.ROSE_WINDOW: &"blessing"}
 ## The last blow of one that comes down on many spots -> what is heard over it.
-const CAST_ENDS: Dictionary[StringName, StringName] = {Skills.UPHEAVAL: &"last_rock"}
+const CAST_ENDS: Dictionary[StringName, StringName] = {Skills.UPHEAVAL: &"last_rock", Thief.CHAIN: &"crush"}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## The archer's skill arrows -> what is heard over the bow's own shot when they leave it (a fan's arrows are one moment).
@@ -114,8 +114,8 @@ func hear(a: Arena, aloud: bool) -> void:
 		for i: int in c.broken.size():  # what broke on a bulwark
 			_new(_key(Thing.CAST_BROKEN, c.id * BROKEN_KEPT + mini(i, BROKEN_KEPT - 1)), &"shot_wall", c.broken[i], play)
 		for i: int in c.done:
-			if i > 0 and Skills.num_i(c.skill, "tolls") == 0 and not (c.skill == Skills.STAR_RAIN and STARS_HEARD.has(i)):
-				continue  # each toll, some of the stars, but one sound for a line of rocks
+			if i > 0 and Skills.num_i(c.skill, "tolls") == 0 and c.skill != Thief.CHAIN and not (c.skill == Skills.STAR_RAIN and STARS_HEARD.has(i)):
+				continue  # each toll and cut, some of the stars, but one sound for a line of rocks
 			_new(_key(Thing.CAST, c.id * TOLLS_KEPT + i), ev, c.spots[i], play and i >= c.missed)
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
