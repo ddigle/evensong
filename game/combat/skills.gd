@@ -404,6 +404,11 @@ static func choice_damage(p: Player, id: StringName) -> int:
 	return class_damage(p, num_i(id, "damage")) if num_i(id, "poison_ticks") == 0 else num_i(id, "damage")
 
 
+## The arrow rain's damage for `focus` spent, before the weapon.
+static func focus_damage(focus: int) -> int:
+	return num_i(ARROW_RAIN, "damage") + focus * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100
+
+
 static func best_damage(inv: Inventory, class_id: String, base: int) -> int:
 	var i: int = best_slot(inv, class_id)
 	return Gear.attack_damage(inv.stack_at(i), base) if i >= 0 else base
@@ -764,8 +769,7 @@ static func _land_signature(p: Player, id: StringName, arena: Arena, party: Arra
 			arena.add_burst(Arena.BurstKind.OATH, p.sim_position, radius, pid, pid)
 			arena.note_ward(warded)  # M9c: a session's clients draw the shield over each of them
 		ARROW_RAIN:
-			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, num_i(ARROW_RAIN, "damage")
-				+ r.spent * num_i(ARROW_RAIN, "damage_per_focus_pct") / 100), p), p)
+			r.damage = Prayer.zeal_damage(Collection.arrow_damage(class_damage(p, focus_damage(r.spent)), p), p)
 			r.strike = arena.add_strike(Arena.StrikeKind.ARROWS, p.action_target, num_f(ARROW_RAIN, "radius_px"),
 				num_i(ARROW_RAIN, "delay_ticks"), r.damage, 0, pid)
 			r.wore = wear_class_weapon(p)

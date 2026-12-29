@@ -371,6 +371,12 @@ var _feast_said: int = -1
 var along: DanceAlong = DanceAlong.new()
 ## Whose name shows in the village (_name_one).
 var _named: HeadName = null
+## PROVISIONAL: how long (ticks) the name of whom F was for stays once F is for nobody: as he walks past one the side he looks to turns, and for a few ticks
+## it is on neither.
+const F_NAME_TICKS: int = 10
+var _f_who: StringName = &""  # the villager; empty: the creature
+var _f_creature: VillageBeasts.Beast = null
+var _f_left: int = 0
 ## The other players there, each worked out here from where he is drawn (by the id of his node): nothing of a hop is sent.
 var _along_too: Dictionary[int, DanceAlong] = {}
 var _along_said: int = -1
@@ -2061,21 +2067,31 @@ func _name_one() -> void:
 		_named = best
 
 
-## The name of the villager or the creature that F is for now (FKey.press), shown unless it speaks; null: F is for neither.
+## The name of the villager or the creature that F is for now (FKey.press) or was a moment ago, shown unless it speaks; null: F is for neither (dead, or
+## for a downed player beside him: revive_wins).
 func _f_name() -> HeadName:
 	if player.data == null or not player.vitals.alive():
+		_f_left = 0
 		return null
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var who: StringName = FKey.villager(player, cell, folk)
 	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
-	if who.is_empty() and creature == null:
+	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else FKey.press(player, cell, folk, beasts)
+	if revive_wins(player, does):
+		_f_left = 0
 		return null
-	match FKey.press(player, cell, folk, beasts):
-		FKey.Does.VILLAGER:
-			return folk.name_him(who, player.sim_position)
-		FKey.Does.BEAST:
-			return creature.tag
-	return null
+	if does == FKey.Does.VILLAGER or does == FKey.Does.BEAST:
+		_f_who = who if does == FKey.Does.VILLAGER else &""
+		_f_creature = creature if _f_who.is_empty() else null
+		_f_left = F_NAME_TICKS
+	else:
+		_f_left = maxi(_f_left - 1, 0)
+	if _f_left == 0:
+		_f_creature = null
+		return null
+	if _f_creature != null:
+		return _f_creature.tag if is_instance_valid(_f_creature.tag) else null
+	return folk.name_him(_f_who, player.sim_position) if folk != null else null
 
 
 ## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.

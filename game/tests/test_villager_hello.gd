@@ -231,6 +231,56 @@ func _check_errands(main: Main, spend: Callable) -> void:
 	p.served.clear()
 	spend.call(r)
 	_check_same_errand(main, spend)
+	_check_notes_make_room(main.hud)
+
+
+## A fifth note: a count under way makes room, then the one with the least time left; a goal's note and a whole count stay.
+func _check_notes_make_room(hud: Hud) -> void:
+	var clear: Callable = func() -> void:
+		hud._note_texts.clear()
+		hud._note_until.clear()
+	clear.call()
+	hud.note("goal", Config.NOTE_GOAL_MS)
+	for i: int in Config.NOTES_SHOWN:
+		hud.recount("c%d" % i, "c%d 1" % i)
+	check_eq(hud._note_texts, PackedStringArray(["c3 1", "c2 1", "c1 1", "goal"]), "the oldest count went, not the goal's note under it")
+	hud._note_until[2] += 1000  # counted on since
+	hud.note("news")
+	check_eq(hud._note_texts, PackedStringArray(["news", "c3 1", "c1 1", "goal"]), "the count that stood still the longest")
+	hud.recount("c2", "c2 2")
+	check_eq(hud._note_texts, PackedStringArray(["c2 2", "news", "c1 1", "goal"]), "one that went is there again at its next")
+	clear.call()
+	hud.recount("log", "log 1")
+	hud.recount("stone", "stone 1")
+	hud.recount("log", "log 2")
+	check_eq(hud._note_texts, PackedStringArray(["stone 1", "log 2"]), "two things: each its own note")
+	hud.recount("log", "log 3", true)
+	check_eq(hud._note_texts, PackedStringArray(["log 3", "stone 1"]), "and all of the one leaves the other's there")
+	clear.call()
+	hud.recount("whole", "whole 1")
+	hud.recount("whole", "whole 2", true)
+	hud.recount("count", "count 1")
+	hud.note("a")
+	hud.note("b")
+	hud.note("c")
+	check_eq(hud._note_texts, PackedStringArray(["c", "b", "a", "whole 2"]), "all of it is no count: the newer one under way went before it")
+	hud.note("d")
+	check_eq(hud._note_texts, PackedStringArray(["d", "c", "b", "a"]), "no count, all as long: the oldest")
+	clear.call()
+	hud.note("goal", Config.NOTE_GOAL_MS)
+	for text: String in ["a", "b", "c"] as Array[String]:
+		hud.note(text)
+	hud._note_until[3] -= 1000  # said a second ago, the others nearly two
+	for i: int in 3:
+		hud._note_until[i] -= 1900 + i
+	hud.note("d")
+	check_eq(hud._note_texts, PackedStringArray(["d", "c", "b", "goal"]), "no count: the one most read, not the oldest")
+	hud._note_until[3] = Time.get_ticks_msec() + 4500  # more left than any short one has, but read for longer
+	hud._note_until[2] = Time.get_ticks_msec() + 3000
+	hud._note_until[1] = Time.get_ticks_msec() + 3000
+	hud.note("e")
+	check_eq(hud._note_texts, PackedStringArray(["e", "d", "c", "b"]), "a short one just said is not thrown away for a goal's read long since")
+	clear.call()
 
 
 ## Two ask for the same thing: one note, all of it only when there is enough for both, and what is left after one has his.
@@ -479,6 +529,39 @@ func _check_one_name(main: Main) -> void:
 	check_eq(shown.call(true), "", "he speaks: none, not the fox's")
 	# he looks away from both, who are as near as before
 	toward.call(feet + Vector2(0, -20))
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "a moment longer the one F was for")
+	for i: int in Main.F_NAME_TICKS:
+		shown.call(true)
 	check_eq(shown.call(true), NamesKo.beast(&"lamp_fox"), "F for neither: the nearest that shows")
 	check_eq(shown.call(), NamesKo.villager(&"farmer"), "and when he has spoken his again: the nearer")
+	# F for the fox no more, the farmer nearer
+	farmer.position = feet + Vector2(0, -8)
+	toward.call(fox.sim.pos)
+	check_eq(shown.call(), NamesKo.beast(&"lamp_fox"), "the fox's again")
+	var at: Vector2 = fox.sim.pos
+	main.beasts.beasts[1].sim.pos = feet + Vector2(200, 0)
+	fox.sim.pos += Vector2(0, 200)
+	var kept: int = 0
+	while kept < 100 and shown.call() == NamesKo.beast(&"lamp_fox"):
+		kept += 1
+	check_eq(kept, Main.F_NAME_TICKS - 1, "F is for nobody: its name stays some ticks")
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "then it is the nearest's")
+	fox.sim.pos = at
+	check_eq(shown.call(), NamesKo.beast(&"lamp_fox"), "F is for the fox")
+	main.player.vitals.life = Vitals.Life.DOWN
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "he lies there: F is for nobody, at once")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	shown.call()
+	var friend: Player = Player.new()
+	friend.setup(main.world.data, "cleric", main.player.sim_position + Vector2(6, 0))
+	friend.vitals.life = Vitals.Life.DOWN
+	main.allies.append(friend)
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "one lies beside him: F is the revive's, and the nearest's name shows")
+	main.allies.erase(friend)
+	friend.free()
+	farmer.position = feet + Vector2(0, 10)
+	check_eq(shown.call(), NamesKo.villager(&"farmer"), "F is for the farmer")
+	main.folk._last[0].dances = true
+	check_eq(shown.call(), "", "in the ring he has no name, and no other's shows for his")
+	main.folk._last[0].dances = false
 	main.player.aim_sector = sector
