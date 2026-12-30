@@ -31,6 +31,8 @@ const GAP_PX: float = 13.0
 const HEARS_PX: float = 8.0 * Config.TILE
 const LAG_PX: float = 110.0
 const WARY_PX: float = 40.0
+## How long they run from one who struck from farther off than they see anybody (ticks; else a deer's own `flee_ticks`): out of a bow's reach.
+const LONG_RUN: int = 200
 ## Driven against something they stand for so long (ticks), then each breaks out where it is open for the farthest (px, at the most looked for), past him if
 ## need be, and minds nobody for a while (ticks). How near two of them stand (px), and how fast one makes room (px a tick).
 const SHUT_TICKS: int = 50
@@ -136,6 +138,7 @@ var _came: int = -1
 var _side_tries: int = 0
 var _wait: int = 0
 var _run_apart: bool = false
+var _long: bool = false
 var _quiet: int = 0
 var _rank: Dictionary[int, int] = {}
 ## How long one has stood shut in, by its id, and how long it still breaks out (below 0).
@@ -434,6 +437,12 @@ func _go(h: Creatures, c: CreatureSim, to: Vector2) -> void:
 		h._walk(c, Vector2(toward), CATCH_UP if c.pos.distance_to(to) > 2.0 * Config.TILE else c.num_f("walk_speed"), Creatures.FLEE_TURNS)
 
 
+## How long they run this time (ticks).
+func run_ticks() -> int:
+	var own: int = Config.CREATURES[KIND]["flee_ticks"]
+	return LONG_RUN if _long else own
+
+
 ## One tick of `c` in flight (Creatures._step_one), `near`: whom it sees near it.
 func flee(h: Creatures, c: CreatureSim, near: Player) -> void:
 	var shut: int = _shut.get(c.id, 0)
@@ -495,6 +504,7 @@ static func _is_way(h: Creatures, a: Vector2, b: Vector2) -> bool:
 ## `c` bolted from `from` (Creatures.bolt): who is near it and not running yet runs too, the way that leads the herd from there.
 func startle(h: Creatures, c: CreatureSim, from: Vector2) -> void:
 	var mine: Array[CreatureSim] = members(h)
+	_long = c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
 	var way: Vector2 = Vector2.ZERO
 	for m: CreatureSim in mine:
 		way += (m.pos - from) / mine.size()

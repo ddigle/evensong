@@ -262,7 +262,7 @@ func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 				if near != null:
 					c.flee_from = near.sim_position
 				_step_flee(c)
-			if c.state_ticks >= c.num_i("flee_ticks"):
+			if c.state_ticks >= (deer.run_ticks() if c.of_herd() else c.num_i("flee_ticks")):
 				_set_state(c, CreatureSim.State.REST)
 			return
 		CreatureSim.State.REST:
