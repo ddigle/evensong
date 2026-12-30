@@ -18,14 +18,16 @@ const CROWD_BITS: float = 0.42
 const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
 
-## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. A blow's ring breaks into shards and leaves cracks, with no
-## flower and no light that floats; while a skill heals, green pluses rise out of its place, and nothing else has a plus or that green.
+## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
+## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
+## out of its place, and nothing else has a plus or that green.
 const PLUS: PackedStringArray = ["..kkk..", "..kgk..", "kkkgkkk", "kgggggk", "kkkgkkk", "..kgk..", "..kkk.."]
 const PLUS_HUES: Dictionary = {"g": Color(0.74, 1.0, 0.5), "k": Color(0.1, 0.24, 0.1)}
 ## PROVISIONAL (by eye): how many of them there are at once in a place one unit in radius, and at the most; how long one rises (s).
 const PLUSES: float = 4.0
 const PLUSES_MOST: int = 16
 const PLUS_RISES: float = 1.4
+const PLUS_ENDS: float = 0.2  # so long before a blow in the same place the last is gone: a plus among shards says both
 ## --test-cast-look: the pictures as they were, the rule with the forest's old green, the rule.
 enum Look { OLD, GREEN, RULE }
 
@@ -501,10 +503,12 @@ static func vine(pts: PackedVector3Array, thick: float, low: Color, tip: Color) 
 	return m.done()
 
 
-## No more of them; what flies ends its way.
-func still(p: GPUParticles3D) -> void:
+## No more of them; what flies ends its way, all of it within `sec` (0: in its own time).
+func still(p: GPUParticles3D, sec: float = 0.0) -> void:
 	p.emitting = false
-	drop(p, p.lifetime + 0.1)
+	if sec > 0.0:
+		p.speed_scale = p.lifetime / sec
+	drop(p, sec if sec > 0.0 else p.lifetime + 0.1)
 
 
 ## Where the 3D view has world px `at`, `up` units over the ground.

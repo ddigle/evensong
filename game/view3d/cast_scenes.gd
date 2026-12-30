@@ -370,11 +370,16 @@ func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 		s.mending = mend(at, c.radius * PX)
 
 
+## Its pluses are gone when the blow comes.
+func window_waits(c: ChoiceCasts.Cast, s: Show) -> void:
+	if s.mending != null and seconds(c.lands_at(0) - c.age) <= PLUS_ENDS + 0.05:
+		still(s.mending, PLUS_ENDS)
+		s.mending = null
+
+
 func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var mid: Vector3 = s.blade.position
-	if s.mending != null:
-		still(s.mending)
 	_shake(at, SHAKE_GREAT)
 	s.blade.set_instance_shader_parameter(&"there", 1.0)
 	run(s.blade, &"flare", 1.0, 3.2, 0.1)

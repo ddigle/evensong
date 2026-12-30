@@ -73,7 +73,7 @@ var _dark_to: float = 0.0
 var _shows: Dictionary[int, Show] = {}
 var _coils: Array[Coil] = []
 var _of: Arena  # the arena `_coils` and `_mends` are in
-var _mends: Dictionary[int, GPUParticles3D] = {}  # a blessing's pluses, by its zone's id
+var _mends: Dictionary[int, GPUParticles3D] = {}  # the pluses of what heals on the ground, by the zone's id
 var _warm: bool = false
 var _aims: Array[MeshInstance3D] = []
 var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
@@ -131,7 +131,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			on[c.id] = true
 			_go(c, a)
 	_hold_on()
-	_bless(a)
+	_mend_zones(a)
 	share_light()
 	crowded(a.casts.list if a != null else [] as Array[ChoiceCasts.Cast], [BEAM, MARK, DOME, ROSE_FLOOR, SOLID], delta)
 	for id: int in _shows.keys():
@@ -141,13 +141,11 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_dark_to = 0.0
 
 
-## A blessing heals all the while and its picture had no plus (the heal's and the mist's have): they rise out of it, wherever it goes.
-func _bless(a: Arena) -> void:
+## The blessing and the mist heal all the while: the pluses rise out of them, wherever they go.
+func _mend_zones(a: Arena) -> void:
 	var on: Dictionary[int, bool] = {}
 	if a != null and plain() != Look.OLD:
 		for z: Arena.Zone in a.zones:
-			if z.kind != Arena.ZoneKind.BLESSING:
-				continue
 			on[z.id] = true
 			if not _mends.has(z.id):
 				_mends[z.id] = mend(z.pos, z.radius * PX)
@@ -226,6 +224,8 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		bulwark_struck(c, s)
 	elif c.skill == Skills.UPHEAVAL:
 		_rocks_stand(c, s)
+	elif c.skill == Skills.ROSE_WINDOW:
+		window_waits(c, s)
 	elif c.skill == Skills.NIGHT_FOREST and a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
 		_roots_out(c, s, a)
 	home = null

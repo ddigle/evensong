@@ -1,6 +1,6 @@
 extends SceneTree
 ## What each skill does with nobody near, for people who are asked whether it strikes or heals: no word and no box of the HUD in the picture. The choice
-## skills in the looks of CastFx.Look (--looks=0,2), then the class's 1, 2 and R in the last of them (the blessing in each).
+## skills in the looks of CastFx.Look (--looks=0,2), then the class's 1, 2 and R in the last of them (the blessing and the mist in each).
 ## Pictures: OUT/<skill>_<look>_<n>_<ticks after it began>.png. Prints a line a skill: whether it went.
 
 const KEYS: Dictionary[int, StringName] = {Skills.Slot.IDENTITY: &"skill_1", Skills.Slot.WEAPON: &"skill_2", Skills.Slot.SIGNATURE: &"skill_signature"}
@@ -39,7 +39,7 @@ func _go() -> void:
 	for slot: int in KEYS:
 		for at: String in looks:
 			var id: StringName = Skills.kit_skill(p.class_id(), slot) if p.class_id() != "herbalist" or slot != Skills.Slot.IDENTITY else &""  # no picture of a flask she throws
-			if not id.is_empty() and (at == looks[-1] or id == Skills.BLESSING):
+			if not id.is_empty() and (at == looks[-1] or id == Skills.BLESSING or id == Skills.HEALING_MIST):
 				CliOptions.current().test_cast_look = at.to_int()
 				await _press(id, KEYS[slot], at)
 	print("MEANING done")
@@ -107,7 +107,8 @@ func _press(id: StringName, key: StringName, at: String) -> void:
 		await _shot("%s_%s_%d_%03d" % [id, at, i + 1, t])
 	while not a.zones.is_empty():
 		a.zones.clear()
-	await _wait(90)
+	p.vitals.hp = Config.PLAYER_HP_MAX  # now, or the next skill's picture has the motes of it
+	await _wait(120)
 
 
 func _key(what: StringName) -> void:

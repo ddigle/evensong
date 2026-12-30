@@ -2189,7 +2189,7 @@ static func _pluses(under: Node) -> int:
 
 
 ## What strikes is sharp, what heals lets pluses rise (CastFx.Look): of all choice skills the rose window alone has them, as long as it heals and no longer; a
-## blessing has them wherever it goes; every blow's ring breaks into shards.
+## blessing and a mist have them wherever they go; every blow's ring breaks into shards.
 func _check_signs(a: Arena, p: Player, view: View3D) -> void:
 	for look: int in [CastFx.Look.OLD, CastFx.Look.GREEN, -1] as Array[int]:
 		CliOptions.current().test_cast_look = look
@@ -2221,18 +2221,20 @@ func _check_signs(a: Arena, p: Player, view: View3D) -> void:
 			a.casts.clear()
 			view.casts.follow(a, true, 0.016)
 			a.heretics.erase(foe)
-	var z: Arena.Zone = Arena.Zone.new()
-	z.id = 77
-	z.pos = p.sim_position
-	z.radius = 40.0
-	a.zones.append(z)
-	view.casts.follow(a, true, 0.016)
-	z.pos += Vector2(16, 0)
-	view.casts.follow(a, true, 0.016)
-	check(view.casts._mends.size() == 1 and view.casts._mends[77].position.is_equal_approx(view.casts.over(z.pos, 0.2)), "a blessing's pluses go with it")
-	a.zones.erase(z)
-	view.casts.follow(a, true, 0.016)
-	check(view.casts._mends.is_empty(), "and end with it")
+	for kind: int in Arena.ZoneKind.values():
+		var z: Arena.Zone = Arena.Zone.new()
+		z.id = 77 + kind
+		z.kind = kind
+		z.pos = p.sim_position
+		z.radius = 40.0
+		a.zones.append(z)
+		view.casts.follow(a, true, 0.016)
+		z.pos += Vector2(16, 0)
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._mends.size() == 1 and view.casts._mends[z.id].position.is_equal_approx(view.casts.over(z.pos, 0.2)), "zone %d: its pluses go with it" % kind)
+		a.zones.erase(z)
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._mends.is_empty(), "zone %d: and end with it" % kind)
 	p.skills.choice = &""
 
 
