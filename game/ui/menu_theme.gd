@@ -10,6 +10,10 @@ const BUTTON: Color = Color(0.18, 0.12, 0.10)
 const BUTTON_HOVER: Color = Color(0.25, 0.17, 0.12)
 const DISABLED_INK: Color = Color(0.45, 0.40, 0.36)
 const ERROR_INK: Color = Color(0.93, 0.45, 0.36)
+## A slider's filled part while it is not the one picked. FRAME's brown with the engine's grey knob on it was read as switched off or locked (art.md).
+const FILLED: Color = Color(0.72, 0.56, 0.28)
+## IMPL: a slider's knob (px), its dark edge in it.
+const KNOB: Vector2i = Vector2i(5, 11)
 
 static var _theme: Theme
 
@@ -55,11 +59,22 @@ static func _make() -> Theme:
 	t.set_stylebox(&"panel", &"PanelContainer", _box(PANEL, FRAME, 8, 6))
 	t.set_stylebox(&"panel", &"Panel", _box(PANEL, FRAME, 8, 6))
 	t.set_stylebox(&"slider", &"HSlider", _box(Color(0.05, 0.03, 0.03), FRAME, 0, 2))
-	t.set_stylebox(&"grabber_area", &"HSlider", _box(FRAME, FRAME, 0, 2))
+	t.set_stylebox(&"grabber_area", &"HSlider", _box(FILLED, FILLED, 0, 2))
 	t.set_stylebox(&"grabber_area_highlight", &"HSlider", _box(UiText.GOLD, UiText.GOLD, 0, 2))
+	t.set_icon(&"grabber", &"HSlider", _knob(UiText.INK))
+	t.set_icon(&"grabber_highlight", &"HSlider", _knob(UiText.GOLD))
+	t.set_icon(&"grabber_disabled", &"HSlider", _knob(DISABLED_INK))
 	t.set_constant(&"separation", &"VBoxContainer", 3)
 	t.set_constant(&"separation", &"HBoxContainer", 4)
 	return t
+
+
+## A slider's knob of `ink`.
+static func _knob(ink: Color) -> ImageTexture:
+	var img: Image = Image.create_empty(KNOB.x, KNOB.y, false, Image.FORMAT_RGBA8)
+	img.fill(BG)
+	img.fill_rect(Rect2i(Vector2i.ONE, KNOB - Vector2i(2, 2)), ink)
+	return ImageTexture.create_from_image(img)
 
 
 static func label(text: String, color: Color = UiText.INK) -> Label:
