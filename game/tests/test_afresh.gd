@@ -147,9 +147,19 @@ func _open(world: String, who: String = "runner", class_id: String = "", flags: 
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + world, "--character=" + who, "--test-no-spawns", "--seed=7"] + ([] if class_id.is_empty() else ["--class=" + class_id])) + flags)
 	add_node(main)
-	await await_frames(4)
+	await _pass(main, 4)
 	main.player.local_input = false
 	return main
+
+
+## `n` frames and as many steps of the rules: a machine that draws quickly runs none between two frames.
+func _pass(main: Main, n: int) -> void:
+	var to: int = main._ticks_run + n
+	await await_frames(n)
+	for i: int in 60:
+		if main._ticks_run >= to:
+			break
+		await tree.physics_frame
 
 
 func _quit(main: Main) -> void:
@@ -184,27 +194,27 @@ func _check_run() -> void:
 	check(_read().vow.afresh == "first", "in his file at once")
 	main.world_progress().day = 3
 	main.hud.set_open(true)
-	await await_frames(2)
+	await _pass(main, 2)
 	check(main.hud.worn.visible and main.hud.worn.run_said() == NamesKo.AFRESH_NOW.format({"n": 3}), "the bag open: the gear window says which day it is ('%s')" % main.hud.worn.run_said())
 	main.hud.set_open(false)
 	main.hud._note_texts.clear()
-	await await_frames(3)
+	await _pass(main, 3)
 	check(main.hud._note_texts.is_empty(), "no word of a day gone by")
 	_quit(main)
 	main = await _open("first")
 	check(main.vow.afresh == "first" and _said(main, "빈손") == 0 and main.world_progress().day == 3, "come back to it: it goes on, unsaid")
 	main.world_progress().defeat_boss()
-	await await_frames(2)
+	await _pass(main, 2)
 	check(main.vow.afresh == "first" and _said(main, "빈손") == 0, "the leader fell: it goes on")
 	main.world_progress().day = 12
 	main.world_progress().defeat_boss2()
 	main.hud.note(NamesKo.SAINT_FELL)  # as his fight says it
-	await await_frames(3)
+	await _pass(main, 3)
 	check(main.vow.afresh.is_empty() and main.vow.fewest == 12 and main.vow.names == ([ONCE] as Array[StringName]), "the saint fell on the twelfth day: done, a name (%s)" % [main.vow.names])
 	check(main.hud.noting(NamesKo.SAINT_FELL) and _said(main, "빈손") == 0, "his fall is said, and not the run's end over it (%s)" % main.hud._note_texts)
 	check_eq(_told(main), [NamesKo.afresh_done(12, 0), NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(&"sword_t2", 0, ONCE, "paladin")})], "told, one after the other: the days and the name")
 	main.hud.set_open(true)
-	await await_frames(2)
+	await _pass(main, 2)
 	check(main.hud.worn.visible and main.hud.worn.run_said().is_empty(), "the gear window says no day any more")
 	var kept: Vow = _read().vow
 	check(kept.afresh.is_empty() and kept.fewest == 12 and kept.names == main.vow.names, "and in his file")
@@ -221,7 +231,7 @@ func _check_run() -> void:
 		main.hud._note_texts.clear()
 		main.world_progress().day = day
 		main.world_progress().defeat_boss2()
-		await await_frames(3)
+		await _pass(main, 3)
 		var told: Array[String] = _told(main)
 		check_eq([main.vow.fewest, main.vow.names.size(), told[0], told.size()], [row[2], row[3], NamesKo.afresh_done(day, before), 2 if world == "third" else 1], "%s: done on day %d (%s)" % [world, day, told])
 		_quit(main)
@@ -286,7 +296,7 @@ func _check_ended() -> void:
 	_write(c)
 	var main: Main = await _open("visit")
 	check(main.vow.afresh.is_empty() and main.vow.fewest == 9 and _said(main, NamesKo.AFRESH_ELSEWHERE) == 1, "in another world: over, and why (%s)" % main.hud._note_texts)
-	await await_frames(2)
+	await _pass(main, 2)
 	check(_read().vow.afresh.is_empty() and _read().vow.fewest == 9, "and in his file")
 	# A session.
 	main.vow.afresh = main.world_name
@@ -315,7 +325,7 @@ func _check_ended() -> void:
 	main.hud._note_texts.clear()
 	main.player.vitals.life = Vitals.Life.DOWN
 	main.player.vitals.die_now()
-	await await_frames(2)
+	await _pass(main, 2)
 	check(main.vow.afresh == main.world_name and _said(main, "빈손") == 0, "a death does not end it")
 	_quit(main)
 	# The world he ran in was deleted from the folder, and one of its name is made: with full hands that is no run.
