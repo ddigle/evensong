@@ -22,6 +22,8 @@ func run() -> Array[String]:
 	check(QuietRooms.roams(4, _set_of(true).sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2).is_empty(), "a dungeon with no two deep rooms joined by deep ground has no pack")
 	_check_claims()
 	_check_come()
+	_check_dens()
+	_check_den_told()
 	_check_walled()
 	_check_shut_in()
 	_check_pick()
@@ -273,6 +275,119 @@ func _check_come() -> void:
 		check(Roamers._unseen(w, far[0], [_player(w.data, DungeonGen.arrival_point(w.data))]), "far and unseen: there")
 
 
+## Purifies the floor of `room` but for `keep` corrupted tiles.
+static func _purify(d: WorldData, room: Rect2i, keep: int = 0) -> void:
+	for c: Vector2i in BuriedRoom.cells(room):
+		if Purify.is_corrupted(d, c):
+			keep -= 1
+			if keep < 0:
+				d.set_value(WorldData.Layer.CORRUPTION, c, 0)
+
+
+## A pack comes up only in a room with ROAM_DEN_TILES corrupted tiles or more; with no such room left none comes, and nothing waits for one.
+func _check_dens() -> void:
+	for wide: bool in [false, true]:
+		var a: Arena = _arena(5, wide)
+		var r: Roamers = a.roamers
+		var dens: Array[Rect2i] = Roamers.dens(a.data, r.stops)
+		if not check(dens.size() >= 2 and Roamers.may_come(a.data), "setup: more than one den (%d of %d rooms)" % [dens.size(), r.stops.size()]):
+			return
+		var last: Rect2i = dens[0 if wide else 1]  # far from the stairs, where he stands
+		for room: Rect2i in r.stops:
+			_purify(a.data, room, Config.ROAM_DEN_TILES if room == last else Config.ROAM_DEN_TILES - 1)
+		check(range(r.stops.size()).all(func(i: int) -> bool: return r.bears(a, i) == (r.stops[i] == last)) and Roamers.may_come(a.data), "one den left")
+		var ps: Array[Player] = [_player(a.data, DungeonGen.arrival_point(a.data))]
+		for n: int in 3:
+			r.wait = 1
+			a.elite_rest = 0
+			a.heretics.clear()
+			_till_pack(a, ps, Roamers.TRIES_TICKS)
+			if not check(r.lead != null and last.has_point(Aim.feet_cell(r.lead.pos)) and r.den == last, "pack %d comes up in it" % n):
+				return
+			r.lead.state = HereticSim.State.DEAD
+			r.lead.hp = 0
+			a.step(ps)
+		_purify(a.data, last, Config.ROAM_DEN_TILES - 1)
+		var id: int = 0
+		var deep: Vector2i = a.deep_cells().keys()[0]
+		while not a.roll_elite(id, deep):
+			id += 1
+		r.wait = 0
+		a.elite_rest = 0
+		check(not Roamers.may_come(a.data) and not r.claims(a) and a.take_elite(id, deep), "none left: no elite waits for a pack")
+		a.elite_rest = 0
+		a.heretics.clear()
+		r.wait = 1
+		var packs: int = r.packs
+		check(_till_pack(a, ps, 2 * Roamers.TRIES_TICKS) == 2 * Roamers.TRIES_TICKS and r.packs == packs and a.stat("spawned") > 0, "and no pack comes, only the others")
+	var tomb: WorldData = _with_tomb(TOMB_WORLD).data
+	var rooms: Array[Rect2i] = QuietRooms.roams(TOMB_WORLD, tomb.size, Config.MAP_DUNGEON2)
+	var grave: Rect2i = Tomb.on(tomb)
+	if check(grave.has_area() and rooms.any(func(room: Rect2i) -> bool: return room.intersects(grave)), "setup: a room with the tomb in it"):
+		check(Roamers.dens(tomb, rooms).all(func(room: Rect2i) -> bool: return not room.intersects(grave)), "the tomb's room is no den")
+		for room: Rect2i in Roamers.dens(tomb, rooms):
+			_purify(tomb, room)
+		check(rooms.any(func(room: Rect2i) -> bool: return Roamers.is_den(tomb, room)) and not Roamers.may_come(tomb), "the others purified: none comes")
+	var bare: WorldData = DungeonGen.build(4, _set_of(true).sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+	check(not Roamers.may_come(bare), "nor to a world with no rooms for one")
+
+
+## The leader's fall tells which room its pack came from, as long as that is a den; a den purified is told with how many are left, but not in a game that
+## finds it so, nor one that was only walled off.
+func _check_den_told() -> void:
+	var told: Array = []
+	var a: Arena = _pack(5, true, 6)
+	a.told.connect(func(note: int, cell: Vector2i, n: int) -> void: told.append([note, cell, n]))
+	var r: Roamers = a.roamers
+	var ps: Array[Player] = [_him]
+	var from: Rect2i = r.den
+	while r.stops[r.at] == from or not r.lead.march.is_empty() or from.has_point(Aim.feet_cell(r.lead.pos)):
+		_alone(a)
+		a.step(ps)
+	told.clear()
+	r.lead.hp = 0
+	r.lead.state = HereticSim.State.DEAD
+	a.step(ps)
+	check_eq(told, [[NetProtocol.Note.PACK_DEN, from.get_center(), 0]], "the leader dead: the room it came from, not the one it fell in")
+	var dens: Array[Rect2i] = Roamers.dens(a.data, r.stops)
+	told.clear()
+	_wall_in(a.data, dens[0])
+	for t: int in 2 * Roamers.LOOK_TICKS:
+		_alone_none(a)
+		a.step(ps)
+	check(told.is_empty(), "walled off it is no quieter than before: nothing said (%s)" % [told])
+	for i: int in dens.size():
+		told.clear()
+		_purify(a.data, dens[i])
+		for t: int in 2 * Roamers.LOOK_TICKS:
+			_alone_none(a)
+			a.step(ps)
+		check_eq(told, [[NetProtocol.Note.DEN_QUIET, dens[i].get_center(), dens.size() - 1 - i]], "den %d purified: told once, with how many are left" % i)
+	told.clear()
+	var later: Arena = Arena.new()
+	later.setup(a.data, 5)
+	WorldRules.setup_arena(later, K.pinned("day"), null, CliOptions.parse(PackedStringArray()))
+	later.told.connect(func(note: int, cell: Vector2i, n: int) -> void: told.append([note, cell, n]))
+	for t: int in 2 * Roamers.LOOK_TICKS + 2:
+		_alone_none(later)
+		later.step(ps)
+	check(told.is_empty(), "the world opened again: nothing said (%s)" % [told])
+	var b: Arena = _pack(5, false)
+	b.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: told.append(note))
+	_purify(b.data, b.roamers.den)
+	b.roamers.lead.hp = 0
+	b.roamers.lead.state = HereticSim.State.DEAD
+	b.step([_him] as Array[Player])
+	check(b.roamers.lead == null and not told.has(NetProtocol.Note.PACK_DEN), "its den quiet meanwhile: nothing said of it")
+
+
+## Nobody left in it, and nobody comes.
+static func _alone_none(a: Arena) -> void:
+	a.heretics.clear()
+	a.spawn_timer = 0
+	a.roamers.wait = 1000
+
+
 ## Built walls all round `floor`. How many.
 static func _wall_in(d: WorldData, floor: Rect2i) -> int:
 	var n: int = 0
@@ -420,7 +535,10 @@ func _check_fight() -> void:
 			on_top += int(_closest(r) < 1.5 * Config.TILE)
 	check(walked > 60 and on_top * 2 < walked, "one behind the other again (on top of each other %d of %d ticks)" % [on_top, walked])
 	check(r.legs > legs and r.lead.state == HereticSim.State.IDLE, "he is gone: they walk on (%d ways)" % (r.legs - legs))
-	check(r.others.all(func(h: HereticSim) -> bool: return h.pos.distance_to(r.lead.pos) < 10.0 * Config.TILE), "together again")
+	var far: float = 0.0
+	for h: HereticSim in r.others:
+		far = maxf(far, h.pos.distance_to(r.lead.pos))
+	check(far < (Config.ROAM_APART_TILES * Config.ROAM_PACK + 4.0) * Config.TILE, "together again (%.0f px)" % far)
 
 
 ## Whoever comes upon them as they set out has all of them on him, the one too that has yet to set out and sees nothing from where it stands (world 8).
@@ -794,3 +912,9 @@ func _check_main() -> void:
 	check(not main.hud._note_texts.has(NamesKo.PACK_HOWLS), "a howl far from him: not told")
 	a.told.emit(NetProtocol.Note.PACK_HOWLS, here + Vector2i(4, 0), 0)
 	check_eq(main.hud._note_texts.count(NamesKo.PACK_HOWLS), 1, "near him: told")
+	a.told.emit(NetProtocol.Note.PACK_DEN, here + Vector2i(-30, 0), 0)
+	check(main.hud._note_texts.has(NamesKo.PACK_DEN.format({"at": "서쪽 30칸"})), "its den: the way there and how far, from him (%s)" % [main.hud._note_texts])
+	a.told.emit(NetProtocol.Note.DEN_QUIET, here, 2)
+	check(main.hud._note_texts.has(NamesKo.DEN_QUIET.format({"n": 2})), "one purified: how many are left")
+	a.told.emit(NetProtocol.Note.DEN_QUIET, here, 0)
+	check(main.hud._note_texts.has(NamesKo.DENS_QUIET), "the last one")
