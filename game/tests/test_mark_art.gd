@@ -223,6 +223,17 @@ func _view_of(a: Arena) -> CombatView:
 func _check_shots() -> void:
 	check(ShotArt.column_of(Vector2.RIGHT) == 0 and ShotArt.column_of(Vector2.DOWN) == 8 and ShotArt.column_of(Vector2.LEFT) == 16
 		and ShotArt.column_of(Vector2.UP) == 24 and ShotArt.column_of(Vector2.from_angle(-0.01)) == 0, "a column per direction, clockwise from east")
+	# A new map's low camera shows the ground flat: a shot lies as its way is seen, not as it is on the map.
+	var cam: MapCam = MapCam.now
+	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE] as Array[MapCam]:
+		MapCam.now = look
+		var off: float = 0.0
+		for i: int in 64:
+			var way: Vector2 = Vector2.from_angle(TAU * i / 64.0)
+			var seen: float = Vector2(way.x * look.depth, way.y * look.sine).angle()
+			off = maxf(off, absf(angle_difference(TAU * ShotArt.column_of(way) / ShotArt.DIRS, seen)))
+		check(off <= TAU / ShotArt.DIRS / 2.0 + 0.001, "tilt %.1f: a shot lies along the way it is seen to go (%.1f degrees off)" % [look.tilt, rad_to_deg(off)])
+	MapCam.now = cam
 	var none: Array[Player] = []
 	var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 30)))
 	var arrow: Arena.Shot = _shot(a, Combat.Kind.ARROW, Vector2.DOWN, false)

@@ -144,7 +144,7 @@ func sync() -> void:
 		if n == null:
 			n = _sprite("HereticBolt_%d" % b.id, "bolt")
 			var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-			sp.rotation = b.dir.angle()
+			sp.rotation = Ground3D.lies_at(b.dir)
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
@@ -261,7 +261,7 @@ func _sync_spits() -> void:
 		if n == null:
 			n = _sprite("RootSpit_%d" % b.id, "spit")
 			for part: Node in n.get_children():
-				(part as Sprite2D).rotation = b.dir.angle()
+				(part as Sprite2D).rotation = Ground3D.lies_at(b.dir)
 				(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 				(part as Sprite2D).offset = _fx_offset("spit")
 			n.set_meta(&"spit", b)
