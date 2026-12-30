@@ -1120,7 +1120,7 @@ const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴
 ## A villager's word the day before (VillagerTalk.Visit.tells_of_deer). PROVISIONAL words.
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
-const FLOCK_DOWN: String = "약초가 돋은 들에 참새 떼가 내려앉았습니다 · {way}"
+const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습니다 · {way}"
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
@@ -1265,8 +1265,9 @@ static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
-static func flock_down(way: Vector2) -> String:
-	return FLOCK_DOWN.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+## `herbs`, `mushrooms`: which of the two stand there.
+static func flock_down(way: Vector2, herbs: bool, mushrooms: bool) -> String:
+	return FLOCK_DOWN.format({"what": "약초와 버섯이" if herbs and mushrooms else ("버섯이" if mushrooms else "약초가"), "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 ## `side`: RigData.Dir's order (DeerHerd.side_of).

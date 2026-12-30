@@ -246,7 +246,8 @@ func _check_told() -> void:
 	main.player.data = WorldData.new(Vector2i(20, 20))
 	check(_words(main).is_empty(), "below: not yet")
 	main.player.data = home
-	check_eq(_words(main), NamesKo.flock_down(Morning.middle_px(cells[0]) - far), "up again: told, with the way")
+	check_eq(_words(main), NamesKo.flock_down(Morning.middle_px(cells[0]) - far, true, true), "up again: told, with the way")
+	check(NamesKo.flock_down(far, false, true).begins_with("버섯이 돋은 들에") and NamesKo.flock_down(far, true, false).begins_with("약초가 돋은 들에"), "and what stands there")
 	check(_words(main).is_empty(), "once")
 	main._flock_told = 0
 	main.player.sim_position = Morning.middle_px(cells[0]) + Vector2(0.0, 60.0)
