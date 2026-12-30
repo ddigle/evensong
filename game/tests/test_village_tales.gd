@@ -283,11 +283,13 @@ func _check_played(kind: int) -> void:
 	check(Cards3D.bodies().has((yard.tale_things[&"farmer"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"scarecrow", "props") != null, "%s: a solid stands for its picture" % name)
 	var said: String = NamesKo.tale_new(&"farmer", at - main.player.sim_position)
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	_all_told(main)
 	check(main.hud._note_texts.has(said), "%s: the morning tells of it: %s" % [name, said])
 	main.hud._note_texts.clear()
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main.step_day()
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	_all_told(main)
 	look.call()
 	check(_seeds(d) == 1 and not main.hud._note_texts.has(said) and yard.tale_things.has(&"farmer"), "%s: the next dawn no second seed, no second note" % name)
 	d.drops.clear()
@@ -336,6 +338,7 @@ func _check_stone(kind: int) -> void:
 	main.step_day()
 	look.call()
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	_all_told(main)
 	var at: Vector2 = VillageTales.foot(d, &"smith")
 	check(yard.tale_things.has(&"smith") and yard.tale_things[&"smith"].position == at and olds.all(func(part: VillageView.Part) -> bool: return not part.node.visible), "%s: the new one in its place" % name)
 	check(main.hud._note_texts.has(NamesKo.tale_new(&"smith", at - me.sim_position)) and not yard.tale_things.has(&"farmer"), "%s: the morning tells of it, and of no other" % name)
@@ -491,6 +494,13 @@ func _check_table_card() -> void:
 			wide.blocks.append([[NamesKo.villager(id), UiText.INK], [NamesKo.BOARD_PAYS.format({"money": most * each}), UiText.DIM]])
 			wide.blocks.append([["", UiText.INK], [NamesKo.wanted_of(item, most, most), UiText.INK]])
 			check(InfoCard.rows_of(wide).size() == 2, "%s, %s: two rows" % [id, item])
+
+
+## Tells the rest of the morning's words, each as its time comes.
+func _all_told(main: Main) -> void:
+	for i: int in 6:
+		main._ticks_run += Main.MORNING_WORD_TICKS
+		main._note_morning()
 
 
 ## In the game: the innkeeper's table from the dawn after the seventh favour, on tiles that were shut before, and F at it.

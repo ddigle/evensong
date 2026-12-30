@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_kept_by_entrance()
 	await _check_entrance_told()
 	await _check_ring_told()
+	await _check_one_by_one()
 	await _check_kept_told()
 	await _check_guest_told()
 	return failures
@@ -227,6 +228,7 @@ func _check_entrance_told() -> void:
 		main.day_clock.set_ticks(DayClock.cycle() - 1)
 		main._show_daylight()
 		main.step_day()
+		_all_told(main)
 	check(main.spread != null and main.spread.entrance_open(), "the shrine stands")
 	dawn.call()
 	check(WildGrowth.entrance_herbs(d).is_empty() and not _says_herbs(main), "nothing comes while it does")
@@ -258,6 +260,55 @@ func _check_ring_told() -> void:
 	main._note_ring()
 	main._note_ring()
 	check_eq(main.hud._note_texts.count(said), 1, "up again: told of once")
+	main.queue_free()
+	await await_frames(1)
+
+
+## Tells the rest of the morning's words, each as its time comes.
+func _all_told(main: Main) -> void:
+	for i: int in 6:
+		main._ticks_run += Main.MORNING_WORD_TICKS
+		main._note_morning()
+
+
+## A morning that brings everything is told of one thing after the other, with the way from where he is by then; the road's word at once if he is below.
+func _check_one_by_one() -> void:
+	var was: Village.Kind = Village.new_kind
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds: no road
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	Village.new_kind = was
+	main.set_physics_process(false)
+	main.world_progress().day = 3
+	var notes: Hud = main.hud
+	check(PilgrimRoad.comes(3) and not PilgrimRoad.posts(main.world.data).is_empty(), "setup: the pilgrim is due")
+	var bring: Callable = func() -> void:
+		var m: Morning = Morning.new()
+		m.kept_at = main.player.sim_position + Vector2(0, -400)
+		m.tales = {&"farmer": main.player.sim_position + Vector2(400, 0)}
+		main.take_morning(m)
+		notes._note_texts.clear()
+		notes._note_until.clear()
+		main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+	bring.call()
+	check(notes._note_texts.size() == 2 and notes.noting(NamesKo.ring_kept(Vector2(0, -50))), "with the dawn's word one more: %s" % [notes._note_texts])
+	main._ticks_run += Main.MORNING_WORD_TICKS - 1
+	main._note_morning()
+	check_eq(notes._note_texts.size(), 2, "the next waits while that stands")
+	main.player.teleport(main.player.sim_position + Vector2(800, 0))
+	main._ticks_run += 1
+	main._note_morning()
+	check(notes._note_texts.size() == 3 and notes.noting(NamesKo.tale_new(&"farmer", Vector2(-50, 0))), "then it, the way it lies now: %s" % [notes._note_texts])
+	_all_told(main)
+	check(notes._note_texts.size() == 4 and notes._note_texts[0].contains("순례자"), "the road's last, each once: %s" % [notes._note_texts])
+	var home: WorldData = main.player.data
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	bring.call()
+	check(notes._note_texts.size() == 2 and notes._note_texts[0].contains("순례자"), "below: the road's at once: %s" % [notes._note_texts])
+	main.player.data = home
+	_all_told(main)
+	check(notes._note_texts.size() == 4, "and the rest when he is up")
 	main.queue_free()
 	await await_frames(1)
 
