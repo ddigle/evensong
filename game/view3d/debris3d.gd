@@ -60,11 +60,14 @@ const WOOD: Color = Color(0.45, 0.31, 0.18)
 ## What stops: an arrow knocks CHIPS bits off a wall or a trunk; a bolt of light goes to so many shards on a wall, and to so many where its way is over,
 ## gone in SHARDS_SEC. Fewer, smaller and darker than what a hit shows (○: it must not look like one). PROVISIONAL (by eye).
 const CHIPS: int = 3
+const CHIPS_FAR: int = 2  # of them out into the room, seen before its floor and not before the wall
+const FRESH: float = 1.45  # how much lighter than what it comes off: it is newly broken
 const CHIPS_SEC: float = 0.4
 const SHARDS: int = 5
 const SHARDS_SPENT: int = 3
 const SHARDS_SEC: float = 0.28
-const SHARD: Color = Color(0.86, 0.66, 0.34)
+const SHARD: Color = Color(0.86, 0.6, 0.22)
+const SHARD_GLOW: Color = Color(0.86, 0.66, 0.34)  # what it throws on the wall
 const SHARD_LIGHT: float = 0.16
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
@@ -91,6 +94,7 @@ static var _puff: QuadMesh
 static var _ash: ParticleProcessMaterial
 static var _flake: QuadMesh
 static var _chip: ParticleProcessMaterial  # _flung out of one point
+static var _chip_far: ParticleProcessMaterial
 static var _shard: ParticleProcessMaterial
 static var _gleam: QuadMesh
 static var _mend: ParticleProcessMaterial
@@ -333,9 +337,11 @@ func chips(d: WorldData, c: Vector2i, at: Vector2, up: float, way: Vector2) -> v
 		return
 	if _bits == null:
 		_make()
-	var p: GPUParticles3D = _once(CHIPS, CHIPS_SEC, _chip, _box, ground.at(at, up / MapCam.now.rise))
-	p.rotation.y = _turn(-way)
-	_tint(p, made_of(d, c))
+	var of: Color = made_of(d, c)
+	for far: bool in [true, false]:
+		var p: GPUParticles3D = _once(CHIPS_FAR if far else CHIPS - CHIPS_FAR, CHIPS_SEC, _chip_far if far else _chip, _box, ground.at(at, up / MapCam.now.rise))
+		p.rotation.y = _turn(-way)
+		_tint(p, Color(of.r * FRESH, of.g * FRESH, of.b * FRESH))
 
 
 ## What cell `c` of `d` is made of: a trunk, what somebody built, the rock of that map (a pillar too).
@@ -359,7 +365,7 @@ func shards(at: Vector2, up: float, way: Vector2, walled: bool) -> void:
 	var p: GPUParticles3D = _once(SHARDS if walled else SHARDS_SPENT, SHARDS_SEC, _shard, _gleam, ground.at(at, up / MapCam.now.rise))
 	p.rotation.y = _turn(-way if walled else way)
 	if walled and View3D.live != null and View3D.live.glints != null:
-		View3D.live.glints.glimmer(at, up, SHARD, SHARD_LIGHT, SHARDS_SEC)
+		View3D.live.glints.glimmer(at, up, SHARD_GLOW, SHARD_LIGHT, SHARDS_SEC)
 
 
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
@@ -411,8 +417,11 @@ static func _make() -> void:
 	_chip.emission_box_extents = Vector3(0.05, 0.05, 0.02)
 	_chip.initial_velocity_min = 1.0
 	_chip.initial_velocity_max = 2.4
-	_chip.scale_min = 0.5
+	_chip.scale_min = 0.6
 	_chip.scale_max = 0.9
+	_chip_far = _chip.duplicate() as ParticleProcessMaterial
+	_chip_far.initial_velocity_min = 3.0
+	_chip_far.initial_velocity_max = 4.4
 	var big: float = CliOptions.current().test_bits_size
 	_picks = _hops.duplicate() as ParticleProcessMaterial
 	_picks.spread = 45.0
@@ -458,7 +467,7 @@ static func _make() -> void:
 	_mend.gravity = Vector3.ZERO
 	_mote = motes.draw_pass_1 as QuadMesh
 	motes.free()
-	var gleams: GPUParticles3D = View3D._specks(SHARDS, SHARDS_SEC, 1.4 * Ground3D.PX, SHARD)
+	var gleams: GPUParticles3D = View3D._specks(SHARDS, SHARDS_SEC, 1.4 * Ground3D.PX, SHARD.srgb_to_linear())  # a speck's colour is taken as linear
 	_shard = gleams.process_material as ParticleProcessMaterial
 	_shard.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	_shard.emission_box_extents = Vector3(0.08, 0.08, 0.03)
