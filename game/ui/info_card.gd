@@ -499,7 +499,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	chests = Crafting.stores(r, chests)
 	if batch != null and batch.times == 0:
 		batch = null
-	var c: Content = Content.new(NamesKo.recipe(r), r.output)
+	var c: Content = Content.new(NamesKo.recipe(r), r.icon())
 	c.line(NamesKo.recipe_does(r, class_id))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
@@ -537,7 +537,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else "day" if r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -551,7 +551,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
 	var extras: Array[Array] = []
-	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty() and not r.tomb:
+	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
 		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]

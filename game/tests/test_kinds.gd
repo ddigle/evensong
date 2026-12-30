@@ -536,10 +536,15 @@ func _check_light_and_walls() -> void:
 	var three: Array[Player] = [p3]
 	ticks(a3, three, 5)
 	a3.safe = SafeZone.new(p3.sim_position + Vector2(58, 0), 60.0)
+	var from: Vector2 = h3.pos
+	var warned: float = HereticKindsView.reach(a3, from, h3.attack_dir, h3.num("charge_px"), true)
 	var near: float = INF
+	var farthest: float = 0.0
 	for t: int in h3.telegraph() + 40:
 		ticks(a3, three, 1)
 		near = minf(near, h3.pos.distance_to(p3.sim_position))
+		farthest = maxf(farthest, h3.pos.distance_to(from) if h3.state == HereticSim.State.ATTACK else 0.0)
+	check(absf(warned - farthest) <= HereticKindsView.REACH_STEP_PX + 1.0 and warned < h3.num("charge_px") - 8.0, "its marks end where it does (%.1f, %.1f px)" % [warned, farthest])
 	check(stat(a3, "charge_lit") == 1 and near <= h3.num("hit_radius_px"), "the charge stops at the light, the player in its reach (%.1f px)" % near)
 	check(stat(a3, "charge_hits") == 0 and p3.vitals.hp == Config.PLAYER_HP_MAX, "and hurts nobody inside it (%s)" % a3.stats)
 	# A wall between a swelling body and the player.

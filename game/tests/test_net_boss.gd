@@ -763,6 +763,15 @@ func _check_reset_on_clients() -> void:
 		"reset: the client draws it asleep at home, full (%s)" % BossSim.STATE_NAMES[mf.sim.state])
 	check(looks(mf) == looks(f) and c.dungeon.data.blockers == r.dungeon.data.blockers, "reset: the pillar whole and blocking again")
 	check(NetProtocol.boss_of(f, r.s.tick) == null, "reset: it rests (no block)")
+	# A guest on a broken pillar's rubble when it starts over stands beside it, on his own machine too.
+	f.set_pillar_hits(0, 99)
+	_down(r, c, f.pillars[0].centre() + Vector2(0, 4))
+	_tick(r, 12)
+	f.reset("test")
+	_tick(r, 30)
+	var there: Vector2 = hm(r, c).player.sim_position
+	check(r.dungeon.data.blockers.has(f.pillars[0].tile) and Movement.can_stand(r.dungeon.data, there), "reset: the guest is out of the pillar on the host (%s)" % there)
+	check(c.s.local.player.sim_position.distance_to(there) < 1.0, "and at home (%s)" % c.s.local.player.sim_position)
 	_free_rig(r)
 
 

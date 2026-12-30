@@ -27,7 +27,7 @@ func run() -> Array[String]:
 
 
 func _check_table() -> void:
-	var all: Array[Crafting.Recipe] = Crafting.recipes()
+	var all: Array[Crafting.Recipe] = Crafting.recipes().slice(0, -Config.DAY_VOWS.size())  # the day's last of all: test_day_vow
 	var first: int = all.size() - Config.VOWS.size() - all.filter(func(r: Crafting.Recipe) -> bool: return r.moves()).size()
 	for i: int in all.size():
 		var after: bool = i >= first + Config.VOWS.size()
@@ -95,6 +95,8 @@ func _check_words() -> void:
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
 		check(not NamesKo.VOWS[id].ends_with("은"), "%s 은 검: not the same sound twice" % NamesKo.VOWS[id])
+	for id: StringName in Config.DAY_NAMES.values():
+		check(not NamesKo.VOWS[id].ends_with("은") and NamesKo.vow_asks(id, "paladin").contains(str(Config.DAY_NAMES.find_key(id))), "%s: a name, and for how many days" % id)
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin"), NamesKo.VOWS[FEW] + " " + NamesKo.item(&"sword_t2", 0), "the silver sword by its deed")
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, &"of_later", "paladin"), NamesKo.item(&"sword_t2", 0), "one this build has no word for: the sword's own name")
 
@@ -141,7 +143,7 @@ func _check_named() -> void:
 	for class_id: String in _classes():
 		ItemDB.set_trial(class_id == Thief.ID)
 		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
-			for id: StringName in Config.VOWS:
+			for id: StringName in Config.VOWS.keys() + Config.DAY_NAMES.values():
 				var row: WornPanel = WornPanel.new()
 				var p: Player = Player.new()
 				p.setup(WorldData.new(), class_id, Vector2.ZERO)

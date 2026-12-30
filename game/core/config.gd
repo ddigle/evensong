@@ -1815,6 +1815,19 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
 	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3},
 	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
+## The vows of the day (DayVow; ○ docs/design/gear-late.md, "오늘의 차림"): a fight of the second dungeon ("boss": the ambush, or the roaming pack till its
+## leader is dead) and what to win it in, as VOWS says it; "gives": the crystal it gives, once a day. The day goes down this table a row at a time, from a
+## row the world's seed picks: rows side by side differ in the fight. A fight or a gear that turns out too easy or hopeless gets "off": 1 (DayVow.offered)
+## and stays: who holds it can still keep it, and the ids are in the character files. PROVISIONAL, all of it: to be won in one try of two to four of five by an ordinary hand (balance: not measured yet).
+const DAY_AMBUSH: StringName = &"day_ambush"
+const DAY_PACK: StringName = &"day_pack"
+const DAY_VOWS: Dictionary[StringName, Dictionary] = {
+	&"ambush_in_iron": {"boss": DAY_AMBUSH, "iron": 1, "gives": &"crystal_fire"},
+	&"pack_dry": {"boss": DAY_PACK, "dry": 1, "gives": &"crystal_ice"},
+	&"ambush_dry": {"boss": DAY_AMBUSH, "dry": 1, "gives": &"crystal_earth"},
+	&"pack_in_iron": {"boss": DAY_PACK, "iron": 1, "gives": &"crystal_fire"}}
+## PROVISIONAL: how many of them, on whatever days, give the silver weapon a name (as a kept vow does): no row of days is asked, a missed one costs nothing.
+const DAY_NAMES: Dictionary[int, StringName] = {5: &"worn_in", 12: &"unchanging"}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -2190,9 +2203,6 @@ const HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX: float = 320.0
 ## night (Arena._wander): to spots HERETIC_NIGHT_WANDER_PX [min, max] from its home, a leg every HERETIC_NIGHT_WANDER_LEG_TICKS, walking the first
 ## HERETIC_NIGHT_WANDER_WALK_TICKS of it at HERETIC_NIGHT_WANDER_SPEED_PCT of its speed.
 const HERETIC_NIGHT_WANDER_PX: Array[float] = [32.0, 64.0]
-## PROVISIONAL (R83, the human picked the 12-11 report's dawn retreat): by day the surface's heretics past its cap with no target leave once
-## this far from every player (past the half screen's 240 px wide; Arena.leave_by_day).
-const HERETIC_DAY_LEAVE_PX: float = 288.0
 ## IMPL (R83, night-4 "화면 쪽 페이드인만"): a surface heretic's picture fades in this long when it comes (CombatView._fade_in).
 const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
@@ -2202,11 +2212,6 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
-## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
-## leaves all the same. None leaves in anybody's picture: HOUND_PICTURE about the feet, to the sides the slanted camera's far corners (346 px off, 201 to
-## the north: MapCam) and a little more, to the north HERETIC_DAY_LEAVE_PX.
-const HOUND_OFF_TICKS: int = 30 * 60
-const HOUND_PICTURE: Rect2 = Rect2(-376.0, -HERETIC_DAY_LEAVE_PX, 752.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
