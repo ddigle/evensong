@@ -28,13 +28,18 @@ func _go() -> void:
 		await physics_frame
 	await _wait(120)
 	if _who == "host":
-		_main.world_progress().day = DeerHerd.FROM_DAY
+		_main.world_progress().day = DeerHerd.FROM_DAY - 1
 		_main.world_progress().revision += 1
-		_main.day_clock.set_ticks(0)
+		_main.day_clock.set_ticks(DayClock.cycle() - 40)
 		_main.net.host._phase_sent = -1
 	while _main.sky_day() != DeerHerd.FROM_DAY:
 		await physics_frame
+	var said: Array[String] = []
 	for i: int in 60 * 60:
+		for t: String in _main.hud._note_texts:
+			if not said.has(t):
+				said.append(t)
+				print("FILM %s hears at %d: %s" % [_who, _main.day_clock.ticks, t])
 		if Array(_main.hud._note_texts).any(func(t: String) -> bool: return t.contains("사슴 떼")):
 			break
 		await physics_frame

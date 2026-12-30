@@ -169,7 +169,7 @@ func tell(p_day: int, p_ticks: int) -> void:
 
 ## Whether they are on their way over, with some of the day left to go and see them.
 func crosses() -> bool:
-	return at.is_finite() and ticks < LAST_LEG
+	return at.is_finite() and comes_on(day) and ticks < LAST_LEG
 
 
 static func members(h: Creatures) -> Array[CreatureSim]:
