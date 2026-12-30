@@ -675,8 +675,8 @@ func _check_choose_codec() -> void:
 ## low byte of the day it was asked on.
 func _check_hand_codec() -> void:
 	var op: int = NetProtocol.Op.HAND
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 28],
-		"HAND is request 24, before SWAP, STOW and SUIT: its map, the villager and the day's low byte (3 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 29],
+		"HAND is request 24, before SWAP, STOW, SUIT and LAMP: its map, the villager and the day's low byte (3 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 villager, u8 day
 	for i: int in VillagerTalk.IDS.size():

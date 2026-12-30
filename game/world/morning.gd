@@ -80,7 +80,7 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 	if heart > 0:
 		out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
 		herbs -= heart
-	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones)
+	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))
 	out.tales = new_tales(data, stood)
 	return out
 

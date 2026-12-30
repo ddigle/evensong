@@ -4,7 +4,7 @@ extends RefCounted
 ## them all before night (F beside each, FKey.Does.LAMP) has twice the herbs and mushrooms come up next morning (WildGrowth.edits). Those left out come on
 ## by themselves as the night begins: nothing is lost, and the night looks as ever.
 ## Which are lit is known to this game alone: one loaded at dusk has them all out again. Saved is only that they were all lit (WorldProgress.MARK_LAMPS).
-## Of one who plays alone so far: in a session they come on as ever (Main.step_lamps).
+## In a session it is the host's (NetSession.lamps, SessionHost._lamp): a guest asks for a lamp and is told which are still to be lit (`word`).
 ## A lamp's number is its place in posts_of; the pictures (VillageView, Town3D) know it by that, and how bright it burns by `bright`.
 
 ## PROVISIONAL, all of these: the first such day and how many days on the next; from when till when (a quarter of the dusk is over: before that a lamp that
@@ -28,6 +28,14 @@ const RIVER_AT: Array[Vector2] = [Vector2(-5.35, -1.9), Vector2(4.95, -4.15), Ve
 	Vector2(-11.6, -9.7), Vector2(16.0, -12.75), Vector2(-3.9, -12.9)]
 const RIVER_PLOTS: Array[StringName] = [&"", &"", &"", &"lamps1", &"lamps1", &"lamps1", &"lamps2", &"lamps2", &"lamps2"]
 
+## The evening as a session's host tells of it (`word`): a bit for each lamp still to be lit by hand, from COUNT_AT four bits for how many there were, and
+## ALL_LIT: they were all lit today (MARK_LAMPS). `step` takes it as `told`; OWN: nobody tells, the evening is this machine's.
+const MOST: int = 9
+const COUNT_AT: int = MOST
+const COUNT_MASK: int = 0x0F
+const ALL_LIT: int = 1 << 13
+const OWN: int = -1
+
 
 ## One of the village's lamps: its foot (px), and whether it stands yet.
 class Post:
@@ -40,10 +48,14 @@ class Post:
 		stands = p_stands
 
 
-## This evening's: its lamps (none: no such evening now), the numbers of those still out, and how many there were to light.
+## This evening's: its lamps (none: no such evening now), the numbers of those that are out, of those nobody has lit by hand (by night they come on, and
+## stay in this), and how many there were to light.
 var posts: Array[Post] = []
 var out: Array[int] = []
+var waiting: Array[int] = []
 var total: int = 0
+## Those lit by hand that Main has not told of yet.
+var fresh: Array[int] = []
 ## Where one was lit by hand and no picture has shown it yet (px; View3D).
 var waves: Array[Vector2] = []
 var _day: int = -1
@@ -84,32 +96,72 @@ static func posts_of(data: WorldData) -> Array[Post]:
 func clear() -> void:
 	posts.clear()
 	out.clear()
+	waiting.clear()
 	total = 0
-	waves.clear()
+	seen()
 	_lit_at.clear()
 	_whole_at = -1
 
 
-## One tick: day `day` (-1: none that counts here) of surface `data` stands at `ticks`.
-func step(data: WorldData, day: int, ticks: int) -> void:
+## Those lit by now need no more telling, nor showing: they were told of, or nobody here was there to see.
+func seen() -> void:
+	fresh.clear()
+	waves.clear()
+
+
+## One tick: day `day` (-1: none that counts here) of surface `data` stands at `ticks`. `told`: a session's guest, what the host says of that day (`word`).
+func step(data: WorldData, day: int, ticks: int, told: int = OWN) -> void:
 	_clock += 1
 	_late = ticks >= UNTIL
-	if day != _day or data != _data or ticks < FROM:
+	if day != _day or data != _data or (ticks < FROM if told == OWN else told == 0):
 		if not posts.is_empty():
 			clear()
 		_day = day
 		_data = data
-	if posts.is_empty():
-		if ticks >= FROM and ticks < UNTIL and awaits(data, day):
-			posts = posts_of(data)
-			for i: int in posts.size():
-				if posts[i].stands:
-					out.append(i)
-			total = out.size()
-			print("EVENSONG_LAMPS day=%d out=%d" % [day, total])
-	elif ticks >= UNTIL and not out.is_empty() and (ticks - UNTIL) % SELF_GAP == 0:
-		_lit_at[out[0]] = _clock
-		out.remove_at(0)
+	var were: bool = not posts.is_empty()
+	if told != OWN:
+		_follow(told)
+	elif not were and ticks >= FROM and not _late and awaits(data, day):
+		posts = posts_of(data)
+		_begin(range(posts.size()).filter(func(i: int) -> bool: return posts[i].stands))
+	if not _late:
+		return
+	for n: int in mini((ticks - UNTIL) / SELF_GAP + 1, waiting.size()):
+		if out.has(waiting[n]):
+			out.erase(waiting[n])
+			if were:  # else they burn since before this machine came to know of them
+				_lit_at[waiting[n]] = _clock
+
+
+## The evening begins here, `those` still to be lit.
+func _begin(those: Array) -> void:
+	waiting.assign(those)
+	out.assign(those)
+	total = maxi(total, out.size())
+	print("EVENSONG_LAMPS day=%d out=%d of %d" % [_day, out.size(), total])
+
+
+## What the host says: which are still to be lit. Those that were lit before this machine heard of the evening are no news.
+func _follow(told: int) -> void:
+	if _data == null:
+		return
+	if (told & ALL_LIT) != 0 and _data.progress != null:
+		_data.progress.mark(WorldProgress.MARK_LAMPS)  # the guest's copy: what the farmer and the next morning say goes by it
+	if posts.is_empty() and (told >> COUNT_AT & COUNT_MASK) > 0:
+		posts = posts_of(_data)
+		total = told >> COUNT_AT & COUNT_MASK
+		_begin(range(posts.size()).filter(func(i: int) -> bool: return (told & 1 << i) != 0))
+	for i: int in waiting.duplicate() as Array[int]:
+		if (told & 1 << i) == 0:
+			_by_hand(i)
+
+
+## The evening for a session's guests (0: none, and nothing was done today).
+func word() -> int:
+	var bits: int = total << COUNT_AT
+	for i: int in waiting:
+		bits |= 1 << i
+	return bits | (ALL_LIT if _day >= 0 and _data != null and _data.progress != null and _data.progress.marked(WorldProgress.MARK_LAMPS) else 0)
 
 
 ## The numbers of those to be lit by hand now: none once night has begun.
@@ -129,24 +181,36 @@ func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> int:
 	return best
 
 
-## Lamp `i` is lit by hand; whether it was the last.
+## Whether feet at `from` (px) of surface `data` are near enough to light lamp `i`.
+func reaches(data: WorldData, from: Vector2, i: int) -> bool:
+	return data != null and data == _data and i >= 0 and i < posts.size() and posts[i].foot.distance_to(from) <= REACH
+
+
+## Lamp `i` is lit by hand, if it is one of those wanted; whether it was the last.
 func light(i: int) -> bool:
-	if not out.has(i):
+	if not wanted().has(i):
 		return false
-	out.erase(i)
-	_lit_at[i] = _clock
-	waves.append(posts[i].foot)
-	if not out.is_empty():
+	_by_hand(i)
+	if not waiting.is_empty():
 		return false
-	_whole_at = _clock
 	_data.progress.mark(WorldProgress.MARK_LAMPS)
 	print("EVENSONG_LAMPS day=%d all lit" % _day)
 	return true
 
 
-## How many are lit.
+func _by_hand(i: int) -> void:
+	waiting.erase(i)
+	out.erase(i)
+	_lit_at[i] = _clock
+	waves.append(posts[i].foot)
+	fresh.append(i)
+	if waiting.is_empty():
+		_whole_at = _clock
+
+
+## How many are lit by hand.
 func lit() -> int:
-	return total - out.size()
+	return total - waiting.size()
 
 
 ## How bright each burns, by its own light (1: as on any evening). Empty: all of them do.

@@ -373,8 +373,8 @@ func _check_event_codec() -> void:
 
 
 func _check_world_codec() -> void:
-	check_eq([NetProtocol.WORLD_SIZE_MIN, NetProtocol.world_size(0, 0), NetProtocol.world_size(2, 3), NetProtocol.WORLD_ROAD_SIZE, NetProtocol.WORLD_PILGRIM_SIZE], [32, 32, 39, 2, 2],
-		"the world message: 32 B with nothing in its two lists (format-29: the bosses' cells before the tick, the day's after the clock, the road's two bytes and its pilgrim's last), two bytes a lane, one a villager")
+	check_eq([NetProtocol.WORLD_SIZE_MIN, NetProtocol.world_size(0, 0), NetProtocol.world_size(2, 3), NetProtocol.WORLD_ROAD_SIZE, NetProtocol.WORLD_PILGRIM_SIZE, NetProtocol.WORLD_LAMPS_SIZE], [34, 34, 41, 2, 2, 2],
+		"the world message: 34 B with nothing in its two lists (format-29: the bosses' cells before the tick, the day's after the clock, the road's two bytes, its pilgrim's and the lamps' last), two bytes a lane, one a villager")
 	check_eq([NetProtocol.WORLD_TIER_AT, NetProtocol.WORLD_DEFEATED_AT, NetProtocol.WORLD_BOSSES_AT, NetProtocol.WORLD_TICK_AT, NetProtocol.WORLD_CLOCK_AT,
 		NetProtocol.WORLD_DAY_AT, NetProtocol.WORLD_DAY_TIER_AT, NetProtocol.WORLD_SERVED_AT, NetProtocol.WORLD_LANES_AT], [0, 1, 2, 11, 15, 19, 23, 24, 26],
 		"its cells' places")
@@ -462,16 +462,16 @@ func _check_world_codec() -> void:
 	hand.bought[&"cheese"] = 300  # no lane of the table: not sent
 	hand.mark(WorldProgress.MARK_LED | WorldProgress.MARK_LAMPS)  # the host's alone: not sent
 	check(hand.set_road_place(0, 14) and hand.set_road_place(1, 0) and hand.set_road_place(2, 9) and hand.set_road_place(3, 3), "setup: all four roads repaid")
-	var lived: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 0x04, 0x03, 0x02, 0x01, 1, 0x05, 0, 0, 4, 0, 7, 0, 255, 0xF1, 0xC6, 0x68, 0x97])
-	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0, 0x9768), lived, "format-29: a day with every cell its own, its pilgrim set out at 0x9768: these 36 bytes")
+	var lived: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 0x04, 0x03, 0x02, 0x01, 1, 0x05, 0, 0, 4, 0, 7, 0, 255, 0xF1, 0xC6, 0x68, 0x97, 0x21, 0x0C])
+	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0, 0x9768, 0x0C21), lived, "format-29: a day with every cell its own, its pilgrim set out at 0x9768, two of its six lamps still to be lit: these 38 bytes")
 	var was: NetProtocol.WorldState = NetProtocol.decode_world(lived)
 	check(was.ok and was.tier == 1 and was.tick == 0x0A0B0C0D and was.clock == 0x1234 and was.day == 0x01020304 and was.day_tier == 1
-		and was.served == 0x05 and was.bought.is_empty() and was.tales == PackedByteArray([0, 7, 0, 255]) and was.road == 0xC6F1 and was.set_out == 0x9768,
-		"format-29: and those 36 bytes read as that (the road %x)" % was.road)
+		and was.served == 0x05 and was.bought.is_empty() and was.tales == PackedByteArray([0, 7, 0, 255]) and was.road == 0xC6F1 and was.set_out == 0x9768 and was.lamps == 0x0C21,
+		"format-29: and those 38 bytes read as that (the road %x)" % was.road)
 	check_eq([was.tale_at(1), was.tale_at(3), was.tale_at(0), was.tale_at(4), was.tale_at(-1)], [7, 255, 0, 0, 0], "a villager's favours by its place, none past the list")
 	hand.tales.erase(&"miller")
 	var two: PackedByteArray = NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0)
-	check_eq(two.slice(NetProtocol.WORLD_LANES_AT), PackedByteArray([0, 2, 0, 7, 0xF1, 0xC6, 0, 0]), "the favours' list ends at the last who has had any (the innkeeper: two)")
+	check_eq(two.slice(NetProtocol.WORLD_LANES_AT), PackedByteArray([0, 2, 0, 7, 0xF1, 0xC6, 0, 0, 0, 0]), "the favours' list ends at the last who has had any (the innkeeper: two)")
 	hand.tales[&"miller"] = 255
 	hand.bought[&"stone"] = 300
 	hand.bought[&"herb"] = 7
@@ -480,16 +480,16 @@ func _check_world_codec() -> void:
 	hand.bought[&"hunt"] = 70000
 	var spent: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0))
 	check(spent.ok and spent.bought == PackedInt32Array([300, 0, 7, 0, 0, 0, WorldProgress.SOLD_MAX]), "and all seven, a number past the cell's at its end (%s)" % [spent.bought])
-	for bad_lanes: PackedByteArray in [PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0]), PackedByteArray([8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0])] as Array[PackedByteArray]:
+	for bad_lanes: PackedByteArray in [PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), PackedByteArray([8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0])] as Array[PackedByteArray]:
 		var odd: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
 		odd.append_array(bad_lanes)
 		check(not NetProtocol.decode_world(odd).ok, "%d lanes, the last with %d: refused" % [bad_lanes[0], bad_lanes[2 * bad_lanes[0] - 1]])
 	# A message that names lanes: walked by its counts and taken as its numbers.
 	var lanes: PackedByteArray = lived.slice(0, NetProtocol.WORLD_LANES_AT)
-	lanes.append_array(PackedByteArray([2, 0x2C, 0x01, 7, 0, 1, 9, 0x1F, 0x2E, 0, 0]))
+	lanes.append_array(PackedByteArray([2, 0x2C, 0x01, 7, 0, 1, 9, 0x1F, 0x2E, 0, 0, 0, 0]))
 	var named: NetProtocol.WorldState = NetProtocol.decode_world(lanes)
 	check(named.ok and named.bought == PackedInt32Array([300, 7]) and named.tales == PackedByteArray([9]) and named.road == 0x2E1F and named.day == 0x01020304,
-		"format-29: two lanes' money (300, 7), one villager's favours, the road's two bytes and its pilgrim's after them")
+		"format-29: two lanes' money (300, 7), one villager's favours, the road's two bytes, its pilgrim's and the lamps' after them")
 	check_eq(lanes.size(), NetProtocol.world_size(2, 1), "its size by its counts")
 	# The walk: a count past what the message holds, a count short of it, a byte after the road.
 	var at_m: int = NetProtocol.WORLD_LANES_AT + 1  # `lived`'s count of villagers (no lanes before it)
@@ -513,14 +513,16 @@ func _check_world_codec() -> void:
 	check(not NetProtocol.decode_world(long).ok and not NetProtocol.decode_world(long_lanes).ok, "format-29: a byte after the end is refused")
 	# A byte short at its end: refused (and no value of the road's refuses: all 65536 name places).
 	check(not NetProtocol.decode_world(lived.slice(0, lived.size() - 1)).ok and not NetProtocol.decode_world(saint_only.slice(0, saint_only.size() - 1)).ok,
-		"format-29: a message with one byte of its pilgrim's is refused")
+		"format-29: a message with one byte of its lamps' is refused")
 	for cell: int in [0, 0x00F0, 0x0F00, 0xF000, 0xFFFF]:
 		var any: PackedByteArray = lived.duplicate()
 		any.encode_u16(any.size() - NetProtocol.WORLD_TAIL_SIZE, cell)
 		var any_read: NetProtocol.WorldState = NetProtocol.decode_world(any)
 		check(any_read.ok and any_read.road == cell, "the road %x is taken as it is" % cell)
-		any.encode_u16(any.size() - NetProtocol.WORLD_PILGRIM_SIZE, cell)
+		any.encode_u16(any.size() - NetProtocol.WORLD_LAMPS_SIZE - NetProtocol.WORLD_PILGRIM_SIZE, cell)
 		check(NetProtocol.decode_world(any).set_out == cell, "and the tick the pilgrim set out at (%d), a day's or none" % cell)
+		any.encode_u16(any.size() - NetProtocol.WORLD_LAMPS_SIZE, cell)
+		check(NetProtocol.decode_world(any).lamps == cell and NetProtocol.decode_world(any).ok, "and the lamps' (%x)" % cell)
 	# Its values: a day that is none, a day's tier past the altar's, a villager the table has not (a served bit, a favour), a list ending in 0.
 	for d: int in [0, NetProtocol.WORLD_DAY_MAX + 1, 0xFFFFFFFF]:
 		var no_day: PackedByteArray = lived.duplicate()
