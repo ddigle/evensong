@@ -2158,7 +2158,8 @@ func _look_for_morning() -> void:
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
-		take_morning(Morning.look(world.data, _morning_stood, {}))
+		var by_entrance: Dictionary[StringName, int] = {Morning.BY_ENTRANCE: net.client.sprung.get(Morning.BY_ENTRANCE, 0)}
+		take_morning(Morning.look(world.data, _morning_stood, by_entrance))
 		_ring_due = true
 		net.client.sprung.clear()
 		_note_ring()
@@ -2344,7 +2345,7 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
-			visit.stars_tonight = not _in_session() and visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
+			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
@@ -2966,10 +2967,18 @@ func _note_star() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null:
 		return
+	if net.is_host() and net.host != null:
+		shower = net.host.shower  # where they really land
 	if _in_session() and current_map != Config.MAP_SURFACE:
 		star.forget()
+		if not net.is_host():
+			shower.forget()
+		_shower_ways.clear()
+		_shower_left = -1
 		return
 	star.follow(w.data, _star_day(w.data), day_clock.ticks)
+	if not net.is_host():
+		shower.follow(w.data, sky_day(), day_clock.ticks)
 	_note_shower(w.data)
 	if star.at.x < 0 or star.day == _star_said or not star.falls(day_clock.ticks) or hud == null or current_map != Config.MAP_SURFACE or player == null:
 		return
@@ -2981,8 +2990,7 @@ func _note_star() -> void:
 
 ## The day the night's one star goes by: the sky's, but none on the night many fall.
 func _star_day(data: WorldData) -> int:
-	var today: int = sky_day()
-	return -1 if not _in_session() and today >= 0 and StarShower.night_of(data.world_seed) == today else today
+	return StarShower.other_day(data.world_seed, sky_day())
 
 
 ## What fell from the sky on tile `c` of map `data` and lies there still (null: nothing did).
@@ -2993,10 +3001,8 @@ func _star_on(data: WorldData, c: Vector2i) -> FallingStar:
 
 
 ## The night many fall (StarShower): one note that grows by each one's side as it falls, then how many lie there still and where the nearest is, as they are
-## all down, as one is taken and as he comes up from below. A session has none yet.
+## all down, as one is taken and as he comes up from below. A guest counts once the last has had the time to reach him.
 func _note_shower(data: WorldData) -> void:
-	if _in_session() and not shower.stars.is_empty():
-		shower = StarShower.new()
 	if shower.stars.is_empty() or hud == null or player == null or current_map != Config.MAP_SURFACE:
 		_shower_ways.clear()
 		_shower_left = -1
@@ -3008,7 +3014,7 @@ func _note_shower(data: WorldData) -> void:
 		Sfx.ui(&"star_falls")
 		hud.recount(&"shower", NamesKo.shower_falls(_shower_ways.values()), false, StarShower.NOTE_MS)
 		print("EVENSONG_STAR many=%d at=%d,%d item=%s" % [_shower_ways.size(), s.at.x, s.at.y, s.what(data)])
-	if not shower.is_over(day_clock.ticks):
+	if not shower.is_over(day_clock.ticks - (FallingStar.LATE if net.role == NetSession.Role.CLIENT else 0)):
 		return
 	var left: Array[Vector2i] = shower.left(data, day_clock.ticks)
 	if left.size() == _shower_left or left.is_empty() and _shower_left < 0:

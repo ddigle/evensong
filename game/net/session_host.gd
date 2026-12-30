@@ -363,6 +363,8 @@ var _calls_sent: int = 0
 var spread: CorruptionSpread = null
 ## The night's falling star: this machine puts down what it leaves.
 var star: FallingStar = FallingStar.new()
+## And on the night many fall, all of them (Main shows its own player the same).
+var shower: StarShower = StarShower.new()
 var kinds_seen: Dictionary[String, int] = {}
 var _kind_ids: Dictionary[Vector2i, bool] = {}
 var fx_seen: Dictionary[String, int] = {}
@@ -1595,9 +1597,9 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 			if Tomb.sealed_at(p.data, frame.cell) or Tomb.spent_at(p.data, frame.cell):
 				_press_tomb(m, frame)
 				return
-			var fell: bool = m.map_id == Config.MAP_SURFACE and star.lies(p.data, day.ticks) == frame.cell
+			var fell: FallingStar = _star_on(p.data, m.map_id, frame.cell)
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
-			if fell and star.took(p.data, o):
+			if fell != null and fell.took(p.data, o):
 				Collection.deed(p, &"star")
 		NetProtocol.Op.DROP:
 			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
@@ -2513,8 +2515,9 @@ func _step_day() -> void:
 			tell(Procession.NOTES[e], walk.told_at(e), Procession.compass(walk.place - sa.data.altar_center_px()), Config.MAP_SURFACE, true)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w != null and w.data != null and not s.bots.finishing:
-		star.follow(w.data, s.sky_day(), day.ticks)
-		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
+		star.follow(w.data, StarShower.other_day(w.data.world_seed, s.sky_day()), day.ticks)
+		shower.follow(w.data, s.sky_day(), day.ticks)
+		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks) + shower.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
 		s.lamps.step(w.data, s.sky_day(), day.ticks)
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
@@ -2525,6 +2528,13 @@ func _step_day() -> void:
 			apply_world_edit(e, Config.MAP_SURFACE)
 			s.log_event("pot", "day=%d item=%s" % [w.data.progress.day, e.drop.item])
 		EveningPot.feed(w.data, day.ticks, players_on(Config.MAP_SURFACE))
+
+
+## What fell from the sky on tile `c` of map `map` and lies there still (null: nothing did; as Main._star_on alone).
+func _star_on(data: WorldData, map: int, c: Vector2i) -> FallingStar:
+	if map != Config.MAP_SURFACE:
+		return null
+	return star if star.lies(data, day.ticks) == c else shower.on(data, c, day.ticks)
 
 
 ## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls.
@@ -2553,7 +2563,7 @@ func _break_day(stood: Array[StringName]) -> void:
 	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		apply_world_edit(e, Config.MAP_SURFACE, true)
 		if e.kind == EditLog.Kind.CELL:
-			farm.sync_cell(e.cell))
+			farm.sync_cell(e.cell), spread != null and not spread.entrance_open())
 	var last: int = s.log_for(Config.MAP_SURFACE).size()
 	s.log_event("morning", "edits=%d index=%d world=%s" % [last - before, last - 1, s.edit_hash_text(w.data)])
 	s.day_broke.emit(m)

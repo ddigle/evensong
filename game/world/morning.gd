@@ -5,6 +5,9 @@ extends RefCounted
 ## (SessionHost._step_day): `break_on` puts it down edit by edit, since each part looks at the map the one before left. A session's guest gets those
 ## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_morning, _note_ring).
 
+## The healing herbs by the first dungeon's entrance among what a guest counts (SessionClient.sprung).
+const BY_ENTRANCE: StringName = &"entrance"
+
 var grown: NamesKo.Grown = NamesKo.Grown.NONE
 ## The middle (px) of this morning's ring of mushrooms and of yesterday's with herbs in it now (INF: none).
 var ring_at: Vector2 = Vector2.INF
@@ -19,7 +22,7 @@ var says: PackedStringArray = []
 
 ## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
 ## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit). `quiet`: the first dungeon's heretic shrine is broken (CorruptionSpread.entrance_open): herbs grow
-## by its entrance (WildGrowth.by_entrance). The world played alone tells that so far, a session's host does not.
+## by its entrance (WildGrowth.by_entrance).
 static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
@@ -45,8 +48,7 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 		by_way = WildGrowth.by_entrance(data, day, bodies)
 	_put_all(by_way, put)
 	if not by_way.is_empty():
-		var way: Rect2i = SurfaceGen.entrance_rect(data)
-		out.herbs_at = (Vector2(way.position) + Vector2(way.size) / 2.0) * Config.TILE
+		out.herbs_at = by_entrance_px(data)
 		out.says.append("EVENSONG_WILD entrance=%d" % by_way.size())
 	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(data, day, bodies)
 	_put_all(sown, put)
@@ -61,7 +63,9 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 
 
 ## The same as a guest of a session sees it on the map `data` a moment after that dawn. `sprung`: how many herbs, mushrooms and stones (WildGrowth.family)
-## the host's edits brought meanwhile: the ring's and those in yesterday's among them, which `grown` does not speak of.
+## the host's edits brought meanwhile: the ring's and those in yesterday's among them, which `grown` does not speak of. He does not know whether the first
+## dungeon's shrine is broken: all the herbs its entrance may have, in one morning, say so (of the fields' own, in 4000 mornings on bare fields, two came up
+## there 17 times and three never).
 static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[StringName, int]) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
@@ -80,6 +84,8 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 	if heart > 0:
 		out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
 		herbs -= heart
+	if sprung.get(BY_ENTRANCE, 0) >= WildGrowth.ENTRANCE_HERBS:
+		out.herbs_at = by_entrance_px(data)
 	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))
 	out.tales = new_tales(data, stood)
 	return out
@@ -101,6 +107,11 @@ static func new_tales(data: WorldData, stood: Array[StringName]) -> Dictionary[S
 		if not stood.has(id) and VillageTales.foot(data, id).is_finite():
 			out[id] = VillageTales.foot(data, id)
 	return out
+
+
+static func by_entrance_px(data: WorldData) -> Vector2:
+	var way: Rect2i = SurfaceGen.entrance_rect(data)
+	return (Vector2(way.position) + Vector2(way.size) / 2.0) * Config.TILE
 
 
 static func middle_px(c: Vector2i) -> Vector2:
