@@ -154,6 +154,25 @@ func _check_north() -> void:
 	check_eq(m.get_shader_parameter(&"north"), 1.0, "and still a step back in")
 	t.seen_from(Vector3(x, 0, edge + Town3D.NORTH_BACK + 0.1), 1.0)
 	check_eq(m.get_shader_parameter(&"north"), 0.0, "back inside")
+	# The wood behind the village: the same, by its own lines, and it never stays half gone.
+	var home: Vector3 = Town3D.middle_of(data)
+	t.position = home
+	t._away = -1.0
+	var side: float = Village.rect(data).end.x
+	for past: PackedVector3Array in [
+			PackedVector3Array([home + Vector3(0, 0, Town3D.AWAY - 0.1), home + Vector3(0, 0, Town3D.AWAY + 0.1), home + Vector3(0, 0, Town3D.AWAY + Town3D.AWAY_BACK + 0.1)]),
+			PackedVector3Array([Vector3(side + 0.1, 0, home.z), Vector3(side - 0.1, 0, home.z), Vector3(side - Town3D.AWAY_BACK - 0.1, 0, home.z)])] as Array[PackedVector3Array]:
+		t.seen_from(past[2], 0.1)
+		check_eq(m.get_shader_parameter(&"away"), 0.0, "it stands behind the village")
+		t.seen_from(past[0], Town3D.AWAY_SEC / 2.0)
+		var some: float = m.get_shader_parameter(&"away")
+		check(is_equal_approx(some, 0.5), "past the line it goes")
+		t.seen_from(past[0], Town3D.AWAY_SEC)
+		check_eq(m.get_shader_parameter(&"away"), 1.0, "all of it, though he stands still")
+		t.seen_from(past[1], 1.0)
+		check_eq(m.get_shader_parameter(&"away"), 1.0, "a step over the line it is still gone")
+		t.seen_from(past[2], 1.0)
+		check_eq(m.get_shader_parameter(&"away"), 0.0, "and back farther in")
 	t.free()
 
 
