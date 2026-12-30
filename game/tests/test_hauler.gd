@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_stopped()
 	_check_come_upon()
 	_check_round_him()
+	_check_waited_for()
 	_check_shut_in()
 	_check_left()
 	_check_emptied()
@@ -310,6 +311,20 @@ func _check_round_him() -> void:
 		_go(1)
 		near = minf(near, _h.him.pos.distance_to(at))
 	check(_h.does == Hauler.Does.DIGS and near >= Config.HAULER_ROUND_PX - 2.0, "round who stands in the way (%.0f px)" % near)
+
+
+## A friend waits behind the one door on his way, out of his sight: he does not know, runs, and turns as he meets him.
+func _check_waited_for() -> void:
+	_out(START + Vector2i(-8, 0))
+	for y: int in _a.data.size.y:
+		if y != 3 and y != 4:
+			C.wall(_a.data, Vector2i(30, y))
+	var friend: Player = Player.new()
+	friend.setup(_a.data, "archer", C.feet(Vector2i(32, 5)))
+	add_node(friend)
+	_ps.append(friend)
+	check(_until(Hauler.Does.RUNS) and not _h.him.march.is_empty(), "he runs, though somebody he cannot see waits on his way")
+	check(_until(Hauler.Does.FIGHTS) and _h.him.pos.distance_to(friend.sim_position) <= Config.HAULER_STOPPED_PX + 2.0, "and turns as he meets him (%s)" % _h.him.pos)
 
 
 func _check_shut_in() -> void:

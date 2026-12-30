@@ -182,14 +182,14 @@ func _become(what: Does) -> void:
 	_ticks = 0
 
 
-## He sets out for his room, round whoever he runs from: a way past them is none.
+## He sets out for his room, round whoever he sees: a way past them is none. One who waits for him out of his sight he does not know of, and runs into.
 func _begin(a: Arena, players: Array[Player]) -> void:
 	_become(Does.STARTS)
 	him.flees = true
 	him.pace = Config.HAULER_SPEED / him.num("speed")
 	var near: PackedVector2Array = []
 	for p: Player in players:
-		if p.vitals.alive():
+		if _sees(a, p, INF):
 			near.append(p.sim_position)
 			him.facing = RigData.facing_toward(him.pos, p.sim_position)
 	var end: Vector2i = way.end
