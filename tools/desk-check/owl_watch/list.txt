@@ -1,0 +1,4 @@
+script|film.gd|--test-collection=5 --test-no-spawns --test-no-creatures --tag=oak
+script|film.gd|--map=new --test-collection=5 --test-no-spawns --test-no-creatures --tag=river
+script|film.gd|--map=new --test-collection=5 --test-no-spawns --test-no-creatures --night=none --tag=none
+script|film.gd|--map=new --test-collection=5 --test-no-spawns --test-no-creatures --night=many --tag=many
