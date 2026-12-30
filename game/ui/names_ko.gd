@@ -143,14 +143,14 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"hunt_hare": "토끼 사냥", &"hunt_deer": "사슴 사냥", &"take_lamp_fox": "등불 여우 포획",
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
 	&"first_rare_essence": "포획 세 번", &"hunted_ten": "사냥 열 마리",
-	&"paladin_purify": "정화 백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
+	&"paladin_purify": "정화 이백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
 	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
-	&"cleric_douse": "불과 웅덩이 열다섯", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
+	&"cleric_douse": "불과 웅덩이 서른", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
