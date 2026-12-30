@@ -1310,10 +1310,17 @@ func _check_hud_rules() -> void:
 	check_eq(Hud.skill_cost_x(50, 100, 76), 37, "the cost tick where a meter of 50 ends")
 	check_eq(Hud.skill_cost_x(30, 100, 76), 22, "the archer's minimum")
 	var r_slot: Rect2i = Rect2i(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, Config.HOTBAR_SLOTS, Vector2i(480, 270)), Vector2i(Hud.SLOT, Hud.SLOT))
-	for class_id: String in Config.SKILL_SIGNATURE_COST:
+	var bar_at: Rect2i = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, Vector2i(480, 270))
+	for class_id: String in Config.SKILL_SIGNATURE_COST.keys() + [Thief.ID]:
 		var way: Array[Rect2i] = Hud.skill_cost_way(class_id, Config.HOTBAR_SLOTS, Vector2i(480, 270))
 		check(way.size() == 3 and way[0].intersects(way[1]) and way[1].intersects(way[2]) and way[2].intersects(r_slot) and not way[1].intersects(r_slot),
 			"%s: the way from the cost's mark goes to R's slot" % class_id)
+		if class_id == "herbalist":
+			var third: Rect2i = Rect2i(bar_at.position + Vector2i(2 * (Hud.SKILL_PIP.x + Hud.SKILL_PIP_GAP), 0), Hud.SKILL_PIP)
+			check(way[0].position.y == third.end.y and way[0].position.x > third.position.x and way[0].end.x < third.end.x, "his from under the third herb")
+		else:
+			check_eq(way[0].position, bar_at.position + Vector2i(Hud.skill_cost_x(Skills.signature_cost(class_id), Skills.resource_cap(class_id),
+				bar_at.size.x), 0), "%s: from where the bar has the cost" % class_id)
 	check(Hud.skill_cost_way("nobody", Config.HOTBAR_SLOTS, Vector2i(480, 270)).is_empty(), "no cost, no way")
 	var d: WorldData = open_world()
 	var p: Player = player(d, "paladin", Arena.spawn_feet(Vector2i(10, 10)))

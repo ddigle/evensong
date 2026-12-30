@@ -1,7 +1,8 @@
 extends SceneTree
 ## Films the bar over the skill slots with the line from the signature's cost to its slot (Hud.skill_cost_way): empty, a point short of the cost, at it,
-## full; then with the gamepad's names, and with R on a key whose name stands over the bar. A line of list.txt for each class.
-## Pictures: OUT/<class>_{0,1,2,3}.png, <class>_pad.png, <class>_key.png.
+## full; then with the gamepad's names, with R and the third slot on keys whose names stand over the bar (the third, locked, shows none), and with the
+## third slot opened. A line of list.txt for each class. Pictures: OUT/<class>_{0,1,2,3}.png, <class>_pad.png, <class>_key.png, <class>_open.png, <class>_flash.png
+## (R just come ready), thief_husk.png (his husk's frame round the bar).
 var _main: Main
 
 
@@ -29,25 +30,41 @@ func _go() -> void:
 		await _give(p, at, has)
 		await _shot("%s_%d" % [id, i])
 		i += 1
+	await _give(p, at, cost - 1)
+	await _give(p, at, cost, 8)
+	await _shot("%s_flash" % id)
+	if id == Thief.ID:
+		p.skills.husk = 200
+		await _give(p, at, cost, 8)
+		await _shot("%s_husk" % id)
+		p.skills.husk = 0
 	Pad.on = true
 	await _give(p, at, cost)
 	await _shot("%s_pad" % id)
 	Pad.on = false
-	var space: InputEventKey = InputEventKey.new()
-	space.physical_keycode = KEY_SPACE
-	InputMap.action_erase_events(Hud.SKILL_ACTIONS[Skills.Slot.SIGNATURE])
-	InputMap.action_add_event(Hud.SKILL_ACTIONS[Skills.Slot.SIGNATURE], space)
+	_bind(Skills.Slot.SIGNATURE, KEY_SPACE)
+	_bind(Skills.Slot.CHOICE, KEY_ENTER)
 	await _give(p, at, cost - 1)
 	await _shot("%s_key" % id)
+	p.skills.choice = Skills.choices(id)[0]
+	await _give(p, at, cost - 1)
+	await _shot("%s_open" % id)
 	quit()
 
 
+func _bind(slot: int, key: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = key
+	InputMap.action_erase_events(Hud.SKILL_ACTIONS[slot])
+	InputMap.action_add_event(Hud.SKILL_ACTIONS[slot], event)
+
+
 ## The meter grows and fades by its own rules: set again before each frame is drawn, the last one's too.
-func _give(p: Player, at: int, has: int) -> void:
+func _give(p: Player, at: int, has: int, frames: int = 90) -> void:
 	if Skills.resource_cap(p.class_id()) == 0:
 		p.inventory.slots[at] = ItemStack.new(Config.HERBALIST_MATERIAL_ITEM, has, 0) if has > 0 else null
 		p.inventory.changed.emit()
-	for i: int in 90:
+	for i: int in frames:
 		await process_frame
 		p.skills.resource = has if Skills.resource_cap(p.class_id()) > 0 else 0
 
