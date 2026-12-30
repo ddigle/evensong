@@ -49,8 +49,6 @@ const HAMMER_SPECKS: int = 14
 const NAME_GAP: int = 3
 ## IMPL: at least so much between the station's name and the word at the header's right. With 3 they read as one: "작업대G:".
 const HEAD_GAP: int = 8
-## What that word may be (pin_hint): the panel is wide enough for each, so that it keeps its place from the keyboard to a controller.
-const HEAD_HINTS: Array[String] = ["pin", "unpin", "pad_pin", "pad_unpin"]
 const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) over a row that cannot be crafted
 const ARROW: Array = ["1....", "11...", "111..", "11...", "1...."]
 const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouch, 3x5
@@ -345,8 +343,8 @@ var _wide_px: int = 0
 func _wide() -> int:
 	var w: int = width_for(inputs_max()) + (NAME_GAP + names_width(recipes, class_id) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		for what: String in HEAD_HINTS:  # and its word on the right (pin_hint)
-			w = maxi(w, 2 * PAD + Hud.SLOT + 3 + UiText.width(NamesKo.station(station.kind)) + HEAD_GAP + UiText.width(NamesKo.hint(what)) + NAME_PAD_RIGHT)
+		for what: String in ["pin", "unpin"]:  # and its word on the right, whichever of the two it is (pin_hint)
+			w = maxi(w, 2 * PAD + Hud.SLOT + 3 + UiText.width(NamesKo.station(station.kind)) + HEAD_GAP + UiText.width(_pin_word(what)) + NAME_PAD_RIGHT)
 	_wide_px = w
 	return w
 
@@ -401,7 +399,11 @@ func pin_hint() -> String:
 	var r: Crafting.Recipe = selected_recipe()
 	if not Hud.can_pin(r, class_id) or (Pad.on and not Pad.can_pin()):
 		return ""
-	var what: String = "unpin" if r == pinned else "pin"
+	return _pin_word("unpin" if r == pinned else "pin")
+
+
+## By the key or, with a controller in hand, its button (the key's own word would name another, far longer one).
+static func _pin_word(what: String) -> String:
 	return NamesKo.hint("pad_" + what if Pad.on else what)
 
 

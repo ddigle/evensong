@@ -859,11 +859,17 @@ func _check_hud() -> void:
 		here.kind = kind
 		here.rect = anvil.rect
 		cp.open_for(here, p.inventory, "miner")
-		for what: String in ["pin", "unpin", "pad_pin", "pad_unpin"]:
-			var room: int = cp.head_room(NamesKo.hint(what))
-			tightest = mini(tightest, room)
-			check(room >= 8, "'%s' and '%s' stand %d px apart" % [NamesKo.station(kind), NamesKo.hint(what), room])
-		check(cp.panel_rect().position.x >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's window leaves room for its card" % kind)
+		var wide: PackedInt32Array = []
+		for pad: bool in [false, true]:
+			Pad.on = pad
+			wide.append(cp.panel_rect().size.x)
+			for what: String in ["pad_pin", "pad_unpin"] if pad else ["pin", "unpin"]:
+				var room: int = cp.head_room(NamesKo.hint(what))
+				tightest = mini(tightest, room)
+				check(room >= 8, "'%s' and '%s' stand %d px apart" % [NamesKo.station(kind), NamesKo.hint(what), room])
+			check(cp.panel_rect().position.x >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's window leaves room for its card" % kind)
+		Pad.on = false
+		check(absi(wide[1] - wide[0]) <= 4, "%s's window is as wide with a controller: %s" % [kind, wide])
 	note("a window's name and its key's word: %d px apart at the least" % tightest)
 	cp.open_for(anvil, p.inventory, "miner")
 	cp.recipes.clear()
