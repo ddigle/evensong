@@ -202,6 +202,8 @@ const BOSS_FILL: Color = Color8(0xc8, 0x32, 0x1f)
 ## 2-3 (offline): the time-of-day mark right of the HP bar (TIME_MARK px square): a gold sun by day, a half sun at dusk and dawn, an ivory
 ## moon at night.
 const TIME_MARK: int = 5
+## Where the bars at the top left and that mark end: no note's plate comes nearer the left.
+const BARS_END: int = BAR_AT.x + HP_BAR.x + 4 + TIME_MARK + 2
 const TIME_SUN: Color = Color8(0xf4, 0xc9, 0x5d)     # §4 faith gold
 const TIME_MOON: Color = Color8(0xef, 0xe3, 0xc6)    # §4 faith ivory
 const BOSS_LOST: Color = Color8(0x2a, 0x08, 0x08)
@@ -531,7 +533,8 @@ func below_notes(x: int, w: int, y: int, h: int) -> int:
 	if _panel_top_right():
 		return y
 	var at: Vector2i = notes_at()
-	for text: String in _note_texts:
+	var rows: PackedStringArray = note_rows()[0]
+	for text: String in rows:
 		if at.y < y + h and at.y + UiText.LINE + 1 > y and at.x - UiText.width(text) - 2 <= x + w:
 			y = at.y + UiText.LINE + 2
 		at.y += UiText.LINE + 1
@@ -1166,17 +1169,17 @@ func notes_at() -> Vector2i:
 	return at
 
 
-## The notes' lines as they are drawn and which note each is of: beside a panel in the top right corner a long one goes on in the next row, before
-## the panel (its last words, what to do, were behind it).
+## The notes' lines as they are drawn and which note each is of. A long one goes on in the next row: beside a panel in the top right corner before
+## the panel (its last words, what to do, were behind it), else before the bars at the top left (it lay over the HP).
 func note_rows() -> Array:
 	var rows: PackedStringArray = []
 	var of: PackedInt32Array = []
-	var room: int = 0
+	var room: int = note_room(view_size())
 	if _panel_top_right():
 		var panel: Rect2i = CollectionPanel.panel_rect_for(view_size()) if collection.is_open() else crafting.panel_rect()
 		room = maxi(panel.position.x - 4 - 2 * NOTE_PAD, 60)
 	for i: int in _note_texts.size():
-		for line: String in (UiText.wrap(_note_texts[i], room) if room > 0 else PackedStringArray([_note_texts[i]])):
+		for line: String in UiText.wrap(_note_texts[i], room):
 			rows.append(line)
 			of.append(i)
 	return [rows, of]
@@ -1192,6 +1195,11 @@ static func centre_stack_end(boss: bool = false, bag: bool = false) -> int:
 ## Playtest night-7: the down block's height at most (its line, the bleed, revive and give-up bars, the help line).
 static func down_block_tall() -> int:
 	return 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
+
+
+## The px a note's row may be wide with no panel open (note_rows).
+static func note_room(view: Vector2i) -> int:
+	return view.x - 4 - NOTE_PAD - BARS_END
 
 
 ## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).

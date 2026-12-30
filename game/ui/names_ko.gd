@@ -484,18 +484,21 @@ const CALL_SHARE_LEFT: String = "{class}의 몫이 {boss}가 섰던 자리에 �
 
 ## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
 const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선", &"short_night": "재빠른",
-	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "묻히지 않은"}
+	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
 	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기",
 	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기"}
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
-const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번 부름에는 다시 못 겁니다"
+const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
 ## The tomb's: its row and card say what the F at the tomb does (TOMB_OFFER) in the same words, and all of it from when on it counts.
 const VOW_ROW_TOMB: String = "마른 뿌리 다짐"
 const VOW_DOES_TOMB: String = "{asks}. 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
-const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 세고, 가는 길은 세지 않습니다"
+const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉니다"
+## The vow at the tomb is his who plays alone: let go once the tomb was opened with others here, or for another boss's.
+const VOW_LET_GO: String = "여럿이 있을 때 무덤이 열려 다짐이 풀렸습니다"
+const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
 	"drank": "병이나 음식을 썼습니다", "held": "{held}", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다",

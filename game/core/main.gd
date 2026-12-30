@@ -3165,7 +3165,7 @@ func _forget_stale_vow() -> void:
 		return
 	if Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
 		if world_progress() != null and world_progress().tomb_spent():
-			vow.drop()
+			_let_go_of_tomb()
 		return
 	if net.role == NetSession.Role.CLIENT:
 		var heard: int = world_progress().heard_calls if world_progress() != null else -1
@@ -3191,6 +3191,8 @@ func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
 	_forget_stale_vow()
 	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
+	if _in_session() and other == Config.TOMB_ROOT:
+		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it
 	var tomb: bool = not _in_session() and (other == Config.TOMB_ROOT or world_progress() != null and world_progress().tomb_spent())
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
@@ -3205,6 +3207,8 @@ func _take_vow(r: Crafting.Recipe) -> void:
 		vow.drop()
 	if r.vow.is_empty():
 		return
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == Config.TOMB_ROOT and not r.tomb:
+		hud.note(NamesKo.VOW_LET_GO_TOMB)
 	vow.take(r.vow, _vow_world())
 	_vow_stands = true
 	print("EVENSONG_VOW taken %s" % r.vow)
@@ -3239,6 +3243,13 @@ var _vow_here: bool = false
 var _tomb_fight: FightRecord = null
 
 
+## The vow on a tomb that was opened while others played here: gone, and said why.
+func _let_go_of_tomb() -> void:
+	vow.drop()
+	_vow_unsaved = true
+	hud.note(NamesKo.VOW_LET_GO, Config.NOTE_GOAL_MS)
+
+
 ## Each tick, after _watch_tomb (`was`: what the tomb was before it): the vow taken as the tomb's root was brought back (Crafting.Recipe.tomb). Wherever he
 ## walks before he opens it nothing is counted; from then on the fight is his room's, its doorway too, until the root is dead. Offline alone.
 func _watch_tomb_vow(was: int) -> void:
@@ -3253,11 +3264,11 @@ func _watch_tomb_vow(was: int) -> void:
 			_tomb_fight = FightRecord.new()
 			vow.begun = true
 			_vow_unsaved = true
-		elif vow.begun or _tomb_was == WorldData.PLACEABLE_TOMB_OPEN:  # left in the middle of it, or opened while others played here
+		elif vow.begun:  # left in the middle of it
 			_vow_broken("left", null)
 			return
-		elif _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY:  # and won
-			vow.drop()
+		elif _tomb_was != WorldData.PLACEABLE_TOMB_SEALED and _tomb_was != WorldData.PLACEABLE_NONE:  # opened while others played here
+			_let_go_of_tomb()
 			return
 	var r: FightRecord = _tomb_fight if _tomb_fight != null else FightRecord.new()
 	if _tomb_fight != null:

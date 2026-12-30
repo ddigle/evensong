@@ -118,7 +118,7 @@ func _told(note: int, n: int = 0, map: int = DOWN_THERE) -> void:
 
 func _check_asked() -> void:
 	check_eq(_main._vows_open(), [FEW, ASIDE, NIGHT, DRY, IRON] as Array[StringName], "the leader's two and the saint's three")
-	check(UiText.width(NamesKo.VOW_SHARE) <= 480 - 12, "on one line: %s" % NamesKo.VOW_SHARE)
+	check(UiText.width(NamesKo.VOW_SHARE) <= Hud.note_room(Vector2i(480, 270)), "on one line: %s" % NamesKo.VOW_SHARE)
 	_check_cards()
 	check_eq(_asks(FEW), Config.CALL_LEADER, "the host is asked for the plain call")
 	check(_main.vow.taken.is_empty(), "and nothing is taken before his word")
