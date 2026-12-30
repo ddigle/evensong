@@ -190,6 +190,37 @@ func _check_cards() -> void:
 		check(UiText.width(InfoCard.pin_takes(r)) <= InfoCard.row_width(), "%s kept: one row" % r.id)
 	check(said > 50, "setup: said of the kept one %d times" % said)
 	check_eq(NamesKo.chain(Crafting.recipe(&"ingot_iron"), 2), "철광석 2→철 주괴 2", "in words")
+	var wide: int = InfoCard.row_width()
+	var words: Array[String] = []
+	for n: int in [3, 99, 199]:
+		var two: Dictionary[StringName, int] = {&"ore_iron": n, &"ore_copper": 1 if n == 3 else n}
+		words.append(NamesKo.chain_left(two, wide))
+		check(UiText.width(words[-1]) <= wide, "%s: on one row (%d of %d)" % [words[-1], UiText.width(words[-1]), wide])
+	check_eq(words, ["쓰고 남는 광석: 철 3 · 구리 1", "남는 광석: 철 99 · 구리 99", "남는 광석: 철 199 · 구리 199"], "of two ores")
+	for id: StringName in [&"ore_iron", &"ore_copper", &"ore_silver", &"log"] as Array[StringName]:
+		var one: Dictionary[StringName, int] = {id: 199}
+		check_eq(NamesKo.chain_left(one, wide), "쓰고 남는 %s 199" % NamesKo.item(id), "of one")
+		check(UiText.width(NamesKo.chain_left(one, wide)) <= wide, "%s: on one row" % id)
+	check(UiText.width(NamesKo.HAMMER_AFTER_MADE) <= wide, "the blow's word: on one row")
+	var sword: Crafting.Recipe = Crafting.recipe(SWORD)
+	var panel: CraftingPanel = CraftingPanel.new()
+	panel.class_id = "paladin"
+	panel.progress = WorldProgress.new()
+	panel.inventory = bag_for(sword, 2)
+	panel.inventory.add(&"ore_iron", 5)
+	check_eq(panel.raw_of(sword, sword.inputs[0]), &"", "bars enough: none of the ore")
+	panel.inventory = bag_for(sword)
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[0] = ItemStack.new(&"ingot_iron", 1, 0)
+	panel.chests = [chest] as Array[WorldData.Chest]
+	check_eq(panel.raw_of(sword, sword.inputs[0]), &"ore_iron", "one bar in the chest beside it: the other of the ore")
+	chest.slots[0].count = 2
+	check_eq(panel.raw_of(sword, sword.inputs[0]), &"", "two there: none of the ore")
+	panel.chests.clear()
+	panel.inventory = bag_for(sword)
+	panel.inventory.remove(panel.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks"), 1)
+	check_eq(panel.raw_of(sword, sword.inputs[0]), &"", "the row is dim, short of planks: nothing is made first")
+	panel.free()
 
 
 ## How many of them said that they take what the kept one needs.
@@ -226,15 +257,17 @@ func _check_cards_of(boxed: bool, spare: int, pad: bool) -> int:
 					var card: InfoCard.Content = panel.card()
 					var what: String = "%s, %s, %d there, %s kept, chest %s, %d over, pad %s" % [class_id, r.id, had, pinned, boxed, spare, pad]
 					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: no taller than a card (%d: %s)" % [what, InfoCard.height_of(card, InfoCard.rows_of(card).size()), card.blocks])
-					var left: PackedStringArray = []
+					var left: Dictionary[StringName, int] = {}
 					var from: int = 0
 					for by: Crafting.Recipe in steps:
 						var n: int = steps.count(by)
 						check(card.says(NamesKo.chain(by, n)), "%s: what goes, and for how much (%s)" % [what, card.blocks])
-						left.append("%s %d" % [NamesKo.ingredient(by.inputs[0]), Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count])
-						from += n * by.inputs[0].count if left.count(left[-1]) == 1 else 0
-					var gone: int = card.blocks.find_custom(func(b: Array) -> bool: return str(b[0][0]).begins_with("남는 "))
-					check(gone >= 0 and Array(left).all(func(one: String) -> bool: return str(card.blocks[gone][0][0]).contains(one)), "%s: what is left, and of what: %s (%s)" % [what, left, card.blocks])
+						from += n * by.inputs[0].count if not left.has(by.inputs[0].item) else 0
+						left[by.inputs[0].item] = Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count
+					check(card.says(NamesKo.chain_left(left, InfoCard.row_width())), "%s: what is left, and of what: %s (%s)" % [what, left, card.blocks])
+					for i: Crafting.Ingredient in r.inputs:
+						var by: Crafting.Recipe = Crafting.made_here(r, i)
+						check_eq(panel.raw_of(r, i), by.inputs[0].item if steps.has(by) else &"", "%s: marked in the row, and nothing else (%s)" % [what, i.item])
 					check_eq(card.says(NamesKo.CHAIN_STORED % from), boxed, "%s: how many of them come out of the chest" % what)
 					var takes: bool = panel.pinned != null and Crafting.takes_from(r, panel.pinned, class_id, inv, panel.progress, null, chests)
 					check_eq(panel.pinned != null and card.says(InfoCard.pin_takes(panel.pinned)), takes, "%s: that it is the kept one's" % what)

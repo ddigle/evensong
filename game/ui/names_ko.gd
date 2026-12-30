@@ -2165,7 +2165,7 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it
+const HAMMER_AFTER_MADE: String = "빛나는 줄을 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it; and with what shines
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2242,13 +2242,26 @@ static func from_chests(n: int) -> String:
 ## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, how many of those come out of the chests, and what is left.
 const CHAIN: String = "{raw} {n}→{made} {m}"
 const CHAIN_STORED: String = "그중 %d개는 창고에서"
-const CHAIN_LEFT: String = "남는 %s"
+const CHAIN_LEFT: String = "쓰고 남는 %s"  # "남는" alone: before it or after?
+const CHAIN_LEFT_ORES: String = "쓰고 남는 광석: %s"  # of two kinds: on the line under "구리 광석 1→" the second was read as one more that is wanted
+const CHAIN_LEFT_ORES_TIGHT: String = "남는 광석: %s"
+const ORE_OF: Dictionary[StringName, String] = {&"ore_iron": "철", &"ore_copper": "구리", &"ore_silver": "은"}
 const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
 
 
 static func chain(by: Crafting.Recipe, times: int) -> String:
 	var raw: Crafting.Ingredient = by.inputs[0]
 	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count})
+
+
+## What is `left` of each raw thing (item -> how many), on one row of a card `wide` px wide.
+static func chain_left(left: Dictionary[StringName, int], wide: int) -> String:
+	var each: String = ""
+	for id: StringName in left:
+		if left.size() == 1:
+			return CHAIN_LEFT % ("%s %d" % [item(id), left[id]])
+		each += "%s%s %d" % ["" if each.is_empty() else " · ", ORE_OF.get(id, item(id)), left[id]]
+	return CHAIN_LEFT_ORES % each if UiText.width(CHAIN_LEFT_ORES % each) <= wide else CHAIN_LEFT_ORES_TIGHT % each
 
 
 ## On the card of a recipe that would use up what the one kept on the screen takes.
