@@ -150,7 +150,8 @@ class Beast:
 	var looks_round: bool = false
 
 
-## The sky's day if a stroked fox may lead, or an owl watch (-1: not here: a session, where nobody hears who was stroked), and what the owl sees by.
+## The sky's day, for a stroked fox to lead by and an owl to watch (-1: it stands still, and neither does), and what the owl sees by. In a session each machine
+## has them do so for its own player: on the others' they stay where they were.
 var lead_day: int = -1
 var sky: OwlWatch = OwlWatch.new()
 var beasts: Array[Beast] = []

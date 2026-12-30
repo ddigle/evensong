@@ -6,8 +6,8 @@ extends RefCounted
 ## is back in its room). Who goes up the stairs with it behind him has it live in the village from then on, by the farmer's garden. So whoever plays has a beast in the village once: the rare ones only an archer
 ## brings (● game-concept §4; this is no capture: no snare, no rare kind, nothing in the collection).
 ## Pictures only, like the village's beasts (VillageBeasts): no foe, blow or rule of the fight knows of it, and it is in nobody's way. Saved is only that it lives
-## in the village: a number by its name (KEY) among the villagers' favours (WorldProgress.tales; the file keeps names it does not know). Alone only: in a
-## session there is none below, and the one in the village is seen by those whose machine has the world's file (the host).
+## in the village: a number by its name (KEY) among the villagers' favours (WorldProgress.tales; the file keeps names it does not know). In a session there is none
+## below; the one in the village is there for all, a guest told of it by the host (NetProtocol.WORLD_HARE), and hops about on each machine by itself.
 ## The caller (Main.step_hare) steps it once a tick on the map that is shown (below, at_home).
 
 const KEY: StringName = &"hare"

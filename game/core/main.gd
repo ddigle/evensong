@@ -2680,7 +2680,7 @@ func step_beasts() -> void:
 	var here: bool = player.data == world.data and player.vitals.alive()
 	if _at_arms(player):
 		beasts.let_go()
-	beasts.lead_day = -1 if _in_session() else sky_day()
+	beasts.lead_day = sky_day()
 	beasts.sky.star = star
 	beasts.sky.shower = shower
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
@@ -8656,14 +8656,14 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the seventh favour of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
+## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the favour that brings it (VillageTales.gives) of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
 ## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
 		print("EVENSONG_TEST_TALE no village here")
 		return
 	raise_village(true)
-	world_progress().tales[id] = VillageTales.GIVES
+	world_progress().tales[id] = VillageTales.gives(id)
 	world_progress().served.erase(id)
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)

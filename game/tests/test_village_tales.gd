@@ -5,9 +5,12 @@ extends "res://tests/base_test.gd"
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const KINDS: Array[int] = [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]
 
+const GRIND_WORD: String = "숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다."
+
 
 func run() -> Array[String]:
 	_check_numbers()
+	_check_smith()
 	for kind: int in KINDS:
 		_check_mornings(kind)
 	_check_end()
@@ -52,6 +55,35 @@ func _check_numbers() -> void:
 			check_eq(VillageTales.chapter(p, &"farmer"), 0 if n < 3 or n >= 12 else (7 if stands else 3), "%d favours, today %s: what he has to tell" % [n, today])
 		check_eq(VillageTales.gifts(&"farmer", n).size(), 2 if n == 12 else 0, "favour %d: gifts" % n)
 	check(not VillageTales.stands(null, &"farmer") and VillageTales.chapter(null, &"farmer") == 0, "no progress: nothing")
+
+
+## The smith's grindstone comes a favour later than the innkeeper's table (VillageTales.LATER): who served both each day sees each on a morning of its own. A
+## world that was past the seventh as that began has it by the next one's dawn at the latest.
+func _check_smith() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	var came: Dictionary[StringName, int] = {}
+	for day: int in range(2, 12):
+		p.serve(&"innkeeper")
+		p.serve(&"smith")
+		check(not VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, p).has(GRIND_WORD) or VillageTales.stands(p, &"smith"), "day %d: he speaks of it only while it stands" % (day - 1))
+		p.begin_day(day)
+		for id: StringName in VillageTales.standing(p):
+			if not came.has(id):
+				came[id] = day
+	check_eq(came, {&"innkeeper": 8, &"smith": 9} as Dictionary[StringName, int], "each on a morning of its own")
+	check(VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, p).has(GRIND_WORD), "and he does speak of it")
+	for n: int in range(7, 14):
+		for today: bool in [false, true] as Array[bool]:
+			p = WorldProgress.new()
+			p.tales[&"smith"] = n - int(today)
+			if today:
+				p.serve(&"smith")
+			check(VillageTales.stands(p, &"smith") == (n > 8 or n == 8 and not today), "%d favours, today %s: the grindstone" % [n, today])
+			p.begin_day(2)
+			if not VillageTales.stands(p, &"smith"):
+				p.serve(&"smith")
+				p.begin_day(3)
+			check(VillageTales.stands(p, &"smith"), "%d favours in an older world, today %s: he has it" % [n, today])
 
 
 ## One seed by the scarecrow, on a tile that can be walked to, and never two.
@@ -290,12 +322,12 @@ func _check_stone(kind: int) -> void:
 	var look: Callable = func() -> void:
 		main._feast_wait = 0
 		main.step_folk()
-	p.tales[&"smith"] = 7
+	p.tales[&"smith"] = VillageTales.gives(&"smith")
 	look.call()
 	check(VillageTales.tiles(d, &"smith").is_empty() and yard.tale_tiles.is_empty(), "%s: no smithy, no grindstone" % name)
 	p.altar_tier = 1
 	main.raise_village(true)
-	p.tales[&"smith"] = 6
+	p.tales[&"smith"] = VillageTales.gives(&"smith") - 1
 	p.serve(&"smith")
 	look.call()
 	check(not yard.tale_things.has(&"smith") and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible), "%s: the old one stands that day" % name)

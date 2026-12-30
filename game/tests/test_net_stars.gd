@@ -1,5 +1,6 @@
 extends "res://tests/test_net_day.gd"
-## The night many stars fall (StarShower) and the herbs by the first dungeon's entrance (WildGrowth.by_entrance) in a session, on the rig of
+## The night many stars fall (StarShower), the herbs by the first dungeon's entrance (WildGrowth.by_entrance), what the village's fox and owl lead to
+## (FoxWay, OwlWatch) and the hare that lives there (LostHare) in a session, on the rig of
 ## tests/test_net_combat.gd: nothing is sent of either but the edits, and each guest reads the rest off his own copy of the world. What a machine shows and
 ## says of the night is tests/test_star_shower.gd's.
 
@@ -7,6 +8,7 @@ extends "res://tests/test_net_day.gd"
 func run() -> Array[String]:
 	await _check_shower()
 	await _check_entrance()
+	await _check_guides()
 	return failures
 
 
@@ -131,4 +133,78 @@ func _check_entrance() -> void:
 	seen = Morning.look(g.surface.data, [], g.s.client.sprung)
 	check(WildGrowth.entrance_herbs(d).size() == WildGrowth.ENTRANCE_HERBS and seen.grown == m.grown and not seen.herbs_at.is_finite(), "one picked comes back: no word of it to him")
 	check(g.surface.data.content_hash() == d.content_hash() and g.s.client.bad_tally + g.s.bad_messages == 0, "one world, no message refused")
+	_free_rig(r)
+
+
+## The hare lives in the host's village: in each guest's too, whatever the evening's lamps say in the same word. Where a guest's fox leads and his owl looks is
+## worked out by his own machine, and it is where the host's would.
+func _check_guides() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	p.altar_tier = 1
+	p.day_tier = 1
+	p.day = LampEvening.next(d.world_seed)
+	r.host.day.set_ticks(LampEvening.FROM + 10)
+	var a: Client = _join(r, 101, "archer", null, false)
+	_tick(r, 2 * r.delay + 8)
+	var its: WorldProgress = a.s.client.progress
+	var word: int = r.s.lamps.word()
+	check(word != 0 and a.s.client.lamps_on(p.day) == word and not LostHare.lives(its), "setup: an evening of lamps, no hare (%d)" % word)
+	LostHare.settle(p)
+	_tick(r, 2 * r.delay + 8)
+	check(LostHare.lives(its) and a.s.client.lamps_on(p.day) == word, "it lives there for him too, and the lamps are what they were (%d)" % a.s.client.lamps_on(p.day))
+	var b: Client = _join(r, 102, "miner", null, false)
+	_tick(r, 2 * r.delay + 8)
+	check(LostHare.lives(b.s.client.progress) and its.tales == p.tales, "and for who comes now: %s" % [its.tales])
+
+	# the owl, before the night's star sets out, as it lies there and when it is taken
+	var night: int = p.day + 1
+	while FallingStar.tick_of(d.world_seed, night) < 0 or StarShower.night_of(d.world_seed) == night:
+		night += 1
+	p.day = night
+	p.revision += 1
+	var lands: int = FallingStar.tick_of(d.world_seed, night)
+	_at(r, lands - FallingStar.FALL_TICKS - 60)
+	_tick(r, 2 * r.delay + 8)
+	var eyes: Array[OwlWatch] = []
+	for of_host: bool in [true, false] as Array[bool]:
+		var o: OwlWatch = OwlWatch.new()
+		o.star = r.host.star if of_host else FallingStar.new()
+		o.shower = StarShower.new()
+		eyes.append(o)
+	var sights: PackedVector2Array = []
+	var lands_of: Array[WorldData] = [d, a.surface.data]
+	for left: int in [30, -20, -60] as Array[int]:
+		while r.host.day.ticks < lands - left:
+			_tick(r)
+			eyes[1].star.follow(a.surface.data, StarShower.other_day(d.world_seed, its.day), r.host.day.ticks)
+			for i: int in 2:
+				eyes[i].sight(lands_of[i], night, r.host.day.ticks)
+		if left == -60:
+			_takes(r, r.s.local, r.host.star.at)
+			_tick(r, 2 * r.delay + 8)
+		var on_host: Vector2 = eyes[0].sight(d, night, r.host.day.ticks)
+		check(on_host.is_finite() == (left != -60) and eyes[1].sight(a.surface.data, night, r.host.day.ticks) == on_host, "his owl looks where the host's does, %d before it lands: %s" % [left, on_host])
+		sights.append(on_host)
+	check(sights[0] == sights[1], "one star: %s" % [sights])
+
+	# the fox, on a morning with a ring of mushrooms
+	var foggy: int = night + 1
+	while Weather.kind_of(d.world_seed, foggy, 0) != Weather.Kind.FOG:
+		foggy += 1
+	p.day = foggy - 1
+	p.revision += 1
+	_tick(r, 2 * r.delay + 8)
+	_dawn(r)
+	_tick(r, 2 * r.delay + 8)
+	var goal: FoxWay.Goal = FoxWay.pick(d, foggy, r.host.day.ticks)
+	var his: FoxWay.Goal = FoxWay.pick(a.surface.data, its.day, r.host.day.ticks)
+	check(goal != null and his != null and goal.kind == FoxWay.Kind.RING and his.kind == goal.kind and his.at == goal.at, "his fox leads where the host's does")
+	for c: Client in [a, b] as Array[Client]:
+		check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)
