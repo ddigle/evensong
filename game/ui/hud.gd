@@ -2791,7 +2791,7 @@ func _draw_vitals() -> void:
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.down(player.felled_by, down_seconds(v)), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
 		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)

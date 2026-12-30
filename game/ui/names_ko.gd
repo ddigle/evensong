@@ -948,6 +948,12 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 
 ## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown.
 const DOWN: String = "쓰러졌습니다 · %d초"
+## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
+const FELLED_BY: Dictionary[StringName, String] = {
+	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
+	&"fire_hits": "불에", &"pool_hits": "오염 웅덩이에", &"burst_hits": "터진 몸에",
+	&"cleave": "휘두르기에", &"bolt": "불 화살에", &"burn": "솟는 불에", &"scatter": "떨어진 오염에", &"cross": "빛줄기에", &"slam": "내려침에",
+	&"debris": "기둥 잔해에"}
 const DEAD: String = "제단에서 깨어나기까지"
 const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이 놓이면 깨어납니다"  # loop 12-24: the time is up, no altar to wake at
 
@@ -1805,6 +1811,11 @@ static func skill(id: StringName) -> String:
 
 ## PROVISIONAL (docs/design/combat.md): Space without the stamina for a dash, as skill_refusal says it of a class's meter.
 const DASH_REFUSED: String = "스태미나 부족"
+
+
+## The line over the down bars: `by` = Player.felled_by.
+static func down(by: StringName, seconds: int) -> String:
+	return (FELLED_BY[by] + " " if FELLED_BY.has(by) else "") + DOWN % seconds
 
 
 ## The HUD's words for a skill key of class `class_id` refused for `why` (never the English log string).
