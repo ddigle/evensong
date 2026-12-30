@@ -232,18 +232,19 @@ func _check_held_said() -> void:
 	for row: Array in [["drink", &"", Element.Hit.BLOW, 0], ["drink", &"hat_t1", Element.Hit.BLOW, 1], ["drink", &"hat_t2", Element.Hit.SHOT, 1],
 			["purify", &"hat_t1", Element.Hit.BLOW, 1], ["raise", &"hat_t1", Element.Hit.BLOW, 1], ["shoot", &"hat_t1", Element.Hit.SHOT, 0], ["shoot", &"hat_t2", Element.Hit.SHOT, 1],
 			["stand", &"hat_t2", Element.Hit.SHOT, 0], ["last", &"hat_t1", Element.Hit.BLOW, 1], ["broken", &"hat_t1", Element.Hit.BLOW, 0],
-			["poison", &"hat_t2", Element.Hit.NONE, 0], ["pool", &"hat_t1", Element.Hit.NONE, 0], ["down", &"hat_t2", Element.Hit.SHOT, 0], ["boon", &"hat_t1", Element.Hit.BLOW, 0], ["idle", &"hat_t1", Element.Hit.BLOW, 0], ["friend", &"hat_t2", Element.Hit.SHOT, 0]]:
+			["poison", &"hat_t2", Element.Hit.NONE, 0], ["pool", &"hat_t1", Element.Hit.NONE, 0], ["down", &"hat_t2", Element.Hit.SHOT, 0], ["boon", &"hat_t1", Element.Hit.BLOW, 0], ["boon", &"hat_t2", Element.Hit.BLOW, 0], ["spent", &"hat_t1", Element.Hit.BLOW, 0], ["late", &"", Element.Hit.BLOW, 0],
+			["idle", &"hat_t1", Element.Hit.BLOW, 0], ["idle", &"hat_t2", Element.Hit.SHOT, 0], ["raise", &"hat_t2", Element.Hit.SHOT, 1], ["friend", &"hat_t2", Element.Hit.SHOT, 0]]:
 		var what: String = row[0]
 		var hat: StringName = row[1]
 		var how: Element.Hit = row[2]
 		var doing: String = "stand" if what in ["raise", "idle"] else "purify" if what == "boon" else what if what in ["drink", "purify", "shoot", "stand"] else "drink"
 		var s: InPool = _doing(doing, "archer" if what == "shoot" else "paladin", hat)
 		s.a.pools.clear()
-		if what == "boon":  # the paladin's page keeps his prayer on, his hat is broken
+		if what == "boon":  # the paladin's page keeps his prayer on, with his hat broken (the iron one) and with it whole
 			if s.p.data.collection == null:
 				s.p.data.collection = Collection.new()
 			s.p.data.collection.put_test_page("paladin")
-		if what in ["last", "broken", "boon"]:  # the last blow it has left; none left
+		if what in ["last", "broken"] or what == "boon" and hat == &"hat_t1":  # the last blow it has left; none left
 			s.p.inventory.piece(Gear.PART_HAT).durability = int(what == "last")
 		_nodes.erase(s.p)
 		var root: Node2D = add_node(Node2D.new()) as Node2D
@@ -260,11 +261,26 @@ func _check_held_said() -> void:
 		if what in ["raise", "idle"]:  # as a guest's own machine has it: his frame says F, nothing here says `reviving`
 			s.p.make_frame(Vector2i.ZERO, s.p.sim_position + Vector2(40, 0), false, false, false, false, true)
 			s.p.reviving = what == "raise"  # (for the rule: the host's; `idle` holds F for nothing)
+		if what == "raise":
+			var fallen: Player = Player.new()
+			fallen.setup(s.p.data, "cleric", s.p.sim_position + Vector2(Config.REVIVE_REACH_PX - 1.0, 0))
+			fallen.vitals.hp = 0
+			fallen.vitals.life = Vitals.Life.DOWN
+			root.add_child(fallen)
+		if what == "spent":  # the potion has worked, he is only putting the bottle away
+			s.p.action_tick = Player.impact_tick_of(s.p.action_item, s.p.action_anim)
+			s.p.teleport(s.p.sim_position)
+		if what == "last":  # what else may be over his head then
+			s.p.show_near_miss()
+			Feel.run_broken(s.p)
 		if what == "down":
 			s.p.vitals.hp = 1
 			s.p.teleport(s.p.sim_position)
 		if what == "poison":
 			s.p.vitals.hp -= 3
+		elif what == "late":  # a guest's state that came late: the stagger is over in it, the invulnerability is not
+			s.p.vitals.hp -= 9
+			s.p.vitals.invuln_ticks = 5
 		elif what == "pool":
 			s.p.take_hit(8, false, true)
 		else:
@@ -272,10 +288,19 @@ func _check_held_said() -> void:
 		if what == "last":
 			check(s.p.inventory.piece(Gear.PART_HAT).broken(), "setup: that blow broke it")
 		if what in ["boon", "idle"]:
-			check_eq(s.p.vitals.staggered(), what == "idle", "setup: %s: staggered or not" % what)
+			check_eq(s.p.vitals.staggered(), what == "idle" and hat == &"hat_t1", "setup: %s with '%s': staggered or not" % [what, hat])
+		if what == "spent":
+			check(s.p.action_anim >= 0 and not s.p.vitals.staggered(), "setup: spent: still at it")
 		s.p.teleport(s.p.sim_position)
 		var words: int = feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Number and (n as Feel.Number).text == NamesKo.HAT_HELD).size()
 		check_eq([feel.played.get(&"hat_held", 0), words], [row[3], row[3]], "%s with '%s': said" % [what, hat])
+		if what == "last":
+			var over: Array[Feel.Number] = []
+			over.assign(feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Number))
+			check_eq(over.size(), 4, "the blow passed by, the run, the number and the hat")
+			for i: int in over.size():
+				for k: int in i:
+					check(absf(over[i].at.y - over[k].at.y) >= Config.NUMBER_LINE_PX - 0.01, "'%s' and '%s' do not lie on each other" % [over[i].text, over[k].text])
 		if what == "drink" and hat == &"hat_t1":  # once a potion; the next one says it again
 			s.p.vitals.invuln_ticks = 0
 			s.p.teleport(s.p.sim_position)

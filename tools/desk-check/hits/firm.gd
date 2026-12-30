@@ -1,7 +1,8 @@
 extends "struck.gd"
 ## A blow while he drinks: broken off with nothing on his head, kept on by the iron hat, which is said over the number (Player._show_held). For firm.txt;
 ## --tag=<word> goes before the names.
-## Pictures: OUT/<tag>_<bare|hat>_<ticks since>.png (at 30 the potion has worked: its number is there too)
+## Pictures: OUT/<tag>_<bare|hat>_<ticks since>.png (at 30 the potion has worked: its number is there too),
+## <tag>_near.png (a blow passed him by just before: three things over his head)
 
 const TICKS: PackedInt32Array = [4, 14, 30]
 
@@ -27,11 +28,12 @@ func _go() -> void:
 	for hat: StringName in [&"", &"hat_t1"] as Array[StringName]:
 		for age: int in TICKS:
 			await _busy(p, spot, hat, &"potion_healing", age, "%s%s_%d" % [tag, "bare" if hat.is_empty() else "hat", age])
+	await _busy(p, spot, &"hat_t1", &"potion_healing", TICKS[0], tag + "near", true)
 	print("FIRM done")
 	quit()
 
 
-func _busy(p: Player, spot: Vector2, hat: StringName, item: StringName, age: int, name: String) -> void:
+func _busy(p: Player, spot: Vector2, hat: StringName, item: StringName, age: int, name: String, near: bool = false) -> void:
 	await _rest(p, spot)
 	p.inventory.put_on(Gear.PART_HAT, null if hat.is_empty() else ItemStack.new(hat, 1, 0))
 	p.inventory.slots[0] = ItemStack.new(item, 5, ItemDB.normalize_grade(item, -1))
@@ -47,6 +49,10 @@ func _busy(p: Player, spot: Vector2, hat: StringName, item: StringName, age: int
 			break
 	Input.action_release(&"use_item")
 	var began: bool = p.action_anim >= 0
+	if near:
+		p.show_near_miss()
+		for i: int in 8:
+			await physics_frame
 	p.take_hit(HURTS, true, false, Element.Hit.BLOW, spot + Vector2(FAR_PX, 0))
 	var kept: bool = p.action_anim >= 0
 	for t: int in age:
