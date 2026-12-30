@@ -1734,6 +1734,14 @@ func _check_main() -> void:
 	_aim(main, p, Vector2i(66, 51))
 	check(main.build_ghost.visible and main.build_ghost.allowed and main.build_ghost.piece == &"stone_wall"
 		and main.build_ghost.position == Vector2(66 * 16, 51 * 16), "the ghost: the wall, allowed, on the aimed tile")
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, Vector2(Vector2i(66, 51) * Config.TILE) + Vector2(8, 8), false, false, false, TICK)
+	main._show_build_ghost()
+	check(not p.aim_active and main.build_ghost.visible, "the mouse lies still: the ghost stays while the wall is in the hand")
+	p.inventory.select(7)
+	main._show_build_ghost()
+	check(not main.build_ghost.visible, "nothing in the hand: no ghost")
+	p.inventory.select(0)
 	# M7-fix: bodies move without a world edit: the ghost judges again every GHOST_RECHECK_TICKS (a heretic onto the face).
 	var ha: Arena = main.arenas[Config.MAP_SURFACE]
 	var hh: HereticSim = ha.spawn_heretic(on(Vector2i(66, 52)))

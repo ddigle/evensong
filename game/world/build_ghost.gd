@@ -6,7 +6,7 @@ extends Node2D
 ## (a wall or a door: its tile and its face tile; a lantern post: its tile; a floor piece: its tile). Faith gold when it may
 ## go there, deep red (the checkerboard too) when not (Building.refusal). PLACEHOLDER drawn in code (brief §4 colours, like
 ## the M5b AltarGhost); unshaded so the evening does not hide it. Main shows it while the local player has a piece
-## selected and aims, between the ground and the entities like the target marker.
+## selected, between the ground and the entities like the target marker.
 
 const GOLD: Color = Color8(0xf4, 0xc9, 0x5d)   # brief §4 faith
 const RED: Color = Color8(0x5c, 0x10, 0x10)    # brief §4 deep red
