@@ -3,8 +3,8 @@
 hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore),
 holy_water (a dagger, point down), money (a camp fire, a brazier; then a drop, a sack), relic_bench (somebody at a desk), altar_upgrade and altar_upgrade2 (a till, a bell on
 a box: the rows of the relic bench that raise the altar, no items), stone_c (an iron ingot), stone_mould (a crystal, cotton); potion_buff and potion_poison had the bottle of
-potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock; stone_a, the ground's picture, had no edge and no lit side: twelve in a slot looked
-switched off.
+potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock; stone_a and stone_b, the ground's pictures, had no edge and no lit side: twelve
+in a slot looked switched off.
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
 snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
@@ -350,6 +350,24 @@ REDRAWN = {
 .kbccccbkbbaak..
 .kabbbbakaakkk..
 ..kkkkkkkkk.....
+................"""),
+    # Pebbles from the brook, three colours of them apart from the stone's one: the count covers the last.
+    "stone_b": ({"k": "241f1e", "a": "503d36", "b": "7a5e51", "c": "a28371", "d": "c8ab97", "e": "49525b", "f": "6d7881", "g": "949fa6", "h": "c0c9cd", "w": "7a7672", "x": "a5a19b", "y": "cbc8c1", "z": "ebe8e0"}, """
+................
+..........kkk...
+...kkkkk.kzzyk..
+..kdddcckzyyyxk.
+.kddddcckyyyxwk.
+.kdccccbbkxxwk..
+.kcccbbbakkkk...
+..kbbbaakkk.....
+...kkkkkk.......
+..khhhggkkkkk...
+.khhhgggfkddck..
+.kgggffffkcccbk.
+.kggfffeekcbbak.
+..kffeeekkbaak..
+...kkkkk...kkk..
 ................"""),
     # The shut tomb with the dry root out through its lid: the crafting window's row that brings the root back.
     "tomb_root": ({"k": "1a1319", "I": "d8d2c4", "i": "aaa397", "s": "7d766c", "R": "b98a5c", "r": "85593a", "d": "4e3322", "Y": "f6bd13", "W": "fff0b0", "c": "3a3a44", "C": "6c6e78"}, """
