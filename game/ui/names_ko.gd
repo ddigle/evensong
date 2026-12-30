@@ -943,6 +943,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
+## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
+const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -977,6 +979,11 @@ const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.",
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
+## The night many fall (StarShower), PROVISIONAL words: as each falls, with the ways so far; what lies there still; the farmer that day, at his first word.
+const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
+const SHOWER_LEFT: String = "떨어진 별이 {n}개 남았습니다 · 가까운 별은 {way}"
+const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
+const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1062,12 +1069,33 @@ static func tale_new(id: StringName, way: Vector2) -> String:
 	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
+static func entrance_herbs(way: Vector2) -> String:
+	return ENTRANCE_HERBS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func ring_kept(way: Vector2) -> String:
 	return RING_KEPT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
-	return STAR_FALLS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return STAR_FALLS.format({"way": _compass(way)})
+
+
+## The many of a night so far, `ways` (px from the player) in the order they fell: each side once.
+static func shower_falls(ways: Array) -> String:
+	var said: PackedStringArray = []
+	for way: Vector2 in ways:
+		if not said.has(_compass(way)):
+			said.append(_compass(way))
+	return SHOWER_FALLS.format({"ways": ", ".join(said)})
+
+
+static func shower_left(n: int, way: Vector2) -> String:
+	return SHOWER_LEFT.format({"n": n, "way": _compass(way)}) if n > 0 else SHOWER_DONE
+
+
+static func _compass(way: Vector2) -> String:
+	return COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).

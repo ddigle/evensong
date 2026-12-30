@@ -738,8 +738,8 @@ func _note_to_drop() -> int:
 	return out
 
 
-## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
-func recount(what: StringName, text: String, last: bool = false) -> void:
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again. It stays `ms` from now.
+func recount(what: StringName, text: String, last: bool = false, ms: int = Config.NOTE_MS) -> void:
 	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
 	_counted[what] = text
 	if last:
@@ -747,14 +747,17 @@ func recount(what: StringName, text: String, last: bool = false) -> void:
 	else:
 		_under_way[what] = true
 	if i >= 0 and not last:
+		_note_long.erase(_note_texts[i])
 		_note_texts[i] = text
-		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		if ms != Config.NOTE_MS:
+			_note_long[text] = ms
+		_note_until[i] = Time.get_ticks_msec() + ms
 		_redraw_soon()
 		return
 	if i >= 0:
 		_note_texts.remove_at(i)
 		_note_until.remove_at(i)
-	note(text)
+	note(text, ms)
 
 
 ## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it

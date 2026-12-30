@@ -22,6 +22,11 @@ const RING_OF: Array[StringName] = [&"mushroom_a", &"mushroom_b", &"mushroom_c",
 const RING_HEART: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const HEART_OF: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison"]
 
+## Round the first dungeon's entrance, from the morning after its heretic shrine broke on (docs/design/life-first.md 3, ○): so many healing herbs, and within
+## how many tiles of it they are looked for, the nearest first (PROVISIONAL; by count: with nine days of ash round it left as it is there are 16 free tiles).
+const ENTRANCE_HERBS: int = 3
+const ENTRANCE_REACH: Array[int] = [4, 6, 8]
+
 ## The crops the wind carries: those anybody may plant (the poison herb is the herbalist's, ● R37). How far a sprout keeps from who stands there (tiles).
 const SOWN_OF: Array[int] = [Farming.KIND_HEALING, Farming.KIND_BUFF]
 const SOWN_AWAY: float = 2.0
@@ -29,7 +34,8 @@ const SPROUT_STAGE: int = 1
 
 
 ## The morning of day `day` (the one that begins): what grows. `rained`: the night before it ended in rain (rained_on). `bodies`: the feet (px) of who stands on `data`.
-static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+## `quiet`: the entrance has its own herbs (by_entrance), which are none of the fields'.
+static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array[Vector2] = [], quiet: bool = false) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
@@ -38,6 +44,8 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 	for v: int in data.layers[WorldData.Layer.VEGETATION]:
 		if v > 0 and v < there.size():
 			there[v] += 1
+	if quiet:
+		there[WorldItems.value_of(HEART_OF[0])] -= mini(entrance_herbs(data).size(), ENTRANCE_HERBS)
 	var whole: Dictionary[StringName, int] = {}  # by family: what a new world has, and
 	var missing: Dictionary[StringName, Array] = {}  # its items short of that, one entry each
 	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
@@ -69,6 +77,53 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 			if c.x >= 0:
 				taken.append(c)
 				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(id)))
+	return out
+
+
+## The healing herbs that lie round the first dungeon's entrance.
+static func entrance_herbs(data: WorldData) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var way: Rect2i = SurfaceGen.entrance_rect(data)
+	if way.has_area():
+		for c: Vector2i in _round(way, 0, ENTRANCE_REACH[-1]):
+			if data.in_bounds(c) and WorldItems.gatherable_at(data, c) == HEART_OF[0]:
+				out.append(c)
+	return out
+
+
+## What grows by the first dungeon's entrance on the morning of day `day`, its heretic shrine broken: healing herbs, up to ENTRANCE_HERBS there, on clean grass.
+static func by_entrance(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
+		return out
+	var way: Rect2i = SurfaceGen.entrance_rect(data)
+	var taken: Array[Vector2i] = entrance_herbs(data)
+	if not way.has_area() or taken.size() >= ENTRANCE_HERBS:
+		return out
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "entrance"])
+	var zone: SafeZone = SafeZone.for_world(data)
+	var from: int = 0
+	for reach: int in ENTRANCE_REACH:
+		var near: Array[Vector2i] = _round(way, from, reach).filter(func(c: Vector2i) -> bool: return spot_ok(data, c, Terrain.GRASS, zone, bodies))
+		from = reach
+		while taken.size() < ENTRANCE_HERBS and not near.is_empty():
+			var c: Vector2i = near[rng.randi_range(0, near.size() - 1)]
+			near.erase(c)
+			if not taken.any(func(t: Vector2i) -> bool: return maxi(absi(t.x - c.x), absi(t.y - c.y)) < APART):
+				taken.append(c)
+				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(HEART_OF[0])))
+	return out
+
+
+## The tiles round `rect` that are farther than `from` tiles from it and no farther than `to`.
+static func _round(rect: Rect2i, from: int, to: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var all: Rect2i = rect.grow(to)
+	for y: int in range(all.position.y, all.end.y):
+		for x: int in range(all.position.x, all.end.x):
+			if not rect.grow(from).has_point(Vector2i(x, y)):
+				out.append(Vector2i(x, y))
 	return out
 
 

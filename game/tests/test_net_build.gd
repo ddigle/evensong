@@ -1972,6 +1972,16 @@ func _check_suit_requests() -> void:
 	refill(m)
 	run_one(r, m, suit_req(CHEST_AT, 0b11, both))
 	check(inv.describe() == was and _chest_text(data, key) == held, "once more: as it was")
+	# A slot that is not as he saw it: a friend had the coat first, or put one there. What did stay goes.
+	var coat: ItemStack = there[4]
+	there[4] = null
+	refill(m)
+	run_one(r, m, suit_req(CHEST_AT, 0b11, both))
+	check(suited(m) == 3 and inv.slots[1].durability == 70 and inv.armor.id == &"armor_t2" and there[4] == null, "the coat was gone: the weapon alone, his own coat stays on (%s)" % Gear.describe_worn(inv))
+	refill(m)
+	there[4] = coat
+	r.host._suit(m, suit_req(CHEST_AT, 0b10, 4 << 4 | Suit.bare(1)))
+	check(inv.armor.id == &"armor_t2" and there[4] == coat and m.refused(Suit.WHY_NOTHING) == 2, "a coat lies where he saw none: it is not his to put on")
 	_free_rig(r)
 
 
@@ -2007,6 +2017,9 @@ func _check_suit_flow() -> void:
 	var held: String = _chest_text(data, key)
 	check(ask.slot == 0b111 and worlds_agree(r), "setup: he sees the three pieces there")
 	for round: int in 2:
+		if round == 1:
+			suit.turned({0: &"bow_t2", 1: &"armor_t2", 2: &""})
+			ask = suit_req(key, suit.mask(chest), suit.words(suit.mask(chest)))
 		press(r, null, b, suit_press(ask))
 		check(b.s.swap_waits(ask), "he waits for the answer")
 		_tick(r, 12)
