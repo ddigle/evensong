@@ -443,6 +443,23 @@ func _check_struck() -> void:
 	var cross: Rect2i = Feel.OATH.get_image().get_region(Rect2i(Rect2(Feel.OATH_CELL.position + Vector2(Feel.OATH.get_height() * Feel.OATH_FRAMES[0], 0),
 		Feel.OATH_CELL.size))).get_used_rect()
 	check(cross.size.x >= 16 and Vector2(cross.get_center()).distance_to(Feel.OATH_ORIGIN) <= 1.5, "the oath's cross, on its middle (%s)" % cross)
+	for class_id: String in Config.CLASSES:  # he flashes as red as the rays are: over him they are not seen
+		var sheet: Image = (load("res://art/fable/body_f02_%s_hurt.png" % class_id) as Texture2D).get_image()
+		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var keep: Rect2i = Rect2i(Feel.STRUCK[side])
+			var all: int = 0
+			var over: int = 0
+			for y: int in range(keep.position.y, keep.end.y):
+				for x: int in range(keep.position.x, keep.end.x):
+					if star.get_pixel(x, y).a == 0.0:
+						continue
+					all += 1
+					var at: Vector2i = Vector2i(Vector2(x, y) - Feel.SPARK_ORIGIN + Vector2(side) * Feel.STRUCK_OFF) - Vector2i(0, Feel.BODY_UP) + RigData.FRAME_ORIGIN
+					for frame: int in sheet.get_width() / 32 * RigData.ROWS if Rect2i(0, 0, 32, 32).has_point(at) else 0:
+						if sheet.get_pixelv(at + Vector2i(frame % (sheet.get_width() / 32), frame / (sheet.get_width() / 32)) * 32).a > 0.0:
+							over += 1
+							break
+			check(over * 3 <= all, "%s, struck from %s: clear of the body (%d of %d px over it)" % [class_id, side, over, all])
 	var d: WorldData = C.open_world(Vector2i(60, 40))
 	var p: Player = Player.new()
 	p.local_input = false

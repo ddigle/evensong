@@ -72,14 +72,14 @@ const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
 const BURN_SCALE: float = 0.5
 const BURN_UP: int = 3
 ## A blow on a player: of STAR's rays only those on the side it came from (STRUCK: by which of the eight ways that is, what is kept of a frame), in SPARK_HURT,
-## STRUCK_PX that way from the middle of the body; nothing struck him from a side: the whole star, over the middle. The paladin's oath took part of it: the cross
-## of its own picture (oath_f01, OATH_FRAMES of it) stands there instead, OATH_PX off. PROVISIONAL (by eye).
+## so far that way from BODY_UP (STRUCK_OFF) that they stand clear of him: he flashes as red as they are. Nothing struck him from a side: the whole star, over the
+## middle. The paladin's oath took part of it: the cross of its own picture (oath_f01, OATH_FRAMES of it) stands there instead, OATH_PX off. PROVISIONAL (by eye).
 const STRUCK: Dictionary[Vector2i, Rect2] = {
 	Vector2i(1, 0): Rect2(15, 0, 11, 27), Vector2i(1, 1): Rect2(11, 11, 15, 16), Vector2i(0, 1): Rect2(0, 16, 26, 11), Vector2i(-1, 1): Rect2(0, 11, 16, 16),
 	Vector2i(-1, 0): Rect2(0, 0, 11, 27), Vector2i(-1, -1): Rect2(0, 0, 16, 17), Vector2i(0, -1): Rect2(0, 0, 26, 12), Vector2i(1, -1): Rect2(11, 0, 15, 17),
 	Vector2i.ZERO: Rect2(0, 0, 26, 27),
 }
-const STRUCK_PX: float = 7.0
+const STRUCK_OFF: Vector2 = Vector2(9, 12)
 const OATH: Texture2D = preload("res://art/fable/skills/vfx/oath_f01.png")
 const OATH_FRAMES: PackedInt32Array = [1, 1, 2]
 const OATH_CELL: Rect2 = Rect2(60, 60, 26, 26)
@@ -453,7 +453,7 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 	s.oath = oath
 	s.side = side
 	s.feet = feet
-	s.start = (feet - Vector2(0, BODY_UP) + Vector2(side).normalized() * (OATH_PX if oath else STRUCK_PX)).round()
+	s.start = (feet - Vector2(0, BODY_UP) + (Vector2(side).normalized() * OATH_PX if oath else Vector2(side) * STRUCK_OFF)).round()
 	add_child(s)
 	s._process(0.0)
 	if glow.is_valid():
