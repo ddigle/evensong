@@ -493,7 +493,7 @@ func _check_fits() -> void:
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -605,7 +605,7 @@ func _check_prompt_row() -> void:
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		rows.append(PackedStringArray([click, words]))
 	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named

@@ -1736,7 +1736,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
 		var by: Vector2i = Purify.channel_centre(p.sim_position)
-		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY_GROUND if Purify.by_shrine(d, by) else "정화"])
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
