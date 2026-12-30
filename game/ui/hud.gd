@@ -2013,10 +2013,7 @@ func _draw_prayer_lamps() -> void:
 	canvas.draw_rect(Rect2(plate), FRAME_DARK)
 	_frame(plate, LAMPS_RIM)
 	if not prayer_turn.is_empty() and prayer_dir < 0 and prayer_sent < 0:
-		var whose: String = NamesKo.prayer_turn_of(prayer_turn)
-		var at: Vector2i = Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP)
-		canvas.draw_rect(Rect2(mid_plate(at, whose)), Color(FILL, REFUSED_PLATE))
-		UiText.draw(canvas, at, whose, UiText.INK, 1)
+		_plated(Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP), NamesKo.prayer_turn_of(prayer_turn))
 	for i: int in mini(prayer_lamps.size(), Config.PRAYER_TURNS):
 		var at: Vector2i = lamp_cell_at(view, i)
 		var look: int = prayer_lamps[i]
@@ -2132,8 +2129,7 @@ func _draw_prayer_prompt() -> void:
 		return
 	var bar: Vector2i = prompt_bar_at(view)
 	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
-	canvas.draw_rect(Rect2(mid_plate(prompt_words_at(view), NamesKo.prayer_answer())), Color(FILL, REFUSED_PLATE))
-	UiText.draw(canvas, prompt_words_at(view), NamesKo.prayer_answer(), UiText.INK, 1)  # playtest 12-11 together-3
+	_plated(prompt_words_at(view), NamesKo.prayer_answer())  # playtest 12-11 together-3
 
 
 ## Playtest 12-11: the top middle of the words under the turn prompt's window bar (its frame's bottom + PROMPT_WORDS_GAP).
@@ -2920,9 +2916,9 @@ static func down_help_y(top: int, risen: bool, gives_up: bool) -> int:
 	return top + UiText.LINE + 2 + (DOWN_BAR.y + 3 + REVIVE_GAP + REVIVE_UNDER if risen else 0) + (DOWN_BAR.y + 3 if gives_up else 0) + DOWN_BAR.y + 4
 
 
-## The one dark plate behind the lines of a downed or dead player's block, `wide` px at the top middle, from the first line's `top` to `end`.
-static func block_plate(top: int, wide: int, end: int, view: Vector2i) -> Rect2i:
-	return Rect2i((view.x - wide) / 2 - NOTE_PAD, top - PLATE_UP, wide + 2 * NOTE_PAD, end - top + PLATE_UP)
+## The one dark plate behind a down block `wide` px wide, from its first line at `top` to its help line at `help_y`.
+static func down_plate(top: int, wide: int, help_y: int, view: Vector2i) -> Rect2i:
+	return Rect2i((view.x - wide) / 2 - NOTE_PAD, top - PLATE_UP, wide + 2 * NOTE_PAD, help_y - top + PLATE_UP + UiText.LINE)
 
 
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
@@ -2958,7 +2954,7 @@ func _draw_vitals() -> void:
 		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)
 		var help_y: int = down_help_y(top, risen > 0.0, v.give_up_ticks > 0)
 		var says: String = NamesKo.down(player.felled_by, down_seconds(v))
-		canvas.draw_rect(Rect2(block_plate(top, maxi(wide, UiText.width(says)), help_y + UiText.LINE - 1, view)), Color(FILL, REFUSED_PLATE))
+		canvas.draw_rect(Rect2(down_plate(top, maxi(wide, UiText.width(says)), help_y, view)), Color(FILL, REFUSED_PLATE))
 		UiText.draw(canvas, Vector2i(view.x / 2, top), says, UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
@@ -2969,20 +2965,21 @@ func _draw_vitals() -> void:
 		if v.give_up_ticks > 0:
 			at.y += DOWN_BAR.y + 3
 			_bar(at, Vector2i(DOWN_BAR.x, 1), float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
-		UiText.draw(canvas, Vector2i(view.x / 2, help_y), help, UiText.DIM, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, help_y), help, UiText.INK, 1)
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
-		var says: String = NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD
-		var top: int = COUNT_TOP - UiText.LINE - 3
-		var bag_y: int = top + UiText.LINE + 1 if dead_waits else COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP  # with no count its row goes too
-		var end: int = bag_y + UiText.LINE - 1 if dead_bag else top + UiText.LINE - 1 if dead_waits else COUNT_TOP + 5 * COUNT_SCALE + 3
-		canvas.draw_rect(Rect2(block_plate(top, maxi(UiText.width(says), UiText.width(NamesKo.DEAD_BAG) if dead_bag else 0), end, view)), Color(FILL, REFUSED_PLATE))
 		if not dead_waits:
 			_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), says, UiText.INK, 1)  # 2-3
+		_plated(Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD)  # 2-3
 		if dead_bag:
-			UiText.draw(canvas, Vector2i(view.x / 2, bag_y), NamesKo.DEAD_BAG, UiText.DIM, 1)  # playtest night-6
+			_plated(Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG)  # playtest night-6
+
+
+## `text` in ivory on its own dark plate, its top middle at `at`.
+func _plated(at: Vector2i, text: String) -> void:
+	canvas.draw_rect(Rect2(mid_plate(at, text)), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, text, UiText.INK, 1)
 
 
 ## 2-3: the hour's mark right of the HP bar (nothing for -1).

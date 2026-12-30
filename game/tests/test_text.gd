@@ -954,7 +954,7 @@ func _check_notes(hud: Hud) -> void:
 	for risen: bool in [false, true]:
 		for gives_up: bool in [false, true]:
 			var y: int = Hud.down_help_y(Hud.DOWN_TOP, risen, gives_up)
-			var block: Rect2i = Hud.block_plate(Hud.DOWN_TOP, UiText.width(NamesKo.DOWN_ALONE), y + UiText.LINE - 1, view)
+			var block: Rect2i = Hud.down_plate(Hud.DOWN_TOP, UiText.width(NamesKo.DOWN_ALONE), y, view)
 			check(block.position.x >= 0 and block.end.x <= view.x and block.end.y <= Hud.centre_stack_end() and block.position.y > Hud.NEXT_STEP_TOP,
 				"its plate (revived %s, giving up %s): in the view and over the notes: %s" % [risen, gives_up, block])
 	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name
