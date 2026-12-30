@@ -2348,6 +2348,7 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
+			visit.lamps_together = visit.lamps_tonight and day_clock.ticks < LampEvening.FROM and not _in_session() and LampHelp.comes(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
@@ -2356,6 +2357,7 @@ func step_folk() -> void:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 	if visit != null:
 		visit.step()
+	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
 	_step_table(here)
@@ -2429,6 +2431,7 @@ func step_lamps() -> void:
 	var data: WorldData = land.data if land != null else null
 	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
 		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
+		lamp_evening.alone = not _in_session()
 		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
 	lamps_out.clear()
 	if data == null:
@@ -2463,12 +2466,16 @@ func _tell_lamps() -> void:
 	var steps: PackedInt32Array = SfxScene.LAMP_STEPS
 	for i: int in lamp_evening.fresh:
 		Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / maxi(lamp_evening.total, 1)])
+		if folk != null and lamp_evening.by.has(i):
+			folk.hop(lamp_evening.by[i])
 	lamp_evening.fresh.clear()
 	if hud != null:
 		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, false), last, Config.NOTE_GOAL_MS)
 	if last and folk != null:
 		for n: int in VillagerTalk.IDS.size():
 			folk.hop(VillagerTalk.IDS[n], n * 6)
+		if not _in_session() and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
+			folk.say(folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX), NamesKo.LAMPS_PROMISE)
 
 
 var evening_pot: EveningPot = EveningPot.new()

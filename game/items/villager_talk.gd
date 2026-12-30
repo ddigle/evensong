@@ -91,6 +91,8 @@ class Visit:
 	var _stars_told: int = -1
 	## The village's lamps are lit by hand this evening, and are not yet (LampEvening): he has one for that too.
 	var lamps_tonight: bool = false
+	## And the villagers go out to them too (LampHelp).
+	var lamps_together: bool = false
 	var _lamps_told: int = -1
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
@@ -332,7 +334,7 @@ class Visit:
 		if not lamps_tonight or id != IDS[0] or _lamps_told == _day(p):
 			return ""
 		_lamps_told = _day(p)
-		return NamesKo.LAMPS_TONIGHT
+		return NamesKo.LAMPS_TOGETHER if lamps_together else NamesKo.LAMPS_TONIGHT
 
 
 	## What `id` says of tomorrow's deer, once that day, as the others are said ("": nothing). Not the farmer's where there is somebody else: that day is

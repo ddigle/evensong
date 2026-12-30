@@ -5,6 +5,7 @@ extends RefCounted
 ## by themselves as the night begins: nothing is lost, and the night looks as ever.
 ## Which are lit is known to this game alone: one loaded at dusk has them all out again. Saved is only that they were all lit (WorldProgress.MARK_LAMPS).
 ## In a session it is the host's (NetSession.lamps, SessionHost._lamp): a guest asks for a lamp and is told which are still to be lit (`word`).
+## Once they were all lit on enough evenings the villagers go to some of them too (LampHelp): theirs count as lit by hand.
 ## A lamp's number is its place in posts_of; the pictures (VillageView, Town3D) know it by that, and how bright it burns by `bright`.
 
 ## PROVISIONAL, all of these: the first such day and how many days on the next; from when till when (a quarter of the dusk is over: before that a lamp that
@@ -58,6 +59,10 @@ var total: int = 0
 var fresh: Array[int] = []
 ## Where one was lit by hand and no picture has shown it yet (px; View3D).
 var waves: Array[Vector2] = []
+## The villagers who go out to them this evening, and by which of them a lamp was lit. `alone`: not in a session, where they do not yet.
+var errands: Array[LampHelp.Errand] = []
+var by: Dictionary[int, StringName] = {}
+var alone: bool = true
 var _day: int = -1
 var _data: WorldData
 var _clock: int = 0
@@ -116,6 +121,8 @@ func clear() -> void:
 	out.clear()
 	waiting.clear()
 	total = 0
+	errands.clear()
+	by.clear()
 	seen()
 	_lit_at.clear()
 	_whole_at = -1
@@ -142,7 +149,10 @@ func step(data: WorldData, day: int, ticks: int, told: int = OWN) -> void:
 	elif not were and ticks >= FROM and not _late and awaits(data, day):
 		posts = posts_of(data)
 		_begin(range(posts.size()).filter(func(i: int) -> bool: return posts[i].stands))
+		if alone:
+			_send(ticks)
 	if not _late:
+		_help(ticks)
 		return
 	for n: int in mini((ticks - UNTIL) / SELF_GAP + 1, waiting.size()):
 		if out.has(waiting[n]):
@@ -157,6 +167,30 @@ func _begin(those: Array) -> void:
 	out.assign(those)
 	total = maxi(total, out.size())
 	print("EVENSONG_LAMPS day=%d out=%d of %d" % [_day, out.size(), total])
+
+
+## The villagers set out (LampHelp). Of an evening taken up late, those whose lamps would burn by now lit them before anybody here looked.
+func _send(ticks: int) -> void:
+	errands = LampHelp.errands(_data, _day, posts)
+	for e: LampHelp.Errand in errands:
+		if e.at < ticks:
+			waiting.erase(e.lamp)
+			out.erase(e.lamp)
+	if not errands.is_empty():
+		print("EVENSONG_LAMPS villagers=%s" % [", ".join(errands.map(func(e: LampHelp.Errand) -> String: return "%s:%d@%d" % [e.id, e.lamp, e.at]))])
+
+
+## Each villager's lamp as its time comes, if it is still out. With the altar taken from its place they went home.
+func _help(ticks: int) -> void:
+	if errands.is_empty():
+		return
+	if not LampHelp.at_home(_data):
+		errands.clear()
+		return
+	for e: LampHelp.Errand in errands:
+		if e.at <= ticks and out.has(e.lamp):
+			by[e.lamp] = e.id
+			light(e.lamp)
 
 
 ## What the host says: which are still to be lit. Those that were lit before this machine heard of the evening are no news.
@@ -212,7 +246,8 @@ func light(i: int) -> bool:
 	if not waiting.is_empty():
 		return false
 	_data.progress.mark(WorldProgress.MARK_LAMPS)
-	print("EVENSONG_LAMPS day=%d all lit" % _day)
+	LampHelp.count(_data.progress)
+	print("EVENSONG_LAMPS day=%d all lit, evenings=%d" % [_day, _data.progress.tale(LampHelp.KEY)])
 	return true
 
 

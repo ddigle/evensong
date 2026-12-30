@@ -14,7 +14,12 @@ func run() -> Array[String]:
 	_check_none()
 	_check_reward()
 	_check_town()
+	for kind: Village.Kind in KINDS:
+		for tier: int in 3:
+			_check_help(_world(kind, tier), "village %d tier %d" % [kind, tier])
+	_check_no_help()
 	await _check_main()
+	await _check_together()
 	return failures
 
 
@@ -128,6 +133,128 @@ func _check_reward() -> void:
 				EditLog.apply_to_data(d, e)
 			var more: Array[EditLog.WorldEdit] = WildGrowth.edits(d, DAY + 7, false, [], false, true)
 			check(WildGrowth.count_of(more, &"wild") == 0 and WildGrowth.count_of(more, &"mushroom") == 0, "nobody picked them: they do not pile up")
+
+
+## The first such evening of world `world_seed` on a day without rain.
+static func _dry(world_seed: int) -> int:
+	var day: int = LampEvening.next(world_seed)
+	while not Weather.rains(world_seed, day).is_empty():
+		day = LampEvening.next(world_seed, day + 1)
+	return day
+
+
+## The villagers go out too (LampHelp): one lamp each over open ground, some left, back before the dance; theirs count, and alone they never light them all.
+func _check_help(d: WorldData, here: String) -> void:
+	var posts: Array[LampEvening.Post] = LampEvening.posts_of(d)
+	var dry: int = _dry(3)
+	d.progress.day = dry
+	d.progress.tales[LampHelp.KEY] = LampHelp.AFTER - 1
+	check(LampHelp.errands(d, dry, posts).is_empty(), "%s: not yet" % here)
+	d.progress.tales[LampHelp.KEY] = LampHelp.AFTER
+	var e: LampEvening = LampEvening.new()
+	e.step(d, dry, LampEvening.FROM)
+	var many: int = e.out.size()
+	var lamps: Array = e.errands.map(func(x: LampHelp.Errand) -> int: return x.lamp)
+	check_eq(e.errands.map(func(x: LampHelp.Errand) -> StringName: return x.id), VillagerTalk.IDS.filter(func(id: StringName) -> bool: return VillagerTalk.lives(d, id)), "%s: whoever lives there" % here)
+	check(many - lamps.size() >= LampHelp.LEFT and lamps.all(func(i: int) -> bool: return posts[i].stands and lamps.count(i) == 1), "%s: a lamp each, some left: %s of %d" % [here, lamps, many])
+	var l: Village.Layout = Village.layout_of(d)
+	var origin: Vector2i = Village.origin_of(d)
+	for x: LampHelp.Errand in e.errands:
+		var way: Array[Vector2i] = x.cells.slice(1)
+		check(way.all(func(c: Vector2i) -> bool: return d.blocked_grid()[(c + origin).y * d.size.x + (c + origin).x] == 0), "%s: %s goes over open ground" % [here, x.id])
+		var entry: Dictionary = l.villagers.filter(func(v: Dictionary) -> bool: return StringName(str(v["id"])) == x.id)[0]
+		var ring: Villagers.Plan = Villagers.plan(entry, l.altar, Config.NET_TICK_RATE, false, 0.5)
+		Villagers.keep_dry(ring, entry, Weather.rains(3, dry), VillagerTalk.IDS.find(x.id))
+		var dances: int = ring.legs.filter(func(g: Villagers.Leg) -> bool: return g.dances).size()
+		var stands: Vector2 = ring.at(Feast.FROM - 1).pos
+		Villagers.light(ring, entry, x)
+		check(ring.at(x.at).pos.distance_to(x.foot) <= LampHelp.BESIDE.y and not ring.at(x.at).walking and ring.at(x.at).busy, "%s: %s stands by it as it burns" % [here, x.id])
+		check(dances > 0 and ring.legs.filter(func(g: Villagers.Leg) -> bool: return g.dances).size() == dances and ring.at(Feast.FROM - 1).pos == stands, "%s: %s is back for the dance" % [here, x.id])
+		var last: Vector2 = ring.at(LampEvening.FROM).pos
+		for t: int in range(LampEvening.FROM, LampEvening.UNTIL):
+			var now: Vector2 = ring.at(t).pos
+			if not check(ring.at(t).dances or now.distance_to(last) <= 2.0, "%s: %s does not jump at %d" % [here, x.id, t]):
+				break
+			last = now
+	for t: int in range(LampEvening.FROM + 1, LampEvening.UNTIL):
+		e.step(d, dry, t)
+	check(e.lit() == lamps.size() and e.fresh == lamps and e.by.size() == lamps.size() and not d.progress.marked(WorldProgress.MARK_LAMPS), "%s: nobody else came: theirs burn, no more" % here)
+	var late: LampEvening = LampEvening.new()
+	late.step(d, dry, LampEvening.UNTIL - 300)
+	check(late.lit() == lamps.size() and late.total == many and late.fresh.is_empty(), "%s: taken up late: theirs burn already, no news" % here)
+	for i: int in late.waiting.duplicate() as Array[int]:
+		late.light(i)
+	check(d.progress.marked(WorldProgress.MARK_LAMPS) and d.progress.tale(LampHelp.KEY) == LampHelp.AFTER + 1, "%s: with the player's all are lit, and it counts" % here)
+
+
+func _check_no_help() -> void:
+	var d: WorldData = _world(Village.Kind.OAK, 1)
+	d.progress.tales[LampHelp.KEY] = LampHelp.AFTER
+	var dry: int = _dry(3)
+	check(LampHelp.comes(d, dry) and LampEvening.due(3, DAY) and not LampHelp.comes(d, DAY), "not in the rain")
+	var e: LampEvening = LampEvening.new()
+	e.alone = false
+	e.step(d, dry, LampEvening.FROM)
+	check(e.out.size() == 6 and e.errands.is_empty(), "not in a session")
+	e = LampEvening.new()
+	e.step(d, dry, LampEvening.FROM)
+	var first: LampHelp.Errand = e.errands[0]
+	e.light(first.lamp)
+	e.step(d, dry, first.at)
+	check(e.lit() == 1 and e.by.is_empty(), "he was there first: it is his")
+	d.altar_rect.position += Vector2i(3, 0)
+	for t: int in range(first.at + 1, LampEvening.UNTIL):
+		e.step(d, dry, t)
+	check(e.lit() == 1 and e.errands.is_empty() and not LampHelp.comes(d, dry), "the altar taken elsewhere: they went home")
+
+
+## The village's pictures: the villager stands by its lamp as that burns though the player stood in its way, and hops; and the evening after which they come.
+func _check_together() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	Village.new_kind = Village.Kind.NONE
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.day_clock.pinned = false
+	var d: WorldData = main.world.data
+	main.world_progress().day = _dry(d.world_seed)
+	main.world_progress().tales[LampHelp.KEY] = LampHelp.AFTER - 1
+	var tick: Callable = func(t: int) -> void:
+		main.day_clock.set_ticks(t)
+		main.step_lamps()
+		main._feast_wait = 0 if t % 30 == 0 else 9
+		main.step_folk()
+	tick.call(LampEvening.FROM - 30)
+	check(main.visit.lamps_tonight and not main.visit.lamps_together, "the last evening he goes alone")
+	for t: int in range(LampEvening.FROM, LampEvening.FROM + 5):
+		tick.call(t)
+	main.player.teleport(main.folk.views[0].position + Vector2(20, 0))
+	for i: int in main.lamp_evening.waiting.duplicate() as Array[int]:
+		main._light_lamp(i)
+	check_eq(" ".join(main.folk.views[0].bubble.lines), NamesKo.LAMPS_PROMISE, "the nearest says they will come too")
+
+	main.world_progress().marks = 0
+	main.lamp_evening = LampEvening.new()
+	main.visit._lamps_told = -1
+	tick.call(LampEvening.FROM - 30)
+	check(main.visit.lamps_together and main.visit.tells_of_lamps(&"farmer", main.world_progress()) == NamesKo.LAMPS_TOGETHER, "and the farmer, that day")
+	var v: VillagerView = main.folk.views[0]
+	for t: int in range(LampEvening.FROM - 29, LampEvening.FROM + 1):
+		main.player.teleport(v.position + Vector2(10, 0))
+		tick.call(t)
+	var e: LampHelp.Errand = main.lamp_evening.errands[0]
+	check_eq(e.id, v.id, "the farmer goes")
+	for t: int in range(LampEvening.FROM + 1, e.at + 1):
+		main.player.teleport(v.position + Vector2(10, 0))
+		tick.call(t)
+	check(main.lamp_evening.lit() == 1 and v.position.distance_to(main.lamp_evening.posts[e.lamp].foot) <= LampHelp.BESIDE.y + 1.0, "it stands by it as it burns, held up or not (%.0f px)" % v.position.distance_to(main.lamp_evening.posts[e.lamp].foot))
+	var anyone: Callable = func(id: StringName) -> bool: return id == v.id
+	for other: VillagerView in main.folk.views:
+		other.bubble.hide()
+	check_eq(main.folk.greeter(d, v.position + Vector2(10, 0), anyone), &"", "nor does it stop there for a hello")
+	check(main.folk._hails.has(0) and _said(main) == NamesKo.lamps(1, 3, false), "hops, and it is counted: %s" % [main.hud._note_texts])
+	main.queue_free()
 
 
 ## The river village's picture with lights where its scene has them (Town3D): each burns as told, its halo with it, and one that is out has its glass dark.
