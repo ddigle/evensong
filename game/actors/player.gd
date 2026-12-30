@@ -1315,7 +1315,7 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 	head_name.show_name(name_text, near, ink)
 
 
-## What put him down last (struck_by, NamesKo.FELLED_BY; &"": not known, as on a guest's machine).
+## What put him down last (struck_by, NamesKo.FELLED_BY; on a guest's machine as the host tells it, NetProtocol.Note.FELLED). &"": not known.
 var felled_by: StringName = &""
 ## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
 const FELLED_TICKS: int = 3 * 60
