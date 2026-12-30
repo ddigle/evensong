@@ -135,11 +135,15 @@ func pieces(chest: WorldData.Chest) -> Dictionary[int, ItemStack]:
 	return out
 
 
-## Forgets the places `chest` has something else for.
-func prune(chest: WorldData.Chest) -> void:
+## Forgets the places `chest` has something else for, and slot `but`, where a piece has just been put. If nothing is left then but places where nothing was
+## worn, it is no set: what is put away next would be changed together with them, and strip him.
+func prune(chest: WorldData.Chest, but: int = -1) -> void:
 	for place: int in ids.keys():
-		if not stands(chest, place):
+		if slots[place] == but or not stands(chest, place):
 			forget(place)
+	if ids.values().all(func(id: StringName) -> bool: return id.is_empty()):
+		ids.clear()
+		slots.clear()
 
 
 ## The places a change asks for, as a request has them (NetProtocol.Op.SUIT): a bit for each. 0: no set there.
@@ -152,13 +156,19 @@ func mask(chest: WorldData.Chest) -> int:
 	return out
 
 
-## And the chest slot of each of those, SLOT_BITS for each place.
+## And the chest slot of each of those, SLOT_BITS for each place; over them a bit for each whose slot is empty as he sees it (bare).
 func words(asked: int) -> int:
 	var out: int = 0
 	for place: int in ids:
 		if asked & (1 << place):
 			out |= slots[place] << (place * SLOT_BITS)
+			if ids[place].is_empty():
+				out |= bare(place)
 	return out
+
+
+static func bare(place: int) -> int:
+	return 1 << (places() * SLOT_BITS + place)
 
 
 ## What a change did (`why` empty), by place: the item that was worn (&"" = none), and the chest slots that changed.
@@ -173,7 +183,7 @@ class Changed:
 
 
 ## Changes the pieces `asked` names between `inv` and `chest`. A slot that is empty takes what is worn off; one with a thing for another place, and a place with
-## nothing on either side, is passed over. All or nothing in one case: a weapon to take and none to give for it needs a free slot of the bag.
+## nothing on either side, is passed over, and so is a slot that is not as he saw it (`where`: words): the piece he wanted is gone, or somebody's lies there. All or nothing in one case: a weapon to take and none to give for it needs a free slot of the bag.
 static func change(chest: WorldData.Chest, inv: Inventory, class_id: String, asked: int, where: int) -> Changed:
 	var out: Changed = Changed.new()
 	var turns: Dictionary[int, int] = {}  # place -> chest slot
@@ -182,6 +192,8 @@ static func change(chest: WorldData.Chest, inv: Inventory, class_id: String, ask
 		if not asked & (1 << place) or slot >= chest.slots.size() or turns.values().has(slot):
 			continue
 		var there: ItemStack = chest.slots[slot]
+		if (there == null) != (where & bare(place) != 0):
+			continue
 		if there != null and place_of(there.id, class_id) == place or there == null and worn(inv, class_id, place) != null:
 			turns[place] = slot
 	if turns.is_empty():

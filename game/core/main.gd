@@ -6571,6 +6571,8 @@ func _find_put_away() -> void:
 		put.left -= 1
 		var slot: int = put.slot()
 		if slot >= 0:
+			if hud.chest.suit.is_at(put.world, put.map, put.cell):
+				hud.chest.suit.prune(put.chest, slot)
 			hud.chest.suit.remember(put.world, put.map, put.cell, put.place, put.piece.id, slot)
 			hud.chest.queue_redraw()
 		if slot >= 0 or put.left <= 0 or not _in_session():
@@ -6704,11 +6706,12 @@ static func _copy_of(s: ItemStack) -> ItemStack:
 	return s.copy() if s != null else null
 
 
-## In a session: once the last SUIT is answered (as _await_stow), what he has on now says what was changed, and that is remembered.
+## In a session: once the last SUIT is answered (as _await_stow), what he has on now says what was changed, and that is remembered. The session over before
+## that, no answer comes: he has on what he has, and is told of a change alone.
 func _await_suit() -> void:
 	if _suit_asked == null:
 		return
-	if net.swap_waits(_suit_asked):
+	if _in_session() and net.swap_waits(_suit_asked):
 		return
 	_suit_asked = null
 	hud.quiet_wear()
@@ -6719,11 +6722,13 @@ func _await_suit() -> void:
 		if Storage.same_stack(_suit_on[place], _suit_off[place]):
 			continue
 		alike = false
-		if Storage.same_stack(Suit.worn(player.inventory, player.class_id(), place), _suit_on[place]):
-			off[place] = _suit_off[place].id if _suit_off[place] != null else &""
-	if alike or not off.is_empty():
+		var now: ItemStack = Suit.worn(player.inventory, player.class_id(), place)
+		var was: StringName = _suit_off[place].id if _suit_off[place] != null else &""
+		if Storage.same_stack(now, _suit_on[place]) or (now.id if now != null else &"") != was:  # the second: another such piece lay there by then
+			off[place] = was
+	if alike and _in_session() or not off.is_empty():
 		_suited(off)
-	elif chest_open():
+	elif chest_open() and _in_session():
 		var why: String = Suit.refusal(player)
 		if why.is_empty():  # a guest is not told whom a foe is after
 			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
@@ -6798,7 +6803,7 @@ func _past_the_hotbar(m: Storage.Stowed) -> Dictionary[StringName, int]:
 ## In a session: once the last STOW is answered (NetSession.swap_waits: the host sends the bag whether anything went or not, or it is given up), says
 ## what truly left the bag. Less than was asked (a friend was first at the chest): some stayed. Nothing at all: why, by the chests as they are now.
 func _await_stow() -> void:
-	if _stow_asked == null or net.swap_waits(_stow_asked):
+	if _stow_asked == null or _in_session() and net.swap_waits(_stow_asked):
 		return
 	_stow_asked = null
 	var now: Dictionary[StringName, int] = _past_the_hotbar(_stow_look)
