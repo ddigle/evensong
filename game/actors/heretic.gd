@@ -190,15 +190,15 @@ func _number_up() -> int:
 	return Feel.OVER_HEAD_PX - _name_y() + (UiText.LINE if named else 0) + (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0)
 
 
-## Named elites: `name_text` over its head while `near` (Main).
-func show_trick(name_text: String, near: bool) -> void:
+## Named elites: `name_text` over its head while `near` (Main); in Hud.WARN_INK he is the one to be struck.
+func show_trick(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	if trick_name == null:
 		if not near:
 			return
 		trick_name = HeadName.new()
 		add_child(trick_name)
 	trick_name.position.y = float(_name_y() - UiText.LINE - HeadName.TOP_Y)
-	trick_name.show_name(name_text, near)
+	trick_name.show_name(name_text, near, ink)
 
 
 func show_sim(h: HereticSim) -> void:

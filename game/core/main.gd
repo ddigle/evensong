@@ -439,7 +439,7 @@ func _ready() -> void:
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
-	View3D.low = pause_menu.settings.low  # R101: a game started by flags too
+	View3D.low = pause_menu.settings.cheap()  # R101: a game started by flags too
 	add_child(Pad.new(self))  # R89: the controller
 	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
@@ -449,6 +449,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
@@ -4213,11 +4214,16 @@ var _named_elite: int = -1
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
 	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
-	if a == null or v == null or not is_instance_valid(v) or not a.tricks_on:
+	if a == null or v == null or not is_instance_valid(v):
 		return
+	var praying: HereticSim = HereticKindsView.at_prayer(a)
+	if praying != null and praying.pos.distance_to(player.sim_position) > Config.RUNNER_HEARD_PX:
+		praying = null
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
+		if not a.tricks_on or praying != null:
+			break  # a priest at prayer alone is named: his flock stands close about him
 		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
@@ -4230,9 +4236,46 @@ func _update_trick_names() -> void:
 			best = h.id
 	_named_elite = best
 	for h: HereticSim in a.heretics:
-		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
-		if node != null:
+		var node: Heretic = v.heretics.get(h.id, null)
+		if h == praying and node != null:
+			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
+			node.show_trick(NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.trick(h), h.id == best)
+
+
+## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
+const SHRINE_NAME_TILES: int = 7
+const SHRINE_HIGH: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 62.0, WorldData.PLACEABLE_ASH_SHRINE: 24.0}
+const SHRINE_LOOK_TICKS: int = 10
+
+
+## Whoever may break one is told which thing it is before the mouse is on it (_aimed_prompt says the rest).
+func _name_shrine() -> void:
+	if _ticks_run % SHRINE_LOOK_TICKS != 0:
+		return
+	var at: Rect2i = shrine_near(player.data, Vector2i((player.sim_position / Config.TILE).floor()), SHRINE_NAME_TILES) \
+		if _spread_runs() and player.vitals.alive() else Rect2i()
+	var words: String = ""
+	var high: float = 0.0
+	if at.has_area():
+		var kind: int = player.data.get_value(WorldData.Layer.PLACEABLE, at.position)
+		words = NamesKo.SHRINE_NAMES[kind]
+		high = SHRINE_HIGH[kind]
+	hud.shrine_name.show_over(words, at, high)
+
+
+## The cells of the heretics' shrine that stands nearest to `c` in `d`, its middle within `reach` tiles (none: no area).
+static func shrine_near(d: WorldData, c: Vector2i, reach: int) -> Rect2i:
+	var best: Rect2i = Rect2i()
+	var least: float = float(reach)
+	for kind: int in SHRINE_HIGH:
+		for all: Rect2i in d.footprints(kind):
+			var far: float = (Vector2(all.position) + Vector2(all.size) / 2.0).distance_to(Vector2(c) + Vector2(0.5, 0.5))
+			if far <= least:
+				least = far
+				best = all
+	return best
 
 
 func _guide_tick() -> void:
@@ -4258,6 +4301,7 @@ func _guide_tick() -> void:
 	_check_rare_zone()
 	_note_friends_down()
 	_note_shots()
+	_name_shrine()
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).

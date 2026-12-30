@@ -3,12 +3,12 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels] [--minds=1.0] [--cares=1.0] [--soup] [--zeal=0] [--stats]
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--stats]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --minds: between a novice (0) and an ordinary hand
-## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --zeal: percent more on what he lands (the altar's), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --page: his class's page of the collection is full (its benefit is lit, and what any five rows light: one more armour), --zeal: percent more on what he lands (the altar's), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 
@@ -28,6 +28,7 @@ var cancels: bool = false
 var minds: float = 1.0
 var cares: float = -1.0
 var soup: bool = false
+var page: bool = false
 var zeal: int = 0
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
@@ -116,6 +117,8 @@ func _initialize() -> void:
 					cares = value.to_float()
 			"--soup":
 				soup = true
+			"--page":
+				page = true
 			"--zeal":
 				zeal = value.to_int()
 			"--stats":
@@ -130,6 +133,10 @@ func _initialize() -> void:
 	for c: String in classes:
 		if not choice.is_empty() and (not Skills.choices(c).has(choice) or c == Thief.ID) or not only.is_empty() and Skills.slot_of(c, only) < 0 and only != choice:
 			_wrong("the %s has no %s, or the bot does not know it" % [c, choice if not choice.is_empty() and not Skills.choices(c).has(choice) else only])
+			return
+	for id: String in never:
+		if not Array(classes).any(func(c: String) -> bool: return Skills.slot_of(c, StringName(id)) >= 0 or Skills.choices(c).has(StringName(id))):
+			_wrong("--never=%s: none of %s has it" % [id, ", ".join(classes)])
 			return
 	for s: String in seeds:
 		if not s.is_valid_int():
@@ -163,7 +170,7 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, minds %s, cares %s, %d potions, soup %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, cares if cares >= 0.0 else minds, potions, soup, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 
@@ -202,6 +209,10 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.cares = cares if cares >= 0.0 else minds
 	bot.stand = stand
 	p.skills.choice = choice
+	if page:
+		if p.data.collection == null:
+			p.data.collection = Collection.new()
+		p.data.collection.put_test_page(p.class_id())
 	if soup:
 		p.meal.fill()
 	if zeal > 0:

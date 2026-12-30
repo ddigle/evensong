@@ -449,6 +449,8 @@ const PROMPT_CHEST: String = "창고"
 ## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
 const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
+## Their names over them, near (Main._name_shrine).
+const SHRINE_NAMES: Dictionary[int, String] = {WorldData.PLACEABLE_SHRINE: "이단의 제단", WorldData.PLACEABLE_ASH_SHRINE: "이단 사당"}
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
 ## With something in hand whose click does not strike (it would drink the potion).
@@ -582,6 +584,11 @@ static func item_of_deed(id: StringName, grade: int, vow: StringName, class_id: 
 	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id) else item(id, grade)
 
 
+
+
+## A priest at prayer: who he is comes first, for the warning says to strike "the priest" (`trick`: his name else, "" if he has none).
+static func at_prayer(trick_name: String) -> String:
+	return PRIEST if trick_name.is_empty() else "%s · %s" % [PRIEST, trick_name]
 
 
 ## Elite `h`'s trick.
@@ -1320,6 +1327,7 @@ const PROCESSION_STOPPED: String = "이단의 행렬이 멈췄습니다 · 땅�
 const PROCESSION_DONE: String = "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"
 const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 ## The chapel (Chapel; 임시 글).
+const PRIEST: String = "사제"
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"

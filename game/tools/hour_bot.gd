@@ -43,7 +43,7 @@ func map() -> int:
 	return PLACES[where]
 
 
-func set_up(a: Arena, p: Player, _world_seed: int) -> String:
+func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	max_seconds = minutes * 60
 	_player = p
 	_worn.clear()
@@ -59,6 +59,7 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	a.boss = null  # his room is on the way to some
 	a.chapel = null  # and these have bots of their own
 	a.ambush = null
+	a.data.drop_serial = 1 + world_seed * 1000  # which elites leave iron goes by the drops' serials, and only elites drop here: every seed would see the same few
 	if where == "night":
 		if a.spawn_cells.is_empty():
 			return "no ash"
