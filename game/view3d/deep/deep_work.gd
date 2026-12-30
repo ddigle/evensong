@@ -113,6 +113,8 @@ func begin(cells: Array[Vector2i]) -> void:
 			DeepPlan.News.LITTLE:
 				_grounds.append(Rect2i(FLOOR.position + c, FLOOR.size))
 				_dirty(parts, Rect2i(LITTLE.position + c, LITTLE.size), DeepLot.FLOOR | DeepLot.THINGS)
+	if not cells.is_empty() and plan.opened():
+		_dirty(parts, plan.buried.at, DeepLot.FLOOR | DeepLot.THINGS)
 	if parts.is_empty():
 		return
 	fresh = []

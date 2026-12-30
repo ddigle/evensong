@@ -1,7 +1,7 @@
 class_name DeepFloor
 extends RefCounted
 ## What lies on a wide dungeon's floor (Deep3D): the sheet the paving is drawn on (ground.gdshader), the footing of worked stones under the walls, and small
-## things: bones and chips by rule, the second's fallen heaps (DeepSpots), and the first dungeon's litter where the game lays it (DecorView.pick_cave).
+## things: bones and chips by rule, the second's fallen heaps (DeepSpots), and the first dungeon's litter where the game lays it (DeepPlan.lies).
 
 ## By DecorView.CAVE_DECOR's pictures.
 const LITTER: Array[StringName] = [&"pebbles_a", &"pebbles_b", &"stone_a", &"rubble_a", &"ashes", &"bone", &"scraps", &"bones", &"ribs", &"pots", &"skull", &"horned"]
@@ -17,6 +17,16 @@ const STONE: float = 0.82
 const WORN: float = 0.045
 const LOW: float = 0.12
 const FIGURE: float = 51.0 / 32.0
+## What the pictures of the buried room (BuriedRoom.RELICS) are here, by their number: pieces, where from the middle of the tile, turned by so many
+## quarters. They stand out of the floor and are larger than the litter, so that the room has something to tell when it falls open. In the row by the wall
+## they lie on the strip under it, where nobody walks. PROVISIONAL (by eye).
+const RELICS: Dictionary[int, Array] = {
+	10: [[&"skull", Vector2.ZERO, 0]], POT: [], 6: [[&"scraps", Vector2.ZERO, 0]],
+	4: [[&"ashes", Vector2.ZERO, 0], [&"stone_a", Vector2(-0.38, 0.1), 1], [&"stone_b", Vector2(0.38, -0.12), 2], [&"stone_b", Vector2(0.12, 0.28), 3]],
+	3: [[&"rubble_b", Vector2.ZERO, 0], [&"stone_a", Vector2(0.1, 0.62), 2]], 0: [[&"pebbles_a", Vector2.ZERO, 0]]}
+const POT: int = 9  ## it stands against the wall (DeepThings)
+const RELIC_SIZE: float = 2.0
+const TO_THE_WALL: float = -0.62
 const FOOTING: Array[Color] = [Color("#6E5E50"), Color("#5F5B66")]
 
 var bag: DeepBag = DeepBag.new()
@@ -57,21 +67,43 @@ func lay(area: Rect2i) -> void:
 				_lies_about(x, y, k)
 	if _plan.second:
 		return
-	for c: Vector2i in _plan.litter:
-		if area.has_point(c) and _plan.kind(c.x, c.y) == DeepPlan.Kind.OPEN:
-			_put(LITTER[_plan.litter[c]], Vector2(c) + Vector2(0.5, 0.5), c.x + 31, c.y)
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			var it: int = _plan.lies(x, y)
+			if _plan.is_relic(Vector2i(x, y)):
+				_relic(it, x, y)
+			elif it >= 0:
+				_put(LITTER[it], Vector2(x + 0.5, y + 0.5), x + 31, y)
+
+
+func _relic(number: int, x: int, y: int) -> void:
+	var by_wall: float = TO_THE_WALL if _plan.kind(x, y - 1) == DeepPlan.Kind.FOOT else 0.0
+	for row: Array in RELICS[number]:
+		var what: StringName = row[0]
+		var off: Vector2 = row[1]
+		var turn: int = row[2]
+		_lay(what, Vector3(x + 0.5 + off.x, 0.004, y + 0.5 + by_wall + off.y), turn, RELIC_SIZE)
 
 
 ## Turned by quarters.
 func _put(what: StringName, p: Vector2, hx: int, hy: int, up: float = 0.0) -> void:
-	var key: StringName = StringName("floor/" + what)
-	var piece: DeepPieces.Piece = DeepPieces.of(key if DeepPieces.has(key) else StringName(key + _own))
+	var piece: DeepPieces.Piece = _piece(what)
 	var turn: int = int(DeepPlan.hash01(hx + 7, hy + 91) * 4.0)
 	if LOOKERS.has(what):
 		turn = [0, 0, 3, 1][turn]
-	var b: Basis = Basis(Vector3.UP, turn * PI / 2.0)
 	var sink: float = maxf(piece.high - LOW, 0.0) * FIGURE if _plan.kind(int(p.x), int(p.y)) == DeepPlan.Kind.OPEN else 0.0
-	bag.at.append_array(Transform3D(b, Vector3(snappedf(p.x, DOT), 0.004 - ceilf(sink / DOT) * DOT + up, snappedf(p.y, DOT))) * piece.at)
+	_lay(what, Vector3(p.x, 0.004 - ceilf(sink / DOT) * DOT + up, p.y), turn)
+
+
+func _piece(what: StringName) -> DeepPieces.Piece:
+	var key: StringName = StringName("floor/" + what)
+	return DeepPieces.of(key if DeepPieces.has(key) else StringName(key + _own))
+
+
+func _lay(what: StringName, at: Vector3, turn: int, times: float = 1.0) -> void:
+	var piece: DeepPieces.Piece = _piece(what)
+	var b: Basis = Basis(Vector3.UP, turn * PI / 2.0)
+	bag.at.append_array(Transform3D(b.scaled(Vector3.ONE * times), Vector3(snappedf(at.x, DOT), at.y, snappedf(at.z, DOT))) * piece.at)
 	bag.normal.append_array(Transform3D(b, Vector3.ZERO) * piece.normal)
 	bag.tint.append_array(piece.tint)
 	bag.uv.append_array(piece.uv)
