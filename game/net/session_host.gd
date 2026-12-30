@@ -873,6 +873,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_chest(m, frame)
 	elif frame.op == NetProtocol.Op.STOW:
 		_stow(m, frame)  # v29
+	elif frame.op == NetProtocol.Op.SUIT:
+		_suit(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.BUY:
 		_buy(m, frame)  # M8b
 	elif frame.op == NetProtocol.Op.SELL:
@@ -1613,19 +1615,26 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW] and m.gate != null:
-		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's too
+	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT] and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's and a SUIT's too
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
+
+
+## Whether member `m` was not told `why` within Config.NET_REFUSAL_SAY_TICKS (a client may ask every frame): he is now.
+func _first_told(m: NetMember, why: String) -> bool:
+	if m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS:
+		return false
+	m.refusal_told = why
+	m.refusal_told_tick = s.tick
+	return true
 
 
 ## Why the call of the boss on map `of` was refused, to client `m` alone (the host foresees his own: Main._on_request_made): once in
 ## Config.NET_REFUSAL_SAY_TICKS for the same reason. The log has it from _refuse_op.
 func _say_refused(m: NetMember, why: String, of: int) -> void:
-	if m == s.local or (m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS) or not peers_on(m.map_id).has(m.peer_id):
+	if m == s.local or not peers_on(m.map_id).has(m.peer_id) or not _first_told(m, why):
 		return
-	m.refusal_told = why
-	m.refusal_told_tick = s.tick
 	var e: NetProtocol.ShotEvent = _note_event(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(why), 0), m.slot, of)
 	s.send_shots(m.peer_id, NetProtocol.encode_shots(m.map_id, [e] as Array[NetProtocol.ShotEvent]))
 	shot_messages_sent += 1
@@ -3244,6 +3253,30 @@ func _stow(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		frame.cell.x, frame.cell.y])
 
 
+## SUIT (the change key in the open chest panel): request rate, the armour click's own refusals (_armor), no foe about that is after somebody, then
+## Suit.change_at on the member's map with the class he plays here: which slots is his to say, whether what lies in them can be worn is not.
+func _suit(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	var why: String = Suit.refusal(p)
+	if why.is_empty():
+		var done: Suit.Changed = Suit.change_at(p.data, p.sim_position, p.inventory, p.class_id(), frame.cell, frame.slot, frame.count)
+		why = done.why
+		if done.ok():
+			for e: EditLog.WorldEdit in done.edits:
+				apply_world_edit(e, m.map_id, true)
+			chest_moves += 1
+			m.count_done("suit")
+			m.inventory_dirty = true
+			_changed = true
+			s.log_event("chest", "slot=%d map=%d suit off=%s worn=%s edits=%d at=%d,%d" % [m.slot, m.map_id, done.off.values(), Gear.describe_worn(p.inventory),
+				done.edits.size(), frame.cell.x, frame.cell.y])
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+
+
 ## The forest of map `map` (made when missing, or when the map got other data); null for a map this session has none of.
 func forest_of(map: int) -> Forest:
 	var w: GameWorld = s.world_of(map)
@@ -3532,6 +3565,8 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_pick_hint(frame))
 	if not prep.ok():
 		_refuse_op(m, frame, prep.why)
+		if m != s.local and LATE_WHYS.has(prep.why) and _first_told(m, prep.why):  # a meter that faded on the way here, an ally healed: his screen had let him
+			_say_late(m, prep.why, frame.skill_slot)
 		return
 	frame.anim = RigData.Anim.THROW if prep.id == Skills.POTION_THROW else Skills.anim(prep.id)
 	frame.item = prep.item if prep.id == Skills.POTION_THROW else prep.id
