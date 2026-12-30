@@ -389,6 +389,7 @@ var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
 var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
+var _deer_at: Vector2 = Vector2.INF  # a session's guest: where the host said they are (NetProtocol.Note.DEER_PASS)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -777,6 +778,7 @@ func _physics_process(delta: float) -> void:
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 			_look_for_morning()
+			_look_for_deer()
 			_await_hone()
 			_await_hand()
 			_note_served()
@@ -2351,6 +2353,7 @@ func step_folk() -> void:
 			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
+			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
@@ -2504,6 +2507,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_lamps(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_deer(id, p)
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
@@ -3312,20 +3317,49 @@ func step_creatures() -> void:
 ## by then; and one sound for all that run together.
 func _note_deer(herd: Creatures, land: WorldData) -> void:
 	var deer: DeerHerd = herd.deer
-	if deer.ran.is_finite():
-		if current_map == Config.MAP_SURFACE:
-			Sfx.play(&"deer_run", deer.ran)
-		deer.ran = Vector2.INF
-	if _deer_told == deer.day or not deer.at.is_finite() or deer.ticks >= DeerHerd.LAST_LEG or hud == null or player == null or player.data != land:
+	_hear_deer(deer.ran)
+	deer.ran = Vector2.INF
+	if deer.crosses():
+		_tell_of_deer(deer.day, land, func() -> Vector2: return deer.at)
+
+
+func _hear_deer(ran: Vector2) -> void:
+	if ran.is_finite() and current_map == Config.MAP_SURFACE:
+		Sfx.play(&"deer_run", ran)
+
+
+## `where`: the middle of them by then (px; INF: they are gone).
+func _tell_of_deer(day: int, land: WorldData, where: Callable) -> void:
+	if _deer_told == day or hud == null or player == null or player.data != land:
 		return
-	_deer_told = deer.day
-	var way: Array[Vector2] = [deer.at - player.sim_position]
+	_deer_told = day
+	var from: Vector2 = where.call()
+	var way: Array[Vector2] = [from - player.sim_position]
 	hud.note_while(func() -> String:
-		if not deer.at.is_finite():
+		var at: Vector2 = where.call()
+		if not at.is_finite():
 			return ""
 		if player.data == land:
-			way[0] = deer.at - player.sim_position
+			way[0] = at - player.sim_position
 		return NamesKo.deer_pass(way[0]) if way[0].length() > DEER_SEEN_PX else "")
+
+
+## In a session: the host's machine has the herd itself, a guest's goes by the host's word (which comes again each time he comes up to them) and by what it sees.
+func _look_for_deer() -> void:
+	if net.is_host():
+		var herd: Creatures = net.host.herd_on(Config.MAP_SURFACE)
+		if herd != null:
+			_note_deer(herd, herd.data)
+	elif net.client.combat != null:
+		_hear_deer(net.client.combat.deer_ran)
+		net.client.combat.deer_ran = Vector2.INF
+		var today: bool = DeerHerd.comes_on(sky_day())  # else his clock is in the night before yet: the host's word was faster, and is kept
+		if today and day_clock.ticks >= DeerHerd.LAST_LEG:
+			_deer_at = Vector2.INF
+		if today and _deer_at.is_finite() and player.data == world.data and _morning_waits <= 0:  # the dawn's own word first
+			var said: Vector2 = _deer_at
+			_deer_at = Vector2.INF
+			_tell_of_deer(sky_day(), world.data, func() -> Vector2: return said)
 
 
 # --- M11b: the rare zone's snare and the world's collection (offline; M11c: a session's are the host's) -------------------------------
@@ -3470,9 +3504,7 @@ func _vows_open() -> Array[StringName]:
 	if other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
 		other = &""  # neither was paid for: another may be taken in its place
 	var unpaid: bool = vow.taken.is_empty() or Vow.boss_of(vow.taken) == Config.TOMB_ROOT or Vow.of_day(vow.taken)  # no boss's, whatever world that was paid in
-	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	var tomb: bool = unpaid and world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER \
-		and (net.role == NetSession.Role.CLIENT or below != null and below.data != null and Tomb.on(below.data).has_area())
+	var tomb: bool = unpaid and _tomb_may_open()
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
 		if not vow.names.has(id) and (other.is_empty() or of == other) and (of != Config.TOMB_ROOT or tomb):
@@ -3483,6 +3515,25 @@ func _vows_open() -> Array[StringName]:
 	if world_progress() != null:
 		world_progress().vow_held = vow.taken if vow.world == _vow_world() else &""
 	return out
+
+
+## Whether there is a tomb in this world to take a vow for: from the second dungeon's opening on (a client has not seen it yet).
+func _tomb_may_open() -> bool:
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	return world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER \
+		and (net.role == NetSession.Role.CLIENT or below != null and below.data != null and Tomb.on(below.data).has_area())
+
+
+## The next name his silver weapon may get here (&"": none now, or he holds a vow already, whose name that is): the first vow of the relic bench he has not kept, else
+## the one so many of the day's give, which are for one alone.
+func _next_silver() -> StringName:
+	var p: WorldProgress = world_progress()
+	if p == null or not hud.held_vow.is_empty():
+		return &""
+	for id: StringName in Config.VOWS:
+		if not vow.names.has(id) and (_tomb_may_open() if Vow.boss_of(id) == Config.TOMB_ROOT else p.can_call(Vow.boss_of(id))):
+			return id
+	return Config.DAY_NAMES.get(vow.next_name(), &"") if not _in_session() and p.altar_tier >= Config.ENTRANCE2_TIER else &""
 
 
 ## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
@@ -3659,7 +3710,8 @@ var _day_from: int = -1
 
 ## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
 ## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
-## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it.
+## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it. One that can never be kept any more
+## (DayVow.hopeless: he cleansed the packs' last den) is let go of without a word: it was not broken, and the bench has another.
 func _watch_day_vow() -> void:
 	if not Vow.of_day(vow.taken) or _in_session() or vow.world != world_name:
 		_day_on = false
@@ -3667,6 +3719,13 @@ func _watch_day_vow() -> void:
 		_day_from = -1
 		return
 	var a: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0 and not vow.begun and below != null and below.data != null and DayVow.hopeless(vow.taken, below.data, a):
+		print("EVENSONG_VOW let go %s" % vow.taken)
+		vow.drop()
+		_vow_unsaved = true
+		_look_at_vows()
+		return
 	if _day_from < 0:
 		_day_from = DayVow.first(vow.taken, a)
 	if current_map != Config.MAP_DUNGEON2:
@@ -3761,6 +3820,7 @@ var _firsts: FirstDeed = FirstDeed.new()
 
 
 func _watch_firsts() -> void:
+	hud.held_vow = vow.taken if not vow.taken.is_empty() and vow.world == _vow_world() and not Vow.boss_of(vow.taken).is_empty() else &""
 	if _in_session():
 		_firsts.forget()
 		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
@@ -3774,6 +3834,7 @@ func _watch_firsts() -> void:
 
 
 func _look_for_next() -> void:
+	hud.next_silver = _next_silver()
 	if _in_session():
 		var land: GameWorld = _live_world(Config.MAP_SURFACE)
 		if land == null or land.data == null:
@@ -3881,13 +3942,15 @@ func _tell_vow() -> void:
 		hud.note(text, Config.NOTE_GOAL_MS)
 
 
-## `f` still sleeps: told once as he comes to its dungeon and once as he comes to its room, each time he goes there.
+## `f` still sleeps: what would break it told once as he comes to its dungeon and once as he comes to its room, there with what the vow asks, each time he goes there.
 func _tell_on_the_way(f: BossFight) -> void:
 	if current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON):
 		return
 	var now: int = 2 if f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) else 1
 	if now > _vow_told:
 		_vow_told = now
+		if now == 2:  # what it asks, as the fight is a step away: he may have taken it an hour ago
+			hud.note(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(vow.taken, player.class_id())}), Config.NOTE_GOAL_MS)
 		_tell_vow()
 
 
@@ -4722,6 +4785,9 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_day_mark_gone = n
 		if cell == Walls.NO_CELL or visit == null or not visit.told_crystal(world_progress()):
 			return
+	if note == NetProtocol.Note.DEER_PASS:
+		_deer_at = WayMap.middle_of(cell)  # said when the rest has been read: _look_for_deer
+		return
 	if hud == null or player == null:
 		return
 	if _in_session():
@@ -6711,6 +6777,9 @@ func craft_row(i: int) -> void:
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
+	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
+		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
+		return
 	if _in_session() and not r.tomb:
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:

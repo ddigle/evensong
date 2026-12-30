@@ -87,6 +87,11 @@ func _course() -> String:
 	return ""
 
 
+## When the pictures are taken, in ticks since the danger.
+func _ages() -> PackedInt32Array:
+	return SHOTS
+
+
 ## The boss fought here, null in the pack's fight.
 func _boss() -> BossFight:
 	var o: CliOptions = CliOptions.current()
@@ -156,7 +161,7 @@ func _round(round: String, middle: Vector2) -> void:
 			if _apart() and half == 1 and age == DANGER_AT + SHOTS[-1]:
 				await _take_apart()
 				return
-			if SHOTS.has(age - DANGER_AT):
+			if _ages().has(age - DANGER_AT):
 				await _shot("%s_%s_%s_%s_%d" % [_all[0].class_id(), _fight, round, ["up", "down"][half], age - DANGER_AT], a)
 		_say("CROWD %s %s %d not used: %s %s" % [_fight, round, half, _due.values(), _no])
 	_let_go()
