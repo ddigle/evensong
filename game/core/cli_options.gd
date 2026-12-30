@@ -191,7 +191,8 @@ extends RefCounted
 ## 2-3 (offline; 2-4a: --time, --test-heretic-kind and --spread-fast for a session's host too, a client has the host's):
 ##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
 ##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
-##                                --screenshot stands at dusk (as every screenshot before the clock)
+##                                --screenshot stands at dusk (as every screenshot before the clock), but for one of a --world: that keeps its
+##                                own hour, which is saved with it
 ##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather), on this machine: give it to host and guests alike. Without it: the world's own while the clock runs, clear while --time
 ##                                pins it, for a screenshot and in a --bench
 ##   --test-heretic-kind=<kind>[:elite[:0|1[:poison]]][,...]   (0|1: which of an elite's two tricks; poison: already poisoned) the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
@@ -227,7 +228,7 @@ extends RefCounted
 ##   --bench-without=<a,b>        R112, for reading what they are worth: the river village without these of its savings (BenchTown.SAVINGS)
 ##   --bench-max-fps=<0..1000>    the frame cap while it runs (default Bench.MAX_FPS; 0 = none, vsync only)
 ##
-## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
+## Unknown flags are kept in `unknown` and ignored, each with a line that says so (Cli.left_out; the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
 
 const DEFAULT_FRAMES: int = 10

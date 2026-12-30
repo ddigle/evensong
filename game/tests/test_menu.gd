@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_flags()
 	await _check_settings()
+	_check_lost_settings()
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
@@ -46,6 +47,105 @@ func _check_flags() -> void:
 	var o: CliOptions = CliOptions.parse(PackedStringArray(["--hair=2", "--outfit=5"]))
 	check(o.errors.is_empty() and o.hair == 2 and o.outfit == 5, "--hair / --outfit")
 	check(not CliOptions.parse(PackedStringArray(["--hair=%d" % BodyColors.HAIR_PRESETS.size()])).errors.is_empty(), "--hair past the presets")
+
+
+## A settings file a power cut emptied, or one another program has for itself: what the player had set is neither gone without a word nor written over.
+func _check_lost_settings() -> void:
+	var path: String = _dir.path_join("lost.cfg")
+	var mine: GameSettings = GameSettings.new()
+	mine.path = path
+	mine.sfx = 35
+	mine.master = 60
+	check(mine.save() and mine.save(), "setup: the settings and the ones before them")
+	var good: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	for row: Array in [["empty", PackedByteArray()], ["zeros", _zeros(good.size())], ["its end zeros", good.slice(0, 20) + _zeros(good.size() - 20)]]:
+		var bytes: PackedByteArray = row[1]
+		_put_bytes(path, bytes)
+		_put_bytes(path + SaveStore.BAK_EXT, good)
+		var quiet: GameSettings = GameSettings.load_from(path, false)
+		check(quiet.sfx == 35 and not GameSettings.broken and FileAccess.get_file_as_bytes(path) == bytes, "%s: the ones before it; left for the start menu to tell of" % row[0])
+		var s: GameSettings = GameSettings.load_from(path)
+		check(s.sfx == 35 and s.master == 60 and GameSettings.broken and not GameSettings.broken_none_before, "%s: the ones before it, and it is told" % row[0])
+		s.sfx = 45
+		check(s.save() and FileAccess.get_file_as_bytes(path + SaveStore.BAK_EXT) == good and FileAccess.get_file_as_bytes(path + SaveStore.BROKEN_EXT) == bytes, "%s: a save leaves the good ones there" % row[0])
+		check(GameSettings.load_from(path).sfx == 45 and not GameSettings.broken, "%s: and is read back" % row[0])
+	_put_bytes(path, PackedByteArray())
+	_put_bytes(path + SaveStore.BAK_EXT, PackedByteArray())
+	check(GameSettings.load_from(path).sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken_none_before, "both empty: the defaults, told as such")
+	GameSettings.broken = false
+	_put_bytes(path, "[keys]\n\ndash=\"key:69\"\n".to_utf8_buffer())
+	check(GameSettings.label(GameSettings.load_from(path).event_for(&"dash")) == "E" and not GameSettings.broken, "a file with keys alone is a settings file")
+	# Another program has it: the ones before it, and nothing over it till it can be read; then only what changed.
+	mine.sfx = 80
+	mine.shake = 50
+	mine.bind(&"dash", GameSettings.event_from("key:69"))
+	check(mine.save(), "setup: newer ones")
+	_put_bytes(path + SaveStore.BAK_EXT, good)
+	var newer: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	_shut(path, true)
+	if not SaveStore.held(path):
+		_shut(path, false)
+		note("no file can be denied to this user: what another program holds is not checked")
+		return
+	var early: GameSettings = GameSettings.load_from(path)
+	check(early.sfx == 35 and GameSettings.held and not GameSettings.broken, "held: the ones before it, and it is told")
+	GameSettings.held = false
+	early.master = 10
+	check(not early.save() and FileAccess.get_file_as_bytes(path + SaveStore.BAK_EXT) == good, "still held: not saved, nothing pushed out")
+	_shut(path, false)
+	check_eq(FileAccess.get_file_as_bytes(path), newer, "the file is as it was")
+	check(early.save() and early.master == 10 and early.sfx == 80, "let go: read now, with what he changed since")
+	early.aim_skills = true
+	check(early.save(), "and once more")
+	var back: GameSettings = GameSettings.load_from(path)
+	check(back.master == 10 and back.sfx == 80 and back.shake == 50 and back.aim_skills and GameSettings.label(back.event_for(&"dash")) == "E" and not GameSettings.held, "the key he had picked is still his")
+	# The camera's shake alone changed meanwhile: it alone goes over what the file has; a number the button does not go through is none.
+	_shut(path, true)
+	var calm: GameSettings = GameSettings.load_from(path)
+	calm.shake = 0
+	_shut(path, false)
+	check(calm.save() and calm.shake == 0, "held, and the shake turned off")
+	var after: GameSettings = GameSettings.load_from(path)
+	check(after.shake == 0 and after.master == 10 and after.sfx == 80 and after.aim_skills and GameSettings.label(after.event_for(&"dash")) == "E", "the shake alone changed in the file")
+	GameSettings.held = false
+	_put_bytes(path, "[volume]\n\nsfx=70\n\n[screen]\n\nshake=30\n".to_utf8_buffer())
+	var odd: GameSettings = GameSettings.load_from(path)
+	check(odd.shake == GameSettings.SHAKES[0] and odd.sfx == 70, "a shake it does not know: as it is meant to be, and the rest as written")
+
+
+## --low is for that run: what is written stays the player's own pick, until he picks in the panel.
+func _check_low_flag(path: String) -> void:
+	CliOptions.current().low = true
+	var panel: SettingsPanel = add_node(SettingsPanel.new(GameSettings.load_from(path))) as SettingsPanel
+	CliOptions.current().low = false
+	panel._changed()
+	check(View3D.low and panel._low.text == "가볍게" and not GameSettings.load_from(path).low, "--low, and another setting changed: cheap now, not in the file")
+	panel._toggle_low()
+	check(not View3D.low and panel._low.text == "좋게" and not GameSettings.load_from(path).low, "the button: the full one")
+	panel._toggle_low()
+	check(View3D.low and GameSettings.load_from(path).low, "again: the cheap one, his own pick now")
+	panel._toggle_low()
+	panel.queue_free()
+
+
+static func _zeros(n: int) -> PackedByteArray:
+	var out: PackedByteArray = []
+	out.resize(n)
+	return out
+
+
+static func _put_bytes(path: String, bytes: PackedByteArray) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+
+
+## Denies the reading of `path`, or allows it again.
+static func _shut(path: String, on: bool) -> void:
+	if OS.get_name() == "Windows":
+		OS.execute("icacls", [path.replace("/", "\\"), "/deny" if on else "/remove:d", "*S-1-1-0:(RD)" if on else "*S-1-1-0"])
+	else:
+		OS.execute("chmod", ["000" if on else "644", path])
 
 
 func _check_settings() -> void:
@@ -209,6 +309,7 @@ func _check_settings() -> void:
 	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
+	_check_low_flag(path)
 	for on_row: Button in [panel._low, panel._screen] as Array[Button]:
 		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._shake, "down from %s: the row under it" % on_row.name)
 	check(panel._shake.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._aim and panel._aim.find_valid_focus_neighbor(SIDE_TOP) == panel._shake, "and on, and back")
@@ -378,7 +479,7 @@ func _check_title_and_start() -> void:
 	t._no_save = true
 	check(t.start_flags("w1", 7).no_save, "a menu opened with --no-save starts games that do not")
 	t._no_save = false
-	for bad: Array in [["_abc", "시작"], ["-1", "시작"], ["con", "Windows"], ["COM1", "Windows"], ["_a b", "까지"], ["a.b", "까지"], ["", "넣으세요"]]:
+	for bad: Array in [["_abc", "시작"], ["-1", "시작"], ["con", "Windows"], ["COM1", "Windows"], ["_a b", "까지"], ["a.b", "까지"], ["", "넣으세요"], ["ㅋㅋ", "낱글자"], ["바다ㅎ", "낱글자"], ["\u1112\u1161", "낱글자"]]:
 		var why: String = t._name_refusal(str(bad[0]), false)
 		check(why.contains(str(bad[1])), "the name '%s': %s" % [bad[0], why])
 	var zero: CliOptions = t.start_flags("w1", 0)

@@ -94,13 +94,13 @@ func pin(name: String) -> bool:
 
 
 ## --time=<phase> pins it there, --time=<ticks> starts it there; a screenshot without --time is pinned at dusk (the M1 evening, as every one
-## before the clock). On top of a loaded world's hour.
+## before the clock), but not one of a world by name: its hour is saved with it. On top of a loaded world's hour.
 func take_options(o: CliOptions) -> void:
 	if not o.time_pin.is_empty():
 		pin(o.time_pin)
 	elif o.time_start >= 0:
 		set_ticks(o.time_start)
-	elif not o.screenshot.is_empty():
+	elif not o.screenshot.is_empty() and o.world_name.is_empty():
 		pin("dusk")
 
 
