@@ -711,7 +711,8 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	if not change.is_empty():
 		c.blocks.append(change)
 	var left: int = shop.left_of(o.item)
-	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
+	# Ivory, as in its entry: gold is what the merchant pays (ShopPanel.BUYS_TOO, of_sale).
+	c.blocks.append([["값 은화 %d" % o.price, UiText.INK if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
 	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
 	var why: String = shop.buy_refusal(inv, index, day)

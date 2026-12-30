@@ -125,10 +125,10 @@ func _check_words() -> void:
 	for t: String in texts:
 		var said: String = Pad.words(t.format(NamesKo.facts()))
 		n += 1 if said != t.format(NamesKo.facts()) else 0
-		for word: String in ["클릭", "마우스", "가리킨", "Enter", "Shift"]:
+		for word: String in ["클릭", "마우스", "가리킨", "Enter", "Shift", " 키를", " 키로"]:
 			if said.contains(word) and left.size() < 8:
 				left.append(said)
-	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse (%d changed): %s" % [n, "\n".join(left)])
+	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse or a key (%d changed): %s" % [n, "\n".join(left)])
 	check_eq(GameSettings.action_label(&"interact"), "A", "the prompts name its buttons")
 	check_eq(NamesKo.prayer_answer(), "스틱으로 답하세요", "the prayer's answer is the stick's")
 	check(Pad.words(NamesKo.NEXT_PLACE_BENCH).contains("땅에 RT로"), "the bench goes down ON the ground: %s" % Pad.words(NamesKo.NEXT_PLACE_BENCH))

@@ -801,6 +801,10 @@ func _check_pause() -> void:
 	var focus: Control = main.get_viewport().gui_get_focus_owner()
 	check(focus != null and main.pause_menu._settings.is_ancestor_of(focus), "the keyboard is in the settings (%s)" % focus)
 	check(main.pause_menu._settings.size.y <= Config.VIEW_SIZE.y, "설정 in the pause menu (the whole height) fits the view")
+	var list: ScrollContainer = main.pause_menu._settings.find_children("", "ScrollContainer", true, false)[0]
+	var key: Button = main.pause_menu._settings._rows[&"skill_1"]
+	var cut: float = fposmod(list.size.y, key.size.y + (key.get_parent() as GridContainer).get_theme_constant(&"v_separation"))
+	check(cut < 1.0 or cut >= key.size.y, "no row of keys is cut: an F cut in half reads as an E (%.0f px of one show)" % cut)
 	var z: InputEventKey = InputEventKey.new()
 	z.physical_keycode = KEY_Z
 	main.pause_menu._settings._pick(&"skill_1")
