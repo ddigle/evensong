@@ -26,6 +26,7 @@ class Around:
 	var party: Array[Player] = []  ## The players on this map, the local one too.
 	var prayer: Prayer = null
 	var progress: WorldProgress = null
+	var fight: Arena = null  ## The arena of this map as this machine has it (null: none), for whom a blow points at.
 	var surface: WorldData = null  ## The altar's map (the upgrade needs the altar standing on it).
 
 
@@ -147,10 +148,11 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 		return Farming.till_refusal(p.data, p.sim_position, f.cell)
 	if st.id == Farming.WATERING_CAN:
 		return Farming.water_refusal(p.data, p.sim_position, f.cell)
-	if Farming.is_harvest_swing(p.data, st.id, f.cell):
+	if Arena.harvests(around.fight, p, st.id, f.cell, f.aim):
 		return Farming.harvest_refusal(p.data, p.sim_position, f.cell)
 	if Combat.is_mining_swing(p.data, st.id, f.cell) \
-			and Walls.hardness(p.data, Walls.owner_of(p.data, f.cell)) > Mining.hardness_cap(p.class_id()):
+			and Walls.hardness(p.data, Walls.owner_of(p.data, f.cell)) > Mining.hardness_cap(p.class_id()) \
+			and (around.fight == null or not around.fight.pick_points_at(p, st.id, f.aim)):
 		return Mining.too_hard(p.data, Walls.owner_of(p.data, f.cell))  # playtest2 dungeon1-3: iron names the merchant
 	return ""
 

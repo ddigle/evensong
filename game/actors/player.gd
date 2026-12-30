@@ -867,6 +867,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
 		action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
 		action_capture = frame.capture_id  # M11b
+		if skills_on and action_skill_slot == Skills.Slot.SIGNATURE:
+			skills.hold(class_id(), _lands_at(action_item))
 	elif action_anim < 0:
 		action_skill = &""
 		action_skill_slot = -1

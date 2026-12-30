@@ -189,6 +189,14 @@ func tick(class_id: String, moving: bool, alive: bool) -> void:
 				gain(class_id, 1)
 
 
+## The player of `class_id` begins a signature that lands in `ticks`: the paladin's conviction does not fade till then (one of exactly what it costs was
+## gone by the time the oath was said).
+func hold(class_id: String, ticks: int) -> void:
+	if class_id == "paladin":
+		since_hurt = mini(since_hurt, maxi(Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS - ticks, 0))
+		decay_tick = 0
+
+
 ## Adds `n` to the class meter, not past its cap (Skills.resource_cap). Returns what was added.
 func gain(class_id: String, n: int) -> int:
 	var cap: int = Skills.resource_cap(class_id)

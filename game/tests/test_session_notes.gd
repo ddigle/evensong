@@ -227,6 +227,20 @@ func _check_call(main: Main, p: Player) -> void:
 	check(not_mine.is_empty() and main.hud.refused_now() != NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "another's refusal: nothing")
 	said.call(NetProtocol.Note.CALL_REFUSED, 1, awake)
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Crafting.WHY_CALL_AWAKE, "recipe"), "his own: why")
+	main.hud.clear_refusal()
+	var full: int = SessionHost.LATE_WHYS.find(Potions.WHY_FULL_HP)
+	said.call(NetProtocol.Note.CAME_TO_NOTHING, 2, Vector2i(full, 0))
+	check(main.hud.refused_now().is_empty(), "another's bottle that did nothing: nothing")
+	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(full, 0))
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Potions.WHY_FULL_HP), "his own: why")
+	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(250, 0))
+	check_eq(main.hud.refused_now(), NamesKo.REFUSED_ANY, "a reason of a later build: the plain words")
+	main.hud.clear_refusal()
+	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(SessionHost.LATE_WHYS.find(Skills.WHY_RESOURCE), Skills.Slot.SIGNATURE + 1))
+	check(main.hud.refused_now().is_empty() and main.hud._skill_text == NamesKo.skill_refusal(Skills.WHY_RESOURCE, p.class_id()) and main.hud._skill_text_refused
+		and p.skills.shows_refusal(Skills.Slot.SIGNATURE), "a skill's: on the skill row's line (%s)" % main.hud._skill_text)
+	for why: String in SessionHost.LATE_WHYS:
+		check(NamesKo.refusal(why) != NamesKo.REFUSED_ANY or NamesKo.skill_refusal(why, "") != NamesKo.SKILL_REFUSED_ANY, "'%s' has words" % why)
 	_clear_notes(main)
 	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)  # the leader's first fall was said a moment ago here
 	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)

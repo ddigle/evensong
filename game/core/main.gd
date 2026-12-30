@@ -1124,6 +1124,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
 	a.surface = _altar_ground()
+	a.fight = arena_here()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
@@ -1135,6 +1136,15 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## In a session: the local player's bottle, dust or (`slot` >= 0) skill did nothing where it was to work, and why (SessionHost._say_late; "": a reason this
+## build does not know).
+func _say_came_to_nothing(why: String, slot: int) -> void:
+	if slot >= 0 and slot < SkillState.SLOT_COUNT:
+		player._refuse_skill(slot, Skills.slot_skill(player, slot), why if not why.is_empty() else NamesKo.REFUSED_ANY)
+	else:
+		say_refused_text(NamesKo.REFUSED_ANY if why.is_empty() else NamesKo.refusal(why, "", Village.has_green(Village.kind_of(player.data))))
 
 
 ## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
@@ -1860,7 +1870,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		dust_impact(player, item, target)  # R89
 		return
 	var w: GameWorld = current_world()
-	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(w.data, item, target)):
+	var fight: Arena = arenas[current_map] if ensure_combat(current_map) else null
+	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(fight, player, item, target, player.action_aim)):
 		farm_impact(player, item, target)  # M5a: the sickle aimed at a crop harvests instead of attacking
 		return
 	if Gear.base(item) == Forest.AXE:
@@ -4158,6 +4169,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		NetProtocol.Note.MEAL_REFUSED:
 			if net.local != null and net.local.slot == n:
 				say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
+			return
+		NetProtocol.Note.CAME_TO_NOTHING:
+			if net.local != null and net.local.slot == n:
+				_say_came_to_nothing(SessionHost.LATE_WHYS[cell.x] if cell.x < SessionHost.LATE_WHYS.size() else "", cell.y - 1)
 			return
 		NetProtocol.Note.CALL_REFUSED:
 			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
@@ -6658,10 +6673,7 @@ func skill_impact(p: Player, id: StringName) -> void:
 	var r: Skills.Landed = Skills.land(p, id, arena, players_on(current_map))
 	if not r.ok():
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
-		if r.why == Skills.WHY_NO_MARK:
-			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
-		elif Config.THIEF_SKILLS.has(id):
-			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
+		p._refuse_skill(Skills.slot_in_use(p, id), id, r.why)  # whom it was for fell or is whole again, the meter fell short ...
 		return
 	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:

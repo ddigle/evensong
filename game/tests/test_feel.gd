@@ -66,6 +66,10 @@ func _check_whose() -> void:
 		PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
 	check_eq(cam.trauma, Config.SHAKE_OWN_KILL, "three in one swing as much as one killed, no more")
 	_check_weights()
+	var most: int = Config.POISON_DAMAGE[-1]
+	var under: float = Config.BOSS["exposed_damage_pct"]
+	check(Feel.poison_tick(true, most) and not Feel.poison_tick(true, most + 1), "the strongest poison's loss is taken for its tick, a greater one is a blow's")
+	check(Feel.poison_tick(true, ceili(most * under / 100.0), under) and not Feel.poison_tick(false, 1, under), "on a leader the debris laid open: that much more")
 	cam.get_parent().remove_child(cam)
 	cam.free()
 

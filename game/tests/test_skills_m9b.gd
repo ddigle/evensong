@@ -966,6 +966,17 @@ func _check_oath() -> void:
 	ticks(p2, Skills.impact_tick(Skills.GUARDIAN_OATH))
 	check(_landed.why == Skills.WHY_RESOURCE and not p2.skills.warded() and p2.skills.resource == Skills.signature_cost("paladin") - 1
 		and p2.skills.cooldown(Skills.Slot.SIGNATURE) == 0, "too little at its frame: it fizzles, nothing spent, no cooldown")
+	# Exactly enough, out of a fight, whenever in the fading's rhythm: it does not fade under his hands.
+	ticks(p2, 60)
+	for beat: int in [0, Config.PALADIN_CONVICTION_DECAY_TICKS / 2, Config.PALADIN_CONVICTION_DECAY_TICKS - 1]:
+		p2.skills = SkillState.new()
+		p2.skills.resource = Skills.signature_cost("paladin")
+		p2.skills.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+		p2.skills.decay_tick = beat
+		press(p2, Skills.Slot.SIGNATURE, aim_at(p2, Vector2.RIGHT))
+		ticks(p2, Skills.impact_tick(Skills.GUARDIAN_OATH))
+		check(_landed.ok() and p2.skills.warded() and p2.skills.resource == 0, "just enough at the press is enough at the frame (beat %d: %s)" % [beat, _landed.why])
+		ticks(p2, 60)
 
 
 # --- the arrow rain --------------------------------------------------------------------------------------------

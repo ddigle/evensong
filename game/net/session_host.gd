@@ -965,7 +965,8 @@ func _impact(m: NetMember) -> void:
 	if Dust.is_dust(item):
 		_dust(m)  # R89
 		return
-	if item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(p.data, item, p.action_cell):
+	var here: Arena = arenas.get(m.map_id, null)
+	if item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(here, p, item, p.action_cell, p.action_aim):
 		_farm_impact(m, item)  # M5c: the sickle aimed at a crop harvests instead of attacking (M5a's rule)
 		return
 	if Gear.base(item) == Forest.AXE:
@@ -1238,9 +1239,24 @@ func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## Why member `m` cannot eat dish `item` now, for his own machine to say: it let him begin, not knowing whom a foe is after, nor of a blow under way.
-func _say_meal(m: NetMember, item: StringName, why: String) -> void:
-	if Meal.is_dish(item) and Meal.WHYS.has(why):
-		tell(NetProtocol.Note.MEAL_REFUSED, Vector2i(Meal.WHYS.find(why), 0), m.slot, m.map_id)
+func _say_meal(m: NetMember, item: StringName, why: String) -> bool:
+	if not Meal.is_dish(item) or not Meal.WHYS.has(why):
+		return false
+	tell(NetProtocol.Note.MEAL_REFUSED, Vector2i(Meal.WHYS.find(why), 0), m.slot, m.map_id)
+	return true
+
+
+## Why what a member began came to nothing where it was to work, by its number in a CAME_TO_NOTHING note: only ever added to, at the end.
+const LATE_WHYS: Array[String] = [Skills.WHY_RESOURCE, Skills.WHY_FULL_HP, Skills.WHY_NO_ALLY, Skills.WHY_NO_MARK, Skills.WHY_NO_FOE, Skills.WHY_NO_ROOM,
+	Skills.WHY_NONE_IN_REACH, Potions.WHY_STRONGER, Potions.WHY_GONE, Purify.WHY_NOTHING, Purify.WHY_GONE, WorldItems.WHY_REACH, Dust.WHY_NO_WATER,
+	Dust.WHY_NO_TREE, Dust.WHY_GONE]
+
+
+## What member `m` began (a bottle, a dust, or the skill of `slot`) did nothing: another was first, its HP filled up on the way ... It was let begin, so
+## its own machine has to be told why.
+func _say_late(m: NetMember, why: String, slot: int = -1) -> void:
+	var n: int = LATE_WHYS.find(why)
+	tell(NetProtocol.Note.CAME_TO_NOTHING, Vector2i(n if n >= 0 else LATE_WHYS.size(), slot + 1), m.slot, m.map_id)
 
 
 ## M6b: THROW (the skill key 1): the selected potion, the thrower's class (Potions.throw_refusal), in reach (the
@@ -1342,7 +1358,8 @@ func _potion(m: NetMember) -> void:
 		var n: int = m.count_refused(r.why)
 		s.log_event("potion_refused", "slot=%d %s item=%s: %s n=%d" % [m.slot, "throw" if r.thrown else "drink", item,
 			r.why, n])
-		_say_meal(m, item, r.why)
+		if not _say_meal(m, item, r.why):
+			_say_late(m, r.why)
 		return
 	p.bottles_used += 1
 	if p.skills_on and p.action_skill == Skills.POTION_THROW:
@@ -2692,6 +2709,8 @@ func _pour(m: NetMember) -> void:
 	if r.ok():
 		p.bottles_used += 1
 		m.inventory_dirty = true
+	else:
+		_say_late(m, r.why)
 	_purified(m, r, "holy_water", p.action_cell)
 
 
@@ -2715,6 +2734,7 @@ func _dust(m: NetMember) -> void:
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
 		m.swings_missed[r.why] = n + 1
+		_say_late(m, r.why)
 		return
 	m.inventory_dirty = true
 	for e: EditLog.WorldEdit in r.edits:
@@ -3562,6 +3582,7 @@ func _skill_impact(m: NetMember) -> void:
 		skills_fizzled[r.why] = n + 1
 		m.count_combat("skills_fizzled")
 		s.log_event("skill_fizzled", "slot=%d map=%d skill=%s: %s" % [m.slot, m.map_id, id, r.why])
+		_say_late(m, r.why, Skills.slot_in_use(p, id))
 		return
 	var cave: CaveView = s.world_of(m.map_id).cave if r.quake != null else null
 	if cave != null:
