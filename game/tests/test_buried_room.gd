@@ -132,6 +132,9 @@ func _check_not() -> void:
 		var m: WorldData = _dungeon(s)
 		m.set_value(WorldData.Layer.WALL, other, value)
 		check(not BuriedRoom.sealed(m) and _dig(m, "paladin", Inventory.new(), last) == 0 and m.drops.is_empty(), "rock of it %s before: no room" % what[0])
+		for c: Vector2i in BuriedRoom.cells(at):
+			m.set_value(WorldData.Layer.WALL, c, 0)
+		check(BuriedRoom.is_open(m) and m.drops.is_empty(), "dug out by hand all the same: its floor, with nothing lying there")
 	var chipped: WorldData = _dungeon(s)
 	for c: Vector2i in BuriedRoom.cells(at.grow(1)):
 		chipped.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 1))
