@@ -499,17 +499,14 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main._show_daylight()
 	main.step_day()
-	check("\n".join(main.hud._note_texts).contains("등불 기둥 3개를 세워"), "the third morning: he is due: %s" % [main.hud._note_texts])
-	main._note_lantern_how()
-	check(not main.hud._note_texts.has(NamesKo.LANTERN_HOW), "how a lamp is made: not with it")
-	main._ticks_run = main._lantern_how_at
-	main._note_lantern_how()
-	check_eq(main.hud._note_texts[0], NamesKo.LANTERN_HOW, "but as it goes, to who never had one")
+	var waits: Array = main.hud._kept_back.map(main.hud._words_of)
+	check(str(waits[-2]).contains("등불 기둥 3개를 세워"), "the third morning: he is due: %s" % [waits])
+	check_eq(waits[-1], NamesKo.LANTERN_HOW, "and after it, to who never had one, how a lamp is made")
 	var made: Crafting.Recipe = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.output == &"lantern")[0]
 	check(made.station == Crafting.WORKBENCH and made.inputs.size() == 2 and made.inputs[0].item == &"planks" and made.inputs[1].items().has(Config.MINED_ROCK_ITEM), "and so it is made")
 	main.player.inventory.seen[&"lantern"] = true
-	main._note_road_morning()
-	check_eq(main._lantern_how_at, 0, "who had one is not told")
+	check_eq(main.hud._words_of(main.hud._kept_back[-1]), "", "who had one is not told")
+	main.hud._kept_back.clear()
 	main._ticks_run = 0
 	main.step_road()
 	check_eq(main.road_wanted.size(), 3, "three beams stand")
@@ -528,7 +525,7 @@ func _check_main() -> void:
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, PilgrimRoad.spot(d, PilgrimRoad.posts(d)[0]), WorldData.PLACEABLE_LANTERN))
 	main.step_road()
 	main._note_road_morning()
-	check(main.hud._note_texts[0] == NamesKo.ROAD_WHOLE and PilgrimRoad.guards(d, Villagers.feet(PilgrimRoad.posts(d)[0].lamp)),
+	check(main.hud._kept_back.map(main.hud._words_of) == [NamesKo.ROAD_WHOLE] and PilgrimRoad.guards(d, Villagers.feet(PilgrimRoad.posts(d)[0].lamp)),
 		"a morning with a stretch lit: it says that no foe comes up there, and so it is")
 	main.day_clock.set_ticks(Pilgrim.SETS_OUT - 1)
 	main.step_day()

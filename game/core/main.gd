@@ -2122,7 +2122,7 @@ func _break_day(stood: Array[StringName]) -> void:
 	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
-## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_morning and _note_ring.
+## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_ring.
 func take_morning(m: Morning) -> void:
 	for line: String in m.says:
 		print(line)
@@ -2155,7 +2155,7 @@ func _look_for_morning() -> void:
 		_morning_waits -= 1
 		if _morning_waits == 0:
 			var up: bool = current_map == Config.MAP_SURFACE
-			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE))
+			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE), Config.DAWN_NOTE_MS)
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
@@ -2258,7 +2258,7 @@ func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
 		print("EVENSONG_ROAD day=%d lamps=%d night=%s" % [day, _road_lit.values().count(true), Pilgrim.Night.keys()[pilgrim.night]])
 
 
-## The morning of a day the pilgrim is due: how many lamps are wanted, and which way.
+## The morning of a day the pilgrim is due: how many lamps are wanted, and which way; and to who never had one, where a lamp is made. After the dawn's own.
 func _note_road_morning() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
@@ -2266,28 +2266,20 @@ func _note_road_morning() -> void:
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	if all.is_empty():
 		if PilgrimRoad.too_short(land.data):
-			hud.note(NamesKo.ROAD_SHORT, Config.NOTE_GOAL_MS)
+			hud.note_later(NamesKo.ROAD_SHORT)
 		return
 	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
-	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
-		else Vector2.ZERO
 	var known: bool = not PilgrimRoad.followed(all, _road_day()).is_empty()
-	hud.note(NamesKo.road_wants(way, left.size(), known), Config.NOTE_GOAL_MS)
-	_lantern_how_at = _ticks_run + LANTERN_HOW_TICKS if not left.is_empty() and not known and not player.inventory.has_seen(&"lantern") else 0
-
-
-## PROVISIONAL (not in the docs): the word where a lamp is made comes this long after the morning's, as that goes: a morning has up to four notes
-## of its own.
-const LANTERN_HOW_TICKS: int = Config.NOTE_GOAL_MS * 60 / 1000
-var _lantern_how_at: int = 0
+	hud.note_while(func() -> String:
+		var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
+			else Vector2.ZERO
+		return NamesKo.road_wants(way, left.size(), known))
+	if not left.is_empty() and not known:
+		_note_lantern_how()
 
 
 func _note_lantern_how() -> void:
-	if _lantern_how_at <= 0 or _ticks_run < _lantern_how_at:
-		return
-	_lantern_how_at = 0
-	if not player.inventory.has_seen(&"lantern"):
-		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
+	hud.note_while(func() -> String: return NamesKo.LANTERN_HOW if not player.inventory.has_seen(&"lantern") else "")
 
 
 ## The first time the ground breathes in the local player's sight (Breath), once a game: what it is, and what stills it.
@@ -3085,7 +3077,7 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
-		hud.note(NamesKo.dawn(_grown))
+		hud.note(NamesKo.dawn(_grown), Config.DAWN_NOTE_MS)
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
 			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
@@ -3094,24 +3086,44 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_road_morning()
 
 
-## This morning's ring of mushrooms, the one herbs came up in and what a tale brought (VillageTales), and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
+## IMPL: who has been this near (px) to what a morning brought has seen it.
+const MORNING_SEEN_PX: float = 2.0 * Config.TILE
+
+
+## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
+## surface (who spent the morning below hears of them as he comes up), one at a time as the rest has been read (_tell_of).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _herbs_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
-			or player.data != world.data:
+	if not _ring_due or hud == null or player == null or world == null or player.data != world.data:
 		return
+	var land: WorldData = world.data
 	if _ring_at.is_finite():
-		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_tell_of(_ring_at, Morning.left_round.bind(land, _ring_at, 3, WildGrowth.RING_OF), NamesKo.ring_grew)
 	if _kept_at.is_finite():
-		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_tell_of(_kept_at, Morning.left_round.bind(land, _kept_at, 2, WildGrowth.HEART_OF), NamesKo.ring_kept)
 	if _herbs_at.is_finite():
-		hud.note(NamesKo.entrance_herbs(_herbs_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_tell_of(_herbs_at, WildGrowth.entrance_herbs.bind(land), NamesKo.entrance_herbs)
 		_herbs_told = true
 	for id: StringName in _tales_new:
-		hud.note(NamesKo.tale_new(id, _tales_new[id] - player.sim_position), Config.NOTE_GOAL_MS)
+		var foot: Array[Vector2i] = [Aim.feet_cell(_tales_new[id])]
+		_tell_of(_tales_new[id], func() -> Array[Vector2i]: return foot, func(way: Vector2) -> String: return NamesKo.tale_new(id, way))
 	_tales_new.clear()
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
 	_herbs_at = Vector2.INF
+
+
+## Has `words` said of what lies at `at` (px) when the rest has been read (Hud.note_while), with the way there from where he is by then (below: from where he
+## went down). Not once nothing of it is left (`left`: its tiles), or he has been at one of them.
+func _tell_of(at: Vector2, left: Callable, words: Callable) -> void:
+	var land: WorldData = player.data
+	var way: Array[Vector2] = [at - player.sim_position]
+	hud.note_while(func() -> String:
+		if player.data == land:
+			var cells: Array[Vector2i] = left.call()
+			if cells.is_empty() or cells.any(func(c: Vector2i) -> bool: return Morning.middle_px(c).distance_to(player.sim_position) <= MORNING_SEEN_PX):
+				return ""
+			way[0] = at - player.sim_position
+		return words.call(way[0]))
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -4730,7 +4742,6 @@ func _guide_tick() -> void:
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()
-	_note_lantern_how()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0

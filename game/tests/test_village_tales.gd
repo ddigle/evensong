@@ -275,6 +275,7 @@ func _check_played(kind: int) -> void:
 	check(not yard.tale_things.has(&"farmer") and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible), "%s: the old one stands that day" % name)
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	main.step_day()
 	look.call()
 	var at: Vector2 = VillageTales.foot(d, &"farmer")
@@ -283,13 +284,14 @@ func _check_played(kind: int) -> void:
 	check(Cards3D.bodies().has((yard.tale_things[&"farmer"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"scarecrow", "props") != null, "%s: a solid stands for its picture" % name)
 	var said: String = NamesKo.tale_new(&"farmer", at - main.player.sim_position)
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
-	check(main.hud._note_texts.has(said), "%s: the morning tells of it: %s" % [name, said])
+	check(_told(main).has(said), "%s: the morning tells of it: %s" % [name, said])
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main.step_day()
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
 	look.call()
-	check(_seeds(d) == 1 and not main.hud._note_texts.has(said) and yard.tale_things.has(&"farmer"), "%s: the next dawn no second seed, no second note" % name)
+	check(_seeds(d) == 1 and not _told(main).has(said) and yard.tale_things.has(&"farmer"), "%s: the next dawn no second seed, no second note" % name)
 	d.drops.clear()
 	p.tales.clear()
 	look.call()
@@ -333,12 +335,13 @@ func _check_stone(kind: int) -> void:
 	check(not yard.tale_things.has(&"smith") and olds.all(func(part: VillageView.Part) -> bool: return part.node.visible), "%s: the old one stands that day" % name)
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	main.step_day()
 	look.call()
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
 	var at: Vector2 = VillageTales.foot(d, &"smith")
 	check(yard.tale_things.has(&"smith") and yard.tale_things[&"smith"].position == at and olds.all(func(part: VillageView.Part) -> bool: return not part.node.visible), "%s: the new one in its place" % name)
-	check(main.hud._note_texts.has(NamesKo.tale_new(&"smith", at - me.sim_position)) and not yard.tale_things.has(&"farmer"), "%s: the morning tells of it, and of no other" % name)
+	check(_told(main).has(NamesKo.tale_new(&"smith", at - me.sim_position)) and not yard.tale_things.has(&"farmer"), "%s: the morning tells of it, and of no other" % name)
 	check(Cards3D.bodies().has((yard.tale_things[&"smith"].get_child(0) as Sprite2D).texture) and Solids3D.mesh(&"grindstone", "props") != null, "%s: a solid stands for its picture" % name)
 	var tiles: Array[Vector2i] = []
 	for c: Vector2i in yard.tale_tiles.keys():
@@ -360,6 +363,7 @@ func _check_stone(kind: int) -> void:
 	inv.slots[inv.selected] = ItemStack.new(&"sword_t1", 1, 0)
 	check_eq(main.prompt_for(me)[1], NamesKo.HONE.format({"item": NamesKo.item(&"sword_t1")}), "%s: with one that wears, what F does" % name)
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	check(main.pick_up() and inv.selected_stack().tempered == Config.HAMMER_KEEPS and p.marked(WorldProgress.MARK_HONED), "%s: F: honed" % name)
 	check(main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")), "%s: and a note says so" % name)
 	inv.selected_stack().tempered = 0
@@ -368,6 +372,7 @@ func _check_stone(kind: int) -> void:
 	p.marks = 0
 	main.net.role = NetSession.Role.CLIENT
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	check(main.pick_up() and main.pick_up() and main.net.local_ops.size() == 1 and main.net.local_ops[0].thing and main.net.local_ops[0].op == NetProtocol.Op.HAND,
 		"%s: in a session the host is asked, once" % name)
 	main._await_hone()
@@ -436,6 +441,7 @@ func _check_pinwheel(kind: int) -> void:
 	for day: int in range(1, 40):
 		p.day = day
 		main.hud._note_texts.clear()
+		main.hud._kept_back.clear()
 		main.hud._note_until.clear()
 		check(main.pick_up() and main.pick_up() and main.hud._note_texts == PackedStringArray([NamesKo.PINWHEEL_SAYS[Weather.kind_of(d.world_seed, day + 1, 0)]]), "%s, day %d: tomorrow's, once however often he looks" % [name, day])
 		told[main.hud._note_texts[0]] = true
@@ -491,6 +497,11 @@ func _check_table_card() -> void:
 			wide.blocks.append([[NamesKo.villager(id), UiText.INK], [NamesKo.BOARD_PAYS.format({"money": most * each}), UiText.DIM]])
 			wide.blocks.append([["", UiText.INK], [NamesKo.wanted_of(item, most, most), UiText.INK]])
 			check(InfoCard.rows_of(wide).size() == 2, "%s, %s: two rows" % [id, item])
+
+
+## The notes that stand and the words that wait to be said (Hud.note_while), as they are now.
+static func _told(main: Main) -> Array:
+	return Array(main.hud._note_texts) + main.hud._kept_back.map(main.hud._words_of).filter(func(t: String) -> bool: return not t.is_empty())
 
 
 ## In the game: the innkeeper's table from the dawn after the seventh favour, on tiles that were shut before, and F at it.
