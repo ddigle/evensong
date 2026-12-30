@@ -249,7 +249,7 @@ const BENEFITS_LIT: Dictionary[StringName, String] = {
 }
 
 ## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
-const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 {need}줄을 채우면 켜집니다 · 지금 {have}/{need}"
+const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 그림 {need}칸을 채우면 켜집니다 · 지금 {have}칸"
 
 const GRADE_FINE: String = "상급"
 
@@ -2082,11 +2082,15 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
+## At the end of a row of the choice panel: the one key 3 is, one it can be, one that still waits for so many cells of the page. PROVISIONAL words.
+const CHOICE_ROW_WORN: String = "{three} 키에 있음"
+const CHOICE_ROW_OPEN: String = "제단 빛 안에서 바꾸기"
+const CHOICE_ROW_WAITS: String = "{n}칸 더 채우기"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
-const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 {need}줄을 채우면 열립니다 · 지금 {have}/{need}"
+const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}칸을 채우면 열립니다 · 지금 {have}칸"
 ## The slot has opened with its first skill, and later a further one to choose, told in the altar's light, where he can.
 const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
-const CHOICE_MORE: String = "{three} 키의 스킬을 하나 더 고를 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"
+const CHOICE_MORE: String = "{three} 키의 스킬을 바꿀 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"
 
 
 static func choice_shut(class_id: String, have: int, need: int) -> String:

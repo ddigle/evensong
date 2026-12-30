@@ -4348,7 +4348,7 @@ func _look_door() -> void:
 	var was: int = player.skills.door
 	var now: int = Skills.choices_open(player.class_id(), col)
 	if not _door_more.is_empty() and hud != null and arenas.has(current_map) and arenas[current_map].in_light(player.sim_position):
-		hud.note(NamesKo.choice_more(_door_more), Config.NOTE_GOAL_MS)
+		hud.note_later(NamesKo.choice_more(_door_more))
 		_door_more = &""
 	if now == was:
 		return

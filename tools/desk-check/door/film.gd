@@ -42,7 +42,7 @@ func _go() -> void:
 	await _panel("4_half", 1)
 	await _wait(620)
 	_rows(5)
-	await _wait(90)  # the second is told of as he stands in the altar's light, which he does here
+	await _wait(720)  # the second is told of as he stands in the altar's light, which he does here, when the rest has been read (Hud.note_later)
 	await _shot("5_told")
 	await _panel("6_both", 1)
 	quit()
@@ -67,7 +67,7 @@ func _shot(what: String) -> void:
 	var c: ChoicePanel = _main.hud.choice
 	var card: InfoCard.Content = _main.hud.card_now()
 	print("FILM %s_%s: open=%d key3=%s waits=%s card=%s notes=%s" % [_tag, what, _main.player.skills.door, _main.player.skills.choice,
-		[c.waits(0), c.waits(1)] if c.visible else [], str(card.blocks) if card != null else "", _main.hud._note_texts])
+		[c.says(0), c.says(1)] if c.visible else [], str(card.blocks) if card != null else "", _main.hud._note_texts])
 	if _blind:
 		return
 	await RenderingServer.frame_post_draw

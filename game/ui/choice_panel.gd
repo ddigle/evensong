@@ -1,7 +1,7 @@
 class_name ChoicePanel
 extends Control
 ## docs/design/combat.md §3: which of the class's two choice skills key 3 is. Open under the collection panel with it (Main, K): a row a skill, the
-## one that is in lit with a gold frame, one the class's page has not opened yet dim, with how far that is.
+## one that is in lit with a gold frame, one the class's page has not opened yet dim; each says at its end how it stands (says). The mouse's has a pale frame.
 ## A click on the other or key 3 changes it, in the altar's light (Skills.choose_refusal). View only: Main decides (`chosen`).
 
 signal chosen(id: StringName)
@@ -52,12 +52,21 @@ func next() -> StringName:
 	return other if not other.is_empty() else player.skills.choice
 
 
-## How far his page is with the rows that open the skill of row `i` ("": it is open).
-func waits(i: int) -> String:
+## How many more entries of his page open the skill of row `i` (0: it is open).
+func waits(i: int) -> int:
 	if player == null or ids[i].is_empty() or not Skills.shut(player, ids[i]):
-		return ""
+		return 0
 	var page: Collection = Collection.of(player.data)
-	return "%d/%d" % [page.page_count(player.class_id()) if page != null else 0, Config.CHOICE_OPENS[i]]
+	return Config.CHOICE_OPENS[i] - (page.page_count(player.class_id()) if page != null else 0)
+
+
+## What row `i` says at its end.
+func says(i: int) -> String:
+	if player == null or ids[i].is_empty():
+		return ""
+	if ids[i] == player.skills.choice:
+		return NamesKo.CHOICE_ROW_WORN.format({"three": GameSettings.action_label(&"skill_3")})
+	return NamesKo.CHOICE_ROW_WAITS.format({"n": waits(i)}) if waits(i) > 0 else NamesKo.CHOICE_ROW_OPEN
 
 
 ## Why it did not change, in the empty row's or the other's place for a moment ("": nothing to say).
@@ -102,7 +111,7 @@ func _input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not visible or player == null or not is_instance_valid(player):
 		return
-	var now: String = "%s|%s|%s|%s%s" % [player.skills.choice, hovered, _said if Time.get_ticks_msec() < _said_until else "", waits(0), waits(1)]
+	var now: String = "%s|%s|%s|%d|%d" % [player.skills.choice, hovered, _said if Time.get_ticks_msec() < _said_until else "", waits(0), waits(1)]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -122,9 +131,9 @@ func _draw() -> void:
 		var r: Rect2i = row_rect(i, view)
 		var worn: bool = not id.is_empty() and id == player.skills.choice
 		draw_rect(Rect2(r), Hud.FILL if worn else CollectionPanel.CELL_DARK)
-		_frame(r, Hud.SELECT if worn or not id.is_empty() and id == hovered else Hud.FRAME_DARK)
-		var far: String = waits(i)
-		var tex: Texture2D = SkillIcons.texture_for(id) if not id.is_empty() and far.is_empty() else SkillIcons.lock_texture()
+		_frame(r, Hud.SELECT if worn else UiText.INK if not id.is_empty() and id == hovered else Hud.FRAME_DARK)
+		var is_open: bool = not id.is_empty() and waits(i) <= 0
+		var tex: Texture2D = SkillIcons.texture_for(id) if is_open else SkillIcons.lock_texture()
 		if tex != null:
 			draw_texture(tex, Vector2(r.position + Vector2i(2, 2)))
 		var text: String = NamesKo.skill(id) if not id.is_empty() else NamesKo.CHOICE_ROW_NONE
@@ -132,11 +141,8 @@ func _draw() -> void:
 			UiText.draw(self, r.position + Vector2i(22, 4), said, Hud.SKILL_TEXT_REFUSED)
 			said = ""
 		else:
-			UiText.draw(self, r.position + Vector2i(22, 4), text, UiText.INK if not id.is_empty() and far.is_empty() else UiText.DIM)
-			if not far.is_empty():
-				UiText.draw(self, Vector2i(r.end.x - 4, r.position.y + 4), far, UiText.DIM, 2)
-		if worn:
-			UiText.draw(self, Vector2i(r.end.x - 4, r.position.y + 4), "3", UiText.GOLD, 2)
+			UiText.draw(self, r.position + Vector2i(22, 4), text, UiText.INK if is_open else UiText.DIM)
+			UiText.draw(self, Vector2i(r.end.x - 4, r.position.y + 4), says(i), UiText.GOLD if worn else UiText.DIM, 2)
 
 
 func _frame(r: Rect2i, color: Color) -> void:

@@ -80,6 +80,11 @@ static func _step(main: Main, n: int) -> void:
 		main._physics_process(TICK)
 
 
+## Whether `text` is said, or waits to be (Hud.note_later).
+static func _told(main: Main, text: String) -> bool:
+	return main.hud.noting(text) or main.hud._kept_back.any(func(n: Array) -> bool: return n[0] == text)
+
+
 func _world_file(name: String) -> String:
 	return SaveStore.new(_dir).world_path(name)
 
@@ -799,15 +804,19 @@ func _check_choice_door() -> void:
 		check(a.hud.noting(first) == (n >= 2) and not a.hud.noting(second), "%d rows: the first told of" % (n + 1))
 		if n == 3:
 			a.toggle_collection()
-			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], ["", "4/5", Skills.JUDGEMENT], "the second is one row off")
+			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], [0, 1, Skills.JUDGEMENT], "the second is one row off")
 			a.choose_skill(Skills.JUDGEMENT)
 			check_eq([Skills.choose_refusal(a.player, Skills.JUDGEMENT, true), a.player.skills.choice], [Skills.WHY_SHUT, Skills.BULWARK], "and may not be chosen yet")
 			a.close_collection()
 	_step(a, Config.COLLECTION_LOOK_TICKS)
-	check(not a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position) and not a.hud.noting(second), "out of the altar's light the second is not told of yet")
+	check(not a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position) and not _told(a, second), "out of the altar's light the second is not told of yet")
 	a.player.teleport(home)
 	_step(a, Config.COLLECTION_LOOK_TICKS)
-	check(a.hud.noting(second), "in it, where he can choose it, it is")
+	check(not a.hud.noting(second) and _told(a, second), "in it, where he can choose it, it is, once the rest has been read")
+	a.hud._note_texts.clear()
+	a.hud._note_until.clear()
+	_step(a, 1)
+	check(a.hud.noting(second), "that is now")
 	a.toggle_collection()
 	a.choose_skill(Skills.JUDGEMENT)
 	a.close_collection()
@@ -823,7 +832,7 @@ func _check_choice_door() -> void:
 	_quit(a)
 	var b: Main = await _open(["--world=door", "--character=pal"])
 	_step(b, 1 + Config.COLLECTION_LOOK_TICKS)
-	check_eq([b.player.skills.choice, b.hud.noting(first), b.hud.noting(second)], [Skills.JUDGEMENT, false, false], "opened again: what he chose, and nothing told twice")
+	check_eq([b.player.skills.choice, _told(b, first), _told(b, second)], [Skills.JUDGEMENT, false, false], "opened again: what he chose, and nothing told twice")
 	# a session: the page opens nothing, and whoever goes on alone from one plays on as its room was
 	b.net.role = NetSession.Role.HOST
 	b.player.skills.door = -1
@@ -840,7 +849,7 @@ func _check_choice_door() -> void:
 	for again: bool in [false, true] as Array[bool]:
 		var c: Main = await _open(["--world=door", "--character=pal"])
 		_step(c, 1 + Config.COLLECTION_LOOK_TICKS)
-		check_eq([c.player.skills.choice, c.world_collection().chosen_at(paladin), c.hud.noting(first), c.hud.noting(second)],
+		check_eq([c.player.skills.choice, c.world_collection().chosen_at(paladin), _told(c, first), _told(c, second)],
 			[Skills.BULWARK, 1, not again, not again], "an old world with five rows, opened%s" % (" again" if again else ""))
 		_quit(c)
 
@@ -892,7 +901,7 @@ func _check_choice_kept() -> void:
 		[false, &"", &"", Skills.WHY_SHUT], "opened again without --test-choice: nothing in the slot, key 3 locked")
 	check_eq(b.world_collection().chosen(), cells, "the world still has the paladin's judgement")
 	b.toggle_collection()
-	check_eq([b.hud.choice.visible, b.hud.choice.waits(0), b.hud.choice.waits(1)], [true, "0/3", "0/5"], "the panel says how far his page is")
+	check_eq([b.hud.choice.visible, b.hud.choice.waits(0), b.hud.choice.waits(1)], [true, 3, 5], "the panel says how far his page is")
 	b.choose_skill(Skills.BULWARK)
 	check_eq(b.player.skills.choice, &"", "a click on a shut one changes nothing")
 	b.close_collection()
