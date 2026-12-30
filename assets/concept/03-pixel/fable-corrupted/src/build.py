@@ -12,7 +12,7 @@
 옮겨 만든다(사냥개 동쪽은 hound_parts.py). measure()가 시트에서 다시 잰다(measure_f01.txt).
 대조 그림의 바닥은 fable-dungeon2의 타일이므로 그쪽 build.py --copy를 먼저 돌린다.
 """
-import json, shutil, sys
+import json, math, shutil, sys
 from pathlib import Path
 from PIL import Image
 
@@ -702,6 +702,39 @@ FX = {"pool": {"loop": True, "fps": 10, "radius": 20, "anchor": [24, 22], "layer
       "spit_hit": {"loop": False, "fps": 20, "anchor": [18, 16], "layer": "air"}}
 
 POOL_FX = ("pool", "pool_big")
+# The burst's ring by the frame: how far out (px), how wide, its colour as the bought strip had it. That one was drawn as seen aslant from above (BOUGHT_RING, its
+# half width and height with the dark line): on the ground, which the game's camera sees aslant itself, it is a circle, and ends where the burst does
+# (Config.HERETIC_KINDS, burst_radius_px).
+BURST_RING = [None, (21, 3, "#dce87a"), (28, 3, "#dce87a"), (32, 2, "#a9c04e"), None, None, None, None]
+BOUGHT_RING = [None, (22, 20), (29, 27), (33, 30)]
+BURST_RING_CELL = 68
+
+
+def ringless(cell, half):
+    """A frame of the burst without its ring, a line of a px with a dark one on either side."""
+    out = cell.copy()
+    mx, my = FX["burst"]["anchor"]
+    for x in range(cell.width):
+        for y in range(cell.height):
+            far = math.hypot((x + 0.5 - mx) / half[0], (y + 0.5 - my) / half[1])
+            if far > 1 - 3.6 / half[1]:                         # nothing of the body flies as far in these frames
+                out.putpixel((x, y), (0, 0, 0, 0))
+    return out
+
+
+def burst_ring():
+    s = Image.new("RGBA", (BURST_RING_CELL * len(BURST_RING), BURST_RING_CELL))
+    mid = (BURST_RING_CELL - 1) / 2
+    for k, fr in enumerate(BURST_RING):
+        if fr is None:
+            continue
+        r, wide, colour = fr
+        for y in range(BURST_RING_CELL):
+            for x in range(BURST_RING_CELL):
+                d = r + 0.5 - math.hypot(x - mid, y - mid)      # px in from the ring's outer edge
+                if -1 <= d < wide + 1:
+                    s.putpixel((k * BURST_RING_CELL + x, y), hexc(colour if 0 <= d < wide else "#19100f") + (255,))
+    return s
 
 
 def fx_strips():
@@ -717,6 +750,13 @@ def fx_strips():
         if name == "burst":  # the gore chunks start stacked on one spot: the flash covers them in the first frame
             s.paste(remap(s.crop((0, 0, w, h)), {c: "#f4f3c0" for c in ("#3b1f4d", "#5e2d7a", "#8a5fb0", "#b493cf")}), (0, 0))
         s.putalpha(s.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
+        if name == "burst":
+            for k, half in enumerate(BOUGHT_RING):
+                if half is not None:
+                    s.paste(ringless(s.crop((k * w, 0, k * w + w, h)), half), (k * w, 0))
+            save(burst_ring(), "vfx/burst_ground_f01.png")
+            out["burst_ground"] = {"file": "vfx/burst_ground_f01.png", "frame": [BURST_RING_CELL] * 2, "frames": n, "loop": False, "fps": m["fps"],
+                                   "radius": m["radius"], "anchor": [BURST_RING_CELL // 2] * 2, "layer": "ground"}
         if name in POOL_FX:
             s = pool_paint.paint(s, w)
         elif name.startswith("pool_clear"):
@@ -840,7 +880,7 @@ def gifs():
 def copy_game():
     (GAME / "vfx").mkdir(parents=True, exist_ok=True)
     names = ["corrupted_f01.json"] + [f"{k}_f01_{a}{s}.png" for k in KINDS for a in ANIMS for s in ("", "_elite", "_emissive")]
-    names += [f"vfx/{n}_f01.png" for n in FX] + [f"vfx/{n}_f01_emissive.png" for n in POOL_FX]
+    names += [f"vfx/{n}_f01.png" for n in [*FX, "burst_ground"]] + [f"vfx/{n}_f01_emissive.png" for n in POOL_FX]
     for n in names:
         shutil.copyfile(OUT / n, GAME / n)
     print("copied", len(names), "files to", GAME.relative_to(REPO))
