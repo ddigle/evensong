@@ -263,6 +263,49 @@ func _check_main() -> void:
 	check_eq(_told(main), [NamesKo.deer_pass(h.deer.at - main.player.sim_position)], "he is told once, and where")
 	main.player.teleport(h.deer.at)
 	check(_told(main).is_empty(), "not once he has them before him")
+	_check_guest(main)
+
+
+## The same machine as a session's guest: the host's word may be here while its own clock is still in the night before (the host tells it as the day begins):
+## it is kept, and said once, after the one word that it is morning. What is left of it by that day's dusk is not said any more.
+func _check_guest(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.combat = NetCombat.new()
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main.net.world = main.world
+	main.net.day = main.day_clock
+	var tick: Callable = func(day: int, t: int) -> void:
+		if day > p.day:
+			p.begin_day(day)
+		main.net.client.hour.day = day
+		main.day_clock.set_ticks(t)
+		main._look_for_morning()
+		main._look_for_deer()
+	var dawns: Callable = func() -> int: return main.hud._note_texts.count(NamesKo.dawn(NamesKo.Grown.NONE)) + main.hud._note_texts.count(NamesKo.dawn(NamesKo.Grown.SOME))
+	main.hud._kept_back.clear()
+	main.hud._note_texts.clear()
+	main.player.teleport(main.world.data.altar_center_px() + Vector2(0, 60))
+	var at: Vector2i = Vector2i(20, 20)
+	p.begin_day(20)
+	tick.call(20, DayClock.cycle() - 100)
+	main._on_told(NetProtocol.Note.DEER_PASS, at, 0, Config.MAP_SURFACE)
+	for t: int in range(DayClock.cycle() - 99, DayClock.cycle()):
+		tick.call(20, t)
+	check(_told(main).is_empty(), "his own night is not over: nothing yet")
+	tick.call(21, 0)
+	check(_told(main).is_empty(), "nor before the word that it is morning")
+	for t: int in range(1, Main.MORNING_WAIT_TICKS + 5):
+		tick.call(21, t)
+	check_eq(_told(main), [NamesKo.deer_pass(WayMap.middle_of(at) - main.player.sim_position)], "then he hears it, once")
+	check_eq(dawns.call(), 1, "and once that it is morning: %s" % [main.hud._note_texts])
+	main.hud._kept_back.clear()
+	main.current_map = Config.MAP_DUNGEON
+	main._on_told(NetProtocol.Note.DEER_PASS, at, 0, Config.MAP_SURFACE)
+	tick.call(21, DeerHerd.LAST_LEG)
+	check(not main._deer_at.is_finite(), "by the dusk it is old")
+	main.current_map = Config.MAP_SURFACE
 
 
 ## What waits to be said of them (Hud.note_while), as it is now.

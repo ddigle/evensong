@@ -3347,9 +3347,10 @@ func _look_for_deer() -> void:
 	elif net.client.combat != null:
 		_hear_deer(net.client.combat.deer_ran)
 		net.client.combat.deer_ran = Vector2.INF
-		if day_clock.ticks >= DeerHerd.LAST_LEG:
+		var today: bool = DeerHerd.comes_on(sky_day())  # else his clock is in the night before yet: the host's word was faster, and is kept
+		if today and day_clock.ticks >= DeerHerd.LAST_LEG:
 			_deer_at = Vector2.INF
-		if _deer_at.is_finite() and player.data == world.data and _morning_waits <= 0 and DeerHerd.comes_on(sky_day()):  # the dawn's own word first
+		if today and _deer_at.is_finite() and player.data == world.data and _morning_waits <= 0:  # the dawn's own word first
 			var said: Vector2 = _deer_at
 			_deer_at = Vector2.INF
 			_tell_of_deer(sky_day(), world.data, func() -> Vector2: return said)

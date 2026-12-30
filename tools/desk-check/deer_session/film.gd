@@ -30,6 +30,7 @@ func _go() -> void:
 	if _who == "host":
 		_main.world_progress().day = DeerHerd.FROM_DAY - 1
 		_main.world_progress().revision += 1
+		await _wait(12 * 60)  # to the guest that is a morning too: he has read of it before the one that is filmed
 		_main.day_clock.set_ticks(DayClock.cycle() - 40)
 		_main.net.host._phase_sent = -1
 	while _main.sky_day() != DeerHerd.FROM_DAY:
@@ -58,7 +59,7 @@ func _go() -> void:
 	await _till(DeerHerd.ENTERS_BY / 2 + 230)
 	await _shot("run")
 	print("FILM %s done bad=%d" % [_who, _main.net.bad_messages])
-	await _wait(60)
+	await _wait(300 if _who == "host" else 60)  # the guest has his last picture before the session ends
 	quit()
 
 
