@@ -712,6 +712,15 @@ func warn(text: String, ms: int = Config.NOTE_MS) -> void:
 	_note_warns[text] = true
 
 
+## Takes the note that says `text` off at once: what it told of is over.
+func unsay(text: String) -> void:
+	var i: int = _note_texts.find(text)
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
+		_redraw_soon()
+
+
 ## Whether a note says `text` now.
 func noting(text: String) -> bool:
 	return _note_texts.has(text)

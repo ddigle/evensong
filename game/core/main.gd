@@ -2006,6 +2006,8 @@ func ensure_combat(id: int) -> bool:
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	a.told.connect(_on_told.bind(id))
+	if a.hauler != null:
+		Hauler.ways(w.data.world_seed, w.data.size)  # while the world opens: 70 ms, up to 100, on the wide one
 	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
@@ -2923,6 +2925,8 @@ func _mark_the_day() -> void:
 		if here != null:
 			here.give(a, _day_mark, p)
 			here.take_fallen()  # alone nobody has to be told: he did it himself
+	if a != null and a.hauler != null:
+		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
@@ -4112,6 +4116,13 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(a.mark.stand_for_test(a, today, p))
 			camera.follow()
 		return
+	if options.test_room == "hauler":
+		var stand: Vector2 = a.hauler.stand_for_test(a, world_progress())
+		if stand != Vector2.ZERO:
+			ready_kit(player)
+			player.teleport(stand)
+			camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
@@ -4679,6 +4690,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
+		hud.unsay(NamesKo.HAULER_RUNS)
 	var words: String = NamesKo.told(note, n, map, friend)
 	if NamesKo.TOLD_WARNS.has(note):
 		hud.warn(words, Config.NOTE_GOAL_MS)

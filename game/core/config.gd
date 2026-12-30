@@ -2223,6 +2223,27 @@ const RUNNER_TICKS: int = 20 * 60
 const RUNNER_THERE_PX: float = 2.0 * TILE
 ## PROVISIONAL: a player so near where he set out (about half a screen) is of that fight, and hears of him.
 const RUNNER_HEARD_PX: float = 16.0 * TILE
+## PROVISIONAL (docs/design/foes.md "달아나는 자"; by bots, game/tools/hauler_bot.gd): who carries the load of the day (Hauler). His room is HAULER_WAY_TILES of
+## walking from where he stands, HAULER_WAY_LEAST at least, one of up to HAULER_WAYS in turn. He sees people HAULER_SEES_PX off (a knife: HERETIC_SIGHT_PX), needs
+## HAULER_STARTS_TICKS to shoulder it, runs at HAULER_SPEED (a player: WALK_SPEED) round them by HAULER_ROUND_PX, looking for the way over HAULER_LOOK_TILES tiles,
+## HAULER_LOOK_STEP a tick; who is before him within HAULER_STOPPED_PX stops him; at its end he digs for
+## HAULER_DIGS_TICKS, dust flying every HAULER_DUST_TICKS, and turns on who comes within HAULER_FOUND_PX; left alone in a fight for HAULER_LEFT_TICKS he is gone. ○ (총괄, 12-30): three iron ores
+## and nothing else. Alone in iron, 120 chases each on the wide dungeon: who dashes after him catches him 66% of the time (58 to 75 by class), who only walks 8%.
+const HAULER_WAY_TILES: int = 45
+const HAULER_WAY_LEAST: int = 20
+const HAULER_WAYS: int = 3
+const HAULER_SEES_PX: float = 9.0 * TILE
+const HAULER_STARTS_TICKS: int = 24
+const HAULER_SPEED: float = 110.0
+const HAULER_ROUND_PX: float = 4.0 * TILE
+const HAULER_LOOK_TILES: int = 6000
+const HAULER_LOOK_STEP: int = 300
+const HAULER_STOPPED_PX: float = 26.0
+const HAULER_DIGS_TICKS: int = 60
+const HAULER_DUST_TICKS: int = 15
+const HAULER_FOUND_PX: float = 3.0 * TILE
+const HAULER_LEFT_TICKS: int = 5 * 60
+const HAULER_DROPS: Array = [[&"ore_iron", 3]]
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
