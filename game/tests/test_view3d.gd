@@ -312,6 +312,12 @@ func _check_foot_shade(main: Main, view: View3D) -> void:
 		walk += int(is_instance_valid(c.node) and c.walks != null and c.mesh.visible and c.shade.z > 0.0 and c.gone < 0.9)
 	var his: Cards3D.Card = view.cards._of[main.player]
 	check(his.walks == main.player.character.body and his.shade.z >= 4.0 and his.shade.z <= 20.0, "the player's is about as wide as his feet (%s)" % his.shade)
+	check_eq(his.turns, Vector2(his.shade.x / Cards3D.SMALL.x, 1.0), "his shadow in the sun turns about the feet in his picture")
+	his.walks.position.x += 6.0
+	view.cards.follow(main.player.position, 1000.0)
+	check(is_equal_approx(his.turns.x * Cards3D.SMALL.x, his.shade.x) and absf(his.feet.x) >= 4.0, "and goes where another picture has them (%s, %s)" % [his.turns, his.feet])
+	his.walks.position.x -= 6.0
+	view.cards.follow(main.player.position, 1000.0)
 	check(walk > 0 and view.cards.shades.multimesh.visible_instance_count == walk, "one for each (%d of %d)" % [view.cards.shades.multimesh.visible_instance_count, walk])
 	main.player.character.visible = false  # as the dead's
 	view._process(1.0 / 60.0)

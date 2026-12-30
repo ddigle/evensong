@@ -16,6 +16,8 @@ instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its ow
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
+instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1
+global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; nowhere without one
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants), in its own colours
@@ -24,7 +26,9 @@ const float BEHIND = 0.1;    // PROVISIONAL (measured): the shadow map has it so
 const int FEET = 16;    // Decor3D.FEET
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
+const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
 varying flat vec4 box;
+varying float beside;    // how far from the middle of his feet (units, in the world)
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
 
 void vertex() {
@@ -57,9 +61,23 @@ void vertex() {
 		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
 		VERTEX.x *= fine ? 1.0 - 0.65 * low : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
+	beside = 0.0;
+	vec2 turned = vec2(0.0);
+	bool sunny = IN_SHADOW_PASS && PROJECTION_MATRIX[3][3] > 0.5;    // the sun's map, not a lamp's
+	if (turns.y > 0.0) {
+		if (sunny && VERTEX.x == 0.0) {    // Cards3D.unit's middle column goes over the feet
+			VERTEX.x = turns.x;
+			UV.x = 0.5 + turns.x;
+		}
+		beside = (VERTEX.x - turns.x) * MODEL_MATRIX[0].x;
+		if (sunny && VERTEX.y == 1.0) {    // the sun shines along the card, whose shadow was a thin line: his feet's row stays, and over it he turns to the sun
+			vec2 to = normalize(INV_VIEW_MATRIX[2].xz + vec2(0.0, 1e-5));
+			turned = ((to.y < 0.0 ? -1.0 : 1.0) * vec2(to.y, -to.x) - vec2(1.0, 0.0)) * beside;
+		}
+	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
-	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	if (IN_SHADOW_PASS && !many) {    // off its own plane and not along the light, which by day runs along it: a dot of the map's breadth is enough then
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0) + VIEW_MATRIX * vec4(turned.x, 0.0, turned.y, 0.0);
+	if (IN_SHADOW_PASS && !many && !(sunny && turns.y > 0.0)) {    // off its own plane and not along the light, which by day runs along it: a dot of the map's breadth is enough then
 		vec3 face = normalize(MODEL_MATRIX[2].xyz);
 		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
 		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0);
@@ -95,6 +113,11 @@ void fragment() {
 	}
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
+	}
+	LIGHT_VERTEX = VERTEX;
+	if (turns.y > 0.0) {    // his own shadow stands turned to the sun over his feet: he is lit as if just before it, on the same ray, where all else shades him as it did
+		float level = max(length(town_sun.xz), 0.2);
+		LIGHT_VERTEX += mat3(VIEW_MATRIX) * town_sun * (max(-beside * town_sun.x, 0.0) / (level * level) + CLEAR);
 	}
 	ALBEDO = c.rgb * under_clouds(stands) * calm * (many || sway > 0.0 ? 1.0 : folk_lift);
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's

@@ -1405,6 +1405,8 @@ func _light(_delta: float) -> void:
 		if _dark > 0.0:
 			_darken(0.0)
 		_set_hour(hour, dawn)
+		if town == null:  # else Town3D.air_into's
+			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z if sun.visible and sun.shadow_enabled else Vector3.ZERO)
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)
