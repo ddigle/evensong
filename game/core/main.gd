@@ -2661,6 +2661,8 @@ func step_beasts() -> void:
 	if _at_arms(player):
 		beasts.let_go()
 	beasts.lead_day = -1 if _in_session() else sky_day()
+	beasts.sky.star = star
+	beasts.sky.shower = shower
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
 		if _beasts_met and hud != null:
