@@ -7536,6 +7536,7 @@ func open_chest(rect: Rect2i) -> void:
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
 	hud.chest.fills = _fills_now
+	hud.chest.stows = _stows_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
@@ -7827,6 +7828,11 @@ func _fills_now() -> bool:
 		return false
 	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
 	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## Whether the open chest's key would put anything of the bag away.
+func _stows_now() -> bool:
+	return chest_open() and not Storage.stow_look(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays).items.is_empty()
 
 
 ## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
