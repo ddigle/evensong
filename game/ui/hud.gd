@@ -959,6 +959,11 @@ func _watch_armor() -> void:
 	_armor_worn = now
 
 
+## Whether the next look (_watch_armor) says what armour `id`, put on since the last, does: that he has it on needs no word of its own then (Main._take_up).
+func tells_of(id: StringName) -> bool:
+	return Gear.is_armor(id) and Gear.has_trait(ItemStack.new(id, 1, 0)) and not _armor_worn.has(Element.plain(id)) and not _armor_told.has(Element.plain(id))
+
+
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
 ## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
