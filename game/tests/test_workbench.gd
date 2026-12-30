@@ -99,7 +99,7 @@ func _check_recipes() -> void:
 		# M7b's rows: test_building.gd. M12a: the altar upgrade (no item out): test_altar_tier.gd.
 		if r.station != Crafting.ALCHEMY and not r.is_repair() and not _is_m7b(r) and not _is_m11b(r) and not r.is_upgrade() \
 				and not r.enchants() and r.output != &"magic_circle" and not Dust.is_dust(r.output) \
-				and r.call.is_empty() and not Meal.is_dish(r.output):  # R89: test_element; a boss called back: test_boss2; the dishes: test_meal
+				and r.call.is_empty() and not r.tomb and not Meal.is_dish(r.output):  # R89: test_element; a boss called back: test_boss2, the tomb's root: test_vow; the dishes: test_meal
 			chain.append(r)
 	check_eq(chain.size(), WANT.size(), "M7a: %d chain recipes" % WANT.size())
 	for r: Crafting.Recipe in chain:
@@ -188,7 +188,7 @@ static func _is_m7b(r: Crafting.Recipe) -> bool:
 ## input short of any one = missing inputs, nothing changes; a full inventory whose inputs free no slot = no room.
 func _check_atomic() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.station == Crafting.ALCHEMY or r.is_repair() or r.is_upgrade() or not r.call.is_empty():
+		if r.station == Crafting.ALCHEMY or r.is_repair() or r.is_upgrade() or not r.call.is_empty() or r.tomb:
 			continue  # M12a: the altar upgrade's all-or-nothing (no item out, the world's progress) is test_altar_tier.gd's
 		var inv: Inventory = inv_for(r)
 		inv.add(&"herb_clump", 3)  # something the recipe does not touch

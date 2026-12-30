@@ -118,7 +118,7 @@ func _told(note: int, n: int = 0, map: int = DOWN_THERE) -> void:
 
 func _check_asked() -> void:
 	check_eq(_main._vows_open(), [FEW, ASIDE, NIGHT, DRY, IRON] as Array[StringName], "the leader's two and the saint's three")
-	check(UiText.width(NamesKo.VOW_SHARE) <= 480 - 12, "on one line: %s" % NamesKo.VOW_SHARE)
+	check(UiText.width(NamesKo.VOW_SHARE) <= Hud.note_room(Vector2i(480, 270)), "on one line: %s" % NamesKo.VOW_SHARE)
 	_check_cards()
 	check_eq(_asks(FEW), Config.CALL_LEADER, "the host is asked for the plain call")
 	check(_main.vow.taken.is_empty(), "and nothing is taken before his word")
@@ -159,6 +159,9 @@ func _check_cards() -> void:
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:
+			if Vow.boss_of(id) == Config.TOMB_ROOT:
+				check(not panel.recipes.has(Crafting.recipe(id)), "%s: alone only" % id)
+				continue
 			check(UiText.width(NamesKo.vow_held(id, class_id)) <= 480 - 12, "%s, %s: on one line" % [id, class_id])
 			for i: int in 4:
 				_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if i & 1 else null

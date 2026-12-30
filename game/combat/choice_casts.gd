@@ -374,6 +374,7 @@ func step(players: Array[Player] = []) -> void:
 	clock += 1
 	if list.is_empty():
 		return
+	var a: Arena = _arena.get_ref()
 	var going: Array[Cast] = []
 	for c: Cast in list:
 		c.age += 1
@@ -385,7 +386,9 @@ func step(players: Array[Player] = []) -> void:
 				c.spots[i] = now_at  # the star follows
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
+			a.striking = HereticSim.Struck.BY_HAND if c.skill == Skills.UPHEAVAL and c.done == 1 else HereticSim.Struck.CAST  # the pickaxe itself strikes the ground
 			_land(c, c.spots[c.done - 1])
+			a.striking = HereticSim.Struck.AFAR
 			_raise(c, players)
 		if c.age < c.over_at():
 			going.append(c)
