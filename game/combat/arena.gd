@@ -1779,6 +1779,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
+	h.hurt_by = by
+	h.hurt_cast = false
 	count("heretic_hits")
 	if logging:
 		var r: Hit = Hit.new()
@@ -1856,6 +1858,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 	add_threat(h, h.poison_by, damage_threat(h.poison_by, mini(amount, h.hp)))  # M9a (threat_on): the thrower's
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
+	h.hurt_by = 0
 	count("poison_hits")
 	if logging:
 		var r: Hit = Hit.new()

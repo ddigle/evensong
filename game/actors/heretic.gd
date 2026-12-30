@@ -209,7 +209,8 @@ func show_sim(h: HereticSim) -> void:
 		elif lost > 0:
 			Sfx.play(&"hit", h.pos)
 		if lost > 0:
-			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up())
+			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up(), false, false,
+				Element.Foe.HERETIC, h.hurt_by, h.hurt_cast)
 	elif _snd_id != h.id:
 		_left = waits_left(h)  # a pack that waits does not look all one way
 		_left_x = h.pos.x

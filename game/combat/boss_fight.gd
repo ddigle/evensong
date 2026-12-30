@@ -1313,6 +1313,8 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 	var taken: int = mini(dealt, sim.hp)  # the record tells the HP it lost, not what was more than it had left
 	sim.hp -= taken
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
+	sim.hurt_by = by
+	sim.hurt_cast = false
 	count("boss_hits")
 	count("boss_damage", dealt)
 	_did(by, FightRecord.Did.HITS)
@@ -1436,6 +1438,7 @@ func _tick_poison() -> void:
 		sim.poison_timer = Config.POISON_INTERVAL_TICKS
 		var had: int = sim.hp
 		hit(sim.poison_damage, sim.poison_by)
+		sim.hurt_by = 0
 		_did(sim.poison_by, FightRecord.Did.POISON, had - sim.hp)
 	if sim.poison_ticks <= 0:
 		sim.poison_ticks = 0

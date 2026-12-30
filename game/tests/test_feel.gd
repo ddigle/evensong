@@ -18,10 +18,65 @@ func run() -> Array[String]:
 	_check_crowd()
 	_check_sparks()
 	_check_heads()
+	_check_whose()
+	_check_guest()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
 	return failures
+
+
+## Whose a blow was: what stands on the foe before what is guessed; and what is struck by hand is felt otherwise than what is hit from afar.
+func _check_whose() -> void:
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	var near: Vector2 = AT + Vector2(20, 0)
+	var far: Vector2 = AT + Vector2(90, 0)
+	for row: Array in [[RigData.Anim.SWORD, 2, near, me, Feel.Whose.BY_HAND, "his sword"], [RigData.Anim.SWORD, 2, near, -1, Feel.Whose.BY_HAND, "a sword beside it, on a guest's machine"],
+			[RigData.Anim.SWORD, 2, near, me + 1, Feel.Whose.OTHERS, "another's blow as he swings"], [RigData.Anim.SWORD, 2, near, 0, Feel.Whose.OTHERS, "nobody's blow"],
+			[RigData.Anim.SWORD, 60, near, -1, Feel.Whose.OTHERS, "long after his swing"], [RigData.Anim.BOW, 2, near, me, Feel.Whose.FROM_AFAR, "his arrow, however near"],
+			[RigData.Anim.BOW, 20, far, me, Feel.Whose.FROM_AFAR, "his arrow"], [RigData.Anim.PICKAXE, 59, far, me, Feel.Whose.FROM_AFAR, "his rocks from above"],
+			[RigData.Anim.MAGIC, 20, far, -1, Feel.Whose.OTHERS, "a guest's machine that knows of none of his there"]]:
+		p._land_anim = row[0]
+		p._land_age = row[1]
+		var feet: Vector2 = row[2]
+		var by: int = row[3]
+		check_eq(Feel.whose_blow(p, feet, Feel.BODY_UP, by, false), row[4], str(row[5]))
+	check_eq(Feel.whose_blow(p, far, Feel.BODY_UP, me, true), Feel.Whose.BY_CAST, "a choice skill's")
+	p.free()
+	check(Feel.jitter(Config.HITSTOP_FAR_TICKS).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	for i: int in 5:
+		PlayerCamera.raise_trauma(Config.SHAKE_FAR_HIT)
+	check_eq(cam.trauma, Config.SHAKE_FAR_HIT, "five at once shake as one")
+	PlayerCamera.add_trauma(Config.SHAKE_HURT)
+	PlayerCamera.raise_trauma(Config.SHAKE_FAR_KILL)
+	check_eq(cam.trauma, Config.SHAKE_FAR_HIT + Config.SHAKE_HURT, "and nothing where more shakes already")
+	cam.get_parent().remove_child(cam)
+	cam.free()
+
+
+## A guest's machine knows a loss for his own by where and when his own came down.
+func _check_guest() -> void:
+	var nc: NetCombat = NetCombat.new()
+	nc.local_slot = 1
+	nc.bodies = {1: 77, 2: 88}
+	for row: Array in [[1, Arena.BurstKind.HOLY, 100, 77, "his own light"], [2, Arena.BurstKind.HOLY, 100, -1, "another's"], [1, Arena.BurstKind.TAUNT, 100, -1, "no blow"],
+			[1, Arena.BurstKind.ROCKS, 80, -1, "one long past"], [1, Arena.BurstKind.ROCKS, 130, -1, "one to come"]]:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.BURST
+		e.owner = row[0]
+		e.sub = row[1]
+		e.tick = row[2]
+		e.pos = AT
+		e.radius = 24.0
+		nc._own_blows.clear()
+		nc._on_skill_event(e)
+		nc._t_draw = 102.0
+		nc._t_fresh = 110.0
+		check_eq(nc._hurt_by(AT + Vector2(20, 0)), row[3], str(row[4]))
+		check_eq(nc._hurt_by(AT + Vector2(80, 0)), -1, "%s, far from it" % row[4])
 
 
 ## The live numbers, the oldest first.
