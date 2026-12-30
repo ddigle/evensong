@@ -14,10 +14,11 @@ const RINGS_FAR: float = 160.0
 ## How much lower (semitones) than the miner's falling rocks announce themselves. PROVISIONAL (nobody has heard it).
 const RINGS_LOWER: float = -7.0
 ## What lies in it: DecorView.cave_textures by tile (the room's own; the side away from the ore in the rock round it is the left), and the items. The
-## skull in the corner, his jar, the fire long out, his pickaxe and what he had dug; at the other end the rock he tried last. PROVISIONAL (by eye).
-const RELICS: Dictionary[Vector2i, int] = {Vector2i(0, 1): 10, Vector2i(1, 1): 9, Vector2i(0, 2): 6, Vector2i(2, 2): 4, Vector2i(4, 1): 3, Vector2i(4, 3): 0}
-const CRYSTAL: Vector2i = Vector2i(0, 3)
-const ITEMS: Dictionary[Vector2i, StringName] = {CRYSTAL: &"", Vector2i(2, 3): &"ore_iron", Vector2i(3, 3): &"ore_iron", Vector2i(1, 2): &"pickaxe"}
+## skull in the corner, his jar, the fire long out, his pickaxe and what he had dug; at the other end the rock he tried last. No item lies in the last row: in a
+## wide dungeon the rock south of it stands before half of that. PROVISIONAL (by eye).
+const RELICS: Dictionary[Vector2i, int] = {Vector2i(0, 1): 10, Vector2i(1, 1): 9, Vector2i(0, 3): 6, Vector2i(2, 2): 4, Vector2i(4, 1): 3, Vector2i(4, 3): 0}
+const CRYSTAL: Vector2i = Vector2i(0, 2)
+const ITEMS: Dictionary[Vector2i, StringName] = {CRYSTAL: &"", Vector2i(3, 2): &"ore_iron", Vector2i(3, 1): &"ore_iron", Vector2i(1, 2): &"pickaxe"}
 
 
 ## Its tiles in the dungeon `data` (no area: another map).
