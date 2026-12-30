@@ -1250,6 +1250,8 @@ func _check_to_repair() -> void:
 		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
 	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
 	check(NamesKo.way_prompt(Config.MAP_DUNGEON2, 3) == "타락한 던전으로 · 고칠 것 3" and NamesKo.way_prompt(Config.MAP_SURFACE, 3) == "지상으로", "told on the way down, not on the way up")
+	check_eq([NamesKo.way_prompt(Config.MAP_DUNGEON, 3, &"potion_healing"), NamesKo.way_prompt(Config.MAP_DUNGEON2, 0, &"potion_healing"), NamesKo.way_prompt(Config.MAP_SURFACE, 3, &"potion_healing")],
+		["던전으로 · 회복 물약 없음", "타락한 던전 · 회복 물약 없음", "지상으로"], "no potion: said before what is to be mended")
 	Gear.repair_on = false
 	check_eq(Gear.to_repair(inv), 0, "no repairs in this game: none")
 	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL

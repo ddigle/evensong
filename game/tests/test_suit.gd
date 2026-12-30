@@ -315,7 +315,7 @@ func _check_main() -> void:
 	await await_frames(3)
 	check(inv.slots[2].id == &"sword_t1" and inv.armor.id == &"armor_t1" and inv.piece(Gear.PART_HAT).id == &"hat_t1" and main.chest_open(), "the key: all three on (%s)" % Gear.describe_worn(inv))
 	check_eq(all_told(inv, panel.chest), all, "nothing made, nothing lost")
-	check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "one word of it; the worn sword is no news (%s)" % main.hud._note_texts)
+	check(main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "one word of it; the worn sword is no news (%s)" % main.hud._note_texts)
 	check_eq([panel.suit_pieces().size(), panel.suit_wear()], [3, NamesKo.SUIT_BROKEN], "the silver set lies there now, its hat broken")
 	main.chest_suit()
 	check_eq(inv.describe(), before, "once more: as it was")
@@ -577,7 +577,7 @@ func _check_asked(main: Main) -> void:
 		if case == "refused":
 			check(inv.describe() == held and _said(main, Suit.WHY_NOTHING), "refused: said so (%s)" % main.hud._note_texts)
 		else:
-			check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._note_texts.size() == 1, "%s: said once, no word of worn gear (%s)" % [case, main.hud._note_texts])
+			check(main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and main.hud._note_texts.size() == 1, "%s: said once, no word of worn gear (%s)" % [case, main.hud._note_texts])
 			check(inv.armor.id == (&"armor_t1" if case == "done" else &"armor_t2") and panel.suit.ids[1] == (&"armor_t2" if case == "done" else &"armor_t1"), "%s: and remembered the other way round" % case)
 	# Two of one kind, the one in the chest broken: the bag changes a frame or two before the answer is read, and it is no news then either.
 	var top: int = panel.suit.slots[1]
@@ -604,7 +604,7 @@ func _check_asked(main: Main) -> void:
 	Suit.change_at(main.world.data, p.sim_position, inv, p.class_id(), late.cell, late.slot, late.count)
 	main.net.local_ops.clear()
 	main._await_suit()
-	check(inv.armor != null and inv.armor.id == &"armor_t2" and panel.chest.slots[top] == null and main.hud._note_texts.has(NamesKo.SUIT_DONE) and panel.suit_pieces().keys() == [0],
+	check(inv.armor != null and inv.armor.id == &"armor_t2" and panel.chest.slots[top] == null and main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and panel.suit_pieces().keys() == [0],
 		"a friend took the coat first: the sword is changed, his own coat stays on (%s, %s)" % [Gear.describe_worn(inv), main.hud._note_texts])
 	# In its stead lies another one of a friend's: that is on him now, his own where it lay, and the key gives it back.
 	panel.chest.slots[top] = gear(&"armor_t1_fire")
@@ -645,7 +645,7 @@ func _check_asked(main: Main) -> void:
 	check_eq(main.net.local_ops[0].slot, 0b111, "asked for with it")
 	main.net.local_ops.clear()
 	main._await_suit()
-	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE), "refused is refused (%s)" % main.hud._note_texts)
+	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT), "refused is refused (%s)" % main.hud._note_texts)
 	main.net.role = NetSession.Role.OFFLINE
 	panel.suit.forget(Gear.PART_HAT + 1)
 	inv.put_on(Gear.PART_HAT, hat)

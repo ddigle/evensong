@@ -9,7 +9,7 @@ func run() -> Array[String]:
 
 
 ## The pictures that turn on where he, the anvil, the chests and the merchant stand; the others are drawn over the same place as "compare".
-const PLACED: PackedStringArray = ["compare", "hint", "door", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
+const PLACED: PackedStringArray = ["compare", "hint", "door", "door_bottle", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
 
 
 ## The anvil's pictures are there on --map=new too: its village takes the stations on its green (Village.has_green), and a chest beside them (before
@@ -39,7 +39,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 		check(Movement.can_stand(d, main.player.sim_position), "%s: he stands where he can" % what)
 		if Village.new_kind == Village.Kind.RIVER:
 			check(Village.kind_of(d) == Village.Kind.RIVER, "%s: the new map" % what)
-			if what != "door":
+			if not what.begins_with("door"):
 				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
 		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "refill", "refilled", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest", "marks"] else 0, "%s: its chests, none left over" % what)
 		match what:
@@ -140,6 +140,13 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				mine.stack_at(mine.selected).durability = mine.stack_at(mine.selected).max_durability()
 				await _hud_looks(main)
 				check(main.hud.prompt[1] == "제작 · 모루 · 고칠 것 1", "hint: one mended: %s" % main.hud.prompt)
+			"door_bottle":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 회복 물약 없음", "door_bottle: the potion first: %s" % main.hud.prompt)
+				main.hud.held_vow = &"dry_flask"
+				check(main.prompt_for(main.player)[1] == "던전으로 · 고칠 것 2", "door_bottle: under a vow to drink nothing: not a word of it (%s)" % main.prompt_for(main.player))
+				main.hud.held_vow = &""
+				main.player.inventory.add(&"potion_healing", 1)
+				check(main.prompt_for(main.player)[1] == "던전으로 · 고칠 것 2", "door_bottle: with one on him: as ever")
 			"door":
 				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 고칠 것 2", "door: the way down counts both: %s" % main.hud.prompt)
 				var worn_down: Inventory = main.player.inventory
