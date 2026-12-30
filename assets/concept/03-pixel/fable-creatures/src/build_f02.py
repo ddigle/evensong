@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow==13.0.0"]
 # ///
-"""새 화풍 생물 다섯 f02: 서 있는 그림 하나를 조각으로 나눠 움직이는 시트(장마다 모양이 바뀐다는 지적, 보스 2의 방식).
+"""새 화풍 생물 여섯 f02: 서 있는 그림 하나를 조각으로 나눠 움직이는 시트(장마다 모양이 바뀐다는 지적, 보스 2의 방식).
 입력: parts_f02.py(손그림 조각). 본이 된 PixelLab 회전 그림은 src/f02/(id는 ../prompts.md).
 출력: ../<종류>_f02_rotations.png, _walk.png, _run.png, _idle.png(희귀 셋은 + _glow). 대조·미리보기는 preview_f02.py. --copy면 game/art/fable/로 바이트 복사.
 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py [--copy]
@@ -24,8 +24,8 @@ OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable"
 FACES = ["south", "east", "north"]
-KINDS = ["hare", "deer", "lamp_fox", "silver_stag", "ash_owl"]
-CELLS = {"hare": (24, 16), "deer": (32, 28), "lamp_fox": (40, 24), "silver_stag": (32, 36), "ash_owl": (24, 20)}
+KINDS = ["hare", "deer", "fawn", "lamp_fox", "silver_stag", "ash_owl"]
+CELLS = {"hare": (24, 16), "deer": (32, 28), "fawn": (32, 28), "lamp_fox": (40, 24), "silver_stag": (32, 36), "ash_owl": (24, 20)}
 FRAMES = 6
 # the soft light round the glowing pixels: (reach in px, alpha) per step and its colour
 HALO = {"lamp_fox": ("#ffc94d", ((1.5, 96), (2.9, 52), (4.3, 22))), "silver_stag": ("#ffe08a", ((1.5, 62), (2.9, 26))),
@@ -205,7 +205,7 @@ def quad_front(kind, f, spec, anim):
     return p.px
 
 
-# ---- the five
+# ---- the six
 FLAT = [0] * 6
 BOB = [0, 1, 0, 0, 1, 0]
 NOD = [0, 0, 1, 1, 0, 0]
@@ -218,6 +218,7 @@ NOD_F = [0, 1, 0, 0, 1, 0]
 # low and lifts behind, away from us it lands high and lifts from the lowest row
 WALK_F = {"stag": {"south": ([0, 0, 0, 3, 4, 2], [0, 0, 0, 1, 2, 1]), "north": ([0, 0, 0, 2, 4, 3], [0, 0, 0, 1, 2, 1])},
           "deer": {"south": ([0, 0, 0, 3, 3, 2], [0, 0, 0, 1, 2, 1]), "north": ([0, 0, 0, 2, 3, 3], [0, 0, 0, 1, 2, 1])},
+          "fawn": {"south": ([0, 0, 0, 2, 3, 1], [0, 0, 0, 1, 1, 0]), "north": ([0, 0, 0, 1, 3, 2], [0, 0, 0, 1, 1, 0])},
           "fox": {"south": ([0, 0, 0, 2, 2, 1], [0, 0, 0, 1, 1, 0]), "north": ([0, 0, 0, 2, 2, 1], [0, 0, 0, 1, 1, 0])}}
 
 
@@ -275,6 +276,32 @@ def deer(face, f, anim):
                                           ((P.DEER_N_FLICK, 0), (P.DEER_N_TURN, 3), (P.DEER_N_TURN_EAR, 3), (P.DEER_N_FLICK, 0))]}, anim)
 
 
+def fawn(face, f, anim):
+    top = CELLS["fawn"][1] - 14
+    if face == "east":
+        x = 8
+        body, head = (P.FAWN_E_BODY, (x, top + 4), "body"), (P.FAWN_E_HEAD, (x + 8, top), "head")
+        low = (P.FAWN_E_LOW, (x, top + 4), "body")
+        return quad_east("fawn", f, {
+            "pieces": [body, head],
+            "hips": [(x + 3, top + 9), (x + 9, top + 9), (x + 5, top + 9), (x + 7, top + 9)], "rest": [x + 3, x + 9, x + 5, x + 7],
+            "near": ("m", "b"), "far": ("u", "u"), "far_thick": 0, "hoof": "k", "thick": 1, "hooves": 1, "hock": -1, "knee": 1, "belly": top + 10,
+            "stride": 2.6, "lift": 2, "phase": (0.0, 1 / 3, 0.5, 5 / 6), "bob": BOB, "nod": NOD, "wag": FLAT, "run": RUN_E["fawn"],
+            "idle": graze([low, (P.FAWN_E_HEAD, (x + 10, top + 3), "head")], [low, (P.FAWN_E_GRAZE, (x + 8, top + 4), "head")])}, anim)
+    x = 9
+    s = face == "south"
+    body, head = (P.FAWN_S_BODY, P.FAWN_S_HEAD) if s else (P.FAWN_N_BODY, P.FAWN_N_HEAD)
+    at = (x, top + 8 if s else top + 6)
+    return quad_front("fawn", f, {
+        "pieces": [(body, at, "body", False), (head, (x, top), "head", False)],
+        "hips": [(x + 4, top + 9), (x + 9, top + 9), (x + 5, top + 9), (x + 8, top + 9)],
+        "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 11,
+        "back": 2 if s else 1, "walk": WALK_F["fawn"][face], "wag": FLAT, "run": RUN_F["fawn"][face],
+        "idle": graze([(body, at, "body", False), (head, (x, top + 2), "head", False)], [(P.FAWN_S_GRAZE, (x, top + 3), "head", False)]) if s else
+                [{}, {"head": (0, 1)}] + [{"pieces": [(body, at, "body", False), (look, (x + dx, top + dy), "head", False)]} for look, dx, dy in
+                                          ((head, 0, 1), (P.FAWN_N_TURN, 3, 0), (P.FAWN_N_TURN, 3, 1), (head, 0, 1))]}, anim)
+
+
 def fox(face, f, anim):
     top = CELLS["lamp_fox"][1] - 20
     if face == "east":
@@ -309,6 +336,8 @@ def fox(face, f, anim):
 RUN_E = {
     "big": [(1, 1, 0, [(2, 0), (-1, 0), (4, 0), (-3, 1)]), (0, 0, 0, [(-2, 0), (2, 3), (0, 0), (3, 4)]), (-2, 0, 0, [(-5, 2), (5, 4), (-4, 1), (6, 4)]),
             (-2, 1, 0, [(-5, 5), (6, 2), (-4, 4), (5, 3)]), (0, 1, 0, [(-3, 5), (4, 0), (-2, 5), (2, 0)]), (1, 0, 0, [(2, 2), (0, 0), (4, 3), (-2, 0)])],
+    "fawn": [(1, 1, 0, [(1, 0), (-1, 0), (1, 1), (-1, 1)]), (0, 0, 0, [(-2, 0), (1, 2), (-2, 1), (2, 4)]), (-3, 0, 0, [(-3, 3), (3, 4), (-3, 5), (4, 6)]),
+             (-3, 1, 0, [(-3, 5), (4, 3), (-3, 6), (4, 5)]), (0, 1, 0, [(-2, 3), (2, 0), (-2, 4), (2, 1)]), (1, 0, 0, [(1, 1), (0, 0), (1, 2), (-1, 1)])],
     "fox": [(1, 1, 0, [(1, 0), (-1, 0), (2, 0), (-2, 0)]), (0, 0, 0, [(-2, 0), (2, 1), (-1, 0), (3, 2)]), (-1, 0, 1, [(-4, 1), (4, 2), (-3, 1), (5, 2)]),
             (-1, 0, 1, [(-4, 2), (4, 1), (-3, 2), (5, 1)]), (0, 0, 0, [(-2, 2), (2, 0), (-1, 2), (3, 0)]), (1, 0, 0, [(1, 1), (0, 0), (2, 1), (-1, 0)])],
 }
@@ -322,6 +351,10 @@ RUN_F = {
                       (0, 1, 0, [0, 0, 5, 5], 0), (1, 0, 0, [0, 0, 3, 3], 0)],
             "north": [(2, 0, 0, [0, 0, 2, 2], 1), (0, 0, 0, [0, 0, 4, 4], 0), (-2, 0, 0, [1, 2, 5, 5], 0), (-2, 1, 0, [5, 5, 2, 2], 0),
                       (0, 1, 0, [4, 4, 0, 0], 0), (1, 0, 0, [1, 1, 0, 0], 0)]},
+    "fawn": {"south": [(1, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-3, 0, 0, [5, 5, 3, 3], 0), (-3, 1, 0, [4, 3, 5, 5], 0),
+                       (0, 1, 0, [0, 0, 3, 3], 0), (1, 1, 0, [0, 0, 2, 2], 0)],
+             "north": [(1, 0, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 3, 3], 0), (-3, 0, 0, [3, 4, 5, 5], 0), (-3, 1, 0, [5, 5, 3, 3], 0),
+                       (0, 1, 0, [3, 3, 0, 0], 0), (1, 1, 0, [1, 1, 0, 0], 0)]},
     "fox": {"south": [(1, 1, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
                       (0, 0, 0, [0, 0, 2, 2], 0), (1, 0, 0, [0, 0, 1, 1], 0)],
             "north": [(1, 1, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 2, 2], 0), (-2, 0, 1, [1, 2, 2, 2], 0), (-2, 1, 1, [3, 3, 1, 1], 0),
@@ -466,7 +499,7 @@ OnnO...
 .OO....
 """), 0, 7)]
 
-DRAW = {"hare": hare, "deer": deer, "lamp_fox": fox, "silver_stag": stag, "ash_owl": owl}
+DRAW = {"hare": hare, "deer": deer, "fawn": fawn, "lamp_fox": fox, "silver_stag": stag, "ash_owl": owl}
 
 
 # ---- pixels
@@ -476,7 +509,7 @@ def picture(kind, px):
     for (x, y), c in px.items():
         if not (0 <= x < w and 0 <= y < h):
             raise SystemExit(f"{kind}: ({x}, {y}) is outside the {w}x{h} cell")
-        im.putpixel((x, y), rgb(P.PAL[kind][c]) + (255,))
+        im.putpixel((x, y), rgb(P.PAL[P.COAT.get(kind, kind)][c]) + (255,))
     return im
 
 
