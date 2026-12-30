@@ -280,35 +280,50 @@ OmmOOOmO..
 
 # ==================================================================== the fawn (14 px tall, the deer's cell and colours: a head as big as its body, white spots)
 FAWN_S_HEAD = half("""
-OOO...
-OmcOOO
-.Ocmmm
-..OmOm
-..OmOm
-..Omml
-...OlO
-...OcC
+.OO....
+OmcOOOO
+.Occmmm
+..OmOmm
+..OmOmm
+...Omml
+....OcO
+....OcC
 """)
 FAWN_S_BODY = half("""
-..OmcC
-..ObcC
-..Obbc
+...OmcC
+...OCmC
+...OmmC
+...Obbc
+""")
+# its head down, seen from before: the spotted back over it
+FAWN_S_GRAZE = half("""
+.....OO
+...OOmC
+...OCmm
+.OOmmmC
+OmcObbb
+.Occmmm
+..OmOmm
+..OmOmm
+...Omml
+....OcO
+....OcC
 """)
 FAWN_N_HEAD = half("""
-OOO...
-ObmOOO
-.Obmmm
-..Ommm
-..Obmm
-...Obm
+.OO....
+ObmOOOO
+.Obbmmm
+...Ommm
+...Obmm
+....Obb
 """)
 FAWN_N_BODY = half("""
-...Omm
-..OmCm
-..OCmm
-..OmmC
-..ObCC
-..ObbC
+....Omm
+...OmCm
+...OCmm
+...OmmC
+...ObCC
+...ObbC
 """)
 FAWN_N_TURN = grid("""
 .OO.....

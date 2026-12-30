@@ -288,18 +288,18 @@ def fawn(face, f, anim):
             "near": ("m", "b"), "far": ("u", "u"), "far_thick": 0, "hoof": "k", "thick": 1, "hooves": 1, "hock": -1, "knee": 1, "belly": top + 10,
             "stride": 2.6, "lift": 2, "phase": (0.0, 1 / 3, 0.5, 5 / 6), "bob": BOB, "nod": NOD, "wag": FLAT, "run": RUN_E["fawn"],
             "idle": graze([low, (P.FAWN_E_HEAD, (x + 10, top + 3), "head")], [low, (P.FAWN_E_GRAZE, (x + 8, top + 4), "head")])}, anim)
-    x = 10
+    x = 9
     s = face == "south"
     body, head = (P.FAWN_S_BODY, P.FAWN_S_HEAD) if s else (P.FAWN_N_BODY, P.FAWN_N_HEAD)
     at = (x, top + 8 if s else top + 6)
     return quad_front("fawn", f, {
         "pieces": [(body, at, "body", False), (head, (x, top), "head", False)],
-        "hips": [(x + 3, top + 9), (x + 8, top + 9), (x + 4, top + 9), (x + 7, top + 9)],
+        "hips": [(x + 4, top + 9), (x + 9, top + 9), (x + 5, top + 9), (x + 8, top + 9)],
         "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 11,
         "back": 2 if s else 1, "walk": WALK_F["fawn"][face], "wag": FLAT, "run": RUN_F["fawn"][face],
-        "idle": [{}, {"head": (0, 1)}, {"head": (0, 2)}, {"head": (0, 4)}, {"head": (0, 3)}, {"head": (0, 2)}] if s else
+        "idle": graze([(body, at, "body", False), (head, (x, top + 2), "head", False)], [(P.FAWN_S_GRAZE, (x, top + 3), "head", False)]) if s else
                 [{}, {"head": (0, 1)}] + [{"pieces": [(body, at, "body", False), (look, (x + dx, top + dy), "head", False)]} for look, dx, dy in
-                                          ((head, 0, 1), (P.FAWN_N_TURN, 2, 0), (P.FAWN_N_TURN, 2, 1), (head, 0, 1))]}, anim)
+                                          ((head, 0, 1), (P.FAWN_N_TURN, 3, 0), (P.FAWN_N_TURN, 3, 1), (head, 0, 1))]}, anim)
 
 
 def fox(face, f, anim):
