@@ -285,12 +285,12 @@ class Visit:
 		ticks = now
 		if was >= LATE_AT or now < LATE_AT or p == null:
 			return false
-		late = VillagerTalk.late(world_seed, p.day, p.day_tier)
+		late = VillagerTalk.late(world_seed, p.day, p.day_tier, data)
 		return not late.is_empty() and not p.served.has(late)
 
-	## Whether `id` will ask for something today, and does not yet.
+	## Whether `id` will ask for something today, and does not yet. What it told it does not take back (a house that rises in the morning changes whose turn it is).
 	func waits(id: StringName, p: WorldProgress) -> bool:
-		return ticks < LATE_AT and p != null and not p.served.has(id) and id == VillagerTalk.late(world_seed, p.day, p.day_tier)
+		return ticks < LATE_AT and p != null and not p.served.has(id) and not told(id, p) and id == VillagerTalk.late(world_seed, p.day, p.day_tier, data)
 
 	## The request of `id` still open today, null for none (served, not thought of yet, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
@@ -645,8 +645,10 @@ static func _row_on(id: StringName, rows: Array[Array], turn: int, day: int, tie
 ## ○; Visit.ticks): the others' are done within three minutes of the dawn. In turn, a day each, and never one that would keep him till the dusk: on nineteen
 ## recorded games what was brought of LATE_ITEMS came within three minutes (three torches never did), meat in 3.6 at the middle and 7 at the most.
 ## &"": nobody, all ask in the morning.
-static func late(world_seed: int, day: int, tier: int) -> StringName:
-	var some: Array[StringName] = IDS.filter(func(id: StringName) -> bool: return not rows_at(id, tier).is_empty() and _asks_from(id) <= tier)
+## `data`: the surface, for who lives there (null: all whom the tier brings): one whose house has no room to rise is not waited for.
+static func late(world_seed: int, day: int, tier: int, data: WorldData = null) -> StringName:
+	var some: Array[StringName] = IDS.filter(func(id: StringName) -> bool:
+		return not rows_at(id, tier).is_empty() and _asks_from(id) <= tier and (data == null or lives(data, id)))
 	if some.size() < LATE_LEAST:
 		return &""
 	for i: int in some.size():

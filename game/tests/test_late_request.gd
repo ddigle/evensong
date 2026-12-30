@@ -42,6 +42,10 @@ func _check_quiet() -> void:
 	while VillagerTalk.late(3, p.day, 1).is_empty():
 		p.day += 1
 	var id: StringName = VillagerTalk.late(3, p.day, 1)
+	check(VillagerTalk.late(3, p.day, 1, d).is_empty(), "with the houses not up the farmer is alone: he does not wait")
+	for e: EditLog.WorldEdit in Village.raise_edits(d, 1):
+		EditLog.apply_to_data(d, e)
+	check_eq(VillagerTalk.late(3, p.day, 1, d), id, "with them up it is the same one on every machine")
 	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(3, true, d)
 	check(v.open_request(id, p) != null, "without a clock everybody asks")
 	check(not v.turns_midday(600, p) and v.waits(id, p) and v.open_request(id, p) == null, "in the morning %s wants nothing yet" % id)
@@ -50,10 +54,11 @@ func _check_quiet() -> void:
 	for i: int in 3:
 		var said: VillagerTalk.Reply = v.talk(id, p, Inventory.new(), DayClock.Phase.DAY)
 		check(not said.text.is_empty() and not v.told(id, p), "spoken to it has something else to say: %s" % said.text)
-	v._told[id] = p.day  # as if its house were read of (read_all looks who lives there)
+	v._told[id] = p.day
+	check(not v.waits(id, p) and v.open_request(id, p) != null, "what it told it does not take back")
 	v._told.erase(id)
 	v.read_all(p)
-	check(not v.told(id, p), "the table does not tell of it")
+	check(not v.told(id, p) and v._told.size() == 2, "the table tells of the two others, not of it")
 	check_eq(v.errands(p).filter(func(e: VillagerTalk.Errand) -> bool: return e.who.has(id)).size(), 0, "nothing to bring it")
 	check(not v.turns_midday(VillagerTalk.LATE_AT - 1, p), "not yet")
 	check(v.turns_midday(VillagerTalk.LATE_AT, p) and v.late == id, "at midday it has thought of it")
@@ -77,11 +82,12 @@ func _check_game() -> void:
 	await await_frames(3)
 	main.set_physics_process(false)
 	var p: WorldProgress = main.world_progress()
+	main.raise_village(true)
 	p.day_tier = 1
 	p.day = 8
-	while VillagerTalk.late(main.world.data.world_seed, p.day, 1).is_empty():
+	while VillagerTalk.late(main.world.data.world_seed, p.day, 1, main.world.data).is_empty():
 		p.day += 1
-	var id: StringName = VillagerTalk.late(main.world.data.world_seed, p.day, 1)
+	var id: StringName = VillagerTalk.late(main.world.data.world_seed, p.day, 1, main.world.data)
 	main.step_folk()
 	main.hello.met(id, main.visit.today)
 	for other: StringName in VillagerTalk.IDS:
