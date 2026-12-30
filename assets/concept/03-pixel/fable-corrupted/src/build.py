@@ -711,14 +711,24 @@ BURST_RING_CELL = 68
 
 
 def ringless(cell, half):
-    """A frame of the burst without its ring, a line of a px with a dark one on either side."""
+    """A frame of the burst without its ring, a line of a px with a dark one on either side. What it touched keeps its own dark edge."""
     out = cell.copy()
+    w, h = cell.size
     mx, my = FX["burst"]["anchor"]
-    for x in range(cell.width):
-        for y in range(cell.height):
-            far = math.hypot((x + 0.5 - mx) / half[0], (y + 0.5 - my) / half[1])
-            if far > 1 - 3.6 / half[1]:                         # nothing of the body flies as far in these frames
-                out.putpixel((x, y), (0, 0, 0, 0))
+    dark = hexc("#19100f")
+
+    def body(x, y):
+        return 0 <= x < w and 0 <= y < h and out.getpixel((x, y))[3] > 0 and out.getpixel((x, y))[:3] != dark
+
+    ring = [(x, y) for x in range(w) for y in range(h) if math.hypot((x + 0.5 - mx) / half[0], (y + 0.5 - my) / half[1]) > 1 - 3 / half[1]]
+    for q in ring:
+        out.putpixel(q, (0, 0, 0, 0))
+    edge = [(x, y) for x, y in ring if body(x + 1, y) or body(x - 1, y) or body(x, y + 1) or body(x, y - 1)]
+    for q in edge:
+        out.putpixel(q, dark + (255,))
+    for x, y in [(x, y) for x in range(w) for y in range(h) if out.getpixel((x, y)) == dark + (255,)]:
+        if not any(body(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)):
+            out.putpixel((x, y), (0, 0, 0, 0))
     return out
 
 
