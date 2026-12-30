@@ -285,7 +285,8 @@ const NEAR_MISS_STUN_TICKS: int = 40
 ## 0 = at any time; -1 = never (the M4 rule: no dash during an action).
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
-## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
+## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off. A skill's key and a click with a
+## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits); a dash drops them.
 const INPUT_BUFFER_TICKS: int = 12
 ## PROVISIONAL (2-1b knockback, user 2026-12-03: enemies only, a little; ○ gameplay-design §2.4): a player's basic weapon hit (a swing,
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
@@ -460,6 +461,9 @@ const HEAD_NAME_RANGE_PX: float = 5.0 * TILE
 ## lands on everyone up within HERETIC_HIT_REACH_PX in a HERETIC_HIT_ARC_DEG arc, and it waits
 ## HERETIC_ATTACK_COOLDOWN_TICKS after an attack.
 const HERETIC_ATTACK_RANGE_PX: float = 22.0
+## PROVISIONAL (12-30): a charger whose blow rests (flagellant; hound, where its side is in the wall) stops as near as the knife does and steps back when nearer
+## than this, instead of standing on the player's very place, where neither could be seen.
+const HERETIC_REST_NEAR_PX: float = 18.0
 const HERETIC_HIT_REACH_PX: float = 28.0
 const HERETIC_HIT_ARC_DEG: float = 120.0
 const HERETIC_ATTACK_COOLDOWN_TICKS: int = 45
