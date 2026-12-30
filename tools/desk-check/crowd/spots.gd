@@ -50,4 +50,4 @@ func _ground_px(p: Vector2) -> Vector2:
 	var v: View3D = View3D.live
 	if v == null:
 		return p
-	return v.cam.unproject_position(v.ground.at(p) + v.position) * Vector2(root.get_texture().get_size()) / v.get_viewport().get_visible_rect().size
+	return v.cam.unproject_position(v.ground.at(p) + v.position) * root.get_final_transform().get_scale()  # the texture's size says too much (View3D)
