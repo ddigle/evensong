@@ -271,6 +271,22 @@ static func poison_tick(poisoned: bool, amount: int) -> bool:
 	return poisoned and amount <= Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1]
 
 
+## What the miner's falling rocks sound like, lower (semitones). PROVISIONAL (nobody has heard it).
+const CAVE_IN_SOUNDS: Array[StringName] = [&"rocks_call", &"rocks_land"]
+const CAVE_IN_LOWER: float = -4.0
+
+
+## Rock came down round `at` (px) on `host`'s map (BuriedRoom): the ground shakes, the more the nearer.
+static func cave_in(host: CanvasItem, at: Vector2) -> void:
+	if not shown(host):
+		return
+	for ev: StringName in CAVE_IN_SOUNDS:
+		Sfx.play(ev, at, CAVE_IN_LOWER)
+	var me: Player = local_player()
+	if me != null:
+		PlayerCamera.add_trauma(Config.SHAKE_CAVE_IN * clampf(1.0 - me.sim_position.distance_to(at) / Config.SHAKE_NEAR_PX, 0.0, 1.0))
+
+
 ## The player the shown camera follows (null: none).
 static func local_player() -> Player:
 	var cam: PlayerCamera = PlayerCamera.live()

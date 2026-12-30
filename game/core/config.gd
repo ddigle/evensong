@@ -2888,13 +2888,14 @@ const SHAKE_DECAY_PER_SEC: float = 2.2
 const SHAKE_STEP_MS: int = 33
 ## PROVISIONAL (2-1a): trauma per event: the local player hurt, downed; its own hit landing, killing (the boss too: others'
 ## blows on it shake nobody, nine players would keep the screen shaking); the boss killed within SHAKE_NEAR_PX of the local
-## player; its own swing chipping a wall or a tree.
+## player; its own swing chipping a wall or a tree; a room caving in (BuriedRoom), less the farther within SHAKE_NEAR_PX.
 const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
+const SHAKE_CAVE_IN: float = 1.0
 const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
