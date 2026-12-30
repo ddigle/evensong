@@ -1006,6 +1006,23 @@ func _check_main() -> void:
 	var before: int = sh.restocks
 	main.step_shop()
 	check_eq(sh.restocks, before + 1, "main: the shop's clock reads the world benefit")
+	# His arrows were lit by any three rows once: the archer of such a world is told what they ask for now (kept over a save: tests/test_save_main.gd).
+	var old: Collection = Collection.new()
+	old.note_kill(&"hare")
+	old.note_kill(&"deer")
+	old.note_capture(&"lamp_fox")
+	check(old.count() == 3 and not old.arrows_dimmed(), "rows entered by this build are none of that time")
+	for i: int in 3:
+		old.put_count(i, 0)
+	check(old.arrows_dimmed(), "three from before the pages: they have no count")
+	main.world.data.collection = old
+	for t: int in 2 * Config.COLLECTION_LOOK_TICKS + 1:
+		main._ticks_run = t
+		main._say_arrows()
+	var said: String = NamesKo.arrows_dimmed(old.counted_for(&"class"))
+	check(main.hud._note_texts.count(said) == 1 and UiText.width(said) <= Config.VIEW_SIZE.x - 16, "told once, in one line: %s" % said)
+	check(not old.arrows_dimmed() and old.count() == 3, "and never again, the rows as they were")
+	main.world.data.collection = col
 	# A world swapped in (tests, a client gone offline) gets its own collection with its arena.
 	var other: WorldData = SurfaceGen.generate(2)
 	main.world.load_data(other)

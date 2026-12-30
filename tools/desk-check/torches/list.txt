@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=9 --time=night --test-no-spawns --test-no-creatures --weather=clear --class=paladin
+script|film.gd|--map=new --seed=9 --time=night --test-no-spawns --test-no-creatures --weather=clear --class=archer

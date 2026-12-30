@@ -299,6 +299,71 @@ func _check_coal(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
+func _check_low_bar(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(0, 2), HereticSim.KNIFE)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0)
+	var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
+	var card: Cards3D.Card = view.cards._of[node]
+	check(card.low and node.bar.position.y == Cards3D.LOW_BAR_Y, "under his feet, not over the player's face (%s)" % node.bar.position)
+	node._shown_key = -1
+	node.show_sim(h)
+	view.cards.follow(main.player.position)
+	check_eq(node.bar.position.y, float(Cards3D.LOW_BAR_Y), "and stays there when he is shown anew")
+	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 24)] as Array[Vector2]:
+		h.pos = main.player.sim_position + off
+		node.show_sim(h)
+		for i: int in 3:
+			view.cards.follow(main.player.position)
+		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+	a.heretics.assign(had)
+
+
+## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
+## the player. By day it gives nothing, and takes nothing of him.
+func _check_torches(main: Main, view: View3D) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	a.heretics.clear()
+	for by: Vector2 in [Vector2(12, -2), Vector2(-12, -2), Vector2(4, -12)] as Array[Vector2]:
+		a.spawn_heretic(main.player.sim_position + by, HereticSim.KNIFE).torch = true
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var sky: Lighting = view.world.lighting
+	var was: float = sky.daylight_shown
+	for hour: float in [1.0, 0.0] as Array[float]:
+		sky.show_daylight(hour)
+		view._light(0.0)
+		check_eq(view._hour, hour, "setup: the hour")
+		for c: Cards3D.Card in view.cards._alive:
+			c.mesh.visible = c.mesh.visible or c.node is Heretic  # they have only just come, and fade in
+		view._calm_folk()
+		var bearers: int = 0
+		for c: Cards3D.Card in view.cards._alive:
+			if is_instance_valid(c.node) and c.node is Heretic and (c.node as Heretic).torch != null:
+				var gets: Vector2 = view.light_on(c.at)
+				bearers += 1
+				check(gets.y == 0.0 and (hour == 0.0 or gets.x > View3D.HERO_MOST + 0.3) and absf(gets.x * _calm_of(c) * view.lift - minf(gets.x * view.lift, View3D.HERO_MOST)) < 0.01 and (hour > 0.0 or _calm_of(c) == 1.0),
+					"at %.0f his own torch gives him no more than HERO_MOST (%s, %.2f of it)" % [hour, gets, _calm_of(c)])
+		check_eq(bearers, 3, "setup: three bear torches")
+		var mine: Vector2 = view.light_on(view.cards._of[main.player].at)
+		check(mine.y == 0.0 and (hour == 0.0 or mine.x > View3D.HERO_MOST) and mine.x * _calm_of(view.cards._of[main.player]) * view.lift <= View3D.HERO_MOST + 0.01, "nor the player more than HERO_MOST (%s)" % mine)
+	sky.show_daylight(1.0)
+	for c: Cards3D.Card in view.cards._alive:
+		if is_instance_valid(c.node) and c.node is Heretic:
+			(c.node as Heretic)._show_torch(false)  # he falls: a guest draws once more before his light is freed
+	view._light(0.0)
+	check_eq(view.light_on(view.cards._of[main.player].at).y, 0.0, "a torch that goes out is still a lamp")
+	sky.show_daylight(was)
+	view._light(0.0)
+	a.heretics.assign(had)
+	main._physics_process(1.0 / 60.0)
+
+
 ## A wall somebody built hides a lamp over all of its depth, its face over the tile below too; past it nothing does.
 func _check_wall_shade(view: View3D) -> void:
 	var d: WorldData = view.world.data
@@ -1044,6 +1109,8 @@ func _check_game() -> void:
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
+	_check_low_bar(main, view)
+	_check_torches(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE

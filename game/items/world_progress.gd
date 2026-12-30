@@ -47,7 +47,7 @@ var people: int = 1
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
-## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, and five bits that mean nothing yet and
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE, and three bits that mean nothing yet and
 ## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
 ## is gone by the next dawn). The host's alone:
 ## never sent, so marking moves no `revision`.
@@ -79,10 +79,13 @@ const BOSS_THIRD: int = 2
 const SOLD_MAX: int = 0xFFFF
 const TALE_MAX: int = 255
 ## format-29: the day's marks with a meaning: today's leader's prayer or meditation was counted; the lamp-lighting evening was done;
-## the smith's grindstone was used (VillageTales.hone).
+## the smith's grindstone was used (VillageTales.hone); the evening's pot was hung and its crystal laid (EveningPot).
 const MARK_LED: int = 0x01
 const MARK_LAMPS: int = 0x02
 const MARK_HONED: int = 0x04
+const MARK_POT: int = 0x08
+## The elite of the day stood up (DayMark): there is no other on that day, whether it fell since or not.
+const MARK_ELITE: int = 0x10
 ## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
 ## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
 const ROADS: int = 4
@@ -234,7 +237,7 @@ func tale(id: StringName) -> int:
 	return tales.get(id, 0)
 
 
-## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED) are set until dawn. No client is told (no `revision`).
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE) are set until dawn. No client is told (no `revision`).
 func mark(bits: int) -> void:
 	marks |= bits & 0xFF
 

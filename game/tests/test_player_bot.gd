@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
 	_check_kind(HereticSim.BLOATED, false, 0, true)
 	_check_corners()
+	_check_back()
 	return failures
 
 
@@ -59,6 +60,21 @@ func _check_corners() -> void:
 			p.free()
 	check(tried > 40, "%d ways round the block" % tried)
 	check(hung.is_empty(), "he hangs on the corner: %s" % ", ".join(hung.slice(0, 6)))
+
+
+## Drawn off behind a wall he goes round it to where he waits (seen: a party before a tomb's room, for good).
+func _check_back() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	for x: int in range(14, 27):
+		C.wall(d, Vector2i(x, 20))
+	var p: Player = Player.new()
+	p.setup(d, "miner", Vector2(20.5, 24.5) * Config.TILE)
+	p.inventory.add(&"pickaxe", 1)
+	PlayerBot.dress(p, "basic", {})
+	var bot: PlayerBot = PlayerBot.new(null, K.kind_arena(d), p, "ordinary", "basic", 1)
+	bot.stay = Vector2(20.5, 16.5) * Config.TILE
+	check(bot.walks_back(10 * Config.NET_TICK_RATE), "he does not find back round the wall: at %s" % p.sim_position)
+	p.free()
 
 
 func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -> void:
