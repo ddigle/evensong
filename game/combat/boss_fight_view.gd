@@ -35,6 +35,8 @@ const PILLAR_SORT_PX: int = 1
 ## PROVISIONAL (quality 12-11, by eye): how far round the boss's box a player's middle still counts as behind it (someone_behind; its arms and
 ## robe reach a little past the hit box).
 const BEHIND_GROW_PX: float = 4.0
+## PROVISIONAL (to be chosen, tools/desk-check/leader/behind.gd): it fades too while it hides the middle of a circle the player at this machine stands in.
+static var for_circles: bool = false
 
 
 ## Where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
@@ -262,7 +264,18 @@ func someone_behind() -> bool:
 	var box: Rect2 = Rect2(b.pos - Vector2(r, h), Vector2(2.0 * r, h))
 	for n: Node in entities.get_children():
 		var p: Player = n as Player
-		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y, p.sim_position, BEHIND_GROW_PX):
+		if p == null or not p.visible or not p.character.visible:
+			continue
+		if VillageView.covers(box, b.pos.y, p.sim_position, BEHIND_GROW_PX) or for_circles and p.controls and hides_circle(box, p.sim_position):
+			return true
+	return false
+
+
+## Whether the boss's figure in `box` stands before the middle of a circle that is to land where `feet` are: that is where it fills.
+func hides_circle(box: Rect2, feet: Vector2) -> bool:
+	for c: BossFight.Circle in fight.circles:
+		if not c.erupted and feet.distance_to(c.pos) <= c.radius and box.end.y > c.pos.y \
+				and box.grow(BEHIND_GROW_PX).intersects(Rect2(c.pos - Vector2.ONE * c.radius / 2.0, Vector2.ONE * c.radius)):
 			return true
 	return false
 

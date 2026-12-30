@@ -94,6 +94,7 @@ class Card:
 	var kids: int = -1
 	var glides: bool = false  # GLIDE
 	var there: float = 1.0  # card.gdshader's
+	var fore: float = 0.0  # too
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
@@ -112,6 +113,13 @@ var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
+## PROVISIONAL (to be chosen, tools/desk-check/leader/behind.gd): _before_the_boss.
+static var own_before: bool = false
+const SHEER_REACH: Vector2 = Vector2(48, 80)  ## IMPL: how far from a boss's feet his figure can hide the player's (px)
+const SHEER_MORE: float = 0.3  ## IMPL: units, over what the boss's own picture is nearer
+## Where the see-through boss of this frame and of the last one stands (INF: none).
+var _sheer: Vector2 = Vector2.INF
+var _sheer_was: Vector2 = Vector2.INF
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -613,6 +621,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(Vector2(big, 0.0), Vector2(0.0, big), by + c.node.position * (1.0 - big)))
 	if embers != null:
 		embers.begin()
+	_sheer_was = _sheer
+	_sheer = Vector2.INF
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -645,6 +655,13 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
+			if there < 1.0:
+				_sheer = at
+		if n == hero:
+			var fore: float = _before_the_boss()
+			if fore != c.fore:
+				c.fore = fore
+				c.mesh.set_instance_shader_parameter(&"fore", fore)
 		if there != c.there:
 			c.there = there
 			c.mesh.set_instance_shader_parameter(&"there", there)
@@ -696,6 +713,15 @@ func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> vo
 		c.mesh.set_instance_shader_parameter(&"brand", brand)
 	if much > 0.0:
 		embers.carry(h, _foot(c, at), there)
+
+
+## How much nearer the player at this machine is drawn while a boss before him is see-through: he is whole, and the boss's px lie behind him. In depth
+## alone: he stands where he stood, in the same light. Only he: a friend has his name over the picture.
+func _before_the_boss() -> float:
+	var off: Vector2 = _sheer_was - hero_at
+	if not own_before or _sheer_was == Vector2.INF or off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
+		return 0.0
+	return off.y * Ground3D.PX / cos(MapCam.now.angle) + SHEER_MORE
 
 
 ## How much of `n` is drawn, for one who fades: whole in the picture (its px would be cut off below a half), thinned out by card.gdshader.
