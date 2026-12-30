@@ -15,8 +15,12 @@ const STONE: Array[Color] = [Color8(0x4a, 0x42, 0x3d), Color8(0x83, 0x78, 0x6b),
 const BIG: int = 5
 const SMALL: int = 13
 const HEAP: Vector2 = Vector2(9.0, 5.5)
-const RUBBLE_BIG: int = 11
+## The rubble's, which has to stand out of a floor of broken slabs: more stones, greyer and larger, on the dark that hung over them, and in the wide dungeon,
+## whose floor is seen from lower, drawn taller.
+const RUBBLE_BIG: int = 9
 const RUBBLE_HEAP: Vector2 = Vector2(17.0, 11.0)
+const RUBBLE: Array[Color] = [Color8(0x57, 0x53, 0x52), Color8(0xa3, 0x9e, 0x97), Color8(0xe2, 0xdd, 0xd2)]
+const RUBBLE_TALL: float = 1.7
 
 
 ## The places of the map `d` (none but in the first dungeon).
@@ -106,31 +110,46 @@ static func picture(site: Vector2i, linear: bool, fallen: bool = false) -> Image
 			var at: Vector2 = Vector2(x + 0.5 - HALF, y + 0.5 - HALF)
 			var a: float = at.angle()
 			var edge: float = 25.0 * (1.0 + 0.13 * sin(a * 3.0 + turn) + 0.09 * sin(a * 5.0 - turn * 2.0))
-			if at.length() < edge and not fallen:
-				img.set_pixel(x, y, Color(SHADE, _dark(SHADE_IN if at.length() < edge - 6.0 else SHADE_OUT, linear)))
+			if at.length() < edge:
+				img.set_pixel(x, y, Color(SHADE, _dark(SHADE_IN if at.length() < edge - 6.0 and not fallen else SHADE_OUT, linear)))
 			var heap: float = (at / (RUBBLE_HEAP if fallen else HEAP)).length() + 0.16 * sin(a * 4.0 + turn)
 			if heap < 1.0:
 				img.set_pixel(x, y, DUST[2 if heap < 0.42 and at.y < 1.0 and not fallen else 1 if heap < 0.78 else 0])
 			elif heap < 2.6 and rng.randf() < 0.3 * (2.6 - heap) / 1.6:
 				img.set_pixel(x, y, DUST[0])
-	var bigs: int = RUBBLE_BIG if fallen else BIG
-	for i: int in bigs + SMALL:
-		var big: bool = i < bigs
+	if fallen:
+		_rubble(img, linear, rng)
+		return img
+	for i: int in BIG + SMALL:
+		var big: bool = i < BIG
 		var way: float = turn + (TAU * i / BIG + rng.randf_range(-0.4, 0.4) if big else rng.randf() * TAU)
-		_stone(img, Vector2.from_angle(way) * (rng.randf_range(4.0 if fallen else 15.0, 22.0 if fallen else 25.0) if big else rng.randf_range(10.0, HALF - 4.0)),
+		_stone(img, Vector2.from_angle(way) * (rng.randf_range(15.0, 25.0) if big else rng.randf_range(10.0, HALF - 4.0)),
 			rng.randi_range(5, 8) if big else rng.randi_range(2, 3), Color(FOOT, _dark(FOOT.a, linear)), rng)
 	return img
 
 
+## Those at the back first: one lies before another.
+static func _rubble(img: Image, linear: bool, rng: RandomNumberGenerator) -> void:
+	var stones: Array[Vector3] = []  # where, how wide
+	for i: int in RUBBLE_BIG + SMALL:
+		var big: bool = i < RUBBLE_BIG
+		var way: Vector2 = Vector2.from_angle(TAU * i / (RUBBLE_BIG if big else SMALL) * 2.0 + rng.randf_range(-0.4, 0.4))
+		var at: Vector2 = way * (rng.randf_range(3.0, 11.0) if i % 2 == 0 else rng.randf_range(12.0, 20.0)) if big else way * rng.randf_range(14.0, HALF - 5.0)
+		stones.append(Vector3(at.y, at.x, rng.randi_range(8, 12) if big else rng.randi_range(3, 4)))
+	stones.sort()
+	for s: Vector3 in stones:
+		_stone(img, Vector2(s.y - s.z / 2.0, s.x + 3.0), int(s.z), Color(FOOT, _dark(FOOT.a, linear)), rng, RUBBLE, RUBBLE_TALL if linear else 1.0)
+
+
 ## A stone `wide` px wide whose foot is at `at`, with its shadow beside it.
-static func _stone(img: Image, at: Vector2, wide: int, foot: Color, rng: RandomNumberGenerator) -> void:
-	var high: int = maxi(wide - rng.randi_range(1, 2), 2)
+static func _stone(img: Image, at: Vector2, wide: int, foot: Color, rng: RandomNumberGenerator, tones: Array[Color] = STONE, tall: float = 1.0) -> void:
+	var high: int = roundi(maxi(wide - rng.randi_range(1, 2), 2) * tall)
 	for y: int in high + 1:
 		for x: int in wide + 2:
-			var cut: bool = wide > 4 and (x == 0 or x == wide - 1) and (y == 0 or y == high - 1)
+			var cut: bool = wide > 4 and mini(x, wide - 1 - x) + mini(y, high - 1 - y) < (2 if wide > 8 else 1)
 			if x < wide and y < high and not cut:
 				var tone: int = 2 if y < maxi(high / 3, 1) and x < wide - 1 else 0 if y >= high - maxi(high / 3, 1) and wide > 2 else 1
-				_put(img, at + Vector2(x, y - high), STONE[tone])
+				_put(img, at + Vector2(x, y - high), tones[tone])
 			elif y > 0 and (y == high or x >= wide) and x > 0:
 				_put(img, at + Vector2(x, y - high), foot)
 
