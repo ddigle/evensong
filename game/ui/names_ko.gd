@@ -1494,6 +1494,7 @@ const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## Who carries the day's load through the first dungeon (Hauler; 임시 글).
 const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 숨기 전에 잡으세요"
+const HAULER_FAR: String = "짐을 진 자가 달아납니다 · {at}"
 const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
 const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.

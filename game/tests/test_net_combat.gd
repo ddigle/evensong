@@ -31,6 +31,8 @@ var rig_spread: bool = false
 ## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
 ## written with (the seed's second dungeon takes about 0.1 s to make).
 var rig_dungeon2: bool = false
+## The world a rig's host has.
+var rig_seed: int = SEED
 ## With it: the second dungeon has its tomb, as a real host's (Main._add_dungeon2).
 var rig_tomb: bool = false
 
@@ -384,7 +386,7 @@ func _world(map: int, generate: bool) -> GameWorld:
 	w.map_id = map
 	add_node(w)
 	if generate:
-		w.generate(SEED)
+		w.generate(rig_seed)
 	return w
 
 

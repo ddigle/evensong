@@ -4,7 +4,7 @@ extends RefCounted
 ## sees, he runs from, by the shortest way to a room far down it, and there he digs himself in, load and all: dust flies while he does, then he is gone. Killed
 ## before that he leaves Config.HAULER_DROPS. Whoever stands before him on that way, or comes near while he digs, has him turn and fight like any knife; so a
 ## way round, dashes or a shot are what catches him: he runs faster than anybody walks. Caught or gone, he comes again the next day (WorldProgress.MARK_LADEN).
-## Alone only: Main gives him the day (give); a session's host does not. No file keeps him: a world opened again has him set out anew that day.
+## Main gives him the day (give), in a session its host. No file keeps him: a world opened again has him set out anew that day.
 
 ## WAITS: with his load, nobody seen. STARTS: he has seen somebody and looks for the way. RUNS. DIGS: he is there. FIGHTS: held up, or come upon.
 enum Does { WAITS, STARTS, RUNS, DIGS, FIGHTS }

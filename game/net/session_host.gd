@@ -2160,6 +2160,8 @@ func _setup_combat() -> void:
 		a.told.connect(tell.bind(map))
 		a.third.on = true
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
+		if a.hauler != null:
+			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
 		if map == Config.MAP_SURFACE:
@@ -2537,9 +2539,12 @@ func _star_on(data: WorldData, map: int, c: Vector2i) -> FallingStar:
 	return star if star.lies(data, day.ticks) == c else shower.on(data, c, day.ticks)
 
 
-## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls.
+## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls; and the day of who carries
+## the load there (Hauler).
 func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+	if a != null and a.hauler != null:
+		a.hauler.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return

@@ -2920,7 +2920,7 @@ func _mark_the_day() -> void:
 		if here != null:
 			here.give(a, _day_mark, p)
 			here.take_fallen()  # alone nobody has to be told: he did it himself
-	if a != null and a.hauler != null:
+	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
@@ -4650,8 +4650,12 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
-		hud.unsay(NamesKo.HAULER_RUNS)
+		hud.unsay(_hauler_words)
 	var words: String = NamesKo.told(note, n, map, friend)
+	if note == NetProtocol.Note.HAULER_RUNS:
+		if not near:  # a friend found him: which way that is
+			words = NamesKo.HAULER_FAR.format({"at": bag_place(player.sim_position, map, map, cell)})
+		_hauler_words = words
 	if NamesKo.TOLD_WARNS.has(note):
 		hud.warn(words, Config.NOTE_GOAL_MS)
 	else:
@@ -4685,6 +4689,8 @@ var _tomb_sure: int = 0
 var _runner_ours: bool = false
 ## The same of the chapel's prayer; who came near only later is told the rest too.
 var _prayer_ours: bool = false
+## What was said as he who carries the load ran (Hauler): it is not said any longer once that is over.
+var _hauler_words: String = ""
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each

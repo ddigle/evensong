@@ -298,9 +298,9 @@ func _check_main() -> void:
 	check(Hauler._known.has(Vector3i(a.data.world_seed, a.data.size.x, a.data.size.y)), "his ways are known before anybody comes down")
 	main._mark_the_day()
 	check(a.hauler.progress == main.world_progress(), "alone he has the world's day")
-	main.net.role = NetSession.Role.HOST
+	main.net.role = NetSession.Role.CLIENT
 	main._mark_the_day()
-	check(a.hauler.progress == null, "in a session none comes yet")
+	check(a.hauler.progress == null, "a guest's machine has none come: the host does")
 	main.net.role = NetSession.Role.OFFLINE
 	for note: int in [NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE] as Array[int]:
 		main.hud._note_texts.clear()
@@ -313,5 +313,11 @@ func _check_main() -> void:
 		main._on_told(note, Aim.feet_cell(main.player.sim_position), 0, Config.MAP_DUNGEON)
 		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.TOLD[note]]), "he runs no more: that is not said any longer")
 		check_eq(main.hud._note_until.size(), 1, "nor its time kept")
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main._on_told(NetProtocol.Note.HAULER_RUNS, Aim.feet_cell(main.player.sim_position) + Vector2i(-40, 0), 0, Config.MAP_DUNGEON)
+		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.HAULER_FAR.format({"at": "서쪽 40칸"})]), "a friend found him far off: which way that is")
+		main._on_told(note, Aim.feet_cell(main.player.sim_position), 0, Config.MAP_DUNGEON)
+		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.TOLD[note]]), "nor is that said any longer")
 	main.get_parent().remove_child(main)
 	main.free()
