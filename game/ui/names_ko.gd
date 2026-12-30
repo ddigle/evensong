@@ -935,6 +935,11 @@ static func only_made(r: Crafting.Recipe) -> bool:
 	return r.inputs.size() == 1 and note.count(".") == 1 and note.begins_with(station(r.station) + "에서 " + item(r.inputs[0].item))
 
 
+## The name `named` of the torch in hand with how it is thrown (TorchThrow).
+static func torch_tip(named: String) -> String:
+	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
+
+
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
@@ -1921,7 +1926,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# The bag, the ground, picking up and putting down (WorldItems, Gear).
 	WorldItems.WHY_OUTSIDE: "지도 밖입니다", WorldItems.WHY_REACH: "너무 멉니다", WorldItems.WHY_NOTHING: "여기에는 아무것도 없습니다",
 	WorldItems.WHY_FULL: "가방이 가득 찼습니다", WorldItems.WHY_EMPTY: "빈 칸입니다", WorldItems.WHY_NOT_TOOL: "클릭으로 쓰는 물건이 아닙니다",
-	WorldItems.WHY_BLOCKED: "막혀 있습니다", WorldItems.WHY_TOO_MANY: "바닥에 떨어진 것이 너무 많습니다",
+	WorldItems.WHY_BLOCKED: "막혀 있습니다", TorchThrow.WHY_IN_THE_WAY: "사이가 막혀 던질 수 없습니다", WorldItems.WHY_TOO_MANY: "바닥에 떨어진 것이 너무 많습니다",
 	WorldItems.WHY_BAD_ITEM: "모르는 물건입니다", WorldItems.WHY_BAD_SLOT: "없는 칸입니다", WorldItems.WHY_BAD_COUNT: "수가 맞지 않습니다",
 	WorldItems.WHY_NOT_OPEN: "빈 바닥이 아닙니다", WorldItems.WHY_NOT_PLACEABLE: "놓을 수 있는 물건이 아닙니다",
 	WorldItems.WHY_PORTAL: "길목에서는 주울 수 없습니다", WorldItems.WHY_NOT_PORTAL: "다른 곳으로 가는 길이 없습니다",

@@ -97,6 +97,8 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
+## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
+var in_time: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
@@ -139,6 +141,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 func close() -> void:
 	visible = false
 	hammer = null
+	in_time = 0
 	station = null
 	chests = []
 

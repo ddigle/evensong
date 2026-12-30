@@ -456,6 +456,7 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
+	hud.torch_tip = func() -> bool: return not _in_session() and torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
@@ -804,6 +805,7 @@ func _physics_process(delta: float) -> void:
 	for map: int in worlds:
 		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map (offline: the dummies never count), a shorter wait down
 	step_altar_hold(player)
+	_step_torch()
 	step_day()  # 2-3: before the combat (the surface's arena reads the night)
 	step_combat(delta)
 	step_creatures()  # M11a: after the combat (its kills' drops lie down this tick), on the game clock
@@ -1281,8 +1283,7 @@ func select_hotbar(step: int) -> void:
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected
+	_mark_tool()
 	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
 	if to >= 0:
 		_select_slot(to)
@@ -1301,30 +1302,41 @@ static func swap_slot(inv: Inventory, class_id: String, last_tool: int) -> int:
 	return last_tool
 
 
-## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base), else of the first weapon (Combat.attack_for); -1 = none.
+## 2-1b: what he holds is what X goes back to, unless it is the weapon X goes to or the broken one that is whole in place of.
+func _mark_tool() -> void:
+	var inv: Inventory = player.inventory
+	var held: ItemStack = inv.selected_stack()
+	var weapon: ItemStack = inv.stack_at(weapon_slot(inv, player.class_id()))
+	if held != null and held != weapon and not (held.broken() and weapon != null and not weapon.broken() and Gear.base(held.id) == Gear.base(weapon.id)):
+		_last_tool_slot = inv.selected
+
+
+## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base; a whole one before a broken one), else of the first weapon (Combat.attack_for); -1 = none.
 static func weapon_slot(inv: Inventory, class_id: String) -> int:
 	var own: StringName = Combat.class_weapon(class_id)
 	var first: int = -1
+	var broken: int = -1
 	for i: int in inv.hotbar_size:
 		var st: ItemStack = inv.stack_at(i)
 		if st == null or Combat.attack_for(st.id) == null:
 			continue
 		if not own.is_empty() and Gear.base(st.id) == own:
-			return i
+			if not st.broken():
+				return i
+			if broken < 0:
+				broken = i
 		if first < 0:
 			first = i
-	return first
+	return broken if broken >= 0 else first
 
 
 func _select_slot(slot: int) -> void:
-	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected  # 2-1b: what X goes back to
+	_mark_tool()
 	Sfx.ui(&"select")  # 2-1a
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.SELECT, slot))
 	else:
-		inv.select(slot)
+		player.inventory.select(slot)
 
 
 ## F: pick up what lies on the target tile (offline: at once; in a session: a request). M4a: not while
@@ -1930,6 +1942,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Capture.is_snare(item):
 		capture_impact(player)  # M11b
+		return
+	if item == TorchThrow.TORCH:
+		_throw_torch(target)
 		return
 	if purify_on and Purify.is_holy_water(item):
 		holy_water_impact(player, target)  # M5b
@@ -6314,6 +6329,47 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 		"place", cell)
 
 
+## The torch in the air (TorchThrow; one at a time: it is there before the next leaves the hand), and how many were thrown in this run.
+var torch_out: TorchThrow.Flight = null
+var torches_thrown: int = 0
+
+
+## The torch leaves the hand for tile `cell`: looked at again, for the tile may be another since the click.
+func _throw_torch(cell: Vector2i) -> void:
+	var why: String = TorchThrow.refusal(player.data, player.sim_position, cell)
+	if not why.is_empty():
+		print("EVENSONG_ITEMS throw refused at=%d,%d: %s" % [cell.x, cell.y, why])
+		say_refused(why, "use")
+		return
+	if not Potions.take_one(player.inventory, player.action_slot, TorchThrow.TORCH, player.action_grade):
+		return
+	land_torch()
+	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
+	torches_thrown += 1
+
+
+func _step_torch() -> void:
+	if torch_out != null and torch_out.step():
+		land_torch()
+
+
+## What is in the air comes down now: it is there, or the world is written (no file may miss it).
+func land_torch() -> void:
+	if torch_out == null:
+		return
+	var t: TorchThrow.Flight = torch_out
+	torch_out = null
+	t.gone()
+	if not is_instance_valid(t.world) or t.world.data == null or player == null:
+		return
+	var o: WorldItems.Outcome = TorchThrow.land(t.world.data, t.cell, player.sim_position, player.inventory)
+	for e: EditLog.WorldEdit in o.edits:
+		t.world.apply_edit(e)
+	t.world.lighting.again()  # one lamp went and one came: as many as before, and the new one has not had the hour's share yet
+	print("EVENSONG_ITEMS throw item=%s at=%d,%d stands=%s" % [o.item, t.cell.x, t.cell.y,
+		t.world.data.get_value(WorldData.Layer.PLACEABLE, t.cell) == WorldData.PLACEABLE_TORCH])
+
+
 # --- M7b: building, doors, trees (offline) ---------------------------------------------------------------
 
 ## The other bodies on the local player's map: the other players' feet and the live heretics' (what a blocking piece or station may not
@@ -7305,8 +7361,10 @@ func _strike(h: Hammer) -> void:
 	hud.crafting.queue_redraw()
 	if blow != Hammer.Blow.HIT or not (_in_session() or Gear.holds(player.inventory, h.piece)):
 		Sfx.ui(&"hammer_miss")
+		hud.crafting.in_time = 0
 		return
-	Sfx.ui(&"hammer_hit")
+	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
+	hud.crafting.in_time += 1
 	Feel.hammered(player, _station_feet())
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
@@ -10100,6 +10158,7 @@ func capture_world() -> PackedByteArray:
 ## its lines printed, its note not: this save says its own, so the HUD does not say "saved" twice).
 func _save_files(why: String, world_too: bool, character_too: bool, background: bool = false) -> bool:
 	_join_save(false)
+	land_torch()
 	var job: SaveJob = SaveJob.new()
 	job.t0 = Time.get_ticks_usec()
 	job.why = why

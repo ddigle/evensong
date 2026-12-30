@@ -100,7 +100,7 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	for t: int in FILL_TICKS:
 		if t == FILL_TICKS - 120:
 			a.hauler.give(day)
-		a.step(crew if not crew.is_empty() else [p] as Array[Player])
+		a.step(crew if not crew.is_empty() else ([p] as Array[Player]))
 	a.spawning = not _alone
 	if _alone:
 		var others: Array[int] = []

@@ -133,10 +133,10 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | 키 | 하는 일 |
 |---|---|
 | WASD / 방향키 | 걷기 (기도 중에는 답) |
-| 마우스 + 좌클릭 | 조준, 든 것 쓰기 (누르고 있으면 반복). 물약은 마시기, 설치물은 놓기 |
+| 마우스 + 좌클릭 | 조준, 든 것 쓰기 (누르고 있으면 반복). 물약은 마시기, 설치물은 놓기. 혼자 하는 판에서 횃불을 들고 Shift + 클릭 = 여섯 칸 안의 마우스 밑으로 던져 세우기(`items/torch_throw.gd`, 켤 때마다 세 번 던질 때까지 든 이름 곁에 알려 준다. 필름은 `tools/desk-check/torch/`) |
 | 우클릭 | 지은 조각 철거 |
 | Q / E, 마우스 휠 | 핫바 왼쪽 / 오른쪽. 클래스 무기는 8번 칸 |
-| X | 무기 ↔ 마지막에 든 다른 것 |
+| X | 무기(부서진 것보다 성한 것 먼저) ↔ 마지막에 든 다른 것 |
 | G / Shift+G | 고른 칸 내려놓기 / 반만 (R83) |
 | Space | 대시. 휘두르기·마시기·스킬 동작 중에도 끊고 나간다(대시 캔슬) |
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반, G = 가방의 재료를 같은 것이 든 이 창고와 곁의 창고로 모두, 패드 Y: `Storage.stow`, 세션에서는 `Storage.stow_at`(요청 STOW). 넣을 것이 없으면 같은 키가 던전에 늘 챙기던 만큼 꺼낸다: `items/loadout.gd`, 세션에서는 `Loadout.fill_at`(요청 FILL, 물건마다 하나), 그림은 `tools/desk-check/refill/`와 `refill_session/`. 늘 챙기던 회복 물약이 하나도 없으면 던전 문이 말한다: `Loadout.out_of`, 그림은 `before_down/`. 가방 칸 우클릭, 패드 LT = 그때 남겨 둘 것: `ChestPanel.stays`. C(패드 R3) = 입은 한 벌과 이 창고에 마지막으로 벗어 둔 한 벌을 통째로 바꾸고, 한 번 더 누르면 처음으로(혼자 할 때 입은 것 말고 상의가 두 가지 이상 든 창고면 누를 때마다 다음 상의로 돈다: `Suit.in_turn`. 다음 상의와 그 재주가 줄 밑에 보인다): `items/suit.gd`, 캐릭터 파일의 `"suit"`, 세션에서는 요청 SUIT. 벗어 둔 것이 없으면 줄이 없고, 쫓는 적이 가까우면 안 된다. 찍는 것은 `tools/desk-check/suit/`. 겨누기만 해도 안내 글 옆에 가장 많이 든 것 셋이 보인다: `Storage.most_of`, 세션에서도), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
@@ -479,7 +479,7 @@ func run() -> Array[String]:
 - 상인은 불·얼음·땅 결정을 10분에 하나씩 판다(`SHOP_SELLS`의 끝, ● R116). 성자가 쓰러진 월드에서는 은광석도 10분에 셋, 하나 30닢에 판다(`SHOP_AFTER_SAINT`, `Shop.sells_now`, ● R113). 그 전에는 창에 보이지 않고 사려는 요청은 호스트가 거절한다. 물건은 목록의 끝에만 더한다. 옛 월드는 열 때 새 물건을 채우고(저장 시험의 `fitted`에 적는다), 목록의 길이가 다른 빌드끼리는 같은 세션에 들지 못한다(`WorldSnapshot`)
 - 모자(`Config.HAT_RECIPES`, `Gear.firm_against`): 상의와 방어를 나눠 갖고, 맞아도 하던 일이 끊기지 않게 한다. 철은 손으로 하는 일(마시기, 붓기, 정화, 일으키기), 은은 거기에 날아오는 것에 맞을 때 무엇이든. 입은 것은 모두 `Gear.wearing`으로 읽는다. 모자가 없던 때의 캐릭터 파일은 열 때 한 번 짝이 되는 모자를 받는다(`CharacterSave.give_hat`)
 - 원소 옮기기(`Crafting.Recipe.moves`, `Gear.follows`): 마법진에서 낮은 등급의 장비에 입힌 원소를 같은 무기나 같은 부위의 더 높은 등급으로 결정 없이 옮긴다. 옛 장비는 원소가 없어진다. 등급이 같으면 옮기지 못하고(부서질 때까지 이어진다는 ● R91을 비켜 가지 않게), 이미 원소가 있는 장비에는 덮지 않는다. 모루에서 더 나은 장비를 만들 때 옮길 원소가 있으면 알려 준다(`Main._say_move`)
-- 망치질(`items/hammer.gd`): 모루에서 장비를 고치거나 만든 뒤(`Hammer.heats`) 가장 밝을 때 한 번 더 누르면 그 물건은 다음 10번은 닳지 않는다. 세션에서는 화면을 보여 준 기계가 판정해 맞힌 것만 보내고(`CRAFT`의 맨 위 비트, `InputFrame.blow`), 호스트가 제 틱으로 앞뒤 12틱까지 받는다(`SessionHost._strike`). 망치질은 어느 쪽에서도 만들거나 고치거나 재료를 쓰지 않는다
+- 망치질(`items/hammer.gd`): 모루에서 장비를 고치거나 만든 뒤(`Hammer.heats`) 가장 밝을 때 한 번 더 누르면 그 물건은 다음 10번은 닳지 않는다. 세션에서는 화면을 보여 준 기계가 판정해 맞힌 것만 보내고(`CRAFT`의 맨 위 비트, `InputFrame.blow`), 호스트가 제 틱으로 앞뒤 12틱까지 받는다(`SessionHost._strike`). 망치질은 어느 쪽에서도 만들거나 고치거나 재료를 쓰지 않는다. 이어서 맞히면 소리가 네 음까지 올라간다(`CraftingPanel.in_time`): `--sfx-tour=craft_anvil,hammer_hit,hammer_miss`
 - 갑옷의 재주(`Gear.steady_piece`, `Gear.dash_cost`): 은은 오염 웅덩이에 움찔하지 않고, 희귀는 대시에 스태미나가 35 대신 28 든다. 부서지면 없다. 대시의 값은 전송하지 않는다: 호스트와 손님의 예측이 저마다 가방에서 읽는다(`Player.dash_cost`). 그래서 모두 새 빌드여야 맞는다: 옛 v28 빌드와 만나면 대시마다 스태미나가 7씩 어긋나고, 28~34에서는 대시가 되돌려진다(형식 29가 갈라 놓는다). 보기: `--test-gear=light`, `light_on`
 - 부서지면(`Hud._watch_wear`, 화면만) 이어서 쓸 예비를 말하고, 없으면 모루를 말한다: `Gear.spare`, `NamesKo.gear_broke`. 그림은 `tools/desk-check/broke/`(`broke_spare`)
 - 만든 것이 날아간다(`ui/made_view.gd`, 화면만): 제작 창의 줄에서 가방의 칸으로. 닿은 뒤(`Main.UP_AFTER_TICKS`) 더 나은 장비면 몸이나 헌 무기의 칸으로 간다(`Main._watch_up`, 규칙은 `Gear.to_take_up`, 그림은 `tools/desk-check/take_up/`). 소리와 같은 자리(`Hud._sounds`)에서 가방이 바뀐 것을 보고 정하므로 세션에서도 같다. 창이 열린 동안 주운 것과 받은 것은 날지 않는다(`MadeView.made_at`)

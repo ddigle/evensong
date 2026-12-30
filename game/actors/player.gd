@@ -148,6 +148,10 @@ var aim_point: Vector2 = Vector2.ZERO
 var aim_sector: int = Aim.Sector.SOUTH
 var aim_cell: Vector2i = Vector2i.ZERO
 var aim_active: bool = false
+## Offline (TorchThrow): Shift is down this tick, and the tile a click would throw the torch in his hand to (NOWHERE: it would not).
+var throws_far: bool = false
+var throw_cell: Vector2i = TorchThrow.NOWHERE
+var _click_far: bool = false  # as the click still waiting (_buffer_use) was made
 ## Test / screenshot aim: when set, the mouse is this far from the feet and the player always aims.
 var test_aim: Variant = null
 ## Players shown from received states (the other players on a client) hold what the state says;
@@ -382,6 +386,7 @@ func _physics_process(delta: float) -> void:
 	begin_tick()
 	if local_input and data != null:
 		if controls:
+			throws_far = TorchThrow.wanted()
 			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
 				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self))
@@ -696,6 +701,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if use_pressed:
 			_buffer_use = hold
 			_buffer_use_slot = inventory.selected
+			_click_far = throws_far
 		elif _buffer_use_slot != inventory.selected:
 			_buffer_use = 0  # the hotbar was switched since: that click was not for this item
 		if skill or skill_slot >= 0:
@@ -743,6 +749,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not mid_action()
 	var selected: ItemStack = inventory.selected_stack()
+	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
+			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
 	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
 	if prayer_role == Prayer.Role.PRAYING:
 		# M10a: praying. The move keys are the answers (they stay in the frame; step_frame does not move); nothing else starts:
@@ -840,6 +848,16 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.item = selected.id
 		else:
 			purify_refused.emit("dust", why_dust)
+	elif free and use_pressed and throw_cell != TorchThrow.NOWHERE:
+		var why_far: String = TorchThrow.refusal(data, sim_position, throw_cell)
+		if why_far.is_empty():
+			f.op = NetProtocol.Op.USE
+			f.slot = inventory.selected
+			f.cell = throw_cell
+			f.anim = RigData.Anim.THROW
+			f.item = selected.id
+		else:
+			use_refused.emit(why_far)
 	elif free and gear_on and use_pressed and selected != null and Gear.is_armor(selected.id):
 		equip_requested.emit(inventory.selected)  # M7a: Main puts it on (no frame, nothing to predict)
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
@@ -974,6 +992,8 @@ static func impact_tick_of(item: StringName, anim: int) -> int:
 		return Potions.impact_tick(anim)
 	if Capture.is_snare(item):
 		return Capture.impact_tick()  # M11b
+	if item == TorchThrow.TORCH:
+		return Potions.impact_tick(RigData.Anim.THROW)
 	if Purify.is_holy_water(item) or Dust.is_dust(item):
 		return Purify.impact_tick()
 	var farm_tick: int = Farming.impact_tick(item)  # M5a: the hoe tills, the watering can waters on their own frame
