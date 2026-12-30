@@ -419,7 +419,7 @@ func _check_altar() -> void:
 		ward.follow(a)
 		check_eq(ward.shown(), there.size(), "each is tied to it")
 		var end: Vector3 = ((ward.get_child(0) as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter(&"head")
-		check(Rect2(at.position * Config.TILE, at.size * Config.TILE).grow(1.0).has_point(Ground3D.px_of(end)) and end.y > 1.5, "on the altar, high over his head (%s)" % end)
+		check(Rect2(at.position * Config.TILE, at.size * Config.TILE).grow(1.0).has_point(Ground3D.px_of(end)) and end.y > 2.0, "on the altar, high over his head (%s)" % end)
 		ward.free()
 		a.damage_shrine(10)
 		check_eq(a.shrine_hp, Config.SHRINE_HP - 15, "half of a blow")
@@ -438,6 +438,13 @@ func _check_altar() -> void:
 		there[-1].keeper = true
 		there[-1].has_target = false
 		check(not Runner._can_be_called(there[-1]) and Runner._can_be_called(other), "nor is he called away")
+		var before: Dictionary[Vector2i, int] = {}
+		for c: Vector2i in [Vector2i(-1, 0), Vector2i(3, 0), Vector2i(0, -1), Vector2i(1, -1), Vector2i(2, -1)] as Array[Vector2i]:
+			before[at.position + c] = d.get_value(WorldData.Layer.WALL, at.position + c)
+			d.set_value(WorldData.Layer.WALL, at.position + c, Walls.pack(Walls.KIND_STONE, 0))
+		check(ShrineWatch.ground(a, [p] as Array[Player], at, p) != Walls.NO_CELL, "walled in at its back: still ground before it")
+		for c: Vector2i in before:
+			d.set_value(WorldData.Layer.WALL, c, before[c])
 		SpreadTest.put(d, a.damage_shrine(9999))
 		check(a.shrine_hp > 0 or ShrineWatch.stones(a).is_empty(), "broken: none stands")
 		run.call(1)
