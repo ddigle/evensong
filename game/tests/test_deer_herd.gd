@@ -9,6 +9,8 @@ func run() -> Array[String]:
 	_check_days()
 	_check_crossing(Village.Kind.OAK, 3, 14)
 	_check_crossing(Village.Kind.RIVER, 5, 21)
+	_check_leaving(Village.Kind.OAK, 3)
+	_check_leaving(Village.Kind.RIVER, 8)
 	_check_fright()
 	_check_shut_in()
 	_check_kill()
@@ -80,6 +82,41 @@ func _check_crossing(kind: Village.Kind, s: int, day: int) -> void:
 	check(DeerHerd.members(h).is_empty(), "%s: gone by the dusk" % what)
 	check_eq(bad, 0, "%s: never in the light, in a wall or on corrupted ground" % what)
 	check(h.waiting.is_empty(), "%s: nobody is to come in their place" % what)
+
+
+## With somebody after them as the dusk comes, one of them far behind: nobody is gone from before his eyes, and all of them are once he lets them be.
+func _check_leaving(kind: Village.Kind, s: int) -> void:
+	var what: String = "%s seed %d" % [Village.Kind.keys()[kind], s]
+	var h: Creatures = _world(kind, s)
+	var me: Player = _player(h, h.data.altar_center_px() + Vector2(0.0, 40.0))
+	_pass(h, 14, 0, DeerHerd.UNTIL - 300, [me])
+	var last: CreatureSim = DeerHerd.members(h)[-1]
+	last.pos = h.deer._trail[0] if not h.deer._trail.is_empty() else last.pos
+	var there: Array[CreatureSim] = DeerHerd.members(h)
+	var before: int = there.size()
+	var seen: int = 0
+	var vanished: int = 0
+	for t: int in range(DeerHerd.UNTIL - 300, DeerHerd.UNTIL + 1500):
+		if not there.is_empty():
+			var near: CreatureSim = there[0]
+			for c: CreatureSim in there:
+				if c.pos.distance_to(me.sim_position) < near.pos.distance_to(me.sim_position):
+					near = c
+			var way: Vector2 = near.pos - me.sim_position
+			me.sim_position += way.limit_length(1.2 if t > DeerHerd.UNTIL - 299 else INF)
+		h.deer.tell(14, t)
+		h.step([me])
+		var now: Array[CreatureSim] = DeerHerd.members(h)
+		for c: CreatureSim in there:
+			if DeerHerd._seen(c.pos, [me], h.data, 0.0):
+				seen += 1
+				vanished += 0 if now.has(c) else 1
+		there = now
+	check(before == DeerHerd.MANY and seen > 1500, "%s: he has them before him: %d" % [what, seen])
+	check_eq(vanished, 0, "%s: none is gone from before his eyes" % what)
+	me.sim_position = h.data.altar_center_px() + Vector2(0.0, 40.0)
+	_pass(h, 14, DeerHerd.UNTIL + 1500, DeerHerd.UNTIL + 3000, [me])
+	check(DeerHerd.members(h).is_empty(), "%s: gone once he lets them be" % what)
 
 
 ## A herd about its first meadow, everybody far off.

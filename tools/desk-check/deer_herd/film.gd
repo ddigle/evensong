@@ -1,8 +1,10 @@
 extends SceneTree
 ## Films the deer that cross the fields together (DeerHerd) on their first day: the morning's note, the herd at its first meadow, on the way in a file, the
-## moment one takes fright and all of them run, him driving them against the altar's light, and one breaking out past him. For list.txt:
+## moment one takes fright and all of them run, him driving them against the altar's light, and those by him as the dusk comes.
+## For new.txt and old.txt (the new map, the old one):
 ##   script|film.gd|--map=new --seed=8 --test-altar-tier=1 --test-no-spawns --tag=river
-## Pictures: OUT/deer_<told | graze | file | fright | run_a..run_c | driven><tag>.png (--tag=<word>)
+##   script|film.gd|--seed=5 --village=oak --test-altar-tier=1 --test-no-spawns --tag=oak
+## Pictures: OUT/deer_<told | graze | file | fright | run_a..run_c | driven | leave_a | leave_b><tag>.png (--tag=<word>)
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -56,6 +58,12 @@ func _go() -> void:
 		_step_toward(DeerHerd._midst(mine).pos)
 		await physics_frame
 	await _shot("driven")
+	_main.day_clock.set_ticks(DeerHerd.UNTIL - 10)  # the dusk comes and he stands by them
+	await _wait(5)
+	_by(herd, 90.0)
+	for part: String in ["a", "b"]:
+		await _wait(120)
+		await _shot("leave_" + part)
 	quit()
 
 
