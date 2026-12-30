@@ -320,6 +320,24 @@ func _check_heretic_poison() -> void:
 	check(last != null and last.killed and last.by_id == 88, "the kill is the thrower's")
 	check(not h.poisoned(), "a dead heretic's poison ends")
 	check(not a.poison_heretic(h, 2, 300), "a dead one is not poisoned again")
+	# From farther than it sees: it notices the thrower as it does who shoots it (R84), once and not at each poison tick; a poison of nobody's says nothing.
+	var c: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(10, 16)), HereticSim.KNIFE, true)
+	var p: Player = add_node(Player.new()) as Player
+	p.setup(d, "herbalist", c.pos + Vector2(c.num("sight_px") + 40.0, 0))
+	a.poison_heretic(c, 1, 600)
+	check(c.alert_by == 0 and c.alert_ticks == 0 and c.met.is_empty(), "a poison of nobody's")
+	c.look_now = false
+	c.clock = Config.HERETIC_RETARGET_TICKS * 100 - c.id + 2  # its own next look is some ticks off
+	a.poison_heretic(c, 1, 600, p.get_instance_id())
+	check(c.alert_by == p.get_instance_id() and c.alert_ticks == Config.HERETIC_ALERT_TICKS, "it knows who threw it")
+	check_eq(c.met.keys(), [p.get_instance_id()], "an elite: he fought it (Collection)")
+	a.step([p] as Array[Player])
+	check(c.has_target and c.target_id == p.get_instance_id(), "and is after him at once, %.0f px off" % c.pos.distance_to(p.sim_position))
+	c.alert_ticks = 0
+	for t: int in Config.POISON_INTERVAL_TICKS + 1:
+		a.step([p] as Array[Player])
+	check(c.alert_ticks == 0 and c.hp < c.max_hp(), "a poison tick is no new alarm")
+	a.heretics.erase(c)
 	# An attack it started goes on through a poison tick (no stagger), and refresh keeps the stronger.
 	var b: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(20, 10)))
 	b.state = HereticSim.State.ATTACK

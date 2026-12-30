@@ -1435,9 +1435,40 @@ func _check_shut_out(main: Main) -> void:
 			check_eq(shown, PackedStringArray([click, NamesKo.PROMPT_PILLAR]), "a miner with a pickaxe at a whole pillar")
 		else:
 			check(shown.is_empty() or shown[1] != NamesKo.PROMPT_PILLAR, "a paladin at it: no pillar words (%s)" % [shown])
+	_check_dead_boss_pillars(main, fight, miner, reach)
 	p.inventory.clear()
 	p.action_anim = -1
 	main.travel(Config.MAP_SURFACE)
+
+
+## The boss dead, the pillars still standing fall on nobody: nothing says that they would.
+func _check_dead_boss_pillars(main: Main, fight: BossFight, miner: Player, reach: float) -> void:
+	for alive: bool in [true, false]:
+		if not alive:
+			fight.sim.hp = 0
+			fight.sim.state = BossSim.State.DEAD
+		miner.action_item = &"bow"
+		fight.pillars[0].refused_ticks = Config.PILLAR_REFUSED_SHOW_TICKS
+		check_eq(RequestHint.shut_out(miner, null, fight, reach)[1], "pillar" if alive else "", "a miner's bow at a pillar, its boss alive: %s" % alive)
+		var shown: PackedStringArray = main.prompt_for(miner)
+		check_eq(not shown.is_empty() and shown[1] == NamesKo.PROMPT_PILLAR, alive, "his pickaxe's words")
+		for offline: bool in [true, false]:
+			fight.set_pillar_hits(1, BossFight.Pillar.hits_per_state() - 1)  # the next blow cracks it
+			fight.take_events()
+			main._watch_boss(fight)
+			main._pillar_said = false
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			fight.blow(1, miner.get_instance_id(), true)
+			if offline:
+				main._log_boss(main.arenas[Config.MAP_DUNGEON])
+			else:
+				main._watch_boss(fight)
+			check_eq(main.hud._note_texts.has(NamesKo.PILLAR_DEBRIS), alive, "what its fall does, offline: %s" % offline)
+	fight.reset("test")
+	fight.take_events()
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 
 
 ## The nearest tile west or south of `from` with nothing on it nor on the tile south of it.

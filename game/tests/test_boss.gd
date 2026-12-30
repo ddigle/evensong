@@ -1534,7 +1534,18 @@ func _check_pillar_ground() -> void:
 	saved.home = under.pos
 	saved.hp = under.hp
 	rec.heretics.append(saved)
+	# So is whoever stands or lies there (fallen in the fight).
+	var on_it: Player = player(d, "paladin", Arena.spawn_feet(tile))
+	var fallen: Player = player(d, "cleric", Arena.spawn_feet(tile))
+	fallen.vitals.hp = 0
+	var beside: Player = player(d, "miner", Arena.spawn_feet(tile + Vector2i(3, 0)) + Vector2(3, 1))
+	var stays: Vector2 = beside.sim_position
+	a.boss.players_now = func() -> Array[Player]: return [on_it, fallen, beside]
 	a.boss.reset("test")
+	a.boss.players_now = Callable()
+	for p: Player in [on_it, fallen]:
+		check(Movement.can_stand(d, p.sim_position) and p.sim_position.distance_to(Arena.spawn_feet(tile)) < 40.0, "reset: a %s on the rubble stands beside the pillar" % p.class_id())
+	check_eq(beside.sim_position, stays, "one beside it is not moved")
 	check(d.blockers.has(tile) and Movement.can_stand(d, under.pos) and under.pos.distance_to(Arena.spawn_feet(tile)) < 40.0, "reset: a heretic on the rubble stands beside the pillar")
 	WorldSave.apply_arena(a, rec)
 	check(a.heretics.size() == 1 and Movement.can_stand(d, a.heretics[0].pos), "loaded with the pillar whole again: beside it too")
