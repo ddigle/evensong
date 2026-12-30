@@ -9,6 +9,8 @@ var grown: NamesKo.Grown = NamesKo.Grown.NONE
 ## The middle (px) of this morning's ring of mushrooms and of yesterday's with herbs in it now (INF: none).
 var ring_at: Vector2 = Vector2.INF
 var kept_at: Vector2 = Vector2.INF
+## The first dungeon's entrance (px), when herbs came up round it this morning (INF: none).
+var herbs_at: Vector2 = Vector2.INF
 ## What a villager's tale brought since the day before, by whose it is, and where it stands.
 var tales: Dictionary[StringName, Vector2] = {}
 ## For the log.
@@ -16,8 +18,9 @@ var says: PackedStringArray = []
 
 
 ## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
-## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit).
-static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable) -> Morning:
+## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit). `quiet`: the first dungeon's heretic shrine is broken (CorruptionSpread.entrance_open): herbs grow
+## by its entrance (WildGrowth.by_entrance). The world played alone tells that so far, a session's host does not.
+static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
 		return out
@@ -27,7 +30,7 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	if not kept.is_empty():
 		out.kept_at = middle_px(kept[0].cell)
 	var rained: bool = WildGrowth.rained_on(data.world_seed, day - 1)
-	var wild: Array[EditLog.WorldEdit] = WildGrowth.edits(data, day, rained, bodies)
+	var wild: Array[EditLog.WorldEdit] = WildGrowth.edits(data, day, rained, bodies, quiet)
 	_put_all(wild, put)
 	var herbs: int = WildGrowth.count_of(wild, &"wild")
 	var mushrooms: int = WildGrowth.count_of(wild, &"mushroom")
@@ -36,6 +39,14 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	_put_all(ring, put)
 	if not ring.is_empty():
 		out.ring_at = middle_px(ring[0].cell - WildGrowth.RING[0])
+	var by_way: Array[EditLog.WorldEdit] = []
+	if quiet:
+		by_way = WildGrowth.by_entrance(data, day, bodies)
+	_put_all(by_way, put)
+	if not by_way.is_empty():
+		var way: Rect2i = SurfaceGen.entrance_rect(data)
+		out.herbs_at = (Vector2(way.position) + Vector2(way.size) / 2.0) * Config.TILE
+		out.says.append("EVENSONG_WILD entrance=%d" % by_way.size())
 	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(data, day, bodies)
 	_put_all(sown, put)
 	out.says.append("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms,
