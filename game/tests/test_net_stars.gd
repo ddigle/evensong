@@ -148,7 +148,7 @@ func _check_guides() -> void:
 	var p: WorldProgress = r.host.world_progress()
 	p.altar_tier = 1
 	p.day_tier = 1
-	p.day = LampEvening.FROM_DAY
+	p.day = LampEvening.next(d.world_seed)
 	r.host.day.set_ticks(LampEvening.FROM + 10)
 	var a: Client = _join(r, 101, "archer", null, false)
 	_tick(r, 2 * r.delay + 8)

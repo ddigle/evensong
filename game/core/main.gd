@@ -8546,14 +8546,14 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the seventh favour of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
+## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the favour that brings it (VillageTales.gives) of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
 ## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
 		print("EVENSONG_TEST_TALE no village here")
 		return
 	raise_village(true)
-	world_progress().tales[id] = VillageTales.GIVES
+	world_progress().tales[id] = VillageTales.gives(id)
 	world_progress().served.erase(id)
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)

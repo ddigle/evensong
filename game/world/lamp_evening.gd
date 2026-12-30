@@ -1,6 +1,6 @@
 class_name LampEvening
 extends RefCounted
-## The evening the village's lamps are lit by hand (docs/design/life-first.md, ○): every seventh day they do not come on by themselves at dusk. Whoever lights
+## The evening the village's lamps are lit by hand (docs/design/life-first.md, ○): every seventh day (or the next after it that no pilgrim and no procession takes) they do not come on by themselves at dusk. Whoever lights
 ## them all before night (F beside each, FKey.Does.LAMP) has twice the herbs and mushrooms come up next morning (WildGrowth.edits). Those left out come on
 ## by themselves as the night begins: nothing is lost, and the night looks as ever.
 ## Which are lit is known to this game alone: one loaded at dusk has them all out again. Saved is only that they were all lit (WorldProgress.MARK_LAMPS).
@@ -66,13 +66,31 @@ var _lit_at: Dictionary[int, int] = {}
 var _whole_at: int = -1
 
 
-static func due(day: int) -> bool:
-	return day >= FROM_DAY and (day - FROM_DAY) % EVERY == 0
+## Whether day `day` of world `world_seed` has one: every EVERY days from FROM_DAY on, or, where that is a pilgrim's or a procession's, the first day after it
+## that is neither's (docs/design/life-days.md, ○): the dusk asks one thing of him. The next is counted from the seventh day, not from the one it was put off to.
+static func due(world_seed: int, day: int) -> bool:
+	if day < FROM_DAY or _is_taken(world_seed, day):
+		return false
+	for d: int in range(day - (day - FROM_DAY) % EVERY, day):
+		if not _is_taken(world_seed, d):
+			return false
+	return true
+
+
+static func _is_taken(world_seed: int, day: int) -> bool:
+	return PilgrimRoad.comes(day) or Procession.comes(world_seed, day)
+
+
+## The first such day from `day` on.
+static func next(world_seed: int, day: int = FROM_DAY) -> int:
+	while not due(world_seed, day):
+		day += 1
+	return day
 
 
 ## Whether day `day` of surface `data` has such an evening, and they were not all lit yet.
 static func awaits(data: WorldData, day: int) -> bool:
-	return due(day) and data != null and data.progress != null and not data.progress.marked(WorldProgress.MARK_LAMPS) and not posts_of(data).is_empty()
+	return data != null and due(data.world_seed, day) and data.progress != null and not data.progress.marked(WorldProgress.MARK_LAMPS) and not posts_of(data).is_empty()
 
 
 ## The lamps of `data`'s village (none: it has no such lamps).

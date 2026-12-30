@@ -1,0 +1,2 @@
+script|film.gd|--seed=8 --test-altar-tier=2 --test-no-creatures --weather=clear --tag=oak
+script|film.gd|--map=new --seed=8 --test-altar-tier=2 --test-no-creatures --weather=clear --tag=river
