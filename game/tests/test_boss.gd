@@ -343,6 +343,26 @@ func _check_wake_and_scaling() -> void:
 	run_world(a3, [archer] as Array[Player], 90)
 	check(a3.boss.sim.awake(), "an arrow wakes it")
 	check_eq(boss_lost(a3), Combat.attack_for(&"bow").damage, "and lands")
+	# So does the first thing that reaches it from past where one wakes it, in its room: an arrow, a thrown poison. Not before it does.
+	for thrown: bool in [false, true] as Array[bool]:
+		var df: WorldData = open_dungeon()
+		var af: Arena = fight_on(df, test_room())
+		af.boss.wakes_within = near
+		var from: Player = player(df, "herbalist" if thrown else "archer", near_home(af, Vector2(-near - 16, 0)))
+		var one: Array[Player] = [from]
+		run_world(af, one, 30)
+		check(af.boss.room.holds(from.sim_position) and af.boss.sim.state == BossSim.State.SLEEP, "in its room, and it sleeps")
+		if thrown:
+			af.throw_potion(from, &"potion_poison", ItemDB.Grade.COMMON, Combat.body_point(af.boss.sim.pos))
+		else:
+			af.player_attack(from, &"bow", aim_at_boss(from, af), one)
+		var slept: int = 0
+		while not af.boss.sim.awake() and slept < 90:
+			check(boss_lost(af) == 0 and not af.boss.sim.poisoned(), "nothing has reached it yet")
+			run_world(af, one, 1)
+			slept += 1
+		check(slept > 1 and slept < 90 and af.boss.stat("woke") == 1, "%s wakes it (after %d ticks)" % ["a thrown poison" if thrown else "an arrow", slept])
+		check(af.boss.sim.poisoned() if thrown else boss_lost(af) == Combat.attack_for(&"bow").damage, "as it lands")
 	# HP by the players on its map when it wakes: x (1 + 0.8 (n - 1)), n capped at 9.
 	for n: int in [1, 2, 4, 9, 12]:
 		var want: int = roundi(Config.BOSS["hp_base"] * (1.0 + Config.BOSS["hp_per_player_pct"] / 100.0 * (mini(n, 9) - 1)))
