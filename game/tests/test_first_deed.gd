@@ -214,6 +214,7 @@ func _told(main: Main, id: StringName) -> int:
 	check_eq(early, 0, "%s: not told over what came with it" % id)
 	hud._note_texts.clear()
 	hud._note_until.clear()
+	hud._since_fight = Config.NOTE_CALM_TICKS
 	hud._calm = Config.NOTE_CALM_TICKS  # the pause before it is over
 	main._physics_process(TICK)
 	var told: int = _said(main, _word(id))

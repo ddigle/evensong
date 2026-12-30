@@ -748,8 +748,9 @@ func quiet() -> bool:
 
 ## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none), how long it stays].
 var _kept_back: Array[Array] = []
-## Whether he is in a fight (calm): what can wait is kept back then. A warning and what he is to do now never are.
+## Whether he is in a fight, or was till just now (calm): what can wait is kept back then. A warning and what he is to do now never are.
 var fighting: bool = false
+var _since_fight: int = Config.NOTE_CALM_TICKS  # ticks
 var _calm: int = 0  # ticks without a fight and with nothing to read
 
 
@@ -776,8 +777,9 @@ func _words_of(kept: Array) -> String:
 
 ## Once a tick (Main._guide_tick), `foes`: a foe that is after somebody is near. What was kept back is said once that is over: one at a time, each after a pause.
 func calm(foes: bool) -> void:
-	fighting = foes or boss_ratio >= 0.0
-	_calm = 0 if fighting or not quiet() else _calm + 1
+	_since_fight = 0 if foes or boss_ratio >= 0.0 else _since_fight + 1
+	fighting = _since_fight < Config.NOTE_CALM_TICKS  # what the last blow brings (an entry is counted a tick later) is of the fight
+	_calm = 0 if _since_fight == 0 or not quiet() else _calm + 1
 	say_kept_back(_calm >= Config.NOTE_CALM_TICKS)
 
 
