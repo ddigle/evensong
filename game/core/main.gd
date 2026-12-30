@@ -2347,6 +2347,7 @@ func step_folk() -> void:
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
+		_village_calls = &""
 		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
@@ -2370,6 +2371,7 @@ func step_folk() -> void:
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
+		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 	if visit != null:
@@ -5173,7 +5175,24 @@ func _update_next_step() -> void:
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
-		hud.show_next_step(step[1], step[0], _errand_hint(errand) if errand != null else "")
+		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
+
+
+## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
+var _village_calls: StringName = &""
+
+
+## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
+## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
+## way in the advice comes first again: what he goes down with is settled there.
+func _row_under(e: Errand) -> String:
+	var says: String = _errand_hint(e)
+	if not e.up or not e.advises() or _village_calls.is_empty() or e.way.is_empty() and not says.is_empty():
+		return says
+	var arena: Arena = arena_here()
+	if arena == null or Breath.in_fight(arena, player):
+		return says
+	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
 
 
 ## Whether another player of this game is the miner, whoever sees him.
@@ -5569,6 +5588,10 @@ class Errand:
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
 		others = p_others
+
+	## The row has nothing to say, or what he can go without: the potions and the herbs for the leader.
+	func advises() -> bool:
+		return wants.is_empty() or wants == &"potion_healing"
 
 	func sold_out() -> bool:
 		return shop != null and not wants.is_empty() and shop.left_of(wants) <= 0

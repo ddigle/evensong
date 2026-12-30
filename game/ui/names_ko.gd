@@ -1003,6 +1003,9 @@ const HOW_BAG: String = "가방에 팔 것 {n}닢"
 const HOW_TREE: String = "나무 한 그루에 {n}닢"
 const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
 const HOW_WITHOUT: String = "없이 가도 됩니다"
+## The same row where that is only advice, or nothing: what the village has today that he was not told of yet (VillagerTalk.Visit.calls).
+const HINT_ASKS: String = "{who}의 부탁을 들어주면 은화를 받습니다"
+const HINT_LAMPS: String = "오늘 해 질 녘에 마을의 등을 켭니다"
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
