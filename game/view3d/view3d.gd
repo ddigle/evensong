@@ -37,6 +37,7 @@ const SKY_SEC: float = 2.5
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
+const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
 const CAVE_SHADOWS: int = 3
@@ -1405,6 +1406,9 @@ func _light(_delta: float) -> void:
 		if _dark > 0.0:
 			_darken(0.0)
 		_set_hour(hour, dawn)
+		if town == null:  # else Town3D.air_into's. By this night's faint moon nobody turns to it (card.gdshader): his own lamp would light one side of him
+			var turning: float = smoothstep(TURN_NO_MORE, 0.5, hour) if sun.visible and sun.shadow_enabled else 0.0
+			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z * turning)
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)
