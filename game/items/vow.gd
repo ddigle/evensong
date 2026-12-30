@@ -4,8 +4,8 @@ extends RefCounted
 ## waking to its fall, the player's silver weapon goes by that deed's name from then on: the name is the character's, not the weapon's, so none is lost with a
 ## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. The tomb's root is
 ## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
-## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
-## file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
+## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told that one was taken or
+## broken, only of the name that comes of it (NetSession.tell_deeds). The character file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
 ## What a character did who began again with empty hands (Afresh) is kept here too: it gives names as well, and so does what he did first in iron (FirstDeed).
 ## Those last ones his iron weapon goes by too (names_it).
 
@@ -204,7 +204,11 @@ static func names_it(item: StringName, class_id: String, id: StringName) -> bool
 
 
 static func is_iron(item: StringName, class_id: String) -> bool:
-	return Element.plain(item) == StringName(String(Combat.class_weapon(class_id)) + "_t1")
+	return Element.plain(item) == iron(class_id)
+
+
+static func iron(class_id: String) -> StringName:
+	return StringName(String(Combat.class_weapon(class_id)) + "_t1")
 
 
 static func silver(class_id: String) -> StringName:

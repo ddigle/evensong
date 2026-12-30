@@ -125,6 +125,8 @@ func setup(p_arena: Arena, p_entities: Node2D) -> void:
 	entities = p_entities
 	if arena != null and arena.herd != null:
 		CreatureView.warm()  # M11 creature art review: the sheets now, not on the first creature's frame
+	if arena != null and arena.map_id != Config.MAP_SURFACE:  # those who live there, before twelve of them come at once (Ambush)
+		HereticArt.warm((Config.HERETIC_MIX[arena.mix_key()] as Dictionary).keys())
 	if arena != null and arena.boss != null:
 		boss_view = BossFightView.new()  # M12a
 		boss_view.name = &"BossFight"
