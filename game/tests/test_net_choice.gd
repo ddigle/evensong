@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	await _check_late()
 	await _check_raise()
 	await _check_marks()
+	await _check_left()
 	for cls: String in Config.CHOICE_SKILLS:
 		await _check_class(cls)
 	await _check_dungeon()
@@ -181,9 +182,43 @@ func _check_marks() -> void:
 	arena.hit_heretic(h, 1, hm(r, c).player.get_instance_id())
 	watch(r, 2)
 	check(not c.s.client.combat.marks.is_empty() and not c.s.client.combat.casts_on.is_empty(), "setup: a new mark and the stars still falling")
+	arena.casts.list.clear()
+	check(arena.casts.marked(hm(r, c).player, h), "setup: the host has the mark too")
 	r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
 	_tick(r, 1)
 	check(c.s.local.map_id == Config.MAP_DUNGEON and c.s.client.combat.marks.is_empty() and c.s.client.combat.casts_on.is_empty(), "below: neither")
+	r.host.move_to_map(hm(r, c), Config.MAP_SURFACE)
+	hm(r, c).player.teleport(f + Vector2(40, 0))
+	_tick(r, 2)
+	check(h.alive() and not arena.casts.marked(hm(r, c).player), "up again at once: gone on the host too")
+	_free_rig(r)
+
+
+## What somebody cast who is gone comes down all the same, and on the others' screens it is not his who came into the slot.
+func _check_left() -> void:
+	var r: Rig = _rig(MINER)
+	await await_frames(1)
+	r.host.collection().choose(Config.CLASSES.find(PALADIN), Skills.num_i(Skills.JUDGEMENT, "number"))
+	var lit: Vector2 = Arena.spawn_feet(south_of_altar(r, 5))
+	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var goes: Client = _join(r, 101, PALADIN, lit)
+	var stays: Client = _join(r, 102, ARCHER, lit + Vector2(30, 0))
+	watch(r, 8)
+	press(r, null, goes, key_at(Skills.Slot.CHOICE, lit + Vector2(0, 40)))
+	check(tick_until(r, func() -> bool:
+		draw_all(r)
+		return not mirrored(stays).is_empty(), 90) < 90, "left: the one who stays sees it")
+	var m: NetMember = hm(r, goes)
+	var slot: int = m.slot
+	check(mirrored(stays)[0].owner_id == stays.s.members[slot].player.get_instance_id(), "left: setup: as his who cast it")
+	goes.ticking = false
+	r.host.on_peer_disconnected(goes.peer)
+	_tick(r, 2)
+	var comes: Client = _join(r, 103, CLERIC, lit + Vector2(-30, 0))
+	_tick(r, 2)
+	draw_all(r)
+	check(hm(r, comes).slot == slot and stays.s.members.has(slot) and not arena.casts.list.is_empty(), "left: setup: another has his slot, and it still stands")
+	check(not mirrored(stays).is_empty() and mirrored(stays)[0].owner_id == 0, "left: it is nobody's now, not the newcomer's")
 	_free_rig(r)
 
 
