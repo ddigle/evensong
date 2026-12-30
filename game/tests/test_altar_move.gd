@@ -207,6 +207,8 @@ func _check_place_rules() -> void:
 	var inside: Vector2 = AltarMove.centre_px(r)
 	var outside: Vector2 = Vector2(r.position.x * 16 - 6, inside.y)
 	check_eq(AltarMove.place_refusal(data, r, [inside] as Array[Vector2]), WorldItems.WHY_BODY, "someone's feet under it")
+	check_eq(AltarMove.place_refusal(data, r, [inside, outside] as Array[Vector2], [], inside), WorldItems.WHY_SELF, "the carrier's own alone: said so")
+	check_eq(AltarMove.place_refusal(data, r, [inside, inside + Vector2(4, 0)] as Array[Vector2], [], inside), WorldItems.WHY_BODY, "his and another's: somebody stands there")
 	check_eq(AltarMove.place_refusal(data, r, [outside] as Array[Vector2]), "", "feet beside it")
 	# The spawn slots: a table on slot 0, a rect whose slots leave the map.
 	var slot0: Vector2i = Aim.feet_cell(AltarMove.slot_feet(r)[0])
@@ -810,6 +812,12 @@ func _check_main_holds() -> void:
 		"an archer downed beside the paladin")
 	_tick(main, p, centre_of(stand + Vector2i(0, -1)), 1, false)
 	check_eq(main.prompt_for(p)[1], "소생", "aimed at the altar beside him: the prompt says the revive")
+	main.prayer.meditators[ally.get_instance_id()] = 0
+	check(main.prayer.blocks_lift(), "somebody meditates meanwhile")
+	main.hud.clear_refusal()
+	main._say_lift_refused()
+	check(main.hud.refused_now().is_empty(), "the hold is the revive: no word of the altar (%s)" % main.hud.refused_now())
+	main.prayer.meditators.clear()
 	var revived_at: int = -1
 	var lifted_at: int = -1
 	for i: int in Config.REVIVE_TICKS + Config.ALTAR_PICKUP_HOLD_TICKS + 20:

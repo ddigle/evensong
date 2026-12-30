@@ -2903,7 +2903,7 @@ func _altar_place(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, frame.cell)
 	var bodies: Array[Vector2] = bodies_on(m.map_id)
 	bodies.append_array(creature_feet(m.map_id))  # M11 review: a creature under the footprint could never walk out
-	var why: String = AltarMove.place_refusal(p.data, rect, bodies, heretic_feet(m.map_id))
+	var why: String = AltarMove.place_refusal(p.data, rect, bodies, heretic_feet(m.map_id), p.sim_position)
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return

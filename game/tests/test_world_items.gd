@@ -118,6 +118,20 @@ func _check_rules() -> void:
 	full.add(&"sword", 1)
 	full.add(&"bow", 1)
 	check_eq(WorldItems.pickup(data, feet, "herbalist", full, Vector2i(6, 4)).why, WorldItems.WHY_FULL, "full inventory")
+	# What lies under a plant he has no room for (loop-fix): the drop, if that fits; the plant stays.
+	EditLog.apply_to_data(data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(9001, &"sword", 1, 0, Vector2i(6 * 16 + 8, 4 * 16 + 8))))
+	check_eq(WorldItems.pickup(data, feet, "herbalist", full, Vector2i(6, 4)).why, WorldItems.WHY_FULL, "neither fits: full")
+	EditLog.apply_to_data(data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(9002, &"meat", 3, 0, Vector2i(6 * 16 + 8, 4 * 16 + 8))))
+	var some: Inventory = Inventory.new(2, 2)
+	some.add(&"sword", 1)
+	some.add(&"meat", 1)
+	var under: WorldItems.Outcome = WorldItems.pickup(data, feet, "herbalist", some, Vector2i(6, 4))
+	check(under.ok() and under.item == &"meat" and some.count_of(&"meat") == 4 and not under.gathered, "the meat under it is taken (%s %s)" % [under.item, under.why])
+	check(not WorldItems.gatherable_at(data, Vector2i(6, 4)).is_empty(), "the plant stays")
+	var plant_first: WorldItems.Outcome = WorldItems.pickup(data, feet, "herbalist", Inventory.new(), Vector2i(6, 4))
+	check(plant_first.gathered, "with room for it the plant comes first, as before")
+	for id: int in [9001, 9002] as Array[int]:
+		EditLog.apply_to_data(data, EditLog.WorldEdit.drop_remove(id))
 	# Drops: drop 5 of 12 stones, pick them up whole, then in part.
 	var me: Inventory = Inventory.new()
 	me.add(&"stone_a", 12)
