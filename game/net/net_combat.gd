@@ -1641,6 +1641,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.trick = a.e.trick
 	h.torch = a.e.torch
 	h.laden = a.e.laden
+	h.keeper = a.e.keeper
 	h.spent = n.e.spent
 	h.oath = false
 	h.ring = false

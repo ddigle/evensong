@@ -1,8 +1,9 @@
 extends "res://tools/fight_bot.gd"
 ## One player alone at one of the surface's small shrines (CorruptionSpread, Config.ASH_SHRINE_HP) by day or night: the land has filled for half a minute, he
 ## starts START_PX off on the altar's side, breaks it, and has won once it is broken and nobody he woke is left near him.
-##   godot --headless --path game --script res://tools/shrine_bot.gd -- (fight_bot.gd's flags) [--time=day|night] [--first=foes|shrine] [--alone]
-## --first: whom he goes at while both are there (a foe that stands before him he fights in any case). --alone: nobody comes of himself. A line ends with when it
+##   godot --headless --path game --script res://tools/shrine_bot.gd -- (fight_bot.gd's flags) [--time=day|night] [--first=foes|shrine] [--alone] [--after]
+## --first: whom he goes at while both are there (a foe that stands before him he fights in any case). --alone: nobody comes of himself. --after:
+## another of the world's is broken already (Config.WATCH). A line ends with when it
 ## broke, how many were within sight of it as he set out, how many fell.
 
 const FILL_TICKS: int = 30 * 60
@@ -68,6 +69,7 @@ class Breaker:
 var _time: String = "day"
 var _shrine_first: bool = false
 var _alone: bool = false
+var _after: bool = false
 var _of: CorruptionSpread.Source = null
 var _t: int = 0
 var _broke: int = -1
@@ -75,7 +77,7 @@ var _about: int = 0
 
 
 func title() -> String:
-	return "shrine@%s%s" % [_time, " alone" if _alone else ""]
+	return "shrine@%s%s" % [_time, (" alone" if _alone else "") + (" after" if _after else "")]
 
 
 func own_flag(flag: String, value: String) -> bool:
@@ -88,6 +90,9 @@ func own_flag(flag: String, value: String) -> bool:
 			return value in ["foes", "shrine"]
 		"--alone":
 			_alone = true
+			return true
+		"--after":
+			_after = true
 			return true
 	return false
 
@@ -109,6 +114,8 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 		return "no shrine stands"
 	var stand: Array[int] = a.spread.standing_shrines()
 	_of = a.spread.sources[stand[world_seed % stand.size()]]
+	if _after:
+		a.spread.sources[stand[(world_seed + 1) % stand.size()]].hp = 0
 	var from: Vector2 = Vector2.ZERO
 	var toward: float = _of.centre_px().angle_to_point(a.safe.center)
 	for k: int in 32:

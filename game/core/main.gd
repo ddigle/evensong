@@ -4735,7 +4735,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_prayer_ours = near
 	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours \
 			or note in [NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE] and not (_prayer_ours or near) \
-			or note == NetProtocol.Note.PACK_HOWLS and not near:
+			or note in [NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.SHRINE_CRIES] and not near:
 		return
 	var friend: String = ""
 	if _in_session() and net.members.has(n) and net.members[n] != net.local:
@@ -4794,6 +4794,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.PACK_HOWLS and map == current_map:
 		Sfx.carried(&"hound_growl", WayMap.middle_of(cell), SfxEars.HOWL_HIGHER, Config.ROAM_CARRY)
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == current_map:
+		Sfx.play(&"runner_call", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
 		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
 

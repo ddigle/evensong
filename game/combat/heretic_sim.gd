@@ -127,6 +127,8 @@ var errand: bool = false
 ## It carries the load of the day (Hauler), and runs with it (both not saved: neither is he).
 var laden: bool = false
 var flees: bool = false
+## It keeps a small shrine of the surface (ShrineWatch; not saved).
+var keeper: bool = false
 var called: bool = false
 ## It attacks again sooner (its kind's fierce_cooldown): one of an ambush in the second dungeon, or of a pack whose leader has howled. Not saved.
 var fierce: bool = false

@@ -661,7 +661,7 @@ func _shrine_node(rect: Rect2i) -> Node2D:
 
 
 ## 2-3: the corruption spread's small shrines (Arena.spread, offline on the surface): a hurt standing one shows a short HP bar over it and
-## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked).
+## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked); a kept one a ring for each keeper (ShrineWard).
 func _sync_ash_shrines() -> void:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var sp: CorruptionSpread = arena.spread if arena.spread != null and arena.spread.data == arena.data else null
@@ -673,7 +673,8 @@ func _sync_ash_shrines() -> void:
 			if node != null:
 				node.modulate = Player.HIT_FLASH if s.flash > 0 else Color.WHITE
 				FixtureView.show_ash_shrine_cracked(node, s.hp * 2 <= Config.ASH_SHRINE_HP)
-			if s.hp >= Config.ASH_SHRINE_HP:
+			var kept: int = ShrineWard.keepers(arena, c)
+			if s.hp >= Config.ASH_SHRINE_HP and kept == 0:
 				continue
 			seen[c] = true
 			var bar: Node2D = ash_bars.get(c, null)
@@ -686,8 +687,9 @@ func _sync_ash_shrines() -> void:
 				entities.add_child(bar)
 				ash_bars[c] = bar
 			var ratio: float = float(s.hp) / Config.ASH_SHRINE_HP
-			if bar.get_meta(&"ratio", -1.0) != ratio:
+			if bar.get_meta(&"ratio", -1.0) != ratio or bar.get_meta(&"kept", 0) != kept:
 				bar.set_meta(&"ratio", ratio)
+				bar.set_meta(&"kept", kept)
 				bar.queue_redraw()
 	for c2: Vector2i in ash_bars.keys():
 		if not seen.has(c2):
@@ -702,6 +704,10 @@ func _ash_shrine_node(c: Vector2i) -> Node2D:
 func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
+	var kept: int = bar.get_meta(&"kept", 0)
+	ShrineWard.draw_rings(bar, kept)
+	if ratio >= 1.0:
+		return
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
 	HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
 

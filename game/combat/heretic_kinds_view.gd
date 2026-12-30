@@ -167,7 +167,7 @@ func sync() -> void:
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
 	_step_pool_dim()  # playtest dungeon2-9
-	var any: bool = prayer_ring() > 0.0
+	var any: bool = prayer_ring() > 0.0 or ShrineWard.any(arena)
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
 	var key: Array = _ground_key()  # perf [4]: the fires, pools and bombs redraw only when what they show changes
@@ -412,6 +412,8 @@ func _draw_ground() -> void:
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
 		_draw_pool_art(ground, pool, true)
+	if ShrineWard.any(arena):
+		ShrineWard.draw_ties(ground, arena, _clock)
 	if DeepWarn.tells:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
 	var prayer: float = prayer_ring()
