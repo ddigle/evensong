@@ -175,6 +175,14 @@ func _check_words() -> void:
 		"after many talks too")
 	visit.today = 9  # another dance: told of again, though he has heard it
 	check_eq(visit.remark(&"smith", null, DayClock.Phase.DAY), NamesKo.villager_line(VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, null, null, Weather.Kind.CLEAR, true)[0]), "and at the next one")
+	for id: StringName in VillagerTalk.IDS:  # in a wind too, whose lines stand among the dance's, on every day
+		var windy: PackedStringArray = VillagerTalk.lines_for(id, DayClock.Phase.DAY, null, null, Weather.Kind.WIND)
+		var p: WorldProgress = WorldProgress.new()
+		for day: int in range(1, 7):
+			p.day = day
+			visit.today = day
+			var said: String = visit.remark(id, p, DayClock.Phase.DAY, Weather.Kind.WIND)
+			check(not Array(windy).map(NamesKo.villager_line).has(said), "%s, a windy day %d with a dance: of the dance first: %s" % [id, day, said])
 
 
 ## The merchant finds his place off the ring, though his usual one is taken.

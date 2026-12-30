@@ -234,12 +234,16 @@ class Visit:
 		if fits.is_empty():
 			return ""
 		var line: String = fits[0]
+		for other: String in fits:
+			if _heard.get(other, 0) < _heard.get(line, 0):
+				line = other
 		if feast and _danced.get(id, -1) != _day(p):
 			_danced[id] = _day(p)
-		else:
+			var plain: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky)
 			for other: String in fits:
-				if _heard.get(other, 0) < _heard.get(line, 0):
+				if not plain.has(other):  # the wind's lines stand among the dance's
 					line = other
+					break
 		hears(line)
 		return NamesKo.villager_line(line)
 
