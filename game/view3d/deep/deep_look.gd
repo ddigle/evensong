@@ -32,6 +32,7 @@ const FLOOR: Array[Dictionary] = [
 		&"ash0": Color("#463C36"), &"ash1": Color("#5B5049"), &"moss0": Color("#3F4029"), &"moss1": Color("#575433"), &"pools": 0.0},
 	{&"ink": Color("#0C0A10"), &"e0": Color("#40383F"), &"e1": Color("#50474E"), &"e2": Color("#5D545B"), &"e3": Color("#6A6168"), &"grit": Color("#7A7680"),
 		&"ash0": Color("#3C3840"), &"ash1": Color("#4F4A52"), &"moss0": Color("#343B33"), &"moss1": Color("#4A5342"), &"pools": 1.0}]
+const PAVING: PackedFloat32Array = [0.185, 0.161]  ## how light the two pavings are on the whole (measured: pave_c with ground.gdshader's drawn light)
 const TONES: int = 64  ## the colours' table is so fine
 
 ## What the picture reads from the disk (paths()): own()'s, picture()'s and material()'s names.
@@ -107,6 +108,11 @@ func floor_of(ask: Texture2D, more: Texture2D, size: Vector2) -> ShaderMaterial:
 	for k: StringName in tones:
 		m.set_shader_parameter(k, tones[k])
 	return m
+
+
+## What the signs on the floor know of it (DeepWarn).
+func under_signs(ask: Texture2D, size: Vector2) -> Dictionary[StringName, Variant]:
+	return {&"paint": own("pave", "_c"), &"shape": own("pave", "_s"), &"ask": ask, &"size": size, &"paving": PAVING[int(second)], &"pools": FLOOR[int(second)][&"pools"]}
 
 
 func small(more: Texture2D, size: Vector2) -> ShaderMaterial:

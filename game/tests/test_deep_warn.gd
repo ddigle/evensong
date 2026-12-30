@@ -264,6 +264,8 @@ func _check_dark() -> void:
 	w.follow(null, Vector2.INF, 0.4)
 	check_eq(w.under.get_shader_parameter(&"lit"), 0.4, "it goes by the skills' light")
 	check_eq(light.get_shader_parameter(&"lit"), 0.4, "as the light over it does")
+	w.lies_on({&"paving": 0.2})
+	check_eq([light.get_shader_parameter(&"paving"), w.under.get_shader_parameter(&"paving")], [0.2, null], "the light alone takes the floor's drawing: a dark that did would go by who lay first")
 
 
 ## The knife warns nobody on the ground in the flat game, so it does not here.

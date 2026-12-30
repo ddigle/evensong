@@ -51,6 +51,12 @@ func setup(size: Vector2) -> void:
 	custom_aabb = AABB(Vector3(0, -1, 0), Vector3(size.x, 6, size.y))
 
 
+## What it lies on (DeepLook.under_signs): the light alone takes its drawing, the dark is the same everywhere.
+func lies_on(ground: Dictionary[StringName, Variant]) -> void:
+	for k: StringName in ground:
+		(material_override as ShaderMaterial).set_shader_parameter(k, ground[k])
+
+
 ## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody); `lit`: whether the light of the skills'
 ## pictures lies about (CastFx.lit): the signs hide more of it than of the bare stones.
 func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:

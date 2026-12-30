@@ -5,6 +5,8 @@ extends "film.gd"
 ## of them over one another, each as far on as SCENES says, and beside a lamp that a crystal colours.
 ## With --over (a boss's room): the same three over one another and over the boss's own, once without skills and then under everybody's; and what drawing them costs
 ## (COST: the picture's time on the card and its draw calls, with the signs, with no dark under them, and without them).
+## With --grain besides any of these: not the dark is tried but how much of the stones' drawing the tint takes (warn.gdshader grain), GRAIN; their pictures end
+## in _g<in %>, and COST tells it apart.
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
 ## Words: OUT/crowd_<class>_<fight><_fills|_over>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
@@ -13,6 +15,7 @@ extends "film.gd"
 
 const AGES: PackedInt32Array = [12, 24]
 const BARE: PackedInt32Array = [0, 60, 75, 85]
+const GRAIN: PackedInt32Array = [0, 50, 80, 100]
 const AREA: Rect2i = Rect2i(360, 150, 1200, 760)
 const COLOURED: Dictionary[String, StringName] = {"fire": &"crystal_fire", "ice": &"crystal_ice", "earth": &"crystal_earth"}
 const LAMP_AT: Vector2 = Vector2(-26, 34)  ## from the middle of the fight (px): beside the local player
@@ -232,7 +235,12 @@ func _take(name: String, a: Arena, tries: PackedInt32Array) -> void:
 	var signs_drawn: DeepWarn = View3D.live.delve.warn
 	var look: ShaderMaterial = signs_drawn.material_override
 	_say("FAINT_AT %s lit %.2f image %s scale %s" % [name, look.get_shader_parameter(&"lit"), root.get_texture().get_size(), root.get_final_transform().get_scale()])
-	for t: int in tries:
+	if _grains():
+		for t: int in GRAIN:
+			look.set_shader_parameter(&"grain", t / 100.0)
+			await _still("faint_%s_g%d" % [name, t])
+		look.set_shader_parameter(&"grain", null)
+	for t: int in tries if not _grains() else PackedInt32Array():
 		look.set_shader_parameter(&"bare", t / 100.0)
 		if look.next_pass != null:
 			(look.next_pass as ShaderMaterial).set_shader_parameter(&"bare", t / 100.0)
@@ -243,6 +251,10 @@ func _take(name: String, a: Arena, tries: PackedInt32Array) -> void:
 	paused = false
 
 
+static func _grains() -> bool:
+	return OS.get_cmdline_user_args().has("--grain")
+
+
 func _cost(name: String) -> void:
 	if View3D.live.delve == null:
 		return
@@ -251,9 +263,13 @@ func _cost(name: String) -> void:
 	var under: Material = drawn.material_override.next_pass
 	var view: RID = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
-	for how: String in ["whole", "no_dark", "none", "whole", "no_dark", "none"] as Array[String]:
+	var ways: Array[String] = ["whole", "no_dark", "none"]
+	if _grains():
+		ways = ["whole", "grain", "none"]
+	for how: String in ways + ways:
 		drawn.visible = how != "none"
-		drawn.material_override.next_pass = under if how == "whole" else null
+		drawn.material_override.next_pass = under if how in ["whole", "grain"] else null
+		(drawn.material_override as ShaderMaterial).set_shader_parameter(&"grain", 1.0 if how == "grain" else null)
 		for i: int in 10:
 			await process_frame
 		var gpu: float = 0.0
@@ -264,6 +280,7 @@ func _cost(name: String) -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	drawn.visible = true
 	drawn.material_override.next_pass = under
+	(drawn.material_override as ShaderMaterial).set_shader_parameter(&"grain", null)
 	paused = false
 
 
