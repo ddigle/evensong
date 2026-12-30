@@ -369,6 +369,8 @@ func _start() -> void:
 	flat = Flat3D.new()
 	add_child(flat)
 	flat.look_at_canvas(get_viewport().world_2d)
+	if not below:
+		Solids3D.crown(village)
 	solids = Solids3D.new()
 	add_child(solids)
 	solids.setup(world.solids, ground)

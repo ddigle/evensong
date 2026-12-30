@@ -521,8 +521,19 @@ func _check_meshes() -> void:
 		if m == null and SolidArt.spec(k).what != &"tower":  # the chapel's mesh has it
 			without.append(k)
 	check(without.is_empty(), "%d solids have meshes (without: %s)" % [keys.size(), ", ".join(without)])
-
-
+	var was: bool = Solids3D.crowned
+	Solids3D.crown(Village.Kind.RIVER)  # with its art: its leaves, a tree for each of the old ones, no wider than the fading of what hides a figure goes by
+	for i: int in SolidArt.TREES if Solids3D.crowned else 0:
+		var k: StringName = StringName("tree_%d" % i)
+		var m: ArrayMesh = Solids3D.mesh(k)
+		check(m != null and Solids3D._leaf(k) != Solids3D.TURNED, "%s has its crown and its leaves' colour" % k)
+		Solids3D.crowned = false
+		var old: AABB = Solids3D.mesh(k).get_aabb()
+		Solids3D.crowned = true
+		check(m != null and m.get_aabb().size.x < old.size.x * 1.15 and m.get_aabb().size.y < old.size.y * 1.15, "%s is as large as it was" % k)
+	Solids3D.crown(Village.Kind.OAK)
+	check(not Solids3D.crowned and Solids3D._leaf(&"tree_0") == Solids3D.TURNED, "the oak village's land keeps the old crowns")
+	Solids3D.crowned = was
 	without.clear()
 	for v: Array in Cards3D.bodies().values():
 		var key: StringName = v[0]

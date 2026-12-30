@@ -6,6 +6,10 @@ extends Node3D
 ## bodies Cards3D gives a dungeon's pillars, shrine and way out; what Relics3D and Cave3D put on its floor and in its walls) and hd2d-props/src/bake.py (props.*: the bodies of what is placed or found).
 
 const DIR: String = "res://art/hd2d/"
+## The same trees under the river village's leaves, 32 dots to a tile as there, for the open land round it (crowned). They go with the village's art (no
+## part of the repository): a build without it, and every other world, has the old crowns, which go with the old meadow.
+const CROWNS: String = "res://art/river_village/town/crowns"
+const TURNED: Color = Color(0.72, 0.36, 0.1)  # the leaves of the old crowns (light, not a colour's number)
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
 const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
 ## No shadow of their own: small, or flames.
@@ -26,6 +30,8 @@ static var _meshes: Dictionary[String, ArrayMesh] = {}  # by file and key
 static var _info: Dictionary[String, Dictionary] = {}  # by file
 static var _bin: Dictionary[String, PackedByteArray] = {}
 static var _mat: Dictionary[String, ShaderMaterial] = {}
+## Whether the trees wear CROWNS. A dungeon keeps what the land over it had.
+static var crowned: bool = false
 
 var ground: Ground3D
 var stage: SolidStage
@@ -61,6 +67,7 @@ class Falling:
 	var age: float = 0.0
 	var to: float  # radians: till its crown lies on the ground
 	var top: Vector3  # where its crown comes to lie
+	var leaf: Color
 	var down: bool = false
 
 
@@ -75,9 +82,9 @@ class Burning:
 
 static func info(file: String = "solids") -> Dictionary:
 	if not _info.has(file):
-		var j: JSON = load(DIR + file + ".json") as JSON
+		var j: JSON = load(_path(file) + ".json") as JSON
 		_info[file] = j.data
-		_bin[file] = FileAccess.get_file_as_bytes(DIR + file + ".bin").decompress(Village.num(_info[file]["bytes"]), FileAccess.COMPRESSION_GZIP)
+		_bin[file] = FileAccess.get_file_as_bytes(_path(file) + ".bin").decompress(Village.num(_info[file]["bytes"]), FileAccess.COMPRESSION_GZIP)
 	return _info[file]
 
 
@@ -85,14 +92,29 @@ static func material(file: String = "solids") -> ShaderMaterial:
 	if not _mat.has(file):
 		_mat[file] = ShaderMaterial.new()
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
-		_mat[file].set_shader_parameter(&"atlas", load(DIR + file + ".png") as Texture2D)
+		_mat[file].set_shader_parameter(&"atlas", load(_path(file) + ".png") as Texture2D)
 	return _mat[file]
+
+
+## For the open land round a village of `kind`, before its trees are built.
+static func crown(kind: int) -> void:
+	crowned = Town3D.is_drawn(kind) and ResourceLoader.exists(CROWNS + ".json")
+
+
+static func _tree_file() -> String:
+	return "crowns" if crowned else "solids"
+
+
+static func _path(file: String) -> String:
+	return CROWNS if file == "crowns" else DIR + file
 
 
 ## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
 static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
 	if file == "solids" and key.begins_with(SolidArt.NEAR):
 		file = "near"
+	elif file == "solids" and key.begins_with("tree_"):
+		file = _tree_file()
 	var id: String = file + "/" + key
 	if not _meshes.has(id):
 		var all: Dictionary = info(file)["meshes"]
@@ -183,7 +205,7 @@ func _sync() -> void:
 			if tree and burnt.is_valid() and burnt.call(e.foot):
 				_burn(shown[e])
 			elif tree and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
-				_fell(shown[e], e.foot)
+				_fell(shown[e], e.foot, _leaf(e.spec.what))
 			else:
 				shown[e].queue_free()
 			shown.erase(e)
@@ -275,9 +297,10 @@ func _depth(e: SolidStage.Seen) -> float:
 	return out + 0.1
 
 
-func _fell(m: MeshInstance3D, foot: Vector2) -> void:
+func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
 	var f: Falling = Falling.new()
 	f.mesh = m
+	f.leaf = leaf
 	f.at = m.basis
 	var away: Vector2 = Vector2.RIGHT
 	var near: float = INF
@@ -302,7 +325,7 @@ func _fall(delta: float) -> void:
 		f.mesh.basis = Basis(f.axis, f.to * turn) * f.at
 		if k >= 1.0 and not f.down:
 			f.down = true
-			var leaves: GPUParticles3D = burst(lerpf(1.0, 0.3, View3D.live._hour) if View3D.live != null else 1.0)
+			var leaves: GPUParticles3D = burst(lerpf(1.0, 0.3, View3D.live._hour) if View3D.live != null else 1.0, f.leaf)
 			add_child(leaves)
 			leaves.position = f.top
 			leaves.finished.connect(leaves.queue_free)
@@ -363,9 +386,16 @@ func _blaze(delta: float) -> void:
 			burning.remove_at(i)
 
 
+## The colour of the leaves of tree `key`.
+static func _leaf(key: StringName) -> Color:
+	var all: Dictionary = info(_tree_file())["meshes"]
+	var its: Dictionary = all.get(String(key), {})
+	return Color(str(its["leaf"])).srgb_to_linear() if its.has("leaf") else TURNED
+
+
 ## The leaves a crown throws up when it comes down, `dim` as bright as by day.
-static func burst(dim: float) -> GPUParticles3D:
-	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, Color(0.72, 0.36, 0.1, 1.0) * Color(dim, dim, dim))
+static func burst(dim: float, leaf: Color = TURNED) -> GPUParticles3D:
+	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, leaf * Color(dim, dim, dim))
 	p.one_shot = true
 	p.emitting = false
 	p.explosiveness = 0.95
