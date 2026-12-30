@@ -26,6 +26,12 @@ var legs: int = 0
 var _search: Movement.Search = null
 var _next: int = -1
 var _shut: Array[int] = []  # stops there was no way to, since the last one there was
+## The whole of the last way, who has yet to set out on it (the next first), who did last and how many did.
+var _way: PackedVector2Array = []
+var _late: Array[HereticSim] = []
+var _ahead: HereticSim = null
+var _out: int = 0
+var _fought: bool = false
 
 
 func setup(rooms: Array[Rect2i]) -> void:
@@ -51,12 +57,21 @@ func step(a: Arena, players: Array[Player]) -> void:
 	if prey != null:
 		_search = null
 		stands = Config.ROAM_STANDS_TICKS
+		_fought = true
 		for h: HereticSim in pack:
-			if not h.has_target:  # one struck from afar: the others look that way too
+			if not h.has_target:  # one struck from afar: the others look that way too, and who sees nothing from there comes to it
 				h.alert_by = prey.target_id
 				h.alert_ticks = maxi(h.alert_ticks, LOOK_TICKS)
+				if h.march.is_empty() and (h.state == HereticSim.State.IDLE or h.state == HereticSim.State.RETURN):
+					h.state = HereticSim.State.IDLE
+					h.march.append(prey.pos)
+					h.astray = true
 		return
-	if not lead.march.is_empty():
+	if _fought and not _way.is_empty():  # they lost him somewhere, close together: one behind the other again
+		_line_up(a)
+	_fought = false
+	_follow(a)
+	if not _late.is_empty() or pack.any(func(h: HereticSim) -> bool: return not h.march.is_empty()):
 		return
 	stands = maxi(stands - 1, 0)
 	if stands == 0 and not held(a, players):
@@ -95,13 +110,13 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	at = posmod(hash([a.kind_seed, packs, 5]) - wait / LOOK_TICKS, stops.size())  # one a look, each in its turn
 	if not bears(a, at):
 		return
-	var places: Array[Vector2i] = _places(a, stops[at], players)
-	if places.size() <= Config.ROAM_PACK or a.lamps_hold(Arena.spawn_feet(places[0])):
+	var places: Array[Vector2] = _apart(a, stops[at], Vector2.INF)
+	if places.size() <= Config.ROAM_PACK or a.lamps_hold(places[0]) or not places.all(func(feet: Vector2) -> bool: return _unseen(a, feet, players)):
 		return
 	was = -1
 	packs += 1
-	for c: Vector2i in places.slice(0, Config.ROAM_PACK + 1):
-		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(c), HereticSim.HOUND, lead == null)
+	for feet: Vector2 in places:
+		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND, lead == null)
 		h.pace = Config.ROAM_PACE
 		if lead == null:
 			lead = h
@@ -114,23 +129,33 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	a.count("roaming_packs")
 
 
-## Tiles in the middle of `stop` one may come up on, the nearest to it first (none: somebody is near, or sees it).
-static func _places(a: Arena, stop: Rect2i, players: Array[Player]) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var middle: Vector2i = stop.get_center()
-	for r: int in 3:
+## Places in the middle of `stop` for the whole pack, ROAM_APART_PX from each other at least: `first` (INF: the nearest to the middle) and what it sees.
+static func _apart(a: Arena, stop: Rect2i, first: Vector2) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if first != Vector2.INF:
+		out.append(first)
+	for r: int in 4:
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
-				var c: Vector2i = middle + Vector2i(x, y)
-				if maxi(absi(x), absi(y)) != r or not stop.has_point(c):
-					continue
+				var c: Vector2i = stop.get_center() + Vector2i(x, y)
 				var feet: Vector2 = Arena.spawn_feet(c)
-				for p: Player in players:
-					if p.sim_position.distance_to(feet) < Config.ROAM_FAR_PX or Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(feet)):
-						return [] as Array[Vector2i]
-				if a.stands_ok(feet, players):
-					out.append(c)
+				if out.size() > Config.ROAM_PACK or maxi(absi(x), absi(y)) != r or not stop.has_point(c) or not _spawns(a.spawn_cells, c) or not Movement.can_stand(a.data, feet):
+					continue
+				if out.all(func(o: Vector2) -> bool: return o.distance_to(feet) >= Config.ROAM_APART_PX) and (out.is_empty() or Combat.ground_clear(a.data, out[0], feet)):
+					out.append(feet)
 	return out
+
+
+## Whether tile `c` is of `cells` (Arena.spawn_cells, in order): far enough from the arrival, outside the saint's room.
+static func _spawns(cells: Array[Vector2i], c: Vector2i) -> bool:
+	var i: int = cells.bsearch(c)
+	return i < cells.size() and cells[i] == c
+
+
+## Whether one may come up at `feet` as far as `players` go: none is near, none sees it.
+static func _unseen(a: Arena, feet: Vector2, players: Array[Player]) -> bool:
+	return a.stands_ok(feet, players) and not players.any(func(p: Player) -> bool:
+		return p.sim_position.distance_to(feet) < Config.ROAM_FAR_PX or Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(feet)))
 
 
 ## The way to the next stop, a part of the search a tick; found, they set out one behind the other.
@@ -147,14 +172,12 @@ func _walk_on(a: Arena) -> void:
 			return
 		var cells: Array[Vector2i] = a.spawn_cells  # what the search asks holds no arena
 		_search = Movement.Search.new(lead.pos, func(feet: Vector2) -> bool: return BossRoom.cheb(Aim.feet_cell(feet), end) <= 2, Config.ROAM_SEEK_TILES,
-			func(feet: Vector2) -> bool:
-				var i: int = cells.bsearch(Aim.feet_cell(feet))
-				return i < cells.size() and cells[i] == Aim.feet_cell(feet))
+			func(feet: Vector2) -> bool: return _spawns(cells, Aim.feet_cell(feet)))
 	if not _search.grow(a.data, Config.ROAM_STEP_TILES):
 		return
-	var way: PackedVector2Array = _search.way
+	_way = _search.way
 	_search = null
-	if way.is_empty():
+	if _way.is_empty():
 		_shut.append(_next)
 		return
 	_shut.clear()
@@ -162,12 +185,72 @@ func _walk_on(a: Arena) -> void:
 	at = _next
 	legs += 1
 	stands = Config.ROAM_STANDS_TICKS
-	lead.march = way
-	for i: int in others.size():
-		var h: HereticSim = others[i]
-		h.march = PackedVector2Array([lead.pos]) if h.pos.distance_to(lead.pos) > Config.TILE else PackedVector2Array()
-		h.march.append_array(way.slice(0, maxi(way.size() - i - 1, 1)))  # each a tile short of the one before it
-		h.astray = h.pos.distance_to(lead.pos) > Config.ROAM_STRAY_PX or not Combat.ground_clear(a.data, h.pos, lead.pos)
+	_line_up(a)
+
+
+## All three stand and wait for their turn to set out (_follow): who is farthest on first, so that none has to go past another.
+func _line_up(a: Arena) -> void:
+	_late = others.duplicate()
+	_late.append(lead)
+	_late.sort_custom(func(m: HereticSim, n: HereticSim) -> bool: return _along(a, m) > _along(a, n))
+	_ahead = null
+	_out = 0
+	for h: HereticSim in _late:
+		h.march.clear()
+		h.astray = false
+		h.home = h.pos
+		if h.state == HereticSim.State.RETURN or h.state == HereticSim.State.CHASE:
+			h.state = HereticSim.State.IDLE
+
+
+## The next sets out once the one before it is ROAM_APART_TILES of the way ahead, so that three look like three; in the room each goes to a place of its own,
+## the first to the farthest from where they come in.
+func _follow(a: Arena) -> void:
+	_late = _late.filter(func(h: HereticSim) -> bool: return h.alive())
+	if _late.is_empty():
+		return
+	var h: HereticSim = _late[0]
+	if h.state != HereticSim.State.IDLE or _ahead != null and _ahead.alive() and not _ahead.march.is_empty() and _along(a, _ahead) - _along(a, h) < Config.ROAM_APART_TILES:
+		return
+	_late.remove_at(0)
+	var places: Array[Vector2] = _apart(a, stops[at], _way[-1])
+	var door: int = 0
+	while door < _way.size() - 1 and not stops[at].has_point(Aim.feet_cell(_way[door])):
+		door += 1
+	places.sort_custom(func(m: Vector2, n: Vector2) -> bool: return m.distance_to(_way[door]) > n.distance_to(_way[door]))
+	var place: Vector2 = places[mini(_out, places.size() - 1)]
+	_ahead = h
+	_out += 1
+	var k: int = _entry(a, h.pos)
+	var turns: int = k
+	while turns < _way.size() - 1 and not (stops[at].has_point(Aim.feet_cell(_way[turns])) and Combat.ground_clear(a.data, _way[turns], place)):
+		turns += 1
+	h.march = _way.slice(k, turns + 1)
+	h.march.append(place)
+	h.astray = h.pos.distance_to(_way[k]) > Config.ROAM_STRAY_PX or not Combat.ground_clear(a.data, h.pos, _way[k])
+
+
+## How far along the way `h` is, in tiles: less than the place of it that it goes to by as far as that is off.
+func _along(a: Arena, h: HereticSim) -> float:
+	var i: int = _way.find(h.march[0]) if not h.march.is_empty() else -1
+	if i < 0 and h.march.size() == 1:
+		return _way.size()  # off it, to its own place in the room
+	if i < 0:
+		i = _entry(a, h.pos)
+	return i - _way[i].distance_to(h.pos) / Config.TILE
+
+
+## Where one at `pos` comes to the way soonest: of its places near and in sight the one that gets it farthest (none: the nearest).
+func _entry(a: Arena, pos: Vector2) -> int:
+	var near: int = 0
+	var best: int = -1
+	for i: int in _way.size():
+		var off: float = _way[i].distance_to(pos)
+		if off < _way[near].distance_to(pos):
+			near = i
+		if off <= Config.ROAM_STRAY_PX and (best < 0 or i - off / Config.TILE > best - _way[best].distance_to(pos) / Config.TILE) and Combat.ground_clear(a.data, pos, _way[i]):
+			best = i
+	return best if best >= 0 else near
 
 
 ## One of the other stops, not the one they come from while there is another.
@@ -192,6 +275,10 @@ func _over() -> void:
 	others.clear()
 	_search = null
 	_shut.clear()
+	_way.clear()
+	_late.clear()
+	_ahead = null
+	_fought = false
 	wait = Config.ROAM_REST_TICKS
 
 

@@ -2049,7 +2049,10 @@ const ROAM_PACE: float = 0.55
 const ROAM_STANDS_TICKS: int = 4 * 60
 const ROAM_GROWL_TICKS: int = 4 * 60
 const ROAM_CARRY: float = 0.6
-const ROAM_STRAY_PX: float = 48.0
+const ROAM_STRAY_PX: float = 5.0 * TILE
+## So far behind the one before it each of the others walks, and so far from each other they stand (a hound is two tiles long).
+const ROAM_APART_TILES: int = 3
+const ROAM_APART_PX: float = 2.5 * TILE
 const ROAM_SEEK_TILES: int = 6000
 const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor

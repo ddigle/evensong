@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	check(QuietRooms.roams(86, _set_of(true).sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2).is_empty(), "a dungeon with no two rooms joined away from the arrival has no pack")
 	_check_claims()
 	_check_fight()
+	_check_late()
 	_check_end()
 	_check_held()
 	_check_tomb()
@@ -103,6 +104,9 @@ func _check_walk(s: int, wide: bool) -> void:
 	var far: float = 0.0
 	var inside: bool = false
 	var fast: float = 0.0
+	var walked: int = 0
+	var on_top: int = 0
+	var stood: float = INF
 	for t: int in 100 * 60:
 		var was: Vector2 = r.lead.pos
 		_alone(a)
@@ -111,14 +115,20 @@ func _check_walk(s: int, wide: bool) -> void:
 		for h: HereticSim in [r.lead] + r.others:
 			near = mini(near, from[Aim.feet_cell(h.pos)])
 			inside = inside or a.boss.room.holds(h.pos)
+		var close: float = minf(r.others[0].pos.distance_to(r.others[1].pos), minf(r.lead.pos.distance_to(r.others[0].pos), r.lead.pos.distance_to(r.others[1].pos)))
 		if r.lead.walking:
+			walked += 1
+			on_top += int(close < 1.5 * Config.TILE)
 			for h: HereticSim in r.others:
 				far = maxf(far, h.pos.distance_to(r.lead.pos))
-		elif r.lead.march.is_empty() and BossRoom.cheb(Aim.feet_cell(r.lead.pos), r.stops[r.at].get_center()) <= 2:
+		elif not ([r.lead] + r.others).any(func(h: HereticSim) -> bool: return h.walking or not h.march.is_empty()):
+			stood = minf(stood, close)
+		if r.lead.march.is_empty() and r.stops[r.at].has_point(Aim.feet_cell(r.lead.pos)):
 			been[r.at] = true
 	check(r.legs >= 2 and been.size() >= 2, "%s: it goes from room to room (%d ways, %d rooms)" % [what, r.legs, been.size()])
 	check(near >= _set_of(wide).spawn_from and not inside, "%s: never near the arrival (%d) nor in the saint's room" % [what, near])
-	check(far < Config.ROAM_STRAY_PX, "%s: the others at its heels (%.0f px)" % [what, far])
+	check(far < 10.0 * Config.TILE, "%s: together (%.0f px)" % [what, far])
+	check(on_top * 20 <= walked and stood >= Config.ROAM_APART_PX - 1.0, "%s: three look like three: on top of each other %d of %d ticks of the way, %.0f px apart where they stand" % [what, on_top, walked, stood])
 	check(fast * 60.0 <= 80.0 * Config.ROAM_PACE * 1.05, "%s: at a walk (%.0f px/s)" % [what, fast * 60.0])
 
 
@@ -165,7 +175,7 @@ func _check_fight() -> void:
 	r.others[1].has_target = false
 	p.teleport(r.lead.march[5])
 	var all: bool = false
-	for t: int in 180:
+	for t: int in 360:
 		_alone(a)
 		a.step(ps)
 		p.vitals.hp = Config.PLAYER_HP_MAX
@@ -173,11 +183,40 @@ func _check_fight() -> void:
 	check(all, "all of them are after him")
 	p.teleport(DungeonGen.arrival_point(a.data))
 	var legs: int = r.legs
+	var walked: int = 0
+	var on_top: int = 0
 	for t: int in 90 * 60:
 		_alone(a)
 		a.step(ps)
+		if r.legs == legs and r.lead.walking and not r.lead.has_target:
+			walked += 1
+			on_top += int(minf(r.others[0].pos.distance_to(r.others[1].pos), minf(r.lead.pos.distance_to(r.others[0].pos), r.lead.pos.distance_to(r.others[1].pos))) < 1.5 * Config.TILE)
+	check(walked > 60 and on_top * 2 < walked, "one behind the other again (on top of each other %d of %d ticks)" % [on_top, walked])
 	check(r.legs > legs and r.lead.state == HereticSim.State.IDLE, "he is gone: they walk on (%d ways)" % (r.legs - legs))
-	check(r.others.all(func(h: HereticSim) -> bool: return h.pos.distance_to(r.lead.pos) < 3.0 * Config.ROAM_STRAY_PX), "together again")
+	check(r.others.all(func(h: HereticSim) -> bool: return h.pos.distance_to(r.lead.pos) < 10.0 * Config.TILE), "together again")
+
+
+## Whoever comes upon them as they set out has all three on him, the one too that has yet to set out and sees nothing from where it stands (world 8).
+func _check_late() -> void:
+	var a: Arena = _arena(8, true)
+	var p: Player = _player(a.data, DungeonGen.arrival_point(a.data))
+	var ps: Array[Player] = [p]
+	_till_pack(a, ps)
+	var r: Roamers = a.roamers
+	while r.lead.march.size() < 9:
+		_alone(a)
+		a.step(ps)
+	check(r.others.any(func(h: HereticSim) -> bool: return h.march.is_empty()), "one still waits for its turn")
+	p.teleport(r.lead.march[8])
+	var struck: Dictionary[int, bool] = {}
+	for t: int in 480:
+		_alone(a)
+		a.step(ps)
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		for h: HereticSim in [r.lead] + r.others:
+			if h.state == HereticSim.State.ATTACK:
+				struck[h.id] = true
+	check_eq(struck.size(), 3, "all three strike")
 
 
 ## The leader dead, the others are hounds like any and stay; the next pack comes when its rest is over.

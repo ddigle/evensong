@@ -3,6 +3,7 @@ extends SceneTree
 ## dungeon and (--map=new) the wide one. Pictures: OUT/roam_<old | new>_<walks0 | walks1 | finds>.png
 
 const OFF_PX: Vector2 = Vector2(170.0, 215.0)  # how far from the leader he stands: past its sight (144), on the screen (240 aside, 135 up)
+const SIGHT_PX: float = 150.0  # and from the others, those who see that far
 
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or OS.get_environment("OUT").is_empty()  # then only the course is run
@@ -29,9 +30,9 @@ func _go() -> void:
 	_a.spawning = true  # it comes only where things come by themselves; _wait keeps the others away
 	_a.roamers.wait = 1
 	var r: Roamers = _a.roamers
-	for i: int in 40 * 60:
+	for i: int in 90 * 60:
 		await _wait(1)
-		if r.lead != null and r.lead.march.size() > 8 and _stand(p, r.lead):
+		if r.lead != null and r.lead.march.size() > 8 and r.others.all(func(h: HereticSim) -> bool: return h.walking) and _stand(p, r.lead, r.others):
 			break
 	if r.lead == null:
 		print("FILM no pack")
@@ -48,13 +49,14 @@ func _go() -> void:
 	quit()
 
 
-## Puts him where he sees `lead` and it does not see him yet, its way coming nearer. False: nowhere.
-func _stand(p: Player, lead: HereticSim) -> bool:
+## Puts him where he sees `lead` and none of them sees him yet, its way coming nearer. False: nowhere.
+func _stand(p: Player, lead: HereticSim, others: Array[HereticSim]) -> bool:
 	for y: int in range(-7, 8):
 		for x: int in range(-12, 13):
 			var at: Vector2 = _middle(Aim.feet_cell(lead.pos) + Vector2i(x, y))
 			var off: float = at.distance_to(lead.pos)
 			if off >= OFF_PX.x and off <= OFF_PX.y and Movement.can_stand(p.data, at) and at.distance_to(lead.march[8]) < off - Config.TILE \
+					and others.all(func(h: HereticSim) -> bool: return at.distance_to(h.pos) >= SIGHT_PX or not Combat.line_clear(p.data, Combat.body_point(at), Combat.body_point(h.pos))) \
 					and Combat.line_clear(p.data, Combat.body_point(at), Combat.body_point(lead.pos)):
 				p.teleport(at)
 				return true
