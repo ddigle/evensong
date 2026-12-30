@@ -21,7 +21,8 @@ func _go() -> void:
 		await process_frame
 	_main = current_scene
 	_main.player.local_input = false
-	_main.set_process_input(false)  # the desktop's own mouse is not his
+	_main.hud.set_process_input(false)  # the desktop's own mouse is not his: it opened another slot's card
+	_main.hud.chest.set_process_input(false)
 	await _wait(60)
 	var at: Vector2i = _set_out()
 	if at == Vector2i.MAX:
@@ -42,6 +43,7 @@ func _go() -> void:
 	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
 	inv.changed.emit()
 	_main.open_chest(_main.world.data.footprint_at(at))
+	_main.hud.hover_point = Hud.NOWHERE  # the bag looks where the mouse is as it opens
 	await _wait(20)
 	_main.chest_store(11)
 	_main.hud._note_until.fill(1)
