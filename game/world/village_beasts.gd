@@ -8,6 +8,8 @@ extends RefCounted
 ## They look at a player who comes near, and F strokes one that stands (FKey.Does.BEAST, `stroke`): it turns to him and what glows on it flares up, the owl
 ## wakes; and if he walks off then, it goes after him for a while, in the light, and home again (`_follow`). At night the fox runs out to the light's edge to meet this machine's player on his way home (`_greet`) and goes back with him.
 ## In the morning a stroked fox leads him to the light's edge instead, on the side of what the day has out there (`_lead`; FoxWay), looks that way and goes home.
+## Stroked at dusk or by night, the owl flies to the light's edge on the side where tonight's star will come down, and looks that way till what it left is
+## taken or the night is over (`_watch`; OwlWatch).
 ## Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
 ## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves (but
 ## for whom the fox meets and who was stroked: each machine its own player's).
@@ -55,6 +57,13 @@ const HEEL_PX: float = 2.0 * Config.TILE
 const GONE_PX: float = 9.0 * Config.TILE
 const LEAD_WAIT_TICKS: int = 8 * 60
 const POINTS_TICKS: int = 15 * 60
+## PROVISIONAL (by eye), these: from when in the day a stroked owl watches for the stars (ticks); how long it looks up on a night that has none (the last ticks
+## it minds him); how much farther a tile counts from which a tree or a wall before it hides it (px).
+const WATCH_FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
+const LOOKS_UP_TICKS: int = 50
+const HIDDEN_COUNTS: float = 4.0 * Config.TILE
+## IMPL: ticks between two looks for what there is to see.
+const SIGHT_TICKS: int = 10
 ## A stroked one's glow lights the ground about it too (in the 3D view what glows is on or off): that light's reach (px) and strength at the most.
 const FLARE_PX: int = 40
 const FLARE: float = 0.7
@@ -131,10 +140,17 @@ class Beast:
 	var goal: FoxWay.Goal
 	var holds: bool = false
 	var done: bool = false
+	## The owl: the day it was last stroked on at dusk or by night (-1: that is over), what it watches by `run` (px; INF: nothing) and what it sat down for,
+	## and whether it looks up for a star that does not come.
+	var asked: int = -1
+	var sees: Vector2 = Vector2.INF
+	var sits_for: Vector2 = Vector2.INF
+	var looks_up: bool = false
 
 
-## The sky's day if a stroked fox may lead (-1: not here: a session, where nobody hears who was stroked).
+## The sky's day if a stroked fox may lead, or an owl watch (-1: not here: a session, where nobody hears who was stroked), and what the owl sees by.
 var lead_day: int = -1
+var sky: OwlWatch = OwlWatch.new()
 var beasts: Array[Beast] = []
 var _away: int = 0  # ticks this machine's player has been out of the light (mind_away)
 var _called: bool = false  # the fox ran out to him since he was last in the light or on another map: once is enough
@@ -184,8 +200,11 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 			b.goal = null
 		if p != null and b.kind == &"lamp_fox" and b.stroked == STROKE_TICKS and b.run.is_empty():
 			_set_out(b, data, zone, ticks)
+		var watches: bool = p != null and b.kind == &"ash_owl" and _watch(b, p, data, zone, ticks)
 		if p == null:
 			b.run.clear()
+			b.follows = 0
+		elif watches:
 			b.follows = 0
 		elif b.goal != null:
 			_lead(b, p, data, zone, ticks, player_feet)
@@ -193,6 +212,8 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 			_follow(b, p, data, zone, player_feet)
 		elif b.kind == &"lamp_fox" or not b.run.is_empty():
 			_greet(b, p, data, zone, ticks, player_feet)
+		if p != null and not b.run.is_empty():
+			p.asleep = false
 		if p != null and b.stroked > 0:
 			_mind(b, p, player_feet)
 		b.flare.energy = FLARE * sin(PI * b.stroked / STROKE_TICKS) if p != null else 0.0
@@ -211,10 +232,11 @@ func mind_away(data: WorldData, feet: Vector2) -> void:
 	_away = 0 if back or _called else mini(_away + 1, AWAY_TICKS)
 
 
-## The map is not shown: a greeting under way is over (its clock stands: else it would go on another day).
+## The map is not shown: a greeting under way is over (its clock stands: else it would go on another day). An owl that watches sits there still.
 func rest() -> void:
 	for b: Beast in beasts:
-		b.run.clear()
+		if not b.sees.is_finite():
+			b.run.clear()
 		b.follows = 0
 
 
@@ -266,17 +288,42 @@ func _set_out(b: Beast, data: WorldData, zone: SafeZone, ticks: int) -> void:
 	var goal: FoxWay.Goal = FoxWay.pick(data, lead_day, ticks) if lead_day >= 0 and ticks < LEAD_TICKS else null
 	if goal == null:
 		return
-	var from: Vector2 = b.sim.pos
+	var way: PackedVector2Array = _way_towards(b, data, zone, b.sim.pos, goal.at, true)
+	if not way.is_empty():
+		b.goal = goal
+		_start(b, way)
+
+
+## The way for `b` from `from` to the free tile of the light nearest to `at` (empty: none). `him`: a player goes behind it; without one it goes there to be
+## seen, rather from a tile where nothing hides it.
+func _way_towards(b: Beast, data: WorldData, zone: SafeZone, from: Vector2, at: Vector2, him: bool) -> PackedVector2Array:
 	var back: Dictionary[Vector2i, Vector2i] = reach(data, zone, from)
 	var taken: Dictionary[Vector2i, bool] = _taken(data, b)
 	var to: Vector2i = Vector2i(-1, -1)
+	var least: float = INF
 	for c: Vector2i in back:
-		if not taken.has(c) and is_free(data, zone, c) and (to.x < 0 or Villagers.feet(c).distance_to(goal.at) < Villagers.feet(to).distance_to(goal.at)):
+		if taken.has(c) or not is_free(data, zone, c):
+			continue
+		var far: float = Villagers.feet(c).distance_to(at) + (HIDDEN_COUNTS if not him and is_hidden(data, c) else 0.0)
+		if far < least:
+			least = far
 			to = c
-	if to.x < 0:
-		return
-	b.goal = goal
-	b.run = _straight(data, back, to, from, true)
+	return _straight(data, back, to, from, him) if to.x >= 0 else PackedVector2Array()
+
+
+## Whether a tree or a wall that stands before tile `c` hides who sits there (a house: is_free).
+static func is_hidden(data: WorldData, c: Vector2i) -> bool:
+	for y: int in range(1, 4):
+		for x: int in range(-1, 2):
+			if Forest.is_tree(data, c + Vector2i(x, y)) or x == 0 and y < 3 and data.get_value(WorldData.Layer.WALL, c + Vector2i(x, y)) != 0:
+				return true
+	return false
+
+
+## `b` sets out by `way`, from its first stop.
+static func _start(b: Beast, way: PackedVector2Array) -> void:
+	var from: Vector2 = way[0]
+	b.run = way
 	b.next = mini(1, b.run.size() - 1)
 	b.greets_at = from
 	b.follows = 0
@@ -285,7 +332,52 @@ func _set_out(b: Beast, data: WorldData, zone: SafeZone, ticks: int) -> void:
 	b.homeward = false
 	b.holds = false
 	b.done = false
+	b.to_him = false
+	b.met = false
+	b.stands = 0
 	b.waited = 0
+
+
+## The owl `b`, its pose `p`: stroked at dusk or by night, it flies to the light's edge towards what `sky` sees and sits there looking at it, whatever he does
+## meanwhile; as that changes it goes round to the new side, and home when there is nothing more. Whether it watches.
+func _watch(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int) -> bool:
+	var asks: bool = b.stroked == STROKE_TICKS
+	if asks and lead_day >= 0 and ticks >= WATCH_FROM:
+		b.asked = lead_day
+	elif b.asked != lead_day:
+		b.asked = -1
+	var saw: bool = b.sees.is_finite()
+	if b.asked < 0:
+		b.sees = Vector2.INF
+	elif asks or _clock % SIGHT_TICKS == 0:
+		b.sees = sky.sight(data, b.asked, ticks)
+	if asks:
+		b.looks_up = b.asked >= 0 and ticks >= WATCH_FROM and not b.sees.is_finite()
+	if not b.sees.is_finite():
+		if saw and not b.run.is_empty():
+			b.met = true
+			_turn_home(b, data, zone, Villagers.feet(b.seat))
+		return false
+	var away: bool = not b.run.is_empty() and not b.homeward  # it is on its way there, or there
+	var look: bool = asks or _clock % LOOK_TICKS == 0
+	if look and (not away or not _is_open_way(data, b.run)) or away and b.sees != b.sits_for and not sky.is_thick(ticks):
+		var way: PackedVector2Array = _way_towards(b, data, zone, b.greets_at if not b.run.is_empty() or b.led else p.pos, b.sees, false)
+		away = not way.is_empty()
+		if away:
+			_start(b, way)
+			b.sits_for = b.sees
+	if not away:
+		return false
+	var from: Vector2 = b.greets_at
+	if b.stroked == 0:  # it minds him first (_mind)
+		b.greets_at = from.move_toward(b.run[b.next], RUN_SPEED / Config.NET_TICK_RATE)
+	p.pos = b.greets_at
+	p.walking = p.pos != from
+	p.flits = p.walking
+	p.facing = RigData.facing_toward(from, p.pos) if p.walking else RigData.facing_toward(p.pos, b.sees)
+	if p.pos == b.run[b.next]:
+		b.next = mini(b.next + 1, b.run.size() - 1)
+	return true
 
 
 ## The fox before him, its pose `p`, on its way to the light's edge: it stops and looks round when he falls behind, and there it stands and looks where
@@ -377,7 +469,9 @@ func _follow(b: Beast, p: Pose, data: WorldData, zone: SafeZone, feet: Vector2) 
 static func _mind(b: Beast, p: Pose, near_feet: Vector2) -> void:
 	p.asleep = false
 	p.shine += 1.4 * sin(PI * b.stroked / STROKE_TICKS)
-	if not p.walking and near_feet.is_finite() and not near_feet.is_equal_approx(p.pos):
+	if not p.walking and b.looks_up and b.stroked <= LOOKS_UP_TICKS:
+		p.facing = RigData.Dir.NORTH
+	elif not p.walking and near_feet.is_finite() and not near_feet.is_equal_approx(p.pos):
 		p.facing = RigData.facing_toward(p.pos, near_feet)
 
 
@@ -441,7 +535,7 @@ func _greet(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet
 	b.greets_at = was.move_toward(to, by)
 	p.pos = b.greets_at
 	p.walking = p.pos != was
-	p.flits = p.walking and not b.homeward
+	p.flits = p.walking and (not b.homeward or b.kind == &"ash_owl")  # which flies wherever it goes (pose)
 	if p.walking:
 		p.facing = RigData.facing_toward(was, to)
 	elif not b.homeward and feet.is_finite() and not feet.is_equal_approx(p.pos):
