@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_whose()
 	_check_guest()
 	_check_falls()
+	_check_held()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -185,6 +186,82 @@ func _check_falls() -> void:
 		view.free()
 		a.heretics.clear()
 	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
+
+
+## A blow a priest's shield took all of does not look like one that hurt: the shield flashes and not the body, shards fly off its ring on the striker's side, his pose
+## held for half as long, no number and no shake. One that gets through the rest of it looks as ever.
+func _check_held() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var picture: Image = Feel.SHARD.get_image()
+	for bit: Array in Feel.SHARDS:
+		for look: Rect2 in bit:
+			var px: int = 0
+			for y: int in range(int(look.position.y), int(look.end.y)):
+				for x: int in range(int(look.position.x), int(look.end.x)):
+					var c: Color = picture.get_pixel(x, y)
+					px += 1 if c.a > 0.0 else 0
+					check(c.a == 0.0 or c.b > c.r and c.b > c.g, "a shard is violet through and through (%d, %d: %s)" % [x, y, c])
+			check(px >= 3, "and there is something of it at %s (%d px)" % [look, px])
+	for row: Array in [["his sword", Vector2(24, 0), me, HereticSim.Struck.BY_HAND, 2, Vector2.LEFT], ["his skill", Vector2(0, 24), me, HereticSim.Struck.HAND_SKILL, 3, Vector2.UP],
+			["his arrow", Vector2(-90, 0), me, HereticSim.Struck.AFAR, 0, Vector2.RIGHT], ["another's blow", Vector2(24, 0), me + 1, HereticSim.Struck.BY_HAND, 0, Vector2.INF]]:
+		var off_him: Vector2 = row[1]
+		var by: int = row[2]
+		var h: HereticSim = a.spawn_heretic(AT + off_him, HereticSim.KNIFE)
+		h.shield = 16
+		h.shield_ticks = 600
+		var view: Heretic = add_node(Heretic.new()) as Heretic
+		view.data = d
+		view.show_sim(h)
+		_clear()
+		_feel._frame = -1
+		p._hold = 0
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		a.striking = row[3]
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(h.hp == h.max_hp() and h.shield == 6, "%s: the shield takes it" % row[0])
+		check(view.body.modulate == Color.WHITE and view.shield_fx.modulate == Heretic.SHIELD_FLASH, "%s: the shield flashes, not who is in it" % row[0])
+		check(_numbers().is_empty() and cam.felt() == 0.0 and view.rig.position == Vector2.ZERO, "%s: no number, no shake, it stands still" % row[0])
+		check_eq(p._hold, row[4], "%s: ticks his pose holds" % row[0])
+		var side: Vector2 = row[5]
+		var middle: Vector2 = h.pos - Vector2(0, Feel.BODY_UP)
+		check(_feel.get_child_count() == Feel.SHARDS.size() and _feel.get_children().all(func(n: Node) -> bool: return n is Feel.Shard), "%s: a few shards" % row[0])
+		for n: Node in _feel.get_children():
+			var bit: Feel.Shard = n as Feel.Shard
+			check(is_equal_approx(bit.start.distance_to(middle), Feel.HELD_RIM_PX) and (side == Vector2.INF or (bit.start - middle).dot(side) > 0.0),
+				"%s: off the ring on his side of it (%s)" % [row[0], bit.start - middle])
+			var from: Vector2 = bit.position
+			bit._born -= Feel.HELD_MS / 2
+			bit._process(0.0)
+			check((bit.position - from).dot(bit.way) > Feel.HELD_FLY_PX / 2.0, "%s: they fly off it" % row[0])
+			bit._born -= Feel.HELD_MS
+			bit._process(0.0)
+			check(bit.is_queued_for_deletion(), "%s: and are gone" % row[0])
+		for t: int in Config.HIT_FLASH_TICKS:
+			h.flash_ticks -= 1
+			view.show_sim(h)
+		check(view.shield_fx.modulate == Color.WHITE and _feel.played[&"foe_held"] > 0, "%s: then as before" % row[0])
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(view.body.modulate == Player.HIT_FLASH and _numbers().size() == 1, "%s: the next breaks it and gets through: it is hurt" % row[0])
+		_owned_nodes.erase(view)
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	_clear()
+	_owned_nodes.erase(cam)
+	cam.get_parent().remove_child(cam)
+	cam.free()
 	p.free()
 
 
