@@ -58,6 +58,9 @@ func _go() -> void:
 				var kind: StringName = PACKS[pack][i]
 				var h: HereticSim = a.spawn_heretic(at + Vector2(80.0, 0.0).rotated(TAU * i / PACKS[pack].size() + 0.9 + k) * Vector2(1.0, 0.8), kind)
 				h.hp = maxi(int(h.hp * LEFT[i]), 1)
+				if i == 1:
+					h.slow_pct = 10    # a mark over one of them
+					h.slow_ticks = 9999
 				foes.append(h)
 			for t: int in 330:
 				p.vitals.reset()
@@ -84,7 +87,7 @@ func _y(c: Cards3D.Card, way: int) -> float:
 	if way == 0:
 		var off: Vector2 = c.at - View3D.live.cards.hero_at
 		return 6.0 if absf(off.x) < 14.0 and off.y > -1.0 and off.y < 14.0 else float(h.bar_y())
-	return float(Cards3D.LOW_BAR_Y) if c.low else float(h.bar_y())
+	return (c.at - View3D.live.cards.up_of(c.at)).y + Cards3D.LOW_BAR_Y - c.loft_at.y if c.low else float(h.bar_y())
 
 
 func _count(p: Player) -> void:
@@ -96,7 +99,7 @@ func _count(p: Player) -> void:
 		for c: Cards3D.Card in _foes():
 			var y: float = _y(c, way)
 			if way == 2:
-				y = (c.node as Heretic).bar.position.y + (0.0 if c.low else roundf(c.row_now))
+				y = (c.node as Heretic).bar.position.y - (c.node as Heretic).bar_up
 			bars.append(Rect2(c.loft_at + Vector2(-8, y - 1), Vector2(16, 4)))
 			feet.append(c.at - cards.up_of(c.at, 0.0))
 		for i: int in bars.size():

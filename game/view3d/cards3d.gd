@@ -27,11 +27,12 @@ const BAR_ASIDE: float = 14.0
 const WAIST: float = 6.0
 const BAR_KEEP: float = 3.0
 const LOW_BAR_Y: int = 1
-## Bars that would lie on each other stand in rows this far apart (px), at most so many over each other, and go to another row so fast (px/s). PROVISIONAL (by
-## eye): the bar and a px between.
+## Bars that would lie on each other stand in rows this far apart (px), and go to the next row so fast (px/s; to one farther off the faster,
+## for the way lies over another's body); a bar's place is looked for so many times over.
+## PROVISIONAL (by eye): the bar and a px between.
 const BAR_ROW: float = 5.0
-const BAR_ROWS: int = 5
 const BAR_GLIDE: float = 60.0
+const BAR_TURNS: int = 4
 ## A low bar nearer than this (px, aside) to the middle of a foe before its own would be taken for that one's. PROVISIONAL (judges): farther aside it is better
 ## left at its own foe's feet than a row away from him.
 const BAR_ON: float = 5.0
@@ -775,52 +776,60 @@ func _put_bar(c: Card, h: Heretic) -> void:
 	var more: float = BAR_KEEP if c.low else 0.0
 	var reach: float = (-h.raised_y() - Heretic.BAR_SIZE.y - 1 - WAIST) * MapCam.now.along / MapCam.now.rise    # px of the ground
 	var low: bool = hero != null and hero.visible and absf(off.x) < BAR_ASIDE + more and off.y > -1.0 - more and off.y < reach + more
-	if h.bar.visible and c.mesh.visible and c.loft.is_valid():
+	var barred: bool = h.bar.visible and c.mesh.visible and c.loft.is_valid()
+	if barred:
 		_barred.append(c)
-		if low != c.low:
-			c.row = 0.0
-			c.row_now = INF
-	else:
+	if low != c.low or not barred:
+		c.low = low
 		c.row = 0.0
 		c.row_now = INF
-		if h.bar.position.y != (LOW_BAR_Y if low else h.bar_y()):
-			h.bar.position.y = LOW_BAR_Y if low else h.bar_y()
-	c.low = low
+		h.bar_up = 0.0
 
 
-## Bars that would lie on each other, or a low one on a foe who stands before its own, go into rows: the foremost foe's is the nearest to his own figure, the
-## others' farther under his feet, or with all that is over their heads farther up. So each is seen, and none is taken for another's.
+## Bars that would lie on each other, or a low one on a hurt foe who stands before its own, go into rows: the foremost foe's is the nearest to his own figure,
+## the others' farther under his feet, or with the name farther up, over the marks too, which stay. One over a head that meets a low one goes down onto that
+## head. So each is seen, and none is taken for another's.
 func _part_bars(delta: float) -> void:
 	_barred.sort_custom(func(a: Card, b: Card) -> bool:    # who has a row keeps it till he is BAR_KEEP px before the other
+		if a.low != b.low:
+			return a.low
 		var far: float = a.at.y - b.at.y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
 		return far > 0.0 if far != 0.0 else a.node.get_instance_id() < b.node.get_instance_id())
-	var put: Array[Vector2] = []
-	for i: int in _barred.size():
-		var c: Card = _barred[i]
+	var taken: Array[Rect2] = []    # px of the upper picture: the low bars, then those over heads with the marks there
+	var lows: int = 0
+	for c: Card in _barred:
 		var h: Heretic = c.node
-		var own: float = c.loft_at.y + (LOW_BAR_Y if c.low else h.bar_y())
-		var more: float = BAR_KEEP if c.row != 0.0 else 0.0
+		var own: float = (c.at - up_of(c.at)).y + LOW_BAR_Y if c.low else c.loft_at.y + h.bar_y()
+		var over: float = 0.0 if c.low else float(h.marks_over_bar())
+		var keep: float = BAR_KEEP if c.row != 0.0 else 0.0    # only where the way back is a jump
 		var y: float = own
-		for row: int in BAR_ROWS - 1:
+		for turn: int in BAR_TURNS:
 			var was: float = y
-			for k: int in i:
-				var aside: float = absf(put[k].x - c.loft_at.x)
-				if _barred[k].low != c.low or aside >= Heretic.BAR_SIZE.x + 2 + more:
+			for k: int in taken.size():
+				var it: Rect2 = taken[k]
+				var aside: float = absf(it.get_center().x - c.loft_at.x)
+				if aside >= Heretic.BAR_SIZE.x + 2 + keep:
 					continue
-				if absf(put[k].y - y) < BAR_ROW + more:
-					y = put[k].y + (BAR_ROW if c.low else -BAR_ROW)
-				elif c.low and aside < BAR_ON + more / 2.0:
-					y = maxf(y, put[k].y + BAR_ROW)
+				if c.low or k < lows:
+					if y < it.end.y + 2.0 and (y > it.position.y - 4.0 - keep or c.low and aside < BAR_ON + keep / 2.0):
+						y = it.end.y + 2.0
+				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y < it.end.y + 2.0 + keep:
+					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
 			if y == was:
 				break
-		put.append(Vector2(c.loft_at.x, y))
+		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2))
+		lows += int(c.low)
+		if over > 0.0:
+			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
-		c.row_now = c.row if c.row_now == INF else move_toward(c.row_now, c.row, delta * BAR_GLIDE)
-		var at: float = LOW_BAR_Y + roundf(c.row_now) if c.low else float(h.bar_y())
+		c.row_now = c.row if c.row_now == INF else move_toward(c.row_now, c.row, delta * BAR_GLIDE * maxf(1.0, absf(c.row - c.row_now) / BAR_ROW))
+		var by: float = _whole(Vector2(0.0, c.row_now)).y
+		var at: float = own + by - c.loft_at.y if c.low or by > 0.0 else float(h.bar_y())
 		if h.bar.position.y != at:
 			h.bar.position.y = at
-		if not c.low and roundf(c.row_now) != 0.0:
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at + Vector2(0.0, roundf(c.row_now))))
+		h.bar_up = 0.0 if c.low else maxf(-by, 0.0)
+		if h.bar_up > 0.0:
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at - Vector2(0.0, h.bar_up)))
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
