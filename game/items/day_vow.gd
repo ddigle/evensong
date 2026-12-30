@@ -1,6 +1,6 @@
 class_name DayVow
 extends RefCounted
-## docs/design/gear-late.md "오늘의 차림": one fight of the second dungeon a day to be won in other gear than the best he has, for a crystal (Config.DAY_VOWS;
+## docs/design/gear-late.md "오늘의 차림": one fight of the second dungeon every other day (Config.DAY_EVERY) to be won in other gear than the best he has, for a crystal (Config.DAY_VOWS;
 ## a row of the relic bench, Crafting.Recipe.day). It is a Vow like the bosses' and held in the same place (Vow.taken): one at a time, broken by the same
 ## things, but nothing is lost with it: it costs nothing, may be taken again at once, and gives way to a boss's. Of the pairs in the table only those are
 ## offered he can keep with what he has, and nobody is told of one he did not take. Alone only so far: a session shows no row and counts nothing.
@@ -12,11 +12,11 @@ static func offered(table: Dictionary[StringName, Dictionary] = Config.DAY_VOWS)
 
 
 ## Of `ids`, from the day's place in them on, the first that `may` (id -> bool) allows (&"" = none). So the day's stays the same as long as he can keep
-## it, and where he can keep them all no two days running have the same.
+## it, and where he can keep them all one kept is followed by another. They move on every Config.DAY_EVERY days.
 static func pick(world_seed: int, day: int, may: Callable, ids: Array[StringName] = offered()) -> StringName:
 	if ids.is_empty():
 		return &""
-	var from: int = posmod(hash([world_seed, 11]) + day, ids.size())
+	var from: int = posmod(hash([world_seed, 11]) + day / Config.DAY_EVERY, ids.size())
 	for i: int in ids.size():
 		var id: StringName = ids[(from + i) % ids.size()]
 		if may.call(id):

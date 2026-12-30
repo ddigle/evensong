@@ -15,7 +15,7 @@ var names: Array[StringName] = []
 var taken: StringName = &""
 var world: String = ""
 var begun: bool = false
-## The vows of the day done, in all, and the world and its day of the last one: that world has no other that day. Another world has a day of its own.
+## The vows of the day done, in all, and the world and its day of the last one: that world has no other for Config.DAY_EVERY days. Another world has days of its own.
 var days: int = 0
 var day_world: String = ""
 var day_done: int = 0
@@ -55,7 +55,7 @@ func keep_day(world_name: String, day: int) -> bool:
 	drop()
 	days = mini(days + 1, CharacterSave.FIT_MAX)
 	day_world = world_name
-	day_done = day
+	day_done = mini(day, CharacterSave.FIT_MAX)
 	var name: StringName = Config.DAY_NAMES.get(days, &"")
 	return _gain(name)
 
@@ -63,7 +63,7 @@ func keep_day(world_name: String, day: int) -> bool:
 ## The boss fell on day `day` of the world he began in with empty hands; whether that gave the character a name (Config.AFRESH_NAMES).
 func done_afresh(day: int) -> bool:
 	afresh = ""
-	fewest = day if fewest == 0 else mini(fewest, day)
+	fewest = mini(day if fewest == 0 else mini(fewest, day), CharacterSave.FIT_MAX)
 	var named: bool = false
 	for name: StringName in Config.AFRESH_NAMES:
 		if Config.AFRESH_NAMES[name] == 0 or day <= Config.AFRESH_NAMES[name]:
@@ -71,8 +71,9 @@ func done_afresh(day: int) -> bool:
 	return named
 
 
-func done_on(world_name: String, day: int) -> bool:
-	return day_world == world_name and day_done == day
+## Whether the last vow of the day was kept in that world too few days before its day `day` for another.
+func done_lately(world_name: String, day: int) -> bool:
+	return day_world == world_name and absi(day - day_done) < Config.DAY_EVERY
 
 
 ## How many days it takes to the next name (0: he has them all).

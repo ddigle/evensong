@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const ONCE: StringName = &"empty_handed"
 const FAST: StringName = &"unstopped"
+const PORT: int = 24873
 
 var _dir: String = ""
 
@@ -17,6 +18,7 @@ func run() -> Array[String]:
 	_check_words()
 	await _check_run()
 	await _check_late()
+	await _check_had_it()
 	await _check_not_begun()
 	await _check_ended()
 	_check_menu()
@@ -76,6 +78,8 @@ func _check_record() -> void:
 	check(not v.done_afresh(most + 5) and v.fewest == most + 1, "slower: no name, the record stands")
 	check(v.done_afresh(most) and v.shown() == FAST and v.fewest == most, "in time: the other name, shown at once")
 	check(not v.done_afresh(2) and v.fewest == 2 and v.names.size() == 3, "both names had: the record goes on")
+	v = Vow.new()
+	check(v.done_afresh(WorldProgress.DAY_MAX) and v.fewest == CharacterSave.FIT_MAX, "more days than a file may hold")
 	v = Vow.new()
 	check(v.done_afresh(1) and v.known() == ([ONCE, FAST] as Array[StringName]), "at once in time: both")
 
@@ -139,9 +143,9 @@ func _read() -> CharacterSave.Sheet:
 	return CharacterSave.load_from(SaveStore.new(_dir).character_path("runner")).character
 
 
-func _open(world: String, who: String = "runner", class_id: String = "") -> Main:
+func _open(world: String, who: String = "runner", class_id: String = "", flags: PackedStringArray = []) -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + world, "--character=" + who, "--test-no-spawns", "--seed=7"] + ([] if class_id.is_empty() else ["--class=" + class_id])))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + world, "--character=" + who, "--test-no-spawns", "--seed=7"] + ([] if class_id.is_empty() else ["--class=" + class_id])) + flags)
 	add_node(main)
 	await await_frames(4)
 	main.player.local_input = false
@@ -217,6 +221,23 @@ func _check_late() -> void:
 	_quit(main)
 
 
+## Who really had the relic and gave it to the altar: his file still says so, and the next new world begins it.
+func _check_had_it() -> void:
+	var main: Main = await _open("beaten", "runner2", "archer")
+	var inv: Inventory = main.player.inventory
+	check(not inv.has_seen(Afresh.relic()), "setup: he never had it")
+	inv.clear()
+	inv.add(Afresh.relic(), 1)
+	inv.slots[inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null)] = null
+	main.save_now("test")
+	_quit(main)
+	var c: CharacterSave.Sheet = CharacterSave.load_from(SaveStore.new(_dir).character_path("runner2")).character
+	check(c != null and Afresh.knows(c) and Afresh.empty(c), "gone from his bag, his file knows it")
+	main = await _open("beaten2", "runner2")
+	check(main.vow.afresh == "beaten2", "and the next world begins it")
+	_quit(main)
+
+
 func _check_not_begun() -> void:
 	var strange: CharacterSave.Sheet = _sheet()
 	strange.seen = [&"stone_a"]
@@ -257,6 +278,21 @@ func _check_ended() -> void:
 	main._watch_afresh()
 	main.net.role = NetSession.Role.OFFLINE
 	check(main.vow.afresh.is_empty() and _said(main, NamesKo.AFRESH_SESSION) == 1, "in a session: over, and why (%s)" % main.hud._note_texts)
+	_quit(main)
+	# The world of his run opened as a room, the saint fallen in it by then: over by that, and nothing done.
+	c.vow.afresh = "fourth"
+	_write(c)
+	main = await _open("fourth", "runner", "", PackedStringArray(["--host=%d" % PORT]))
+	for i: int in 600:
+		if main.net.role == NetSession.Role.HOST and main.vow.afresh.is_empty():
+			break
+		await await_frames(1)
+	check(main.net.role == NetSession.Role.HOST and Afresh.fell(main.world_progress()), "setup: he hosts the world the saint fell in")
+	check_eq([main.vow.afresh, main.vow.fewest, _said(main, NamesKo.AFRESH_SESSION), _said(main, "이겼습니다")], ["", 9, 1, 0], "a room of it: over (%s)" % main.hud._note_texts)
+	_quit(main)
+	c.vow.afresh = "visit"
+	_write(c)
+	main = await _open("visit")
 	# He dies: it goes on.
 	main.vow.afresh = main.world_name
 	main.hud._note_texts.clear()

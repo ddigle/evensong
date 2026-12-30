@@ -3394,12 +3394,12 @@ func _vows_open() -> Array[StringName]:
 	return out
 
 
-## The vow of the day to be taken here now (DayVow; &"" = none): once a day in a world, alone, from the second dungeon's opening on, and never in place of a
+## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
 ## boss's, whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
 func _day_vow() -> StringName:
 	var p: WorldProgress = world_progress()
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_on(_vow_world(), p.day) \
+	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
 			or not (vow.taken.is_empty() or Vow.of_day(vow.taken)):
 		return &""
 	var away: Suit = hud.chest.suit
