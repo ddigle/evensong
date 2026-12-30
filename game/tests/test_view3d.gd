@@ -339,7 +339,7 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	var card: Cards3D.Card = view.cards._of[node]
 	for off: Vector2 in [Vector2(0, 2), Vector2(0, 22)] as Array[Vector2]:    # 22: where a knife stands to strike
 		check(absf(_bars_at(main, view, one, [off])[0] - _feet_of(view, card) - Cards3D.LOW_BAR_Y) < 0.01 and card.low, "under his feet, not over the player's face (%s)" % off)
-		check(-node._number_up() - UiText.LINE >= Cards3D.BAR_UNDER, "and under it his damage number starts (%d)" % node._number_up())
+		check_eq(-node._number_up() - UiText.LINE, ceili(Cards3D.BAR_UNDER), "and right under it his damage number starts")
 	one[0].hp = one[0].max_hp()
 	_bars_at(main, view, one, [Vector2(0, 22)])
 	check(not node.bar.visible and node._number_up() < 0, "the first blow's too, when he has no bar yet")
@@ -364,6 +364,11 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 		check(card.low, "a new map's camera: he hides him from farther")
 		_bars_at(main, view, one, [Vector2(0, 54)])
 		check(not card.low, "but not from anywhere")
+		var over: float = node.number_over() + Config.NUMBER_RISE_PX + Config.NUMBER_LINE_PX - Cards3D.CHIN    # px of the picture, not of the ground
+		for more: float in [-3.0, 5.0] as Array[float]:
+			_bars_at(main, view, one, [Vector2(0, -20)])
+			_bars_at(main, view, one, [Vector2(0, (over + more) * look.along / look.rise)])
+			check_eq(node._number_up() < 0, more < 0.0, "nor does his number pass his face from anywhere (%.0f)" % more)
 	MapCam.now = cam
 	# a knife where it strikes, two more on the player's own place, two on one place beside him
 	var places: Array[Vector2] = [Vector2(0, 22), Vector2.ZERO, Vector2.ZERO, Vector2(40, 0), Vector2(40, 0)]
@@ -374,12 +379,18 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	for i: int in 3:
 		var low: Heretic = main.combat_views[main.current_map].heretics[foes[i].id]
 		var from: float = _feet_of(view, view.cards._of[low]) - low._number_up() - UiText.LINE
-		check(from >= maxf(at[1], at[2]) + Heretic.BAR_SIZE.y, "the number of each starts under all three rows (%s, %.1f)" % [at, from])
+		var last: float = maxf(at[1], at[2]) + Heretic.BAR_SIZE.y + 1.0
+		check(from >= last - 0.01 and from < last + 1.0, "the number of each starts right under all three rows (%s, %.1f)" % [at, from])
 	check(absf(absf(at[3] - at[4]) - Cards3D.BAR_ROW) < 0.01, "two on one place have theirs over each other (%s)" % [at])
 	places[0].x = 12.0
 	at = _bars_at(main, view, foes, places)
 	check(minf(at[1], at[2]) < at[0] and absf(minf(at[1], at[2]) - _feet_of(view, view.cards._of[main.combat_views[main.current_map].heretics[foes[1].id]]) - Cards3D.LOW_BAR_Y) < 0.01,
 		"beside him a bar stays at its own foe's feet (%s)" % [at])
+	# a bar farther down than its line does not call a number away from its own foe's feet
+	foes = _hurt_foes(main, view, [Vector2(-6, 2), Vector2(6, 23)])
+	_bars_at(main, view, foes, [Vector2(-6, 2), Vector2(6, 23)])
+	node = main.combat_views[main.current_map].heretics[foes[0].id]
+	check_eq(-node._number_up() - UiText.LINE, ceili(Cards3D.BAR_UNDER), "another's bar farther down leaves it at his own feet")
 	# one over a head that meets the striking knife's goes down, not onto it
 	foes = _hurt_foes(main, view, [Vector2(0, 22), Vector2(0, 47)])
 	at = _bars_at(main, view, foes, [Vector2(0, 22), Vector2(0, 47)])

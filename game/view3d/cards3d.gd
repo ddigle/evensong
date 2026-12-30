@@ -794,9 +794,10 @@ func _put_bar(c: Card, h: Heretic) -> void:
 	var barred: bool = h.bar.visible and c.mesh.visible and c.loft.is_valid()
 	if barred:
 		_barred.append(c)
-	h.bar_under = 0.0
 	var goes_up: float = (h.number_over() + Config.NUMBER_RISE_PX + Config.NUMBER_LINE_PX - CHIN) * MapCam.now.along / MapCam.now.rise
-	if low or hero != null and hero.visible and absf(off.x) < BAR_ASIDE and off.y > -1.0 and off.y < goes_up:
+	var still: float = BAR_KEEP if h.bar_under > 0.0 else 0.0
+	h.bar_under = 0.0
+	if low or hero != null and hero.visible and absf(off.x) < BAR_ASIDE + still and off.y > -1.0 - still and off.y < goes_up + still:
 		_lows.append(c)
 	if low != c.low or not barred:
 		c.low = low
@@ -816,6 +817,7 @@ func _part_bars(delta: float) -> void:
 		return far > 0.0 if far != 0.0 else a.node.get_instance_id() < b.node.get_instance_id())
 	var taken: Array[Rect2] = []    # px of the upper picture: the low bars, then those over heads with the marks there
 	var lows: int = 0
+	var down: Array[Rect2] = []    # the low bars and those that went down under one
 	for c: Card in _barred:
 		var h: Heretic = c.node
 		var own: float = (c.at - up_of(c.at)).y + LOW_BAR_Y if c.low else c.loft_at.y + h.bar_y()
@@ -838,6 +840,8 @@ func _part_bars(delta: float) -> void:
 				break
 		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2))
 		lows += int(c.low)
+		if c.low or y > own:
+			down.append(taken[-1])
 		if over > 0.0:
 			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
@@ -854,10 +858,18 @@ func _part_bars(delta: float) -> void:
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at - Vector2(0.0, h.bar_up)))
 	for c: Card in _lows:    # hurt or not yet: his first blow's number too
 		var h: Heretic = c.node
-		h.bar_under = BAR_UNDER
-		for k: int in lows:
-			if absf(taken[k].get_center().x - c.loft_at.x) < Heretic.BAR_SIZE.x + 2:
-				h.bar_under = maxf(h.bar_under, taken[k].end.y - (c.at - up_of(c.at)).y)
+		var foot: float = (c.at - up_of(c.at)).y
+		h.bar_under = BAR_UNDER + (c.row if c.low else 0.0)
+		var k: int = 0
+		while k < down.size():    # and no other's bar is under its line
+			var it: Rect2 = down[k]
+			k += 1
+			if absf(it.get_center().x - c.loft_at.x) < Heretic.BAR_SIZE.x + 2 and it.end.y - foot > h.bar_under + 0.01 \
+					and it.position.y - foot < h.bar_under + UiText.LINE:
+				h.bar_under = it.end.y - foot
+				k = 0
+		if c.low and not h.bar.visible and h.bar_under > BAR_UNDER:    # the bar this blow brings
+			h.bar_under += BAR_ROW
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.

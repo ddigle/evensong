@@ -457,6 +457,26 @@ func _check_sinks() -> void:
 		_later(80)
 		check(_covered() == 0 and _numbers()[0].position.y > _numbers()[1].position.y and _numbers()[1].pushed == 0.0, "the one before goes down a line, the new one starts at his feet")
 	_clear()
+	# two at once: the lower one makes way, by no more than it needs
+	_blow(_foe, 9, AT, false, UNDER)
+	_blow(_other, 7, AT + Vector2(0, 6), false, UNDER)
+	_later(100)
+	var two: Array[Feel.Number] = _numbers()
+	check(_covered() == 0 and two[0].pushed == 0.0 and two[1].pushed < 0.0 and two[1].pushed > -Config.NUMBER_LINE_PX, "of two that sink at once the lower goes down (%s, %s)" % [two[0].pushed, two[1].pushed])
+	_clear()
+	# one that sinks and one that rises toward it: whoever makes way, it does not go past the other
+	for apart: int in [30, 40, 50, 60]:
+		for first: bool in [true, false]:
+			for wait: int in [0, 150]:
+				_blow(_foe if first else _other, 7, AT if first else AT + Vector2(0, UNDER * -1 + apart), false, UNDER if first else 0)
+				_later(wait)
+				_blow(_other if first else _foe, 7, AT + Vector2(0, UNDER * -1 + apart) if first else AT, false, 0 if first else UNDER)
+				_later(100)
+				two = _numbers()
+				check(_covered() == 0 and absf(two[0].pushed) + absf(two[1].pushed) < Config.NUMBER_LINE_PX * 2.0,
+					"%d px between one that sinks and one that rises, %d ms apart: %s, %s" % [apart, wait, two[0].pushed, two[1].pushed])
+				check((two[0].position.y < two[1].position.y) == first, "neither goes past the other")
+				_clear()
 	# one over another foe's head, on the way of one that sinks: each its own way
 	for first: bool in [true, false]:
 		for who: Node2D in ([_foe, _other] if first else [_other, _foe]) as Array[Node2D]:
