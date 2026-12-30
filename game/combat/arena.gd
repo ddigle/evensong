@@ -325,6 +325,8 @@ var runner: Runner = null
 var hauler: Hauler = null
 ## The surface's (as procession): who keep its small shrines.
 var watch: ShrineWatch = null
+## The first dungeon's loose roof (null: none; a guest's mirror has it too, told by the host).
+var roof: LooseRoof = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main).
 var tricks_on: bool = false
@@ -951,6 +953,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
+	if roof != null:
+		roof.step(self, players)
 	casts.step(players)
 	third.clock += 1
 	_step_zones(players)
@@ -1130,6 +1134,8 @@ func on_emptied() -> void:
 		watch.emptied()
 	if tomb != null:
 		tomb.emptied()
+	if roof != null:
+		roof.emptied()
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
@@ -1649,6 +1655,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("player_hits_dodged")
 				if near_miss(p) and stun_heretic(h, Config.NEAR_MISS_STUN_TICKS):
 					add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, p.get_instance_id())
+			p.struck_by(h.kind, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 
@@ -2761,6 +2768,12 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 	return n
 
 
+## A big blow of player `by` (0: a foe's fire) came down on the circle of `radius` round `at`: the roof feels it.
+func shake(at: Vector2, radius: float, by: int) -> void:
+	if roof != null:
+		roof.shake(self, at, radius, by)
+
+
 ## M9b: a strike of `kind` (StrikeKind) by the player with node instance id `owner` on the circle of `radius` around `at`, landing
 ## `delay` ticks from now (Strike). Returns it.
 func add_strike(kind: int, at: Vector2, radius: float, delay: int, damage: int, stun: int, owner: int) -> Strike:
@@ -2830,6 +2843,7 @@ func _land_strike(s: Strike) -> void:
 	striking = HereticSim.Struck.AFAR
 	striking_from = Vector2.INF
 	add_burst(BurstKind.RAIN if s.kind == StrikeKind.ARROWS else BurstKind.ROCKS, s.pos, s.radius, 0, s.owner_id)
+	shake(s.pos, s.radius, s.owner_id)
 	count("strikes_landed")
 	count("strike_hits", s.hits)
 
@@ -2995,6 +3009,9 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	if roof != null:
+		for site: Vector2i in roof.falls:
+			out.append(roof.event(site, now))
 	for c: ChoiceCasts.Cast in casts.list:
 		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
@@ -3564,14 +3581,15 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
 ## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
 ## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away; nor in the tomb's
-## room until it is empty.
+## room until it is empty, nor in the altar's while that stands.
 func kept_quiet(feet: Vector2) -> bool:
 	return rooms_hold(feet) or lamps_hold(feet)
 
 
-## The part of kept_quiet that the chapel and the tomb do.
+## The part of kept_quiet that the chapel, the tomb and the heretics' altar do.
 func rooms_hold(feet: Vector2) -> bool:
-	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or tomb != null and tomb.keeps(data, Aim.feet_cell(feet))
+	var c: Vector2i = Aim.feet_cell(feet)
+	return chapel != null and chapel.floor.has_point(c) or tomb != null and tomb.keeps(data, c) or watch != null and watch.holds(self, c)
 
 
 ## The part of kept_quiet that the players' lamps and shelters do. Slow (a quarter of a millisecond in a dungeon: a room is walked round): not for many places in
@@ -4402,6 +4420,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 			if not Combat.ground_clear(data, h.pos, p.sim_position):
 				continue  # behind a village's thin fence (whole tiles keep them farther apart): it runs on, into the fence
 			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW, p.sim_position - h.attack_dir * Config.TILE)
+			p.struck_by(h.kind, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -4695,6 +4714,7 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 			count(key)
 		else:
 			count("player_hits_dodged")
+		p.struck_by(StringName(key), ev)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
 
@@ -4731,6 +4751,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
 			var ev: int = p.take_hit(b.damage, true, false, Element.Hit.SHOT, p.sim_position - b.dir * Config.TILE)
+			p.struck_by(HereticSim.ROOT if b in spits else HereticSim.CROSSBOW, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -4782,6 +4803,7 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 		count("bombs_fizzled")
 		return
 	_lay_fire(feet, f.grade)
+	shake(feet, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), 0)
 
 
 ## A firebomb's burning ground at `feet`.

@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	_check_shown()
 	_check_heard()
 	_check_altar()
+	_check_altar_room()
 	await _check_said()
 	return failures
 
@@ -452,6 +453,34 @@ func _check_altar() -> void:
 		run.call(1)
 		check(_up(a).is_empty() and there[-1].stun_ticks > 0, "broken: the last one is stunned")
 		check(not ShrineWard.any(a), "and nothing is shown")
+		p.free()
+
+
+## While the altar stands nobody else comes up in its room, though as many as ever in the dungeon; who is there already stays. Broken, it is a room as any other.
+func _check_altar_room() -> void:
+	for set_: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+		var made: Array = DungeonGen.build(SEED, set_.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
+		var d: WorldData = made[0]
+		var gen: DungeonGen.Layout = made[1]
+		var room: Rect2i = BossRoom.walk_of(gen.rooms[gen.shrine_room])
+		var a: Arena = Arena.new()
+		a.setup(d, SEED)
+		WorldRules.setup_arena(a, DayClock.new(), null, CliOptions.new())
+		check_eq(a.watch.floor, room, "the altar's room")
+		var tiles: Array[Vector2i] = a.spawn_cells.filter(func(c: Vector2i) -> bool: return room.has_point(c))
+		check(tiles.size() > 20 and tiles.all(func(c: Vector2i) -> bool: return a.kept_quiet(Arena.spawn_feet(c))), "%s: %d tiles of it kept" % [room, tiles.size()])
+		check(not a.kept_quiet(DungeonGen.arrival_point(d)), "and none elsewhere")
+		var p: Player = Player.new()
+		p.setup(d, "paladin", DungeonGen.arrival_point(d))
+		var was: HereticSim = a.spawn_heretic(Arena.spawn_feet(tiles[0]))
+		for t: int in a.spawn_interval() * (a.cap() + 1):
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			a.step([p] as Array[Player])
+		check(a.alive_heretics() == a.cap(), "as many as ever (%d)" % a.alive_heretics())
+		check_eq(a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and room.has_point(Aim.feet_cell(h.pos))), [was] as Array[HereticSim], "in it only the one who was there")
+		for i: int in 3:
+			SpreadTest.put(d, a.damage_shrine(9999))
+		check(a.shrine_hp_now() == 0 and not tiles.any(func(c: Vector2i) -> bool: return a.kept_quiet(Arena.spawn_feet(c))), "broken: a room as any other")
 		p.free()
 
 

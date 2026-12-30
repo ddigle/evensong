@@ -38,6 +38,9 @@ const EVENTS: Dictionary[StringName, Array] = {
 		"impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004", "적이 맞음"],
 	&"hurt": [-18.5, 3, 2, "impactPunch_heavy_000,impactPunch_heavy_001,impactPunch_heavy_002,impactPunch_heavy_003,impactPunch_heavy_004",
 		"플레이어가 맞음"],
+	&"mail_iron": [-25.0, 1, 0, "rsp_armor_light", "맞음: 철 갑옷이 막아 냄", -2.0],
+	&"mail_hide": [-25.0, 1, 0, "rsp_cloth_heavy", "맞음: 희귀 갑옷이 막아 냄", -2.0],
+	&"mail_silver": [-25.0, 1, 0, "rsp_chainmail1", "맞음: 은 갑옷이 막아 냄", 4.0],
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
@@ -199,6 +202,7 @@ const TUNED: Array[StringName] = [
 ## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
 	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
+	&"mail_iron": 160, &"mail_hide": 160, &"mail_silver": 160,
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }
 

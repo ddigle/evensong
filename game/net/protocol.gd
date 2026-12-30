@@ -568,6 +568,7 @@ const FLASK_SPLASH_SIZE: int = 19
 const SKILL_SHOT_SIZE: int = 20
 const BURST_SIZE: int = 23
 const STRIKE_SIZE: int = 21
+const STRIKE_ROOF: int = 2  ## after the last Arena.StrikeKind: its `sub` that is no player's strike: the dungeon's loose roof coming down (LooseRoof)
 const ZONE_SIZE: int = 23
 const ZONE_END_SIZE: int = 9
 const WARD_SIZE: int = 10
@@ -3431,7 +3432,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.pos = Vector2(bytes.decode_float(at + 11), bytes.decode_float(at + 15))
 			e.radius = bytes.decode_u8(at + 19)
 			e.ticks = bytes.decode_u8(at + 20)
-			if e.sub >= Arena.StrikeKind.size() or not slot_or_none(e.owner) or e.radius <= 0.0 or e.ticks <= 0 \
+			if e.sub > STRIKE_ROOF or not slot_or_none(e.owner) or e.radius <= 0.0 or e.ticks <= 0 \
 					or not (is_finite(e.pos.x) and is_finite(e.pos.y)):
 				return s
 			at += STRIKE_SIZE

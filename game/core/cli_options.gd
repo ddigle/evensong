@@ -209,7 +209,7 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
 ##                                or in sight of who carries the load of the day,
@@ -475,7 +475,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler", "roof"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.

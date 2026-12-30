@@ -1,0 +1,2 @@
+script|film.gd|--class=cleric --test-ally=archer,paladin,miner --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day
+script|film.gd|--class=cleric --test-ally=archer,paladin,miner --test-no-spawns --test-no-creatures --map=new --weather=clear --time=night
