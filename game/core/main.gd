@@ -9002,8 +9002,8 @@ func _on_altar_moved() -> void:
 		settle_merchant(world)  # M8a: the merchant goes beside the altar's new place (the same rule)
 
 
-## The channels under way on the shown map, for its PurifyView (one per channelling player). Also how far the own player's would reach, while he
-## stands where F begins one: its words cannot say. Not in a fight, where the circles on the ground are the blows to come.
+## The channels under way on the shown map, for its PurifyView (one per channelling player). Also how far the own player's would reach, before he
+## begins it (_tells_reach): F's words cannot say.
 func _show_purify() -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.purify_view == null:
@@ -9012,13 +9012,22 @@ func _show_purify() -> void:
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
 			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
-	if player != null and player.data == w.data and player.class_id() == Purify.PALADIN and player.channel_tick == 0 and not player.walking \
-			and player.vitals.life == Vitals.Life.ALIVE and not hud.fighting \
-			and _pressed(player, Aim.target_cell(player.sim_position, player.aim_sector)) == FKey.Does.CHANNEL:
+	if player != null and player.data == w.data and _tells_reach():
 		var at: Vector2i = Purify.channel_centre(player.sim_position)
 		list.append(PurifyView.Channel.new(at, 0, Purify.channel_reach(w.data, at)))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
+
+
+## While F's words offer the purification (_show_prompt) and it would begin: not in the middle of a walk, a swing or a flinch. Nor in a fight or while
+## the ground breathes, where the circles on it are the blows to come.
+func _tells_reach() -> bool:
+	if hud.prompt.size() != 2 or not hud.prompt[1] in [NamesKo.PROMPT_PURIFY, NamesKo.PROMPT_PURIFY_WIDE] or hud.fighting:
+		return false
+	if player.vitals.life != Vitals.Life.ALIVE or player.channel_tick > 0 or player.walking or not player.channel_wait(Vector2i.ZERO).is_empty():
+		return false
+	var a: Arena = arena_here()
+	return a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising())
 
 
 func _on_action_started(item: StringName, anim: int, target: Vector2i) -> void:
