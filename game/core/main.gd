@@ -389,6 +389,7 @@ var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
 var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
+var _deer_at: Vector2 = Vector2.INF  # a session's guest: where the host said they are (NetProtocol.Note.DEER_PASS)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -777,6 +778,7 @@ func _physics_process(delta: float) -> void:
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 			_look_for_morning()
+			_look_for_deer()
 			_await_hone()
 			_await_hand()
 			_note_served()
@@ -3312,20 +3314,49 @@ func step_creatures() -> void:
 ## by then; and one sound for all that run together.
 func _note_deer(herd: Creatures, land: WorldData) -> void:
 	var deer: DeerHerd = herd.deer
-	if deer.ran.is_finite():
-		if current_map == Config.MAP_SURFACE:
-			Sfx.play(&"deer_run", deer.ran)
-		deer.ran = Vector2.INF
-	if _deer_told == deer.day or not deer.at.is_finite() or deer.ticks >= DeerHerd.LAST_LEG or hud == null or player == null or player.data != land:
+	_hear_deer(deer.ran)
+	deer.ran = Vector2.INF
+	if deer.crosses():
+		_tell_of_deer(deer.day, land, func() -> Vector2: return deer.at)
+
+
+func _hear_deer(ran: Vector2) -> void:
+	if ran.is_finite() and current_map == Config.MAP_SURFACE:
+		Sfx.play(&"deer_run", ran)
+
+
+## `where`: the middle of them by then (px; INF: they are gone).
+func _tell_of_deer(day: int, land: WorldData, where: Callable) -> void:
+	if _deer_told == day or hud == null or player == null or player.data != land:
 		return
-	_deer_told = deer.day
-	var way: Array[Vector2] = [deer.at - player.sim_position]
+	_deer_told = day
+	var from: Vector2 = where.call()
+	var way: Array[Vector2] = [from - player.sim_position]
 	hud.note_while(func() -> String:
-		if not deer.at.is_finite():
+		var at: Vector2 = where.call()
+		if not at.is_finite():
 			return ""
 		if player.data == land:
-			way[0] = deer.at - player.sim_position
+			way[0] = at - player.sim_position
 		return NamesKo.deer_pass(way[0]) if way[0].length() > DEER_SEEN_PX else "")
+
+
+## In a session: the host's machine has the herd itself, a guest's goes by the host's word (which comes again each time he comes up to them) and by what it sees.
+func _look_for_deer() -> void:
+	if net.is_host():
+		var herd: Creatures = net.host.herd_on(Config.MAP_SURFACE)
+		if herd != null:
+			_note_deer(herd, herd.data)
+	elif net.client.combat != null:
+		_hear_deer(net.client.combat.deer_ran)
+		net.client.combat.deer_ran = Vector2.INF
+		var today: bool = DeerHerd.comes_on(sky_day())  # else his clock is in the night before yet: the host's word was faster, and is kept
+		if today and day_clock.ticks >= DeerHerd.LAST_LEG:
+			_deer_at = Vector2.INF
+		if today and _deer_at.is_finite() and player.data == world.data and _morning_waits <= 0:  # the dawn's own word first
+			var said: Vector2 = _deer_at
+			_deer_at = Vector2.INF
+			_tell_of_deer(sky_day(), world.data, func() -> Vector2: return said)
 
 
 # --- M11b: the rare zone's snare and the world's collection (offline; M11c: a session's are the host's) -------------------------------
@@ -4722,6 +4753,9 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_day_mark_gone = n
 		if cell == Walls.NO_CELL or visit == null or not visit.told_crystal(world_progress()):
 			return
+	if note == NetProtocol.Note.DEER_PASS:
+		_deer_at = WayMap.middle_of(cell)  # said when the rest has been read: _look_for_deer
+		return
 	if hud == null or player == null:
 		return
 	if _in_session():
