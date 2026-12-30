@@ -6,7 +6,7 @@ extends RefCounted
 ## fire, a splash, the boss's state, a pillar. Screen side only: it reads the arena, never changes it, and nothing of it is on the wire.
 ## The first look, and every look while the map is hidden, only remember.
 ## Elsewhere: HP going down, deaths, the kinds' shots and charges and the saint's blows are played by the figures' own views; what a
-## player's own body does by Player; world edits (doors, building, trees, ore, farming, purifying) by edit_event() below.
+## player's own body does by Player; world edits (doors, building, trees, ore, farming) by edit_event() below, purifying by its flashes (PurifyView).
 
 ## A heretic kind's warning (its telegraph starts).
 const WARN: Dictionary[StringName, StringName] = {
@@ -313,7 +313,7 @@ static func centre(c: Vector2i) -> Vector2:
 
 ## What edit `e`, just applied to `d`, sounds like (&"" = nothing); `was` = the cell's value before it (an item put on the ground: 1 when it
 ## lay there already). What the world does by itself (crops growing and drying, stumps growing back, the corruption creeping, the merchant,
-## the generators' pieces) is silent.
+## the generators' pieces) is silent; so is a purified tile's edit: it is heard as it brightens (PurifyView.advance).
 static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringName:
 	if e.kind == EditLog.Kind.DROP_PUT:
 		return &"drop" if was == 0 else &""  # not the rest of a stack a full bag took some of
@@ -326,8 +326,6 @@ static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringNa
 			return &"demolish" if e.value == WorldData.FLOOR_PIECE_NONE else &"build_stone"  # stone is the only floor (R37)
 		WorldData.Layer.PLACEABLE:
 			return _placeable_event(e.value, was)
-		WorldData.Layer.CORRUPTION:
-			return &"purify" if e.value == 0 else &""
 		WorldData.Layer.VEGETATION:
 			return _field_event(Farming.Field.of(e.value), Farming.Field.of(was))
 	return &""

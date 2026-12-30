@@ -189,18 +189,23 @@ func advance(n: int) -> void:
 		return
 	var keep: Array[Flash] = []
 	for f: Flash in flashes:
+		var begins: bool = f.age <= 0 and f.age + n > 0
 		f.age += n
 		if f.age >= Config.PURIFY_ASH_TICKS:
 			if is_instance_valid(f.ash):
 				f.ash.get_parent().remove_child(f.ash)
 				f.ash.free()
 			continue
+		if begins and is_visible_in_tree():
+			Sfx.play(&"purify", SfxEars.centre(f.cell))  # as it brightens: a raised altar's as the ring comes by (SfxTable.GAP_MS: not each of many)
 		keep.append(f)
 	flashes = keep
 	glow.queue_redraw()
 
 
 func clear() -> void:
+	for f: Flash in flashes:
+		f.age = maxi(f.age, 1)  # those that still wait too, and none is heard
 	advance(Config.PURIFY_ASH_TICKS)
 	creeps.clear()
 	channels.clear()

@@ -214,7 +214,7 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG:
 		return open_bag(data, inv, c)
 	var o: Outcome = Outcome.new()
-	var plant: StringName = gatherable_at(data, c)
+	var plant: StringName = plant_to_take(data, class_id, inv, c)
 	if not plant.is_empty():
 		var grade: int = pick_grade(plant, class_id)
 		if inv.room_for(plant, grade) < 1:
@@ -245,6 +245,15 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		rest.count -= n
 		o.edits.append(EditLog.WorldEdit.drop_put(rest))
 	return o
+
+
+## What F picks of what grows on tile `c`: &"" = nothing, or `inv` has no room for it but has some for a drop that lies there (the plant kept it from him).
+static func plant_to_take(data: WorldData, class_id: String, inv: Inventory, c: Vector2i) -> StringName:
+	var plant: StringName = gatherable_at(data, c)
+	if plant.is_empty() or inv.room_for(plant, pick_grade(plant, class_id)) > 0:
+		return plant
+	var d: WorldData.Drop = drop_to_take(data, inv, c)
+	return &"" if d != null and inv.room_for(d.item, d.grade) > 0 else plant
 
 
 ## The drop F takes of those on tile `c`: the first (lowest id) `inv` has room for, else the first (a full inventory's refusal); null = none.

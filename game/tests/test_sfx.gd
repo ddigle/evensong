@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_voices()
 	_check_settle()
 	_check_edits()
+	_check_purify()
 	_check_actions()
 	_check_shown()
 	_check_bag()
@@ -369,7 +370,7 @@ func _check_edits() -> void:
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE), &"", "the generator's shrine: silent")
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE_BROKEN), &"shrine_break", "a shrine breaks")
 	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 1), &"", "the corruption creeps: silent")
-	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"purify", "purified")
+	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"", "purified: heard as it brightens (_check_purify)")
 	var dry: Farming.Field = Farming.Field.new(1, 0, false)
 	check_eq(edit_of(d, field, c, dry.value()), &"plant", "a seed goes in")
 	check_eq(edit_of(d, field, c, Farming.Field.new(1, 0, true).value()), &"", "watered: the can's own sound")
@@ -382,6 +383,29 @@ func _check_edits() -> void:
 	check_eq(SfxEars.edit_event(d, dropped, 0), &"drop", "an item falls to the ground")
 	check_eq(SfxEars.edit_event(d, dropped, 1), &"", "the rest of one picked up: it lay there")
 	check_eq(SfxEars.edit_event(d, EditLog.WorldEdit.drop_remove(dropped.drop_id), 0), &"", "picked up: the bag's sound")
+
+
+## Purified ground is heard as it brightens: at once, a raised altar's as its ring of light comes by; cleared away it is silent.
+func _check_purify() -> void:
+	var view: PurifyView = PurifyView.new()
+	add_node(view)
+	view.auto_tick = false
+	forget()
+	view.flash([Vector2i(1, 0), Vector2i(2, 0)] as Array[Vector2i])
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "two tiles at one moment: one sound")
+	forget()
+	view.flash([Vector2i(1, 1)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.advance(20)
+	check_eq(count(&"purify"), 0, "it waits for the ring: nothing yet")
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "the ring is there: heard")
+	forget()
+	view.flash([Vector2i(1, 2)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.clear()
+	check(count(&"purify") == 0 and view.flashes.is_empty(), "another map: gone, unheard")
 
 
 func _check_actions() -> void:
