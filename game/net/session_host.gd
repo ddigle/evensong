@@ -1543,7 +1543,10 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 			if Tomb.sealed_at(p.data, frame.cell):
 				_press_tomb(m, frame)
 				return
+			var fell: bool = m.map_id == Config.MAP_SURFACE and star.lies(p.data, day.ticks) == frame.cell
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
+			if fell and star.took(p.data, o):
+				Collection.deed(p, &"star")
 		NetProtocol.Op.DROP:
 			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
 			var slot: int = frame.slot if frame.slot >= 0 else p.inventory.selected

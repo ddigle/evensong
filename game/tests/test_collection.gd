@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_recipes()
 	_check_rare_armour()
 	_check_deeds()
+	_check_everybodys()
 	_check_settled()
 	_check_tried()
 	_check_panel_layout()
@@ -77,7 +78,7 @@ static func fill(c: Collection, n: int) -> void:
 
 func _check_table() -> void:
 	var rows: Array = Config.COLLECTION_ENTRIES
-	check_eq(rows.size(), 20, "20 entries")
+	check_eq(rows.size(), 27, "27 entries")
 	check(rows.size() <= Collection.TEST_ROWS_AT and Collection.TEST_ROWS_AT < Collection.ROWS, "the table stays below the rows of a class being tried")
 	var ids: Array[StringName] = []
 	var units: Dictionary[String, int] = {}
@@ -102,13 +103,15 @@ func _check_table() -> void:
 			"deed":
 				var goal: int = row["count"]
 				var page: String = row["page"]
-				check(goal > 1 and goal <= Collection.COUNT_MAX and Config.CLASSES.has(page) and NamesKo.DEEDS.has(what), "%s: a class's, a count, its words" % id)
+				check(goal > (0 if page.is_empty() else 1) and goal <= Collection.COUNT_MAX and (page.is_empty() or Config.CLASSES.has(page)) and NamesKo.DEEDS.has(what),
+					"%s: a class's or everybody's, a count, its words" % id)
 			_:
 				fail("%s: an unknown rule" % id)
-	check_eq(units, {"creature": 5, "resource": 4, "achievement": 11} as Dictionary[String, int], "● the units 생물, 자원, 업적")
+	check_eq(units, {"creature": 5, "resource": 6, "achievement": 16} as Dictionary[String, int], "● the units 생물, 자원, 업적")
 	check_eq(ids, [&"hunt_hare", &"hunt_deer", &"take_lamp_fox", &"take_silver_stag", &"take_ash_owl", &"first_hide_fine", &"first_rare_essence",
 		&"hunted_ten", &"paladin_purify", &"paladin_taunt", &"paladin_elite", &"miner_dig", &"miner_iron", &"miner_slam", &"cleric_heal", &"cleric_pray",
-		&"cleric_burst", &"herbalist_gather", &"herbalist_brew", &"herbalist_throw"] as Array[StringName], "the table")
+		&"cleric_burst", &"herbalist_gather", &"herbalist_brew", &"herbalist_throw", &"crops_reaped", &"elite_down", &"shrine_broken",
+		&"favours_done", &"star_found", &"dishes_made", &"called_down"] as Array[StringName], "the table")
 	for id: String in Config.CLASSES:
 		var first: int = Array(Collection.page_rows(id)).filter(func(i: int) -> bool: return Collection.row_at(i)["tier"] == 1).size()
 		check_eq(first, 3, "docs/design/life.md 1: the %s's page has three for the first tier" % id)
@@ -341,7 +344,7 @@ func _check_thresholds() -> void:
 			var id: StringName = row["id"]
 			check(c.register(id), "registering %s" % id)
 	check_eq(",".join(lit), "0:,1:,2:,3:,4:,5:a,6:a,7:ca,8:caw", "each benefit on its exact entry")
-	check_eq(c.describe().get_slice(" ", 0), "8/20", "the log's count")
+	check_eq(c.describe().get_slice(" ", 0), "8/27", "the log's count")
 
 
 # --- the class benefit, in numbers -------------------------------------------------------------------------
@@ -818,6 +821,41 @@ func _check_deeds() -> void:
 	check(c.has(&"herbalist_gather"), "thirty herbs")
 
 
+## Everybody's page: whoever does it, and what the world itself shows was done.
+func _check_everybodys() -> void:
+	var d: WorldData = open_world()
+	var c: Collection = d.collection
+	c.did("miner", &"reap", 12)
+	c.did("cleric", &"reap", 8)
+	check(c.has(&"crops_reaped") and not c.has(&"herbalist_gather"), "twenty tiles of crops, whoever reaped them")
+	var a: Arena = arena_for(d)
+	a.kinds_on = true
+	var plain: HereticSim = a.spawn_heretic(Vector2(118, 110))
+	a.hit_heretic(plain, 100000, 0)
+	check(not c.has(&"elite_down"), "a plain one is no elite")
+	var elite: HereticSim = a.spawn_heretic(Vector2(118, 110))
+	elite.elite = true
+	a.hit_heretic(elite, 100000, 0)
+	check(c.has(&"elite_down") and c.progress_of(&"paladin_elite") == 0, "an elite that fell to nobody's blow: everybody's, not the paladin's")
+	# A ruin and the favours are read from the world, also those from before there were such rows; a surface alone is enough.
+	d.progress = WorldProgress.new()
+	d.progress.tales = {&"farmer": 3, &"smith": 1}
+	c.settle([d, null] as Array[WorldData])
+	check(c.progress_of(&"favours_done") == 4 and not c.has(&"favours_done") and not c.has(&"shrine_broken"), "four favours, whoever's; no ruin")
+	d.progress.tales[&"smith"] = 2
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(9, 9), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	c.settle([d, null] as Array[WorldData])
+	check(c.has(&"favours_done") and c.has(&"shrine_broken") and c.count_at(Collection.number_of(&"favours_done")) == 5, "the fifth, and a shrine in ruins")
+	# A dish is everybody's, no potion.
+	var cook: Inventory = Inventory.new()
+	for r: Crafting.Recipe in Crafting.recipes():
+		if Meal.is_dish(r.output) and c.progress_of(&"dishes_made") == 0:
+			for ing: Crafting.Ingredient in r.inputs:
+				cook.add(ing.items()[0], ing.count)
+			check(Crafting.craft(r, "archer", cook, null, d).ok(), "setup: %s" % r.output)
+			check(c.progress_of(&"dishes_made") == r.out_count and c.progress_of(&"herbalist_brew") == 0, "a dish, and no potion")
+
+
 ## A cave of `n` rock tiles, `iron` of them iron.
 static func cave(n: int, iron: int) -> WorldData:
 	var d: WorldData = WorldData.new(Vector2i(60, 40))
@@ -889,7 +927,7 @@ func _check_panel_layout() -> void:
 	var hotbar_top: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, view).y
 	check(p.end.y < hotbar_top, "above the hotbar")
 	check(not p.has_point(view / 2) and not p.has_point(view / 2 - Vector2i(0, 24)), "clear of the player in the view's middle (nothing pauses behind it)")
-	check_eq(CollectionPanel.rows(), 2, "two rows")
+	check_eq(CollectionPanel.rows(), 2, "two rows: everybody's ten")
 	var seen: Array[Rect2i] = []
 	var rows: Array = Config.COLLECTION_ENTRIES
 	for j: int in Config.CLASSES.size() + 2:  # with a class being tried
@@ -1050,11 +1088,17 @@ func _check_panel() -> void:
 	check_eq([panel.page, panel.selected], ["miner", 2], "left of the first cell: the page before, its last one")
 	press(main, &"move_right")
 	press(main, &"move_down")
-	check_eq([panel.page, panel.selected], ["archer", 4], "and back; down stays on the page")
+	check_eq([panel.page, panel.selected], ["archer", 0], "and back; with no row below, down stays")
+	for i: int in 4:
+		press(main, &"move_right")
+	check_eq([panel.page, panel.selected], ["archer", 4], "to its last")
 	press(main, &"move_right")
 	check_eq([panel.page, panel.selected], ["cleric", 0], "right of the last cell: the page after")
 	var tab: Vector2 = CollectionPanel.tab_rect(0, main.hud.view_size()).get_center()
 	check(main.hud.pad_targets().size() == 3 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
+	press(main, &"move_right")
+	press(main, &"move_down")
+	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["", 6, &"favours_done"], "down: the one below")
 	check(p.ui_locked, "the player stands")
 	check(not main.hud.open, "no inventory with it")
 	# The input gate: move keys, a use and a skill key do nothing; the game goes on.
