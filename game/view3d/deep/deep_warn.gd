@@ -12,9 +12,6 @@ const ROOM: float = 1.6  ## IMPL: what the glow round a shape needs (units)
 ## PROVISIONAL (by eye): the player's ring (px) and how strong it is.
 const OWN_RING: float = 0.62 / PX
 const OWN_STRENGTH: float = 0.62
-## PROVISIONAL (to be chosen, tools/desk-check/leader/own.gd): his ring stays while a circle that fills lies on him. It is as wide as one half full, and was
-## read as its edge.
-static var own_in_circle: bool = true
 const PRAYER_STRENGTH: float = 1.0  ## the gold ring's (Chapel.ring_px)
 const LINK_STRENGTH: float = 0.75
 const NOTCHES: float = 14.0  ## round a boss's circles
@@ -56,7 +53,7 @@ func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)
-	if me != Vector2.INF and (own_in_circle or not all.any(func(s: DeepSign) -> bool: return s.shape == DeepSign.Shape.CIRCLE and s.covers(me))):
+	if me != Vector2.INF:
 		all.append(DeepSign.ring(me, OWN_RING))
 	if all.size() > MOST:
 		all = foremost(all, me)

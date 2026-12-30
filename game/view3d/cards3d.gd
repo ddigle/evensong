@@ -113,10 +113,13 @@ var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
-## PROVISIONAL (to be chosen, tools/desk-check/leader/behind.gd): _before_the_boss.
-static var own_before: bool = false
-const SHEER_REACH: Vector2 = Vector2(48, 80)  ## IMPL: how far from a boss's feet his figure can hide the player's (px)
-const SHEER_MORE: float = 0.3  ## IMPL: units, over what the boss's own picture is nearer
+var data: WorldData  # of the map
+## IMPL: before_boss: how far from a boss's feet (px) its picture hides anybody's, half a figure's width (px), how far over the boss's own picture (units),
+## and the part of the way to it that is left between two of them (or none would be before the other).
+const SHEER_REACH: Vector2 = Vector2(48, 80)
+const SHEER_HALF: float = 8.0
+const SHEER_MORE: float = 0.3
+const SHEER_ORDER: float = 0.02
 ## Where the see-through boss of this frame and of the last one stands (INF: none).
 var _sheer: Vector2 = Vector2.INF
 var _sheer_was: Vector2 = Vector2.INF
@@ -653,15 +656,14 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 		var there: float = _thin(n)
-		if n is BossView:  # the boss before a player it hides (BossFightView.sheer)
+		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
 			if there < 1.0:
 				_sheer = at
-		if n == hero:
-			var fore: float = _before_the_boss()
-			if fore != c.fore:
-				c.fore = fore
-				c.mesh.set_instance_shader_parameter(&"fore", fore)
+		var fore: float = before_boss(at, _sheer_was, data) if _sheer_was != Vector2.INF and (n is Player or n is Heretic or n is CreatureView) else 0.0
+		if fore != c.fore:
+			c.fore = fore
+			c.mesh.set_instance_shader_parameter(&"fore", fore)
 		if there != c.there:
 			c.there = there
 			c.mesh.set_instance_shader_parameter(&"there", there)
@@ -715,13 +717,19 @@ func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> vo
 		embers.carry(h, _foot(c, at), there)
 
 
-## How much nearer the player at this machine is drawn while a boss before him is see-through: he is whole, and the boss's px lie behind him. In depth
-## alone: he stands where he stood, in the same light. Only he: a friend has his name over the picture.
-func _before_the_boss() -> float:
-	var off: Vector2 = _sheer_was - hero_at
-	if not own_before or _sheer_was == Vector2.INF or off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
+## How much nearer (units, in depth alone: he stands where he stood, in the same light) who has his feet `at` is drawn while the boss at `boss` is
+## see-through for somebody behind it (BossFightView.someone_behind): over it, or the two are one shape. The players and the foes there, all of them, in the
+## order they stand in; nobody through a wall or a pillar between.
+static func before_boss(at: Vector2, boss: Vector2, on: WorldData) -> float:
+	var off: Vector2 = boss - at
+	if off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
 		return 0.0
-	return off.y * Ground3D.PX / cos(MapCam.now.angle) + SHEER_MORE
+	if on != null:
+		for y: int in range(floori(at.y / Config.TILE), floori((boss.y - 1.0) / Config.TILE) + 1):
+			for x: int in range(floori((at.x - SHEER_HALF) / Config.TILE), floori((at.x + SHEER_HALF) / Config.TILE) + 1):
+				if Movement.is_blocked(on, Vector2i(x, y)):
+					return 0.0
+	return off.y * Ground3D.PX / cos(MapCam.now.angle) * (1.0 - SHEER_ORDER) + SHEER_MORE
 
 
 ## How much of `n` is drawn, for one who fades: whole in the picture (its px would be cut off below a half), thinned out by card.gdshader.
