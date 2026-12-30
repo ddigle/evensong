@@ -2306,6 +2306,9 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 	# taunts, stuns and slows are marks in the keyframe above).
 	flying.append_array(a.skill_snapshot_events())
 	flying.append_array(a.ward_events(players_on(map), s.tick))
+	var below: Arena = arenas.get(Config.MAP_DUNGEON, null) if map == Config.MAP_SURFACE else null
+	if below != null and below.mark != null and below.mark.gone():
+		flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), Config.MAP_DUNGEON))
 	if a.boss != null:
 		flying.append_array(a.boss.snapshot_events())  # M12c: the attack under way, the fire, every pillar
 	if not flying.is_empty():
@@ -2441,6 +2444,8 @@ func _step_day() -> void:
 			var from: Vector2 = walk.call_up(sa.spread, sa.data.world_seed, progress.day)
 			if from != Vector2.ZERO:
 				tell(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE, true)
+	if progress != null:
+		_mark_the_day(progress)
 	if walk != null:
 		for e: StringName in walk.take_events():
 			tell(Procession.NOTES[e], walk.told_at(e), Procession.compass(walk.place - sa.data.altar_center_px()), Config.MAP_SURFACE, true)
@@ -2457,6 +2462,19 @@ func _step_day() -> void:
 			apply_world_edit(e, Config.MAP_SURFACE)
 			s.log_event("pot", "day=%d item=%s" % [w.data.progress.day, e.drop.item])
 		EveningPot.feed(w.data, day.ticks, players_on(Config.MAP_SURFACE))
+
+
+## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls.
+func _mark_the_day(progress: WorldProgress) -> void:
+	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if a == null or a.mark == null or w == null or w.data == null:
+		return
+	var fell: Vector2i = a.mark.take_fallen()
+	if fell != Walls.NO_CELL:
+		tell(NetProtocol.Note.DAY_MARK_FELL, fell, DayMark.day_byte(a.mark.foe_day), Config.MAP_DUNGEON, true)
+	if a.mark.spot == null and s.tick % Main.DAY_MARK_LOOK_TICKS == 0 or a.mark.spot != null and a.mark.spot.day != progress.day:
+		a.mark.give(a, DayMark.asked(w.data, progress), progress)
 
 
 ## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.
