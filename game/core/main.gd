@@ -4483,10 +4483,27 @@ static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData
 	return out
 
 
+## The entries that came while he fought, and the count with the last of them: one line for all once it is over (Hud.note_while).
+var _entries_kept: Array[StringName] = []
+var _entries_at: int = 0
+
+
+func _words_of_entries() -> String:
+	return NamesKo.entries_new(_entries_kept, _entries_at)
+
+
 ## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
 func _note_entry(id: StringName, at: int) -> void:
 	if hud != null:
-		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
+		var waits: bool = hud.keeps(_words_of_entries)
+		if waits or hud.fighting:
+			if not waits:
+				_entries_kept.clear()
+				hud.note_while(_words_of_entries, &"", Config.NOTE_MS)
+			_entries_kept.append(id)
+			_entries_at = at
+		else:
+			hud.note(NamesKo.entries_new([id], at))
 		var page: String = Collection.row_of(id)["page"]
 		var col: Collection = world_collection()
 		var now: Dictionary[StringName, int] = {}  # what may have been lit by it: a class being tried lights nothing
@@ -4495,8 +4512,11 @@ func _note_entry(id: StringName, at: int) -> void:
 			if Config.CLASSES.has(page) and col != null:
 				now[StringName(page)] = col.page_count(page)
 		for which: StringName in now:
-			if now[which] == Collection.needed_for(which) and not hud.noting(NamesKo.benefit_lit(which)):
-				hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
+			if now[which] == Collection.needed_for(which) and not hud.notes_or_will(NamesKo.benefit_lit(which)):
+				if waits or hud.fighting:
+					hud.note_later(NamesKo.benefit_lit(which))  # after the entries that lit it
+				else:
+					hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -5050,7 +5070,8 @@ static func shrine_near(d: WorldData, c: Vector2i, reach: int) -> Rect2i:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
-	hud.say_kept_back()
+	var arena: Arena = arena_here()
+	hud.calm(arena != null and Breath.in_fight(arena, player))
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
@@ -5418,7 +5439,7 @@ func _watch_leader() -> void:
 		player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
-	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
+	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
 			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
 		_earth_told = true
 		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)

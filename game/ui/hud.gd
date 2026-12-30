@@ -690,7 +690,8 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
-	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
+	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]) \
+			and not (fighting and NamesKo.PROMPT_NOTES_WAIT.has(NamesKo.PROMPT_NOTES[words])):
 		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 
@@ -736,14 +737,22 @@ func noting(text: String) -> bool:
 	return _note_texts.has(text)
 
 
+## The same, or one kept back is to.
+func notes_or_will(text: String) -> bool:
+	return noting(text) or _kept_back.any(func(kept: Array) -> bool: return _words_of(kept) == text)
+
+
 ## Whether nothing is said now and no boss is fought: no note stands, and the last fight's record has been read (record_now is empty behind a panel too, when
 ## it has not).
 func quiet() -> bool:
 	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
 
 
-## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none)].
+## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none), how long it stays].
 var _kept_back: Array[Array] = []
+## Whether he is in a fight (calm): what can wait is kept back then. A warning and what he is to do now never are.
+var fighting: bool = false
+var _calm: int = 0  # ticks without a fight and with nothing to read
 
 
 ## A goal's note for when the rest has been read (quiet): what comes with a big moment and asks nothing of him. One at a time.
@@ -753,8 +762,8 @@ func note_later(text: String, heard: StringName = &"") -> void:
 
 ## The same of what may be over before it is said: `says` gives its words as they are now, and "" as soon as there is no more need to tell him (it is asked
 ## every tick till then).
-func note_while(says: Callable, heard: StringName = &"") -> void:
-	_kept_back.append([says, heard])
+func note_while(says: Callable, heard: StringName = &"", ms: int = Config.NOTE_GOAL_MS) -> void:
+	_kept_back.append([says, heard, ms])
 
 
 ## Whether what `says` gives still waits to be said.
@@ -767,16 +776,24 @@ func _words_of(kept: Array) -> String:
 	return says.call()
 
 
-## Says the next of them, if it may be said now, to who is up (Main._guide_tick).
-func say_kept_back() -> void:
+## Once a tick (Main._guide_tick), `foes`: a foe that is after somebody is near. What was kept back is said once that is over: one at a time, each after a pause.
+func calm(foes: bool) -> void:
+	fighting = foes or boss_ratio >= 0.0
+	_calm = 0 if fighting or not quiet() else _calm + 1
+	say_kept_back(_calm >= Config.NOTE_CALM_TICKS)
+
+
+## Says the next of them, if it `may` be said now, to who is up; those there is no need of any more go either way.
+func say_kept_back(may: bool = true) -> void:
 	if _kept_back.is_empty() or player == null or not is_instance_valid(player) or not player.vitals.alive():
 		return
 	_kept_back = _kept_back.filter(func(kept: Array) -> bool: return not _words_of(kept).is_empty())
-	if _kept_back.is_empty() or not quiet():
+	if _kept_back.is_empty() or not may or fighting or not quiet():
 		return
 	var next: Array = _kept_back.pop_front()
 	var heard: StringName = next[1]
-	note(_words_of(next), Config.NOTE_GOAL_MS)
+	var ms: int = next[2]
+	note(_words_of(next), ms)
 	if not heard.is_empty():
 		Sfx.ui(heard)
 

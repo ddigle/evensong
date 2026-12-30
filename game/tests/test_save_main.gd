@@ -817,6 +817,7 @@ func _check_choice_door() -> void:
 	check(not a.hud.noting(second) and _told(a, second), "in it, where he can choose it, it is, once the rest has been read")
 	a.hud._note_texts.clear()
 	a.hud._note_until.clear()
+	a.hud._calm = Config.NOTE_CALM_TICKS
 	_step(a, 1)
 	check(a.hud.noting(second), "that is now")
 	a.toggle_collection()

@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_lifted(main, p)
 	_check_entrance2(main)
 	_check_boss(main)
+	_check_calm(main)
 	_check_daylight(main)
 	_check_room(main, p)
 	_check_bag(main, p)
@@ -139,6 +140,7 @@ func _check_entrance2(main: Main) -> void:
 	check(main.hud.next_step == PackedStringArray(["", NamesKo.next_enter2(way)]) and not main.hud._note_texts.has(NamesKo.entrance2_open(way)), "up here the next step says where (%s, %s)" % [
 		main.hud.next_step, main.hud._note_texts])
 	_clear_notes(main)
+	main.hud._calm = Config.NOTE_CALM_TICKS
 	main._guide_tick()
 	check(main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "then what waits there (%s)" % [main.hud._note_texts])
 	_clear_notes(main)
@@ -580,3 +582,57 @@ func _clock_client() -> SessionClient:
 	s.set_process(false)
 	s.day = DayClock.new()
 	return SessionClient.new(s)
+
+
+## In a fight what can wait does (Hud.calm): after it, one at a time with a pause before each, the oldest first and the entries in one line. A warning and
+## what he is to do now come at once.
+func _check_calm(main: Main) -> void:
+	var hud: Hud = main.hud
+	hud._kept_back.clear()
+	hud._prompt_told.clear()
+	hud.show_prompt("")
+	_clear_notes(main)
+	var calms: Callable = func(ticks: int, foes: bool = false) -> Array[String]:
+		for i: int in ticks:
+			hud.calm(foes)
+		return Array(Array(hud._note_texts), TYPE_STRING, &"", null)
+	var none: Array[String] = []
+	calms.call(1, true)
+	main._note_entry(&"take_lamp_fox", 3)
+	hud.note_later("이름")
+	main._note_entry(&"take_ash_owl", 4)
+	hud.show_prompt("F", NamesKo.PROMPT_SHRINE)
+	check_eq(calms.call(Config.NOTE_CALM_TICKS * 2, true), none, "nothing of it over the fight")
+	hud.warn("철 검이 곧 부서집니다")
+	hud.show_prompt("F", NamesKo.PROMPT_PILLAR)
+	check_eq(calms.call(1, true), [NamesKo.PILLAR_DEBRIS, "철 검이 곧 부서집니다"] as Array[String], "a warning and what he must know now: at once")
+	calms.call(Config.NOTE_CALM_TICKS * 2)
+	check_eq(hud._note_texts.size(), 2, "it is over, and those two still to be read")
+	_clear_notes(main)
+	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "then a pause")
+	calms.call(1, true)
+	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "a new one from the last blow on")
+	var both: String = "컬렉션 · %s 외 하나 (4/%d)" % [NamesKo.entry(&"take_lamp_fox"), Collection.total()]
+	check_eq(calms.call(1), [both] as Array[String], "the oldest first: two entries in one line")
+	check(hud._note_until[0] - Time.get_ticks_msec() <= Config.NOTE_MS, "as long as an entry's note always stays")
+	calms.call(Config.NOTE_CALM_TICKS * 2)
+	check_eq(hud._note_texts.size(), 1, "the next not over it")
+	_clear_notes(main)
+	main.player.vitals.life = Vitals.Life.DOWN
+	check_eq(calms.call(Config.NOTE_CALM_TICKS * 2), none, "nor to who is down")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	check_eq(calms.call(1), ["이름"] as Array[String], "but once he is up")
+	_clear_notes(main)
+	check_eq(calms.call(Config.NOTE_CALM_TICKS * 2), none, "each once")
+	check(hud._kept_back.is_empty(), "and none left")
+	hud.show_prompt("F", NamesKo.PROMPT_SHRINE)
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.SHRINE_STOPS]), "what the shrine does: as he stands by it with nobody after him")
+	_clear_notes(main)
+	main._note_entry(&"take_lamp_fox", 3)
+	check_eq(hud._note_texts.size(), 1, "with no fight on an entry is said as it comes")
+	_clear_notes(main)
+	for id: StringName in NamesKo.ENTRIES:
+		var ids: Array[StringName] = [id]
+		ids.resize(10)
+		var words: String = NamesKo.entries_new(ids, Collection.total())
+		check(UiText.width(words) <= Hud.note_room(Vector2i(480, 270)), "'%s' in one line" % words)
