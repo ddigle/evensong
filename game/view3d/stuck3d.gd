@@ -14,9 +14,12 @@ const MOST: int = 24
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
-## How far (px) from its picture's middle toward its point it shows, in a wall and in the ground: the rest is inside.
+## The player's own in the ground, that has no dark line round it to stand out by (stuck.gdshader).
+const MINE_DOWN: float = 1.0
+## How far (px) from its picture's middle toward its point it shows, in a wall and in the ground: the rest is inside. In the ground none of the point is
+## seen: what was left of it made a hammer or a bone of the arrow.
 const IN_WALL: float = 3.0
-const IN_GROUND: float = 4.0
+const IN_GROUND: float = 2.4
 ## PROVISIONAL (by eye): one whose way is over goes on so far (px) and so long (seconds) till it stands, pointing down by so much (radians).
 const FALLS_PX: float = 8.0
 const FALLS: float = 0.1
@@ -198,7 +201,7 @@ func _lay() -> void:
 		var turn: Basis = Basis(Vector3.BACK, -angle) if s.foes else Basis.IDENTITY
 		var where: Vector3 = _ground.at(at, high * up) + Vector3(-back.x, back.y * up, 0.0) * Ground3D.PX
 		s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
-		s.look = Color(ENEMY if s.foes else float(column), clampf((stays - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE, inside)
+		s.look = Color(ENEMY if s.foes else float(column), clampf((stays - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE if inside > IN_GROUND else MINE_DOWN, inside)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
