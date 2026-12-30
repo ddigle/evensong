@@ -68,7 +68,7 @@ func _check_growth(s: int) -> void:
 			for c: Vector2i in VillageFavour._cells(d, WorldData.Layer.VEGETATION, WorldItems.value_of(id)):
 				d.set_value(WorldData.Layer.VEGETATION, c, 0)
 		var grown: Array[EditLog.WorldEdit] = WildGrowth.edits(d, day)
-		if not check_eq(grown.size(), 19, "seed %d, day %d: a day's growth finds its places" % [s, day]):
+		if not check_eq(grown.size(), 19 - NoonFlock.kept(&"wild", day) - NoonFlock.kept(&"mushroom", day), "seed %d, day %d: a day's growth finds its places" % [s, day]):
 			return
 		NewWorldsTest.put(d, grown)
 		if Weather.kind_of(s, day, 0) == Weather.Kind.FOG:

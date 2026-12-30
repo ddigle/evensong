@@ -22,6 +22,11 @@ const STOPS_PX: float = 8.0
 const MIDDLE_UP: int = 14
 const HEAD_UP: int = 32
 
+## How many numbers it has shown, and the last one's weapon and amount (Main._step_straw: what the farmer says of it).
+var shown: int = 0
+var shown_item: StringName = &""
+var shown_amount: int = 0
+
 var _struck: bool = false
 ## His shots as they were at the last look, and those that have been told of (by id: a guest's are new objects every frame).
 var _flown: Dictionary[int, Arena.Shot] = {}
@@ -119,5 +124,10 @@ func _meet(arena: Arena, me: Player, at: Vector2, lands: bool, now: Dictionary[i
 				met.append(s.item)
 	if met.is_empty() or arena.heretics.any(func(h: HereticSim) -> bool: return h.alive() and h.pos.distance_to(me.sim_position) <= FOES_TILES * Config.TILE):
 		return
-	for item: StringName in met:  # a skill's shot has its skill's name, which is worth nothing
-		Feel.straw_hit(me, at, worth(me, item), Feel.metal_of(item, me.inventory.selected_stack()))
+	for id: StringName in met:  # a skill's shot has its skill's name, which is worth nothing
+		var told: int = worth(me, id)
+		Feel.straw_hit(me, at, told, Feel.metal_of(id, me.inventory.selected_stack()))
+		if told > 0:
+			shown += 1
+			shown_item = id
+			shown_amount = told

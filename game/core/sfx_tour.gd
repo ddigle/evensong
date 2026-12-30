@@ -9,8 +9,9 @@ const SCENE: String = "res://scenes/sfx_tour.tscn"
 ## IMPL: an event is given at least this long, and this much quiet after its longest file (sec).
 const LEAST_SEC: float = 0.9
 const QUIET_SEC: float = 0.15
-## IMPL: the prayer's nine lamps are played up their scale this far apart (sec).
-const LAMP_SEC: float = 0.28
+## IMPL: what is heard up a scale (the prayer's nine lamps, the blows in time at the anvil) is played so, its notes this far apart (sec).
+const SCALES: Dictionary[StringName, PackedInt32Array] = {&"lamp_lit": SfxScene.LAMP_STEPS, &"hammer_hit": SfxScene.HAMMER_STEPS}
+const NOTE_SEC: Dictionary[StringName, float] = {&"lamp_lit": 0.28, &"hammer_hit": 0.6}
 const ROWS: int = 13
 
 var events: Array[StringName] = []
@@ -19,8 +20,8 @@ var left: float = 0.0
 var waiting: bool = false
 var marked: Array[StringName] = []
 var sfx: Sfx = null
-var _lamps: int = 0
-var _lamp_left: float = 0.0
+var _notes: int = 0
+var _note_left: float = 0.0
 
 
 func _ready() -> void:
@@ -40,8 +41,8 @@ static func seconds_of(ev: StringName) -> float:
 	for f: String in SfxTable.files(ev):
 		var m: Vector4 = SfxLevels.OF.get(f, Vector4.ZERO)
 		longest = maxf(longest, (m.w - m.z) / pow(2.0, SfxTable.semitones(ev) / 12.0))
-	if ev == &"lamp_lit":
-		longest += LAMP_SEC * (SfxScene.LAMP_STEPS.size() - 1)
+	if SCALES.has(ev):
+		longest += NOTE_SEC[ev] * (SCALES[ev].size() - 1)
 	return maxf(longest + QUIET_SEC, LEAST_SEC)
 
 
@@ -71,9 +72,9 @@ func again() -> void:
 		return
 	left = seconds_of(events[at])
 	print("EVENSONG_SFX_TOUR %s frame=%d" % [events[at], Engine.get_process_frames()])
-	if events[at] == &"lamp_lit":
-		_lamps = 0
-		_lamp_left = 0.0
+	if SCALES.has(events[at]):
+		_notes = 0
+		_note_left = 0.0
 		return
 	Sfx.ui(events[at])
 
@@ -91,12 +92,13 @@ func mark() -> void:
 func _process(delta: float) -> void:
 	if over():
 		return
-	if events[at] == &"lamp_lit" and _lamps < SfxScene.LAMP_STEPS.size():
-		_lamp_left -= delta
-		if _lamp_left <= 0.0:
-			Sfx.play(&"lamp_lit", size / 2.0, SfxScene.LAMP_STEPS[_lamps])
-			_lamps += 1
-			_lamp_left = LAMP_SEC
+	var ev: StringName = events[at]
+	if SCALES.has(ev) and _notes < SCALES[ev].size():
+		_note_left -= delta
+		if _note_left <= 0.0:
+			Sfx.play(ev, size / 2.0, SCALES[ev][_notes])
+			_notes += 1
+			_note_left = NOTE_SEC[ev]
 	if waiting:
 		return
 	left -= delta

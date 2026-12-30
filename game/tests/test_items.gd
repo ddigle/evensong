@@ -607,6 +607,14 @@ func _check_swap() -> void:
 	check_eq(Main.swap_slot(inv, "paladin", -1), -1, "X holding the sword, nothing remembered: nothing")
 	var empty: int = inv.hotbar_size - 1
 	check_eq(Main.swap_slot(inv, "paladin", empty), -1, "the remembered slot emptied: nothing")
+	inv.slots[empty] = ItemStack.new(&"sword", 1, 0)
+	inv.stack_at(sword).durability = 0
+	check_eq(Main.weapon_slot(inv, "paladin"), empty, "the first sword broken: the whole one after it")
+	inv.slots[empty] = ItemStack.new(&"sword_t2", 1, 0)
+	inv.slots[empty].durability = 0
+	check_eq(Main.weapon_slot(inv, "paladin"), sword, "both broken: the first, not another class's whole bow")
+	inv.stack_at(sword).durability = 1
+	check_eq(Main.weapon_slot(inv, "paladin"), sword, "the first mended: that one")
 
 
 static func slot_of_item(inv: Inventory, id: StringName) -> int:
@@ -783,6 +791,38 @@ func _check_main_keys() -> void:
 		_key(KEY_X)
 		await await_frames(1)
 		check_eq(inv.selected, tool, "X again: back to the hoe")
+		# The weapon breaks in his hand with another behind it: X takes that, and X again goes back to the hoe, not to the broken one.
+		var free: int = inv.hotbar_size - 1
+		var kept: Array[ItemStack] = [inv.slots[weapon], inv.slots[free]]
+		inv.slots[weapon] = ItemStack.new(&"sword_t2", 1, 0)
+		inv.slots[free] = ItemStack.new(&"sword_t1", 1, 0)
+		for second_too: bool in [false, true]:
+			inv.select(tool)
+			_key(KEY_X)
+			await await_frames(1)
+			check_eq(inv.selected, weapon, "X: the silver sword")
+			inv.slots[weapon].durability = 0
+			inv.slots[free].durability = 0 if second_too else 1
+			_key(KEY_X)
+			await await_frames(1)
+			check_eq(inv.selected, tool if second_too else free, "it breaks, X: %s" % ("nothing whole to go to: the hoe, as ever" if second_too else "the iron one"))
+			_key(KEY_X)
+			await await_frames(1)
+			check_eq(inv.selected, weapon if second_too else tool, "and X again: %s" % ("the broken one" if second_too else "the hoe"))
+			inv.slots[weapon].durability = 1
+		# No weapon at all, a broken thing in his hand: X does nothing.
+		var bag: Array[ItemStack] = inv.slots.duplicate()
+		inv.slots.fill(null)
+		inv.slots[tool] = ItemStack.new(&"armor_t1", 1, 0)
+		inv.slots[tool].durability = 0
+		inv.select(tool)
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, tool, "no weapon: X does nothing")
+		inv.slots.assign(bag)
+		inv.slots[weapon] = kept[0]
+		inv.slots[free] = kept[1]
+		inv.select(tool)
 	# C: the hand panel. While it is open a skill key is refused, marked on its own slot.
 	inv.add(&"log", 9)
 	_key(KEY_C)

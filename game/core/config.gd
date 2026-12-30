@@ -628,6 +628,8 @@ const THROW_RANGE_PX: float = 96.0
 const THROW_SPEED: float = 192.0
 const THROW_SPLASH_RADIUS_PX: float = 24.0
 const THROW_RELEASE_FRAME: int = 3
+## PROVISIONAL (○ docs/design/gear.md "횃불 던지기", items/torch_throw.gd): a torch flies as far as a bottle and as fast.
+const TORCH_THROW_RANGE_PX: float = THROW_RANGE_PX
 
 # --- PROVISIONAL, M6b (potions and crafting in sessions: the host decides, README "임시값" M6b) -----------
 

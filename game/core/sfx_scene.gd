@@ -7,6 +7,9 @@ extends Node
 
 ## IMPL: the nine lamps of a prayer ring up a pentatonic scale (semitones from the bell's own note), one step for each lamp lit so far.
 const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
+## PROVISIONAL (nobody has listened): the blows in time at an open anvil one after another (CraftingPanel.in_time) ring up these (semitones), and stay on the
+## last. The anvil's own note is 4.0 kHz as it is played there, so the last is 5.9: another step up would be a squeak.
+const HAMMER_STEPS: PackedInt32Array = [0, 2, 4, 7]
 ## IMPL: the far seal breaks this long after the altar rose (sec), so the two are heard apart.
 const SEAL_AFTER: float = 1.4
 
