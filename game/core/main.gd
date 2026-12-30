@@ -9002,8 +9002,8 @@ func _on_altar_moved() -> void:
 		settle_merchant(world)  # M8a: the merchant goes beside the altar's new place (the same rule)
 
 
-## The channels under way on the shown map, for its PurifyView (one per channelling player). Beside a stopped source also how far the own player's
-## would reach, while he stands where F begins one.
+## The channels under way on the shown map, for its PurifyView (one per channelling player). Also how far the own player's would reach, while he
+## stands where F begins one: its words cannot say. Not in a fight, where the circles on the ground are the blows to come.
 func _show_purify() -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.purify_view == null:
@@ -9013,9 +9013,10 @@ func _show_purify() -> void:
 		if q.channel_tick > 0:
 			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
 	if player != null and player.data == w.data and player.class_id() == Purify.PALADIN and player.channel_tick == 0 and not player.walking \
-			and player.vitals.life == Vitals.Life.ALIVE and Purify.stopped_source(w.data, Purify.channel_centre(player.sim_position)) \
+			and player.vitals.life == Vitals.Life.ALIVE and not hud.fighting \
 			and _pressed(player, Aim.target_cell(player.sim_position, player.aim_sector)) == FKey.Does.CHANNEL:
-		list.append(PurifyView.Channel.new(Purify.channel_centre(player.sim_position), 0, Config.PURIFY_SEAL_RADIUS_TILES))
+		var at: Vector2i = Purify.channel_centre(player.sim_position)
+		list.append(PurifyView.Channel.new(at, 0, Purify.channel_reach(w.data, at)))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 
