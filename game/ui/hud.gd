@@ -1247,6 +1247,14 @@ func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
 
 
+## The panel that stands there and its card (no area: none is open): what is said in the world keeps to the left of it (SpeechBubble._fold).
+func beside() -> Rect2i:
+	if not _panel_top_right():
+		return Rect2i()
+	var panel: Rect2i = CollectionPanel.panel_rect_for(view_size()) if collection.is_open() else crafting.panel_rect()
+	return panel.merge(card.rect) if card.visible else panel
+
+
 ## What a character made just now is told of the keys (Main._write_new; null: nothing, or he has done it all).
 var first_keys: FirstKeys = null
 
