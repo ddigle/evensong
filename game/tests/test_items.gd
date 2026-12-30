@@ -335,7 +335,11 @@ func _check_icons() -> void:
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
 	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.CALL_LEADER, Config.CALL_SAINT]:
-		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a code picture that is no item" % row_id)
+		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a picture that is no item" % row_id)
+	for row_id: StringName in ItemIcons.ROWS:
+		var file: String = ItemIcons.fable_path(row_id)
+		check_eq(ItemIcons.texture_for(row_id).resource_path, file, "%s draws its own file" % row_id)
+		check_eq(FileAccess.get_md5(file), FileAccess.get_md5(src_dir.path_join(file.get_file())), "%s is a byte copy of fable-icons" % row_id)
 	for code: StringName in ItemIcons.MAPS:
 		var rows: Array = ItemIcons.MAPS[code]
 		check_eq(rows.size(), 16, "%s map has 16 rows" % code)

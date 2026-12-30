@@ -196,8 +196,8 @@ def body():
 # (32px batch 7b0d8fc4…, src/obj/f14.png). The gatherables keep their 16x16 canvas (drawn like the old 16x16 world pictures);
 # the decor is trimmed to its opaque box.
 ITEMS = {0: "wild_healing", 1: "wild_buff", 2: "wild_poison", 3: "mushroom_a", 4: "mushroom_b", 5: "mushroom_c",
-         6: "mushroom_d", 7: "stone_a", 8: "stone_b", 9: "stone_c", 10: "stone_mossy", 11: "mushroom_ash", 12: "stone_veined",
-         13: "stone_mould"}
+         6: "mushroom_d", 7: "stone_a", 8: "stone_b", 10: "stone_mossy", 11: "mushroom_ash", 12: "stone_veined"}
+# 9 and 13 were stone_c and stone_mould: drawn by hand since (05-ui/fable-icons/src/redrawn.py --copy writes them here and into the game).
 # Ground decor (view only, world/decor_view.gd): grass tufts first (decor_f01_1..2), then a pebble, flowers, leaves, a fern;
 # snapped to the reference palette like the tiles (the dark grass clump f16 and the twig f28 stood out, so they are left out).
 DECOR = [14, 15, 26, 17, 18, 19, 20, 21, 24, 25, 29, 22, 23]

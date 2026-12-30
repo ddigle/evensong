@@ -17,6 +17,10 @@ extends RefCounted
 ## stands there under the eaves, where one can talk to it as ever, and walks back into its day after the last drops. Rain that is there before it is
 ## out keeps it in: it comes out as that ends.
 ##
+## welcome: a new world's first morning (docs/design/life.md, ○): who lives there from the start stands a few steps from where the player comes into the
+## world as the day begins, till a while after he has spoken to it (VillagerHello.waits), and walks from there into its day, which is as ever from then on. So that morning alone the
+## machines of a session may have it at two places: each waits for its own player.
+##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.
 
@@ -251,12 +255,7 @@ static func away_entry(entry: Dictionary, altar: Rect2i) -> Dictionary:
 ## in or indoors, changes nothing; nor does it wait at its door past the hour it goes in. `n`: its number in the village: they look up one after the other.
 static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i], n: int) -> void:
 	var door: Vector2i = _cell(entry["door"])
-	var ground: Dictionary[Vector2i, bool] = {door: true}  # the cells it knows its way on
-	var ways: Array = entry["day"]
-	ways = ways + [entry["evening"], entry["home"]]
-	for way: Array in ways:
-		for c: Variant in way:
-			ground[_cell(c)] = true
+	var ground: Dictionary[Vector2i, bool] = _ground(entry)
 	var each: int = LOOK_UP_TICKS / 4
 	var late: int = (n % 4) * each + (door.x * 89 + door.y * 37) % (each / 2)
 	for rain: Vector2i in rains:
@@ -277,25 +276,58 @@ static func keep_dry(p: Plan, entry: Dictionary, rains: Array[Vector2i], n: int)
 				_go(p, from, in_way)
 				p.legs[p.legs.size() - 1].pace = RUN_PACE
 			_stand(p, there, feet(door), RigData.Dir.SOUTH, true)
-		for i: int in legs.size():  # back to the first place it would still be standing at when it gets there
-			var l: Leg = legs[i]
-			var ends: int = legs[i + 1].from if i + 1 < legs.size() else DayClock.cycle()
-			if not l.outdoors:
-				if l.from > from:
-					p.legs.append(l)  # it stayed at its door till it goes in
-					break
-				continue
-			if l.path.size() > 1 or l.dances:
-				continue
-			var out_way: Leg = _along(_way(ground, feet(door), l.path[0]))
-			var back: int = until + _ticks(out_way, p.speed)
-			if back >= ends:
-				continue
-			if out_way.length() > 0.0:
-				_go(p, until, out_way)
-			_stand(p, maxi(back, until), l.path[0], l.facing, l.looks)
-			p.legs.append_array(legs.slice(i + 1))
+		_back_into(p, legs, ground, feet(door), from, until)
+
+
+## Puts the first morning's wait into `p`, the plan of `entry` (see the class comment): out of doors from the day's first tick to `until`, at the place
+## nearest the altar on its evening's way that is Config.VILLAGER_WELCOME_PX or more from `player` (village px: where he comes into the world).
+static func welcome(p: Plan, entry: Dictionary, player: Vector2, until: int) -> void:
+	var evening: Array = entry["evening"]
+	var at: Vector2 = feet(_cell(evening[-1]))
+	for i: int in range(evening.size() - 1, -1, -1):
+		at = feet(_cell(evening[i]))
+		if at.distance_to(player) >= Config.VILLAGER_WELCOME_PX:
 			break
+	var legs: Array[Leg] = p.legs
+	p.legs = []
+	p.out_at = -Config.VILLAGER_FADE_TICKS  # it was there before him: no fade
+	_stand(p, 0, at, RigData.facing_toward(at, player), true)
+	_back_into(p, legs, _ground(entry), at, 0, until)
+
+
+## The cells the one of `entry` knows its way on.
+static func _ground(entry: Dictionary) -> Dictionary[Vector2i, bool]:
+	var ground: Dictionary[Vector2i, bool] = {_cell(entry["door"]): true}
+	var ways: Array = entry["day"]
+	ways = ways + [entry["evening"], entry["home"]]
+	for way: Array in ways:
+		for c: Variant in way:
+			ground[_cell(c)] = true
+	return ground
+
+
+## Leads `p`, which stands at `at` (its last leg, begun at `from`), at tick `until` back into its day `legs`: to the first place it would still be standing
+## at when it gets there.
+static func _back_into(p: Plan, legs: Array[Leg], ground: Dictionary[Vector2i, bool], at: Vector2, from: int, until: int) -> void:
+	for i: int in legs.size():
+		var l: Leg = legs[i]
+		var ends: int = legs[i + 1].from if i + 1 < legs.size() else DayClock.cycle()
+		if not l.outdoors:
+			if l.from > from:
+				p.legs.append(l)  # it stayed at its door till it goes in
+				break
+			continue
+		if l.path.size() > 1 or l.dances:
+			continue
+		var out_way: Leg = _along(_way(ground, at, l.path[0]))
+		var back: int = until + _ticks(out_way, p.speed)
+		if back >= ends:
+			continue
+		if out_way.length() > 0.0:
+			_go(p, until, out_way)
+		_stand(p, maxi(back, until), l.path[0], l.facing, l.looks)
+		p.legs.append_array(legs.slice(i + 1))
+		break
 
 
 ## The way from `from` to `to` (px) over the cells of `ground`, the shortest.
