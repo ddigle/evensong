@@ -99,6 +99,13 @@ static func signs(a: Arena) -> Array[DeepSign]:
 			out.append(DeepSign.circle(pool.pos, pool.radius, pool.risen()))
 	if a.boss != null and a.boss.sim != null:
 		_boss(out, a.boss)
+	if a.roof != null:
+		for site: Vector2i in a.roof.falls:
+			var left: int = a.roof.left(site)
+			if left > 0:  # as a pillar of the leader's
+				var s: DeepSign = DeepSign.circle(LooseRoof.middle(site), LooseRoof.radius_px(), 1.0 - float(left) / Config.ROOF_WARN_TICKS)
+				s.great = true
+				out.append(s)
 	if a.chapel != null and a.chapel.ring_px() > 0.0:
 		out.append(DeepSign.ring(a.chapel.priest.pos, a.chapel.ring_px(), true))
 	return out
