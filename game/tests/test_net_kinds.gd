@@ -446,7 +446,12 @@ func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 		if t in [20, 60, 100]:
 			w.host.hit_heretic(h, 10)
 		if as_client:
+			if t == 60:  # the second is this machine's own
+				w.nc.bodies[w.nc.local_slot] = 77
+				w.nc._own_blows.append(NetCombat.OwnBlow.new(w.fresh(), h.pos, 24.0, HereticSim.Struck.BY_HAND))
 			w.nc.sample(w.fresh() + 0.5, SessionClient.interp_delay_ticks())
+			if t in [59, 99, 139]:
+				check_eq(w.nc.arena.heretics[0].hurt_by, 77 if t == 99 else -1, "a client: whose blow the shield held at %d" % t)
 		w.step()
 		view.sync(w.players)
 	var out: Dictionary[StringName, int] = sfx.played.duplicate()
