@@ -74,6 +74,11 @@ static func body_light() -> PointLight2D:
 	return l
 
 
+## How many times as far a player's own light `l` reaches as with neither fire armour nor torch (set_body_light).
+static func wider(l: PointLight2D) -> float:
+	return l.texture.get_width() * l.texture_scale / texture_for(Config.BODY_LIGHT_RADIUS_PX).get_width()
+
+
 ## R89: `l` (body_light's) as it is, or a fire armour's: wider, and on the ground too. `torch`: 0..1 of what a torch in his hand makes of it; the wider of
 ## the two is the one there is.
 static func set_body_light(l: PointLight2D, fire: bool, torch: float = 0.0) -> void:

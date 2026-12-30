@@ -4,7 +4,7 @@ extends SceneTree
 ##   script|held.gd|--start-map=dungeon --class=paladin --test-no-spawns --test-no-creatures
 ## Pictures: OUT/held_<dungeon | dungeon2 | night>_<sword | half | torch | fire>.png: a sword in his hand, a torch 6 ticks after it is taken out, a torch, and the
 ## sword again in a fire armour (below ground only: above it lights nothing); OUT/torch_red_day.png.
-const CLEAR: int = 4  ## so many tiles round him are free to walk on
+const CLEAR: int = 4  ## so many tiles round him are free to walk on, or fewer where there is no such spot
 
 var _out: String = ""
 var _blind: bool = false
@@ -28,7 +28,10 @@ func _go() -> void:
 	var p: Player = _main.player
 	var below: bool = p.data.map_id != Config.MAP_SURFACE
 	var by_day: bool = not below and _main.day_clock.darkness() < 0.3
-	var at: Vector2i = _far(p.data)
+	var at: Vector2i = TorchThrow.NOWHERE
+	for clear: int in range(CLEAR, 0, -1):
+		if at == TorchThrow.NOWHERE:
+			at = _far(p.data, clear)
 	print("FILM %s at %s, dark %.2f" % [Config.MAP_NAMES[p.data.map_id], at, _main.day_clock.darkness()])
 	if at == TorchThrow.NOWHERE:
 		quit()
@@ -93,7 +96,7 @@ static func _feet(c: Vector2i) -> Vector2:
 
 
 ## The open spot farthest from every fire and from the altar's own light.
-func _far(d: WorldData) -> Vector2i:
+func _far(d: WorldData, clear: int) -> Vector2i:
 	var fires: Array[Vector2i] = [Vector2i(d.altar_center_px()) / Config.TILE]
 	for y: int in d.size.y:
 		for x: int in d.size.x:
@@ -107,15 +110,15 @@ func _far(d: WorldData) -> Vector2i:
 			var dark: float = INF
 			for f: Vector2i in fires:
 				dark = minf(dark, Vector2(f - c).length())
-			if dark > best and _open(d, c):
+			if dark > best and _open(d, c, clear):
 				best = dark
 				out = c
 	return out
 
 
-func _open(d: WorldData, c: Vector2i) -> bool:
-	for y: int in range(-CLEAR, CLEAR + 1):
-		for x: int in range(-CLEAR, CLEAR + 1):
+func _open(d: WorldData, c: Vector2i, clear: int) -> bool:
+	for y: int in range(-clear, clear + 1):
+		for x: int in range(-clear, clear + 1):
 			if not Movement.can_stand(d, _feet(c + Vector2i(x, y))):
 				return false
 	return true
