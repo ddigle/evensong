@@ -6963,8 +6963,18 @@ func _pieces(item: StringName) -> int:
 	return Gear.all_of(player.inventory).filter(func(s: ItemStack) -> bool: return s != null and s.id == item).size()
 
 
-## Whether `r` makes the iron weapon of his class while it has no name yet: that there are names to be had is said then.
+## The day each iron weapon's names were last told of (_say_made).
+var _names_said: Dictionary[StringName, int] = {}
+
+
+func _today() -> int:
+	return world_progress().day if world_progress() != null else 0
+
+
+## Whether `r` makes the iron weapon of his class while it has no name yet: that there are names to be had is said then, once a day however many he makes.
 func _names_wait(r: Crafting.Recipe) -> bool:
+	if _names_said.get(r.output, -1) == _today():
+		return false
 	return Vow.is_iron(r.output, player.class_id()) and vow.goes_by(r.output, player.class_id()).is_empty() and not r.is_repair() and not r.enchants()
 
 
@@ -6973,6 +6983,7 @@ func _say_made(r: Crafting.Recipe, first: bool, at: Vector2) -> void:
 	if first:
 		_first_silver(r.output, at)
 	if _names_wait(r):
+		_names_said[r.output] = _today()
 		_look_for_next()
 		hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 
