@@ -1269,6 +1269,7 @@ static func give_requests(item_index: int, count: int, grade: int) -> Array[NetP
 ## Q / E: the hotbar slot left / right (wrapping).
 func select_hotbar(step: int) -> void:
 	_select_slot(posmod(player.inventory.selected + step, player.inventory.hotbar_size))
+	hud.turned()
 
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
@@ -9947,6 +9948,7 @@ func _write_new() -> void:
 func _tell_keys() -> void:
 	if hud != null and CliOptions.current().bot.is_empty():
 		hud.first_keys = FirstKeys.new()
+		hud.turn_hint = TurnHint.new()
 
 
 ## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).
