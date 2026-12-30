@@ -398,8 +398,8 @@ extends RefCounted
 ## in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
-## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a small shrine's keeper
-## (HereticSim.keeper: on the surface alone, up, no elite and without a load, or refused). The marks' bits
+## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
+## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
 ## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
 ## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
@@ -731,7 +731,7 @@ const SHOT_EVENTS_MAX: int = 255
 ## PACK_DEN: its leader fell; the middle of the room it came from (each reads the way there from where he is: Main._on_told). DEN_QUIET: that one was
 ## purified; how many are left.
 ## DEER_PASS (DeerHerd): told to those on the surface as they come in, and to who comes there while they cross: the tile they are at.
-## SHRINE_CRIES (ShrineWatch): a small shrine was struck, its tile; said to who is near.
+## SHRINE_CRIES (ShrineWatch): a small shrine or the first dungeon's altar was struck, its first tile; said to who is near.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
@@ -1230,7 +1230,7 @@ class EnemyState:
 		var up: bool = state != HereticSim.State.DEAD
 		if trick and not elite or praying and not (up and kind == HereticSim.PRIEST) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
-				or keeper and not (up and not elite and not laden and map == Config.MAP_SURFACE):
+				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
 			return false
 		if not does:
 			return true
