@@ -815,7 +815,7 @@ func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length
 
 ## The herbalist's bottle of poison: on who is not poisoned and would not fall to the next blow.
 func _throws(sees: bool) -> bool:
-	return _p.class_id() == Potions.HERB_CLASS and only in [&"", &"potion_throw"] and sees and _takes_poison() \
+	return _p.class_id() == Potions.HERB_CLASS and only in [&"", &"potion_throw"] and not never.has("potion_throw") and sees and _takes_poison() \
 		and _far() < Config.THROW_RANGE_PX - 4.0 and Skills.refusal(_p, Skills.Slot.IDENTITY).is_empty()
 
 
