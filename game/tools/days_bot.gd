@@ -5,7 +5,7 @@ extends SceneTree
 ## --days-who: "line" does only what the next step's line says, then the dungeon for ever; "row" what the row under it says too; "cares" asks each
 ## villager each morning, does what they ask for, lights the pilgrim's lamps and is home for the dusk. --days=<n>: six take 15 to 40 minutes.
 ## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
-## (Probe.raise); the days after it are the second week's.
+## (Probe.raise); the days after it are the second week's. --days-raise2=<d>: and the corrupted saint on the evening of day d.
 ## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
 ## broken weapon, wears the iron coat and hat, and picks up the silver an elite drops. Without it he never mends: his first iron weapon breaks on the first or
 ## second day and the wear and the silver in his log mean nothing. --days-hand=<0..1>: how often he sees a blow coming and how much he cares (PlayerBot.minds,
@@ -22,6 +22,7 @@ var who: String = "line"
 var days: int = 6
 var seed_said: int = 0
 var raise_on: int = 0
+var raise2_on: int = 0
 var mends: bool = false
 var hand_is: float = 0.5
 
@@ -35,6 +36,8 @@ func _initialize() -> void:
 				days = arg.get_slice("=", 1).to_int()
 			"--days-raise":
 				raise_on = arg.get_slice("=", 1).to_int()
+			"--days-raise2":
+				raise2_on = arg.get_slice("=", 1).to_int()
 			"--days-mends":
 				mends = true
 			"--days-hand":
@@ -60,13 +63,18 @@ class Probe:
 
 	## The leader dead and the altar a step higher, as the relic bench does it (Crafting.craft, Main._altar_raised), the relic out of no bag of his.
 	func raise(m: Main) -> void:
-		m.world_progress().defeat_boss()
-		if m.ensure_combat(Config.MAP_DUNGEON) and m.arenas[Config.MAP_DUNGEON].boss != null:
-			m.arenas[Config.MAP_DUNGEON].boss.sim.hp = 0
-			m.arenas[Config.MAP_DUNGEON].boss.sim.state = BossSim.State.DEAD
+		var second: bool = m.world_progress().altar_tier > 0
+		var under: int = Config.MAP_DUNGEON2 if second else Config.MAP_DUNGEON
+		if second:
+			m.world_progress().defeat_boss2()
+		else:
+			m.world_progress().defeat_boss()
+		if m.ensure_combat(under) and m.arenas[under].boss != null:
+			m.arenas[under].boss.sim.hp = 0
+			m.arenas[under].boss.sim.state = BossSim.State.DEAD
 		var bag: Inventory = Inventory.new()
-		bag.add(Config.BOSS_RELIC, 1)
-		var up: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE)
+		bag.add(Config.SAINT_RELIC if second else Config.BOSS_RELIC, 1)
+		var up: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE2 if second else Config.ALTAR_UPGRADE)
 		var o: Crafting.Outcome = Crafting.craft(up, m.player.class_id(), bag, m.world_progress(), m.world.data)
 		if o.ok():
 			m._altar_raised(up, o)
@@ -94,9 +102,9 @@ class Probe:
 			return
 		if day.over:
 			return
-		var on: int = t.get("raise_on")
 		var p: WorldProgress = watch.main.world_progress()
-		if on > 0 and p.altar_tier == 0 and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
+		var on: int = t.get("raise_on" if p.altar_tier == 0 else "raise2_on")
+		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
 				and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null):
 			raise(watch.main)
 		day.follow()
@@ -344,9 +352,10 @@ class Newcomer:
 		_talked[key] = _talked.get(key, 0) + 1
 		return true
 
-	## Past the first raise the line sends him to the second dungeon, which is not for him: his days go on as they were.
+	## Past the first raise the line sends him to the second dungeon, which is not for him, and past the second it is over: his days go on as they were.
 	func _step_of(words: String) -> String:
-		return "leader" if main.world_progress().altar_tier > 0 and not words.is_empty() else super(words)
+		var tier: int = main.world_progress().altar_tier
+		return "leader" if tier > 0 and not words.is_empty() or tier >= Config.ALTAR_TIER_MAX else super(words)
 
 	## Who lives here and is to be seen, the farmer first.
 	func _neighbours() -> Array[StringName]:
@@ -486,7 +495,7 @@ class Newcomer:
 		var p: WorldProgress = main.world_progress()
 		var t: int = _clock()
 		var dusk: int = LampEvening.FROM
-		if main.hud.next_hint == NamesKo.HINT_LAMPS:
+		if (main.hud.next_hint + "".join(main.hud.next_step)).contains(NamesKo.HINT_LAMPS):
 			_lamps_day = p.day
 		var lamps: bool = _lamps_day == p.day and t > dusk - 90 * 60 and t < dusk + 60 * 60
 		if main.current_map != Config.MAP_SURFACE:
@@ -514,7 +523,7 @@ class Newcomer:
 		if r == null or v == null:
 			return ""
 		if not main.visit.told(&"farmer", p):
-			return _talk_to(v, "asks the farmer") if main.hud.next_hint == NamesKo.HINT_ASKS.format({"who": NamesKo.villager(&"farmer")}) and _once("ask", 4) else ""
+			return _talk_to(v, "asks the farmer") if (main.hud.next_hint + "".join(main.hud.next_step)).contains(Main.asks_row(&"farmer")) and _once("ask", 4) else ""
 		if t >= Config.DAY_TICKS:
 			return ""
 		if VillagerTalk.held(main.player.inventory, r.item) >= r.count:

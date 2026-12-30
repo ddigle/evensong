@@ -1322,6 +1322,20 @@ func _check_next_step_line(main: Main) -> void:
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
+	# No step is left: what the village has for him today is the line itself, till he has heard of it, and not below.
+	main._village_calls = &"smith"
+	main._update_next_step()
+	check(hud.next_step == PackedStringArray(["", Main.asks_row(&"smith")]) and hud.next_hint.is_empty(), "tier 2: the smith asks (%s)" % hud.next_step)
+	main._village_calls = VillagerTalk.Visit.LAMPS
+	main._update_next_step()
+	check(hud.next_step == PackedStringArray(["", NamesKo.HINT_LAMPS]), "the evening of the lamps (%s)" % hud.next_step)
+	main.travel(Config.MAP_DUNGEON)
+	main._update_next_step()
+	check(hud.next_step.is_empty(), "below: nothing")
+	main.travel(Config.MAP_SURFACE)
+	main._village_calls = &""
+	main._update_next_step()
+	check(hud.next_step.is_empty(), "nothing asked: nothing")
 	main.world_progress().altar_tier = 0
 	clear_notes(main)
 	await await_frames(1)
