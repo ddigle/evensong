@@ -1,0 +1,221 @@
+extends "res://tests/base_test.gd"
+## The evening the village's lamps are lit by hand (world/lamp_evening.gd): which days, which lamps, what F does, what is left for the night, what the next
+## morning brings, and that the pictures burn as they are told. The river village's own picture is not in the repository: its nodes are the desktop's to check.
+
+const DAY: int = LampEvening.FROM_DAY
+const KINDS: Array[Village.Kind] = [Village.Kind.OAK, Village.Kind.RIVER]
+
+
+func run() -> Array[String]:
+	var on: Array = range(1, 30).filter(LampEvening.due)
+	check_eq(on, [6, 13, 20, 27], "every seventh day from the sixth on")
+	for kind: Village.Kind in KINDS:
+		for tier: int in 3:
+			_check_evening(_world(kind, tier), "village %d tier %d" % [kind, tier], 3 * (tier + 1))
+	_check_none()
+	_check_reward()
+	_check_town()
+	await _check_main()
+	return failures
+
+
+static func _world(kind: Village.Kind, tier: int = 0) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, kind)
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = tier
+	for e: EditLog.WorldEdit in Village.raise_edits(d, tier):
+		EditLog.apply_to_data(d, e)
+	d.progress.day = DAY
+	return d
+
+
+## Where one who walks from the altar stands beside a lamp's `foot`, so that F reaches it (INF: nowhere).
+static func _beside(d: WorldData, foot: Vector2) -> Vector2:
+	var walk: PackedByteArray = FallingStar.walkable(d, Vector2i(d.altar_rect.get_center().x, d.altar_rect.end.y))
+	for far: float in [0.9, 1.2, 1.5] as Array[float]:
+		for i: int in 16:
+			var at: Vector2 = foot + Vector2.from_angle(TAU * i / 16.0) * far * Config.TILE
+			var c: Vector2i = Aim.feet_cell(at)
+			if Movement.can_stand(d, at) and walk[c.y * d.size.x + c.x] == 1:
+				return at
+	return Vector2.INF
+
+
+func _check_evening(d: WorldData, here: String, many: int) -> void:
+	var e: LampEvening = LampEvening.new()
+	e.step(d, DAY, LampEvening.FROM - 1)
+	check(e.out.is_empty() and e.bright().is_empty(), "%s: by day nothing" % here)
+	e.step(d, DAY, LampEvening.FROM)
+	check_eq(e.out.size(), many, "%s: those that stand are out" % here)
+	check_eq(LampEvening.posts_of(d).size(), 9, "%s: of nine" % here)
+	for i: int in e.out:
+		var c: Vector2i = Aim.feet_cell(e.posts[i].foot)
+		check([c, c + Vector2i.LEFT, c + Vector2i.RIGHT].any(func(o: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o) == WorldData.PLACEABLE_VILLAGE), "%s: a lamp stands at %d" % [here, i])
+		check_eq(e.bright()[i], 0.0, "%s: %d is dark" % [here, i])
+	for i: int in e.out.duplicate() as Array[int]:
+		var at: Vector2 = _beside(d, e.posts[i].foot)
+		if not check(at.is_finite(), "%s: one can walk up to %d" % [here, i]):
+			continue
+		check_eq(e.near(at, e.posts[i].foot - at), i, "%s: F there is for it" % here)
+		check_eq(e.near(at, at - e.posts[i].foot), -1, "%s: not with his back to it" % here)
+		var last: bool = e.light(i)
+		check_eq(last, e.out.is_empty(), "%s: the last one is the last" % here)
+	check(e.lit() == many and d.progress.marked(WorldProgress.MARK_LAMPS), "%s: all lit: marked" % here)
+	for n: int in LampEvening.UP + LampEvening.SETTLE + LampEvening.WHOLE_TICKS:
+		e.step(d, DAY, LampEvening.FROM + 1 + n)
+	check(e.bright().is_empty(), "%s: they burn as ever" % here)
+	var again: LampEvening = LampEvening.new()
+	again.step(d, DAY, LampEvening.FROM + 100)
+	check(again.out.is_empty(), "%s: loaded that evening: not again" % here)
+
+
+func _check_none() -> void:
+	var d: WorldData = _world(Village.Kind.OAK, 1)
+	var e: LampEvening = LampEvening.new()
+	e.step(d, DAY + 1, LampEvening.FROM)
+	check(e.out.is_empty() and not LampEvening.awaits(d, DAY + 1), "another day: they come on by themselves")
+	e.step(d, -1, LampEvening.FROM)
+	check(e.out.is_empty(), "no day that counts (a session): nothing")
+	var plain: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.NONE)
+	check(not LampEvening.awaits(plain, DAY), "no village, no such evening")
+	e.step(d, DAY, LampEvening.UNTIL - 10)
+	check_eq(e.out.size(), 6, "loaded late: they are out")
+	e.light(e.out[2])
+	var were: int = e.out.size()
+	for t: int in range(LampEvening.UNTIL - 9, LampEvening.UNTIL):
+		e.step(d, DAY, t)
+	check_eq(e.out.size(), were, "till night they wait")
+	for t: int in range(LampEvening.UNTIL, LampEvening.UNTIL + LampEvening.SELF_GAP * were):
+		e.step(d, DAY, t)
+	check(e.out.is_empty() and not d.progress.marked(WorldProgress.MARK_LAMPS), "then they come on one by one, and that is no mark")
+	for t: int in LampEvening.UP + LampEvening.SETTLE:
+		e.step(d, DAY, LampEvening.UNTIL + 1000 + t)
+	check(e.bright().is_empty(), "as on any night")
+
+
+## The herbs and mushrooms that come up: twice a morning's share where the fields are bare, and one more share where nothing was picked; no more on top of that.
+func _check_reward() -> void:
+	for bare: bool in [true, false] as Array[bool]:
+		var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.OAK)
+		if bare:
+			d.layers[WorldData.Layer.VEGETATION].fill(0)
+		var ever: Array[EditLog.WorldEdit] = WildGrowth.edits(d, DAY)
+		var twice: Array[EditLog.WorldEdit] = WildGrowth.edits(d, DAY, false, [], false, true)
+		for kin: StringName in [&"wild", &"mushroom"] as Array[StringName]:
+			var share: int = WildGrowth.count_of(ever, kin)
+			if bare:
+				check(share > 0 and WildGrowth.count_of(twice, kin) == 2 * share, "bare fields: twice the %s: %d, %d" % [kin, share, WildGrowth.count_of(twice, kin)])
+			else:
+				check(share == 0 and WildGrowth.count_of(twice, kin) >= 5, "whole fields: some more %s all the same" % kin)
+		check_eq(WildGrowth.count_of(twice, &"stone"), WildGrowth.count_of(ever, &"stone"), "the stones as ever")
+		if not bare:
+			for e: EditLog.WorldEdit in twice:
+				EditLog.apply_to_data(d, e)
+			var more: Array[EditLog.WorldEdit] = WildGrowth.edits(d, DAY + 7, false, [], false, true)
+			check(WildGrowth.count_of(more, &"wild") == 0 and WildGrowth.count_of(more, &"mushroom") == 0, "nobody picked them: they do not pile up")
+
+
+## The river village's picture with lights where its scene has them (Town3D): each burns as told, its halo with it, and one that is out has its glass dark.
+func _check_town() -> void:
+	var t: Town3D = Town3D.new()
+	add_node(t)
+	var spots: Array[Vector3] = [Vector3(-5.22, 0.588, 16.02)]  # a low light, no lamp's
+	for at: Vector2 in LampEvening.RIVER_AT:
+		spots.append(Vector3(at.x, 2.04, at.y))
+	var its: Array[Town3D.Piece] = []
+	for at: Vector3 in spots:
+		var l: OmniLight3D = OmniLight3D.new()
+		l.position = at
+		t.add_child(l)
+		its.append(t._piece(l))
+		t._know_post(its[-1])
+	var halos: ShaderMaterial = ShaderMaterial.new()
+	halos.shader = load("res://view3d/town/halos.gdshader") as Shader
+	t._halos.append(halos)
+	var bright: PackedFloat32Array = [0.0, 1.0, 1.35, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0]
+	t.show_lamps(bright)
+	check_eq(its.map(func(p: Town3D.Piece) -> float: return snappedf(p.burns, 0.01)), [1.0, 0.0, 1.0, 1.35, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0], "each its own, the low light as ever")
+	var shown: Array = t._dark.map(func(n: MeshInstance3D) -> bool: return n != null and n.visible)
+	check_eq(shown, [true, false, false, false, false, true, false, false, false], "dark glass before the two that are out")
+	check_eq(t._dark[5].position, Vector3(24.85, 2.04, -1.0), "where its light is")
+	var less: PackedVector4Array = halos.get_shader_parameter(&"lamps")
+	check(less.size() == 9 and less[0].is_equal_approx(Vector4(-5.35, 2.04, -1.9, 1.0)) and is_equal_approx(less[2].w, -0.35) and less[1].w == 0.0, "the halos are told: %s" % [less])
+	t.show_lamps([])
+	check(its.all(func(p: Town3D.Piece) -> bool: return p.burns == 1.0) and not t._dark[0].visible, "as ever again")
+
+
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	Village.new_kind = Village.Kind.NONE
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.day_clock.pinned = false
+	var d: WorldData = main.world.data
+	main.world_progress().day = DAY
+	var lights: Array[PointLight2D] = main.world.village._lights
+	var hour: Callable = func(t: int) -> void:
+		main.day_clock.set_ticks(t)
+		main._show_daylight()
+		main.step_lamps()
+		main._show_daylight()
+	hour.call(LampEvening.FROM - 600)
+	main.visit.today = DAY
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.visit.lamps_tonight, "by day the farmer has a word for it")
+	check_eq(main.visit.tells_of_lamps(&"smith", main.world_progress()), "", "nobody else")
+	check_eq(main.visit.tells_of_lamps(&"farmer", main.world_progress()), NamesKo.LAMPS_TONIGHT, "he says it")
+	check_eq(main.visit.tells_of_lamps(&"farmer", main.world_progress()), "", "once")
+
+	# he is below as the evening begins: nothing is said there, and as he comes up he is told
+	main.travel(Config.MAP_DUNGEON)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	hour.call(LampEvening.FROM + 60)
+	check(main.lamp_evening.total == 3 and _said(main).is_empty() and main.lamps_out.is_empty(), "below: they are out, and he hears nothing")
+	main.travel(Config.MAP_SURFACE)
+	d = main.world.data
+	hour.call(LampEvening.FROM + Config.DUSK_TICKS * 3 / 4)
+	check_eq(_said(main), NamesKo.lamps(0, 3, true), "up again: told")
+	check_eq(main.lamps_out.size(), 3, "and shown where")
+	lights = main.world.village._lights
+	check_eq(lights[main.lamp_evening.out[0]].energy, 0.0, "its light is out")
+	var windows: Array[PointLight2D] = lights.slice(main.world.village._layout.lamps.size())
+	check(windows.all(func(l: PointLight2D) -> bool: return l.energy > 0.0), "the windows shine as ever")
+
+	var p: Player = main.player
+	for n: int in 3:
+		var i: int = main.lamp_evening.out[0]
+		var foot: Vector2 = main.lamp_evening.posts[i].foot
+		p.teleport(_beside(d, foot))
+		p.aim_sector = posmod(roundi((foot - p.sim_position).angle() / (TAU / 8.0)), 8)
+		var c: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+		if not check_eq(main._pressed(p, c), FKey.Does.LAMP, "F beside lamp %d is for it" % i):
+			continue
+		check_eq(main.prompt_for(p)[1], NamesKo.LIGHT_LAMP, "and says so")
+		check(main.pick_up(), "taken")
+		check_eq(_said(main), NamesKo.lamps(n + 1, 3, false), "how many by now")
+	check(main.lamps_out.is_empty() or main.lamp_evening.out.is_empty(), "none is out")
+	for n: int in LampEvening.UP:
+		hour.call(LampEvening.FROM + Config.DUSK_TICKS * 3 / 4 + n)
+	check(lights[0].energy > 0.0, "it burns")
+	check(main.world_progress().marked(WorldProgress.MARK_LAMPS), "the day has its mark")
+
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	d.layers[WorldData.Layer.VEGETATION].fill(0)
+	main.day_clock.set_ticks(DayClock.cycle() - 1)
+	main._show_daylight()
+	main.step_day()
+	check(main.hud._note_texts.has(NamesKo.dawn(NamesKo.Grown.AFTER_LAMPS)), "the morning says so: %s" % [main.hud._note_texts])
+	hour.call(LampEvening.FROM + 60)
+	check(main.lamp_evening.out.is_empty() and lights[0].energy > 0.0, "the next evening is as ever")
+
+
+static func _said(main: Main) -> String:
+	for t: String in main.hud._note_texts:
+		if t.contains("마을의 등"):
+			return t
+	return ""

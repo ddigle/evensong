@@ -1,0 +1,160 @@
+class_name LampEvening
+extends RefCounted
+## The evening the village's lamps are lit by hand (docs/design/life-first.md, ○): every seventh day they do not come on by themselves at dusk. Whoever lights
+## them all before night (F beside each, FKey.Does.LAMP) has twice the herbs and mushrooms come up next morning (WildGrowth.edits). Those left out come on
+## by themselves as the night begins: nothing is lost, and the night looks as ever.
+## Which are lit is known to this game alone: one loaded at dusk has them all out again. Saved is only that they were all lit (WorldProgress.MARK_LAMPS).
+## Of one who plays alone so far: in a session they come on as ever (Main.step_lamps).
+## A lamp's number is its place in posts_of; the pictures (VillageView, Town3D) know it by that, and how bright it burns by `bright`.
+
+## PROVISIONAL, all of these: the first such day and how many days on the next; from when till when; from how near one is lit (px from its foot); how long after
+## one the next comes on by itself (ticks).
+const FROM_DAY: int = 6
+const EVERY: int = 7
+const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
+const UNTIL: int = Config.DAY_TICKS
+const REACH: float = 1.7 * Config.TILE
+const SELF_GAP: int = 40
+## PROVISIONAL (by eye): one that is lit comes up within UP ticks to PEAK of its own light and goes back to that within SETTLE; with the last all of them burn
+## higher once, by WHOLE for WHOLE_TICKS.
+const UP: int = 24
+const PEAK: float = 1.35
+const SETTLE: int = 40
+const WHOLE: float = 0.6
+const WHOLE_TICKS: int = 90
+## The river village's (its layout names none): their feet from the altar's middle (tiles), and the plot each comes with.
+const RIVER_AT: Array[Vector2] = [Vector2(-5.35, -1.9), Vector2(4.95, -4.15), Vector2(3.9, 16.0), Vector2(9.9, -0.2), Vector2(-15.9, 3.1), Vector2(24.85, -1.0),
+	Vector2(-11.6, -9.7), Vector2(16.0, -12.75), Vector2(-3.9, -12.9)]
+const RIVER_PLOTS: Array[StringName] = [&"", &"", &"", &"lamps1", &"lamps1", &"lamps1", &"lamps2", &"lamps2", &"lamps2"]
+
+
+## One of the village's lamps: its foot (px), and whether it stands yet.
+class Post:
+	extends RefCounted
+	var foot: Vector2 = Vector2.ZERO
+	var stands: bool = true
+
+	func _init(p_foot: Vector2, p_stands: bool) -> void:
+		foot = p_foot
+		stands = p_stands
+
+
+## This evening's: its lamps (none: no such evening now), the numbers of those still out, and how many there were to light.
+var posts: Array[Post] = []
+var out: Array[int] = []
+var total: int = 0
+## Where one was lit by hand and no picture has shown it yet (px; View3D).
+var waves: Array[Vector2] = []
+var _day: int = -1
+var _data: WorldData
+var _clock: int = 0
+var _lit_at: Dictionary[int, int] = {}
+var _whole_at: int = -1
+
+
+static func due(day: int) -> bool:
+	return day >= FROM_DAY and (day - FROM_DAY) % EVERY == 0
+
+
+## Whether day `day` of surface `data` has such an evening, and they were not all lit yet.
+static func awaits(data: WorldData, day: int) -> bool:
+	return due(day) and data != null and data.progress != null and not data.progress.marked(WorldProgress.MARK_LAMPS) and not posts_of(data).is_empty()
+
+
+## The lamps of `data`'s village (none: it has no such lamps).
+static func posts_of(data: WorldData) -> Array[Post]:
+	var found: Array[Post] = []
+	if data == null or data.map_id != Config.MAP_SURFACE:
+		return found
+	var kind: int = Village.kind_of(data)
+	var l: Village.Layout = Village.layout(kind)
+	var from: Vector2 = Vector2(Village.origin_of(data) * Config.TILE)
+	if kind == Village.Kind.RIVER:
+		for i: int in RIVER_AT.size():
+			found.append(Post.new(from + (l.land.middle + Vector2(0.5, 0.5) + RIVER_AT[i]) * Config.TILE, Village.raised(data, RIVER_PLOTS[i])))
+		return found
+	for e: Variant in l.lamps:
+		var a: Array = e
+		found.append(Post.new(from + Vector2(Village.num(a[0]), Village.num(a[1])), Village.raised(data, StringName(str(a[4])))))
+	return found
+
+
+func clear() -> void:
+	posts.clear()
+	out.clear()
+	total = 0
+	waves.clear()
+	_lit_at.clear()
+	_whole_at = -1
+
+
+## One tick: day `day` (-1: none that counts here) of surface `data` stands at `ticks`.
+func step(data: WorldData, day: int, ticks: int) -> void:
+	_clock += 1
+	if day != _day or data != _data or ticks < FROM:
+		if not posts.is_empty():
+			clear()
+		_day = day
+		_data = data
+	if posts.is_empty():
+		if ticks >= FROM and ticks < UNTIL and awaits(data, day):
+			posts = posts_of(data)
+			for i: int in posts.size():
+				if posts[i].stands:
+					out.append(i)
+			total = out.size()
+			print("EVENSONG_LAMPS day=%d out=%d" % [day, total])
+	elif ticks >= UNTIL and not out.is_empty() and (ticks - UNTIL) % SELF_GAP == 0:
+		_lit_at[out[0]] = _clock
+		out.remove_at(0)
+
+
+## The lamp F from feet `from` lights, looking `toward` (ZERO: all round): the nearest of those out within REACH (-1: none).
+func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> int:
+	var best: int = -1
+	var least: float = REACH
+	for i: int in out:
+		var way: Vector2 = posts[i].foot - from
+		if way.length() <= least and way.dot(toward) >= 0.0:
+			least = way.length()
+			best = i
+	return best
+
+
+## Lamp `i` is lit by hand; whether it was the last.
+func light(i: int) -> bool:
+	if not out.has(i):
+		return false
+	out.erase(i)
+	_lit_at[i] = _clock
+	waves.append(posts[i].foot)
+	if not out.is_empty():
+		return false
+	_whole_at = _clock
+	_data.progress.mark(WorldProgress.MARK_LAMPS)
+	print("EVENSONG_LAMPS day=%d all lit" % _day)
+	return true
+
+
+## How many are lit.
+func lit() -> int:
+	return total - out.size()
+
+
+## How bright each burns, by its own light (1: as on any evening). Empty: all of them do.
+func bright() -> PackedFloat32Array:
+	var found: PackedFloat32Array = []
+	var since: int = _clock - maxi(_whole_at, 0) if _whole_at >= 0 else WHOLE_TICKS
+	if posts.is_empty() or out.is_empty() and since >= WHOLE_TICKS and _lit_at.values().all(func(t: int) -> bool: return _clock - t >= UP + SETTLE):
+		return found
+	var more: float = WHOLE * sin(PI * since / WHOLE_TICKS) if since < WHOLE_TICKS else 0.0
+	for i: int in posts.size():
+		var since_lit: int = _clock - _lit_at[i] if _lit_at.has(i) else UP + SETTLE
+		found.append(0.0 if out.has(i) else _comes_up(since_lit) + more)
+	return found
+
+
+static func _comes_up(age: int) -> float:
+	if age < UP:
+		return PEAK * smoothstep(0.0, 1.0, float(age) / UP)
+	return lerpf(PEAK, 1.0, minf(float(age - UP) / SETTLE, 1.0))
