@@ -124,7 +124,7 @@ func _check_reward() -> void:
 		for kin: StringName in [&"wild", &"mushroom"] as Array[StringName]:
 			var share: int = WildGrowth.count_of(ever, kin)
 			if bare:
-				check(share > 0 and WildGrowth.count_of(twice, kin) == 2 * share, "bare fields: twice the %s: %d, %d" % [kin, share, WildGrowth.count_of(twice, kin)])
+				check(share > 0 and WildGrowth.count_of(twice, kin) == 2 * share + NoonFlock.kept(kin, DAY), "bare fields: twice the %s: %d, %d" % [kin, share, WildGrowth.count_of(twice, kin)])
 			else:
 				check(share == 0 and WildGrowth.count_of(twice, kin) >= 5, "whole fields: some more %s all the same" % kin)
 		check_eq(WildGrowth.count_of(twice, &"stone"), WildGrowth.count_of(ever, &"stone"), "the stones as ever")

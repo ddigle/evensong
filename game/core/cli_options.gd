@@ -89,6 +89,8 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
+##   --test-flock                 the flock of midday (NoonFlock) with what came up under it, on fields picked bare; use with --time=270
+##   --test-flock-off=N           and the local player so many tiles below it (12)
 ##   --test-ring                  a ring of mushrooms that was left a day, with its herbs (WildGrowth.kept), at the free place on the surface nearest to
 ##                                the local player, and him before it (nothing when he starts on another map)
 ##   --test-sown                  the sprout of the next morning after a wind (WildGrowth.sown), and the local player beside its plot (nothing when he starts
@@ -342,6 +344,8 @@ var test_creatures: Array[Array] = []
 var test_no_creatures: bool = false
 var test_shelter: bool = false
 var test_ring: bool = false
+var test_flock: bool = false
+var test_flock_off: int = 12
 var test_sown: bool = false
 var test_scarecrow: bool = false
 var test_grindstone: bool = false
@@ -800,6 +804,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_shelter = true
 			"test-ring":
 				o.test_ring = true
+			"test-flock":
+				o.test_flock = true
+			"test-flock-off":
+				o.test_flock_off = int(value)
 			"test-sown":
 				o.test_sown = true
 			"test-scarecrow":

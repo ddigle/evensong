@@ -197,7 +197,7 @@ func _check_entrance() -> void:
 			check_eq(WildGrowth.by_entrance(d, 6).size(), 1, "one picked: one comes")
 			_strip(d)
 			_apply(d, first)
-			check_eq(WildGrowth.count_of(WildGrowth.edits(d, 5, false, [], true), &"wild"), 6, "the fields' own herbs come back beside them")
+			check_eq(WildGrowth.count_of(WildGrowth.edits(d, 5, false, [], true), &"wild"), 6 - NoonFlock.kept(&"wild", 5), "the fields' own herbs come back beside them")
 			# the ash as far as it reached before the shrine broke
 			for y: int in range(way.position.y - 4, way.end.y + 4):
 				for x: int in range(way.position.x - 4, way.end.x + 4):

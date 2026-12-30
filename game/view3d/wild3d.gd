@@ -4,10 +4,10 @@ extends Node3D
 ## village and run. Every machine has its own: nothing hits them, they hit nobody, no rule sees them. Where they are at home follows from the
 ## world's seed; whoever walks near (players, heretics, beasts) scares them off, and they are back when nobody has been there for a while.
 ## Sparrows come down on ripe fields too (docs/design/life.md "발굴", ○): one sees from afar what is ready. They take nothing; whoever comes near, or
-## picks the last of it, sends them up.
+## picks the last of it, sends them up. So do they on what came up in the fields at midday (NoonFlock), more of them, and by turns some wheel high over it.
 
 enum Kind { DEER, RABBIT, BIRD }
-enum Doing { REST, STROLL, FLEE, LAND }
+enum Doing { REST, STROLL, FLEE, LAND, WHEEL }
 
 ## PROVISIONAL, all of these (by eye). The surface is cut into squares of so many tiles; so many of 100 have a herd.
 const SQUARE: int = 13
@@ -40,6 +40,14 @@ const LANDS_FROM: Vector2 = Vector2(130.0, 78.0)
 const COMES_IN: float = 2.5
 ## So far beyond what the picture shows nobody sees them come or go (px).
 const UNSEEN: float = 40.0
+## PROVISIONAL (by eye): the flock of midday: how many; of a hundred that are done sitting, how many go up to wheel, and how many do so at the first look; how
+## long one wheels (s), how wide (px) and how fast round (1/s), and how fast it climbs (px/s) to where one that comes down starts from (LANDS_FROM).
+const NOON_FLOCK: Vector2i = Vector2i(8, 11)
+const WHEELS: Vector2i = Vector2i(35, 60)
+const WHEEL_SEC: Vector2 = Vector2(5.0, 9.0)
+const WHEEL_PX: Vector2 = Vector2(22.0, 46.0)
+const WHEEL_PACE: float = 1.7
+const CLIMB: float = 42.0
 ## IMPL: what is out of the picture is farther than all that is in it, by this (px; more than a map is long).
 const OUT: float = 100000.0
 ## One whose own plot is picked flutters over to another in this part of LAND_SEC.
@@ -64,6 +72,13 @@ class Beast:
 	var there: float = 0.0
 	var mesh: MeshInstance3D
 	var on_field: bool = false
+	var wheels: bool = false  # one of the flock of midday
+	var turn: float = 0.0  # where on its round it is (rad)
+	var wide: float = 0.0  # how wide that is (px)
+
+	## The place on the ground that is its own: under it, but for one that wheels or comes down.
+	func foot() -> Vector2:
+		return home if doing == Doing.LAND or doing == Doing.WHEEL else at
 
 
 var beasts: Array[Beast] = []
@@ -219,6 +234,9 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 	_looked = _now
 	sight = _sight(middle, shown)
 	var fields: Array[Array] = ripe_fields(_data)
+	var noon: Array[Vector2i] = NoonFlock.there(_data, _data.progress.day) if _data.progress != null else ([] as Array[Vector2i])
+	if not noon.is_empty():
+		fields.append(noon)
 	var held: Dictionary[int, bool] = {}  # by number: those that have their flock (two that grew together may have two)
 	for key: Vector2i in _held.keys():
 		if not _near.has(key):
@@ -238,7 +256,7 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 			continue
 		_held[key] = has
 		for b: Beast in mine:
-			if not has.has(Vector2i(((b.home if b.doing == Doing.LAND else b.at) / Config.TILE).floor())):
+			if not has.has(Vector2i((b.foot() / Config.TILE).floor())):
 				_flit(b, has)
 	if asleep:
 		return
@@ -274,7 +292,8 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 		if _held.size() >= FLOCKS:
 			var goes: Vector2i = give_way.pop_front()
 			_drop(goes)
-		var many: int = _rng.randi_range(FLOCK[Kind.BIRD].x, FLOCK[Kind.BIRD].y)
+		var size: Vector2i = NOON_FLOCK if plots == noon else FLOCK[Kind.BIRD]
+		var many: int = _rng.randi_range(size.x, size.y)
 		_near[key] = many
 		_held[key] = plots
 		var from: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * LANDS_FROM.x
@@ -282,8 +301,13 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 			var c: Vector2i = there[_rng.randi() % there.size()]
 			var b: Beast = _new_beast(Kind.BIRD, key, _perch(c) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0))
 			b.on_field = true
+			b.wheels = plots == noon
 			if _now > 3.0 and in_sight:  # beyond the picture, and at the first look, they sit there
 				_come_down(b, from)
+			elif b.wheels and _rng.randi() % 100 < WHEELS.y:
+				_go_up(b)
+				b.up = LANDS_FROM.y
+				_wheel(b, 0.0)
 
 
 ## `b` comes in to its home from beyond the picture, from about the side `from` lies on.
@@ -336,14 +360,32 @@ func _drop(key: Vector2i) -> void:
 	_held.erase(key)
 
 
-## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground.
+## `b`, of the flock of midday, goes up from its place to wheel over it.
+func _go_up(b: Beast) -> void:
+	b.doing = Doing.WHEEL
+	b.home = b.at
+	b.wait = _rng.randf_range(WHEEL_SEC.x, WHEEL_SEC.y)
+	b.turn = _rng.randf() * TAU
+	b.wide = _rng.randf_range(WHEEL_PX.x, WHEEL_PX.y)
+
+
+## So long on its round over its place, the wider the higher it is.
+func _wheel(b: Beast, delta: float) -> void:
+	b.turn += WHEEL_PACE * delta
+	b.up = minf(b.up + CLIMB * delta, LANDS_FROM.y)
+	b.at = b.home + Vector2(cos(b.turn), sin(b.turn) * 0.6) * b.wide * (b.up / LANDS_FROM.y)
+	b.left = sin(b.turn) > 0.0
+
+
+## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground. One that wheels comes down to it as from its round.
 func _flit(b: Beast, plots: Array[Vector2i]) -> void:
+	var high: float = LAND_SEC * sqrt(b.up / LANDS_FROM.y) if b.doing == Doing.WHEEL else 0.0
 	var to: Vector2i = plots[0]
 	for c: Vector2i in plots:
 		if _perch(c).distance_squared_to(b.at) < _perch(to).distance_squared_to(b.at):
 			to = c
 	b.home = _perch(to) + Vector2(_rng.randf_range(-5.0, 5.0), 0.0)
-	b.wait = maxf(b.wait, LAND_SEC * FLIT) if b.doing == Doing.LAND else LAND_SEC * FLIT
+	b.wait = maxf(b.wait if b.doing == Doing.LAND else high, LAND_SEC * FLIT)
 	b.doing = Doing.LAND
 	b.way = (b.at - b.home) / _still(b)
 	b.left = b.way.x > 0.0
@@ -395,7 +437,7 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		return
 	b.there = minf(b.there + delta * FADE, 1.0)
 	for w: Vector2 in walkers:
-		if w.distance_to(b.home if b.doing == Doing.LAND else b.at) < SHY[b.kind]:
+		if w.distance_to(b.foot()) < SHY[b.kind]:
 			_scare(b, w)
 			return
 	if b.doing == Doing.LAND:
@@ -403,6 +445,11 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		if b.wait <= 0.0:
 			b.doing = Doing.REST
 			b.wait = _rng.randf_range(0.4, 2.5)
+	elif b.doing == Doing.WHEEL:
+		_wheel(b, delta)
+		if b.wait <= 0.0:
+			var plots: Array[Vector2i] = _held.get(b.herd, [Vector2i((b.home / Config.TILE).floor())] as Array[Vector2i])
+			_flit(b, plots)
 	elif b.doing == Doing.STROLL:
 		var next: Vector2 = b.at + b.way * PACE[b.kind].x * delta
 		if b.wait <= 0.0 or not _free(next) or Purify.is_corrupted(_data, Vector2i((next / Config.TILE).floor())) \
@@ -411,6 +458,8 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 			b.wait = _rng.randf_range(1.5, 6.0)
 		else:
 			b.at = next
+	elif b.wait <= 0.0 and b.wheels and _rng.randi() % 100 < WHEELS.x:
+		_go_up(b)
 	elif b.wait <= 0.0:
 		b.doing = Doing.STROLL
 		b.wait = _rng.randf_range(0.4, 1.4)
@@ -491,7 +540,7 @@ func _show(b: Beast) -> void:
 				frame = 2 if beat < 0.6 else 1
 				hop = roundf(5.0 * sin(PI * minf(beat / 0.6, 1.0)))
 		Kind.BIRD:
-			if b.doing == Doing.FLEE or b.doing == Doing.LAND:
+			if b.doing == Doing.FLEE or b.doing == Doing.LAND or b.doing == Doing.WHEEL:
 				frame = 2 + int(b.t * 14.0) % 2
 			elif b.doing == Doing.REST:
 				frame = 1 if fmod(b.t, 1.7) < 0.5 else 0

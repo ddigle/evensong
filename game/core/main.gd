@@ -377,6 +377,8 @@ var _guest_night: int = 0  # a guest: the day of the night the pilgrim is here, 
 const THANKS_LATE_TICKS: int = 60
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
+var _flock_in: WorldProgress = null  # the world the flock of midday was last told of in, and on which of its days (_note_flock)
+var _flock_told: int = 0
 var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale brought this morning (VillageTales), by whose it is, and where it stands
 ## A guest's (_look_for_morning): the day last seen here (0: none), whose things stood then and before the morning waited for, how long that is waited for
 ## still, and whether the map is yet to be looked at. IMPL: how long the morning's edits have to arrive (ticks).
@@ -756,6 +758,7 @@ func _physics_process(delta: float) -> void:
 		_look_for_pot()
 	step_dance()
 	_note_ring()
+	_note_flock()
 	_look_for_shelter()
 	_say_arrows()
 	step_beasts()
@@ -2130,6 +2133,8 @@ func step_day() -> void:
 		shower.follow(land.data, sky_day(), day_clock.ticks)
 		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks) + shower.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		for e: EditLog.WorldEdit in NoonFlock.grows(land.data, was, day_clock.ticks, bodies_on(Config.MAP_SURFACE)):
+			land.apply_edit(e)
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
@@ -2184,6 +2189,9 @@ func _look_for_morning() -> void:
 			_morning_stood = _stood_seen
 		_morning_look = false
 	_stood_seen = VillageTales.standing(p)
+	if NoonFlock.is_time(day_clock.ticks):  # what came up at midday is none of the next morning's
+		for kin: StringName in NoonFlock.KEPT:
+			net.client.sprung.erase(kin)
 	if _morning_waits > 0 and net.client.hour.day >= p.day:  # the host's own dawn is here: what it brought came before that word
 		_morning_waits -= 1
 		if _morning_waits == 0:
@@ -3188,6 +3196,8 @@ func _note_daylight(was: int, now: int) -> void:
 const MORNING_SEEN_PX: float = 2.0 * Config.TILE
 ## IMPL: and to the deer (DeerHerd): they are in his picture.
 const DEER_SEEN_PX: float = 10.0 * Config.TILE
+## IMPL: how often the map is looked over for the flock of midday (_note_flock).
+const FLOCK_LOOK_TICKS: int = 60
 
 
 ## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
@@ -3224,6 +3234,31 @@ func _tell_of(at: Vector2, left: Callable, words: Callable) -> void:
 				return ""
 			way[0] = at - player.sim_position
 		return words.call(way[0]))
+
+
+## The flock of midday (NoonFlock) has its word once a day, read off the map on every machine: on the surface, once no fight is on and the rest has been read.
+func _note_flock() -> void:
+	var p: WorldProgress = world_progress()
+	if _ticks_run % FLOCK_LOOK_TICKS != 0 or p == null or hud == null or player == null or world == null or player.data != world.data \
+			or p == _flock_in and p.day == _flock_told or _flock_words(p.day).is_empty():
+		return
+	_flock_in = p
+	_flock_told = p.day
+	hud.note_while(_flock_words.bind(p.day))
+
+
+## What is said of the flock of day `day`: nothing once it is over, its herbs are picked or he sees it. Below, it is kept for when he comes up.
+func _flock_words(day: int) -> String:
+	var p: WorldProgress = world_progress()
+	if player.data != world.data:
+		_flock_told = 0
+		return ""
+	if p == null or p.day != day or not NoonFlock.is_time(day_clock.ticks):
+		return ""
+	var cells: Array[Vector2i] = NoonFlock.there(world.data, day)
+	if cells.is_empty() or Morning.middle_px(cells[0]).distance_to(player.sim_position) <= DEER_SEEN_PX:
+		return ""
+	return NamesKo.flock_down(Morning.middle_px(cells[0]) - player.sim_position)
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -9358,6 +9393,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_flock:
+		put_test_flock()
 	if options.test_scarecrow:
 		put_test_tale(&"farmer")
 	if options.test_grindstone:
@@ -9440,6 +9477,25 @@ func put_test_ring() -> void:
 	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
 	_ring_due = true
 	_note_ring()
+
+
+## --test-flock: the flock of midday (NoonFlock) as if this were its first day and that hour (with --time=270 the clock says so too), on fields picked bare,
+## and the local player as many tiles below it as --test-flock-off says.
+func put_test_flock() -> void:
+	var p: WorldProgress = world_progress()
+	if player.data != world.data or p == null:
+		print("EVENSONG_TEST_FLOCK surface only")
+		return
+	p.day = maxi(p.day, NoonFlock.FROM_DAY)
+	for c: Vector2i in WorldItems.gatherable_cells(world.data):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+	for e: EditLog.WorldEdit in NoonFlock.grows(world.data, NoonFlock.AT - 1, NoonFlock.AT):
+		world.apply_edit(e)
+	var cells: Array[Vector2i] = NoonFlock.there(world.data, p.day)
+	print("EVENSONG_TEST_FLOCK day=%d at=%s" % [p.day, cells])
+	if not cells.is_empty():
+		player.teleport(Arena.spawn_feet(cells[0] + Vector2i(1, options.test_flock_off)))
+		camera.follow()
 
 
 ## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.

@@ -8,6 +8,7 @@ extends RefCounted
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (Morning.break_on), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
 ## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
+## A share of the herbs and mushrooms waits for midday from the fifth day on (NoonFlock).
 
 ## PROVISIONAL (by count): how many tiles are tried for each thing, and how far two that grow on one morning keep apart at the least (tiles).
 const TRIES: int = 60
@@ -41,25 +42,10 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
-	var there: PackedInt32Array = []
-	there.resize(WorldItems.GATHERABLES.size() + 1)
-	for v: int in data.layers[WorldData.Layer.VEGETATION]:
-		if v > 0 and v < there.size():
-			there[v] += 1
-	if quiet:
-		there[WorldItems.value_of(HEART_OF[0])] -= mini(entrance_herbs(data).size(), ENTRANCE_HERBS)
-	var whole: Dictionary[StringName, int] = {}  # by family: what a new world has, and
-	var missing: Dictionary[StringName, Array] = {}  # its items short of that, one entry each
-	var stands: Dictionary[StringName, int] = {}  # and how many of it there are
-	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
-		for id: StringName in counts:
-			var kin: StringName = family(id)
-			whole[kin] = whole.get(kin, 0) + counts[id]
-			stands[kin] = stands.get(kin, 0) + there[WorldItems.value_of(id)]
-			if not missing.has(kin):
-				missing[kin] = []
-			for n: int in counts[id] - there[WorldItems.value_of(id)]:
-				missing[kin].append(id)
+	var lacks: Short = short(data, quiet)
+	var whole: Dictionary[StringName, int] = lacks.whole
+	var missing: Dictionary[StringName, Array] = lacks.missing
+	var stands: Dictionary[StringName, int] = lacks.stands
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([data.world_seed, day, Config.WILD_SALT])
 	var zone: SafeZone = SafeZone.for_world(data)
@@ -69,16 +55,17 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 		var many: int = ceili(whole[kin] / float(Config.WILD_DAYS))
 		if rained and kin == &"mushroom":
 			many *= 2
-		var short: Array = missing[kin]
+		var gone: Array = missing[kin]
 		if lamps and kin != &"stone":
 			var kinds: Array[StringName] = Config.GATHER_ON_GRASS.keys().filter(func(id: StringName) -> bool: return family(id) == kin)
-			for n: int in whole[kin] + many - stands.get(kin, 0) - short.size():  # a morning's share beyond what a new world has: it shows where little was picked
-				short.append(kinds[rng.randi_range(0, kinds.size() - 1)])
+			for n: int in whole[kin] + many - stands.get(kin, 0) - gone.size():  # a morning's share beyond what a new world has: it shows where little was picked
+				gone.append(kinds[rng.randi_range(0, kinds.size() - 1)])
 			many *= 2
-		for n: int in mini(many, short.size()):
-			var k: int = rng.randi_range(0, short.size() - 1)
-			var id: StringName = short[k]
-			short.remove_at(k)
+		many -= NoonFlock.kept(kin, day)
+		for n: int in mini(many, gone.size()):
+			var k: int = rng.randi_range(0, gone.size() - 1)
+			var id: StringName = gone[k]
+			gone.remove_at(k)
 			var on_ash: bool = Config.GATHER_ON_ASH.has(id)
 			if on_ash and ash.is_empty():
 				ash = _cells_of(data, Terrain.ASH)
@@ -86,6 +73,36 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 			if c.x >= 0:
 				taken.append(c)
 				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(id)))
+	return out
+
+
+## How the fields of `data` stand to a new world's, by family.
+class Short:
+	extends RefCounted
+	var whole: Dictionary[StringName, int] = {}  # what a new world has
+	var missing: Dictionary[StringName, Array] = {}  # its items short of that, one entry each
+	var stands: Dictionary[StringName, int] = {}  # and how many of it there are
+
+
+## `quiet`: edits.
+static func short(data: WorldData, quiet: bool = false) -> Short:
+	var out: Short = Short.new()
+	var there: PackedInt32Array = []
+	there.resize(WorldItems.GATHERABLES.size() + 1)
+	for v: int in data.layers[WorldData.Layer.VEGETATION]:
+		if v > 0 and v < there.size():
+			there[v] += 1
+	if quiet:
+		there[WorldItems.value_of(HEART_OF[0])] -= mini(entrance_herbs(data).size(), ENTRANCE_HERBS)
+	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
+		for id: StringName in counts:
+			var kin: StringName = family(id)
+			out.whole[kin] = out.whole.get(kin, 0) + counts[id]
+			out.stands[kin] = out.stands.get(kin, 0) + there[WorldItems.value_of(id)]
+			if not out.missing.has(kin):
+				out.missing[kin] = []
+			for n: int in counts[id] - there[WorldItems.value_of(id)]:
+				out.missing[kin].append(id)
 	return out
 
 
