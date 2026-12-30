@@ -205,7 +205,8 @@ func _check_foes(kind: int) -> void:
 					shots += 1
 					if HereticKindsView.reach(a, from, dir, 48.0, false) < 40.0:
 						bad.append("no aim line from %s way %d" % [from, n])
-			if Movement.can_stand(d, p + dir * HereticKindsView.REACH_STEP_PX):
+			if Movement.can_stand(d, p + dir * HereticKindsView.REACH_STEP_PX) and (Config.HERETIC_ENTERS_LIGHT \
+					or Combat.box_outside_light(d, a.safe, p + dir * HereticKindsView.REACH_STEP_PX)):
 				ways += 1
 				if HereticKindsView.reach(a, p, dir, 24.0, true) <= 0.0:
 					bad.append("no charge from %s way %d" % [p, n])
