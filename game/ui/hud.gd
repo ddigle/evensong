@@ -1347,8 +1347,9 @@ func _keep_off_speech() -> void:
 	if seen == _speech_seen:
 		return
 	_speech_seen = seen
-	var y: int = clear_of(notes_at(), note_rows()[0], says.on_screen())
-	if y + note_rows()[0].size() * (UiText.LINE + 1) <= prompt_rect("", "", 1, view_size()).position.y:
+	var rows: PackedStringArray = note_rows()[0]
+	var y: int = clear_of(notes_at(), rows, says.on_screen())
+	if y + rows.size() * (UiText.LINE + 1) <= prompt_rect("", "", 1, view_size()).position.y:
 		_under_speech = y
 
 

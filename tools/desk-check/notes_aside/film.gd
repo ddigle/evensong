@@ -25,11 +25,9 @@ func _go() -> void:
 		await physics_frame
 	await _wait(90)
 	var his: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"innkeeper")[0]
-	for e: Vector2 in [Vector2(120.0, 70.0), Vector2(110.0, 50.0), Vector2(100.0, 30.0), Vector2(90.0, 60.0)] as Array[Vector2]:
-		if Movement.can_stand(main.world.data, his.position + e):
-			main.player.teleport(his.position + e)
-			break
-	main.camera.follow()
+	if not await _find(his):
+		print("FILM aside: no place to stand where the words come up at the top left")
+	his.bubble.hush()
 	main.player.inventory.add(&"log", 3)
 	await _wait(30)
 	main.toggle_hand()
@@ -47,6 +45,23 @@ func _go() -> void:
 	await _wait(20)
 	await _shot("after", his)
 	quit()
+
+
+## Stands where his bubble comes up at the top left of the screen, where the notes go beside a panel.
+func _find(his: VillagerView) -> bool:
+	for down: int in range(60, 260, 10):
+		for east: int in range(80, 180, 20):
+			var at: Vector2 = his.position + Vector2(east, down)
+			if not Movement.can_stand(main.world.data, at):
+				continue
+			main.player.teleport(at)
+			main.camera.follow()
+			his.bubble.say(NamesKo.VILLAGER_THANKS[&"innkeeper"][0])
+			await _wait(3)
+			var b: Rect2i = his.bubble.on_screen()
+			if b.position.y < 34 and b.position.x < 90:
+				return true
+	return false
 
 
 func _wait(ticks: int) -> void:
