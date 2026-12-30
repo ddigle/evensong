@@ -131,6 +131,7 @@ func _check_night(d: WorldData, here: String) -> void:
 		strays += 0 if owl.sim.pos == seat and not owl.sim.walking and owl.shown == 1.0 and owl.sim.facing == RigData.facing_toward(seat, spot) else 1
 	check_eq(strays, 0, "%s: it sits there looking that way all the while" % here)
 	check(all.sky.star.at.x < 0, "%s: the star has not chosen its tile for that" % here)
+	check_eq(all.sky.searches, 1, "%s: the map was searched once" % here)
 	all.stroke(owl)
 	_step(all, d, seat + Vector2(10, 0), 1)
 	check(owl.follows == 0 and owl.looks_up == false, "%s: stroked again it stays" % here)
@@ -181,6 +182,17 @@ func _check_others() -> void:
 	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_STONE)
 	_step(all, d, Vector2.INF, 200)
 	check(owl.sees.is_finite() and Aim.feet_cell(owl.sim.pos) != c and not owl.sim.walking, "built on, it sits beside it")
+	all.clear()
+	# and turns to where the star will come down when its tile is built on
+	d = _world(1)
+	all = _all(d, day, DUSK)
+	owl = all.beasts[0]
+	all.stroke(owl)
+	_step(all, d, owl.sim.pos + Vector2(14, 0), 900)
+	c = FallingStar.spot(d, day)
+	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_STONE)
+	_step(all, d, Vector2.INF, OwlWatch.GUESS_TICKS + 900)
+	check(FallingStar.spot(d, day) != c and owl.sees == Villagers.feet(FallingStar.spot(d, day)) and all.sky.searches == 2, "its tile built on: it knows the next")
 	all.clear()
 	# a night without one: it looks up, and goes after him as ever
 	d = _world(1)

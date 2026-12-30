@@ -4,7 +4,8 @@ extends RefCounted
 ## next one will come down, long before it sets out (FallingStar, StarShower), and then where what it left lies, until that is taken. It only looks: a star
 ## chooses its tile as it begins to fall, as ever, and what is seen before that is worked out by the same rule, for the world as it is now.
 
-## IMPL: that costs a search of the map: how often it is done anew (ticks).
+## IMPL: that costs a search of the map (6 ms), so it is done once, as he strokes it, and anew only when the tile will not do any more (or none was found, or
+## the light is another): how often that is looked at (ticks). Where an earlier choice of the star's opens again meanwhile, it turns as the star sets out.
 const GUESS_TICKS: int = 20 * 60
 const NOWHERE: Vector2i = Vector2i(-1, -1)
 
@@ -12,8 +13,9 @@ const NOWHERE: Vector2i = Vector2i(-1, -1)
 var star: FallingStar
 var shower: StarShower
 var _guess: Vector2i = NOWHERE
-var _guess_day: int = -1
+var _guess_for: Array = []  # the day, the altar and its light
 var _guess_at: int = 0
+var searches: int = 0  # how often the map was searched (the tests')
 
 
 ## What there is to look at on day `day` of surface `data`, `ticks` into it (px; INF: nothing tonight, or no more).
@@ -58,10 +60,14 @@ func _of_many(data: WorldData, day: int, ticks: int) -> Vector2i:
 
 
 func _foreseen(data: WorldData, day: int, ticks: int) -> Vector2i:
-	if _guess_day != day or absi(ticks - _guess_at) >= GUESS_TICKS:
-		_guess_day = day
-		_guess_at = ticks
+	var now: Array = [day, data.altar_rect, SafeZone.for_world(data).radius]
+	if now == _guess_for and absi(ticks - _guess_at) < GUESS_TICKS:
+		return _guess
+	_guess_at = ticks
+	if now != _guess_for or _guess.x < 0 or not FallingStar.is_open(data, _guess):
+		_guess_for = now
 		_guess = NOWHERE
+		searches += 1
 		if StarShower.night_of(data.world_seed) != day:
 			_guess = FallingStar.spot(data, day)
 		else:
