@@ -920,9 +920,11 @@ func _check_wide(main: Main, p: Player) -> void:
 	var small: Array[PurifyView.Channel] = main.world.purify_view.channels
 	if check(small.size() == 1, "how far it reaches is drawn before F"):
 		check(small[0].centre == feet and small[0].ticks == 0 and small[0].reach == Config.PURIFY_RADIUS_TILES, "round his feet, 3 tiles, not begun")
+	check_eq(main.hud.prompt[1], NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY], "and F's words name the ring")
 	main.hud.fighting = true
+	main._show_prompt()
 	main._show_purify()
-	check(main.world.purify_view.channels.is_empty(), "not in a fight")
+	check(main.world.purify_view.channels.is_empty() and main.hud.prompt[1] == NamesKo.PROMPT_PURIFY, "not in a fight, and then they name none")
 	main.hud.fighting = false
 	var bench: Crafting.StationAt = Crafting.StationAt.new()
 	bench.kind = Crafting.WORKBENCH
@@ -946,6 +948,7 @@ func _check_wide(main: Main, p: Player) -> void:
 	var shown: Array[PurifyView.Channel] = main.world.purify_view.channels
 	if check(shown.size() == 1, "and its reach is drawn"):
 		check(shown[0].centre == feet and shown[0].ticks == 0 and shown[0].reach == 7, "round his feet, 7 tiles, not begun")
+	check_eq(main.hud.prompt[1], NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY_WIDE], "F's words name it")
 	_tick(main, p, centre_of(a), 1, false, Vector2i(0, 1))
 	check(main.world.purify_view.channels.is_empty(), "not while he walks")
 	p.teleport(feet_in(feet))

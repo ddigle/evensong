@@ -7,7 +7,7 @@ extends RefCounted
 ##   casts   his class's skills when they are ready and would land (the taunt as `taunts` says: alone never; the herbalist throws the poison at hand),
 ##   dodges  what he has seen coming for `react` ticks: walks out of it, or dashes if that is too late (not every time), swings only when the
 ##           blow lands before theirs, and with a bow or the light keeps his distance.
-## A novice (HANDS) does not dodge, an ordinary player does; that is all there is between them. Both step out of ground that burns.
+## An ordinary player (HANDS) dodges and steps up to who backs off (closes), a novice does neither; that is all there is between them. Both step out of ground that burns.
 ## With others (party_bot.gd) a cleric heals and a paladin wards whoever is worst off, and the nearest gets one who is down up again.
 ## He is no person: he does not lure, use corners or doors, spare a potion, or learn. Nothing here says whether a fight is fun.
 
@@ -15,9 +15,10 @@ const TICK: float = 1.0 / Config.NET_TICK_RATE
 const DIRS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1),
 	Vector2i(-1, 1), Vector2i(-1, -1)]
 ## Every hand and what it does.
-const HANDS: Dictionary[String, Array] = {"bare": [], "drinks": ["drinks"], "novice": ["drinks", "casts"], "ordinary": ["drinks", "casts", "dodges"]}
+const HANDS: Dictionary[String, Array] = {"bare": [], "drinks": ["drinks"], "novice": ["drinks", "casts"], "ordinary": ["drinks", "casts", "dodges", "closes"]}
 const LOOK: PackedInt32Array = [6, 14, 24, 36, 50]  # how far ahead (ticks) he weighs a step
 const REACT: int = 20
+const HALTS_PX: float = 16.0
 const DRINK_BELOW: int = 50
 const HEAL_BELOW: int = 70
 const DASH_CHANCE: float = 0.7
@@ -149,6 +150,7 @@ var stay: Vector2 = Vector2.INF
 ## Tiles he does not walk or dash out of (no area: anywhere).
 var within: Rect2i = Rect2i()
 var seeks_from: int = 0
+var waited: int = 0  # ticks he was on his way to `stay` or stood there
 ## When a paladin taunts: "never", "ready" (as soon as it is and somebody is near) or "guard" (when somebody near is after another).
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
@@ -201,6 +203,16 @@ var _dash_plan: Dictionary[int, bool] = {}
 var _aimed: Dictionary[int, int] = {}
 ## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
 var eyes: Callable = Callable()
+## Set (an ordinary hand; --closes of fight_bot.gd): against a foe that walks away from him a fighter goes nearer, and swings only what still reaches it when it lands.
+var closes: bool = false
+var drink_below: int = DRINK_BELOW
+## Set: he goes at nobody who is not after somebody yet (hour_bot.gd --hears=leaves, while he keeps out of a pack's way).
+var hides: bool = false
+## Set (--leads): what comes down a while later goes where his foe will be by then as it walks now, not to a fixed part of the way between them.
+var leads: bool = false
+var _trail: PackedVector2Array = []  # where the foe he is at stood on the last ticks, the newest last
+var _trail_of: HereticSim = null
+var _trail_at: int = 0
 var _shown: Dictionary[int, Vector2i] = {}  # by foe: since when he has seen what it is about to do, and the last tick he did
 ## Whether he means to dash out of the next blow that will hit him here (_lands).
 var _off_by_dash: bool = true
@@ -216,6 +228,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 	drinks = HANDS[hand].has("drinks")
 	casts = HANDS[hand].has("casts")
 	dodges = HANDS[hand].has("dodges")
+	closes = HANDS[hand].has("closes")
 	_rng.seed = hash([world_seed, p.class_id()])
 	_minding.seed = hash([world_seed, p.class_id(), "minds"])
 	_weapon = p.inventory.selected_stack().id
@@ -296,6 +309,11 @@ func player() -> Player:
 	return _p
 
 
+## Whom he is at (null: nobody).
+func foe() -> HereticSim:
+	return _foe
+
+
 ## One tick of the game with him in it.
 func step() -> void:
 	play()
@@ -325,6 +343,7 @@ func over(won: bool, lost: bool) -> bool:
 
 func _act() -> void:
 	_foe = _pick()
+	_watch_walk()
 	_down_one = _to_lift()
 	var threats: Array[Threat] = _heeded()
 	var sees: bool = _has_foe() and _sees()
@@ -364,7 +383,7 @@ func _act() -> void:
 		var bottle: int = slot_of(_p.inventory, &"potion_poison")
 		var burning: bool = dir != Vector2i.ZERO and _burns(_p.sim_position)
 		_hold(_weapon)
-		if drinks and drink >= 0 and _p.vitals.hp <= DRINK_BELOW and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
+		if drinks and drink >= 0 and _p.vitals.hp <= drink_below and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
 			_p.inventory.select(drink)
 			click = true
 		elif casts and not burning and bottle >= 0 and _throws(sees) and _lands(Config.THROW_RELEASE_FRAME * Config.ACTION_FRAME_TICKS, RigData.Anim.THROW, due):
@@ -411,7 +430,45 @@ func _melee() -> bool:
 
 
 func _in_reach() -> bool:
-	return _far() <= (_blow.reach - 3.0 if _melee() else _blow.reach - 24.0)
+	return _far() + _gets_away(_blow_ticks()) <= (_blow.reach - 3.0 if _melee() else _blow.reach - 24.0)
+
+
+## From the press to the hit of a plain blow.
+func _blow_ticks() -> int:
+	return Combat.impact_tick(_weapon) / (Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1)
+
+
+## The last half second of his foe's walk.
+func _watch_walk() -> void:
+	if _foe != _trail_of or _tick != _trail_at + 1:
+		_trail.clear()
+		_trail_of = _foe
+	_trail_at = _tick
+	if _foe != null:
+		_trail.append(_foe.pos)
+		if _trail.size() > 31:
+			_trail.remove_at(0)
+
+
+## How it walks (px a tick) by its last `ticks`.
+func _pace_of_foe(ticks: int) -> Vector2:
+	var n: int = mini(ticks, _trail.size() - 1)
+	return (_trail[-1] - _trail[-1 - n]) / n if n > 0 else Vector2.ZERO
+
+
+## Where his foe is `ticks` from now, off where it is, if it goes on as it walks; one that comes to him halts HALTS_PX before him.
+func _walks_on(ticks: int) -> Vector2:
+	var walk: Vector2 = _pace_of_foe(30) * ticks
+	var nearer: float = walk.dot(_foe.pos.direction_to(_p.sim_position))
+	var room: float = maxf(_foe.pos.distance_to(_p.sim_position) - HALTS_PX, 0.0)
+	return walk * (room / nearer) if nearer > room else walk
+
+
+## How much farther from him his foe is `ticks` from now if it goes on as it walks (px; 0: he does not mind it, or it comes nearer).
+func _gets_away(ticks: int) -> float:
+	if not closes or not _melee() or _foe == null:
+		return 0.0
+	return maxf(_pace_of_foe(6).dot(_p.sim_position.direction_to(_foe.pos)), 0.0) * ticks
 
 
 ## The cursor for a blow: a fighter points beside him, at his foe's side of his own middle.
@@ -463,7 +520,7 @@ func _uses(_due: int) -> Vector2:
 
 ## How far from it he wants to stand.
 func _want() -> float:
-	return _blow.reach - 8.0 if _melee() else stand
+	return maxf(_blow.reach - 8.0 - _gets_away(_blow_ticks()), 4.0) if _melee() else stand
 
 
 ## Whether he backs off when it is nearer than that.
@@ -526,14 +583,14 @@ func _hold(item: StringName) -> void:
 func _pick() -> HereticSim:
 	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX:
 		return first
-	if roams and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick:
+	if roams and not hides and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick:
 		var far_off: float = _foe.pos.distance_to(_p.sim_position)  # only for a nearer one, or one who is after somebody: two far ones seen through gaps in the walls had him walk to and fro for good
 		if not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and (h.has_target or h.pos.distance_to(_p.sim_position) <= far_off) and _clear(h.pos)):
 			return _foe
 	var best: HereticSim = null
 	var least: float = INF
 	for h: HereticSim in _a.heretics:
-		if h.alive():
+		if h.alive() and (h.has_target or not hides):
 			var far: float = h.pos.distance_to(_p.sim_position) + (0.0 if _clear(h.pos) else 1000.0) - (SWITCH_PX if h == _foe else 0.0)
 			if _no_way.get(h.id, 0) > _tick:
 				far += 10000.0
@@ -551,6 +608,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 	var lifts: bool = _down_one != null
 	sees = _clear(_down_one.sim_position) if lifts else sees
 	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
+	waited += int(waits and not lifts)
 	if not _has_foe() and not waits and not lifts:
 		return Vector2i.ZERO
 	var goal: Vector2 = _down_one.sim_position if lifts else stay if waits else _feet()
@@ -935,18 +993,18 @@ func _worth(id: StringName, sees: bool) -> bool:
 		&"rockfall", &"arrow_rain", &"holy_burst", &"judgement", &"night_forest", &"moon_caps":
 			return sees and far <= Skills.num_f(id, "range_px")
 		&"ground_slam", &"bright_vein", &"evening_bell", &"bulwark":
-			return sees and far <= Skills.num_f(id, "radius_px") - 4.0
+			return sees and far + _gets_away(Skills.impact_tick(id)) <= Skills.num_f(id, "radius_px") - 4.0
 		Thief.SLIP:  # past his foe and out of what is coming, when there is a way
 			var slip: Skills.Prepared = Skills.Prepared.new()
 			if sees:
 				Thief.pick(_p, _aim(), slip)
 			return sees and slip.ok() and _may_stand(slip.throw_to) and _safe(slip.throw_to, _heeded())
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
-			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
+			return sees and far + _gets_away(Skills.impact_tick(id)) <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":
 			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _a.casts.marked(_p, h))
 	var reach: float = Skills.num_f(id, "reach_px")
-	return sees and far <= (reach - 3.0 + _body() if _melee() else reach - 24.0)
+	return sees and far + _gets_away(Skills.impact_tick(id)) <= (reach - 3.0 + _body() if _melee() else reach - 24.0)
 
 
 ## Those with him on the map, himself too.
@@ -1005,6 +1063,8 @@ func _skill_mouse(id: StringName) -> Vector2:
 		&"rose_window":
 			return _p.sim_position
 		&"rockfall", &"arrow_rain", &"judgement", &"night_forest", &"moon_caps":  # it comes down a while later: on who stays where he is, else where they are all coming to
+			if leads and _foe != null:
+				return _feet() if _stays() else _feet() + _walks_on(Skills.impact_tick(id) + Skills.num_i(id, "delay_ticks"))
 			return _feet() if _stays() else _feet().lerp(_p.sim_position, 0.6)
 		Thief.SLIP:
 			return _aim()

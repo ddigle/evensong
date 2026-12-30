@@ -19,6 +19,9 @@ const NOTCHES: float = 14.0  ## round a boss's circles
 const FLASH_UP: float = 17.0
 const FLASH_UP_BOSS: float = 40.0
 const FLASH_SIZE: Vector2 = Vector2(0.16, 0.26)
+## PROVISIONAL (measured: desk-check crowd/grain.txt): from how wide a sign on (px, a radius or half a lane) the stones are seen in its tint: the saint's slam and
+## the leader's swing. In the flask's and the run's they hid how full it is; of those between (a pillar's fall, the bloated one's burst) there is no picture yet.
+const STONES_FROM: float = 34.0
 
 ## While the picture shown has these signs: HereticKindsView, BossFightView and SaintView leave theirs out.
 static var tells: bool = false
@@ -40,6 +43,7 @@ func _init() -> void:
 	multimesh.visible_instance_count = 0
 	var look: ShaderMaterial = DeepLook.material("warn")
 	look.render_priority = 3
+	look.set_shader_parameter(&"wide", STONES_FROM * PX)
 	material_override = look
 	under = DeepLook.material("warn_under")
 	under.render_priority = 2
@@ -49,6 +53,12 @@ func _init() -> void:
 ## The map's size (units): the signs are anywhere on it.
 func setup(size: Vector2) -> void:
 	custom_aabb = AABB(Vector3(0, -1, 0), Vector3(size.x, 6, size.y))
+
+
+## What it lies on (DeepLook.under_signs): the light alone takes its drawing, the dark is the same everywhere.
+func lies_on(ground: Dictionary[StringName, Variant]) -> void:
+	for k: StringName in ground:
+		(material_override as ShaderMaterial).set_shader_parameter(k, ground[k])
 
 
 ## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody); `lit`: whether the light of the skills'

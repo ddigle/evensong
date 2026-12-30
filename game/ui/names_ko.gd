@@ -500,6 +500,8 @@ const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
+## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
+const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -2165,7 +2167,7 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it
+const HAMMER_AFTER_MADE: String = "빛나는 줄을 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it; and with what shines
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2200,7 +2202,16 @@ static func tempered(left: int) -> String:
 const SUIT_LOW: String = "닳음"
 const SUIT_BROKEN: String = "부서짐"
 const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
+## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
+const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
+static func suit_coat(coat: ItemStack) -> String:
+	var name: String = item(Element.plain(coat.id))
+	if Gear.steady_piece(coat):
+		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
+	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
+		return SUIT_COAT.format({"coat": name, "does": "%s %d→%d" % [COMPARE_DASH, Config.DASH_STAMINA, Gear.dash_cost(coat)]})
+	return name
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.
@@ -2242,13 +2253,26 @@ static func from_chests(n: int) -> String:
 ## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, how many of those come out of the chests, and what is left.
 const CHAIN: String = "{raw} {n}→{made} {m}"
 const CHAIN_STORED: String = "그중 %d개는 창고에서"
-const CHAIN_LEFT: String = "남는 %s"
+const CHAIN_LEFT: String = "쓰고 남는 %s"  # "남는" alone: before it or after?
+const CHAIN_LEFT_ORES: String = "쓰고 남는 광석: %s"  # of two kinds: on the line under "구리 광석 1→" the second was read as one more that is wanted
+const CHAIN_LEFT_ORES_TIGHT: String = "남는 광석: %s"
+const ORE_OF: Dictionary[StringName, String] = {&"ore_iron": "철", &"ore_copper": "구리", &"ore_silver": "은"}
 const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
 
 
 static func chain(by: Crafting.Recipe, times: int) -> String:
 	var raw: Crafting.Ingredient = by.inputs[0]
 	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count})
+
+
+## What is `left` of each raw thing (item -> how many), on one row of a card `wide` px wide.
+static func chain_left(left: Dictionary[StringName, int], wide: int) -> String:
+	var each: String = ""
+	for id: StringName in left:
+		if left.size() == 1:
+			return CHAIN_LEFT % ("%s %d" % [item(id), left[id]])
+		each += "%s%s %d" % ["" if each.is_empty() else " · ", ORE_OF.get(id, item(id)), left[id]]
+	return CHAIN_LEFT_ORES % each if UiText.width(CHAIN_LEFT_ORES % each) <= wide else CHAIN_LEFT_ORES_TIGHT % each
 
 
 ## On the card of a recipe that would use up what the one kept on the screen takes.

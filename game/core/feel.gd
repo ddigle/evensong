@@ -60,6 +60,18 @@ const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 
 	&"mail_silver": Color8(0xe4, 0xf2, 0xff)}
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
+## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
+## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
+## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so). METAL_HEARD: false =
+## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
+## off the last one each time.
+const METAL_HEARD: bool = true
+const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
+const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
+const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
+const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]
+## Physics frames within which those he met are met by one swing.
+const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -120,6 +132,8 @@ static var _live: Feel = null
 static var guess: Callable
 ## Whether the wall at a tile was struck by this player just now, for a guest's machine, which sees it fall a round trip later (SessionClient.dug).
 static var digs: Callable
+## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
+static var third_shown: bool = false
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -127,6 +141,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _frame: int = -1
 var _spawned: int = 0
 var _chip_frame: int = -1
+var _metal_frame: int = -METAL_SWING_FRAMES
+var _metal_turn: int = 0
 
 
 func _init() -> void:
@@ -171,7 +187,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var own: int = own_blow(me, by, how)
 	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
-	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
+	var tint: Color = spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE
+	_live._spark(feet - Vector2(0, up), tint, 1.0, feet)
 	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
 	if me == null:
 		return Config.HITSTOP_TICKS
@@ -190,6 +207,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
+		if own == HereticSim.Struck.BY_HAND and not warded:
+			_live._metal(me, feet, up, tint == SPARK_FOE)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
 
@@ -494,16 +513,45 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		var s: Shard = Shard.new()
-		s.texture = STAR
-		s.modulate = MAIL_COLOURS[ev]
-		s.look.assign(MAIL_BITS)
-		s.feet = p.sim_position
-		s.way = Vector2.UP.rotated(turn)
-		s.start = p.sim_position - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
-		add_child(s)
-		move_child(s, 0)
-		s._process(0.0)
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
+
+
+## The sound of the weapon `id` in stack `stack` on a basic blow by hand (&"": it has none).
+static func metal_of(id: StringName, stack: ItemStack) -> StringName:
+	if not METAL_HEARD or stack == null or stack.id != id or stack.broken() or Gear.base(id) not in METAL_WEAPONS:
+		return &""
+	return METAL.get(Gear.tier(id), &"")
+
+
+## The basic blow by hand of the local player `me` met one with feet at `feet`, its middle `up` over them. `bits`: silver may throw its two.
+func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
+	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var now: int = Engine.get_physics_frames()
+	if ev.is_empty() or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+		return
+	_metal_frame = now
+	_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
+	_count(ev)
+	Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
+	if not bits or ev != &"blow_silver" or not _room():
+		return
+	var away: Vector2 = me.sim_position.direction_to(feet)
+	for turn: float in METAL_BITS:
+		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+
+
+## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.
+func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
+	var s: Shard = Shard.new()
+	s.texture = STAR
+	s.modulate = tint
+	s.look.assign(MAIL_BITS)
+	s.feet = feet
+	s.way = way
+	s.start = feet - Vector2(0, up) + way * HELD_RIM_PX
+	add_child(s)
+	move_child(s, 0)
+	s._process(0.0)
 
 
 func _shards(feet: Vector2, toward: Vector2) -> void:

@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_falls()
 	_check_held()
 	_check_struck()
+	_check_metal()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -741,6 +742,79 @@ func _check_mail(p: Player, hit: Callable) -> void:
 	bag.put_on(Gear.PART_HAT, null)
 	sfx.get_parent().remove_child(sfx)
 	sfx.free()
+
+
+## Feel.METAL: what a better weapon is made of is heard over his own basic blow by hand alone, once a swing, and silver's two bits fly off the far side.
+func _check_metal() -> void:
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(60, 40)), "paladin", AT + Vector2(-20, 0))
+	add_node(p)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	cam.global_position = AT
+	cam.force_update_scroll()
+	var me: int = p.get_instance_id()
+	Feel.third_shown = false
+	var blow: Callable = func(how: HereticSim.Struck, by: int, again: bool = false, foe: Element.Foe = Element.Foe.HERETIC, warded: bool = false, poison: bool = false) -> Array[StringName]:
+		if not again:
+			_clear()
+			_feel._metal_frame = -Feel.METAL_SWING_FRAMES
+			sfx.played.clear()
+			sfx._last.clear()
+		_feel._frame = -1
+		Feel.foe_hit(_foe, AT, 14, false, poison, Feel.BODY_UP, Feel.FOE_HEAD_UP, false, warded, foe, by, how)
+		var out: Array[StringName] = []
+		out.assign(sfx.played.keys().filter(func(ev: StringName) -> bool: return ev in Feel.METAL.values()))
+		return out
+	var hold: Callable = func(id: StringName, left: int = -1) -> void:
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(id, 1, 0, left)
+		p.action_item = id
+	var silent: Callable = func(heard: Array[StringName], what: String) -> void:
+		check(heard.is_empty() and _bits().is_empty(), "%s (%s, %d)" % [what, heard, _bits().size()])
+	var hand: HereticSim.Struck = HereticSim.Struck.BY_HAND
+	for row: Array in [[&"sword", &"", 0], [&"sword_t1", &"blow_iron", 0], [&"sword_t2", &"blow_silver", 2], [&"pickaxe_t1", &"blow_iron", 0], [&"pickaxe_t2", &"blow_silver", 2],
+			[&"sickle_t1", &"blow_iron", 0], [&"sickle_t2", &"blow_silver", 2], [&"sword_t2_ice", &"blow_silver", 2], [&"sword_t2_fire", &"blow_silver", 0], [&"sword_t1_fire", &"blow_iron", 0],
+			[&"bow_t2", &"", 0], [&"holy_light_t2", &"", 0], [&"torch", &"", 0]] as Array[Array]:
+		hold.call(row[0])
+		var heard: Array[StringName] = blow.call(hand, me)
+		check_eq(heard, [row[1]] as Array[StringName] if row[1] != &"" else [] as Array[StringName], "%s on a heretic" % row[0])
+		check_eq(_bits().size(), row[2], "%s: its bits (none where its element's colour tells)" % row[0])
+	hold.call(&"sword_t2")
+	var met: Array[StringName] = blow.call(hand, me)
+	for n: Node in _bits():
+		var s: Feel.Shard = n as Feel.Shard
+		check(s.way.x > 0.8 and s.start.x > AT.x and s.modulate == Feel.MAIL_COLOURS[&"mail_silver"], "off the far side of him (%s)" % s.way)
+		check(_numbers().all(func(m: Feel.Number) -> bool: return s.get_index() < m.get_index()), "under the numbers")
+	for i: int in 3:
+		blow.call(hand, me, true)
+	check_eq([met, sfx.played.get(&"blow_silver", 0), _bits().size()], [[&"blow_silver"] as Array[StringName], 1, 2], "four in one swing: heard once, two bits")
+	var pitches: Dictionary[int, bool] = {}
+	for i: int in 3:
+		blow.call(hand, me)
+		pitches[_feel._metal_turn] = true
+	check_eq(pitches.size(), 3, "no two in a row at one pitch")
+	for how: HereticSim.Struck in HereticSim.Struck.values() as Array[HereticSim.Struck]:
+		if how != hand:
+			silent.call(blow.call(how, me), "not of a blow struck otherwise (%d)" % how)
+	for by: int in [me + 1, 0, -1] as Array[int]:
+		silent.call(blow.call(hand, by), "nor another's (%d)" % by)
+	silent.call(blow.call(hand, me, false, Element.Foe.HERETIC, true), "nor where the saint's pool takes half: that rings already")
+	silent.call(blow.call(hand, me, false, Element.Foe.HERETIC, false, true), "nor a poison's tick")
+	Feel.third_shown = true
+	silent.call(blow.call(hand, me), "the third blow has its own picture: neither")
+	Feel.third_shown = false
+	p.action_item = Skills.CRUSHING_BLOW
+	silent.call(blow.call(hand, me), "nor a skill's, whatever is in his hand")
+	hold.call(&"sword_t2", 0)
+	silent.call(blow.call(hand, me), "nor a broken one's")
+	check(SfxTable.level(&"blow_iron") <= SfxTable.level(&"hit") - 6.0 and SfxTable.level(&"blow_silver") <= SfxTable.level(&"hit") - 6.0, "far under the blow itself")
+	_clear()
+	for n: Node in [p, cam, sfx]:
+		n.get_parent().remove_child(n)
+		n.free()
 
 
 func _mail_heard(sfx: Sfx) -> Array[StringName]:
