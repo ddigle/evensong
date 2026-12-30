@@ -2078,10 +2078,10 @@ static func with_key(label: String) -> String:
 ## What is worn and what it comes to, beside the open bag (ui/worn_panel.gd).
 const WORN_TITLE: String = "내 장비"
 const WORN_NO_WEAPON: String = "든 무기가 없습니다"
-const WORN_KNIFE: String = "이단의 칼"
-const WORN_SHOT: String = "석궁"
+const WORN_KNIFE: String = "적의 칼"
+const WORN_SHOT: String = "화살"  # "적의" has no room: "얼음 +3, 절반" follows
 const WORN_HALF: String = "절반"
-const WORN_STRUCK: String = "맞으면 "  # before the first of those blows
+const WORN_STRUCK: String = "{of}에 맞으면 피해"  # the first of those blows, where there is room
 
 
 ## On an armour's card while no hat is on (InfoCard.with_hat).
@@ -2106,14 +2106,15 @@ static func worn_sum(worn: int, shared: int) -> String:
 	return "방어 %d" % worn if shared == 0 else "방어 %d = 장비 %d + 컬렉션 %d" % [worn + shared, worn, shared]
 
 
-## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held.
+## A heretic's blow of `amount` as it lands (`left`), with what the armour's element adds against it (`more`) and whether the half held. One number
+## when nothing is taken off: "12→12" read as an upgrade that does nothing.
 static func worn_hit(of: String, amount: int, left: int, element: StringName, more: int, half: bool) -> String:
 	var why: PackedStringArray = []
 	if more > 0:
 		why.append("%s +%d" % [ELEMENTS[element], more])
 	if half:
 		why.append(WORN_HALF)
-	return "%s %d→%d%s" % [of, amount, left, "" if why.is_empty() else " (%s)" % ", ".join(why)]
+	return "%s %s%s" % [of, str(amount) if left == amount else "%d→%d" % [amount, left], "" if why.is_empty() else " (%s)" % ", ".join(why)]
 
 
 ## `other`: the last of `names` is not the weapon the panel shows (it is carried, not in use).
