@@ -208,6 +208,12 @@ func _check_words() -> void:
 			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
 			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
 				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
+	var bench: Dictionary[String, StringName] = {}
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.RELIC):
+		var label: String = NamesKo.recipe_label(r)
+		check(r.day or not bench.has(label), "the relic bench's row '%s' is one thing's alone (%s, %s)" % [label, r.id, bench.get(label, &"")])
+		check(r.vow.is_empty() or r.day or label.ends_with("다짐") and not label.contains(NamesKo.VOWS[r.vow]), "a vow's row says that it is one and what it asks, not what it gives: '%s'" % label)
+		bench[label] = r.id
 	var enchants: Dictionary[String, StringName] = {}
 	for r: Crafting.Recipe in Crafting.recipes():
 		if r.enchants() and not r.moves():
@@ -683,6 +689,12 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
 		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
+	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
+		var cards: String = ""
+		for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
+			cards += str(InfoCard.of_skill(str(row[0]), slot).blocks)
+		check(cards.contains(str(row[1])), "the %s's cards say whom they answer: %s" % row)
 	for key: String in ["stun_pct", "slow_pct"]:
 		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
@@ -692,7 +704,7 @@ func _check_cards_tell() -> void:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
 		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
-		var told: bool = NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
+		var told: bool = id == &"taunt" or NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
 		check_eq(not NamesKo.skill_on_boss(id).is_empty(), told, "%s's card says what a leader has of its stun, slow or push: '%s'" % [id, NamesKo.skill_on_boss(id)])
 		var rests: String = NamesKo.skill_rests(id)
 		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
