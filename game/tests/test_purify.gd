@@ -774,6 +774,7 @@ func _tick(main: Main, p: Player, mouse: Vector2, n: int, press: bool, dir: Vect
 		p.tick_controls(dir, mouse, true, press and i == 0, false, TICK)
 		main.step_altar_hold(p)
 		main.step_farms()
+		main._show_prompt()
 		main._show_purify()
 
 
@@ -916,7 +917,24 @@ func _check_wide(main: Main, p: Player) -> void:
 	p.teleport(feet_in(feet))
 	_tick(main, p, centre_of(a), 1, false)
 	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_PURIFY, "away from any broken shrine: the ground")
-	check(main.world.purify_view.channels.is_empty(), "and nothing is drawn before F")
+	var small: Array[PurifyView.Channel] = main.world.purify_view.channels
+	if check(small.size() == 1, "how far it reaches is drawn before F"):
+		check(small[0].centre == feet and small[0].ticks == 0 and small[0].reach == Config.PURIFY_RADIUS_TILES, "round his feet, 3 tiles, not begun")
+	main.hud.fighting = true
+	main._show_purify()
+	check(main.world.purify_view.channels.is_empty(), "not in a fight")
+	main.hud.fighting = false
+	var bench: Crafting.StationAt = Crafting.StationAt.new()
+	bench.kind = Crafting.WORKBENCH
+	bench.rect = Rect2i(feet, Vector2i.ONE)
+	main.open_crafting(bench)
+	_tick(main, p, centre_of(a), 1, false)
+	check(main.hud.prompt.is_empty() and main.world.purify_view.channels.is_empty(), "nor behind a window, where F's words are gone too")
+	main.close_crafting()
+	p.vitals.hurt_ticks = 10
+	main._show_purify()
+	check(main.world.purify_view.channels.is_empty(), "nor while he flinches: F would do nothing")
+	p.vitals.hurt_ticks = 0
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, a + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE))
 	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_PURIFY, "beside one that stands: the ground too")
 	var falls: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, a + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)

@@ -189,8 +189,7 @@ func _check_cards() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(UiText.width(InfoCard.pin_takes(r)) <= InfoCard.row_width(), "%s kept: one row" % r.id)
 	check(said > 50, "setup: said of the kept one %d times" % said)
-	check(NamesKo.chain(Crafting.recipe(&"ingot_iron"), 2, 3, 0) == "철광석 2→철 주괴 2 · 3개 남음" and NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1).ends_with("0개 남음 (창고에서 1개)"),
-		"in words: %s" % NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1))
+	check_eq(NamesKo.chain(Crafting.recipe(&"ingot_iron"), 2), "철광석 2→철 주괴 2", "in words")
 
 
 ## How many of them said that they take what the kept one needs.
@@ -227,9 +226,16 @@ func _check_cards_of(boxed: bool, spare: int, pad: bool) -> int:
 					var card: InfoCard.Content = panel.card()
 					var what: String = "%s, %s, %d there, %s kept, chest %s, %d over, pad %s" % [class_id, r.id, had, pinned, boxed, spare, pad]
 					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: no taller than a card (%d: %s)" % [what, InfoCard.height_of(card, InfoCard.rows_of(card).size()), card.blocks])
+					var left: PackedStringArray = []
+					var from: int = 0
 					for by: Crafting.Recipe in steps:
 						var n: int = steps.count(by)
-						check(card.says(NamesKo.chain(by, n, Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count, n * by.inputs[0].count if boxed else 0)), "%s: what goes, for how much, and what is left (%s)" % [what, card.blocks])
+						check(card.says(NamesKo.chain(by, n)), "%s: what goes, and for how much (%s)" % [what, card.blocks])
+						left.append("%s %d" % [NamesKo.ingredient(by.inputs[0]), Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count])
+						from += n * by.inputs[0].count if left.count(left[-1]) == 1 else 0
+					var gone: int = card.blocks.find_custom(func(b: Array) -> bool: return str(b[0][0]).begins_with("남는 "))
+					check(gone >= 0 and Array(left).all(func(one: String) -> bool: return str(card.blocks[gone][0][0]).contains(one)), "%s: what is left, and of what: %s (%s)" % [what, left, card.blocks])
+					check_eq(card.says(NamesKo.CHAIN_STORED % from), boxed, "%s: how many of them come out of the chest" % what)
 					var takes: bool = panel.pinned != null and Crafting.takes_from(r, panel.pinned, class_id, inv, panel.progress, null, chests)
 					check_eq(panel.pinned != null and card.says(InfoCard.pin_takes(panel.pinned)), takes, "%s: that it is the kept one's" % what)
 					said += int(takes)

@@ -974,7 +974,7 @@ func _check_main_scene() -> void:
 	check(absf(moved / step - roundf(moved / step)) < 0.01, "moved a whole number of ticks (%.2f px)" % moved)
 	check_eq(player.facing, RigData.Dir.EAST, "faces east")
 	check(not player.character.walking, "idle after release")
-	await await_frames(1)
+	await await_frames(2)  # one drawn after those ticks, on a slow machine too
 	check(player.tick_from == player.sim_position and player.position == player.sim_position.round(),
 		"standing: each physics tick starts the drawing where the player is (drawn at %s, sim %s)" % [player.position,
 		player.sim_position])

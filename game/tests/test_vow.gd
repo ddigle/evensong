@@ -87,6 +87,9 @@ func _check_words() -> void:
 			check(UiText.width(line) <= bar and not line.contains("{"), "%s: the line under the bar is no wider than it and its signs (%d: %s)" % [id, UiText.width(line), line])
 			for text: String in [NamesKo.vow_asks(id, class_id), NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
 				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
+			# A name and no more, for the weapon he has and never another: whose and which.
+			var put_on: String = "%s에 '%s' 이름만 붙습니다" % [NamesKo.item(Vow.silver(class_id)), NamesKo.VOWS[id]]
+			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does(NamesKo.VOW_DOES_SHORT, Crafting.recipe(id), class_id).contains("'%s' 이름만 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
 			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
@@ -95,6 +98,7 @@ func _check_words() -> void:
 				for at: int in said.length():
 					check(UiText.FONT.has_char(said.unicode_at(at)), "a sign the font has: %s" % said[at])
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
+			check(card.title.ends_with(NamesKo.recipe_label(Crafting.recipe(id))), "%s: the card goes by its row's name: %s" % [id, card.title])
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
 		check(not NamesKo.VOWS[id].ends_with("은"), "%s 은 검: not the same sound twice" % NamesKo.VOWS[id])
 	for id: StringName in Config.DAY_NAMES.values():
@@ -640,8 +644,8 @@ func _check_marks() -> void:
 	inv.put_on(Gear.PART_TOP, null)
 	var pieces: Array[StringName] = [&"sword_t2", &"pickaxe_t2", &"sword_t2_fire", &"armor_t2", &"hat_t2", &"hat_t2_ice"]
 	var said: Array[String] = ["은 검을 두고 가세요", "은 검, 은 곡괭이를 두고 가세요", "은 검 2개, 은 곡괭이를 두고 가세요", "은 검 2개, 은 곡괭이, 은 갑옷을 두고 가세요",
-		"은 검 2개, 은 곡괭이 외 2개를 두고 가세요", "은 검 2개, 은 곡괭이 외 3개를 두고 가세요"]
-	var short: Array[String] = ["은 검", "은 검 외 1개", "은 검 외 2개", "은 검 외 3개", "은 검 외 4개", "은 검 외 5개"]
+		"은 검 2개, 은 곡괭이 등 5개를 두고 가세요", "은 검 2개, 은 곡괭이 등 6개를 두고 가세요"]
+	var short: Array[String] = ["은 검", "은 검 등 2개", "은 검 등 3개", "은 검 등 4개", "은 검 등 5개", "은 검 등 6개"]
 	for i: int in pieces.size():
 		inv.slots[i] = ItemStack.new(pieces[i], 1, 0)
 		var what: Array = Vow.holding(IRON, p)
@@ -929,7 +933,8 @@ func _check_tomb() -> void:
 	check(not Tomb.on(deep.data).has_area() and not panel.recipes.has(row) and not panel.recipes.is_empty(), "a world with no tomb: no row")
 	main.close_crafting()
 	deep.apply_edits(Tomb.edits(stands, WorldData.PLACEABLE_TOMB_SEALED))
-	check(NamesKo.recipe_label(row) == NamesKo.recipe(row) and NamesKo.recipe(row).contains("마른 뿌리") and NamesKo.TOMB_OFFER.contains("마른 뿌리"), "one word for it at both places")
+	check(row.inputs.is_empty() and UiText.width(NamesKo.VOW_FREE) <= panel.arrow_at(0).x - panel.input_slot(0).x, "it says that it takes nothing, clear of the arrow")
+	check(NamesKo.recipe_label(row) == NamesKo.recipe(row) and NamesKo.recipe(row).contains("무덤") and NamesKo.PROMPT_TOMB[0].contains("무덤"), "one word for it at both places")
 	check(NamesKo.recipe_does(row, "paladin").contains("타락한 던전의 무덤이 열릴 때부터") and not NamesKo.used_at(&"crystal_ice").contains(NamesKo.station(Crafting.RELIC)), "its card says where and from when; a crystal's says nothing of it")
 	main.open_crafting(_bench())
 	panel.selected = panel.recipes.find(row)
