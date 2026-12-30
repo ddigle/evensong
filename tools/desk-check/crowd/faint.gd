@@ -3,7 +3,7 @@ extends "film.gd"
 ## these the blow comes, the moment stands still, and is taken with each strength of the dark under the sign (warn.gdshader bare) and without the signs.
 ## With --fills instead: the same sign just begun, half full and about to land. In the ambush's room (no boss) it is the run and the flask, each alone, then three
 ## of them over one another, each as far on as SCENES says, and beside a lamp that a crystal colours.
-## With --over (a boss's room): the same three over one another and over the boss's own, under everybody's skills and once without; and what drawing them costs
+## With --over (a boss's room): the same three over one another and over the boss's own, once without skills and then under everybody's; and what drawing them costs
 ## (COST: the picture's time on the card and its draw calls, with the signs, with no dark under them, and without them).
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
@@ -52,9 +52,9 @@ func _round(round: String, middle: Vector2) -> void:
 		await _pack(middle)
 		return
 	if OS.get_cmdline_user_args().has("--over"):
+		await _coming("%s_three_b" % _fight, middle, _three("three_b"), true)  # first: after the others their light is still there
 		for name: String in SCENES:
 			await _coming("%s_%s_lit" % [_fight, name], middle, _three(name), true, true)
-		await _coming("%s_three_b" % _fight, middle, _three("three_b"), true)
 		return
 	if OS.get_cmdline_user_args().has("--fills"):
 		var full: int = _boss().circles[0].telegraph if _fight == "burn" else BossSim.strike_tick(_boss().test_attack)
