@@ -2601,6 +2601,8 @@ func _step_day() -> void:
 		shower.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks) + shower.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+		for e: EditLog.WorldEdit in NoonFlock.grows(w.data, before, day.ticks, bodies_on(Config.MAP_SURFACE), spread != null and not spread.entrance_open()):
+			apply_world_edit(e, Config.MAP_SURFACE)
 		s.lamps.step(w.data, s.sky_day(), day.ticks)
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
