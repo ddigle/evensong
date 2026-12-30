@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_guest()
 	_check_under()
 	_check_stops()
+	_check_light_edge()
 	return failures
 
 
@@ -270,3 +271,39 @@ func _check_stops() -> void:
 	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(8, 3), WorldData.PLACEABLE_TREE)
 	check(Debris3D.made_of(d, Vector2i(3, 3)) == Debris3D.BUILT and Debris3D.made_of(d, Vector2i(3, 4)) == Debris3D.BUILT and Debris3D.made_of(d, Vector2i(6, 4)) == Debris3D.ROCK
 			and Debris3D.made_of(d, Vector2i(8, 3)) == Debris3D.WOOD, "of what it went into, a wall's face too")
+
+
+## A crossbow's bolt at the edge of the altar's light: shards along that edge, and nothing stands there.
+func _check_light_edge() -> void:
+	_setup()
+	var bits: Debris3D = add_node(Debris3D.new()) as Debris3D
+	bits.ground = _s._ground
+	bits.ready_all()
+	_s.debris = bits
+	var middle: Vector2 = C.feet(HERE)
+	_a.safe = SafeZone.new(middle, 60.0)
+	for way: Vector2 in [Vector2.RIGHT, Vector2(0.6, 0.8)] as Array[Vector2]:
+		bits._frame = -1
+		var had: int = bits.get_child_count()
+		var b: BossFight.Bolt = BossFight.Bolt.new()
+		b.id = _a.next_id
+		_a.next_id += 1
+		b.pos = middle - way * 100.0
+		b.dir = way
+		b.speed = 170.0
+		b.left = 400
+		_a.bolts.append(b)
+		for t: int in 60:
+			_s.follow(_a, null, FRAME)
+			_a._step_bolt(b, _none)
+			if b.done:
+				break
+		_a.bolts.clear()
+		_s.follow(_a, null, FRAME)
+		if not check(b.stopped_by == "light" and _s.arrows.is_empty() and bits.get_child_count() == had + 1, "%s: the light stops it (%s)" % [way, b.stopped_by]):
+			continue
+		var p: GPUParticles3D = bits.get_child(-1) as GPUParticles3D
+		check(p.amount <= 5 and absf(Ground3D.px_of(p.position).distance_to(middle) - 60.0) <= 2.0, "%s: at its edge" % way)
+		var thrown: Vector3 = p.basis * Vector3.BACK
+		check(absf(Vector2(thrown.x, thrown.z * Ground3D.A).normalized().dot(way)) < 0.05, "%s: along the edge, not back (%s)" % [way, thrown])
+	check(Debris3D._along.initial_velocity_min == -Debris3D._along.initial_velocity_max, "to both sides")

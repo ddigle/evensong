@@ -94,6 +94,7 @@ var _zones: Array[Arena.Zone] = []
 ## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
 var _flying: Dictionary[int, Arena.Shot] = {}
 var _spits: Dictionary[int, BossFight.Bolt] = {}
+var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _shrine_hp: int = 0
 var _ash_hp: Dictionary[Vector2i, int] = {}
 var _boss_state: int = 0
@@ -231,7 +232,7 @@ static func _passed(from: int, to: int, at: int) -> bool:
 	return from < at and at <= to
 
 
-## An archer's skill arrow let go, an arrow or a bolt of light that a wall stopped, a root's spit that ended.
+## An archer's skill arrow let go, an arrow, a crossbow's or a bolt of light that a wall stopped, a root's spit that ended.
 func _hear_shots(a: Arena, play: bool) -> void:
 	var flying: Dictionary[int, Arena.Shot] = {}
 	for s: Arena.Shot in a.shots:
@@ -251,6 +252,18 @@ func _hear_shots(a: Arena, play: bool) -> void:
 			if not spits.has(id) and _spits[id].done and _spits[id].stopped_by != "bulwark":
 				Sfx.play(&"spit_hit", _spits[id].pos)
 	_spits = spits
+	var bolts: Dictionary[int, BossFight.Bolt] = {}
+	for b: BossFight.Bolt in a.bolts:
+		bolts[b.id] = b
+	if play:
+		for id: int in _bolts:
+			if bolts.has(id):
+				continue
+			if _bolts[id].stopped_by == "wall":  # it stands in it as the player's own do
+				Sfx.play(&"shot_wall", _bolts[id].pos)
+			elif _bolts[id].stopped_by == "light" and View3D.pictured(_bolts[id].pos):
+				Sfx.play(&"light_stops", _bolts[id].pos)
+	_bolts = bolts
 
 
 ## A blow on the heretics' altar or on a small shrine in the ash (a kept one as on a priest's shield; breaking is a world edit: edit_event).

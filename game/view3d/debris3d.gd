@@ -64,6 +64,7 @@ const CHIPS_SEC: float = 0.4
 const SHARDS: int = 5
 const SHARDS_SPENT: int = 3
 const SHARDS_SEC: float = 0.28
+const SHARDS_EDGE: int = 4  # a crossbow's that the altar's light stopped: along the light's edge, to both sides
 const SHARD: Color = Color(0.86, 0.66, 0.34)
 const SHARD_LIGHT: float = 0.16
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
@@ -92,6 +93,7 @@ static var _ash: ParticleProcessMaterial
 static var _flake: QuadMesh
 static var _chip: ParticleProcessMaterial  # _flung out of one point
 static var _shard: ParticleProcessMaterial
+static var _along: ParticleProcessMaterial  # _shard to both sides at once
 static var _gleam: QuadMesh
 static var _mend: ParticleProcessMaterial
 static var _mote: QuadMesh
@@ -362,6 +364,17 @@ func shards(at: Vector2, up: float, way: Vector2, walled: bool) -> void:
 		View3D.live.glints.glimmer(at, up, SHARD, SHARD_LIGHT, SHARDS_SEC)
 
 
+## The altar's light stopped what a foe shot at world px `at`, `up` px high: it goes to shards along the edge of the light, whose middle is at `middle`.
+func stopped_by_light(at: Vector2, up: float, middle: Vector2) -> void:
+	if _far(at) or not _may():
+		return
+	if _bits == null:
+		_make()
+	var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _gleam, ground.at(at, up / MapCam.now.rise))
+	var edge: Vector2 = (at - middle).orthogonal()
+	p.rotation.y = atan2(edge.x, edge.y / Ground3D.A)  # as it lies on the ground
+
+
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
 static func _dim(q: QuadMesh) -> void:
 	(q.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)
@@ -467,5 +480,11 @@ static func _make() -> void:
 	_shard.initial_velocity_min = 0.8
 	_shard.initial_velocity_max = 2.6
 	_shard.gravity = Vector3(0.0, -6.0, 0.0)
+	_along = _shard.duplicate() as ParticleProcessMaterial
+	_along.direction = Vector3.BACK
+	_along.spread = 14.0
+	_along.initial_velocity_min = -3.4
+	_along.initial_velocity_max = 3.4
+	_along.gravity = Vector3.ZERO
 	_gleam = gleams.draw_pass_1 as QuadMesh
 	gleams.free()

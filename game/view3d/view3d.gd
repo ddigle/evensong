@@ -1828,6 +1828,11 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	return at
 
 
+## Whether world px `p` is in the picture (without a 3D picture: yes).
+static func pictured(p: Vector2) -> bool:
+	return live == null or not live.is_inside_tree() or live.get_viewport().get_visible_rect().has_point(live.on_screen(p))
+
+
 ## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side
 ## it lies on, far out.
 func on_screen(p: Vector2) -> Vector2:
