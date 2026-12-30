@@ -154,6 +154,10 @@ class Recipe:
 	func enchants() -> bool:
 		return not inputs.is_empty() and inputs[0].stays
 
+	## An enchant whose element comes off an older piece (its second input, which stays too, plain) and takes no crystals.
+	func moves() -> bool:
+		return enchants() and inputs.size() == 2 and inputs[1].stays
+
 	func allows(class_id: String) -> bool:
 		return classes.is_empty() or classes.has(class_id)
 
@@ -307,6 +311,7 @@ static func _build_chain() -> void:
 		_recipes[-1].call = _recipes[plain].call
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
+	_add_moves(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id)))
 	if ItemDB.trial():
 		_build_blades()
 
@@ -324,6 +329,7 @@ static func _build_blades() -> void:
 		var mend: Recipe = _recipes[_recipes.find_custom(func(r: Recipe) -> bool: return r.repair == Config.THIEF_GEAR[id])]
 		_add_repair(id, mend.inputs[0].item, mend.inputs[0].count)
 	_add_enchants(better)
+	_add_moves(better)
 
 
 ## The item table changed (ItemDB.set_trial): the rows are made anew.
@@ -350,6 +356,34 @@ static func _add_enchants(pieces: Array[StringName]) -> void:
 			r.inputs.append(piece)
 			r.inputs.append(Ingredient.new(Element.crystal(element), Config.ELEMENT_CRYSTALS))
 			_recipes.append(r)
+
+
+## An element off an older piece onto the one that takes its place, at the magic circle, anyone's: a row per pair of `pieces` (Gear.follows) and
+## element. Only onto a plain piece, so nothing is lost but where the element was; a broken one has none to give (Gear.wear).
+static func _add_moves(pieces: Array[StringName]) -> void:
+	for better: StringName in pieces:
+		for worse: StringName in pieces:
+			if not Gear.follows(better, worse):
+				continue
+			for element: StringName in Element.ALL:
+				var r: Recipe = Recipe.new()
+				r.station = CIRCLE
+				r.output = Element.variant(better, element)
+				r.id = StringName("%s_from_%s" % [r.output, worse])
+				for id: StringName in [better, Element.variant(worse, element)]:
+					var piece: Ingredient = Ingredient.new(id, 1)
+					piece.stays = true
+					r.inputs.append(piece)
+				_recipes.append(r)
+
+
+## The row that would put an element of a piece `inv` has onto a new, plain `item` (null: none).
+static func move_to(item: StringName, inv: Inventory) -> Recipe:
+	for r: Recipe in recipes_for(CIRCLE):
+		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() and r.inputs[0].item == item else null
+		if old != null and not old.broken():
+			return r
+	return null
 
 
 ## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.
@@ -449,6 +483,9 @@ static func recipes_for(kind: StringName) -> Array[Recipe]:
 		if from >= 0:
 			var row: Recipe = out.pop_at(from)
 			out.insert(out.find_custom(func(r: Recipe) -> bool: return r.id == Config.RECIPES_UNDER[id]) + 1, row)
+	if kind == CIRCLE:  # what takes no crystals first: over the row that would take two for the same
+		var free: Array[Recipe] = out.filter(func(r: Recipe) -> bool: return r.moves())
+		out = free + out.filter(func(r: Recipe) -> bool: return not r.moves())
 	return out
 
 
@@ -493,7 +530,7 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
 			continue
-		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null:
+		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null or r.moves() and Gear.to_enchant(inv, r.inputs[1].items()) == null:
 			continue
 		out.append(r)
 	return out
@@ -948,7 +985,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
-	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()).broken():
+	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items()).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
@@ -1036,7 +1073,11 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
 		o.stored = _take_inputs(r, inv, chests)
+		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() else null
 		piece.id = r.output  # where it is and as worn as it is
+		if old != null:
+			old.id = Element.plain(old.id)
+			inv.note_seen(old.id)
 		inv.note_seen(r.output)
 		o.item = r.output
 		o.count = 1

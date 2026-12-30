@@ -22,6 +22,8 @@ var trauma: float = 0.0
 ## The part of it that is never added to another (raise_trauma): the stronger of the two shakes.
 var raised: float = 0.0
 var shake: Vector2 = Vector2.ZERO
+## GameSettings.shake: the part of every shake that is left (0: it never shakes). Half is half as long as well, as the weak ones are all 1 px.
+static var shake_share: float = 1.0
 var _lead: Vector2 = Vector2.ZERO
 var _by_map: bool = false  # `zoom` is the map's
 ## R79: the place a glance shows, how long it stays (sec) and how far it is (sec; below 0: no glance).
@@ -133,14 +135,14 @@ static func live() -> PlayerCamera:
 static func add_trauma(amount: float, most: float = 1.0) -> void:
 	var c: PlayerCamera = live()
 	if c != null:
-		c.trauma = maxf(c.trauma, minf(c.trauma + amount, most))
+		c.trauma = maxf(c.trauma, minf(c.trauma + amount * shake_share, most * shake_share))
 
 
 ## The same for what is not added to anything: of several such at once, and of them and the rest, the strongest alone shakes.
 static func raise_trauma(amount: float) -> void:
 	var c: PlayerCamera = live()
 	if c != null:
-		c.raised = maxf(c.raised, minf(amount, 1.0))
+		c.raised = maxf(c.raised, minf(amount, 1.0) * shake_share)
 
 
 ## How much it shakes now (0..1).

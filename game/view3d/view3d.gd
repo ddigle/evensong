@@ -1314,7 +1314,7 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.follow(delta)
 		town.depth_into(env, cam, dist, _mist)
-		town.seen_from(foot)
+		town.seen_from(foot, delta)
 	var at: Vector3 = ground.at(hero, 10.0)
 	RenderingServer.global_shader_parameter_set(&"hero", at + position)
 	near_lamp.position = at + Vector3(0, 0.6, 0.6)

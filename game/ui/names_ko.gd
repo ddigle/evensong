@@ -49,6 +49,11 @@ const ELEMENT_ARMOR: Dictionary[StringName, String] = {
 	Element.EARTH: "몸으로 하는 공격이 {earth_guard} 덜 아픕니다(합쳐서 절반까지).",
 }
 const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
+## An element moved off an older piece (Crafting.Recipe.moves). PROVISIONAL words.
+const MOVE_ROW: String = "%s 옮기기"
+const MOVE_DOES: String = "결정 없이 원소를 옮깁니다."  # one row: with a long name's rows under it no more fits (InfoCard.BESIDE_MAX_H)
+const MOVE_COSTS: String = "{from} 원소가 없어지고, 되돌릴 수 없습니다."
+const MOVE_NOTE: String = "마법진에서 {from}의 {element} 원소를 {to} 옮길 수 있습니다"
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
 ## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
@@ -471,7 +476,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기",
 	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -617,6 +622,8 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		var words: PackedStringArray = item(r.repair).split(" ", false)
 		return words[words.size() - 1] + " " + REPAIR
+	if r.moves():
+		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
 	if r.enchants():  # R89: the same, "검 · 불"
 		var piece: PackedStringArray = item(r.inputs[0].item).split(" ", false)
 		return piece[piece.size() - 1] + " · " + ELEMENTS[Element.of(r.output)]
@@ -686,6 +693,8 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 		return "잡을 때까지 제 방에서 기다립니다. 저마다 값을 내고, 보상은 %s %d개와 결정 1개." % [item(ore), n]
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
+	if r.moves():
+		return MOVE_DOES
 	if r.enchants():
 		return element_does(r.output) + " " + ELEMENT_GOES
 	if not r.is_upgrade():
@@ -695,6 +704,16 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if tier + 1 == Config.ENTRANCE2_TIER:
 		text += " 먼 곳의 봉인도 풀립니다."
 	return text + (" 새 빛 안의 오염도 걷힙니다." if r.cleanses() else "")
+
+
+## What the older piece of move `r` is left as, said before the press.
+static func move_costs(r: Crafting.Recipe) -> String:
+	return MOVE_COSTS.format({"from": josa(item(Element.plain(r.inputs[1].item)), "은", "는")})
+
+
+## A better piece was made while the one it takes the place of has an element: where that can go on (`r`: Crafting.move_to).
+static func move_note(r: Crafting.Recipe) -> String:
+	return MOVE_NOTE.format({"from": item(Element.plain(r.inputs[1].item)), "element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
 
 
 ## Whether the card's second line on what `r` makes says only that this station makes it of this input ("모루에서 은광석을 녹입니다."): so does its row.
