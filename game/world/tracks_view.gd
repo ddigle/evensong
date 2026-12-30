@@ -3,16 +3,41 @@ extends Node2D
 ## A rare creature's tracks on the ground (RareTracks): drawn in code, some ten px each. It lies among the ground's pictures, below the decals and the
 ## entities, so the hour lights it like the grass.
 
-## PROVISIONAL (by eye): the pressed ground and the shimmer the kind leaves in it, and how plain both are at the most.
-const PRESSED: Color = Color(0.13, 0.1, 0.1, 0.8)
-const SHIMMER: Dictionary[StringName, Color] = {&"lamp_fox": Color(1.0, 0.82, 0.42, 0.95), &"silver_stag": Color(0.88, 0.95, 1.0, 0.95),
-	&"ash_owl": Color(0.86, 0.82, 0.95, 0.95)}
-## Each kind's print, its toes to the right: what is pressed, and what shimmers (px, from the print's middle).
+## PROVISIONAL (by eye): the pressed ground of a print, the shimmer the kind leaves round it, and how plain both are at the most.
+const PRESSED: Color = Color(0.11, 0.08, 0.09, 0.78)
+const SHIMMER: Dictionary[StringName, Color] = {&"lamp_fox": Color(1.0, 0.76, 0.32, 0.85), &"silver_stag": Color(0.7, 0.86, 1.0, 0.85),
+	&"ash_owl": Color(0.78, 0.7, 0.98, 0.85)}
+## Each kind's print, its toes up: # is pressed, and the px round it shimmer (all of it shimmering, a print was a paving stone).
+## An odd number of px each way: they turn about the middle one. (Plain Arrays: see ItemIcons.MAPS.)
 const PRINTS: Dictionary[StringName, Array] = {
-	&"lamp_fox": [[Rect2(-4, -2, 4, 4), Rect2(-3, -3, 2, 6)], [Rect2(1, -4, 2, 2), Rect2(3, -1, 2, 2), Rect2(1, 2, 2, 2)]],
-	&"silver_stag": [[Rect2(-4, -3, 4, 2), Rect2(-4, 1, 4, 2)], [Rect2(0, -3, 3, 2), Rect2(0, 1, 3, 2)]],
-	&"ash_owl": [[Rect2(-4, -1, 6, 2)], [Rect2(1, -4, 2, 2), Rect2(3, -1, 2, 2), Rect2(1, 2, 2, 2)]],
+	&"lamp_fox": [
+		"..#...#..",
+		"..#...#..",
+		"#.......#",
+		"#..###..#",
+		"...###...",
+		"..#####..",
+		"..##.##.."],
+	&"silver_stag": [
+		"..#.#..",
+		"..#.#..",
+		".##.##.",
+		".##.##.",
+		"###.###",
+		"###.###",
+		".#...#."],
+	&"ash_owl": [
+		"....#....",
+		"....#....",
+		"#...#...#",
+		"##..#..##",
+		".##.#.##.",
+		"..#####..",
+		"...###...",
+		"....#....",
+		"....#...."],
 }
+const BESIDE: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 var kind: StringName = &""
 var prints: Array[RareTracks.Print] = []
@@ -36,12 +61,30 @@ func _draw() -> void:
 	if kind.is_empty():
 		return
 	for p: RareTracks.Print in prints:
-		for part: int in 2:
-			var dots: Dictionary[Vector2, bool] = {}  # each px once, however the print is turned
-			var rects: Array = PRINTS[kind][part]
-			for r: Rect2 in rects:
-				for y: int in int(r.size.y) * 2:
-					for x: int in int(r.size.x) * 2:
-						dots[(p.at + (r.position + Vector2(x + 0.5, y + 0.5) / 2.0).rotated(p.way.angle())).floor()] = true
-			for px: Vector2 in dots:
-				draw_rect(Rect2(px, Vector2.ONE), PRESSED if part == 0 else SHIMMER[kind])
+		var pressed: Dictionary[Vector2i, bool] = pressed_px(kind, p.way.angle())
+		var round_it: Dictionary[Vector2i, bool] = {}
+		for px: Vector2i in pressed:
+			draw_rect(Rect2(p.at + Vector2(px), Vector2.ONE), PRESSED)
+			for d: Vector2i in BESIDE:
+				if not pressed.has(px + d):
+					round_it[px + d] = true
+		for px: Vector2i in round_it:
+			draw_rect(Rect2(p.at + Vector2(px), Vector2.ONE), SHIMMER[kind])
+
+
+## The px of `p_kind`'s print that are pressed (from its middle), its toes towards `angle`: each px of the ground asks the picture, so none is left out.
+static func pressed_px(p_kind: StringName, angle: float) -> Dictionary[Vector2i, bool]:
+	var rows: Array = PRINTS[p_kind]
+	var first: String = rows[0]
+	var size: Vector2i = Vector2i(first.length(), rows.size())
+	var out: Dictionary[Vector2i, bool] = {}
+	var far: int = ceili(Vector2(size).length() / 2.0)
+	for y: int in range(-far, far + 1):
+		for x: int in range(-far, far + 1):
+			var from: Vector2i = Vector2i((Vector2(x, y).rotated(-angle - PI / 2.0) + Vector2(size) / 2.0).floor())
+			if not Rect2i(Vector2i.ZERO, size).has_point(from):
+				continue
+			var row: String = rows[from.y]
+			if row[from.x] == "#":
+				out[Vector2i(x, y)] = true
+	return out

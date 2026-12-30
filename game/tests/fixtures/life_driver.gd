@@ -12,7 +12,7 @@ extends SceneTree
 ##   LIFE feast others=<n>               the village dances, as this machine has it, and so many others are drawn
 ## The host puts HERB and SHROOM down once a guest is in: nobody saw them made at the start.
 
-const HERB: Vector2i = Vector2i(70, 49)
+const HERB: Vector2i = Vector2i(68, 47)
 const SHROOM: Vector2i = Vector2i(57, 49)
 const MET: String = "met"
 ## The day of the host's world: one that ends in a dance (tests/test_net_life.gd asks for it of its seed).
