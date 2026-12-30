@@ -1,5 +1,10 @@
 extends SceneTree
-## The wood behind the river village as one walks north out of it: standing still on every tile, then its going and its coming back, a picture every 6 ticks.
+## The wood behind the river village from the tiles at the village's edge where one can stand: along the way up to the north wood (x 60), out by the east side
+## and out by the south; then its going and its coming back on that way, a picture every 6 ticks.
+const SPOTS: Array[Vector2i] = [
+	Vector2i(60, 34), Vector2i(60, 33), Vector2i(60, 32), Vector2i(60, 31), Vector2i(60, 30), Vector2i(74, 31), Vector2i(43, 31),
+	Vector2i(94, 31), Vector2i(95, 31), Vector2i(96, 31), Vector2i(95, 45), Vector2i(60, 69), Vector2i(60, 70), Vector2i(60, 72),
+]
 var _out: String = OS.get_environment("OUT")
 var m: Main
 
@@ -20,9 +25,15 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
 
 
-func _to(c: Vector2) -> void:
-	m.player.teleport(Arena.spawn_feet(Vector2i(c.floor())) + Vector2(0.0, (c.y - floorf(c.y)) * Config.TILE))
+## False where one cannot stand: no picture is taken there.
+func _to(at: Vector2) -> bool:
+	var feet: Vector2 = Arena.spawn_feet(Vector2i(at.floor())) + Vector2(0.0, (at.y - floorf(at.y)) * Config.TILE)
+	if not Arena.terrain_can_stand(m.world.data, feet):
+		print("NO STANDING at ", at)
+		return false
+	m.player.teleport(feet)
 	m.camera.follow()
+	return true
 
 
 func _go() -> void:
@@ -31,20 +42,16 @@ func _go() -> void:
 	m = current_scene as Main
 	await _wait(200)
 	m.hud.visible = false
-	for y: int in range(36, 25, -1):
-		_to(Vector2(65, y))
-		await _wait(60)
-		await _shot("y%d" % y)
+	for c: Vector2i in SPOTS:
+		if _to(Vector2(c)):
+			await _wait(60)
+			await _shot("at_%d_%d" % [c.x, c.y])
 	for way: String in ["go", "back"]:
-		_to(Vector2(65, 35 if way == "go" else 30))
+		var from: float = 34.0 if way == "go" else 30.0
+		_to(Vector2(60, from))
 		await _wait(90)
-		var from: float = 35.0 if way == "go" else 30.0
 		for i: int in 14:
-			_to(Vector2(65, from + (-0.35 if way == "go" else 0.35) * i))
-			await _wait(6)
-			await _shot("%s_%02d" % [way, i])
-	for x: int in [92, 93, 94, 96]:  # out by the east side, the wood to the north of him
-		_to(Vector2(x, 31))
-		await _wait(60)
-		await _shot("east_%d" % x)
+			if _to(Vector2(60, from + (-0.3 if way == "go" else 0.3) * i)):
+				await _wait(6)
+				await _shot("%s_%02d" % [way, i])
 	quit()
