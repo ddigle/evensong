@@ -38,6 +38,7 @@ FINE = 4      # sub-cells along a cell's side (WorldData.FINE)
 HIGH = {"chapel": 5.4, "farmhouse": 4.5, "inn": 4.2, "inn_wing": 4.2, "smithy": 4.4, "forge": 3.7, "windmill": 5.7, "house_w": 4.5, "house_e": 4.2, "stall_w": 2.0, "stall_e": 2.0,
         "notice": 1.8, "well": 2.0, "hay": 1.8, "gate": 4.3, "sign": 2.2}
 WIDE = {"sign": .7}
+OPEN = {"gate": 2.9}      # between its posts one sees through, up to this high
 TILT = 27.6      # degrees: MapCam.LAND's
 FIGURE = 1.4      # a figure's height, and .9 its width; hidden: a quarter of its height and more
 GREEN = 30      # PROVISIONAL: the fewest cells of the green (the five stations and two chests, with room to walk between: tests/test_river_village.gd puts all seven down)
@@ -141,20 +142,39 @@ def walked(start, shut, w, h):
     return seen
 
 
+def together(cells):
+    """the most of `cells` that touch by their sides: the building itself, without what stands about it"""
+    left, best = set(cells), []
+    while left:
+        part, more = [], [left.pop()]
+        while more:
+            x, y = more.pop()
+            part.append((x, y))
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in left:
+                    left.remove(n)
+                    more.append(n)
+        best = max(best, part, key=len)
+    return best
+
+
 def hidden(p, cell):
-    """the cells where a tall thing stands before whoever stands there, as the camera looks (from the south, TILT over the ground)"""
+    """the cells where a tall thing stands before whoever stands there, as the camera looks (from the south, TILT over the ground); what comes with a
+    later tier counts from the start, so that nobody has to move when it does"""
     w, h = p["map"]["size"]
     ground = lambda c: p["height"][c[1]][c[0]]
     out, things = set(), {s["id"]: s for s in p["solids"]}
     for i, high in HIGH.items():
-        cells = [cell(c) for c in things[i]["cells"]]
+        cells = together([cell(c) for c in things[i]["cells"]]) if i not in OPEN else [cell(c) for c in things[i]["cells"]]
         west, east = min(x for x, _y in cells) - .5 - WIDE.get(i, 0), max(x for x, _y in cells) + .5 + WIDE.get(i, 0)
         back, middle = min(y for _x, y in cells), sum(y for _x, y in cells) / len(cells)
         top = max(ground(c) for c in cells) + high
         for y in range(back):
             for x in range(w):
                 seen_from = ground((x, y)) + (middle - y - FEET / 16) * math.tan(math.radians(TILT))      # what is lower than this of him is seen past the top
-                if west < x + .45 and x - .45 < east and top - seen_from >= FIGURE / 4:
+                post = i not in OPEN or any(cx - .5 < x + .45 and x - .45 < cx + .5 for cx, _y in cells)
+                low = 0 if post else ground((x, int(middle))) + OPEN[i]
+                if west < x + .45 and x - .45 < east and min(top, seen_from + FIGURE) - max(low, seen_from) >= FIGURE / 4:
                     out.add((x, y))
     return out
 

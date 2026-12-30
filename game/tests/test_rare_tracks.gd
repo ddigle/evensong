@@ -115,6 +115,14 @@ func _check_whose() -> void:
 		check(TracksView.PRINTS.has(k) and TracksView.SHIMMER.has(k), "%s has its print" % k)
 		var east: Dictionary[Vector2i, bool] = TracksView.pressed_px(k, 0.0)
 		var picture: int = "".join(PackedStringArray(TracksView.PRINTS[k])).count("#")
+		var toes_east: Dictionary[Vector2i, bool] = {}  # the picture has them up: a quarter turn to the right
+		var rows: PackedStringArray = PackedStringArray(TracksView.PRINTS[k])
+		for y: int in rows.size():
+			for x: int in rows[y].length():
+				if rows[y][x] == "#":
+					toes_east[Vector2i(rows.size() / 2 - y, x - rows[y].length() / 2)] = true
+		check_eq(east.size() == toes_east.size() and east.keys().all(func(px: Vector2i) -> bool: return toes_east.has(px)), true,
+			"%s: its toes point the way it went" % k)
 		check(east.size() == picture and TracksView.pressed_px(k, 2.0).size() > picture * 3 / 4, "%s: the whole print, whichever way it goes" % k)
 
 
