@@ -101,6 +101,12 @@ const REFUSED_PLATE: float = 0.72
 ## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
 ## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
 const NOTE_PAD: int = 3
+## IMPL: a plate (UiText.LINE + 1 high) begins so far over its line: the letters are 9 px high, so 2 px stay free over and under them.
+const PLATE_UP: int = 2
+## PROVISIONAL (by eye): a warning among them (warn): its plate, its frame, its words.
+const WARN_PLATE: Color = Color(0.29, 0.09, 0.07, 0.88)
+const WARN_FRAME: Color = Color8(0xd9, 0x6a, 0x4a)
+const WARN_INK: Color = Color8(0xff, 0xd2, 0xa8)
 ## IMPL: the record of a won fight: its top (Config.NOTES_SHOWN notes end over it) and its margin.
 const RECORD_TOP: int = 58
 const RECORD_PAD: int = 4
@@ -292,6 +298,7 @@ var _held_name: String = ""
 var _held_until: int = 0
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
+var _note_warns: Dictionary[String, bool] = {}  # those of them that warn()
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _counted: Dictionary[StringName, String] = {}  # what `recount` counts -> its last note's text, shown or not
 var _under_way: Dictionary[StringName, bool] = {}  # of those: not all of it yet
@@ -517,28 +524,20 @@ func _top_middle_free() -> bool:
 	return player == null or not is_instance_valid(player) or player.vitals.alive()
 
 
-## The top-left of the next step's line `w` px wide: the top middle, or under a note that would run into it.
+## The top-left of the next step's line `w` px wide: always the top middle, the notes stand under it (notes_at).
 func next_step_at(w: int) -> Vector2i:
-	var x: int = (view_size().x - w) / 2
-	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, NEXT_STEP_TOP, next_step_rows() * (UiText.LINE + 1)))
+	return Vector2i((view_size().x - w) / 2, NEXT_STEP_TOP)
 
 
 func next_step_rows() -> int:
 	return 1 if next_hint.is_empty() else 2
 
 
-## The top (`y` or lower) where a box `w` x `h` px from `x` across clears the notes in the top right (right-aligned, the newest first, one row
-## each: the box goes under any row it would run into). Beside a panel the notes stand at the left, where nothing of the top middle shows.
-func below_notes(x: int, w: int, y: int, h: int) -> int:
-	if _panel_top_right():
-		return y
-	var at: Vector2i = notes_at()
-	var rows: PackedStringArray = note_rows()[0]
-	for text: String in rows:
-		if at.y < y + h and at.y + UiText.LINE + 1 > y and at.x - UiText.width(text) - 2 <= x + w:
-			y = at.y + UiText.LINE + 2
-		at.y += UiText.LINE + 1
-	return y
+## The first line clear under the next step, or under the vow on the tomb, which has its place.
+func _step_end() -> int:
+	if tomb_line_shown():
+		return NEXT_STEP_TOP + UiText.LINE + 2
+	return NEXT_STEP_TOP + (next_step_rows() * (UiText.LINE + 1) + 1 if next_step_shown() else 0)
 
 
 func _next_step_width() -> int:
@@ -553,7 +552,7 @@ func _draw_next_step() -> void:
 	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
 	var w: int = _next_step_width()
 	var at: Vector2i = next_step_at(w)
-	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, next_step_rows() * (UiText.LINE + 1)), Color(FILL, REFUSED_PLATE))
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - PLATE_UP, w + 2 * NEXT_STEP_PAD, next_step_rows() * (UiText.LINE + 1)), Color(FILL, REFUSED_PLATE))
 	var x: int = at.x + (w - UiText.width(key) - gap - UiText.width(next_step[1])) / 2
 	UiText.draw(canvas, Vector2i(x, at.y), key, UiText.GOLD)
 	UiText.draw(canvas, Vector2i(x + UiText.width(key) + gap, at.y), next_step[1])
@@ -571,22 +570,26 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
 		_paused_at = Time.get_ticks_msec()
 	elif what == NOTIFICATION_UNPAUSED and _paused_at >= 0:
-		var by: int = Time.get_ticks_msec() - _paused_at
+		later(Time.get_ticks_msec() - _paused_at)
 		_paused_at = -1
 		if hover_point != NOWHERE and not Pad.on:
 			hover_point = canvas.get_local_mouse_position()  # it has moved over the menu, and this heard nothing of it
-		for i: int in _note_until.size():
-			_note_until[i] += by
-		_held_until += by
-		_skill_text_until += by
-		if _refused_until != 0:
-			_refused_until += by
-		_r_flash_until += by
-		_husk_struck_until += by
-		for kind: int in _effect_since:
-			_effect_since[kind] += by
-		for plain: StringName in _wear_flash:
-			_wear_flash[plain] += by
+
+
+## The texts' time stood still for `by` ms: the pause, or the dark over a map that is not there yet (View3D).
+func later(by: int) -> void:
+	for i: int in _note_until.size():
+		_note_until[i] += by
+	_held_until += by
+	_skill_text_until += by
+	if _refused_until != 0:
+		_refused_until += by
+	_r_flash_until += by
+	_husk_struck_until += by
+	for kind: int in _effect_since:
+		_effect_since[kind] += by
+	for plain: StringName in _wear_flash:
+		_wear_flash[plain] += by
 
 
 func _process(_delta: float) -> void:
@@ -685,9 +688,10 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 		var out: int = _note_to_drop()
 		_note_texts.remove_at(out)
 		_note_until.remove_at(out)
-	for gone: String in _note_long.keys():
-		if not _note_texts.has(gone):
-			_note_long.erase(gone)
+	for of: Dictionary in [_note_long, _note_warns]:
+		for gone: String in of.keys():
+			if not _note_texts.has(gone):
+				of.erase(gone)
 	if ms == Config.NOTE_MS:
 		_note_long.erase(text)
 	else:
@@ -695,6 +699,12 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + ms)
 	_redraw_soon()  # _text_key has only how many there are
+
+
+## A note of what comes at the player or his place while there is still something to do about it: in its own colours, framed (_draw_notes).
+func warn(text: String, ms: int = Config.NOTE_MS) -> void:
+	note(text, ms)
+	_note_warns[text] = true
 
 
 ## Whether a note says `text` now.
@@ -995,15 +1005,9 @@ func pin_line() -> PackedStringArray:
 		NamesKo.pin_short(pinned, inventory, pin_chests) if not _pin_full() else NamesKo.pin_where(pinned)])
 
 
-## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
+## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step.
 func pin_at(w: int) -> Vector2i:
-	var y: int = NEXT_STEP_TOP
-	if tomb_line_shown():
-		y = tomb_line_at().y + UiText.LINE + 2
-	if next_step_shown():
-		y = next_step_at(_next_step_width()).y + next_step_rows() * (UiText.LINE + 1) + 1
-	var x: int = (view_size().x - w) / 2
-	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, y, UiText.LINE + 1))
+	return Vector2i((view_size().x - w) / 2, _step_end())
 
 
 func _draw_pin() -> void:
@@ -1013,7 +1017,7 @@ func _draw_pin() -> void:
 	var name_w: int = UiText.width(line[0]) + Config.PROMPT_KEY_GAP
 	var w: int = name_w + UiText.width(line[1])
 	var at: Vector2i = pin_at(w)
-	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - PLATE_UP, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
 	UiText.draw(canvas, at, line[0], UiText.GOLD)
 	UiText.draw(canvas, at + Vector2i(name_w, 0), line[1])
 
@@ -1121,7 +1125,7 @@ func _draw_first_keys() -> void:
 		var key: String = key_tag(name_of)
 		var at: Vector2i = effect_icon_at(i) + Vector2i(NOTE_PAD - 1, 1)
 		var w: int = UiText.width(key) + Config.PROMPT_KEY_GAP + UiText.width(words)
-		canvas.draw_rect(Rect2(at.x - NOTE_PAD, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+		canvas.draw_rect(Rect2(at.x - NOTE_PAD, at.y - PLATE_UP, w + 2 * NOTE_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
 		UiText.draw(canvas, at, key, UiText.GOLD)
 		UiText.draw(canvas, at + Vector2i(UiText.width(key) + Config.PROMPT_KEY_GAP, 0), words, UiText.GOLD if its[i][2] else UiText.INK)
 
@@ -1153,13 +1157,14 @@ func sign_at(i: int, effects: int) -> Vector2i:
 	return at
 
 
-## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
-## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
+## Where the first note stands: its top right at the view's right edge, under the lines of the top middle (the next step, the kept recipe), so that
+## those never move for it; beside a panel there its top left, under the effects, or under the panel's card when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
 	if not _panel_top_right():
 		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
 		# while the local player is down or dead under the bars and the count at the top middle.
-		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 else 4
+		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 \
+			else _step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
@@ -1208,7 +1213,7 @@ static func note_room(view: Vector2i) -> int:
 static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
 	var w: int = UiText.width(text)
 	var x: int = at.x - NOTE_PAD if left else at.x - w - NOTE_PAD
-	return Rect2i(x, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1)
+	return Rect2i(x, at.y - PLATE_UP, w + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
 ## R92: the bag's next change is a villager's payment (Main.talk_to): it sounds like coins, as at the merchant.
@@ -1281,24 +1286,39 @@ func _draw_text() -> void:
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			var at: Vector2i = refused_at(inventory.hotbar_size, view)
 			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
-			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - 1, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
+			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - PLATE_UP, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
 			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
-	# 2-3: beside a panel in the top right corner the notes stand at the left.
-	var note_at: Vector2i = notes_at()
+	_draw_notes(now)
+	_draw_skill_text(view, now)
+	_draw_record(view, now)
+
+
+## 2-3: beside a panel in the top right corner the notes stand at the left. A warning's rows (warn) share one plate, framed.
+func _draw_notes(now: int) -> void:
+	var at: Vector2i = notes_at()
 	var left: bool = _panel_top_right()
 	var shown: Array = note_rows()
 	var rows: PackedStringArray = shown[0]
 	var of: PackedInt32Array = shown[1]
-	for i: int in rows.size():
+	var i: int = 0
+	while i < rows.size():
 		var a: float = clampf(float(_note_until[of[i]] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		canvas.draw_rect(Rect2(note_plate(note_at, rows[i], left)), Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
-		UiText.draw(canvas, note_at, rows[i], Color(UiText.INK, a), 0 if left else 2)
-		note_at.y += UiText.LINE + 1
-	_draw_skill_text(view, now)
-	_draw_record(view, now)
+		var warns: bool = _note_warns.has(_note_texts[of[i]])
+		var plate: Rect2i = note_plate(at, rows[i], left)
+		var to: int = i + 1
+		while warns and to < rows.size() and of[to] == of[i]:
+			plate = plate.merge(note_plate(at + Vector2i(0, (to - i) * (UiText.LINE + 1)), rows[to], left))
+			to += 1
+		canvas.draw_rect(Rect2(plate), Color(WARN_PLATE, WARN_PLATE.a * a) if warns else Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
+		if warns:
+			canvas.draw_rect(Rect2(plate).grow(-0.5), Color(WARN_FRAME, a), false, 1.0)
+		while i < to:
+			UiText.draw(canvas, at, rows[i], Color(WARN_INK if warns else UiText.INK, a), 0 if left else 2)
+			at.y += UiText.LINE + 1
+			i += 1
 
 
 ## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
@@ -2516,7 +2536,7 @@ func _draw_vitals() -> void:
 		# while someone fills it, named; under them who could come.
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
-		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), down_block_tall())
+		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)

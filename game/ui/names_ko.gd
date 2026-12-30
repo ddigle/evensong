@@ -787,8 +787,7 @@ const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓�
 const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
-const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"
-const NEXT_LEADER_POTIONS: String = "{where}의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next six
+const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"  # PROVISIONAL, as the next six
 ## Before him, to a herbalist: what his mist is made of, and the row under it. PROVISIONAL words.
 const NEXT_HERBS: String = "{mist}에 쓸 {herb} 모으기 · {have}/{need}"
 const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없이 가도 됩니다"
@@ -806,6 +805,9 @@ const HOW_BAG: String = "가방에 팔 것 {n}닢"
 const HOW_TREE: String = "나무 한 그루에 {n}닢"
 const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
 const HOW_WITHOUT: String = "없이 가도 됩니다"
+## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
+const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
+const HOW_PRICE: String = "상인에게 {price}닢씩"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
 const HINT_BACK_IN: String = "다 팔렸습니다 · 상인에게 {when} 다시 들어옵니다"
@@ -1123,10 +1125,9 @@ static func next_weapon(weapon: StringName, bought: bool = false) -> String:
 	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
-## The leader's line, with the potions while bag `inv` holds fewer than do. `way`: as next_anvil's.
-static func next_leader(potions: int, way: String = "") -> String:
-	return (NEXT_LEADER if potions >= Main.LEADER_POTIONS else NEXT_LEADER_POTIONS).format({"have": potions, "need": Main.LEADER_POTIONS,
-		"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
+## The leader's line. `way`: as next_anvil's.
+static func next_leader(way: String = "") -> String:
+	return NEXT_LEADER.format({"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
 
 
 static func next_herbs(have: int, need: int) -> String:
@@ -1339,6 +1340,9 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL}
+## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
+const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
+	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
