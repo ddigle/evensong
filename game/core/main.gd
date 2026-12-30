@@ -452,6 +452,7 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
+	hud.torch_tip = func() -> bool: return not _in_session() and torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
@@ -799,6 +800,7 @@ func _physics_process(delta: float) -> void:
 	for map: int in worlds:
 		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map (offline: the dummies never count), a shorter wait down
 	step_altar_hold(player)
+	_step_torch()
 	step_day()  # 2-3: before the combat (the surface's arena reads the night)
 	step_combat(delta)
 	step_creatures()  # M11a: after the combat (its kills' drops lie down this tick), on the game clock
@@ -1925,6 +1927,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Capture.is_snare(item):
 		capture_impact(player)  # M11b
+		return
+	if item == TorchThrow.TORCH:
+		_throw_torch(target)
 		return
 	if purify_on and Purify.is_holy_water(item):
 		holy_water_impact(player, target)  # M5b
@@ -6253,6 +6258,46 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 		"place", cell)
 
 
+## The torch in the air (TorchThrow; one at a time: it is there before the next leaves the hand), and how many were thrown in this run.
+var torch_out: TorchThrow.Flight = null
+var torches_thrown: int = 0
+
+
+## The torch leaves the hand for tile `cell`: looked at again, for the tile may be another since the click.
+func _throw_torch(cell: Vector2i) -> void:
+	var why: String = TorchThrow.refusal(player.data, player.sim_position, cell)
+	if not why.is_empty():
+		print("EVENSONG_ITEMS throw refused at=%d,%d: %s" % [cell.x, cell.y, why])
+		say_refused(why, "use")
+		return
+	if not Potions.take_one(player.inventory, player.action_slot, TorchThrow.TORCH, player.action_grade):
+		return
+	land_torch()
+	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
+	torches_thrown += 1
+
+
+func _step_torch() -> void:
+	if torch_out != null and torch_out.step():
+		land_torch()
+
+
+## What is in the air comes down now: it is there, or the world is written (no file may miss it).
+func land_torch() -> void:
+	if torch_out == null:
+		return
+	var t: TorchThrow.Flight = torch_out
+	torch_out = null
+	t.gone()
+	if not is_instance_valid(t.world) or t.world.data == null or player == null:
+		return
+	var o: WorldItems.Outcome = TorchThrow.land(t.world.data, t.cell, player.sim_position, player.inventory)
+	for e: EditLog.WorldEdit in o.edits:
+		t.world.apply_edit(e)
+	print("EVENSONG_ITEMS throw item=%s at=%d,%d stands=%s" % [o.item, t.cell.x, t.cell.y,
+		t.world.data.get_value(WorldData.Layer.PLACEABLE, t.cell) == WorldData.PLACEABLE_TORCH])
+
+
 # --- M7b: building, doors, trees (offline) ---------------------------------------------------------------
 
 ## The other bodies on the local player's map: the other players' feet and the live heretics' (what a blocking piece or station may not
@@ -10018,6 +10063,7 @@ func capture_world() -> PackedByteArray:
 ## its lines printed, its note not: this save says its own, so the HUD does not say "saved" twice).
 func _save_files(why: String, world_too: bool, character_too: bool, background: bool = false) -> bool:
 	_join_save(false)
+	land_torch()
 	var job: SaveJob = SaveJob.new()
 	job.t0 = Time.get_ticks_usec()
 	job.why = why

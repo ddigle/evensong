@@ -1043,11 +1043,15 @@ func _add_torch(c: Vector2i) -> void:
 	f.material = unshaded_material()
 	f.set_meta(&"phase", posmod(c.x * 5 + c.y * 3, FLAME_LOOP))
 	_flames.append(f)
-	var l: PointLight2D = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY,
-		Vector2(at + Vector2i(FLAME.get_width() / FLAME_FRAMES / 2, 6)))
+	var l: PointLight2D = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY, TorchThrow.middle(c) + torch_light_off())
 	l.name = StringName("TorchLight_%d_%d" % [c.x, c.y])
 	lights.add_child(l)
 	light_nodes[c] = l
+
+
+## Where a floor torch's light is from the middle of its tile (one in the air has it there too: TorchThrow).
+static func torch_light_off() -> Vector2:
+	return Vector2(torch_origin(Vector2i.ZERO) + FLOOR_FLAME_AT + Vector2i(FLAME.get_width() / FLAME_FRAMES / 2, 6)) - TorchThrow.middle(Vector2i.ZERO)
 
 
 static func unshaded_material() -> CanvasItemMaterial:
