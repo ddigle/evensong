@@ -2146,22 +2146,27 @@ static func pin_where(r: Crafting.Recipe) -> String:
 	return ("손으로" if r.station == Crafting.HAND else station(r.station) + "에서") + (" 올릴 수 있음" if r.is_upgrade() else " 만들 수 있음")
 
 
+## What to do with what broke, after the word of it: at the anvil, or with none anywhere (not `anvil`) to make one first.
+static func _mend_it(anvil: bool) -> String:
+	return " · 모루에서 고치세요" if anvil else " · 모루를 만들어 고치세요"
+
+
 ## A piece of gear (`id`, with its element or not) is down to its last quarter, or broke just now (Hud._watch_wear).
 static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
-static func gear_broke(id: StringName, lost_element: bool) -> String:
-	return josa(item(Element.plain(id)), "이", "가") + (" 부서졌습니다 · 원소도 사라짐" if lost_element else " 부서졌습니다")
+static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true) -> String:
+	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + _mend_it(anvil)
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.
-static func gear_worn(broke: int, low: int, lost_element: bool) -> String:
+static func gear_worn(broke: int, low: int, lost_element: bool, anvil: bool = true) -> String:
 	if broke == 0:
 		return "장비 %d개가 곧 부서집니다" % low
 	if low > 0:
-		return "장비 %d개가 부서졌습니다 · %d개도 곧" % [broke, low]
-	return "장비 %d개가 부서졌습니다" % broke + (" · 원소도 사라짐" if lost_element else "")
+		return "장비 %d개가 부서졌습니다 · %d개도 곧" % [broke, low] + _mend_it(anvil)
+	return "장비 %d개가 %s부서졌습니다" % [broke, "원소와 함께 " if lost_element else ""] + _mend_it(anvil)
 
 
 ## What a broken weapon or armour still does (Gear.attack_damage, defence).

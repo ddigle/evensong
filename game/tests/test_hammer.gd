@@ -474,6 +474,7 @@ func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role,
 			_answer(main, m, role)
 			main.hud._note_texts.clear()
 			main.hud._note_until.clear()
+			main._names_said.clear()
 			main.vow.names.assign([FirstDeed.AMBUSH] if how == "again" else [])
 			main.craft_row(main.hud.crafting.recipes.find(r))
 			_wait(main, s, Main.BLOW_WAIT_TICKS / 2 if how == "made late" else 2)

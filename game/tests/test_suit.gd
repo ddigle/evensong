@@ -265,7 +265,7 @@ func _check_main() -> void:
 	for broken: bool in [true, false]:
 		main.chest_suit()
 		await await_frames(2)
-		check(inv.armor.broken() == broken and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_broke(&"armor_t2", false)), "a broken one of the same kind put on: no news of a break (%s)" % main.hud._note_texts)
+		check(inv.armor.broken() == broken and main.hud._wear_flash.is_empty() and not Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("부서졌습니다")), "a broken one of the same kind put on: no news of a break (%s)" % main.hud._note_texts)
 	panel.chest.slots[panel.suit.slots[1]] = iron
 	panel.suit.ids[1] = &"armor_t1"
 	# The vow that wants iron alone: one line more, for an iron set alone.
@@ -452,7 +452,7 @@ func _check_asked(main: Main) -> void:
 		var f: NetProtocol.InputFrame = main.net.local_ops[0]
 		Suit.change_at(main.world.data, p.sim_position, inv, p.class_id(), f.cell, f.slot, f.count)
 		await _answered(main)
-		check(inv.armor.broken() == broken and not main.hud.wear_quiet and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_broke(&"armor_t2", false)),
+		check(inv.armor.broken() == broken and not main.hud.wear_quiet and main.hud._wear_flash.is_empty() and not Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("부서졌습니다")),
 			"a broken one of the same kind: no news of a break (%s)" % main.hud._note_texts)
 	panel.chest.slots[top] = iron
 	panel.suit.ids[1] = &"armor_t1"
