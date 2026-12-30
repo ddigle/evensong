@@ -3544,10 +3544,16 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 ## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away; nor in the tomb's
 ## room until it is empty.
 func kept_quiet(feet: Vector2) -> bool:
-	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or tomb != null and tomb.keeps(data, Aim.feet_cell(feet)) or lamps_hold(feet)
+	return rooms_hold(feet) or lamps_hold(feet)
 
 
-## The part of kept_quiet that the players' lamps do.
+## The part of kept_quiet that the chapel and the tomb do.
+func rooms_hold(feet: Vector2) -> bool:
+	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or tomb != null and tomb.keeps(data, Aim.feet_cell(feet))
+
+
+## The part of kept_quiet that the players' lamps and shelters do. Slow (a quarter of a millisecond in a dungeon: a room is walked round): not for many places in
+## one tick.
 func lamps_hold(feet: Vector2) -> bool:
 	if road_on and map_id == Config.MAP_SURFACE and PilgrimRoad.guards(data, feet):
 		var c: Vector2i = Aim.feet_cell(feet)
@@ -3731,7 +3737,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist > h.num("keep_px") + Config.HERETIC_PRIEST_SLACK_PX and not pulled:
 				_move_toward(h, t.sim_position)
 		HereticSim.HOUND:  # R75: each of a pack to its own side of the target, lunging as soon as it is near enough
-			if dist <= h.num("charge_range_px") and h.cooldown == 0:
+			if dist <= h.num("charge_range_px") and h.cooldown == 0 and _has_turn(h):
 				if _leap_fits(h, t.sim_position):
 					_start_attack(h, d)
 				elif not _move_toward(h, t.sim_position):  # hung on a corner: out from under it first, then it leaps
@@ -3754,8 +3760,19 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			_move_toward(h, t.sim_position)
 		HereticSim.ROOT:  # R75: it never walks (a taunt only turns its aim)
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
-			if h.cooldown == 0 and dist <= h.num("bolt_range_px"):
+			if h.cooldown == 0 and dist <= h.num("bolt_range_px") and _has_turn(h):
 				_start_attack(h, d)
+
+
+## Whether `h` may attack now: of a crowd (HereticSim.crowd) no more than Config.CROWD_AT_ONCE warn the same player at a time, so that their warnings can be
+## told from each other; a hound that waits stays by his side.
+func _has_turn(h: HereticSim) -> bool:
+	if not h.crowd:
+		return true
+	var warn: int = 0
+	for o: HereticSim in heretics:
+		warn += int(o.crowd and o.alive() and o.target_id == h.target_id and o.state == HereticSim.State.ATTACK and o.state_ticks <= o.telegraph())
+	return warn < Config.CROWD_AT_ONCE
 
 
 ## 2-3: heretic `h` starts an attack along `d` (locked: the crossbow's aim, the flagellant's charge).

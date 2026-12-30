@@ -1,0 +1,1 @@
+script|many.gd|--seed=3 --class=paladin --map=new --test-room=ambush2 --test-ally=archer,cleric,miner,herbalist --test-no-creatures --test-no-spawns
