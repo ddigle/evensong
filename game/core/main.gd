@@ -7734,7 +7734,7 @@ func put_test_hare(home: bool) -> void:
 		travel(Config.MAP_DUNGEON)
 	step_hare()
 	if hare.seat.is_finite():
-		for way: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP] as Array[Vector2]:
+		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP] as Array[Vector2]:  # below it he would hide it
 			if Movement.can_stand(current_world().data, hare.seat + way * 1.3 * Config.TILE):
 				player.teleport(hare.seat + way * 1.3 * Config.TILE)
 				player.aim_sector = Aim.sector(-way)

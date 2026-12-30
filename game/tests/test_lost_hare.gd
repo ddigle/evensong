@@ -230,6 +230,8 @@ func _check_card(main: Main) -> void:
 	var card: Cards3D.Card = view.cards._of.get(main.hare.me.view)
 	check(card != null and card.mesh.visible and card.at.distance_to(main.hare._at) < 2.0, "a card of its own in the dungeon's picture (%s)" % (
 		"none" if card == null else "%s at %s, it is at %s" % [card.mesh.visible, card.at, main.hare._at]))
+	if card != null:
+		check_eq(card.mesh.get_instance_shader_parameter(&"own"), Cards3D.own_light(true) * Cards3D.BEAST_BELOW, "it shows in its own colours down there")
 	view.queue_free()
 	await await_frames(2)
 

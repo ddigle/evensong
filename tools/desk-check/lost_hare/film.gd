@@ -3,6 +3,7 @@ extends SceneTree
 ## to the village; with --test-hare=home, by the farmer's garden and round him as he strokes it. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --test-hare --time=night --test-no-spawns
 ##   script|film.gd|--map=new --seed=8 --test-hare=home --time=300 --test-no-creatures
+##   (--test-night-glow=1.5: it, and the foe, half as bright again)
 ## Pictures: OUT/hare_<room | stroked | comes | cowers | stairs | runs | garden | lap>.png
 const KEYS: Dictionary[StringName, Vector2] = {&"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT, &"move_up": Vector2.UP, &"move_down": Vector2.DOWN}
 const PACE: float = Config.WALK_SPEED / Config.NET_TICK_RATE
@@ -34,18 +35,22 @@ func _go() -> void:
 
 func _by_the_garden() -> void:
 	_main.put_test_hare(true)  # again: the merchant has taken his place since, and the hare keeps away from it
+	_look()
 	await _wait(20)
 	await _shot("garden")
-	if not _main.pick_up():
-		print("FILM F does not stroke the hare")
+	_main.player.teleport(_main.hare._at + Vector2(0.0, 1.3 * Config.TILE))  # there is room there to run round him
+	_look()
+	await _wait(5)
+	_stroke()
 	await _wait(LostHare.MINDS_TICKS + 25)
 	await _shot("lap")
 
 
 func _up() -> void:
+	_look()
+	await _wait(5)
 	await _shot("room")
-	if not _main.pick_up():
-		print("FILM F does not stroke the hare")
+	_stroke()
 	await _wait(20)
 	await _shot("stroked")
 	var data: WorldData = _main.current_world().data
@@ -90,6 +95,17 @@ func _up() -> void:
 	_main.travel(Config.MAP_SURFACE)
 	await _wait(LostHare.MINDS_TICKS + 40)
 	await _shot("runs")
+
+
+## The mouse had him look elsewhere till now.
+func _look() -> void:
+	_main.player.aim_sector = Aim.sector(_main.hare._at - _main.player.sim_position)
+
+
+func _stroke() -> void:
+	_look()
+	if not _main.pick_up():
+		print("FILM F does not stroke the hare")
 
 
 func _shot(what: String) -> void:
