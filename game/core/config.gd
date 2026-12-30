@@ -1807,7 +1807,7 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
 ## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
 ## one): the number nearest one fight in three, 28 to 42 % of them. The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
-## nearest one fight in three of 17 a class, in silver (24 to 41 %; the archer's 12, one more would be 53).
+## nearest one fight in three of 60 a class, in silver, by a bot that stays in the room (23 to 41 %).
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
@@ -1825,7 +1825,7 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
-	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 3}}}
+	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the

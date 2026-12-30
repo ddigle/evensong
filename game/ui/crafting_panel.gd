@@ -250,7 +250,8 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if not r.vow.is_empty() and shared:
 		var does: String = NamesKo.recipe_does(r, class_id)
 		var says: String = does
-		for more: String in [" %s." % NamesKo.VOW_SHARE, " %s." % NamesKo.VOW_SHARE_SHORT, ""] as Array[String]:
+		var full: String = NamesKo.VOW_SHARE_NEAR if Vow.number(r.vow, "near", class_id) > 0 else NamesKo.VOW_SHARE
+		for more: String in [" %s." % full, " %s." % NamesKo.VOW_SHARE_SHORT, ""] as Array[String]:
 			c.reword(says, does + more)
 			says = does + more
 			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:

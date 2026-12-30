@@ -109,7 +109,7 @@ func _check_rings() -> void:
 	var reach: Dictionary[StringName, float] = {&"taunt": Skills.num_f(Skills.TAUNT, "radius_px"), &"taunt_wide": Skills.num_f(Skills.TAUNT, "pull_radius_px"),
 		&"slam": Skills.num_f(Skills.GROUND_SLAM, "radius_px"), &"oath": Skills.num_f(Skills.GUARDIAN_OATH, "radius_px"),
 		&"holy": Skills.num_f(Skills.HOLY_BURST, "radius_px"), &"rain_land": Skills.num_f(Skills.ARROW_RAIN, "radius_px"),
-		&"rocks_land": Skills.num_f(Skills.ROCKFALL, "radius_px")}
+		&"rocks_land": Skills.num_f(Skills.ROCKFALL, "radius_px"), &"burst": HereticSim.kind_num(HereticSim.BLOATED, "burst_radius_px")}
 	for sheet: StringName in reach:
 		var ground: StringName = SkillVfx.GROUND[sheet][0]
 		var lying: PackedInt32Array = _full(ground, 0.5)
@@ -118,8 +118,10 @@ func _check_rings() -> void:
 			far = maxi(far, r)
 		check(absf(far - reach[sheet]) <= 2.0, "%s: its ring runs out to %d px, the skill reaches %d" % [ground, far, int(reach[sheet])])
 		check_eq(SkillVfx.drawn_radius(ground), SkillVfx.drawn_radius(sheet), "%s: scaled with the rest of it" % ground)
-		for r: int in _full(sheet, 0.5):
-			check(r < 12, "%s: no ring stands (%d px from the middle)" % [sheet, r])  # the holy burst's flash is a ball of light, 12 px wide
+		var gore: bool = sheet == &"burst"  # its thick is wider than the holy burst's flash, a ball of light, and the ring it was bought with was no circle
+		var body: int = 27 if gore else 12
+		for r: int in _full(sheet, 0.2 if gore else 0.5):
+			check(r < body, "%s: no ring stands (%d px from the middle)" % [sheet, r])
 	var before: Dictionary[StringName, StringName] = {&"rain_warn": Skills.ARROW_RAIN, &"rocks_warn": Skills.ROCKFALL, &"blessing": Skills.BLESSING,
 		&"mist": Skills.HEALING_MIST}
 	for sheet: StringName in before:
@@ -198,8 +200,10 @@ func _check_view() -> void:
 		if SkillVfx.GROUND.has(sheet):
 			var part: Sprite2D = view.burst_grounds[b.id].get_node(^"Sprite") as Sprite2D
 			var lies: StringName = SkillVfx.GROUND[sheet][0]
+			var far: float = SkillVfx.GROUND[sheet][1]
 			check(view.burst_grounds[b.id].get_parent() == view.ground and part.texture == SkillVfx.texture(lies) and part.scale == sp.scale
-				and view.burst_grounds[b.id].position == view.bursts[b.id].position, "burst %d: under everybody, where it sorts, as large" % kind)
+				and view.burst_grounds[b.id].position == b.pos + Vector2(0.0, far), "burst %d: under everybody, where the blow lands, as large" % kind)
+		check_eq(view.bursts[b.id].get_meta(CombatView.BLADE), CombatView.is_arc(kind), "burst %d: a blade as it begins only if an arc, and it goes round the striker" % kind)
 		check(is_equal_approx(sp.rotation, PI / 2.0) == CombatView.is_arc(kind), "burst %d: turned to its aim only if an arc" % kind)
 	var band: Sprite2D = view.bursts[swing.id].get_node(^"Sprite") as Sprite2D
 	check(band.texture == SkillVfx.cut(&"sweep", 120.0) and band.hframes == SkillVfx.frames(&"sweep"), "a swing's band: the strip cut to it")
@@ -209,12 +213,15 @@ func _check_view() -> void:
 	var split_sprite: Sprite2D = split.get_node(^"Sprite") as Sprite2D
 	check(split.get_parent() == view.ground and split_sprite.texture == SkillVfx.texture(&"heavy_ground") and split_sprite.rotation == 0.0,
 		"the heavy strike splits the ground under everybody, its cracks not turned")
+	heavy.age = Config.SKILL_BURST_TICKS / SkillVfx.frames(&"heavy")  # the blade is past: the star where it struck
 	var up: int = Combat.AIM_STEPS * 3 / 4  # straight up
 	for way: Array in [[Combat.AIM_STEPS / 4, 1.0], [up, -1.0]]:
 		heavy.aim = way[0]
 		view.sync(none)
 		var side: float = way[1]
-		check(signf(view.bursts[heavy.id].position.y - heavy.pos.y) == side and split.position == view.bursts[heavy.id].position,
+		var blade: bool = view.bursts[heavy.id].get_meta(CombatView.BLADE)
+		check(signf(view.bursts[heavy.id].position.y - heavy.pos.y) == side and split.position == view.bursts[heavy.id].position
+			and not blade,
 			"struck %s: it sorts where the blow lands, so %s the striker" % [["up", "behind"], ["down", "before"]][int(side > 0.0)])
 	var ring: Sprite2D = view.strike_rings[s1.id].get_node(^"Sprite") as Sprite2D
 	check(ring.texture == SkillVfx.texture(&"rain_warn") and ring.frame == 0, "the arrow rain's warning strip")

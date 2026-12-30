@@ -76,6 +76,8 @@ var ash_bars: Dictionary[Vector2i, Node2D] = {}
 
 ## IMPL (M6a): the splash picture's half size (px, a little more than Config.THROW_SPLASH_RADIUS_PX).
 const SPLASH_HALF: int = 27
+## On a burst's node: what it shows now is a blade on its way round (SkillVfx.BLADES, Cards3D.laid).
+const BLADE: StringName = &"blade"
 ## IMPL (M9a): the code ring of a burst with no strip (burst_image): its frames over Config.SKILL_BURST_TICKS; its colours by Arena.BurstKind
 ## [dot, its dark corner] (the taunt faith gold, the slam copper dust, the heal gold with an ivory core); its dots: one per this many px of its
 ## circumference, at least BURST_MIN_DOTS. Only the snare's catch has no strip now.
@@ -358,6 +360,7 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)
 			continue
@@ -380,9 +383,11 @@ func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: Stri
 	var far: float = row[1]
 	var scale: float = SkillVfx.scale_for(sheet, b.radius)
 	var lands: Vector2 = (Combat.aim_vector(b.aim) * far * scale).round()
-	n.position += lands
-	sprite.position -= lands
-	SkillVfx.show(_burst_ground(b, n.position).get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS),
+	var on: Vector2 = n.position + lands
+	if not n.get_meta(BLADE, false):  # the blade goes round the striker
+		n.position = on
+		sprite.position -= lands
+	SkillVfx.show(_burst_ground(b, on).get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS),
 		0.0, 0.0, scale)
 
 
