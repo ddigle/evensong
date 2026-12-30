@@ -748,6 +748,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		return r
 	if Config.THIEF_SKILLS.has(id):
 		if Thief.land(p, id, arena, r):
+			LooseRoof.struck(arena, p, id)
 			p.skills.start_cooldown(slot_in_use(p, id), cooldown_ticks(id))
 		return r
 	match id:
@@ -834,6 +835,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		_:
 			r.why = WHY_NO_SKILL
 			return r
+	LooseRoof.struck(arena, p, id)
 	p.skills.start_cooldown(slot_in_use(p, id), cooldown_ticks(id))
 	return r
 

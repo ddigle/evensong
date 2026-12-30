@@ -723,6 +723,11 @@ func _threats() -> Array[Threat]:
 			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"))
 		t.act = _aimed.get(f.owner_id, 0)
 		out.append(t)
+	if _a.roof != null:
+		for c: Vector2i in _a.roof.falls:
+			var key: int = -7000000000000 - _a.roof.id(c)
+			if _a.roof.left(c) > 0 and _seen(key):
+				out.append(_circle(key, _a.roof.left(c), Config.BOSS_PILLARS["player_damage"], LooseRoof.middle(c), LooseRoof.radius_px()))
 	return out
 
 

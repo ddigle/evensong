@@ -168,6 +168,7 @@ var lift: float = 1.0:
 		RenderingServer.global_shader_parameter_set(&"folk_lift", v)
 var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
+var crumbs: Crumbs3D  # null on the surface
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
 var ward: Ward3D
@@ -415,6 +416,9 @@ func _start() -> void:
 			var lair: BossFight = world.data.boss_fight
 			drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
 			relics.setup(world.decor, _floor_mat)
+		crumbs = Crumbs3D.new()
+		add_child(crumbs)
+		crumbs.setup(world.data, ground)
 	else:
 		_build_wood()
 	solids.players = cards.players
@@ -695,6 +699,7 @@ func _stop(for_good: bool = false) -> void:
 	delve = null
 	relics = null
 	drips = null
+	crumbs = null
 	ice = null
 	decor = null
 	weather = null
@@ -1282,6 +1287,8 @@ func _follow(delta: float) -> void:
 		else:
 			relics.follow()
 			drips.follow(flat)
+		if crumbs != null:
+			crumbs.follow(fight.roof if fight != null else null, flat)
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)

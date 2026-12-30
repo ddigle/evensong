@@ -2277,6 +2277,21 @@ const WATCH_LEFT_PX: float = 18.0 * TILE
 const WATCH_MISSES: int = 3
 const WATCH_LOST_TICKS: int = 3 * 60
 const WATCH_REST_TICKS: int = 5 * 60 * 60
+## PROVISIONAL (docs/design/foes.md "금 간 천장", ○ 총괄, 12-30): the first dungeon's roof is loose at up to ROOF_PLACES bends and crossings (LooseRoof), with at
+## least ROOF_FLOOR_LEAST of the 25 tiles round it floor, so many tiles off the rooms something happens in, from each other and from where the elite of the day
+## may stand (counted, 40 seeds: one to three in every dungeon, mostly two in the old and three in the wide). ROOF_APART: no two in one view.
+const ROOF_PLACES: int = 3
+const ROOF_FLOOR_LEAST: int = 15
+const ROOF_OFF_ROOMS: int = 2
+const ROOF_APART: int = 14
+const ROOF_OFF_MARKS: int = 5
+## PROVISIONAL (○ 총괄): it comes down so long after it was shaken (its circle shows meanwhile) by a blow whose circle comes within ROOF_NEAR_PX of it: a player
+## loses what the leader's pillar costs him (BOSS_PILLARS), a foe, an elite too, that much of its whole health, and stands stunned. Then it hangs anew.
+const ROOF_WARN_TICKS: int = 60
+const ROOF_NEAR_PX: float = 16.0
+const ROOF_FOE_PCT: int = 50
+const ROOF_STUN_TICKS: int = 90
+const ROOF_REST_TICKS: int = 5 * 60 * 60
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
