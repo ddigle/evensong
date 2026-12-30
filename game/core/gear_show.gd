@@ -16,6 +16,7 @@ extends Node
 ##   door     before the dungeon's entrance with the same two: its prompt counts them too
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
+##   refill   that chest open with potions and torches in it, he back from the dungeon with one potion of his three: the header names the key; refilled  after it
 ##   stow_left  the same with the silver to stay: its ribbon and its card, the hide beside its like
 ##   peek     that chest aimed at, shut: what it holds most of stands beside the prompt
 ##   beside   the same with a second chest near, planks in it: the bag's planks went there
@@ -43,7 +44,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -203,7 +204,7 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			_chests_by_the_anvil(1, &"repair_sword_t1", true)
 			open_on(&"repair_sword_t1")
-		"stow", "stow_left", "beside":
+		"stow", "stow_left", "beside", "refill", "refilled":
 			var rects: Array[Rect2i] = _chests_by_the_anvil(2 if what == "beside" else 1)
 			if rects.is_empty():
 				return
@@ -215,7 +216,9 @@ func set_up() -> void:
 			for slot: int in range(p.inventory.hotbar_size, p.inventory.size()):
 				p.inventory.slots[slot] = null
 			var slot_to: int = p.inventory.hotbar_size
-			for id: StringName in [&"ingot_silver", &"hide_fine", &"planks"] as Array[StringName]:
+			if what.begins_with("refill"):
+				_used_up(main.current_world().data.chest_at(rect.position))
+			for id: StringName in ([&"ingot_silver", &"hide_fine", &"planks"] if not what.begins_with("refill") else []) as Array[StringName]:
 				p.inventory.slots[slot_to] = ItemStack.new(id, 7, 0)
 				slot_to += 1
 			p.teleport(Arena.spawn_feet(Vector2i(rect.get_center().x, rect.end.y)))
@@ -264,6 +267,33 @@ func set_up() -> void:
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
 			if what == "broke":
 				_blade.id = Element.variant(_blade.id, Element.FIRE)
+
+
+## He went down with three healing potions, five torches and two holy waters, and has one potion left; `chest` has of the first two.
+func _used_up(chest: WorldData.Chest) -> void:
+	var bag: Inventory = main.player.inventory
+	for i: int in bag.size():
+		if bag.slots[i] != null and Loadout.counts(bag.slots[i].id):
+			bag.slots[i] = null
+	var free: Array = range(bag.size()).filter(func(i: int) -> bool: return bag.is_empty_slot(i))
+	var at: int = 0
+	for row: Array in [[&"potion_healing", 3], [&"torch", 5], [&"holy_water", 2]] as Array[Array]:
+		if at < free.size():
+			var slot: int = free[at]
+			var id: StringName = row[0]
+			var n: int = row[1]
+			bag.slots[slot] = ItemStack.new(id, n, ItemDB.normalize_grade(id, -1))
+		at += 1
+	main.hud.chest.loadout = Loadout.new()
+	main.hud.chest.loadout.went_down(bag)
+	for i: int in bag.size():
+		if bag.slots[i] != null and Loadout.counts(bag.slots[i].id):
+			if bag.slots[i].id == &"potion_healing":
+				bag.slots[i].count = 1
+			else:
+				bag.slots[i] = null
+	chest.slots[4] = ItemStack.new(&"potion_healing", 8, ItemDB.normalize_grade(&"potion_healing", -1))
+	chest.slots[5] = ItemStack.new(&"torch", 20, 0)
 
 
 ## `n` chests with recipe `of`'s inputs in them (the armour's silver), where the placing rules take them, as near the anvil as they do and in reach
@@ -569,7 +599,7 @@ func _moment() -> void:
 		main.hud._pad_stand(main.hud.worn.slots()[0 if what == "slots_pad" else -1])
 		main.hud.pad_enter()
 	var panel: CraftingPanel = main.hud.crafting
-	if what in ["stow", "stow_left", "beside"] and main.chest_open():
+	if what in ["stow", "stow_left", "beside", "refilled"] and main.chest_open():
 		main.chest_stow()
 		if what == "stow_left":
 			_hover(&"ingot_silver")

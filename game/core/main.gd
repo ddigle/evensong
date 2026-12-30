@@ -1010,6 +1010,7 @@ func _bind(p: Player) -> void:
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
 			hud.chest.suit = character.suit.copy()
+			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
 		hud.vow = vow
 	marker.player = p
@@ -1376,7 +1377,11 @@ func pick_up() -> bool:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
-			if not travel(to) and not _map_here(to) and hud != null:
+			var leaves: bool = current_map == Config.MAP_SURFACE
+			var went: bool = travel(to)
+			if went and leaves:
+				hud.chest.loadout.went_down(player.inventory)
+			if not went and not _map_here(to) and hud != null:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
@@ -7350,6 +7355,7 @@ func open_chest(rect: Rect2i) -> void:
 		return
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
+	hud.chest.fills = _fills_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
@@ -7612,7 +7618,8 @@ func chest_stow() -> void:
 	var m: Storage.Stowed = Storage.stow_look(player.inventory, about, hud.chest.stays) if _in_session() \
 		else Storage.stow(player.inventory, about, hud.chest.stays)
 	if m.items.is_empty():
-		_say_not_stowed(m)
+		if _in_session() or not _chest_fill(m, about):
+			_say_not_stowed(m)
 		return
 	if _in_session():
 		var f: NetProtocol.InputFrame = request(NetProtocol.Op.STOW, 0, Storage.stow_mask(player.inventory, hud.chest.stays))
@@ -7626,6 +7633,44 @@ func chest_stow() -> void:
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
+	_stowed_ms = Time.get_ticks_msec()
+
+
+## PROVISIONAL: so long after it put something away the key takes nothing out (ms): who drums on it is not to get back what he did not ask for.
+const FILL_AFTER_MS: int = 600
+var _stowed_ms: int = -FILL_AFTER_MS
+
+
+## Whether the chest's key takes out what he is short of (Loadout) as things are: alone, with nothing in the bag for it to put away.
+func _fills_now() -> bool:
+	if not chest_open() or _in_session():
+		return false
+	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
+	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
+## False: this is not what he meant, who has materials on him that have no like there.
+func _chest_fill(m: Storage.Stowed, about: Array[WorldData.Chest]) -> bool:
+	var loadout: Loadout = hud.chest.loadout
+	if loadout.can_fill(player.inventory, about):
+		if Time.get_ticks_msec() - _stowed_ms >= FILL_AFTER_MS:
+			var done: Loadout.Filled = loadout.fill(player.inventory, about)
+			print("EVENSONG_CHEST filled %s short=%s full=%s" % [done.items, done.short, done.full])
+			hud.note(NamesKo.filled(done))
+			hud.chest.queue_redraw()
+		return true
+	if m.full or m.left or loadout.wanted().is_empty() or range(player.inventory.hotbar_size, player.inventory.size()).any(
+			func(i: int) -> bool: return Storage.stowable(player.inventory.stack_at(i))):
+		return false
+	var short: Dictionary[StringName, int] = loadout.short_of(player.inventory)
+	if short.is_empty():
+		_say_at_chest(Loadout.WHY_HAS)
+	elif about.any(func(c: WorldData.Chest) -> bool: return c.slots.any(func(s: ItemStack) -> bool: return s != null and short.has(s.id))):
+		_say_at_chest(Storage.WHY_FULL)
+	else:
+		hud.note(NamesKo.short_still(short))
+	return true
 
 
 ## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
@@ -9804,11 +9849,13 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
 		character.suit = hud.chest.suit.copy()
+		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
+		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
