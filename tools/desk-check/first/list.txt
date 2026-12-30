@@ -1,0 +1,4 @@
+script|film.gd|--map=new --seed=8 --class=paladin
+script|film.gd|--map=new --seed=2 --class=archer
+script|film.gd|--map=new --seed=5 --class=herbalist
+script|film.gd|--seed=3 --class=cleric

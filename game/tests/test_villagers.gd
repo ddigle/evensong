@@ -27,10 +27,12 @@ func run() -> Array[String]:
 		_check_day()
 		_check_away()
 		_check_rain()
+		_check_welcome()
 	_kind = Village.Kind.OAK
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_away()
 	_check_rain()
+	_check_welcome()
 	_check_rain_shown()
 	_check_hold()
 	_check_pictures()
@@ -211,6 +213,58 @@ func _check_rain() -> void:
 		for i: int in range(1, times.size()):
 			check(times[i] - times[i - 1] >= Villagers.LOOK_UP_TICKS / 8 - 1, "one after the other, not together: %s" % [times])
 	check(ran.size() >= 2 and left.size() >= 2, "some run and some go back: %s, %s" % [ran, left])
+
+
+## A new world's first morning: the farmer is there as its player comes in, in his first picture, near enough for the hello and not under his feet; he goes to
+## his day a while after it, or at the latest hour, without a jump and on his own ways, and is where he ever is from then on. The others are as ever.
+func _check_welcome() -> void:
+	var d: WorldData = _oak()
+	var origin: Vector2 = Vector2(Village.origin_for(d.size, _kind) * Config.TILE)
+	var player: Vector2 = d.altar_center_px() + Vector2(Village.slot_offsets(d, d.altar_rect)[0])
+	var parent: Node2D = Node2D.new()
+	add_node(parent)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var people: Array = _layout["villagers"]
+	folk.setup(parent, people, Vector2i(origin) / Config.TILE, _altar())
+	folk.altar_at(d.altar_rect)
+	var plain: Array[Villagers.Plan] = folk.plans.duplicate()
+	folk.first_day(true, player)
+	var on: String = "village %d" % _kind
+	for i: int in range(1, folk.plans.size()):
+		check(not folk.plans[i].at(0).outdoors and folk.plans[i].at(9000).pos == plain[i].at(9000).pos, "%s: %s's day is as ever" % [on, folk.plans[i].id])
+	folk.step(0, [], player)
+	var v: VillagerView = folk.views[0]
+	var off: Vector2 = v.position - player
+	check(v.visible and folk._last[0].shown == 1.0 and absf(off.x) < Config.VIEW_SIZE.x * 0.4 and absf(off.y) < Config.VIEW_SIZE.y * 0.4, "%s: in sight at once (%s)" % [on, off])
+	check(off.length() > Config.VILLAGER_TALK_PX + 4.0 and folk.greeter(d, player, func(_id: StringName) -> bool: return true) == &"farmer",
+		"%s: near enough for his hello, not in the way of F (%.0f px)" % [on, off.length()])
+	check(Movement.can_stand(d, v.position) and not Village.layout(_kind).covered.has(Vector2i((v.position - origin) / Config.TILE)), "%s: on open ground" % on)
+	var ground: Dictionary[Vector2i, bool] = Villagers._ground(folk._entries[0])
+	var here: Vector2 = folk.plans[0].at(0).pos
+	for met: int in [-1, 600] as Array[int]:
+		if met >= 0:
+			var hello: VillagerHello = VillagerHello.new()
+			hello.spoken(met)
+			hello.spoken(met + 900)  # he is spoken to again: that makes it no longer
+			folk.first_day(true, player, hello.waits)
+		var p: Villagers.Plan = folk.plans[0]
+		var leaves: int = Config.VILLAGER_WELCOME_LAST if met < 0 else met + Config.VILLAGER_WELCOME_TICKS
+		check(p.at(leaves - 1).pos == here and p.at(leaves + 60).walking, "%s: he waits till %d" % [on, leaves])
+		var most: float = 0.0
+		var astray: int = 0
+		var last: Villagers.Spot = p.at(0)
+		for t: int in p.in_at:
+			var s: Villagers.Spot = p.at(t)
+			most = maxf(most, last.pos.distance_to(s.pos))
+			astray += 0 if ground.has(Vector2i((s.pos + Vector2(0, Config.ARRIVAL_FEET_INSET_PX - 0.01)) / Config.TILE)) else 1
+			last = s
+		check(most <= p.speed + 0.001 and astray == 0, "%s: no jump (%.2f px a tick), on his ways (%d off)" % [on, most, astray])
+		for t: int in [leaves + 5000, p.dusk_at + 10, DayClock.cycle() - 1] as Array[int]:
+			check(p.at(t).pos == plain[0].at(t).pos and p.at(t).outdoors == plain[0].at(t).outdoors, "%s: his day as ever at %d" % [on, t])
+	folk.first_day(false, player)
+	check(not folk.plans[0].at(0).outdoors, "%s: at home on the next" % on)
+	folk.clear()
+	parent.queue_free()
 
 
 ## The people of a village are told of the rain, and it is that of the sky.
@@ -979,7 +1033,9 @@ func _check_requests() -> void:
 	var counts: Dictionary[int, bool] = {}
 	var firsts: Dictionary[StringName, bool] = {}
 	for seed: int in 40:
-		var r: VillagerTalk.Request = VillagerTalk.request(&"farmer", seed, 1, 0)
+		check_eq(VillagerTalk.request(&"farmer", seed, 1, 0).item, &"log", "a new world's first day: what its player fells just then")
+		check(VillagerTalk.request(&"farmer", seed, 1, 2).item != VillagerTalk.request(&"farmer", seed, 2, 2).item, "one from before the days were counted: two things in two days")
+		var r: VillagerTalk.Request = VillagerTalk.request(&"farmer", seed, 3, 0)
 		firsts[r.item] = true
 		counts[r.count] = true
 	check(firsts.size() >= 3 and counts.size() >= 3, "another world, another request")
@@ -1556,6 +1612,26 @@ func _check_main() -> void:
 	var data: WorldData = main.world.data
 	check(Village.kind_of(data) == Village.Kind.OAK and main.folk != null and main.folk.views.size() == 4, "a new world: its people are there")
 	check(main.dummies.is_empty(), "R92: nobody else stands at the start")
+	# its first morning: he waits by the altar; a world of an older file, whose days begin with its altar raised, has no such morning
+	main.step_folk()
+	var home: Vector2 = Villagers.feet(Villagers._cell(main.folk._entries[0]["door"]))
+	check(main.folk._first and main.folk.plans[0].at(0).outdoors and main.folk.plans[0].at(0).pos != home, "a new world's first morning: the farmer is out before his player")
+	main.world_progress().day_tier = 2
+	main.step_folk()
+	check(not main.folk._first and not main.folk.plans[0].at(0).outdoors, "day 1 of a world raised long ago (a file from before the days were counted): at home, as ever")
+	main.world_progress().day_tier = 0
+	p.teleport(main.world.spawn_point(0))
+	for i: int in VillagerHello.FIRST_TICKS + 2:
+		main.step_folk()
+	check(_view(main, &"farmer").bubble.talking() and main.hello.waits == Config.VILLAGER_WELCOME_LAST, "he says hello by himself and goes on waiting for a word")
+	main.talk_to(&"farmer")
+	main._folk_data = null  # as back from the dungeon: the people are put up anew
+	main.step_folk()
+	check(main.folk._first and main.folk._waits == main.day_clock.ticks + Config.VILLAGER_WELCOME_TICKS, "spoken to, he does not wait till the latest hour, whatever he does meanwhile")
+	main.world_progress().day = 2
+	main.step_folk()
+	check(not main.folk._first and not main.folk.plans[0].at(0).outdoors, "the second morning: at home")
+	main.visit = VillagerTalk.Visit.new(data.world_seed, true, data)
 	main.day_clock.set_ticks(9000)
 	main.step_folk()
 	check(_view(main, &"farmer").visible and not _view(main, &"smith").visible, "tier 0: the farmer alone")

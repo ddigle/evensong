@@ -2100,6 +2100,9 @@ const RUNNER_HEARD_PX: float = 16.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (docs/design/gear.md 9): one in so many of the first dungeon's elites leaves an iron ore too, as the second's leave silver. The fewest that keep
+## a sword's repairs under a quarter of what the fights there pay (a paladin of ordinary hand: 5.8 iron and 150 coins a hundred foes).
+const ELITE_IRON_ONE_IN: int = 5
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of
 ## them are put down away from the ash zones: on any standable tile outside the light between HERETIC_SPAWN_MIN_PLAYER_PX and
@@ -2490,6 +2493,14 @@ const VILLAGER_STAGGER_TICKS: int = 20 * 60
 const VILLAGER_HOME_TICKS: int = 60 * 60
 ## IMPL (view only): coming out of a door or going in fades over this many ticks.
 const VILLAGER_FADE_TICKS: int = 20
+## PROVISIONAL (○ docs/design/life.md "첫날 아침"): in a new world the farmer waits for its player by the altar (Villagers.welcome): no nearer to where he comes
+## into the world than this (px; F reaches VILLAGER_TALK_PX), with a hello for one who comes or goes this near (px; on other days
+## VillagerHello.REACH_PX), this long after he spoke to him (ticks of the clock: the first logs are felled and brought by then), and to this tick of the day at
+## the latest.
+const VILLAGER_WELCOME_PX: float = 40.0
+const VILLAGER_WELCOME_HELLO_PX: float = 8.0 * TILE
+const VILLAGER_WELCOME_TICKS: int = 5 * 60 * 60
+const VILLAGER_WELCOME_LAST: int = 7 * 60 * 60
 ## PROVISIONAL: the reach of F on a villager (px between the feet), where it also stops and turns to this machine's player; it waits so at most
 ## VILLAGER_WAIT_TICKS (then walks on), and makes up the time lost walking half as fast again.
 const VILLAGER_TALK_PX: float = 28.0
@@ -2521,6 +2532,9 @@ const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
 		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7],
 		[&"stone_a", 2, 6, 9, 2], [&"potion_healing", 2, 1, 2, 9]],
 }
+## PROVISIONAL (○, as VILLAGER_WELCOME_PX): what one asks for on a new world's first day: the next step has its player fell a tree just then.
+## Not for one who asks for crystals: VillagerTalk.crystals_asked counts by the turns alone.
+const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &"log"}
 
 # --- IMPL (agent choices) -------------------------------------------------------------------
 

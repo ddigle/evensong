@@ -4619,6 +4619,11 @@ func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
 	count("fires")
 
 
+## Whether the elite of the first dungeon whose drops begin at serial `serial` has iron on it (Config.ELITE_IRON_ONE_IN), mixed as Element.elite_crystal is.
+static func iron_on(serial: int) -> bool:
+	return absi(hash(Vector2i(serial, Config.ELITE_IRON_ONE_IN))) % Config.ELITE_IRON_ONE_IN == 0
+
+
 ## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.
@@ -4631,6 +4636,9 @@ func _drop_elite_reward(h: HereticSim) -> void:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 	var rows: Array = Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
+	if h.elite and not h.corrupted() and data.map_id == Config.MAP_DUNGEON and iron_on(data.new_drop_id()):
+		rows = rows + [[&"ore_iron", 1]]
+		count("elite_iron")
 	var n: int = rows.size()
 	for i: int in n:
 		if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:

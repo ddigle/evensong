@@ -108,10 +108,9 @@ void fragment() {
 			float t = atan(p.y, p.x);
 			float rays = step(abs(fract(t / 6.2831853 * floor(R * 14.0)) - 0.5), 0.12) * step(fill * Rd * 0.72, r) * done * body;
 			line = max(max(rim, side), max(head * 0.9, rays * 0.55));
-			if (kind == 3 && c_.w > 0.5) {    // the great ones: notches outside the ring, a second ring within
+			if (kind == 3 && c_.w > 0.5) {    // the great ones: notches outside the ring; within it only what fills (a second ring there was read as its edge)
 				float n = abs(fract(t / 6.2831853 * c_.w) - 0.5) * 6.2831853 * r / c_.w;
 				line = max(line, step(n, 1.6) * step(Rd, r) * step(r, Rd + 6.0));
-				line = max(line, step(abs(r - Rd + 6.0), 0.8) * 0.6);
 			}
 			veil = body * mix(0.13, 0.42, done) * mix(0.75, 1.0, odd);
 			glow = exp(-max(r - Rd, 0.0) / 7.0) * sec * mix(0.55, 1.0, fill);

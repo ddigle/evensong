@@ -36,16 +36,16 @@ ICONS = {
     "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
-    "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
-    "stone_mould": "world",
-    "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
+    "stone_a": "world", "stone_b": "world", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
+    "stone_mould": "hand",
+    "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
     "torch": "piece", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "hand", "potion_poison": "hand",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
     "holy_water": "hand",
     "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",
-    "workbench": "b22", "anvil": "b24", "relic_bench": "c18", "storage_chest": "b53",
+    "workbench": "b22", "anvil": "b24", "relic_bench": "hand", "storage_chest": "b53",
     "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "t1:holy_light", "pickaxe_t1": "t1:pickaxe",
     "sickle_t1": "t1:sickle",
     "armor_t1": "hand",
@@ -64,10 +64,22 @@ THREAT = {"boss_relic", "saint_relic"}
 
 # ---- palette: the north star's 37 colours and the colours of the fable gatherables (fable-surface item_*_f01), the set the ground
 # items on screen already use
+# The two stones that were drawn anew since (redrawn.py) give the colours they had: without them two dozen other icons come out changed.
+THEN = {
+    "item_stone_c_f01": (
+        "43332b 33211c 48392c 7d6a59 887b69 4f3d35 60514a 93836b 3a2d24 705d4c 807a73 a18e7e 4b413d 594a42 341c14 2a180f 473122 "
+        "4f3020 "),
+    "item_stone_mould_f01": (
+        "3d3931 514d49 353834 878578 cfe3bb a7b097 807a73 4d521d 887b69 797f80 5e5d5b e6e5f4 6f7171 b7b9ba 7d6a59 4b413d 989a96 "
+        "705d4c "),
+}
+
+
 def _palette():
     pal = [c for c, _ in Counter(Image.open(REF).convert("RGB").get_flattened_data()).most_common()]
     for p in sorted(FABLE.glob("item_*_f01.png")):
-        for c in Image.open(p).convert("RGBA").get_flattened_data():
+        then = [(*bytes.fromhex(c), 255) for c in THEN.get(p.stem, "").split()]
+        for c in then or Image.open(p).convert("RGBA").get_flattened_data():
             if c[3] and c[:3] not in pal:
                 pal.append(c[:3])
     return pal
@@ -304,7 +316,6 @@ DERIVED = {"t1:": tier1, "t2:": tier2}
 # mushroom's caps are lit in its world picture, fable-surface ash_caps_lit). All colours from PAL.
 HANDLE_LIGHT = [(188, 132, 64), (174, 115, 68), (174, 115, 68), (174, 115, 68), (155, 102, 58), (155, 102, 58), (155, 102, 58),
                 (155, 102, 58)]                                    # #bc8440 #ae7344 #9b663a: the pickaxe handle's own lights
-RUST = [(120, 52, 27), (175, 89, 33), (215, 128, 78)]             # #78341b #af5921 #d7804e
 
 
 def hoe_handle(im):
@@ -316,20 +327,7 @@ def hoe_handle(im):
     return im
 
 
-def iron_rust(im):
-    """The iron ore's brown specks (inside the lump, not its outline) in rust: dark, mid, light by their brightness."""
-    src = im.copy()
-    for y in range(1, S - 1):
-        for x in range(1, S - 1):
-            r, g, b, a = src.getpixel((x, y))
-            inside = all(src.getpixel((x + dx, y + dy))[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if a and inside and r - b > 45 and r > g + 25:
-                lum = 0.299 * r + 0.587 * g + 0.114 * b
-                im.putpixel((x, y), RUST[0 if lum < 62 else 1 if lum < 100 else 2] + (255,))
-    return im
-
-
-FIXES = {"hoe": hoe_handle, "ore_iron": iron_rust}
+FIXES = {"hoe": hoe_handle}
 
 
 def build_one(item, done):
