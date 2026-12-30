@@ -1740,7 +1740,7 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	var d: WorldData = p.data
 	var click: String = GameSettings.action_label(&"use_item")
 	var fight: BossFight = boss_fight()
-	if fight != null and fight.data == d:
+	if fight != null and fight.data == d and not fight.defeated():
 		var i: int = fight.pillar_at(c)
 		var st: ItemStack = p.inventory.selected_stack()
 		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
@@ -3319,7 +3319,7 @@ func _log_boss(a: Arena) -> void:
 		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
 			_pillar_said = false
 		# (dungeon1-12): the first pillar a miner cracks or breaks in a fight says what its fall does.
-		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
+		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said and not a.boss.defeated():
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
@@ -3722,7 +3722,7 @@ func _watch_boss(f: BossFight) -> void:
 		hud.note(NamesKo.boss_reset(f.saint()))
 	if asleep:
 		_watched_hurt = false
-	if not _pillar_said and pillars.size() == _watched_pillars.size():
+	if not dead and not _pillar_said and pillars.size() == _watched_pillars.size():
 		for i: int in pillars.size():
 			if pillars[i].x > _watched_pillars[i].x or pillars[i].y > _watched_pillars[i].y:
 				_pillar_said = true
