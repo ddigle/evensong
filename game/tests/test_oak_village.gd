@@ -154,6 +154,7 @@ func _check_ways() -> void:
 	d.set_value(WorldData.Layer.WALL, plot + Vector2i.UP, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
 	NewWorldsTest.put(d, Village.raise_edits(d, 1))
 	check(not Village.raised(d, &"smithy") and str(Village.waiting_plots(d, 1)) == str([&"smithy"]), "a door over the smithy's plot: it waits (%s)" % [standing(d)])
+	check_eq(Village.in_the_way(d, &"smithy"), &"wall", "and that is what is told")
 	d.set_value(WorldData.Layer.WALL, plot + Vector2i.UP, 0)
 	NewWorldsTest.put(d, Village.raise_edits(d, 1))
 	check(Village.raised(d, &"smithy"), "taken down: it stands")
@@ -251,6 +252,7 @@ func _check_waits() -> void:
 	for p: int in [WorldData.PLACEABLE_BAG, WorldData.PLACEABLE_MERCHANT, WorldData.PLACEABLE_ALTAR]:
 		d.set_value(WorldData.Layer.PLACEABLE, c, p)
 		check(Village.raise_edits(d, 1).is_empty(), "placeable %s there: it waits" % WorldData.PLACEABLE_NAMES[p])
+		check_eq(Village.in_the_way(d, &"inn"), {WorldData.PLACEABLE_BAG: &"bag", WorldData.PLACEABLE_ALTAR: &"altar"}.get(p, &""), "and that is what is told")
 	d.set_value(WorldData.Layer.PLACEABLE, c, Village.under(d, c))
 	NewWorldsTest.put(d, Village.raise_edits(d, 1))
 	check_eq(standing(d), TIER_PLOTS[1], "lifted: it stands")
@@ -272,6 +274,8 @@ func _check_waits() -> void:
 			var up: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(m))
 			NewWorldsTest.put(up, Village.raise_edits(up, 1))
 			held += 0 if Village.raised(up, inn.id) else 1
+			if not Village.raised(up, inn.id):
+				check_eq(Village.in_the_way(up, inn.id), &"altar", "the altar at %s is told of" % rect.position)
 			for f: Vector2 in AltarMove.slot_feet(rect, up):
 				check(Movement.can_stand(up, f) and (Building.reaches(up, Aim.feet_cell(f), {} as Dictionary[Vector2i, bool])
 					or FineWalk._gets_away(up, f, Config.BUILD_SEAL_REACH_TILES * Config.TILE)),
@@ -559,6 +563,10 @@ func _check_main() -> void:
 		for i: int in Village.RAISE_RETRY_TICKS * (Village.WAIT_NOTE_TRIES + 2):
 			main._physics_process(1.0 / 60.0)
 		check(not main.hud._note_texts.has(why), "once")
+		main.world_progress().day += 1
+		for i: int in Village.RAISE_RETRY_TICKS * (Village.WAIT_NOTE_TRIES + 2):
+			main._physics_process(1.0 / 60.0)
+		check_eq(main.hud._note_texts.count(why), 1, "and again the next day: a neighbour is missing")
 		main.player.teleport(home)
 		for i: int in Village.RAISE_RETRY_TICKS + 1:
 			main._physics_process(1.0 / 60.0)

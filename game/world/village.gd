@@ -551,6 +551,27 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	return out
 
 
+## What on the map keeps plot `id` from rising: &"bag" (somebody's death bag), &"wall" (the front of a wall or door), &"altar" (the altar, or a place by it where
+## players appear), &"" (none of these: someone stands there).
+static func in_the_way(data: WorldData, id: StringName) -> StringName:
+	var p: Plot = layout_of(data).plot(id)
+	if p == null:
+		return &""
+	var cells: Array[Vector2i] = []
+	for c: Vector2i in p.cells:
+		cells.append(origin_of(data) + c)
+	for c: Vector2i in cells:
+		var on: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+		if on == WorldData.PLACEABLE_MERCHANT:
+			return &""
+		if on == WorldData.PLACEABLE_BAG or on == WorldData.PLACEABLE_ALTAR:
+			return &"bag" if on == WorldData.PLACEABLE_BAG else &"altar"
+		if Walls.is_face(data, c):
+			return &"wall"
+	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
+	return &"altar" if not _clear(data, cells, {} as Dictionary[Vector2i, bool], [] as Array[Vector2], [] as Array[Vector2], [] as Array[Vector2], spots) else &""
+
+
 ## Where what lies on plot cell `c` goes as the house rises: the nearest ground one walks to from there that is no plot's and on nobody's way, and no
 ## corner that the houses shut in (NO_CELL: none about).
 static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
