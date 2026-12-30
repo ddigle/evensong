@@ -146,7 +146,7 @@ func take(c: Vector2i) -> News:
 	var lamp_now: bool = stands == WorldData.PLACEABLE_WALL_TORCH
 	var burns: bool = stands == WorldData.PLACEABLE_SHRINE if c == shrine.position and shrine.has_area() else shrine_burns
 	var news: News = News.NONE
-	var bare: bool = buried.relics.has(c) and DecorView.free_floor(data, c)
+	var bare: bool = buried.relics.has(c) and DecorView.holds_nothing(data, c)  # rock behind it is `kind`'s: it may go later than this tile's own
 	if _sick[i] != sick_now or lamps.has(c) != lamp_now or burns != shrine_burns or _bare.has(c) != bare:
 		news = News.LITTLE
 	if _rock[i] != rock_now or _ore[i] != ore_now:
