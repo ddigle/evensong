@@ -122,15 +122,11 @@ func _shot(name: String, f: BossFight, p: Player) -> void:
 		_log.store_line(line)
 		_log.flush()
 	if not _blind:
-		await _take(name, p)
+		await process_frame
+		await process_frame
+		await RenderingServer.frame_post_draw
+		_kept[name] = root.get_texture().get_image()
 	paused = false
-
-
-func _take(name: String, _p: Player) -> void:
-	await process_frame
-	await process_frame
-	await RenderingServer.frame_post_draw
-	_kept[name] = root.get_texture().get_image()
 
 
 func _at(p: Vector2) -> String:

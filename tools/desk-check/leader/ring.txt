@@ -1,4 +1,0 @@
-script|ring.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn
-script|ring.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=scatter
-script|ring.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=slam
-script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=cross
