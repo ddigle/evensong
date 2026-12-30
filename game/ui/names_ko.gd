@@ -538,15 +538,16 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 ## which are each class's own.
 const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "피하기 다짐", &"short_night": "빨리 잡기 다짐",
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
-const VOW_DOES: String = "{asks}. 지키면 {weapon} 이름에 '{name}'{is} 붙습니다."  # a name for the one he has, and no other weapon
+const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
-const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름이 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
+const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
+const VOW_STILL: String = "깨져도 이기면 보상은 그대로입니다"  # where the card has the room (CraftingPanel._vow_words)
 ## In the row of a vow that takes nothing, where the others show what they take.
 const VOW_FREE: String = "무료"
 ## The tomb's: by the word the prompt at the tomb has (PROMPT_TOMB), and all of it from when on it counts, and where; in the room with the tomb open or
 ## empty, the vow not begun, the last. Let go for another.
 const VOW_ROW_TOMB: String = "무덤 싸움 다짐"
-const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 {weapon} 이름에 '{name}'{is} 붙습니다."
+const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 {weapon}에 '{name}' 이름만 붙습니다."
 const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉니다"
 const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
 const VOW_TOMB_NEXT: String = VOW_ROW_TOMB + " · 무덤이 다시 열릴 때부터 셉니다"
@@ -879,8 +880,7 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if r.day:
 		return DAY_DOES.format({"asks": vow_asks(r.vow, class_id), "gives": item(r.icon())})
 	if not r.vow.is_empty():
-		return (VOW_DOES_TOMB if r.tomb else VOW_DOES).format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow],
-			"is": josa(VOWS[r.vow], "이", "가").trim_prefix(VOWS[r.vow])})
+		return (VOW_DOES_TOMB if r.tomb else VOW_DOES).format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]

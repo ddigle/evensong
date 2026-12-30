@@ -265,18 +265,29 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.day and shared:
 		c.icon = _icon_of(r)
 		c.reword(NamesKo.recipe_does(r, class_id), NamesKo.DAY_DOES_TOGETHER.format({"asks": NamesKo.vow_asks(r.vow, class_id)}))
-	elif not r.vow.is_empty() and shared:
-		var does: String = NamesKo.recipe_does(r, class_id)
-		var says: String = does
-		var full: String = NamesKo.VOW_SHARE_NEAR if Vow.number(r.vow, "near", class_id) > 0 else NamesKo.VOW_SHARE
-		var brief: String = does if r.tomb else NamesKo.vow_does_short(r, class_id)
-		for words: String in ["%s %s." % [does, full], "%s %s." % [brief, full], "%s %s." % [does, NamesKo.VOW_SHARE_SHORT],
-				"%s %s." % [brief, NamesKo.VOW_SHARE_SHORT], does] as Array[String]:
-			c.reword(says, words)
-			says = words
-			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:
-				break
+	elif not r.vow.is_empty():
+		_vow_words(c, r)
 	return c
+
+
+## The most of a boss's vow that card `c` has the room for: what it asks and gives, in a session what it asks more there, and that a broken one costs only the
+## name. The whole of VOW_SHARE goes first: he hears it as he takes the vow.
+func _vow_words(c: InfoCard.Content, r: Crafting.Recipe) -> void:
+	var does: String = NamesKo.recipe_does(r, class_id)
+	var forms: Array[PackedStringArray] = [[does, NamesKo.VOW_STILL], [does]]
+	if shared:
+		var brief: String = does if r.tomb else NamesKo.vow_does_short(r, class_id)
+		var near: bool = Vow.number(r.vow, "near", class_id) > 0
+		var full: String = NamesKo.VOW_SHARE_NEAR if near else NamesKo.VOW_SHARE
+		var short: String = NamesKo.VOW_SHARE_NEAR if near else NamesKo.VOW_SHARE_SHORT
+		forms = [[does, NamesKo.VOW_STILL, full], [does, NamesKo.VOW_STILL, short], [brief, NamesKo.VOW_STILL, short], [does, full], [brief, full], [does, short], [brief, short], [does]]
+	var says: String = does
+	for form: PackedStringArray in forms:
+		var words: String = form[0] + "".join(Array(form.slice(1)).map(func(more: String) -> String: return " %s." % more))
+		c.reword(says, words)
+		says = words
+		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:
+			return
 
 
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar

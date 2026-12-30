@@ -175,6 +175,7 @@ func _check_cards() -> void:
 	var panel: CraftingPanel = _main.hud.crafting
 	var was: String = panel.class_id
 	var full: int = 0
+	var still: int = 0
 	var tier: int = _main.world_progress().altar_tier
 	_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	_p.inventory.slots[7] = ItemStack.new(&"sword_t2", 1, 0)
@@ -203,7 +204,17 @@ func _check_cards() -> void:
 					"%s: its card says what it asks: %s" % [what, said])
 				check_eq(said.contains(NamesKo.VOW_SHARE_NEAR), id == ASIDE, "%s: harder with others, said of the dashes only: %s" % [what, said])
 				full += int(said.contains(NamesKo.VOW_SHARE))
+				still += int(said.contains(NamesKo.VOW_STILL))
+				# Alone: what a broken one costs, but where the line of what breaks it now takes its room.
+				panel.shared = false
+				var alone: InfoCard.Content = panel.card(_p)
+				panel.shared = true
+				said = str(alone.blocks)
+				tall = InfoCard.height_of(alone, InfoCard.rows_of(alone).size())
+				check(tall <= InfoCard.BESIDE_MAX_H and said.contains(NamesKo.recipe_does(Crafting.recipe(id), class_id)) and not said.contains("여럿"), "%s, alone: %d px, %s" % [what, tall, said])
+				check(said.contains(NamesKo.VOW_STILL) or holds, "%s, alone: a broken one costs the name only: %s" % [what, said])
 	check(full > 0, "the whole of it where there is room (%d)" % full)
+	note("in a session %d cards say what a broken one costs" % still)
 	note("the whole sentence on %d cards" % full)
 	panel.class_id = was
 	_main.world_progress().altar_tier = tier

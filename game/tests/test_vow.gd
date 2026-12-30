@@ -87,9 +87,9 @@ func _check_words() -> void:
 			check(UiText.width(line) <= bar and not line.contains("{"), "%s: the line under the bar is no wider than it and its signs (%d: %s)" % [id, UiText.width(line), line])
 			for text: String in [NamesKo.vow_asks(id, class_id), NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
 				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
-			# A name for the weapon he has, never another weapon: whose name and which, in both forms.
-			var put_on: String = "%s 이름에 '%s'이 붙습니다" % [NamesKo.item(Vow.silver(class_id)), NamesKo.VOWS[id]]
-			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does_short(Crafting.recipe(id), class_id).contains("'%s' 이름이 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
+			# A name and no more, for the weapon he has and never another: whose and which.
+			var put_on: String = "%s에 '%s' 이름만 붙습니다" % [NamesKo.item(Vow.silver(class_id)), NamesKo.VOWS[id]]
+			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does_short(Crafting.recipe(id), class_id).contains("'%s' 이름만 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
 			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
