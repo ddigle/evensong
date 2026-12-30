@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	await _check_file()
 	await _check_villagers()
 	await _check_the_last_alone()
+	await _check_rain()
 	return failures
 
 
@@ -358,4 +359,28 @@ func _check_the_last_alone() -> void:
 	var late: VillagerTalk.Visit = VillagerTalk.Visit.new()
 	late.hears_of_lamps(b.s.client.progress)
 	check_eq(late.tells_of_promise(), "", "who came when it was so already hears nothing of it")
+	_free_rig(r)
+
+
+## An evening it rains on: nobody goes out, on the host's, on a guest's and on that of one who comes late, though all of them know that they do by now.
+func _check_rain() -> void:
+	var r: Rig = _evening()
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	p.tales[LampHelp.KEY] = LampHelp.AFTER
+	while LampHelp.comes(d, _day):
+		_day = LampEvening.next(d.world_seed, _day + 1)
+	p.day = _day
+	check(not Weather.rains(d.world_seed, _day).is_empty() and LampHelp.at_home(d), "setup: it rains")
+	var a: Client = _join(r, 101, "archer", null, false)
+	var on_a: LampEvening = LampEvening.new()
+	var all: Dictionary = {a: on_a}
+	_go(r, 60, all)
+	var b: Client = _join(r, 102, "miner", null, false)
+	var on_b: LampEvening = LampEvening.new()
+	all[b] = on_b
+	_go(r, 2 * r.delay + 8, all)
+	check(b.s.client.progress.tale(LampHelp.KEY) == LampHelp.AFTER and on_a.total == 9 and on_b.total == 9, "the evening is there for each, and they know")
+	check(r.s.lamps.errands.is_empty() and on_a.errands.is_empty() and on_b.errands.is_empty(), "nobody is out")
 	_free_rig(r)

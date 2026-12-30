@@ -1,6 +1,6 @@
 extends SceneTree
-## Films the villagers going out to the lamps (LampHelp) in a session, on the host's screen and on a guest's at the same time. For list.txt, two lines that
-## start together:
+## Films the villagers going out to the lamps (LampHelp) in a session, on the host's screen and on a guest's at the same time. For old.txt, two lines that
+## start together (new.txt: the same in the river village, --map=new --seed=8):
 ##   script|film.gd|--host=24663 --net-start=1 --class=paladin --village=oak --seed=5 --test-altar-tier=2 --test-no-spawns --test-no-creatures --bot=wait:99999
 ##   script|film2.gd|--join=127.0.0.1:24663 --class=archer --bot=wait:99999
 ## The evening after which they will: the host's player lights them all. By day before the next one: what the first villager he meets says to each. That evening:

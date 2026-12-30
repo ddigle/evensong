@@ -245,7 +245,7 @@ func _check_together() -> void:
 	for i: int in 3:
 		words.append(main.visit.talk(&"miller", late, bag, DayClock.Phase.DUSK).text)
 	check_eq(words.count(NamesKo.LAMPS_PROMISE), 1, "nobody near: the next he talks to: %s" % [words])
-	for says: String in [NamesKo.LAMPS_PROMISE, NamesKo.LAMPS_TOGETHER, NamesKo.LAMPS_TONIGHT] as Array[String]:
+	for says: String in [NamesKo.LAMPS_PROMISE, NamesKo.LAMPS_PROMISE_ALL, NamesKo.LAMPS_TOGETHER, NamesKo.LAMPS_TONIGHT] as Array[String]:
 		check(SpeechBubble.lines_of(says).size() <= 4, "in four short lines: %s" % says)
 
 	main.world_progress().marks = 0
