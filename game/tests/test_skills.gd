@@ -519,6 +519,11 @@ func _check_resources() -> void:
 	check_eq(Skills.resource_of(herb), 3, "his material = the healing herbs carried, any grade")
 	check_eq(herb.skills.gain("herbalist", 10), 0, "no meter to fill")
 	check(Skills.can_spend_signature(herb), "three herbs pay his signature (%d)" % Skills.signature_cost("herbalist"))
+	herb.inventory.slots[4] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+	herb.inventory.select(4)
+	check(not Hud.skill_dim(herb, Skills.Slot.IDENTITY), "a potion in hand: 1 is bright")
+	herb.inventory.slots[4] = null
+	check(Hud.skill_dim(herb, Skills.Slot.IDENTITY), "none in hand: 1 is dim, as 2 is without the weapon")
 	check_eq(Skills.spend_signature(herb), 3, "spent three")
 	check(Skills.resource_of(herb) == 0 and herb.inventory.count_of(&"wild_buff") == 5, "the healing herbs gone, the rest kept")
 	herb.inventory.add(Config.HERBALIST_MATERIAL_ITEM, 2)
