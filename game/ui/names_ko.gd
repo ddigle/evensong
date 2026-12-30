@@ -574,6 +574,10 @@ const DAY_BARE_TAKEN: String = "싸움이 시작되기 전에 벗고, 이길 때
 const DAY_BARE_STILL: String = "벗을 것: {held}"
 const DAY_BARE_DRESSED: String = "입은 채 시작한 싸움은 세지 않습니다 · 오늘의 차림은 그대로"
 const DAY_DOES: String = "{asks}. 해내면 {gives}."
+## In a session (DayFights): on its row's card in place of what it gives, as he takes it, and as it is kept.
+const DAY_DOES_TOGETHER: String = "{asks}. 세션에서는 날만 셉니다."
+const DAY_TAKEN_TOGETHER: String = "시작부터 끝까지 곁에 있으면 저마다 셉니다 · 세션에서는 결정이 없습니다"
+const DAY_KEPT_TOGETHER: String = "오늘의 차림을 해냈습니다 · 해낸 날 {n}"
 const DAY_COUNT: String = "해낸 날 {n} · {next}번에 새 이름"
 const DAY_TAKEN: String = "%s · 깨져도 다시 걸 수 있습니다"
 const DAY_BROKEN: String = "오늘의 차림이 깨졌습니다 · {why}"
