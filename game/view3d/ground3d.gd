@@ -120,6 +120,11 @@ static func on_screen(way: Vector2) -> Vector2:
 	return Vector2(way.x, way.y / per_px())
 
 
+## Which way (radians) what flies along `way` over the ground is seen to go: how its picture lies.
+static func lies_at(way: Vector2) -> float:
+	return on_screen(way).angle()
+
+
 ## The other way: how far over the ground (world px) a way of so many px in the picture goes; up in it is north. Each one's own camera (PlayerCamera),
 ## never the rules' (Combat.lifted).
 static func over_ground(way: Vector2) -> Vector2:
