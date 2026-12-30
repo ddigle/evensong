@@ -1,0 +1,6 @@
+script|film.gd|--map=new --seed=8 --class=archer --test-tracks=lamp_fox
+script|film.gd|--seed=3 --class=archer --test-tracks=lamp_fox
+script|film.gd|--map=new --seed=8 --class=archer --test-tracks=silver_stag
+script|film.gd|--seed=3 --class=archer --test-tracks=silver_stag
+script|film.gd|--map=new --seed=8 --class=archer --test-tracks=ash_owl
+script|film.gd|--seed=3 --class=archer --test-tracks=ash_owl

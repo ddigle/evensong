@@ -1639,13 +1639,19 @@ const COLLECTION_TEST_ENTRIES: Array = [
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits (of every page for the last two). &"class": of COLLECTION_CLASS's own page (docs/design/spine.md 41: five); its arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
-## rounded to nearest, at least 1. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
+## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.BENEFITS
+## says (docs/design/life.md 3; Collection.boon): the arrows of COLLECTION_CLASS (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
+## rounded to nearest, at least 1; no blow breaks the paladin's purification but the one that fells him; the miner's ground slam strikes the rock within
+## COLLECTION_QUAKE_PX of his feet as his pickaxe does; the cleric's heal puts out the fires and pools within COLLECTION_DOUSE_PX of whom it heals; the
+## herbalist's watering can and sickle reach the tiles left and right of the one they are for. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
 ## applies defence. &"world": the merchant restocks every COLLECTION_RESTOCK_TICKS of game time, not SHOP_RESTOCK_TICKS (the clock already
 ## running is kept, so one past the new time restocks on the next tick); Collection.world_benefit is what M12 can read.
 const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
+## PROVISIONAL (life.md 3 names no distance): the slam's own reach (SKILLS &"ground_slam" "radius_px") and the holy burst's (&"holy_burst").
+const COLLECTION_QUAKE_PX: float = 40.0
+const COLLECTION_DOUSE_PX: float = 24.0
 const COLLECTION_DEFENCE: int = 1
 const COLLECTION_RESTOCK_TICKS: int = 7 * 60 * 60
 ## PROVISIONAL (○ gameplay-design §3.4 "아처 전용 도구(올가미·덫)"; ● game-concept §4 the rare material is required for specific gear; recipes are
@@ -1794,13 +1800,15 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
 ## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
 ## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
-## one): the number nearest one fight in three, 28 to 42 % of them.
+## one): the number nearest one fight in three, 28 to 42 % of them. The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
+## nearest one fight in three of 17 a class, in silver (24 to 41 %; the archer's 12, one more would be 53).
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3},
+	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -1810,7 +1818,8 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
 	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
-	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}}}
+	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
+	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 3}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2071,8 +2080,29 @@ const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 
 ## PROVISIONAL (○ docs/design/gear-late.md, 빈 무덤): the crystals that bring an empty one back (Tomb.renew): two more than come out of it, the reward's and
 ## its elite root's.
 const TOMB_CRYSTALS: int = 5
+## The tomb's root, brought back at the relic bench with a vow on the fight for it (VOWS, Crafting.Recipe.tomb).
+const TOMB_ROOT: StringName = &"tomb_root"
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
+## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the saint's breath (Breath) in the second dungeon while it sleeps: the first BREATH_FIRST_TICKS after somebody
+## came down, then every BREATH_EVERY_TICKS, once tainted floor is in view within BREATH_REACH_PX of a player no waking enemy is within BREATH_FIGHT_PX
+## of. At most BREATH_SPOTS circles for each and BREATH_MOST in all, BREATH_APART_PX apart; each fills up for BREATH_RISE_TICKS, then lies BREATH_LIES_TICKS as
+## a pool. Its harm to one who stands in it to the end, unarmoured, is no more than one healing potion gives back (POTION_HEAL_HP). Counted over 20 walks
+## from the way in to the saint's door (11 s in the middle, the wide dungeon): with a first after 10 s and one in 40 s six saw none, with these all saw one, and
+## hardly any was hurt (0.2 pulses); with 7 s of mining in every 12, two breaths in 43 s and 1.5 pulses for one who minds nothing, 0.5 for one who steps aside.
+const BREATH: bool = true
+const BREATH_FIRST_TICKS: int = 3 * 60
+const BREATH_EVERY_TICKS: int = 20 * 60
+const BREATH_RISE_TICKS: int = 60
+const BREATH_LIES_TICKS: int = 5 * 60
+const BREATH_INTERVAL_TICKS: int = 30
+const BREATH_DAMAGE: int = 3
+const BREATH_POOL_PX: float = 16.0
+const BREATH_REACH_PX: float = 104.0
+const BREATH_FIGHT_PX: float = 192.0
+const BREATH_APART_PX: float = 30.0
+const BREATH_SPOTS: int = 8
+const BREATH_MOST: int = 16
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
@@ -2939,6 +2969,10 @@ const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
+## PROVISIONAL (12-30): its own from afar (an arrow, a bolt of light, what falls on a place): the strongest alone, never their sum. The
+## picture moves a px either way (SHAKE_MAX_PX), for less long.
+const SHAKE_FAR_HIT: float = 0.15
+const SHAKE_FAR_KILL: float = 0.2
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
@@ -2946,6 +2980,8 @@ const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
 const HITSTOP_TICKS: int = 4
+## PROVISIONAL (12-30): and one it hit from afar shakes this long, the first of it twice as wide: there the foe tells it, no pose is held.
+const HITSTOP_FAR_TICKS: int = 8
 ## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
 ## player whose swing landed at most OWN_HIT_TICKS ago.
 const OWN_HIT_REACH_PX: float = 40.0

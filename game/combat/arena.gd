@@ -217,6 +217,15 @@ class Fire:
 	var born: int = 0
 	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
 	var saint: bool = false
+	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
+	var rise: int = 0
+
+	func rising() -> bool:
+		return rise > 0 and age <= rise
+
+	## How far it has come up (0..1).
+	func risen() -> float:
+		return clampf(float(age) / rise, 0.0, 1.0) if rise > 0 else 1.0
 
 
 ## M9b: a delayed strike on a circle (the archer's arrow rain, the miner's rockfall): it waits `delay` ticks (a warning ring shows,
@@ -305,6 +314,8 @@ var chapel: Chapel = null
 var mark: DayMark = null
 ## The second dungeon's sealed tomb (as ambush; null: none).
 var tomb: Tomb = null
+## The second dungeon's breath (as ambush; null: none).
+var breath: Breath = null
 ## The surface's procession (as chapel; null: none).
 var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
@@ -402,6 +413,8 @@ static var _place_terrain: PackedByteArray = PackedByteArray()
 var threat_on: bool = false
 ## A paladin is up on this map (as of its last step): he holds the foes, so the miner's blows draw no more than another's (damage_threat).
 var paladin_stands: bool = false
+## View only (HereticSim.hurt_how): how the blows of now are struck; whoever strikes with what he holds, or a choice skill, says so and puts it back.
+var striking: HereticSim.Struck = HereticSim.Struck.AFAR
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
@@ -897,6 +910,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	casts.step(players)
 	third.clock += 1
 	_step_zones(players)
+	if breath != null and spawning and not players.is_empty():
+		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	if boss != null:
 		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
@@ -1785,6 +1800,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
+	h.hurt_by = by
+	h.hurt_how = striking
 	count("heretic_hits")
 	if logging:
 		var r: Hit = Hit.new()
@@ -1869,6 +1886,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 	add_threat(h, h.poison_by, damage_threat(h.poison_by, mini(amount, h.hp)))  # M9a (threat_on): the thrower's
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
+	h.hurt_by = 0
 	count("poison_hits")
 	if logging:
 		var r: Hit = Hit.new()
@@ -2113,6 +2131,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	count("creature_hits")
 	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
+	c.hurt_how = striking
 	if logging and amount > 0:  # arrow_on leaves nothing to take of one at its last HP
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
 		r.creature = c.kind
@@ -2158,6 +2177,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		striking = HereticSim.Struck.BY_HAND
 		var thief: bool = Thief.blades(p, item)
 		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
@@ -2195,6 +2215,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var rect: Rect2i = shrine_rect()
 		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg, p.action_cell):
 			edits.append_array(damage_shrine(Element.blow(dmg, element, Element.Foe.SHRINE)))
+		striking = HereticSim.Struck.AFAR
 		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.SHRINE),
 			p.action_cell))  # 2-3
 		return edits
@@ -2352,6 +2373,7 @@ func pull(h: HereticSim, pid: int, ticks: int) -> void:
 ## `p` (_push). No world edit. Shows a slam burst. Returns how many it hit.
 func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	var n: int = 0
+	striking = HereticSim.Struck.BY_HAND
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2383,6 +2405,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 				boss.sim.pos += (boss.sim.pos - p.sim_position).normalized() * push
 		for i: int in boss.pillars_in_circle(p.sim_position, radius):
 			boss.blow(i, p.get_instance_id(), BossFight.miner_blow(p, &""))
+	striking = HereticSim.Struck.AFAR
 	add_burst(BurstKind.SLAM, p.sim_position, radius, 0, p.get_instance_id())
 	count("slams")
 	count("slam_hits", n)
@@ -2555,6 +2578,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		kind: int, edits: Array[EditLog.WorldEdit], reels: bool = true) -> int:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
+	striking = HereticSim.Struck.BY_HAND
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2590,6 +2614,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
 		edits.append_array(damage_shrine(damage))
 	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
+	striking = HereticSim.Struck.AFAR
 	if kind >= 0:
 		show_arc(kind, p, aim, reach, arc_deg)
 	count("skill_melee")
@@ -3079,7 +3104,7 @@ func foe_snapshot_events(tick: int) -> Array[NetProtocol.ShotEvent]:
 	for fire: Fire in fires:
 		out.append(NetProtocol.ground_of(fire, NetProtocol.Ground.FIRE))
 	for pool: Fire in pools:
-		out.append(NetProtocol.ground_of(pool, NetProtocol.Ground.POOL))
+		out.append(NetProtocol.pool_of(pool))
 	for b: BossFight.Bolt in bolts:
 		out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT))
 	for b: BossFight.Bolt in spits:
@@ -4031,8 +4056,8 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 
 
 ## A corruption pool at `at` (never in the light), its first pulse an interval later (what left it just hit). 2-3 (● R77): `saint` = boss 2's
-## (its scatter's, a bloated one's it called): none past Config.BOSS2 pools_max of them. Returns whether it lies there.
-func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int, saint: bool = false) -> bool:
+## (its scatter's, a bloated one's it called): none past Config.BOSS2 pools_max of them. `rise`: it comes up for so long first. Returns whether it lies there.
+func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int, saint: bool = false, rise: int = 0) -> bool:
 	if not Config.HERETIC_ENTERS_LIGHT and in_light(at) or saint and saint_pools() >= roundi(Config.BOSS2["pools_max"]):
 		return false
 	var pool: Fire = Fire.new()
@@ -4043,12 +4068,13 @@ func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int
 	pool.interval = interval
 	pool.damage = damage
 	pool.age = 1
-	pool.ticks = ticks + 1
+	pool.ticks = rise + ticks + 1
 	pool.born = now
 	pool.saint = saint
+	pool.rise = rise
 	pools.append(pool)
 	if logging:
-		shot_events.append(NetProtocol.ground_of(pool, NetProtocol.Ground.POOL))  # 2-4a
+		shot_events.append(NetProtocol.pool_of(pool))  # 2-4a
 	_sync_pools()
 	count("pools")
 	return true
@@ -4064,11 +4090,21 @@ func saint_pools() -> int:
 
 ## 2-3: boss 2's fight is over: its pools are gone (no clean light: nobody cleansed them), any other pool lies on.
 func clear_saint_pools() -> void:
+	_drop_pools(func(pool: Fire) -> bool: return pool.saint)
+
+
+## The saint is awake: what its breath brought up is gone, the floor is the fight's.
+func hush() -> void:
+	if pools.any(func(pool: Fire) -> bool: return pool.rise > 0):
+		_drop_pools(func(pool: Fire) -> bool: return pool.rise > 0)
+
+
+func _drop_pools(gone: Callable) -> void:
 	if logging:
-		for gone: Fire in pools:
-			if gone.saint:
-				shot_events.append(NetProtocol.ground_end_of(gone, now))  # 2-4a
-	pools.assign(pools.filter(func(pool: Fire) -> bool: return not pool.saint))
+		for pool: Fire in pools:
+			if gone.call(pool):
+				shot_events.append(NetProtocol.ground_end_of(pool, now))  # 2-4a
+	pools.assign(pools.filter(func(pool: Fire) -> bool: return not gone.call(pool)))
 	_sync_pools()
 
 
@@ -4089,10 +4125,11 @@ func _sync_pools() -> void:
 
 
 ## R75 (● §9 "사제의 정화와 성직자의 축성이 지운다"): clears every pool whose circle meets the circle of `radius` round `at` with nothing blocking a
-## shot between (the cleric's holy burst; audit 1211: Combat.ground_clear, a middle on a wall's line counts). Returns how many.
+## shot between (the cleric's holy burst; audit 1211: Combat.ground_clear, a middle on a wall's line counts). One that still comes up (Breath) is a warning,
+## no pool: it stays. Returns how many.
 func cleanse_pools(at: Vector2, radius: float, owner: int = 0) -> int:
 	return _clear_pools(func(pool: Fire) -> bool:
-		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.ground_clear(data, at, pool.pos), owner)
+		return not pool.rising() and pool.pos.distance_to(at) <= radius + pool.radius and Combat.ground_clear(data, at, pool.pos), owner)
 
 
 ## R75: the same for a purification of tiles `cells` (the paladin's channel, holy water): every pool lying on one of them.
@@ -4141,7 +4178,9 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 			continue
 		add_burst(BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, p.get_instance_id())
 		Collection.deed(p, &"root", 1, h)
+		striking = HereticSim.Struck.BY_HAND
 		hit_heretic(h, h.num_i("dig_damage"), p.get_instance_id())
+		striking = HereticSim.Struck.AFAR
 		n += 1
 	count("roots_dug", n)
 	return n
@@ -4480,7 +4519,7 @@ func _step_kind_fx(players: Array[Player]) -> void:
 	fires = burning
 	var lying: Array[Fire] = []  # R75: the corruption pools, the same way
 	for pool: Fire in pools:
-		if pool.age % maxi(pool.interval, 1) == 0:
+		if not pool.rising() and (pool.age - pool.rise) % maxi(pool.interval, 1) == 0:
 			pulsing = true
 			_burn(pool, players, "pool_hits", true)
 			pulsing = false

@@ -224,7 +224,7 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 		if Purify.is_holy_water(item) or Dust.is_dust(item):
 			return &"pour"
 	if (anim == RigData.Anim.PICKAXE or anim == RigData.Anim.AXE) and not bites:
-		return &"swing"
+		return &"swing" if anim == RigData.Anim.AXE else &"pickaxe_swing"
 	return ACTION_EVENTS.get(anim, &"")
 
 

@@ -3,7 +3,8 @@ extends "res://tools/fight_bot.gd"
 ## their HP: he starts beside it, it wakes, and the time counts from there.
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
-## fight's time says nothing). --water: holy water.
+## fight's time says nothing), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
+## pool's pulses too) and the last that hurt him. --water: holy water.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -81,7 +82,9 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	if f.sim.phase >= 2 and b.half_at < 0.0:
 		b.half_at = b.fight.seconds
 	b.fight.damage = f.stat("boss_damage")
-	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets")]
+	b.name_blows()
+	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d by=%s last=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow]
 
 
 func won(a: Arena) -> bool:
@@ -92,6 +95,12 @@ class BossPlayer:
 	extends PlayerBot
 	var woke: bool = false
 	var half_at: float = -1.0
+	## What hurt him: how often, and the HP of it.
+	var blows: Dictionary[String, Vector2i] = {}
+	var last_blow: String = ""
+	var _hurt_by: PackedInt32Array = []
+	var _hp_was: int = 0
+	var _told: Dictionary[String, int] = {}
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
@@ -101,9 +110,25 @@ class BossPlayer:
 	func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> void:
 		super(main, a, p, hand, gear, world_seed)
 		_f = a.boss
+		_hp_was = p.vitals.hp
+		p.hurt.connect(func(amount: int, _down: bool) -> void: _hurt_by.append(mini(amount, _hp_was)))  # the last blow takes no more than is left
 
 	func now() -> int:
 		return _tick
+
+	## Gives what hurt him since the last look the name the fight counted it by; it counts right after the blow, in the same order.
+	func name_blows() -> void:
+		var names: PackedStringArray = []
+		for key: String in _f.stats:
+			if key.begins_with("player_hits_"):
+				for i: int in _f.stat(key) - _told.get(key, 0):
+					names.append(key.trim_prefix("player_hits_"))
+				_told[key] = _f.stat(key)
+		for i: int in _hurt_by.size():
+			last_blow = names[i] if names.size() == _hurt_by.size() else "others" if names.is_empty() else "mixed"
+			blows[last_blow] = blows.get(last_blow, Vector2i.ZERO) + Vector2i(1, _hurt_by[i])
+		_hurt_by.clear()
+		_hp_was = _p.vitals.hp
 
 	# --- whom he is at: a called one near him, the miner's pillar, else the leader -------------------------------------
 
@@ -154,12 +179,18 @@ class BossPlayer:
 			return 46.0 if _melee() else 110.0  # it comes after him, off its pool
 		return 38.0 if _backs_off() else super()
 
-	## A fighter out of reach of what it is about to start.
+	## A fighter out of reach of what it is about to start. One who is out of it already and did not mind this blow waits for it too: he does not walk
+	## back into it (the ordinary hand minds them all, and is kept out by the blow itself).
 	func _backs_off() -> bool:
-		return _at_leader() and _melee() and dodges and _soon()
+		return _at_leader() and _melee() and _careful() and (_soon() or minds < 1.0 and _out_of_it())
+
+	func _out_of_it() -> bool:
+		var blow: BossSim.Attack = _own_blow()
+		return _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and _f.sim.state_ticks <= BossSim.strike_tick(blow) \
+			and _f.sim.pos.distance_to(_p.sim_position) > BossSim.attack_num(blow, "radius_px" if _f.saint() else "reach_px")
 
 	func _keeps_off() -> bool:
-		return super() or _backs_off() or dodges and _at_leader() and _f.warded() and _f.sim.state != BossSim.State.ATTACK
+		return super() or _backs_off() or _careful() and _at_leader() and _f.warded() and _f.sim.state != BossSim.State.ATTACK
 
 	func _body() -> float:
 		return _f.sim.own("melee_bonus_px") if _at_leader() else 0.0
@@ -215,7 +246,7 @@ class BossPlayer:
 		return Player.action_ticks(ItemDB.get_def(_weapon).action) / (Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1)
 
 	func _may_begin() -> bool:
-		return not (dodges and _soon())
+		return not (_careful() and _soon())
 
 	func _threats() -> Array[Threat]:
 		var out: Array[Threat] = super()
@@ -223,10 +254,13 @@ class BossPlayer:
 			return out
 		for c: BossFight.Circle in _f.circles:
 			if not c.erupted and _seen(4000000000000 + c.id):
-				out.append(_circle(4000000000000 + c.id, c.left(), c.damage, c.pos, c.radius))
+				var laid: Threat = _circle(4000000000000 + c.id, c.left(), c.damage, c.pos, c.radius)
+				laid.act = 4500000000000 + _tick - c.age  # those laid together are one attack
+				out.append(laid)
 		for b: BossFight.Beam in _f.beams:
 			if not b.struck and _seen(5000000000000 + b.id):
 				var t: Threat = _circle(5000000000000 + b.id, b.telegraph - b.age, 20.0, b.from + Vector2(0.0, Config.FEET_HEIGHT / 2.0), 0.0)
+				t.act = 5500000000000 + _tick - b.age
 				t.shape = Threat.Shape.LINE
 				t.dir = b.dir
 				t.length = b.length
@@ -263,7 +297,7 @@ class BossPlayer:
 		if _at_leader():
 			if _f.warded() and not id in [&"heal", &"blessing", &"healing_mist", &"guardian_oath", &"taunt"]:
 				return false
-			if dodges and id in [Thief.FLURRY, Thief.FINISHER] and _soon(Player.action_ticks(Skills.anim(id))):
+			if _careful() and id in [Thief.FLURRY, Thief.FINISHER] and _soon(Player.action_ticks(Skills.anim(id))):
 				return false  # these hold him twice as long as his blade
 			if id == &"star_rain":
 				return _a.casts.marked(_p, _f.sim)

@@ -164,7 +164,7 @@ func _check_plan() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		for g: Crafting.Ingredient in r.inputs:
 			for id: StringName in g.others:
-				if g.stays:
+				if g.stays or r.tomb:  # the tomb's crystals: test_vow
 					continue
 				kinds += 1
 				var other: WorldData.Chest = box([ItemStack.new(id, g.count, maxi(g.grade, 0))])
@@ -207,7 +207,7 @@ func _check_plan() -> void:
 ## Every recipe an item comes out of: from a chest alone, from both, and refused with nothing touched.
 func _check_craft() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty():
+		if r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty() or r.tomb:
 			continue
 		var who: String = "paladin" if r.classes.is_empty() else r.classes[0]
 		var inv: Inventory = knowing(r)
@@ -243,7 +243,7 @@ func _check_bag_only() -> void:
 		for i: Crafting.Ingredient in r.inputs:
 			Storage.put_in(store.slots, ItemStack.new(i.item, i.count, maxi(i.grade, 0)), i.count)
 		var before: String = store.describe()
-		if not r.call.is_empty():
+		if not r.call.is_empty() or r.tomb:
 			check(Crafting.stores(r, [store]).is_empty() and not str(InfoCard.of_recipe(r, "paladin", inv, null, null, null, [store]).blocks).contains("창고에서"),
 				"%s: its money is the bag's (the call: test_boss2)" % r.id)
 		elif r.is_upgrade():

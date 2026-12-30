@@ -248,13 +248,14 @@ class GroundTrack:
 	## As the host's arena has it after tick `t` (a pool starts at age 1 and counts to one more: Arena.add_pool).
 	func at(t: int) -> Arena.Fire:
 		var g: Arena.Fire = Arena.Fire.new()
-		var pool: int = 1 if sub == NetProtocol.Ground.POOL else 0
+		var pool: int = 1 if sub != NetProtocol.Ground.FIRE else 0
 		g.id = id
 		g.pos = pos
 		g.radius = radius
 		g.born = tick
 		g.age = t - tick + 1 + pool
 		g.ticks = ticks + pool
+		g.rise = Config.BREATH_RISE_TICKS if sub == NetProtocol.Ground.BREATH else 0
 		return g
 
 ## One received heretic state at a host tick (its timed state's start as a whole host tick).
@@ -296,6 +297,15 @@ class FoeSlip:
 		return off.limit_length(maxf(off.length() - (t - from) * PX_PER_TICK, 0.0))
 
 
+## PROVISIONAL (_own_blows): how far from where his shot ended the foe it met is drawn (px: the push of it, a step, the states' distance) and from where
+## it flew by (it may have gone through), how many ticks later at most, what stops a shot by being hurt, and which bursts are blows on a place.
+const OWN_BLOW_PX: float = 20.0
+const OWN_PASS_PX: float = 12.0
+const OWN_BLOW_TICKS: int = 8
+const OWN_STOPS: PackedStringArray = ["heretic", "creature", "boss"]
+const OWN_BURSTS: Array[int] = [Arena.BurstKind.HOLY, Arena.BurstKind.RAIN, Arena.BurstKind.ROCKS]
+
+
 class FoeTrack:
 	extends RefCounted
 	## IMPL (2-4a): the attacks kept (an elite's two charges and the ones before).
@@ -312,6 +322,8 @@ class FoeTrack:
 	var slip: FoeSlip = null
 	## perf [10]: the heretic NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
 	var sim: HereticSim = null
+	## The HP it was drawn with last.
+	var hp_drawn: int = -1
 
 	## Batch state `s` is its newest.
 	func add(s: FoeSnap) -> void:
@@ -430,6 +442,7 @@ class CreatureTrack:
 	var dead_at: int = -1
 	## perf [10]: the creature NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
 	var sim: CreatureSim = null
+	var hp_drawn: int = -1
 
 
 ## A choice skill's cast as the host told of it: the one the mirror arena shows, of whom and since when.
@@ -562,6 +575,10 @@ var bodies: Dictionary[int, int] = {}
 ## The slots of those who are seen dashing through a blow now (sample; SessionClient shows it and clears them), and [slot, tick] of the ones told.
 var passed: Array[int] = []
 var _near: Array[Vector2i] = []
+## Where and when this player's own arrows, bolts and what he brought down on a place could have hurt somebody: the host's tick, the place, how far round
+## it (px). By it a foe that lost HP is his (HereticSim.hurt_by, view only: the host tells nobody whose a blow was).
+var _own_blows: Array[Vector4] = []
+var _boss_hp: int = -1
 ## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
 var won: NetProtocol.ShotEvent = null
 var _t_fresh: float = 0.0
@@ -609,6 +626,8 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	_refused_until.clear()
 	foes.clear()
 	shots.clear()
+	_own_blows.clear()
+	_boss_hp = -1
 	flasks.clear()
 	bursts.clear()  # M9c
 	strikes.clear()
@@ -781,6 +800,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 			shots[e.id] = t
 		elif shots.has(e.id):
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
+			if shots[e.id].owner == local_slot and OWN_STOPS.has(shots[e.id].why):
+				_own_blows.append(Vector4(e.tick, e.pos.x, e.pos.y, OWN_BLOW_PX))
 	return true
 
 
@@ -841,7 +862,7 @@ func _note_pools() -> void:
 	data.pools.clear()
 	for id: int in grounds:
 		var g: GroundTrack = grounds[id]
-		if g.sub == NetProtocol.Ground.POOL and g.end_tick < 0 and not g.over(floori(_t_fresh)):
+		if g.sub != NetProtocol.Ground.FIRE and g.end_tick < 0 and not g.over(floori(_t_fresh)):
 			data.pools.append(Vector3(g.pos.x, g.pos.y, g.radius))
 
 
@@ -895,6 +916,8 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			b.after = e.flags
 			b.pulse = b.kind == Arena.BurstKind.HEAL and _on_beat(b)
 			bursts[e.id] = b
+			if b.owner == local_slot and OWN_BURSTS.has(b.kind):
+				_own_blows.append(Vector4(b.tick, b.pos.x, b.pos.y, b.radius + OWN_BLOW_PX))
 			var name: String = Arena.BurstKind.keys()[e.sub]
 			var n: int = bursts_seen.get(name, 0)
 			bursts_seen[name] = n + 1
@@ -1071,6 +1094,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		if _near[i].y <= (t_fresh if _near[i].x == local_slot else t_draw):
 			passed.append(_near[i].x)
 			_near.remove_at(i)
+	while not _own_blows.is_empty() and _own_blows[0].x < t_draw - OWN_BLOW_TICKS:
+		_own_blows.pop_front()
 	_sample_creatures(t_draw, positions)  # M11c
 	arena.heretics.clear()
 	for id: int in foes.keys():
@@ -1082,6 +1107,9 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			foes.erase(id)
 		elif h != null:
 			foes[id].drawn = h.pos
+			if h.hp < foes[id].hp_drawn:
+				h.hurt_by = _hurt_by(h.pos)
+			foes[id].hp_drawn = h.hp
 			arena.heretics.append(h)
 	if not _by_id(arena.heretics):
 		arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
@@ -1106,6 +1134,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		s.stopped_by = tr.why
 		tr.drawn = s
 		arena.shots.append(s)
+		if tr.owner == local_slot and tr.kind == Combat.Kind.ARROW:  # the piercing arrow and the third in a row fly on: nothing tells which it is
+			_own_blows.append(Vector4(t, p.x, p.y, OWN_PASS_PX))
 	# M6b: the thrown potions and their splashes (this client's own at t_fresh, the others' at t_draw).
 	arena.flasks.clear()
 	arena.splashes.clear()
@@ -1144,6 +1174,11 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 	_sample_prayer()
 	if boss != null:
 		boss.sample(t_fresh, t_draw)  # M12c: the body a buffer behind, the warnings at once
+		var b: BossSim = arena.boss.sim
+		if b != null:
+			if b.hp < _boss_hp:
+				b.hurt_by = _hurt_by(b.pos, b.own("hit_radius_px"), b.own("hit_height_px"))
+			_boss_hp = b.hp
 	arena.shrine_hp = shrine_hp_at(t_draw)
 	arena.shrine_flash = maxi(Config.HIT_FLASH_TICKS - floori(t_draw - shrine_hit_tick), 0) if t_draw >= shrine_hit_tick else 0
 
@@ -1192,6 +1227,17 @@ func _sample_foe_things(t_fresh: float) -> void:
 			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
 
 
+## Whose blow the foe drawn at `feet` lost HP to: this player's when one of his own from afar was there then, else -1 (not told). `wide` and `high`: of its
+## body (px). It is drawn at _t_draw, by the last state that has come: its loss is at most OWN_BLOW_TICKS older.
+func _hurt_by(feet: Vector2, wide: float = 0.0, high: float = 0.0) -> int:
+	for o: Vector4 in _own_blows:
+		var off: Vector2 = Vector2(o.y, o.z) - Combat.body_point(feet)
+		off = Vector2(maxf(absf(off.x) - wide, 0.0), off.y - clampf(off.y, -high, 0.0))
+		if o.x <= _t_fresh and o.x >= _t_draw - OWN_BLOW_TICKS and off.length() <= o.w:
+			return bodies.get(local_slot, -1)
+	return -1
+
+
 ## perf [10]: whether `list` is in id order already (the tracks come in the order their ids came: no sort needed most frames).
 static func _by_id(list: Array[HereticSim]) -> bool:
 	for i: int in range(1, list.size()):
@@ -1214,6 +1260,9 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 		elif c != null:
 			if _refused_until.get(id, -1.0) > _t_fresh:
 				c.refused_ticks = 1
+			if c.hp < tr.hp_drawn:
+				c.hurt_by = _hurt_by(c.pos)
+			tr.hp_drawn = c.hp
 			arena.herd.list.append(c)
 	var sorted: bool = true
 	for i: int in range(1, arena.herd.list.size()):

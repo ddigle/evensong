@@ -944,8 +944,17 @@ func _check_arrow_kill() -> void:
 	var drawn_shots: int = 0
 	var ticks: int = 0
 	var worst_gap: float = 0.0
+	var losses: int = 0
+	var known: int = 0
+	var had: int = h.hp
 	while h.alive() and ticks < 900:
+		c.s.client.combat.bodies[c.s.client.combat.local_slot] = c.s.local.player.get_instance_id()  # as every frame does (SessionClient)
 		var drawn: Vector2 = _drawn_foe(r, c, h.id, h.pos)
+		for d: HereticSim in c.s.client.combat.arena.heretics:
+			if d.id == h.id and d.hp < had:
+				had = d.hp
+				losses += 1
+				known += 1 if d.hurt_by == c.s.local.player.get_instance_id() else 0
 		if h.walking:
 			worst_gap = maxf(worst_gap, drawn.distance_to(h.pos))
 		c.action = swing_at(drawn)
@@ -967,6 +976,8 @@ func _check_arrow_kill() -> void:
 	check(spawns >= ceili(float(Config.HERETIC_HP) / 12.0) and on == m.combat_count("hits") / 3 and at_heretic + on == m.combat_count("hits"),
 		"shot events: %d arrows let go by its slot, %d stopped at the heretic, every third of its hits flew on (%d)" % [spawns, at_heretic, on])
 	check(drawn_shots >= 1, "the client drew its arrows in the air")
+	check(losses >= 2 and known == losses, "the archer's machine knows each of them for his own arrow (%d of %d)" % [known, losses])
+	check_eq(h.hurt_by, m.player.get_instance_id(), "and the host whose they are")
 	check_prediction("arrow kill / client", c)
 	check(worst_gap > 0.0 and worst_gap <= Config.HERETIC_SPEED * (2 * r.delay + SessionClient.interp_delay_ticks() + 3) / 60.0,
 		"a chasing heretic is drawn at most its speed x (delay + buffer) from the host's (%.1f px)" % worst_gap)

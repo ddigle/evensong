@@ -115,10 +115,37 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	if Walls.hardness(data, owner) > cap:
 		r.why = too_hard(data, owner)
 		return r
+	_break(data, area(owner, Aim.feet_cell(feet), class_id), class_id, inv, r)
+	if r.hit.is_empty():
+		r.why = too_hard(data, owner)
+	return r
+
+
+## The rock round a miner's feet `feet` is struck as his pickaxe strikes it (the ground slam with his benefit, Collection.boon): the rock and the ore he can
+## break within `radius` px, nothing built, nothing that holds a torch. All of it one strike, so that the buried room falls in once.
+static func quake(data: WorldData, feet: Vector2, radius: float, class_id: String, inv: Inventory) -> Result:
+	var r: Result = Result.new()
+	var cells: Array[Vector2i] = []
+	var lo: Vector2i = Vector2i(((feet - Vector2(radius, radius)) / Config.TILE).floor())
+	var hi: Vector2i = Vector2i(((feet + Vector2(radius, radius)) / Config.TILE).floor())
+	for y: int in range(lo.y, hi.y + 1):
+		for x: int in range(lo.x, hi.x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			var from: Vector2 = Vector2(c * Config.TILE)
+			if data.in_bounds(c) and Walls.is_natural(data, c) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
+					and feet.distance_to(feet.clamp(from, from + Vector2(Config.TILE, Config.TILE))) <= radius:
+				cells.append(c)
+	_break(data, cells, class_id, inv, r)
+	return r
+
+
+## One blow of a player of `class_id` on each of `cells`: what it does goes into `r`.
+static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, inv: Inventory, r: Result) -> void:
 	var hits: int = power(class_id)
+	var cap: int = hardness_cap(class_id)
 	var drops_left: int = Config.MAX_DROPS - data.drops.size()
 	var iron: int = 0
-	for c: Vector2i in area(owner, Aim.feet_cell(feet), class_id):
+	for c: Vector2i in cells:
 		if not Walls.is_wall(data, c) or Walls.hardness(data, c) > cap:
 			continue
 		r.hit.append(c)
@@ -149,13 +176,10 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 					ItemDB.normalize_grade(got_item), center)))
 			else:
 				r.lost += 1
-	if r.hit.is_empty():
-		r.why = too_hard(data, owner)
 	BuriedRoom.cave_in(data, r, drops_left)
 	if data.collection != null:
 		data.collection.did(class_id, &"dig", r.broken.size())
 		data.collection.did(class_id, &"iron", iron)
-	return r
 
 
 ## Why the ore wall that tile `target` belongs to gives nothing to a player of `class_id` with bag `inv` who tries without a pickaxe (F, a sword, the

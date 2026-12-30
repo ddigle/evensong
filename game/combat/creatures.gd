@@ -687,6 +687,7 @@ func hit(c: CreatureSim, amount: int, by: int) -> bool:
 	if not c.alive():
 		return false
 	c.hp = maxi(c.hp - amount, 0)
+	c.hurt_by = by
 	c.flash_ticks = Config.HIT_FLASH_TICKS
 	count("hits")
 	if c.hp == 0:
@@ -754,6 +755,7 @@ func _tick_poison(c: CreatureSim) -> void:
 	if c.poison_timer <= 0:
 		c.poison_timer = Config.POISON_INTERVAL_TICKS
 		c.hp = maxi(c.hp - c.poison_damage, 0)
+		c.hurt_by = 0
 		c.flash_ticks = Config.HIT_FLASH_TICKS
 		count("poison_hits")
 		if c.hp == 0:

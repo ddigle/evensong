@@ -184,8 +184,9 @@ func _check_words() -> void:
 		var id: StringName = row["id"]
 		check(NamesKo.ENTRIES.has(id), "the entry %s has a name" % id)
 		_korean(NamesKo.entry_how(row), "how %s is registered" % id)
-	for id: StringName in Config.COLLECTION_BENEFITS:
+	for id: StringName in Collection.benefits():
 		_korean(NamesKo.benefit(id), "what the benefit %s gives" % id)
+		check(NamesKo.BENEFITS_LIT.has(id) and UiText.width(NamesKo.benefit_lit(id)) <= VIEW.x - 16, "and as it is lit, in one line: %s" % NamesKo.benefit_lit(id))
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(NamesKo.STATIONS.has(r.station), "the station %s has a name" % r.station)
 		if r.is_repair():  # quality 12-11: the anvil's rows say what they repair (its kind; the card names it whole)
@@ -443,10 +444,9 @@ func _check_fits() -> void:
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
-	for j: int in CollectionPanel.BENEFITS.size():
-		var which: StringName = CollectionPanel.BENEFITS[j]
-		var need: int = Config.COLLECTION_BENEFITS[which]
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
+	for which: StringName in Collection.benefits():
+		var need: int = Collection.needed_for(which)
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
@@ -505,7 +505,7 @@ func _check_milestone_fits() -> void:
 	stowed_lines.append(NamesKo.stowed(stowed))
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
-		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN]
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	for note: int in NetProtocol.Note.values():
@@ -868,6 +868,16 @@ func _check_notes(hud: Hud) -> void:
 	var view: Vector2i = hud.view_size()
 	var plate: Rect2i = Hud.note_plate(hud.notes_at(), NamesKo.ENTRANCE2_HOLDS, false)
 	check(Rect2i(Vector2i.ZERO, view).encloses(plate) and plate.position.y < 8, "its plate at the top right, on the screen: %s" % plate)
+	# A long note goes on in the next row, never over the bars at the top left; what stands at the top middle goes under all its rows.
+	for long: String in [NamesKo.ROAD_FIRST, NamesKo.ARROWS_DIMMED, "가나다 ".repeat(60).strip_edges(), NamesKo.ENTRANCE2_HOLDS]:
+		hud._note_texts = PackedStringArray([long])
+		hud._note_until = PackedInt64Array([Time.get_ticks_msec() + Config.NOTE_GOAL_MS])
+		var rows: PackedStringArray = hud.note_rows()[0]
+		check_eq(" ".join(rows), long, "all of it is there, in %d rows" % rows.size())
+		for r: String in rows:
+			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.BARS_END, "clear of the bars: %s" % r)
+		check(hud.next_step_at(view.x - 100).y > hud.notes_at().y + (rows.size() - 1) * (UiText.LINE + 1), "the next step under its %d rows" % rows.size())
+	hud._note_texts = PackedStringArray([NamesKo.ENTRANCE2_HOLDS])
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN

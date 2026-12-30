@@ -134,6 +134,13 @@ static func add_trauma(amount: float) -> void:
 		c.trauma = minf(c.trauma + amount, 1.0)
 
 
+## The same, but no more than `amount` in all: of several things at once the strongest alone shakes.
+static func raise_trauma(amount: float) -> void:
+	var c: PlayerCamera = live()
+	if c != null:
+		c.trauma = maxf(c.trauma, minf(amount, 1.0))
+
+
 ## 2-1a: the live camera's shake offset now (Player.mouse_world takes it out of the aim).
 static func shake_now() -> Vector2:
 	var c: PlayerCamera = live()
