@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	await _check_shower()
 	await _check_entrance()
 	await _check_guides()
+	await _check_noon()
 	return failures
 
 
@@ -97,6 +98,32 @@ func _check_shower() -> void:
 	check_eq(on_a.left(a.surface.data, now), left, "and so does who comes up")
 	for c: Client in all:
 		check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
+	_free_rig(r)
+
+
+## What comes up at midday (NoonFlock) does on every machine, and each finds the flock's place by itself, who comes in later too.
+func _check_noon() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	for c: Vector2i in WorldItems.gatherable_cells(d):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0), Config.MAP_SURFACE, true)
+	r.host.world_progress().day = NoonFlock.FROM_DAY
+	r.host.world_progress().revision += 1
+	var g: Client = _join(r, 101, "archer", null, false)
+	_at(r, NoonFlock.AT - 60)
+	_tick(r, 2 * r.delay + 8)
+	check(NoonFlock.there(d, NoonFlock.FROM_DAY).is_empty(), "not before midday")
+	_tick(r, 80)
+	var cells: Array[Vector2i] = NoonFlock.there(d, NoonFlock.FROM_DAY)
+	check_eq(cells.size(), 4, "the host puts it down")
+	check_eq(NoonFlock.there(g.surface.data, g.s.client.progress.day), cells, "the guest finds it there")
+	var late: Client = _join(r, 102, "miner", null, false)
+	_tick(r, 2 * r.delay + 8)
+	check_eq(NoonFlock.there(late.surface.data, late.s.client.progress.day), cells, "and so does who comes later")
 	_free_rig(r)
 
 
