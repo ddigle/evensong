@@ -15,6 +15,10 @@ extends Node3D
 
 ## PROVISIONAL (the trial the user approved, prototypes/hd2d-spike on feat/hd2d-spike): the lights and the air by the hour.
 const LOOK_UP_PX: float = 8.0
+## IMPL: so far before a lamp's middle its halo hangs, that its own case does not hide it (units).
+const HALO_BEFORE: float = 0.6
+## How far the ring of one of the village's lamps runs that was lit by hand (px; by eye).
+const LAMP_WAVE: float = 40.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
@@ -1314,6 +1318,7 @@ func _follow(delta: float) -> void:
 	if delve != null:
 		DeepLook.depth_into(env, cam, dist)
 	if town != null:
+		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
@@ -1331,7 +1336,15 @@ func _follow(delta: float) -> void:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 		_follow_shower(middle, view_px)
 	if road != null:
-		road.follow(main.road_wanted)
+		road.follow(main.road_wanted + main.lamps_out)
+		for foot_px: Vector2 in main.lamp_evening.waves:
+			rite.wave(foot_px, LAMP_WAVE, 1.0, Road3D.HUE, 0.0)
+		main.lamp_evening.waves.clear()
+		var lamps: Array[PointLight2D] = world.village.lamps()  # none in the river village: Town3D has its own
+		for i: int in mini(lamps.size(), main.lamp_evening.posts.size()):
+			var head: Vector3 = solids.lifts.get(lamps[i], Vector3.ZERO)
+			road.halo(i, head + (cam.position - head).normalized() * HALO_BEFORE,
+				0.0 if main.lamp_evening.out.has(i) or not lamps[i].visible else 1.0 - smoothstep(Road3D.HALO_TILL, 1.0, _hour))
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta, main.along.rounds)
 	if weather != null:

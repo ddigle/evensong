@@ -83,6 +83,7 @@ var _raised: Dictionary[StringName, bool] = {}
 var _parts: Array[Part] = []
 var _tall: Array[Part] = []
 var _lights: Array[PointLight2D] = []
+var _burning: PackedFloat32Array = []  # show_lamps' last
 ## R93: the oak village's plants by map cell (their feet).
 var _plants: Dictionary[Vector2i, Array] = {}
 var _tweens: Array[Tween] = []
@@ -146,6 +147,7 @@ func _clear() -> void:
 				n.free()
 	standing.clear()
 	_lights.clear()
+	_burning.clear()
 
 
 ## The new thing of `id`'s tale (VillageTales) in the old one's place, or that one again.
@@ -335,6 +337,22 @@ func _build_lights(at: Vector2, lights: Node2D) -> void:
 			seen.hang(l, Vector3(0.0, 0.0, Village.real(a[2])))
 			l.position.y -= roundf(SolidArt.B_MID * Village.real(a[2]))
 			_seen.append(seen)
+
+
+## The lights of the lamps alone, in the order of the layout's (they come first: _build_lights).
+func lamps() -> Array[PointLight2D]:
+	return _lights.slice(0, _layout.lamps.size() if _layout != null else 0)
+
+
+## View only: how bright each lamp burns by its own light, in the order of the layout's (LampEvening.bright; empty: all as ever). Whether that is new: then
+## Lighting has to look at them again.
+func show_lamps(bright: PackedFloat32Array) -> bool:
+	if bright == _burning or _lights.is_empty():
+		return false
+	_burning = bright
+	for i: int in mini(_layout.lamps.size(), _lights.size()):  # they come first (_build_lights)
+		_lights[i].set_meta(&"burns", bright[i] if i < bright.size() else 1.0)
+	return true
 
 
 # --- R92: what changes with the cells --------------------------------------------------------------------------------------------------

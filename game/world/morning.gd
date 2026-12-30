@@ -30,11 +30,12 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	if not kept.is_empty():
 		out.kept_at = middle_px(kept[0].cell)
 	var rained: bool = WildGrowth.rained_on(data.world_seed, day - 1)
-	var wild: Array[EditLog.WorldEdit] = WildGrowth.edits(data, day, rained, bodies, quiet)
+	var lamps: bool = data.progress.marked_yesterday(WorldProgress.MARK_LAMPS)
+	var wild: Array[EditLog.WorldEdit] = WildGrowth.edits(data, day, rained, bodies, quiet, lamps)
 	_put_all(wild, put)
 	var herbs: int = WildGrowth.count_of(wild, &"wild")
 	var mushrooms: int = WildGrowth.count_of(wild, &"mushroom")
-	out.grown = told(rained, herbs, mushrooms, wild.size() - herbs - mushrooms)
+	out.grown = told(rained, herbs, mushrooms, wild.size() - herbs - mushrooms, lamps)
 	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(data, day, bodies)  # with what grew already lying there
 	_put_all(ring, put)
 	if not ring.is_empty():
@@ -84,7 +85,9 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 	return out
 
 
-static func told(rained: bool, herbs: int, mushrooms: int, stones: int) -> NamesKo.Grown:
+static func told(rained: bool, herbs: int, mushrooms: int, stones: int, lamps: bool = false) -> NamesKo.Grown:
+	if lamps and herbs + mushrooms > 0:
+		return NamesKo.Grown.AFTER_LAMPS
 	if rained and mushrooms > 0:
 		return NamesKo.Grown.AFTER_RAIN
 	if herbs + mushrooms > 0:

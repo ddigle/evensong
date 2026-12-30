@@ -34,8 +34,10 @@ const SPROUT_STAGE: int = 1
 
 
 ## The morning of day `day` (the one that begins): what grows. `rained`: the night before it ended in rain (rained_on). `bodies`: the feet (px) of who stands on `data`.
-## `quiet`: the entrance has its own herbs (by_entrance), which are none of the fields'.
-static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array[Vector2] = [], quiet: bool = false) -> Array[EditLog.WorldEdit]:
+## `quiet`: the entrance has its own herbs (by_entrance), which are none of the fields'. `lamps`: the village's were all lit by hand the evening before
+## (LampEvening): twice the herbs and mushrooms.
+static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array[Vector2] = [], quiet: bool = false,
+		lamps: bool = false) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
@@ -48,10 +50,12 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 		there[WorldItems.value_of(HEART_OF[0])] -= mini(entrance_herbs(data).size(), ENTRANCE_HERBS)
 	var whole: Dictionary[StringName, int] = {}  # by family: what a new world has, and
 	var missing: Dictionary[StringName, Array] = {}  # its items short of that, one entry each
+	var stands: Dictionary[StringName, int] = {}  # and how many of it there are
 	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
 		for id: StringName in counts:
 			var kin: StringName = family(id)
 			whole[kin] = whole.get(kin, 0) + counts[id]
+			stands[kin] = stands.get(kin, 0) + there[WorldItems.value_of(id)]
 			if not missing.has(kin):
 				missing[kin] = []
 			for n: int in counts[id] - there[WorldItems.value_of(id)]:
@@ -66,6 +70,11 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 		if rained and kin == &"mushroom":
 			many *= 2
 		var short: Array = missing[kin]
+		if lamps and kin != &"stone":
+			var kinds: Array[StringName] = Config.GATHER_ON_GRASS.keys().filter(func(id: StringName) -> bool: return family(id) == kin)
+			for n: int in whole[kin] + many - stands.get(kin, 0) - short.size():  # a morning's share beyond what a new world has: it shows where little was picked
+				short.append(kinds[rng.randi_range(0, kinds.size() - 1)])
+			many *= 2
 		for n: int in mini(many, short.size()):
 			var k: int = rng.randi_range(0, short.size() - 1)
 			var id: StringName = short[k]

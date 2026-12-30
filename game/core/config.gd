@@ -1817,8 +1817,8 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
 ## The vows of the day (DayVow; ○ docs/design/gear-late.md, "오늘의 차림"): a fight of the second dungeon ("boss": the ambush, or the roaming pack till its
 ## leader is dead) and what to win it in, as VOWS says it; "gives": the crystal it gives, once a day. The day goes down this table a row at a time, from a
-## row the world's seed picks: rows side by side differ in the fight. A fight or a gear that turns out too easy or hopeless is a row to take out. The ids are
-## in the character files. PROVISIONAL, all of it: to be won in one try of two to four of five by an ordinary hand (balance: not measured yet).
+## row the world's seed picks: rows side by side differ in the fight. A fight or a gear that turns out too easy or hopeless gets "off": 1 (DayVow.offered)
+## and stays: who holds it can still keep it, and the ids are in the character files. PROVISIONAL, all of it: to be won in one try of two to four of five by an ordinary hand (balance: not measured yet).
 const DAY_AMBUSH: StringName = &"day_ambush"
 const DAY_PACK: StringName = &"day_pack"
 const DAY_VOWS: Dictionary[StringName, Dictionary] = {

@@ -56,6 +56,7 @@ func set_dark_color(color: Color) -> void:
 
 ## 2-3: the surface's light at darkness `d` (DayClock: 0 day .. 1 night): the darkness colour, the altar light's energy, each torch's and
 ## lantern's share of its own energy (kept on the light as meta the first time). Cheap when nothing changed.
+## One that burns otherwise than the hour has it keeps that as meta `burns` (VillageView.show_lamps, which then asks for `_torches_shown` anew: again()).
 func show_daylight(d: float) -> void:
 	if d == daylight_shown and torches.get_child_count() == _torches_shown:
 		return
@@ -71,8 +72,14 @@ func show_daylight(d: float) -> void:
 		if not l.has_meta(&"own_energy"):
 			l.set_meta(&"own_energy", l.energy)
 		var own: float = l.get_meta(&"own_energy")
-		l.energy = own * share
+		var burns: float = l.get_meta(&"burns", 1.0)
+		l.energy = own * share * burns
 		l.enabled = share > 0.0  # R92: by day none of them is drawn (the oak village alone has some twenty)
+
+
+## The next show_daylight looks at every light, though the hour is the same.
+func again() -> void:
+	_torches_shown = -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
