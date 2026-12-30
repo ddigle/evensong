@@ -92,6 +92,8 @@ class Visit:
 	## The village's lamps are lit by hand this evening, and are not yet (LampEvening): he has one for that too.
 	var lamps_tonight: bool = false
 	var _lamps_told: int = -1
+	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
+	var _rare_told: bool = false
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
 	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
@@ -294,6 +296,8 @@ class Visit:
 		if out.text.is_empty():
 			out.text = tells_of_lamps(id, p)
 		if out.text.is_empty():
+			out.text = tells_of_new_rare(id, p)
+		if out.text.is_empty():
 			out.text = _chapter(id, p)
 		if out.text.is_empty():
 			out.text = _notice(id, p)
@@ -324,6 +328,23 @@ class Visit:
 			return ""
 		_lamps_told = _day(p)
 		return NamesKo.LAMPS_TONIGHT
+
+
+	## What `id` says of the rare kinds that came with the altar's tier (Creatures.tier_of): the farmer, from the morning after it went up on, once, as long
+	## as none of them was taken yet ("": nothing). Which morning that is needs no saving: the day's tier (WorldProgress.day_tier) is the dawn's.
+	func tells_of_new_rare(id: StringName, p: WorldProgress) -> String:
+		if _rare_told or id != IDS[0] or p == null or data == null:
+			return ""
+		var came: Array[StringName] = []
+		for kind: StringName in VillageBeasts.ENTRIES:
+			if Creatures.tier_of(kind) > 0 and Creatures.tier_of(kind) <= p.day_tier:
+				came.append(kind)
+				if data.collection != null and data.collection.has(VillageBeasts.ENTRIES[kind]):
+					return ""
+		if came.is_empty():
+			return ""
+		_rare_told = true
+		return NamesKo.new_rare(came)
 
 
 	## The part of its tale `id` has not told yet ("": none, or they dance).

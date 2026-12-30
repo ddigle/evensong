@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_moved()
 	_check_field()
 	_check_whose()
+	_check_told()
 	_check_when()
 	_check_none()
 	await _check_shown()
@@ -102,6 +103,14 @@ func _check_whose() -> void:
 	var seen: Dictionary[StringName, bool] = {}
 	for day: int in 3:
 		seen[RareTracks.kind_of(d, day)] = true
+	check_eq(seen.keys(), [Config.CREATURE_STAND_IN], "before the altar's first tier: of who stands in for the others too")
+	d.collection.register(&"take_lamp_fox")
+	check(RareTracks.kind_of(d, 1) == Config.CREATURE_STAND_IN and not RareTracks.prints(d, 1).is_empty(), "taken too: there are more of it to go for")
+	d.collection = Collection.new()
+	d.progress.altar_tier = 1
+	seen.clear()
+	for day: int in 3:
+		seen[RareTracks.kind_of(d, day)] = true
 	check_eq(seen.size(), 3, "each kind in its turn")
 	d.collection.register(&"take_lamp_fox")
 	for day: int in 6:
@@ -124,6 +133,26 @@ func _check_whose() -> void:
 		check_eq(east.size() == toes_east.size() and east.keys().all(func(px: Vector2i) -> bool: return toes_east.has(px)), true,
 			"%s: its toes point the way it went" % k)
 		check(east.size() == picture and TracksView.pressed_px(k, 2.0).size() > picture * 3 / 4, "%s: the whole print, whichever way it goes" % k)
+
+
+## The farmer's word on the kinds the altar's light brought (VillagerTalk.Visit.tells_of_new_rare): from the next morning on, once, till one is taken.
+func _check_told() -> void:
+	var d: WorldData = _land(Village.Kind.OAK, 1)
+	var p: WorldProgress = d.progress
+	var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, true, d)
+	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "tier 0: nothing new")
+	p.altar_tier = 1
+	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "the day the altar went up: not yet")
+	p.begin_day(2)
+	check_eq(visit.tells_of_new_rare(&"smith", p), "", "the farmer's to say")
+	var bag: Inventory = Inventory.new()
+	check(visit.talk(&"farmer", p, bag, DayClock.Phase.DAY).text != NamesKo.new_rare([&"silver_stag", &"ash_owl"]), "first what he asks for")
+	check_eq(visit.talk(&"farmer", p, bag, DayClock.Phase.DAY).text, "못 보던 발자국이 보여요. 은빛 사슴하고 재 올빼미 같아요. 아침에 따라가 보세요.", "then this")
+	p.begin_day(3)
+	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "once, not every day")
+	visit = VillagerTalk.Visit.new(1, true, d)
+	d.collection.register(&"take_ash_owl")
+	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "one of them taken: it is no news")
 
 
 func _check_when() -> void:

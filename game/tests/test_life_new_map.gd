@@ -21,6 +21,7 @@ func _check_world(s: int) -> void:
 		for id: StringName in counts:
 			var cells: Array[Vector2i] = VillageFavour._cells(d, WorldData.Layer.VEGETATION, WorldItems.value_of(id))
 			check(cells.size() >= counts[id] and cells.all(func(c: Vector2i) -> bool: return walk.has(c)), "seed %d: %s, all to be walked to" % [s, id])
+	d.progress.altar_tier = Config.ALTAR_TIER_MAX  # every kind comes by itself
 	var herd: Creatures = Creatures.new()
 	herd.setup(d, s)
 	for kind: StringName in Config.CREATURES:

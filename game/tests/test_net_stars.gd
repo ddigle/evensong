@@ -205,6 +205,13 @@ func _check_guides() -> void:
 	var goal: FoxWay.Goal = FoxWay.pick(d, foggy, r.host.day.ticks)
 	var his: FoxWay.Goal = FoxWay.pick(a.surface.data, its.day, r.host.day.ticks)
 	check(goal != null and his != null and goal.kind == FoxWay.Kind.RING and his.kind == goal.kind and his.at == goal.at, "his fox leads where the host's does")
+
+	# the rare kinds the altar's tier brought: the farmer's word and the tracks are his own machine's, from the host's tier
+	var far: WorldData = a.surface.data
+	check(VillagerTalk.Visit.new(d.world_seed, true, far).tells_of_new_rare(&"farmer", its) == NamesKo.new_rare([&"silver_stag", &"ash_owl"]), "the farmer tells him too")
+	for day: int in 3:
+		check_eq(RareTracks.kind_of(far, day), RareTracks.kind_of(d, day), "and the tracks of day %d are the host's" % day)
+	check(range(3).any(func(day: int) -> bool: return RareTracks.kind_of(far, day) == &"silver_stag"), "the stag's among them")
 	for c: Client in [a, b] as Array[Client]:
 		check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)

@@ -26,14 +26,18 @@ const WALL_VALUES: PackedInt32Array = [0, 0x01, 0x11, 0x31, 0x02, 0x03, 0x04, 0x
 ## loop 12-24: fleeing prey does not hop to and fro along an edge (CreatureSim.fled); was 18bc9a78fe34e4ce54db38f6db793685
 ## (the same without that one change, checked).
 ## loop 12-25: nor along a wall or round its corner (CreatureSim.moved); was 1fd7a63ff116a867175b26d1bb85bb71 (the same without it, checked).
-const GOLDEN_HERD: String = "baa753a23a0ba448fcd426cf03a91491/13"
+## Then the silver stag and the ash owl come from the altar's tier 1 on, foxes in their places before (Creatures.who_comes): this world is at tier 0; was
+## baa753a23a0ba448fcd426cf03a91491 (the same with both kinds' "tier" at 0, checked).
+const GOLDEN_HERD: String = "0e43cb204f9fa3a669039cd1212446bc/13"
 ## R85: a heretic looks for its target every Config.HERETIC_RETARGET_TICKS (the three fights; at 1 the old hashes, checked):
 ## surface was 5385eba66a9383d7ac88f17ba497bd18, dungeon 1 26519ff4608701aaa4ff4d016ae8235a, dungeon 2 99dbe07891f45a0846f54271af819499
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 86c0645499f06858682b5c5727deb5cb
 ## (the same without that one change, checked).
 ## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
 ## it has come (HereticSim.home_yet); was 38b2e4bb42a8acdc3a75ba4521b7f4f8 (the same without those two changes, checked).
-const GOLDEN_SURFACE_FIGHT: String = "3955f730f70b6c73839a58d7c70c1dad/9/9"
+## Then foxes in the stag's and the owl's places at tier 0, as in the herd above; was 3955f730f70b6c73839a58d7c70c1dad (the same with both kinds'
+## "tier" at 0, checked).
+const GOLDEN_SURFACE_FIGHT: String = "59685b3621c6c80226577611ee086973/9/9"
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was e1c49e0270e70455e7b3bb1f31f0522c
 ## (the same without that one change, checked).
 ## Then, loop 12-24: a swing hits a foe within 1 px of its feet whichever way it goes (Combat.ON_ORIGIN_PX); was

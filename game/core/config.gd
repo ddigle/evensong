@@ -1476,6 +1476,8 @@ const PRAYER_JOIN_LAG_TICKS: int = 30
 
 ## PROVISIONAL (○ / not in the docs: game-concept §12 "컬렉션은 아처 구역 1개, 항목 5~10개", §3 "희귀 생물 포획·사냥"; names are placeholders,
 ## README "M11a 생물 표"): every creature kind, in spawn order. `rare`: lives only in the rare zone (M11b).
+## `tier`: comes by itself from this altar tier on (docs/design/life.md 2, ○: the stag and the owl with the second dungeon's way, so an archer has
+## somebody new to go for then). Till then CREATURE_STAND_IN has its place in the zone, which is as full as ever (Creatures.comes_as).
 ## `hp`; `walk_speed` (wandering, px/s, below Config.WALK_SPEED) and `flee_speed` (a burst above it, so a player on foot falls
 ## behind for `flee_ticks`, then the creature stops and rests `rest_ticks`, when walking catches it: the bow's reach is the natural
 ## way, melee the slower one, the ● common tier); `alert_px` (it bolts from a player up within this, feet to feet, wandering or
@@ -1486,22 +1488,27 @@ const PRAYER_JOIN_LAG_TICKS: int = 30
 ## click, Capture.target_at, and the gold ring go by the same box); `drops_hunter` and `drops_other` ([item, count] rows by the killing blow's class: ● the archer's whole hide,
 ## everyone else's damaged one and fewer, no dice).
 const CREATURES: Dictionary[StringName, Dictionary] = {
-	&"hare": {"rare": false, "hp": 10, "walk_speed": 28.0, "flee_speed": 112.0, "flee_ticks": 80, "rest_ticks": 120,
+	&"hare": {"rare": false, "tier": 0, "hp": 10, "walk_speed": 28.0, "flee_speed": 112.0, "flee_ticks": 80, "rest_ticks": 120,
 		"alert_px": 72.0, "wander_px": 64.0, "cap": 6, "respawn_ticks": 3 * 60 * 60, "hit_radius_px": 7.0, "hit_height_px": 16.0,
 		"drops_hunter": [[&"hide_fine", 1], [&"meat", 1]], "drops_other": [[&"hide_worn", 1]]},
-	&"deer": {"rare": false, "hp": 30, "walk_speed": 24.0, "flee_speed": 96.0, "flee_ticks": 90, "rest_ticks": 120,
+	&"deer": {"rare": false, "tier": 0, "hp": 30, "walk_speed": 24.0, "flee_speed": 96.0, "flee_ticks": 90, "rest_ticks": 120,
 		"alert_px": 64.0, "wander_px": 96.0, "cap": 4, "respawn_ticks": 5 * 60 * 60, "hit_radius_px": 8.0, "hit_height_px": 23.0,
 		"drops_hunter": [[&"hide_fine", 2], [&"meat", 2]], "drops_other": [[&"hide_worn", 1], [&"meat", 1]]},
-	&"lamp_fox": {"rare": true, "hp": 55, "walk_speed": 30.0, "flee_speed": 124.0, "flee_ticks": 90, "rest_ticks": 100,
+	&"lamp_fox": {"rare": true, "tier": 0, "hp": 55, "walk_speed": 30.0, "flee_speed": 124.0, "flee_ticks": 90, "rest_ticks": 100,
 		"alert_px": 96.0, "wander_px": 48.0, "cap": 1, "respawn_ticks": 8 * 60 * 60, "hit_radius_px": 9.0, "hit_height_px": 20.0,
 		"drops_hunter": [[&"hide_fine", 2], [&"meat", 1]], "drops_other": []},
-	&"silver_stag": {"rare": true, "hp": 56, "walk_speed": 26.0, "flee_speed": 112.0, "flee_ticks": 100, "rest_ticks": 100,
+	&"silver_stag": {"rare": true, "tier": 1, "hp": 56, "walk_speed": 26.0, "flee_speed": 112.0, "flee_ticks": 100, "rest_ticks": 100,
 		"alert_px": 88.0, "wander_px": 64.0, "cap": 1, "respawn_ticks": 10 * 60 * 60, "hit_radius_px": 10.0, "hit_height_px": 31.0,
 		"drops_hunter": [[&"hide_fine", 3], [&"meat", 2]], "drops_other": []},
-	&"ash_owl": {"rare": true, "hp": 55, "walk_speed": 28.0, "flee_speed": 128.0, "flee_ticks": 80, "rest_ticks": 110,
+	&"ash_owl": {"rare": true, "tier": 1, "hp": 55, "walk_speed": 28.0, "flee_speed": 128.0, "flee_ticks": 80, "rest_ticks": 110,
 		"alert_px": 104.0, "wander_px": 48.0, "cap": 1, "respawn_ticks": 8 * 60 * 60, "hit_radius_px": 7.0, "hit_height_px": 16.0,
 		"drops_hunter": [[&"hide_fine", 1], [&"meat", 1]], "drops_other": []},
 }
+## Who has the place of a rare kind that does not come yet. PROVISIONAL: once it does come, one that stood in for it gives up its place as soon as
+## everybody is this far from it (px). From by the altar that is at once in every world (the nearest fox was 376 off in 40 seeds of either village), so
+## the kinds are there by the morning the farmer tells of them; an old map's picture reaches 275, a new one's farther to the north alone.
+const CREATURE_STAND_IN: StringName = &"lamp_fox"
+const CREATURE_GIVES_WAY_PX: float = 320.0
 ## PROVISIONAL (not in the docs): an unalarmed creature stands between these many ticks (drawn from its own stream), then walks to a
 ## spot within its wander_px of home (a spot it may not stand on: it stands on). A dead one lies this long, then is gone (the drop
 ## is on the ground from the killing blow).
