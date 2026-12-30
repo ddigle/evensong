@@ -493,8 +493,8 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
 const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
-## Beside a small shrine that stands (Purify.by_shrine): it is the ground that F clears.
-const PROMPT_PURIFY_GROUND: String = "땅 정화"
+## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
+const PROMPT_PURIFY: String = "오염된 땅 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
