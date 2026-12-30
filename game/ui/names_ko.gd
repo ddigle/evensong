@@ -1492,6 +1492,10 @@ const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
+## Who carries the day's load through the first dungeon (Hauler; 임시 글).
+const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 숨기 전에 잡으세요"
+const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
+const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
@@ -1528,11 +1532,12 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
-	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS}
+	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
+	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

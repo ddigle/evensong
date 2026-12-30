@@ -719,11 +719,12 @@ const SHOT_EVENTS_MAX: int = 255
 ## where it fell; none for who comes to the surface later on that day: nothing is said, the villagers send nobody there any more.
 ## CAME_TO_NOTHING: for the machine of the one whose slot is the number: what he began did nothing where it was to work; the "tile" is why
 ## (SessionHost.LATE_WHYS) and the slot of the skill it was plus one (0: a bottle, a dust). PACK_HOWLS (Roamers): said to who is near the leader, its tile.
+## HAULER_*: alone only, no host says it yet; the tile is his.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
-	CAME_TO_NOTHING, PACK_HOWLS }
+	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,

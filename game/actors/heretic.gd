@@ -64,6 +64,11 @@ const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSi
 const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
 const LIFT_PX: float = 2.0
+## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a sack on its back, its middle so far from the feet by facing
+## (looking west: the rig turned round), before the body only when that looks away; and how far over the feet bar and marks sit then. PROVISIONAL (by eye).
+const LOAD_AT: Dictionary[int, Vector2] = {RigData.Dir.SOUTH: Vector2(0, -20), RigData.Dir.EAST: Vector2(-9, -17), RigData.Dir.WEST: Vector2(-9, -17),
+	RigData.Dir.NORTH: Vector2(0, -17)}
+const LOAD_TOP: int = 33
 
 var rig: Node2D
 var body: Sprite2D
@@ -74,6 +79,8 @@ var shield_fx: Node2D
 var heal_fx: Node2D
 ## 2-3 R73: the stars looping round a stunned heretic's head (SkillVfx stun_stars, unshaded).
 var stun_stars: Sprite2D
+## The load of one who carries it (LOAD_AT), made when first shown.
+var carried: Sprite2D = null
 ## The torch of one in a procession (HereticSim.torch), made when first lit.
 var torch: PointLight2D = null
 var bar: Node2D
@@ -254,12 +261,12 @@ func show_sim(h: HereticSim) -> void:
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
-	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() or h.errand else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
+	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() or h.errand or h.flees else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
 	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var mirrored: bool = _looks_left(h)
 	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 and not _held else 0) << 3 \
-		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11
+		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11 | (1 if h.laden else 0) << 12
 	if not fx_on and not lifted and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
 			and h.swell() == _shown_swell:
 		return
@@ -277,6 +284,7 @@ func show_sim(h: HereticSim) -> void:
 		shape *= placeholder * (1.0 + SWELL_SCALE * h.swell())
 	rig.scale = Vector2(-shape.x if mirrored else shape.x, shape.y)
 	_show_body(h, row, pose)
+	_show_load(h)
 	var full: int = maxi(h.max_hp(), 1)  # 2-3: the kind's (an elite's) full HP; the knife's = Config.HERETIC_HP
 	var ratio: float = float(h.hp) / full
 	bar.visible = h.alive() and h.hp < full
@@ -284,7 +292,7 @@ func show_sim(h: HereticSim) -> void:
 	if mask & 1:
 		kinds.append(EffectMarks.Kind.POISON)
 	if mask & 2:
-		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it; or it runs for help (Runner)
+		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it; or it runs, for help (Runner) or off with its load (Hauler)
 	if mask & 4:
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
@@ -360,6 +368,23 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		glow.position = body.position
 		glow.modulate = body.modulate
 	_show_effects(h)
+
+
+func _show_load(h: HereticSim) -> void:
+	var on: bool = h.laden and h.alive()
+	if carried == null:
+		if not on:
+			return
+		carried = Sprite2D.new()
+		carried.name = &"Load"
+		carried.texture = FixtureView.FABLE_SACK
+		carried.light_mask = Config.LIGHT_LAYER_ACTORS
+		rig.add_child(carried)
+	carried.visible = on
+	if on:
+		carried.position = LOAD_AT[h.facing] - Vector2(0, fable_column % 2 if h.anim() == HereticSim.Anim.WALK else 0)
+		carried.modulate = body.modulate
+		rig.move_child(carried, -1 if h.facing == RigData.Dir.NORTH else 0)
 
 
 func _show_torch(on: bool) -> void:
@@ -487,12 +512,18 @@ static func _top(of: Dictionary[StringName, int], k: StringName) -> int:
 
 ## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).
 func bar_y() -> int:
-	return rest_y() - ceili(maxf(_lift, 0.0) * (ELITE_SCALE if elite else 1.0))
+	return mini(rest_y(), _over(_top(STAND_TOPS, kind) + maxf(_lift, 0.0)))
 
 
 ## The same while it does not attack (Cards3D's height of its words).
 func rest_y() -> int:
-	return -ceili(_top(STAND_TOPS, kind) * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1
+	var loaded: bool = carried != null and carried.visible
+	return _over(maxf(_top(STAND_TOPS, kind), LOAD_TOP if loaded else 0))
+
+
+## The bar's place over a figure `top` px high.
+func _over(top: float) -> int:
+	return -ceili(top * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1
 
 
 func _draw_bar() -> void:
